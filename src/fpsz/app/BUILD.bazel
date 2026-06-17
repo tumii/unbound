@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/input",
+        "//src/fpsz/physics",
+        "//src/fpsz/render",
+        "//src/fpsz/sync",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+        "@imgui//:imgui_sdlrenderer3",
+    ],
+)
