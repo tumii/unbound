@@ -1,0 +1,16 @@
+,,
+,tumi's unbound,
+,menus,
+,,
+,via web,
+,why web-based?,convenience... first draft of available tabs and content below
+,profile,"manage your account, and what information you share. E.g. your config, your loadouts, your custom crosshair, your rig,..."
+,team,"manage members, team server, calendar, use your team chat to organize. also sign up to leagues/tourneys..."
+,stats,"we all love bars moving from left to right, right? track your progress for yourself, or if you wish, share it. you will find your achievements sorted by pub/pug/league. also rewatch your last games from server-sided recordings using the web-based replay viewer."
+,loadouts,"select your armor, your equipment, tune it, name it, put it into one of your unlimited (so sad one has to write something like that today) slots"
+,options,"set your graphic config (separate for pub/comp/spectating), store them, share them. same applies for hud (position everything where you want it, draw your crosshair (also per weapon),...) and input config"
+,,
+,team management / league api,
+,why?,because playing a competetive game in a team is great experience and we want to make managing your team as easy as possible.
+,how?,"for minimal cost you will have a board, a calendar and a private chatroom available, facilitating the organization. also there will be an api for league sites such that you can schedule/sign up for your league games here. you can even track your scrims against other teams and see how you improve. if you have a server set up, you can link it to your team and manage admin rights and server settings from here, too."
+,why pay for it?,"servers need to be funded. for that you also get a unique clantag nobody else may use and for pro accounts even unique skins. moreover, your logo etc. will be seen by everybody whenever you play a match as the team etc."

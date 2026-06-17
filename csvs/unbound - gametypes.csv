@@ -1,0 +1,35 @@
+,,
+,tumi's unbound,
+,game-types,
+,,
+,short rundown,
+,capture the flag (ctf),"first things first: the bread-and-butter mode in unbound; will ship with 5v5 mode, 9v9 (including (planned) few vehicles)"
+,arena/duelling/shootout,second column of competetive play: 1v1 - there will be item- and no-item-maps and a team mode
+,tdm,"imho a not too competetive mode, more for fun's sake"
+,control,"imho a not too competetive mode, more for fun's sake"
+,roughball (experimental),"I plan on having a kind of rugby mode implemented. If a ""one objective"" mode works remains to be seen"
+,,.
+,ctf,
+,general,core mechanics as usual. overtime when current play might still change result (i.e. one deciding flag is held) and if draw
+,maps,"are always symmetrical, approximate dimensions by traveltime base2base: 30[s] (no-boost)"
+,spawn zones,usually approx 25% of the map close to your base; for 9v9 capturable side bases and thus spawn zones
+,time,"a maps should not take longer than half an hour, give or take ""overtime"""
+,routes,"there should be plenty. since the game features high visibility, sight-blocking elements are to be placed generously. there are to be no or only highly visible back-to-front routes, usual exit routes (approx 20[s]) should allow for chasing, setup times for fast routes can take over 45[s]. due to movement routes are to be more than jet-up-hill+slide-down-hill. For instance, consider a pipe with one bottom quarter missing (placed somewhere high) -> if one skiis on the bottom half one is easily spotted, if one however manages to travers that part on the top side spotting would be much harder."
+,bases,consist of a flagstand that can have varibale protection (like shields that can be temporarily disabled by emp/a lot of damage)
+,vehicles?,in planned 10v10 mode there will be some
+,,
+,arena,
+,general,in contrast to most arena-type shooters here you will spawn in your chosen loadout
+,item maps (arena-mode),"here, there are power-ups / health-kits / shield-kits distributed, leading to usual item-timing/-control gameplay"
+,no-item maps (duel-mode),"round-based gameplay, you have to do with what you spawn"
+,shootout (team-duel-mode),"like above, only that the survivor respawns at his last hitpoints, the looser is replaced by his next-in-line team-mate"
+,,
+,tdm,
+,general,"each team as n lifes + every player has 2 spare ones (after team lifes are used up); there is a flag, who holds it scores double"
+,,
+,control,
+,general,"tdm with control points that tick down enemy lifes (no flag here, obv)"
+,,
+,roughball,
+,general,"like ctf: two bases where you can score a flag, but: only one flag (spawns in mid)"
+,passing & flag-drag,"while holding this unique-flag, you have zero energy, meaning you cannot jet/dash/regenerate shields etc. flag is only passable ""away"" from its current score point (current holder's opponent base)"

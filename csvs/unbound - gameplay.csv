@@ -1,0 +1,24 @@
+,,
+,tumi's unbound,
+,game-play,
+,,
+,key-binds,
+,"scores, menu",business as usual
+,respawn (k-out),there is a bind for suiciding and respawning; in a game where teamplay and positioning means more than k/d-ratio this is paramount
+,loadout (quick/graphical),choose the loadout you are going to spawn in next (either with graphical mouse interface or quick)
+,voicecommands (vgs),"especially in order to make public play more enjoyable, use the tribes-typical voice-command system"
+,use,either use active ability of your equipped pack or interactable objects (board vehicle etc.)
+,,
+,score,
+,general,scoring in game should teach score-affine players to fullfill their respective role rather than only reflect k/d ratio
+,game-mode dependent,"of course, in duelling, done damage and made kills matter, in objective-based ctf, e.g. dying means nothing."
+,role dependent,in objective-based game modes scores might differ per role per task
+,,
+,regeneration,
+,general,"regenerating health leads to hiding as core mechanic, which we dislike"
+,trade-off,"gaining speed at the tradeoff of health is a prime mechanic, yet we want to keep the game as fast as possible"
+,middle ground,"players will have a (small amount of) regenerating ""shield"" as well as ""hitpoints"", which do not regenerate"
+,,
+,spawning,
+,spawn-where-you-want,after death choose spawn location inside your spawnzone; you will spawn shortly in chosen loadout
+,spawn protection,"nobody likes to get spawn-camped, ergo there will be a short spawn invulnerability; also you are immune to first self-damage within the first couple of seconds after spawn (meaning you can boost yourself for free, once)"

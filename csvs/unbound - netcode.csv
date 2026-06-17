@@ -1,0 +1,9 @@
+,,
+,tumi's unbound,
+,netcode,
+,,
+,doctrine,
+,filter-based approach (server),server receives incremental updates (often) + state-snapshots (not so often) and updates a bayes-filter-based algorithm on the server; includes sanity check inherently (last state + dt gives reachable next state...). Note that everything is probalistic in this framework...
+,(user),local filter gets updated continuously with local input and as often as possible by server data
+,hit-dection,based on uncertainties; preliminary by client but ground-truth is the server's state
+,movement,"no instantanious movement (warping) possible due to approach, ofc. needs a lot of testing..."

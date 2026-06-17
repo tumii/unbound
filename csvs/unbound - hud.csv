@@ -1,0 +1,16 @@
+,,
+,tumi's unbound,
+,hud,
+,,
+,general,
+,modability,"almost all elements can be activated/deactivated, positioned, scaled,... from menus. there are also often alternatives (like a horizontal/vertical/curved bar. this config is of course sharable"
+,colors,"also a lot of 'world-colors' are configurable here. Emissives of armors/weapons can be locally modified in great detail. e.g. enemy heavy armor dark red, light armor light red, or enemy cappers cyan, enemy offenders yellow, ... weapons can be shown emiting their 'size' (s/m/l) or their carriers etc."
+,remark,no screenshake or other vision imparing effects are planned - damage indicators can be freely scaled
+,,
+,elements,
+,crosshair,"by default this changes by weapon (all weapons' crosshairs can ofc. be modified ), if possible there will also be a 'draw-your-crosshair'/import from file feature"
+,inheritance indicator,"by default a line is drawn from screen center that is a projection of your velocity into the screen plane (if you run the game in 3d, this would be 3d, too)"
+,artificial horizon,visualizing your feet's roll and pitch angles (since your view is not affected by that (apart from disableable/scalable (by default very slight) tilting)
+,weapons,"by default bars that show the current reload state + remaining amunition, in-hand weapon highlighted"
+,minimap,"freely scaleble, same view as spectator top-view but ofc. only known objects are shown."
+,etc.,usual things like health/energy/...-bars are to be distributed by the user

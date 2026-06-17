@@ -1,0 +1,34 @@
+,,
+,tumi's unbound,
+,movement,
+,,
+,key-binds,
+,"for-, backward, left, right",business as usual
+,"up, aka. jump","if jetting: jet upwards, if not: jump"
+,"down, aka. ski","if jetting: jet downwards, if not: ski"
+,jet,use jet (costs energy!)
+,,
+,jetting?,
+,direction + jet,apply force vector in that direction
+,direction + 2x jet,"dash in that direction (short burst, less energy-efficient but more punch)"
+,only jet,apply force that cancels gravity (used to hover)
+,remark,"jets are powerful but not overly economic, meaning you have to use terrain for good speeds/heights
+'direction' is the linear combination of x,y and z-axis, meaning you can jet/dash in 26 different directions"
+,,
+,skiing?,
+,general,"puts you perpendicular to floor/wall, camera roll/pitch only influenced very little"
+,on ground: only ski,"omnidirectional friciton minimization, not as effiecient as directional"
+,on ground: direction + ski,"cancel friction in certain direction, i.e. you can steer at the cost of speed"
+,on wall: forward + ski,"wallrun/-slide (accelerate up to normal run speed, slide above)"
+,remark,this implicitely enables you to do loopings (also lateral) given e.g. a tunnel structure
+,,
+,jumping?,
+,hold up,build up force (like 0.5[s]) in order to get max jump height (can also be done preemtively midair)
+,release up,apply force perpendicular to ground/wall
+,direction + release up,apply force perpendicular to ground/wall + direction (less height)
+,remark,"you can charge the jump while in air, i.e. there is no hard delay between landing and jumping again; also together with skiing mechanics it is possible to jump from wall to wall in narrow corridors"
+,,
+,physics?,
+,general,"everything modeled in terms of forces, impulses, friction etc. no bandaids/artificial limits, no ""unphysical"" transitions"
+,achivable speeds?,"on good routes in ctf >300[kp/h] are achievable (at cost of health and hard to keep, ofc)"
+,remark,this means there is no 'cost-free' air control. esp. at low speeds you can only change your trajectory with your thrustes while in air.
