@@ -1,0 +1,25 @@
+,,,,
+,tumi's unbound,,,
+,armor classes (//!todo: merge all numbers to private number sheet),,,
+,,,,
+,general,,,
+,"players will be able to choose from three different armor types. namely light, medium and heavy.",,,
+,,,,
+,stats,,,
+,,/\ light /\,|| medium ||,\/ heavy \/
+,mass [kg],100,300,700
+,heigth [m],1.8,2,2.2
+,armor [hitpoints],500,1500,3500
+,armor-regen [hp/s],0,0,0
+,shield [hitpoints],500,500,500
+,shield-regen [hp/s],after 3[s] no dmg: e^(1+4.5 t),after 3[s] no dmg: e^(1+4.5 t),after 3[s] no dmg: e^(1+4.5 t)
+,energy,1000,2000,4000
+,energy-regen [per s],500,750,1000
+,energy/dash,300,800,3200
+,#thrusters,2,4,8
+,relative air drag,1,2,4
+,weaponslots,cc--sa--s,cc--sa--s--m,cc--sa--s--m--l
+,#grenades,3,4,5
+,,,,
+,customization,,,
+,"I'm playing with the idea of giving player the possibility to add/remove armor and add/remove thursters from their armor. Then it should be made certain that the ""stock"" variants have maximum efficiency",,,

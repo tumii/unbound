@@ -1,0 +1,85 @@
+,,,
+,tumi's unbound,,
+,weapon (public summary),,
+,,,
+,design rules,,
+,no randomness,"randonmnes cannot be controlled, thus spread etc. is a bad mechanic for skill-based games",
+,no automation,"no aim assist, auto aim, no-player damage (turrets etc.)",
+,uniqueness,"every weapon needs to fulfill a specific role, no duplicates",
+,pureness,no bandaids of any form for any weapon,
+,comprehensability,only limited number of different mechanics (for instance only one trajectory for all kinds of grenades),
+,modifiability,e.g. inheritance; for splash weapons: ability to change splash radius at the cost of center-damage;...,
+,control,no form of preventing enemy actions (e.g. stun/blind/energy drain) but pure damage/knockback to deny areas (knockback radius is a bit bigger than damage splash radius),
+,,,
+,melee,,
+,general,"in this category there are only few options, but a lot of skins; 
+melee weapons are mounted to left arm, always ready",
+,default,"all kinds of the usual (sword, axe, mace,...) to the unusual (dril, warhammer,...) all identical stats",
+,(speed) lance,"weapon with a bit of range, damage proportional to relative speed",
+,buckler,energy-based shield that can absorb some frontal damage at the cost of energy,
+,throwing~,"as many shots as grenade slots, comes, too, in all forms",
+,shock~,at cost of energy overcharges enemy (prohibits armor's generator to work for short time + damage proportinal to enemies current energy),
+,,,
+,side arms,,
+,general,"in this category there are quite some unique choices, here new ones can be released more often; side arms are mounted to the right arm, always ready",
+,light pistol,"small fast projectile, high rof, medium magazine",
+,heavy pistol,"heavy fast projectile, medium rof, small magazine",
+,shotgun,"heavy fast projectiles (fixed spread pattern), singleshot",
+,thumper,"grenade projectile (medium splash), singleshot",
+,wrist crossbow,"arrow projectile, singleshot",
+,beamgun,"energy-based, hitscan, quickly fading, miniscule dps",
+,blaster,"alien technology, also comes with bling bling swag skin",
+,,,
+,default weapons,,
+,general,"here we have a handful of weapons available in three alternatives: small, medium and large;
+those should be the bread-and-butter weapon; have skins (e.g. changing projectile color)",
+,chaingun,"heavy fast projectiles, high rof, small spinup time, no reload, best at continuous damage",
+,,(small),3-barrel chaingun
+,,(medium),"5-barrel chaingun, increased spinup"
+,,(large),"pair of two 4-barrel chainguns in one chassis, increased spinup"
+,impaler,"arrow projectile(s) (low arc, medium velocity); available with or without explosive tips; first does good direct-hit damage, but has no splash, latter has small splash (direct hit gives small extra damage); high rof but long reload; best at burst damage",
+,,(small),"dual crossbow (top+bottom) - after top fired, bottom spinns top, counterclock-wise"
+,,(medium),"quadruppel crossbow (top+bottom+left+right) - after top and bottom shot, left spins top, ccw"
+,,(large),"sextuppel crossbow (every 2 hours) - spins 6, then 8 then 6 then 8 o'clock to top"
+,shuriken launcher,"disc projectile (straight trajectory, medium+ velocity); available with or without explosive payload; first does good direct-hit damage, but has no splash, latter has medium splash (direct hit gives medium extra damage); single-shot; medium reload; best alround",
+,,(small),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,,(medium),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,,(large),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,grenade launcher,"grenade projectile (high arc, medium- velocity); large splash, miniscule direct-hit extra damage; single-shot; rapid reload; best at denial of area",
+,,(small),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,,(medium),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,,(large),"all same characterstics (reload-time, projectile behaviour,...) only dps increase with size"
+,,,
+,unique weapons,,
+,general,armor specific weapons that can have special effects,
+,light,,
+,,(s-arm),"light assault rifle (light fast projectile weapon, small magazine)"
+,,(small),"shock rifle (energy-based, large range, highly visible trail, shock effect (see closecombat))"
+,medium,,
+,,(medium),"assault rifle (light fast projectile weapon, medium magazine)"
+,,(medium),"unstable matter gun (special slow projectile, explodes when shot with energy-based weapon)"
+,heavy,,
+,,(large),"mortar (rain green love as we know it, the bain of friend and foe)"
+,,(large),"boom blaster (special slowly expanding projectile of pure knockback, very loud)"
+,,,
+,arm slot weapons,,
+,general,"usually the arm is used to toss grenades (see below) but it can be exchanged for some other options. note that flag grabbing/retrieval is done with arm, i.e. without arm, no grabbing. returning is possible but then takes some time; arm slot weapons are always aimed by the targeting laser, making the bearer more visible",
+,small weapon slot,grants additional small weapon slot,
+,grappling hook,"as many shots as grenade slots, only clamps to 'hard' materials (this includes players and flags), cord can be cut by damage",
+,railgun,"as many shots as grenade slots, shots special reeeealy fast projectile",
+,,,
+,grenade slot weapons,,
+,general,grenades are built from a chassis and a payload; all fly the same trajectory,
+,chassis,,
+,,(impact),explodes on impact
+,,(bouncy),"explodes 2[s] after impact (or after max time), can be bounced from surfaces"
+,,(sticky),"explodes 2[s] after impact (or after max time), sticks to first surface"
+,,(mine),"stays where it is (does hover), no friend or foe detection, explodes on contact or damage"
+,payload,,
+,,(default),does damage
+,,(kinetic),"half damage, same knockback; can force flagdrop on direct hit (flies away (conced..))"
+,,(shock),overcharge enemy (see melee); can force flagdrop on direct hit (drop without extra impuls)
+,,(rubber),makes one patch of the environment bouncy (100% return of kinetic energy) for short time
+,deployables,"alternative to grenades, one takes all greande slots",
+,,(marker),"has target laser, marks enemies (one at a time) within certain range"
+,,(protector),"has beam gun, shoots down incoming projectiles within certain range/frequency"

@@ -1,0 +1,24 @@
+,,
+,tumi's unbound,
+,core features,
+,,
+,first person shooter with high skill ceiling with focus on...,
+,...competetive play,this implies priority on player-i/o including netcode
+,"...being a spectator ""e-sport""",implies good observer/replay support
+,...freedom of (three-dimensional) movement,real-world-physics meets future technology
+,...customization,"from weapons over hud to avatar, all in player's hand"
+,,
+,things you can expect,
+,private server hosting,competition needs maximal performance
+,user-generated content,e.g. map-making contests etc.
+,performance optimization,toasters welcome
+,regular user-feedback-based updates,we care
+,,
+,things you can expect not to see,
+,"a ""modern"" shooter (in terms of gunplay)","no ads/sprinting, forcing gunplay to only happen at sluggish speeds"
+,"a ""modern"" shooter (in terms of regeneration)","no hide behind the corner, suck your thumb, full regeneration in 2[s]"
+,"a ""modern"" shooter (in terms of monetization)","no patch-like dlcs, i.e. you will not pay for new maps etc."
+,,
+,"things we would love to [stretch goals, kind-of]",
+,3D / occulus rift support,hell yeah
+,positional audio for coms,e.g. mumble interface

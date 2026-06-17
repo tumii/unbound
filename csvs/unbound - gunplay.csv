@@ -1,0 +1,35 @@
+,,
+,tumi's unbound,
+,gun-play,
+,,
+,key-binds,
+,"shoot, reload, weapon 1-5",business as usual
+,melee- / throw-keys,"direct-use shortcuts available, can also bind e.g. grenades to a slot, cs-style"
+,zoom,"available with all weapons at all times, different zoomlevels or seamless (option if fov-scaled sensitivity or not)"
+,targeting-laser,"also always available, lot of uses, see below"
+,,
+,general,
+,weapons,are designed to be customizable and well balanced; this game will have almost no hitscan and even less oneshotting
+,randomness,at the moment there is none (projectile based weapons with fall-off over distance at high speeds are hard-enough to aim with)
+,time-to-kill,"will vary a lot but be typically in the scope of 1-3 seconds (at high accuracy, which should be hard to achieve (given movement)"
+,time-to-switch-weapons,really short
+,inheritance,"weapons inherit your speed, i.e. if you move at 200kph and throw a grenade at maybe 50kph it will fly with 250kph and not drop somewhere behind you; this is paramount when it comes to chasing down opponents when both combatants have a certain speed. For beginners and people who do not like this, there is a setting to set inheritance per weapon per loadout"
+,,
+,reloading?,
+,general,"only some weapons have actual magazines, yet, the reload time (time between shots) for some weapons is rather high"
+,off-hand reload,weapons you are not currently holding are reloaded at half-speed (or less if more than one weapon is passively reloading)
+,what for?,"weapon-switching will be really fast, so a skilled player can utilize more than one weapon at the same time"
+,,
+,melee?,
+,implementation,"you hit a small arc in front of you, no assistance what-so-ever; we aim for having some stylish weapons (not affecting stats)"
+,viability,"rarely against somebody who knows how to play; yet if you get it, it will be the more rewarding"
+,,
+,throwing?,
+,the arm slot,"your armor is equipped with a multi-function arm, usually used to toss grenades"
+,(vff) i have the flag,"when you are grabbing the flag, you loose the ability to throw something other than the flag"
+,(vft) take the flag from me,"you can throw the flag like a grenade, making (e)-sport passes possible \o/"
+,,
+,targeting laser?!?,
+,idea,"marking enemies helps your team in positioning, focus fire etc. (marked enemies are visible on minimap for like 2[s])"
+,what else?,"object-related auto talk (destroy this, give me the flag, ...) and aim-assist function"
+,aim assist?!?,"marking a point on map everybody on your team in range that is equipped with a projectile-based weapon is shown the correct angle to aim at in order to hit that position; it might sound trivial at first but bombarding something long range while you maybe don't even see it and are traveling at > 100kph can be difficult, especially for beginners not used to inheritance"

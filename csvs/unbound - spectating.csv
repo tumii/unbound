@@ -1,0 +1,15 @@
+,,
+,tumi's unbound,
+,spectating,
+,,
+,spectating,
+,format,"three kinds of specating: in-game, out-of-game, overview"
+,in-game,"connect with usual client, get server data like usual client, just fly around as ""ghost""; e.g. for admins"
+,out-of-game,"use demo player to access server-side stream, has certain delay, cannot interact with players ; e.g. for casters"
+,overview,"like above but just show minimap version of game-play, for mobile-clients or as second overview for casters etc."
+,general,"have tools available (hotkeys for players, places, flags; mini stats (see starcraft)) at launch!"
+,,
+,demos,
+,format,stream of events (player input + net input) with snapshots (for faster jumping back&forth)
+,saved where?,"server side and client side => server-side demos can be ""enriched"" by client-side more dense input data"
+,watched how?,"external demo player (even browser-plugin-based?) should be possible and convenient (including fast forward, rewind etc.)"

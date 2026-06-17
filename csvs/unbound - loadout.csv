@@ -1,0 +1,34 @@
+,,
+,tumi's unbound,
+,loadout,
+,,
+,armor,
+,general,"players can choose from three armor classes: light, medium and heavy. All armors provide a certain amount of hitpoints, energy and inventory slots at the cost of weight and air drag. All armors come with a regenerating shield (same for all armors), a jetpack and skiing boots. Slots in comon: melee, sidearm and small weapon slots; arm-slot and pack-slot are also available to all."
+,light,fastest armor (best weight/thrust relation); comes with no additional slot; can carry 3 grenades
+,medium,"most versatile armor, comes with an additional medium slot; can carry 4 grenades"
+,heavy,"most durable and most firepower, yet far slower armor; comes with a medium and a large slot; can carry 5 grenades"
+,,
+,slots,
+,melee (cc),"all armors; few different weapons to choose from, lot of skins"
+,sidearm (sa),"all armors; plenty unique weapons to choose from, some (very few) armor specific weapons"
+,small (s),"all armors; small versions of all default weapons, some (very few) armor specific weapons"
+,medium (m),"medium/heavy armor; medium versions of all default weapons, some (very few) armor specific weapons"
+,large (l),"heavy armors only; large versions of all default weapons, some (very few) armor specific weapons"
+,arm-slot,"all armors; usually grenades (# carried varies on armor), or deployables but also unique choices for replacing the arm are available (though this affects flagplay (see below))"
+,pack,all armors; packs can grant passive and/or active benefits ranging from buffing single stats (e.g. energy regen) to adding new features to your armor (for instance adding a energy-based shield)
+,,
+,categories: 'default' vs 'specific' (unique),
+,general,all weapons are categorized to be either 'default' or 'unique' where the former are available in three forms (small/medium/large) and have no armor restriction whereas the latter have a given size and somtimes armor restrictions
+,specific,"a good example would be a mortar; it is only available in 'large' and thus restricted to 'heavy armor'. The 'sniper rifle', on the other hand, is only available for light armors and requires a 'small' weapon slot"
+,default,"most weapons are available as small, medium and large variant. The larger versions usually grow in dps. This means you have to decide: do i take a medium disc launcher and a small chaingun with me, or the other way around. This greatly increases the number of possible loadouts and thus provides players the possibility to play according to their personal style"
+,,
+,very special: the arm slot,
+,general,"the default arm is very multifunctional since it can not only toss grenades/deploy deployables but also carry the flag or return it. there are alternatives for very specialized roles that can, however, not effectively play the usual objective: the flag."
+,grenades,grenades in unbound are built modular from a chasis and the payload. examples for a chasis would be sticky or bouncy. there are various payloads ranging from pure damage to high utility.
+,deployables,are an alternative to grenades and take up all grenade slots
+,alternatives,we are considering an additional (medium) weaponslot or for instance a grappling hook (with only a few shots); all movement enhancing options (apart from what your armor has to offer and the usual 'rocket-jumping') are bound to this single slot. this facilitates the balancing.
+,,
+,packs,
+,general,"packs are not armor specific, i.e. you can equip a 'energy-regen' pack in a light or a heavy armor, both will get the same buff."
+,active,active packs consume energy in return for a specific effect (e.g. shield pack)
+,passive,"passive packs continuously give a certain buff, for instance the 'armor pack' grants a small damage reduction (great against chaingun bullets, not so against discs)"
