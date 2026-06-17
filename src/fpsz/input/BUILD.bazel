@@ -1,0 +1,12 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "input",
+    srcs = ["input_sampler.cpp"],
+    hdrs = ["input_sampler.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics",
+        "//third_party/sdl3",
+    ],
+)

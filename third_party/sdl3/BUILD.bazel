@@ -1,0 +1,10 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Wraps the system-installed SDL3 (not available in the Bazel Central
+# Registry). Headers live on clang's default include path, so no extra
+# includes are needed beyond the link flag.
+cc_library(
+    name = "sdl3",
+    linkopts = ["-lSDL3"],
+    visibility = ["//visibility:public"],
+)

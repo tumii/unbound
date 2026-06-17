@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "physics",
+    srcs = [
+        "physics_world.cpp",
+        "terrain.cpp",
+    ],
+    hdrs = [
+        "constants.hpp",
+        "physics_world.hpp",
+        "state.hpp",
+        "terrain.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/core"],
+)

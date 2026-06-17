@@ -1,0 +1,12 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "render",
+    srcs = ["renderer.cpp"],
+    hdrs = ["renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics",
+        "//third_party/sdl3",
+    ],
+)
