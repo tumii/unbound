@@ -7,6 +7,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/fpsz/physics",
+        "//src/fpsz/world",
         "//third_party/sdl3",
+        "@imgui",
     ],
 )

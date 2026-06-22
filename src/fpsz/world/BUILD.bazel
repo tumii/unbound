@@ -1,0 +1,14 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "world",
+    srcs = ["map_data.cpp"],
+    hdrs = ["map_data.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "gen_rolling_hills",
+    srcs = ["gen_rolling_hills.cpp"],
+    deps = [":world"],
+)

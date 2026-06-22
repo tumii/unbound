@@ -8,12 +8,27 @@ namespace fpsz {
 
 struct PlayerState {
     std::int64_t timestamp_ns = 0;  // tick_index * 10'000'000, derived not wall-clock-sampled
-    Vec2i position;                 // mm
-    Vec2iVel velocity;               // mm/s
-    std::int32_t energy_milli = 100000;  // 0..100000 = 0..100%
+    Vec3i position;                 // mm
+    Vec3iVel velocity;              // mm/s
+    std::int32_t energy = 1000;     // energy pool units, see constants.hpp
     bool grounded = false;
     bool jetting = false;
     bool prev_jump_held = false;  // for rising-edge jump detection, kept in state so step() stays pure
+
+    // Dash double-tap detection: rising-edge + last-press-timestamp
+    // tracking for the jet key, kept in state so step() stays pure.
+    bool prev_jet_held = false;
+    std::int64_t last_jet_press_ns = -1;
+
+    // Debug/visualization only, not authoritative physics state: the
+    // force-vector breakdown from the most recent step(), in mm/s^2
+    // (ground_normal is a unit vector, not an acceleration).
+    Vec3d debug_gravity_accel;
+    Vec3d debug_ground_friction_accel;
+    Vec3d debug_air_drag_accel;
+    Vec3d debug_thrust_accel;
+    Vec3d debug_net_accel;
+    Vec3d debug_ground_normal;
 };
 
 struct PlayerInputState {

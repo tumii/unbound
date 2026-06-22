@@ -9,20 +9,97 @@ namespace fpsz {
 inline constexpr double kPhysicsTickSeconds = 0.01;  // 100 Hz, n = 10ms
 
 inline constexpr double kGravityMmPerSecond2 = 9810.0;
-inline constexpr double kGroundFrictionCoeff = 6.0;     // 1/s, viscous (proportional to speed)
-inline constexpr double kSkiFrictionCoeff = 0.05;        // 1/s, near-zero while skiing
-inline constexpr double kAirDragCoeff = 0.4;             // 1/s, always applied
 
-inline constexpr double kJetForceMmPerSecond2 = 14000.0;  // must exceed gravity for hover/ascent
+// Ego mass + thruster force: acceleration is always derived as
+// force/mass rather than hardcoded, so heavier loadouts can be tuned
+// later by changing mass/force constants without touching the physics.
+inline constexpr double kEgoMassKg = 100.0;
+inline constexpr double kThrusterForceNewtons = 1500.0 * 1.3;  // +30% thrust per energy
+inline constexpr double kThrustAccelMmPerSecond2 = (kThrusterForceNewtons / kEgoMassKg) * 1000.0;
+
+// Aerodynamic drag: a quadratic-in-speed force (F = k * v^2, folding in
+// 0.5*rho*Cd*A/mass into one armor-dependent constant, expressed
+// directly as an acceleration coefficient in this engine's mm/s units).
+// This is the single starting "armor type"; later loadouts get their
+// own value. Deliberately small at normal running speed so ground
+// friction -- not drag -- is what caps running at kRunTopSpeed.
+inline constexpr double kArmorDragCoeff = 2e-6;  // 1/mm
+
+// Stiction: below this speed, with no run/ski input, an *extra*
+// deceleration is added on top of normal ground friction: 0 extra at
+// kStictionSpeedMmPerSecond (continuous hand-off -- normal friction's
+// own decel at that speed is unchanged, only growing below it) and
+// increasing linearly as speed drops, maxing out at v=0. Must be
+// additive, not a replacement, or there'd be a jump in total
+// deceleration right at the threshold (the original bug here caused
+// speed to stutter around the boundary instead of settling).
+inline constexpr double kStictionSpeedMmPerSecond = 3000.0;  // 3 m/s
+inline constexpr double kStictionMaxDecelMmPerSecond2 = 20000.0;  // extra decel at v=0
+
+// Skiing only "really" engages (near-zero friction) once already moving
+// at least this fast -- below it, holding ski behaves just like running
+// (full friction + leg drive). Without this, holding ski + a movement
+// key is a free, frictionless uphill-propulsion exploit, since leg
+// drive would otherwise go almost entirely unopposed.
+inline constexpr double kSkiMinSpeedMmPerSecond = 8000.0;  // 8 m/s
+
+// Running: drive acceleration while grounded and a movement key is
+// held -- a fixed "how hard the legs push" feel constant. Ground
+// friction is then *derived* so the equilibrium (drive == friction +
+// drag) lands exactly at kRunTopSpeed, now that drag's contribution at
+// that speed is small.
+inline constexpr double kRunTopSpeedMmPerSecond = 10000.0;  // 10 m/s
+inline constexpr double kRunAccelMmPerSecond2 = 64000.0;
+inline constexpr double kGroundFrictionCoeff =
+    (kRunAccelMmPerSecond2 -
+     kArmorDragCoeff * kRunTopSpeedMmPerSecond * kRunTopSpeedMmPerSecond) /
+    kRunTopSpeedMmPerSecond;  // 1/s, viscous (proportional to speed)
+inline constexpr double kSkiFrictionCoeff = 0.01;  // 1/s, near-zero while (really) skiing
+
 inline constexpr double kJumpImpulseMmPerSecond = 4500.0;
 
-inline constexpr std::int32_t kEnergyMaxMilli = 100000;
-inline constexpr std::int32_t kEnergyDrainPerSecondMilli = 40000;
-inline constexpr std::int32_t kEnergyRegenPerSecondMilli = 80000;
+// Dash: hold a direction (any of the 4 direction keys) and double-tap
+// jet within this window for an instant impulse in that direction --
+// dashing with the jets, since it spends jet energy anyway.
+inline constexpr std::int64_t kDashDoubleTapWindowNs = 300'000'000;  // 0.3s
+inline constexpr double kDashImpulseMmPerSecond = 4500.0;
+inline constexpr std::int32_t kDashEnergyCost = 300;
 
-// Half-pipe mock terrain: height(x) = kHalfPipeCurvature * x^2 (1/mm).
-// Stands in for a future per-map baked-in ground-height/normal lookup.
-inline constexpr double kHalfPipeCurvature = 0.00015;
+// Below this speed, velocity is hard-zeroed rather than left to decay
+// asymptotically, so integer-rounding residue can't linger forever.
+// Must stay well below any real single-tick velocity contribution, or
+// it fights legitimate accumulation instead of just cleaning up noise --
+// gravity alone adds kGravityMmPerSecond2 * kPhysicsTickSeconds = 98.1
+// mm/s per tick, so a 100 mm/s threshold (the original value here)
+// silently zeroed every tick of free-fall starting from rest, making an
+// object fall in 0.98mm/tick sawtooth steps forever instead of
+// accelerating (the bug behind "stuck at the wall, sinking only
+// slowly"). 5 mm/s comfortably catches rounding noise while staying an
+// order of magnitude below that.
+inline constexpr double kZeroVelocityThresholdMmPerSecond = 5.0;  // 0.005 m/s
+
+// Impact energy transfer: of the velocity component pointing into a
+// surface, kImpactBounceFraction of it reflects back as a direct
+// velocity (a restitution coefficient, e.g. "5% of impact speed bounces
+// back" at a head-on hit), and the *energy* budget left over after that
+// either redirects into existing tangential motion or is dissipated --
+// weighted by impact angle. s = (inward speed / total speed) is exactly
+// sin(impact angle from the surface): s=1 is a head-on hit (no
+// tangential motion to begin with, so the only outcome is the bounce;
+// everything else dissipates); s=0 is a grazing hit (inward energy is
+// ~0 to begin with, so there's essentially nothing to redistribute --
+// it just keeps sliding). See ResolveImpactVelocity() and
+// physics_world_test.cc for why this must be done in energy (v^2) terms
+// rather than by summing speed deltas directly: doing the latter can
+// produce a resultant speed *larger* than the incoming speed.
+inline constexpr double kImpactBounceFraction = 0.05;
+
+// Energy pool: an abstract resource (not tied to a real-world unit), not
+// percent-based, per the "1000 pool / 500 per second" design.
+inline constexpr std::int32_t kEnergyMax = 1000;
+inline constexpr std::int32_t kEnergyDrainPerSecond = 1000;  // tunable starting value
+inline constexpr std::int32_t kEnergyRegenPerSecond = 500;
+
 inline constexpr double kGroundEpsilonMm = 2.0;  // grounded-contact tolerance
 
 }  // namespace fpsz
