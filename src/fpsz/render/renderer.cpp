@@ -1,18 +1,23 @@
 #include "src/fpsz/render/renderer.hpp"
 
+#include <imgui.h>
+
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
-#include "src/fpsz/physics/terrain.hpp"
 
 namespace fpsz {
 
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr int kArcSegments = 20;
-constexpr double kPlayerRadiusMm = 400.0;
+constexpr int kArcSegments = 16;
+
+// Ego dimensions: 1.8m tall, 0.6m diameter "pill" (cylinder + rounded caps).
+constexpr double kEgoHeightMm = 1800.0;
+constexpr double kEgoRadiusMm = 300.0;
 
 SDL_FPoint WorldToScreen(const Camera& camera, double world_x, double world_z) {
     SDL_FPoint p;
@@ -21,27 +26,163 @@ SDL_FPoint WorldToScreen(const Camera& camera, double world_x, double world_z) {
     return p;
 }
 
+// Appends a filled circular-arc fan (center + arc points) to vertices/indices.
+void AppendArcFan(std::vector<SDL_Vertex>* vertices, std::vector<int>* indices,
+                   const Camera& camera, double center_x, double center_z, double radius,
+                   double angle_start, double angle_end, const SDL_FColor& color) {
+    const int base_index = static_cast<int>(vertices->size());
+
+    SDL_Vertex center_vertex;
+    center_vertex.position = WorldToScreen(camera, center_x, center_z);
+    center_vertex.color = color;
+    center_vertex.tex_coord = SDL_FPoint{0.0f, 0.0f};
+    vertices->push_back(center_vertex);
+
+    for (int i = 0; i <= kArcSegments; ++i) {
+        const double angle =
+            angle_start + (angle_end - angle_start) * static_cast<double>(i) / kArcSegments;
+        const double wx = center_x + radius * std::cos(angle);
+        const double wz = center_z + radius * std::sin(angle);
+
+        SDL_Vertex v;
+        v.position = WorldToScreen(camera, wx, wz);
+        v.color = color;
+        v.tex_coord = SDL_FPoint{0.0f, 0.0f};
+        vertices->push_back(v);
+    }
+
+    for (int i = 1; i <= kArcSegments; ++i) {
+        indices->push_back(base_index);
+        indices->push_back(base_index + i);
+        indices->push_back(base_index + i + 1);
+    }
+}
+
+// Draws a labeled arrow from `from` to `to` on an ImGui draw list.
+void DrawArrow(ImDrawList* draw_list, ImVec2 from, ImVec2 to, ImU32 color, const char* label) {
+    draw_list->AddLine(from, to, color, 2.0f);
+
+    const ImVec2 delta{to.x - from.x, to.y - from.y};
+    const float len = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+    if (len > 1.0f) {
+        const ImVec2 unit{delta.x / len, delta.y / len};
+        const ImVec2 perp{-unit.y, unit.x};
+        constexpr float kHeadLen = 9.0f;
+        constexpr float kHeadWidth = 4.5f;
+        const ImVec2 base{to.x - unit.x * kHeadLen, to.y - unit.y * kHeadLen};
+        const ImVec2 left{base.x + perp.x * kHeadWidth, base.y + perp.y * kHeadWidth};
+        const ImVec2 right{base.x - perp.x * kHeadWidth, base.y - perp.y * kHeadWidth};
+        draw_list->AddTriangleFilled(to, left, right, color);
+    }
+    if (label != nullptr) {
+        draw_list->AddText(ImVec2(to.x + 4.0f, to.y + 4.0f), color, label);
+    }
+}
+
+// Pill/capsule: a rounded-bottom cap, a straight cylindrical body, and a
+// rounded-top cap. `base_z` is the ground-contact point (the capsule's
+// lowest point), matching how physics treats the player as a point
+// sitting on the contact surface. `center_x` here is a *screen-space
+// horizontal world coordinate* (signed distance along the slice), not
+// necessarily true world x.
+void DrawCapsule(SDL_Renderer* renderer, const Camera& camera, double center_x, double base_z,
+                  const SDL_FColor& color) {
+    const double bottom_cap_z = base_z + kEgoRadiusMm;
+    const double top_cap_z = base_z + kEgoHeightMm - kEgoRadiusMm;
+
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+
+    // Bottom hemisphere (lower half: angles pi..2pi).
+    AppendArcFan(&vertices, &indices, camera, center_x, bottom_cap_z, kEgoRadiusMm, kPi, 2.0 * kPi,
+                 color);
+    // Top hemisphere (upper half: angles 0..pi).
+    AppendArcFan(&vertices, &indices, camera, center_x, top_cap_z, kEgoRadiusMm, 0.0, kPi, color);
+
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                        indices.data(), static_cast<int>(indices.size()));
+
+    // Cylindrical body connecting the two caps' equators.
+    const SDL_FPoint body[4] = {
+        WorldToScreen(camera, center_x - kEgoRadiusMm, bottom_cap_z),
+        WorldToScreen(camera, center_x + kEgoRadiusMm, bottom_cap_z),
+        WorldToScreen(camera, center_x + kEgoRadiusMm, top_cap_z),
+        WorldToScreen(camera, center_x - kEgoRadiusMm, top_cap_z),
+    };
+    const SDL_Vertex body_vertices[4] = {
+        {body[0], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[1], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[2], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[3], color, SDL_FPoint{0.0f, 0.0f}},
+    };
+    const int body_indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
+}
+
 }  // namespace
+
+double SliceCoordinate(const Slice& slice, double world_x, double world_y) {
+    return Dot(Vec3d{world_x - slice.origin.x, world_y - slice.origin.y, 0.0}, slice.direction);
+}
 
 Camera MakeDefaultCamera(int window_width, int window_height) {
     Camera camera;
-    camera.pixels_per_mm = 0.15;
+    camera.pixels_per_mm = kMaxPixelsPerMm;
     camera.origin_screen_x = window_width / 2.0;
     camera.origin_screen_y = window_height - 100.0;  // ground line 100px above the bottom edge
     return camera;
 }
 
-void DrawGround(SDL_Renderer* renderer, const Camera& camera, int window_width,
-                 int window_height) {
-    constexpr int kSamples = 80;
+double MinPixelsPerMm(const GameMap& map, int window_width) {
+    return window_width / (map.width_m * 1000.0);
+}
+
+void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm) {
+    constexpr double kZoomStepFactor = 1.15;
+    camera->pixels_per_mm *= std::pow(kZoomStepFactor, wheel_y);
+    if (camera->pixels_per_mm < min_pixels_per_mm) camera->pixels_per_mm = min_pixels_per_mm;
+    if (camera->pixels_per_mm > kMaxPixelsPerMm) camera->pixels_per_mm = kMaxPixelsPerMm;
+}
+
+void FollowCamera(Camera* camera, double target_slice_coord, double target_world_z,
+                   const GameMap& map, int window_width, int window_height) {
+    const double half_map_width_mm = map.width_m * 1000.0 / 2.0;
+    const double half_visible_width_mm = window_width / (2.0 * camera->pixels_per_mm);
+    const double max_center = half_map_width_mm - half_visible_width_mm;
+
+    double center = target_slice_coord;
+    if (max_center < 0.0) {
+        center = 0.0;  // whole map already fits on screen; nothing to follow
+    } else if (center > max_center) {
+        center = max_center;
+    } else if (center < -max_center) {
+        center = -max_center;
+    }
+
+    camera->origin_screen_x = window_width / 2.0 - center * camera->pixels_per_mm;
+    // No horizontal-edge-style clamp vertically (the map has no height
+    // boundary), so this just centers the player vertically on screen.
+    camera->origin_screen_y = window_height / 2.0 + target_world_z * camera->pixels_per_mm;
+}
+
+void DrawGround(SDL_Renderer* renderer, const Camera& camera, const GameMap& map,
+                 const Slice& slice, int window_width, int window_height) {
+    constexpr int kSamples = 160;
     const double half_width_mm = window_width / (2.0 * camera.pixels_per_mm);
+    // Sample relative to the camera's *current* center (in slice
+    // coordinates), not slice-distance 0 -- otherwise, once the camera
+    // has followed the player away from the origin, the sampled range
+    // can miss the visible window entirely.
+    const double center_s = (window_width / 2.0 - camera.origin_screen_x) / camera.pixels_per_mm;
 
     std::vector<SDL_FPoint> curve_points;
     curve_points.reserve(kSamples + 1);
     for (int i = 0; i <= kSamples; ++i) {
-        const double x_mm = -half_width_mm + (2.0 * half_width_mm) * i / kSamples;
-        const GroundSample ground = SampleGround(x_mm);
-        curve_points.push_back(WorldToScreen(camera, x_mm, ground.height_mm));
+        const double s = center_s - half_width_mm + (2.0 * half_width_mm) * i / kSamples;
+        const double world_x = slice.origin.x + slice.direction.x * s;
+        const double world_y = slice.origin.y + slice.direction.y * s;
+        const GroundSample ground = SampleGround(map, world_x, world_y);
+        curve_points.push_back(WorldToScreen(camera, s, ground.height_mm));
     }
 
     // Solid-looking fill: a vertical curtain from the curve down to the
@@ -55,44 +196,178 @@ void DrawGround(SDL_Renderer* renderer, const Camera& camera, int window_width,
     SDL_RenderLines(renderer, curve_points.data(), static_cast<int>(curve_points.size()));
 }
 
-void DrawPlayer(SDL_Renderer* renderer, const Camera& camera, const PlayerState& state) {
-    const double center_x = static_cast<double>(state.position.x);
-    const double center_z = static_cast<double>(state.position.z);
-    const SDL_FColor color{0.3f, 0.8f, 0.5f, 1.0f};
+void DrawPlayer(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
+                const PlayerState& state) {
+    const double s = SliceCoordinate(slice, static_cast<double>(state.position.x),
+                                      static_cast<double>(state.position.y));
+    DrawCapsule(renderer, camera, s, static_cast<double>(state.position.z),
+                SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
+}
 
-    std::vector<SDL_Vertex> vertices;
-    vertices.reserve(kArcSegments + 2);
+void DrawTrail(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
+               const std::vector<TrailEntry>& trail, std::int64_t now_ns) {
+    constexpr std::int64_t kTrailLifetimeNs = 1'000'000'000;  // 1 second
+    constexpr float kStartAlpha = 0.5f;
 
-    SDL_Vertex center_vertex;
-    center_vertex.position = WorldToScreen(camera, center_x, center_z);
-    center_vertex.color = color;
-    center_vertex.tex_coord = SDL_FPoint{0.0f, 0.0f};
-    vertices.push_back(center_vertex);
+    for (const TrailEntry& entry : trail) {
+        const std::int64_t age_ns = now_ns - entry.timestamp_ns;
+        if (age_ns < 0 || age_ns >= kTrailLifetimeNs) continue;
 
-    // Arc from angle 0 to pi traces the upper half of the circle (z >= center),
-    // i.e. a dome sitting flat-side-down on the ground.
-    for (int i = 0; i <= kArcSegments; ++i) {
-        const double angle = kPi * static_cast<double>(i) / static_cast<double>(kArcSegments);
-        const double wx = center_x + kPlayerRadiusMm * std::cos(angle);
-        const double wz = center_z + kPlayerRadiusMm * std::sin(angle);
+        const float age_fraction =
+            static_cast<float>(age_ns) / static_cast<float>(kTrailLifetimeNs);
+        const float alpha = kStartAlpha * (1.0f - age_fraction);
 
-        SDL_Vertex v;
-        v.position = WorldToScreen(camera, wx, wz);
-        v.color = color;
-        v.tex_coord = SDL_FPoint{0.0f, 0.0f};
-        vertices.push_back(v);
+        const double s = SliceCoordinate(slice, static_cast<double>(entry.position.x),
+                                          static_cast<double>(entry.position.y));
+        DrawCapsule(renderer, camera, s, static_cast<double>(entry.position.z),
+                    SDL_FColor{0.3f, 0.8f, 0.5f, alpha});
+    }
+}
+
+void DrawDebugVectors(const Camera& camera, const Slice& slice, const PlayerState& state) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+
+    const double center_s = SliceCoordinate(slice, static_cast<double>(state.position.x),
+                                             static_cast<double>(state.position.y));
+    const double center_z = static_cast<double>(state.position.z) + kEgoHeightMm * 0.5;
+    const SDL_FPoint origin_sdl = WorldToScreen(camera, center_s, center_z);
+    const ImVec2 origin(origin_sdl.x, origin_sdl.y);
+
+    // Fixed screen-space scale (independent of camera zoom) so the
+    // overlay stays legible at any zoom level: gravity always draws at
+    // ~70px.
+    constexpr double kAccelPixelsPerUnit = 70.0 / kGravityMmPerSecond2;
+    constexpr double kNormalPixelLength = 50.0;
+    constexpr double kMinAccelToDraw = 50.0;  // mm/s^2, skip near-zero arrows
+
+    // Projects a world-space (x,y,z) vector onto the slice's horizontal
+    // axis (for screen x) and keeps z as screen y, so an arrow lying
+    // entirely along the slice direction draws as purely horizontal
+    // regardless of the slice's actual world-space angle.
+    const auto accel_point = [&](const Vec3d& a) {
+        const double horizontal = Dot(Vec3d{a.x, a.y, 0.0}, slice.direction);
+        return ImVec2(origin.x + static_cast<float>(horizontal * kAccelPixelsPerUnit),
+                       origin.y - static_cast<float>(a.z * kAccelPixelsPerUnit));
+    };
+
+    DrawArrow(draw_list, origin, accel_point(state.debug_gravity_accel), IM_COL32(255, 80, 80, 255),
+              "gravity");
+    if (Dot(state.debug_ground_friction_accel, state.debug_ground_friction_accel) >
+        kMinAccelToDraw * kMinAccelToDraw) {
+        DrawArrow(draw_list, origin, accel_point(state.debug_ground_friction_accel),
+                  IM_COL32(255, 180, 60, 255), "ground friction");
+    }
+    if (Dot(state.debug_air_drag_accel, state.debug_air_drag_accel) >
+        kMinAccelToDraw * kMinAccelToDraw) {
+        DrawArrow(draw_list, origin, accel_point(state.debug_air_drag_accel),
+                  IM_COL32(100, 160, 255, 255), "air drag");
+    }
+    if (state.jetting) {
+        DrawArrow(draw_list, origin, accel_point(state.debug_thrust_accel),
+                  IM_COL32(80, 255, 120, 255), "thrust");
+    }
+    DrawArrow(draw_list, origin, accel_point(state.debug_net_accel), IM_COL32(255, 255, 255, 255),
+              "net");
+
+    const double normal_horizontal =
+        Dot(Vec3d{state.debug_ground_normal.x, state.debug_ground_normal.y, 0.0}, slice.direction);
+    const ImVec2 normal_point(
+        origin.x + static_cast<float>(normal_horizontal * kNormalPixelLength),
+        origin.y - static_cast<float>(state.debug_ground_normal.z * kNormalPixelLength));
+    DrawArrow(draw_list, origin, normal_point, IM_COL32(80, 220, 220, 255), "ground normal");
+}
+
+BirdsEyeCamera MakeBirdsEyeCamera(const GameMap& map, int window_width, int window_height) {
+    const double margin_px = 40.0;
+    const double usable_width = window_width - 2.0 * margin_px;
+    const double usable_height = window_height - 2.0 * margin_px;
+    const double pixels_per_mm =
+        std::min(usable_width / (map.width_m * 1000.0), usable_height / (map.depth_m * 1000.0));
+
+    BirdsEyeCamera camera;
+    camera.pixels_per_mm = pixels_per_mm;
+    camera.origin_screen_x = window_width / 2.0;
+    camera.origin_screen_y = window_height / 2.0;
+    return camera;
+}
+
+Vec3d BirdsEyeScreenToWorld(const BirdsEyeCamera& camera, float screen_x, float screen_y) {
+    return Vec3d{(screen_x - camera.origin_screen_x) / camera.pixels_per_mm,
+                 (screen_y - camera.origin_screen_y) / camera.pixels_per_mm, 0.0};
+}
+
+void DrawBirdsEyeView(SDL_Renderer* renderer, const BirdsEyeCamera& camera, const GameMap& map,
+                       const Vec3d* spawn_point, float mouse_x, float mouse_y) {
+    constexpr int kGridSamples = 60;
+    const double half_width_mm = map.width_m * 1000.0 / 2.0;
+    const double half_depth_mm = map.depth_m * 1000.0 / 2.0;
+    const double cell_w = (2.0 * half_width_mm) / kGridSamples;
+    const double cell_h = (2.0 * half_depth_mm) / kGridSamples;
+
+    // First pass: sample heights so the shading can normalize against
+    // this map's actual min/max instead of an assumed range.
+    std::vector<double> heights(static_cast<std::size_t>(kGridSamples) * kGridSamples);
+    double min_height = 1e18;
+    double max_height = -1e18;
+    for (int iy = 0; iy < kGridSamples; ++iy) {
+        const double world_y = -half_depth_mm + (iy + 0.5) * cell_h;
+        for (int ix = 0; ix < kGridSamples; ++ix) {
+            const double world_x = -half_width_mm + (ix + 0.5) * cell_w;
+            const double h = SampleGround(map, world_x, world_y).height_mm;
+            heights[static_cast<std::size_t>(iy) * kGridSamples + ix] = h;
+            min_height = std::min(min_height, h);
+            max_height = std::max(max_height, h);
+        }
+    }
+    const double height_range = std::max(1.0, max_height - min_height);
+
+    for (int iy = 0; iy < kGridSamples; ++iy) {
+        const double world_y = -half_depth_mm + iy * cell_h;
+        for (int ix = 0; ix < kGridSamples; ++ix) {
+            const double world_x = -half_width_mm + ix * cell_w;
+            const double h = heights[static_cast<std::size_t>(iy) * kGridSamples + ix];
+            const double t = (h - min_height) / height_range;  // 0=lowest, 1=highest
+            const Uint8 shade = static_cast<Uint8>(40.0 + 180.0 * t);
+
+            const float sx0 = static_cast<float>(camera.origin_screen_x + world_x * camera.pixels_per_mm);
+            const float sy0 = static_cast<float>(camera.origin_screen_y + world_y * camera.pixels_per_mm);
+            const float sx1 = static_cast<float>(camera.origin_screen_x +
+                                                   (world_x + cell_w) * camera.pixels_per_mm);
+            const float sy1 = static_cast<float>(camera.origin_screen_y +
+                                                   (world_y + cell_h) * camera.pixels_per_mm);
+
+            const SDL_FRect rect{sx0, sy0, sx1 - sx0, sy1 - sy0};
+            SDL_SetRenderDrawColor(renderer, shade, shade, static_cast<Uint8>(shade * 0.9), 255);
+            SDL_RenderFillRect(renderer, &rect);
+        }
     }
 
-    std::vector<int> indices;
-    indices.reserve(kArcSegments * 3);
-    for (int i = 1; i <= kArcSegments; ++i) {
-        indices.push_back(0);
-        indices.push_back(i);
-        indices.push_back(i + 1);
-    }
+    // Map boundary outline.
+    SDL_SetRenderDrawColor(renderer, 220, 220, 220, 255);
+    const SDL_FRect border{
+        static_cast<float>(camera.origin_screen_x - half_width_mm * camera.pixels_per_mm),
+        static_cast<float>(camera.origin_screen_y - half_depth_mm * camera.pixels_per_mm),
+        static_cast<float>(2.0 * half_width_mm * camera.pixels_per_mm),
+        static_cast<float>(2.0 * half_depth_mm * camera.pixels_per_mm),
+    };
+    SDL_RenderRect(renderer, &border);
 
-    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
-                        indices.data(), static_cast<int>(indices.size()));
+    if (spawn_point != nullptr) {
+        const float px =
+            static_cast<float>(camera.origin_screen_x + spawn_point->x * camera.pixels_per_mm);
+        const float py =
+            static_cast<float>(camera.origin_screen_y + spawn_point->y * camera.pixels_per_mm);
+
+        // Crosshair marker at the chosen spawn point.
+        SDL_SetRenderDrawColor(renderer, 255, 220, 60, 255);
+        SDL_RenderLine(renderer, px - 8, py, px + 8, py);
+        SDL_RenderLine(renderer, px, py - 8, px, py + 8);
+
+        // Live preview line out to the current mouse position, showing
+        // the slice direction that would be picked by clicking now.
+        SDL_SetRenderDrawColor(renderer, 255, 220, 60, 160);
+        SDL_RenderLine(renderer, px, py, mouse_x, mouse_y);
+    }
 }
 
 }  // namespace fpsz

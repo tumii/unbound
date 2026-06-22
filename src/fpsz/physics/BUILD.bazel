@@ -1,17 +1,27 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
     name = "physics",
     srcs = [
         "physics_world.cpp",
-        "terrain.cpp",
     ],
     hdrs = [
         "constants.hpp",
         "physics_world.hpp",
         "state.hpp",
-        "terrain.hpp",
     ],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/core"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "physics_world_test",
+    srcs = ["physics_world_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
 )
