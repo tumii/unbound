@@ -3,10 +3,12 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "physics",
     srcs = [
+        "movement.cpp",
         "physics_world.cpp",
     ],
     hdrs = [
         "constants.hpp",
+        "movement.hpp",
         "physics_world.hpp",
         "state.hpp",
     ],
@@ -20,6 +22,15 @@ cc_library(
 cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "movement_test",
+    srcs = ["movement_test.cc"],
     deps = [
         ":physics",
         "@googletest//:gtest_main",

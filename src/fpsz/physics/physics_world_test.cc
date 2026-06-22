@@ -64,6 +64,77 @@ GameMap MakeTiltedTestMap() {
     return map;
 }
 
+// A linear plane tilted purely in x: height(x,y) = kSlope*x. Unlike
+// MakeTiltedTestMap (whose gradient has both x and y components, on
+// purpose, to test the slice-projection fix), a slice exactly along x
+// here experiences a slope force *entirely* within the slice -- no
+// cross-coupling into y to muddy an uphill-vs-downhill comparison.
+GameMap MakeXTiltedTestMap() {
+    GameMap map;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
+    constexpr double kSlope = 0.3;
+    const double normal_len = std::sqrt(kSlope * kSlope + 1.0);
+    for (int iy = 0; iy < 3; ++iy) {
+        for (int ix = 0; ix < 3; ++ix) {
+            const double x = -100.0 + ix * 100.0;
+            const std::size_t idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(kSlope * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-kSlope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+// A smooth, parabolic half-pipe: height(x,y) = kUShapeCoeff*x^2 (meters),
+// flat in y -- for testing energy conservation as gravity carries the
+// player through a direction change rather than just down one constant
+// slope. Deliberately curved rather than a sharp V: a kinked trough has
+// a *discontinuous* normal right at the bottom, exactly where speed (and
+// therefore the impact dissipated by ResolveImpactVelocity if the
+// integrator's straight-line step over one tick doesn't land exactly on
+// the new slope) peaks -- a real half-pipe doesn't have a seam, and
+// testing against one would conflate "skiing friction is too high" with
+// "the test track itself has an artificial energy sink".
+constexpr double kUShapeCoeff = 0.0125;  // height(40m) = 20m
+
+GameMap MakeUShapedTestMap() {
+    GameMap map;
+    map.width_m = 160.0;
+    map.depth_m = 20.0;
+    map.cell_size_m = 2.0;
+    constexpr int kGridWidth = 81;  // -80..80m in 2m steps
+    constexpr int kGridHeight = 3;
+    MapLayer layer;
+    layer.grid_width = kGridWidth;
+    layer.grid_height = kGridHeight;
+    layer.heights_m.resize(kGridWidth * kGridHeight);
+    layer.normals_xyz_m.resize(kGridWidth * kGridHeight * 3);
+    for (int iy = 0; iy < kGridHeight; ++iy) {
+        for (int ix = 0; ix < kGridWidth; ++ix) {
+            const double x = -80.0 + ix * 2.0;
+            const double slope = 2.0 * kUShapeCoeff * x;  // dheight/dx
+            const double normal_len = std::sqrt(slope * slope + 1.0);
+            const std::size_t idx = static_cast<std::size_t>(iy) * kGridWidth + ix;
+            layer.heights_m[idx] = static_cast<float>(kUShapeCoeff * x * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
 double Length(const Vec3d& v) { return std::sqrt(Dot(v, v)); }
 
 Vec3d NormalizedForTest(const Vec3d& v) {
@@ -304,6 +375,107 @@ TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
     // should have slid some distance along x), so this isn't just
     // trivially passing because nothing moved at all.
     EXPECT_NE(state.position.x, 0);
+}
+
+// Regression test for the refactor's "forces primary, gravity always
+// applies, making it harder to go up than down" goal: running uphill
+// (same leg-drive accel as running downhill) must cover less ground in
+// the same time, since gravity's tangential component continuously
+// opposes it, while the same component assists running downhill.
+TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
+    const GameMap map = MakeXTiltedTestMap();
+    // height(x,y) = 0.3*x, so +x is uphill, -x is downhill.
+    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+
+    PlayerState uphill;
+    uphill.position = Vec3i{0, 0, 0};
+    PlayerInputState run_uphill;
+    run_uphill.move_right = true;  // along +slice.direction == +x == uphill
+
+    PlayerState downhill;
+    downhill.position = Vec3i{0, 0, 0};
+    PlayerInputState run_downhill;
+    run_downhill.move_left = true;  // -x == downhill
+
+    for (int i = 0; i < 150; ++i) {
+        uphill = step(uphill, run_uphill, map, slice);
+        downhill = step(downhill, run_downhill, map, slice);
+    }
+
+    EXPECT_LT(std::abs(uphill.position.x), std::abs(downhill.position.x));
+}
+
+// Regression test: skiing must never stiction-stand. Starting from rest
+// with only the ski key held (no movement key, so this is the
+// omnidirectional case, which always gets near-zero friction -- no
+// drive is held, so there's no exploit to gate against), stiction's
+// strong v->0 decel must not be able to overpower gravity's slope pull
+// and hold the player at rest forever -- that would contradict skiing's
+// "no stiction etc." requirement.
+TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
+    const GameMap map = MakeXTiltedTestMap();  // height = 0.3*x
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    PlayerInputState input;
+    input.ski_key_held = true;  // omnidirectional: no movement key held
+
+    for (int i = 0; i < 300; ++i) {
+        state = step(state, input, map);
+    }
+
+    const double speed =
+        std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
+                  static_cast<double>(state.velocity.y) * state.velocity.y +
+                  static_cast<double>(state.velocity.z) * state.velocity.z);
+    EXPECT_GT(speed, 100.0) << "stiction held the skiing player at rest";
+}
+
+// Regression test for the omnidirectional-skiing-friction fix: skiing
+// with no direction held -- just gravity -- through a half-pipe should
+// be nearly energy-conserving, like a real frictionless slide, not
+// nearly stalled by full ground friction the moment speed drops below
+// kSkiMinSpeedMmPerSecond (which is what happened before this fix, and
+// is exactly the bug report this reproduces: "omni skiing downhill never
+// gets above 0.x m/s" and "dead stop going uphill under 8m/s"). Drop
+// from one side and check (a) speed near the bottom is clearly
+// non-trivial, well above the old ~0.x m/s symptom, and (b) the climb up
+// the far side nearly reaches the starting height (some loss to air
+// drag/the small ski friction coefficient is expected, but it shouldn't
+// be dramatic).
+TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
+    const GameMap map = MakeUShapedTestMap();  // height = 0.0125*x^2, bottom at x=0
+    const double start_height_m = 20.0;
+    const Millimeters start_x_mm =
+        static_cast<Millimeters>(-std::sqrt(start_height_m / kUShapeCoeff) * 1000.0);
+
+    PlayerState state;
+    state.position = Vec3i{start_x_mm, 0, static_cast<Millimeters>(start_height_m * 1000.0)};
+    PlayerInputState input;
+    input.ski_key_held = true;  // omnidirectional: no movement key held
+
+    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+
+    double max_speed_near_bottom = 0.0;
+    double max_height_on_far_side_mm = 0.0;
+    for (int i = 0; i < 3000; ++i) {
+        state = step(state, input, map, slice);
+        const double speed =
+            std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
+                      static_cast<double>(state.velocity.y) * state.velocity.y +
+                      static_cast<double>(state.velocity.z) * state.velocity.z);
+        if (std::abs(state.position.x) < 3000) {
+            max_speed_near_bottom = std::max(max_speed_near_bottom, speed);
+        }
+        if (state.position.x > 5000) {  // clearly on the far side
+            max_height_on_far_side_mm =
+                std::max(max_height_on_far_side_mm, static_cast<double>(state.position.z));
+        }
+    }
+
+    EXPECT_GT(max_speed_near_bottom, 1000.0) << "speed at the bottom should clearly exceed 1 m/s";
+    // Should climb most of the way back up -- allow real loss to air
+    // drag/ski friction, but it shouldn't be left far short.
+    EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
 }
 
 }  // namespace fpsz

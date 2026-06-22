@@ -24,14 +24,6 @@ inline constexpr double kMaxPixelsPerMm = 0.15;
 
 Camera MakeDefaultCamera(int window_width, int window_height);
 
-// Furthest-zoom bound: the scale at which the map's full width fits in
-// the window.
-double MinPixelsPerMm(const GameMap& map, int window_width);
-
-// Adjusts camera.pixels_per_mm by one mouse-wheel step (wheel_y, as from
-// SDL_MouseWheelEvent::y), clamped to [min_pixels_per_mm, kMaxPixelsPerMm].
-void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);
-
 // Slice (the playable 2D cut through the map) is defined in core/types.hpp
 // and shared with physics, which uses it to *constrain* the player to
 // the line, not just orient controls -- see step()'s doc comment for why.
@@ -40,15 +32,30 @@ void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);
 // the 2D renderer's horizontal world coordinate.
 double SliceCoordinate(const Slice& slice, double world_x, double world_y);
 
+// The range of slice coordinates ([s_min, s_max], both signed distances
+// from slice.origin) for which the line stays inside the map's
+// horizontal bounding square. Unlike just using map.width_m, this is
+// exact for any origin/angle: a diagonal slice generally exits through a
+// different point (and at a different distance) than an axis-aligned
+// one would. Used to bound camera panning/zoom-out so the view can't
+// show past where the slice actually leaves the map.
+void SliceVisibleRange(const Slice& slice, const GameMap& map, double* s_min, double* s_max);
+
+// Furthest-zoom bound: the scale at which the slice's entire in-map
+// segment fits in the window.
+double MinPixelsPerMm(const GameMap& map, const Slice& slice, int window_width);
+
+// Adjusts camera.pixels_per_mm by one mouse-wheel step (wheel_y, as from
+// SDL_MouseWheelEvent::y), clamped to [min_pixels_per_mm, kMaxPixelsPerMm].
+void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);
+
 // Centers the camera on the player's position (projected onto the
 // slice) and height. Horizontally, this is clamped so the visible
-// window never extends past the map's edges (locking to the map center
-// once the whole map fits on screen, using map.width_m as an
-// approximation of the visible extent along the slice -- not exact for
-// a diagonal slice, but close enough for this PoC); vertically there's
-// no boundary, so it just follows.
+// window never extends past where the slice leaves the map (locking to
+// the midpoint of the slice's in-map segment once the whole thing fits
+// on screen); vertically there's no boundary, so it just follows.
 void FollowCamera(Camera* camera, double target_slice_coord, double target_world_z,
-                   const GameMap& map, int window_width, int window_height);
+                   const GameMap& map, const Slice& slice, int window_width, int window_height);
 
 void DrawGround(SDL_Renderer* renderer, const Camera& camera, const GameMap& map,
                  const Slice& slice, int window_width, int window_height);

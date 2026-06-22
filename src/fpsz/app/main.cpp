@@ -3,6 +3,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -123,7 +124,6 @@ int main() {
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);  // needed for the fading trail
 
     fpsz::Camera camera = fpsz::MakeDefaultCamera(kWindowWidth, kWindowHeight);
-    const double min_pixels_per_mm = fpsz::MinPixelsPerMm(map, kWindowWidth);
     const fpsz::BirdsEyeCamera birds_eye_camera =
         fpsz::MakeBirdsEyeCamera(map, kWindowWidth, kWindowHeight);
 
@@ -134,6 +134,10 @@ int main() {
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     fpsz::Slice active_slice;  // origin (0,0), direction +x: the original default
+    // Recomputed on every respawn (below): the zoomed-out-fully scale
+    // depends on the slice's actual in-map segment, which changes with
+    // the slice's origin/angle.
+    double min_pixels_per_mm = fpsz::MinPixelsPerMm(map, active_slice, kWindowWidth);
     const fpsz::PlayerState initial_state = MakeSpawnState(map, 0.0, 0.0);
 
     fpsz::SnapshotBuffer<fpsz::PlayerInputState> input_buffer;
@@ -197,6 +201,10 @@ int main() {
                                                     : fpsz::Vec3d{1.0, 0.0, 0.0};
 
                         active_slice = fpsz::Slice{pending_spawn_point, direction};
+                        min_pixels_per_mm = fpsz::MinPixelsPerMm(map, active_slice, kWindowWidth);
+                        camera.pixels_per_mm =
+                            std::min(camera.pixels_per_mm, fpsz::kMaxPixelsPerMm);
+                        camera.pixels_per_mm = std::max(camera.pixels_per_mm, min_pixels_per_mm);
 
                         RespawnRequest respawn;
                         respawn.request_id = next_respawn_request_id++;
@@ -224,7 +232,7 @@ int main() {
             active_slice, static_cast<double>(snapshot.position.x),
             static_cast<double>(snapshot.position.y));
         fpsz::FollowCamera(&camera, slice_coord, static_cast<double>(snapshot.position.z), map,
-                            kWindowWidth, kWindowHeight);
+                            active_slice, kWindowWidth, kWindowHeight);
 
         if (snapshot.timestamp_ns != last_trail_tick_ns) {
             trail.push_back(fpsz::TrailEntry{snapshot.timestamp_ns, snapshot.position});
