@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace fpsz {
@@ -42,6 +43,13 @@ inline Vec3d operator-(const Vec3d& a, const Vec3d& b) {
 }
 inline Vec3d operator*(const Vec3d& a, double s) { return {a.x * s, a.y * s, a.z * s}; }
 inline double Dot(const Vec3d& a, const Vec3d& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// Unit vector along a, or the zero vector if a is too close to zero to
+// normalize meaningfully (avoids NaN from dividing by ~0).
+inline Vec3d Normalized(const Vec3d& a) {
+    const double len = std::sqrt(Dot(a, a));
+    return len > 1e-9 ? a * (1.0 / len) : Vec3d{};
+}
 
 // The playable 2D cut through the (genuinely 3D) map: a line through
 // world (x,y) defined by an origin and a unit direction (z must be 0 on

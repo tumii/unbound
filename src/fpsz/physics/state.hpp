@@ -24,7 +24,7 @@ struct PlayerState {
     // force-vector breakdown from the most recent step(), in mm/s^2
     // (ground_normal is a unit vector, not an acceleration).
     Vec3d debug_gravity_accel;
-    Vec3d debug_ground_friction_accel;
+    Vec3d debug_movement_accel;  // GroundModeAccel or Ski*Accel's contribution, see movement.hpp
     Vec3d debug_air_drag_accel;
     Vec3d debug_thrust_accel;
     Vec3d debug_net_accel;

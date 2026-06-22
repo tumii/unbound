@@ -57,6 +57,12 @@ inline constexpr double kGroundFrictionCoeff =
 inline constexpr double kSkiFrictionCoeff = 0.01;  // 1/s, near-zero while (really) skiing
 
 inline constexpr double kJumpImpulseMmPerSecond = 4500.0;
+// Extra impulse along the held horizontal direction (on top of, not
+// blended with, the perpendicular component above) -- so jumping while
+// holding a direction goes further that way, and on a slope, how much
+// further (or whether a "backward" jump is still net-forward) depends on
+// how the slope's own normal leans relative to that direction.
+inline constexpr double kJumpDirectionalBoostMmPerSecond = 3000.0;
 
 // Dash: hold a direction (any of the 4 direction keys) and double-tap
 // jet within this window for an instant impulse in that direction --

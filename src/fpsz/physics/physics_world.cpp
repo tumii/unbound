@@ -4,17 +4,13 @@
 #include <cmath>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/movement.hpp"
 
 namespace fpsz {
 
 namespace {
 
 Millimeters RoundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
-
-Vec3d Normalized(const Vec3d& a) {
-    const double len = std::sqrt(Dot(a, a));
-    return len > 1e-9 ? a * (1.0 / len) : Vec3d{};
-}
 
 // Projects position and horizontal velocity onto the slice line, in
 // place. Real 3D slope/normal effects (and the wall/ground impact
@@ -94,14 +90,18 @@ PlayerState step(const PlayerState& prev, const PlayerInputState& input, const G
     const double prev_speed = std::sqrt(Dot(prev_v, prev_v));
 
     // Shared direction-key resolution: left/right + up/down (jump/ski
-    // keys, while jetting or dashing) -- used for thrust vectoring below
-    // and for picking the dash direction.
+    // keys, while jetting or dashing) -- used for thrust vectoring,
+    // walking/skiing, jump's directional boost, and picking the dash
+    // direction.
     double dir_x = 0.0;
     if (input.move_left && !input.move_right) dir_x = -1.0;
     if (input.move_right && !input.move_left) dir_x = 1.0;
     double dir_z = 0.0;
     if (input.jump_key_held && !input.ski_key_held) dir_z = 1.0;
     if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
+    // "Left/right" is along slice.direction, not always world x, so the
+    // playable slice can be reoriented without changing any of the below.
+    const Vec3d walk_direction = slice.direction * dir_x;
 
     // Dash: hold a direction and double-tap jet within the window for an
     // instant impulse in that direction -- dashing with the jets, since
@@ -122,90 +122,78 @@ PlayerState step(const PlayerState& prev, const PlayerInputState& input, const G
                                  prev.energy >= kDashEnergyCost;
 
     const Vec3d gravity_accel{0.0, 0.0, -kGravityMmPerSecond2};
+    // While actually resting on the ground (not jetting -- thrust is
+    // doing its own thing there, even if technically within ground
+    // epsilon), the ground's reaction force exactly cancels gravity's
+    // into-the-surface component, the same way a ball resting on a slope
+    // doesn't accelerate down through it -- only the tangential
+    // component continues to accelerate the player. This is what makes
+    // uphill harder and downhill easier than flat ground (where it's
+    // exactly zero: gravity is entirely normal there), without relying
+    // on the ground-impact resolution further down (which still exists,
+    // but now only matters for *actual* impacts, e.g. landing a jump
+    // with real inward velocity to dissipate, not every resting tick).
+    const bool resting_on_ground = grounded && !jetting;
+    const Vec3d gravity_accel_for_mode =
+        resting_on_ground ? gravity_accel - normal0 * Dot(gravity_accel, normal0) : gravity_accel;
     Vec3d thrust_accel{};
-    Vec3d ground_friction_accel{};
+    Vec3d movement_accel{};
     bool jump_rising_edge = false;
 
-    Vec3d accel = gravity_accel;
+    Vec3d accel = gravity_accel_for_mode;
 
+    // Central mode dispatch: pick exactly one of jetting/ski/ground/
+    // airborne, then delegate that mode's acceleration to its own
+    // contained, independently-tested function (movement.hpp). Jump and
+    // dash are layered on afterward, as impulses additive to whichever
+    // mode produced the base velocity -- see step()'s own doc comment.
     if (jetting) {
         if (dir_x == 0.0 && dir_z == 0.0) {
             // Only-jet, no direction held: cancel gravity exactly (hover).
             thrust_accel = Vec3d{0.0, 0.0, kGravityMmPerSecond2};
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
-            // while jetting) set the thrust direction directly. "Left/
-            // right" is along slice.direction, not always world x, so the
-            // playable slice can be reoriented without changing this.
-            const Vec3d horizontal = slice.direction * dir_x;
-            const Vec3d dir = Normalized(Vec3d{horizontal.x, horizontal.y, dir_z});
+            // while jetting) set the thrust direction directly.
+            const Vec3d dir = Normalized(Vec3d{walk_direction.x, walk_direction.y, dir_z});
             thrust_accel = dir * kThrustAccelMmPerSecond2;
         }
         accel = accel + thrust_accel;
     } else if (grounded) {
         jump_rising_edge = input.jump_key_held && !prev.prev_jump_held;
 
-        // Friction opposes velocity within the ground plane (velocity
-        // minus its component along the normal), so it does the right
-        // thing on sloped ground, not just flat.
+        // The kSkiMinSpeedMmPerSecond gate exists only to stop a leg-drive
+        // exploit: holding ski+direction from a dead stop would otherwise
+        // get near-zero friction *and* full drive at once, trivializing
+        // the "build up momentum first" point of skiing. With no
+        // direction held, there's no drive to exploit, so omnidirectional
+        // skiing (sliding down/up a slope on gravity alone, e.g. through
+        // a half-pipe) always gets near-zero friction, at any speed --
+        // otherwise it'd fight full ground friction the entire time below
+        // the threshold, which is way more dissipative than skiing is
+        // supposed to be and starves it of the speed gravity should be
+        // giving it.
         const Vec3d v_tangential = prev_v - normal0 * Dot(prev_v, normal0);
         const double tangential_speed = std::sqrt(Dot(v_tangential, v_tangential));
-
-        // Skiing only "really" engages once already fast enough to have
-        // meaningful momentum to preserve. Below that, holding ski
-        // behaves just like running (full friction + leg drive) --
-        // otherwise leg drive would go almost entirely unopposed by the
-        // near-zero ski friction, making ski+direction a free uphill
-        // propulsion exploit.
+        const bool walking = Dot(walk_direction, walk_direction) > 1e-9;
         const bool effective_skiing =
-            input.ski_key_held && tangential_speed >= kSkiMinSpeedMmPerSecond;
+            input.ski_key_held && (!walking || tangential_speed >= kSkiMinSpeedMmPerSecond);
 
-        // Running: constant drive acceleration along the slope
-        // (slice.direction, projected into the ground plane) while a movement
-        // key is held and not effectively skiing, opposed by friction
-        // until top speed -- but it never pushes *past* top speed, so it
-        // doesn't add to speed already gained from skiing/jetting/
-        // falling down a slope.
-        double run_sign = 0.0;
-        if (input.move_left && !input.move_right) run_sign = -1.0;
-        if (input.move_right && !input.move_left) run_sign = 1.0;
-        if (!effective_skiing && run_sign != 0.0 && prev_speed < kRunTopSpeedMmPerSecond) {
-            const Vec3d world_dir = slice.direction * run_sign;
-            const Vec3d run_dir = Normalized(world_dir - normal0 * Dot(world_dir, normal0));
-            accel = accel + run_dir * kRunAccelMmPerSecond2;
+        if (effective_skiing) {
+            // Directional: the 2D test view always constrains skiing to
+            // the slice (otherwise the real 3D slope, generally not
+            // symmetric about an arbitrarily chosen line, would slide
+            // the player out of frame); full 3D gameplay would pass no
+            // direction and call SkiOmnidirectionalAccel instead.
+            movement_accel = SkiDirectionalAccel(prev_v, normal0, slice.direction);
+        } else {
+            movement_accel =
+                GroundModeAccel(prev_v, normal0, walk_direction, input.ski_key_held);
         }
-
-        // Stiction: not trying to run or ski, and already slow -- *adds*
-        // an extra deceleration on top of normal friction (0 extra at
-        // the threshold, increasing linearly down to v=0), snapping
-        // residual creep to a stop quickly instead of barely decaying
-        // right when it matters most. It must be additive, not a
-        // replacement: normal friction's own decel at the threshold
-        // speed is not 0 (it's kGroundFrictionCoeff * kStictionSpeedMmPerSecond),
-        // so replacing it with a curve that *starts* at 0 would leave a
-        // sharp jump in deceleration right at the boundary, which is
-        // exactly what caused this speed to stutter instead of settle.
-        const bool stiction = run_sign == 0.0 && !input.ski_key_held &&
-                               tangential_speed < kStictionSpeedMmPerSecond;
-        const double friction_coeff = effective_skiing ? kSkiFrictionCoeff : kGroundFrictionCoeff;
-        double friction_decel_magnitude = friction_coeff * tangential_speed;
-        if (stiction) {
-            friction_decel_magnitude +=
-                kStictionMaxDecelMmPerSecond2 * (1.0 - tangential_speed / kStictionSpeedMmPerSecond);
-        }
-        // Deadzone: stiction's extra term doesn't vanish as v->0 (that's
-        // the point -- it's strongest right when stopping matters most),
-        // so naively integrating it for a full tick can decelerate *past*
-        // zero and into the opposite direction. Next tick, the same thing
-        // happens in reverse, forever -- a sustained high-frequency
-        // oscillation around zero instead of settling. Clamping the
-        // magnitude so a tick can reduce speed to (but never past) zero
-        // fixes it without affecting normal friction at real speeds
-        // (coeff*dt is always << 1 there, nowhere near this clamp).
-        const double max_decel_this_tick = tangential_speed / kPhysicsTickSeconds;
-        friction_decel_magnitude = std::min(friction_decel_magnitude, max_decel_this_tick);
-        ground_friction_accel = Normalized(v_tangential) * -friction_decel_magnitude;
-        accel = accel + ground_friction_accel;
+        // Leg drive is independent of which friction mode is active
+        // above, so crossing the ski-engage threshold doesn't yank it
+        // away as a hard cliff -- see WalkDriveAccel's doc comment.
+        movement_accel = movement_accel + WalkDriveAccel(prev_v, normal0, walk_direction);
+        accel = accel + movement_accel;
     }
 
     // Aerodynamic drag always applies (even grounded), independent of
@@ -216,12 +204,10 @@ PlayerState step(const PlayerState& prev, const PlayerInputState& input, const G
     Vec3d new_v = prev_v + accel * kPhysicsTickSeconds;
 
     if (jump_rising_edge) {
-        // Impulse perpendicular to the ground at the point of takeoff.
-        new_v = new_v + normal0 * kJumpImpulseMmPerSecond;
+        new_v = new_v + JumpImpulse(normal0, walk_direction);
     }
     if (dash_triggered) {
-        const Vec3d horizontal = slice.direction * dir_x;
-        const Vec3d world_dir = Normalized(Vec3d{horizontal.x, horizontal.y, dir_z});
+        const Vec3d world_dir = Normalized(Vec3d{walk_direction.x, walk_direction.y, dir_z});
         const Vec3d dash_dir = grounded
                                     ? Normalized(world_dir - normal0 * Dot(world_dir, normal0))
                                     : world_dir;
@@ -295,8 +281,8 @@ PlayerState step(const PlayerState& prev, const PlayerInputState& input, const G
     out.prev_jump_held = input.jump_key_held;
     out.prev_jet_held = input.jet_modifier_held;
     out.last_jet_press_ns = new_last_jet_press_ns;
-    out.debug_gravity_accel = gravity_accel;
-    out.debug_ground_friction_accel = ground_friction_accel;
+    out.debug_gravity_accel = gravity_accel_for_mode;
+    out.debug_movement_accel = movement_accel;
     out.debug_air_drag_accel = air_drag_accel;
     out.debug_thrust_accel = thrust_accel;
     out.debug_net_accel = accel;

@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
     name = "render",
@@ -10,5 +10,14 @@ cc_library(
         "//src/fpsz/world",
         "//third_party/sdl3",
         "@imgui",
+    ],
+)
+
+cc_test(
+    name = "renderer_test",
+    srcs = ["renderer_test.cc"],
+    deps = [
+        ":render",
+        "@googletest//:gtest_main",
     ],
 )

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
@@ -125,6 +126,30 @@ double SliceCoordinate(const Slice& slice, double world_x, double world_y) {
     return Dot(Vec3d{world_x - slice.origin.x, world_y - slice.origin.y, 0.0}, slice.direction);
 }
 
+void SliceVisibleRange(const Slice& slice, const GameMap& map, double* s_min, double* s_max) {
+    const double half_width_mm = map.width_m * 1000.0 / 2.0;
+    const double half_depth_mm = map.depth_m * 1000.0 / 2.0;
+
+    double lo = -std::numeric_limits<double>::max();
+    double hi = std::numeric_limits<double>::max();
+
+    // Clips [lo, hi] against one axis-aligned slab (the map's x or y
+    // bound), the way ray/AABB intersection does.
+    const auto clip_axis = [&](double origin, double dir, double half_extent) {
+        if (std::abs(dir) < 1e-12) return;  // line is constant along this axis; no constraint here
+        double t0 = (-half_extent - origin) / dir;
+        double t1 = (half_extent - origin) / dir;
+        if (t0 > t1) std::swap(t0, t1);
+        lo = std::max(lo, t0);
+        hi = std::min(hi, t1);
+    };
+    clip_axis(slice.origin.x, slice.direction.x, half_width_mm);
+    clip_axis(slice.origin.y, slice.direction.y, half_depth_mm);
+
+    *s_min = lo;
+    *s_max = hi;
+}
+
 Camera MakeDefaultCamera(int window_width, int window_height) {
     Camera camera;
     camera.pixels_per_mm = kMaxPixelsPerMm;
@@ -133,8 +158,10 @@ Camera MakeDefaultCamera(int window_width, int window_height) {
     return camera;
 }
 
-double MinPixelsPerMm(const GameMap& map, int window_width) {
-    return window_width / (map.width_m * 1000.0);
+double MinPixelsPerMm(const GameMap& map, const Slice& slice, int window_width) {
+    double s_min = 0.0, s_max = 0.0;
+    SliceVisibleRange(slice, map, &s_min, &s_max);
+    return window_width / (s_max - s_min);
 }
 
 void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm) {
@@ -145,18 +172,20 @@ void ApplyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm) {
 }
 
 void FollowCamera(Camera* camera, double target_slice_coord, double target_world_z,
-                   const GameMap& map, int window_width, int window_height) {
-    const double half_map_width_mm = map.width_m * 1000.0 / 2.0;
+                   const GameMap& map, const Slice& slice, int window_width, int window_height) {
+    double s_min = 0.0, s_max = 0.0;
+    SliceVisibleRange(slice, map, &s_min, &s_max);
     const double half_visible_width_mm = window_width / (2.0 * camera->pixels_per_mm);
-    const double max_center = half_map_width_mm - half_visible_width_mm;
 
     double center = target_slice_coord;
-    if (max_center < 0.0) {
-        center = 0.0;  // whole map already fits on screen; nothing to follow
+    const double min_center = s_min + half_visible_width_mm;
+    const double max_center = s_max - half_visible_width_mm;
+    if (min_center > max_center) {
+        center = (s_min + s_max) / 2.0;  // whole in-map segment already fits on screen
     } else if (center > max_center) {
         center = max_center;
-    } else if (center < -max_center) {
-        center = -max_center;
+    } else if (center < min_center) {
+        center = min_center;
     }
 
     camera->origin_screen_x = window_width / 2.0 - center * camera->pixels_per_mm;
@@ -252,10 +281,10 @@ void DrawDebugVectors(const Camera& camera, const Slice& slice, const PlayerStat
 
     DrawArrow(draw_list, origin, accel_point(state.debug_gravity_accel), IM_COL32(255, 80, 80, 255),
               "gravity");
-    if (Dot(state.debug_ground_friction_accel, state.debug_ground_friction_accel) >
+    if (Dot(state.debug_movement_accel, state.debug_movement_accel) >
         kMinAccelToDraw * kMinAccelToDraw) {
-        DrawArrow(draw_list, origin, accel_point(state.debug_ground_friction_accel),
-                  IM_COL32(255, 180, 60, 255), "ground friction");
+        DrawArrow(draw_list, origin, accel_point(state.debug_movement_accel),
+                  IM_COL32(255, 180, 60, 255), "movement");
     }
     if (Dot(state.debug_air_drag_accel, state.debug_air_drag_accel) >
         kMinAccelToDraw * kMinAccelToDraw) {
