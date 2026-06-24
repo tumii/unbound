@@ -1,0 +1,11 @@
+# Close to the style already used throughout the repo (Google-based,
+# 4-space indent, ~100 columns); the one deliberate, explicit choice
+# here is brace placement: OTB (One True Brace) style, i.e. the opening
+# brace stays attached to the end of its line (function/class/control
+# statement) and `else`/`catch` stay attached to the preceding closing
+# brace, rather than each getting its own line.
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+PointerAlignment: Left

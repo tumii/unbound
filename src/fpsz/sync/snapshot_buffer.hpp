@@ -11,20 +11,20 @@ namespace fpsz {
 // needs a backlog of historical values.
 template <typename T>
 class SnapshotBuffer {
-public:
+   public:
     void publish(T value) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        value_ = std::move(value);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_value = std::move(value);
     }
 
     T read() const {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return value_;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_value;
     }
 
-private:
-    mutable std::mutex mutex_;
-    T value_{};
+   private:
+    mutable std::mutex m_mutex;
+    T m_value{};
 };
 
 }  // namespace fpsz

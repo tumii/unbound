@@ -3,13 +3,17 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "physics",
     srcs = [
+        "collision.cpp",
         "movement.cpp",
         "physics_world.cpp",
+        "projectile.cpp",
     ],
     hdrs = [
+        "collision.hpp",
         "constants.hpp",
         "movement.hpp",
         "physics_world.hpp",
+        "projectile.hpp",
         "state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -31,6 +35,24 @@ cc_test(
 cc_test(
     name = "movement_test",
     srcs = ["movement_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "collision_test",
+    srcs = ["collision_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "projectile_test",
+    srcs = ["projectile_test.cc"],
     deps = [
         ":physics",
         "@googletest//:gtest_main",
