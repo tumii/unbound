@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 
 namespace fpsz {
@@ -43,6 +44,39 @@ TEST(StepProjectileTest, FreeFallAcceleratesFromRest) {
 
     // 5 ticks of ~-98.1 mm/s each ~= -490 mm/s; generous margin for drag.
     EXPECT_LT(state.m_velocity.m_z, -300);
+}
+
+// Regression test: id is the projectile's stable identity across ticks
+// (e.g. for per-ball trail rendering) -- it must survive repeated
+// stepProjectile calls, not silently reset to the default-constructed
+// 0 after the first tick.
+TEST(StepProjectileTest, PreservesIdAcrossTicks) {
+    const GameMap map = makeFlatGroundMap();
+    ProjectileState state;
+    state.m_id = 42;
+    state.m_position = Vec3i{0, 0, 5000};
+
+    for (int i = 0; i < 3; ++i) {
+        state = stepProjectile(state, map);
+        EXPECT_EQ(state.m_id, 42u) << "tick " << i;
+    }
+}
+
+// Regression test: m_prev_position must track where the ball *was*
+// before this tick (the other end of this tick's swept path), not its
+// spawn point or its own post-step position.
+TEST(StepProjectileTest, PrevPositionTracksWhereItWasBeforeThisTick) {
+    const GameMap map = makeFlatGroundMap();
+    ProjectileState state;
+    state.m_position = Vec3i{0, 0, 5000};
+
+    const ProjectileState after_first_tick = stepProjectile(state, map);
+    EXPECT_EQ(after_first_tick.m_prev_position.m_x, state.m_position.m_x);
+    EXPECT_EQ(after_first_tick.m_prev_position.m_y, state.m_position.m_y);
+    EXPECT_EQ(after_first_tick.m_prev_position.m_z, state.m_position.m_z);
+
+    const ProjectileState after_second_tick = stepProjectile(after_first_tick, map);
+    EXPECT_EQ(after_second_tick.m_prev_position.m_z, after_first_tick.m_position.m_z);
 }
 
 TEST(StepProjectileTest, RestsCloseToGroundHeightPlusRadius) {
@@ -123,8 +157,10 @@ TEST(IsProjectileExpiredTest, TrueAfterLifetimeElapsed) {
 TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThem) {
     std::vector<ProjectileState> balls(2);
     balls[0].m_position = Vec3i{-100, 0, 1000};
-    balls[0].m_velocity = Vec3iVel{3000, 0, 0};  // approaching +x
+    balls[0].m_prev_position = balls[0].m_position;  // already overlapping at the start
+    balls[0].m_velocity = Vec3iVel{3000, 0, 0};      // approaching +x
     balls[1].m_position = Vec3i{100, 0, 1000};
+    balls[1].m_prev_position = balls[1].m_position;
     balls[1].m_velocity = Vec3iVel{-1000, 0, 0};  // approaching -x
 
     PlayerState ego;
@@ -133,7 +169,10 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
     const double momentum_before =
         static_cast<double>(balls[0].m_velocity.m_x) + static_cast<double>(balls[1].m_velocity.m_x);
 
-    resolveProjectileCollisions(&ego, &balls);
+    // Same position for "prev" and "current" -- already overlapping at
+    // both ends of a zero-length sweep, exactly like the un-swept case.
+    const PlayerState ego_prev = ego;
+    resolveProjectileCollisions(&ego, ego_prev, &balls);
 
     const double momentum_after =
         static_cast<double>(balls[0].m_velocity.m_x) + static_cast<double>(balls[1].m_velocity.m_x);
@@ -152,13 +191,15 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     balls[0].m_position =
         Vec3i{static_cast<Millimeters>(k_ego_radius_mm + k_projectile_radius_mm - 50.0), 0,
               static_cast<Millimeters>(k_ego_height_mm / 2.0)};
+    balls[0].m_prev_position = balls[0].m_position;
     balls[0].m_velocity = Vec3iVel{-10000, 0, 0};
 
     PlayerState ego;
     ego.m_position = Vec3i{0, 0, 0};
     ego.m_velocity = Vec3iVel{0, 0, 0};
 
-    resolveProjectileCollisions(&ego, &balls);
+    const PlayerState ego_prev = ego;
+    resolveProjectileCollisions(&ego, ego_prev, &balls);
 
     EXPECT_LT(speed(ego.m_velocity), speed(Vec3iVel{10000, 0, 0}) * 0.2);
     EXPECT_GT(speed(ego.m_velocity), 0.0);
@@ -168,6 +209,7 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
 TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
     std::vector<ProjectileState> balls(1);
     balls[0].m_position = Vec3i{50'000, 0, 1000};
+    balls[0].m_prev_position = balls[0].m_position;
     balls[0].m_velocity = Vec3iVel{1000, 0, 0};
     const ProjectileState ball_before = balls[0];
 
@@ -176,11 +218,56 @@ TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
     ego.m_velocity = Vec3iVel{500, 0, 0};
     const Vec3iVel ego_velocity_before = ego.m_velocity;
 
-    resolveProjectileCollisions(&ego, &balls);
+    const PlayerState ego_prev = ego;
+    resolveProjectileCollisions(&ego, ego_prev, &balls);
 
     EXPECT_EQ(balls[0].m_position.m_x, ball_before.m_position.m_x);
     EXPECT_EQ(balls[0].m_velocity.m_x, ball_before.m_velocity.m_x);
     EXPECT_EQ(ego.m_velocity.m_x, ego_velocity_before.m_x);
+}
+
+// The tunneling regression: a ball moving at a realistic launch speed
+// (~130 m/s, i.e. ~1300mm per 10ms tick) can cross from clearly in front
+// of the ego to clearly behind it without the two ever overlapping at
+// either the start-of-tick or end-of-tick position alone -- exactly the
+// bug this is guarding against. Without resolveProjectileCollisions
+// sweeping the path between prev and current, the ball would pass
+// straight through untouched.
+TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
+    PlayerState ego;
+    ego.m_position = Vec3i{0, 0, 0};  // capsule spans z=[0, k_ego_height_mm]
+    ego.m_velocity = Vec3iVel{0, 0, 0};
+    const PlayerState ego_prev = ego;
+
+    std::vector<ProjectileState> balls(1);
+    const Millimeters ego_mid_height = static_cast<Millimeters>(k_ego_height_mm / 2.0);
+    balls[0].m_prev_position = Vec3i{-700, 0, ego_mid_height};  // started clear on -x
+    balls[0].m_position = Vec3i{700, 0, ego_mid_height};        // already past the ego on +x
+    balls[0].m_velocity = Vec3iVel{140'000, 0, 0};              // ~140 m/s
+
+    // Sanity check: confirms the bug would otherwise occur -- a discrete
+    // check at either the start or end position alone sees no overlap
+    // (700mm > the 450mm combined radius), even though the path between
+    // them passes directly through the capsule's axis.
+    const Vec3d ego_capsule_bottom{0, 0, k_ego_radius_mm};
+    const Vec3d ego_capsule_top{0, 0, k_ego_height_mm - k_ego_radius_mm};
+    Vec3d normal{};
+    double penetration = 0.0;
+    ASSERT_FALSE(sphereCapsuleOverlap(Vec3d{-700, 0, static_cast<double>(ego_mid_height)}, 150.0,
+                                      ego_capsule_bottom, ego_capsule_top, 300.0, &normal,
+                                      &penetration));
+    ASSERT_FALSE(sphereCapsuleOverlap(Vec3d{700, 0, static_cast<double>(ego_mid_height)}, 150.0,
+                                      ego_capsule_bottom, ego_capsule_top, 300.0, &normal,
+                                      &penetration));
+
+    resolveProjectileCollisions(&ego, ego_prev, &balls);
+
+    // Caught: the ball bounced (velocity changed sign/magnitude
+    // substantially) instead of sailing through at ~140 m/s, and it
+    // ends this tick on the near (-x) side of the ego, not clipped
+    // through to where its original, untouched end position was (+x).
+    EXPECT_LT(static_cast<double>(balls[0].m_velocity.m_x), 0.0);
+    EXPECT_LT(static_cast<double>(balls[0].m_position.m_x), 0.0);
 }
 
 }  // namespace fpsz

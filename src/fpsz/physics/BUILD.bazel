@@ -58,3 +58,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A performance safeguard probe (see the file's own doc comment), not a
+# correctness test -- kept separate from collision_test so the fast unit
+# tests stay fast and this can be skipped/run on its own.
+cc_test(
+    name = "collision_performance_test",
+    srcs = ["collision_performance_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)

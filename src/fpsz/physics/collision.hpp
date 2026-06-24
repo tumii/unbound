@@ -18,6 +18,16 @@ namespace fpsz {
 bool sphereSphereOverlap(const Vec3d& center_a, double radius_a_mm, const Vec3d& center_b,
                          double radius_b_mm, Vec3d* normal, double* penetration_mm);
 
+// The point on the capsule's surface reached by casting a ray from the
+// midpoint of its axis in `direction` (a unit vector). Unlike a sphere,
+// a capsule's surface isn't at a fixed radius from its center -- this
+// accounts for the cylindrical body vs. the rounded end caps, so e.g.
+// spawning something just outside a character's capsule along an
+// arbitrary aim direction (including steep up/down angles toward the
+// caps) lands exactly on the surface instead of still inside it.
+Vec3d capsuleSurfacePointFromCenter(const Vec3d& capsule_bottom, const Vec3d& capsule_top,
+                                    double capsule_radius_mm, const Vec3d& direction);
+
 // True if a sphere overlaps a capsule (a line segment with a radius,
 // e.g. the player's body -- see kEgoHeightMm/kEgoRadiusMm in
 // constants.hpp for where that shape is defined). `capsule_bottom` and

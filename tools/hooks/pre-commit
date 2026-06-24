@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Installed via tools/install_git_hooks.sh. Formats/lints staged C++
+# files automatically so this doesn't need to be done by hand after
+# every edit.
+exec tools/format_and_tidy.sh

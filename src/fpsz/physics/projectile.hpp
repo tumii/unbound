@@ -17,8 +17,12 @@ namespace fpsz {
 struct ProjectileState {
     std::uint64_t m_id = 0;  // stable identity across ticks, e.g. for per-ball trail rendering
     std::int64_t m_spawn_timestamp_ns = 0;
-    Vec3i m_position;     // mm, the ball's *center*
-    Vec3iVel m_velocity;  // mm/s
+    Vec3i m_position;       // mm, the ball's *center*, after this tick
+    Vec3i m_prev_position;  // mm, its center before this tick -- the other end of this
+                            // tick's swept path, for both collision (sweptSphere*Overlap)
+                            // and rendering (a continuous capsule between the two, since a
+                            // fast ball's position can visibly "jump" tick to tick otherwise)
+    Vec3iVel m_velocity;    // mm/s
 };
 
 // Advances one projectile by one physics tick: gravity, air drag, and
@@ -46,6 +50,16 @@ bool isProjectileExpired(const ProjectileState& projectile, std::int64_t now_ns)
 // each body's own intrinsic step (the one above, and step() for the
 // ego): multi-body interaction needs to see every body at once, so it
 // can't live inside either of those.
-void resolveProjectileCollisions(PlayerState* ego, std::vector<ProjectileState>* projectiles);
+//
+// `ego_prev` is the ego's state *before* this tick's intrinsic step
+// (`*ego` is the state *after*); each projectile carries its own
+// equivalent (`m_prev_position`) already. Both are used to sweep each
+// body's actual path across the tick rather than only checking the
+// end-of-tick positions -- a fast-moving projectile (the launch speed is
+// ~13x the ego's top running speed) can otherwise cover more than its
+// own radius in a single 10ms tick and tunnel straight through a target
+// without the two ever overlapping at either sampled instant.
+void resolveProjectileCollisions(PlayerState* ego, const PlayerState& ego_prev,
+                                 std::vector<ProjectileState>* projectiles);
 
 }  // namespace fpsz

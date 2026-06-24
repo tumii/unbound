@@ -13,12 +13,14 @@
 #include <vector>
 
 #include "src/fpsz/input/input_sampler.hpp"
+#include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/render/renderer.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
+#include "src/fpsz/util/stopwatch.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace {
@@ -69,6 +71,33 @@ struct ProjectileSpawnRequest {
     fpsz::Vec3iVel m_velocity;
 };
 
+// Per-tick wall-clock cost of each phase of the physics tick, published
+// for the HUD. The current ball-vs-ball/ball-vs-ego collision check is a
+// brute-force O(n^2)-ish sweep over every pair (see collision.hpp's doc
+// comment on the lack of a broad phase yet) -- fine at the handful of
+// projectiles this PoC has been tested with, but watch
+// m_collision_resolve_us specifically as that count grows; see also
+// CollisionPerformanceTest (collision_performance_test.cc) for a direct
+// measurement at a stated future scale (64 capsules, 1024 projectiles).
+struct PhysicsTickTiming {
+    std::int64_t m_ego_step_us = 0;
+    std::int64_t m_projectiles_step_us = 0;
+    std::int64_t m_collision_resolve_us = 0;
+    std::int64_t m_total_us = 0;
+    int m_projectile_count = 0;
+};
+
+// Safety margin below the real 10ms (100Hz) tick period: warn once this
+// much of the budget is used, so there's still headroom for scheduling
+// jitter before a tick actually overruns and the physics thread falls
+// behind.
+constexpr double k_tick_budget_warn_fraction = 0.5;
+constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
+    fpsz::k_physics_tick_seconds * 1'000'000.0 * k_tick_budget_warn_fraction);
+// Rate-limits the warning print itself -- a sustained overrun should
+// still be visible, just not flooding stderr once per tick (100/s).
+constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
+
 fpsz::PlayerState makeSpawnState(const fpsz::GameMap& map, double spawn_x, double spawn_y) {
     const fpsz::GroundSample ground = fpsz::sampleGround(map, spawn_x, spawn_y);
     fpsz::PlayerState state;
@@ -85,6 +114,7 @@ void runPhysicsThread(std::stop_token stop_token,
                       fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
                       fpsz::SnapshotBuffer<ProjectileSpawnRequest>* projectile_spawn_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
+                      fpsz::SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                       const fpsz::GameMap* map, fpsz::PlayerState initial_state,
                       fpsz::Slice initial_slice) {
     fpsz::PlayerState state = initial_state;
@@ -95,6 +125,7 @@ void runPhysicsThread(std::stop_token stop_token,
     state_buffer->publish(state);
 
     auto next_tick = std::chrono::steady_clock::now();
+    auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     while (!stop_token.stop_requested()) {
         const RespawnRequest respawn = respawn_buffer->read();
         if (respawn.m_request_id != last_processed_request_id) {
@@ -116,15 +147,56 @@ void runPhysicsThread(std::stop_token stop_token,
             last_processed_projectile_request_id = spawn.m_request_id;
         }
 
+        const fpsz::PlayerState state_prev = state;
+
+        fpsz::Stopwatch tick_timer;
+        fpsz::Stopwatch phase_timer;
+
         const fpsz::PlayerInputState input = input_buffer->read();
         state = fpsz::step(state, input, *map, slice);
+        const std::int64_t ego_step_us = phase_timer.elapsedMicros();
+
+        phase_timer.start();
         for (fpsz::ProjectileState& projectile : projectiles) {
             projectile = fpsz::stepProjectile(projectile, *map, slice);
         }
-        fpsz::resolveProjectileCollisions(&state, &projectiles);
+        const std::int64_t projectiles_step_us = phase_timer.elapsedMicros();
+
+        phase_timer.start();
+        fpsz::resolveProjectileCollisions(&state, state_prev, &projectiles);
+        const std::int64_t collision_resolve_us = phase_timer.elapsedMicros();
+
         std::erase_if(projectiles, [&](const fpsz::ProjectileState& p) {
             return fpsz::isProjectileExpired(p, state.m_timestamp_ns);
         });
+
+        PhysicsTickTiming timing;
+        timing.m_ego_step_us = ego_step_us;
+        timing.m_projectiles_step_us = projectiles_step_us;
+        timing.m_collision_resolve_us = collision_resolve_us;
+        timing.m_total_us = tick_timer.elapsedMicros();
+        timing.m_projectile_count = static_cast<int>(projectiles.size());
+        timing_buffer->publish(timing);
+
+        // Safeguard: this is the literal "would we run into trouble"
+        // check -- if a single tick is already eating more than half
+        // its 10ms budget, that's worth knowing about immediately,
+        // rate-limited so a sustained overrun doesn't flood stderr.
+        const auto now = std::chrono::steady_clock::now();
+        if (timing.m_total_us > k_tick_budget_warn_us &&
+            now - last_warn_time >= std::chrono::nanoseconds(k_tick_budget_warn_interval_ns)) {
+            std::fprintf(stderr,
+                         "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
+                         "with %d projectiles -- step=%lldus projectiles=%lldus "
+                         "collisions=%lldus\n",
+                         static_cast<long long>(timing.m_total_us),
+                         static_cast<long long>(k_tick_budget_warn_us),
+                         static_cast<long long>(fpsz::k_physics_tick_seconds * 1'000'000.0),
+                         timing.m_projectile_count, static_cast<long long>(ego_step_us),
+                         static_cast<long long>(projectiles_step_us),
+                         static_cast<long long>(collision_resolve_us));
+            last_warn_time = now;
+        }
 
         state_buffer->publish(state);
         projectile_buffer->publish(projectiles);
@@ -183,9 +255,10 @@ int main() {
     fpsz::SnapshotBuffer<RespawnRequest> respawn_buffer;
     fpsz::SnapshotBuffer<ProjectileSpawnRequest> projectile_spawn_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
+    fpsz::SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     std::jthread physics_thread(runPhysicsThread, &input_buffer, &state_buffer, &respawn_buffer,
-                                &projectile_spawn_buffer, &projectile_buffer, &map, initial_state,
-                                active_slice);
+                                &projectile_spawn_buffer, &projectile_buffer, &timing_buffer, &map,
+                                initial_state, active_slice);
 
     int frame_count = 0;
     double fps = 0.0;
@@ -270,11 +343,20 @@ int main() {
                         app_mode = AppMode::k_playing;
                     } else if (app_mode == AppMode::k_playing) {
                         const fpsz::PlayerState ego = state_buffer.read();
+                        const fpsz::Vec3d ego_position{static_cast<double>(ego.m_position.m_x),
+                                                       static_cast<double>(ego.m_position.m_y),
+                                                       static_cast<double>(ego.m_position.m_z)};
                         const fpsz::Vec3d ego_capsule_center =
-                            fpsz::Vec3d{static_cast<double>(ego.m_position.m_x),
-                                        static_cast<double>(ego.m_position.m_y),
-                                        static_cast<double>(ego.m_position.m_z)} +
-                            fpsz::Vec3d{0.0, 0.0, fpsz::k_ego_height_mm * 0.5};
+                            ego_position + fpsz::Vec3d{0.0, 0.0, fpsz::k_ego_height_mm * 0.5};
+                        // The capsule's central axis endpoints (inset from
+                        // the visual top/bottom by the radius -- matches
+                        // capsuleBottom/capsuleTop in projectile.cpp and
+                        // DrawCapsule's geometry).
+                        const fpsz::Vec3d ego_capsule_bottom =
+                            ego_position + fpsz::Vec3d{0.0, 0.0, fpsz::k_ego_radius_mm};
+                        const fpsz::Vec3d ego_capsule_top =
+                            ego_position +
+                            fpsz::Vec3d{0.0, 0.0, fpsz::k_ego_height_mm - fpsz::k_ego_radius_mm};
                         const fpsz::Vec3d mouse_world = fpsz::screenToWorld(
                             camera, active_slice, event.button.x, event.button.y);
                         fpsz::Vec3d direction = mouse_world - ego_capsule_center;
@@ -286,13 +368,36 @@ int main() {
                                         static_cast<double>(ego.m_velocity.m_y),
                                         static_cast<double>(ego.m_velocity.m_z)} +
                             direction * fpsz::k_projectile_launch_speed_mm_per_second;
+                        // Spawn just clear of the capsule's own surface in
+                        // the firing direction, not at its center -- so the
+                        // ball doesn't start out already overlapping (and
+                        // immediately self-colliding with) the ego. The
+                        // capsule's surface isn't a fixed radius from its
+                        // center (unlike a sphere), so this has to account
+                        // for the cylindrical body vs. the rounded caps,
+                        // particularly when firing steeply up/down. The
+                        // combined radius (ego + ball + clearance margin) is
+                        // passed straight into the ray cast rather than
+                        // pushed out afterward along `direction` -- near the
+                        // caps, `direction` generally isn't the true local
+                        // surface normal, so pushing further along it can
+                        // undershoot the intended clearance (verified by the
+                        // SpawnClearanceSurvivesIntegerRoundingForAnyDirection
+                        // regression test in collision_test.cc); baking it
+                        // into the radius keeps the result exactly that
+                        // distance from the capsule's axis, by construction.
+                        const fpsz::Vec3d spawn_position = fpsz::capsuleSurfacePointFromCenter(
+                            ego_capsule_bottom, ego_capsule_top,
+                            fpsz::k_ego_radius_mm + fpsz::k_projectile_radius_mm +
+                                fpsz::k_projectile_spawn_clearance_mm,
+                            direction);
 
                         ProjectileSpawnRequest spawn;
                         spawn.m_request_id = next_projectile_spawn_request_id++;
                         spawn.m_position = fpsz::Vec3i{
-                            static_cast<fpsz::Millimeters>(std::llround(ego_capsule_center.m_x)),
-                            static_cast<fpsz::Millimeters>(std::llround(ego_capsule_center.m_y)),
-                            static_cast<fpsz::Millimeters>(std::llround(ego_capsule_center.m_z))};
+                            static_cast<fpsz::Millimeters>(std::llround(spawn_position.m_x)),
+                            static_cast<fpsz::Millimeters>(std::llround(spawn_position.m_y)),
+                            static_cast<fpsz::Millimeters>(std::llround(spawn_position.m_z))};
                         spawn.m_velocity = fpsz::Vec3iVel{static_cast<fpsz::MillimetersPerSecond>(
                                                               std::llround(launch_velocity.m_x)),
                                                           static_cast<fpsz::MillimetersPerSecond>(
@@ -313,6 +418,7 @@ int main() {
 
         const fpsz::PlayerState snapshot = state_buffer.read();
         const std::vector<fpsz::ProjectileState> projectiles = projectile_buffer.read();
+        const PhysicsTickTiming timing = timing_buffer.read();
         const double slice_coord =
             fpsz::sliceCoordinate(active_slice, static_cast<double>(snapshot.m_position.m_x),
                                   static_cast<double>(snapshot.m_position.m_y));
@@ -361,38 +467,119 @@ int main() {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::Text(
-            "controls: A/D move, Ctrl jump, Space ski, W/RMB jet (dir + 2x tap = dash), wheel "
-            "zoom");
-        ImGui::Text("K: respawn (bird's-eye click spawn, click direction; right-click cancels)");
-        ImGui::Text("LMB: fire a projectile toward the mouse cursor");
-        ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", fps);
-        ImGui::Text("projectiles: %d", static_cast<int>(projectiles.size()));
-        ImGui::Text("position: x=%lld y=%lld z=%lld mm",
-                    static_cast<long long>(snapshot.m_position.m_x),
-                    static_cast<long long>(snapshot.m_position.m_y),
-                    static_cast<long long>(snapshot.m_position.m_z));
-        ImGui::Text("velocity: x=%lld y=%lld z=%lld mm/s",
-                    static_cast<long long>(snapshot.m_velocity.m_x),
-                    static_cast<long long>(snapshot.m_velocity.m_y),
-                    static_cast<long long>(snapshot.m_velocity.m_z));
         const double speed_m_s =
             std::sqrt(static_cast<double>(snapshot.m_velocity.m_x) * snapshot.m_velocity.m_x +
                       static_cast<double>(snapshot.m_velocity.m_y) * snapshot.m_velocity.m_y +
                       static_cast<double>(snapshot.m_velocity.m_z) * snapshot.m_velocity.m_z) /
             1000.0;
-        ImGui::Text("speed: %.2f m/s", speed_m_s);
-        ImGui::Text("energy: %d / %d", snapshot.m_energy, fpsz::k_energy_max);
-        ImGui::ProgressBar(static_cast<float>(snapshot.m_energy) / fpsz::k_energy_max,
-                           ImVec2(-1, 0));
-        ImGui::Text("grounded=%d jetting=%d", snapshot.m_grounded, snapshot.m_jetting);
-        if (app_mode == AppMode::k_birds_eye_select_spawn) {
-            ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
-        } else if (app_mode == AppMode::k_birds_eye_select_direction) {
-            ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
+
+        ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        if (ImGui::BeginTabBar("PlayerDebugTabs")) {
+            if (ImGui::BeginTabItem("Player")) {
+                // "position: " and "velocity: " are both 10 characters,
+                // and each value field is a fixed width -- with the
+                // default (monospace) ImGui font, this keeps the x/y/z
+                // columns lined up between the two rows.
+                ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
+                            static_cast<long long>(snapshot.m_position.m_x),
+                            static_cast<long long>(snapshot.m_position.m_y),
+                            static_cast<long long>(snapshot.m_position.m_z));
+                ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
+                            static_cast<long long>(snapshot.m_velocity.m_x),
+                            static_cast<long long>(snapshot.m_velocity.m_y),
+                            static_cast<long long>(snapshot.m_velocity.m_z));
+                ImGui::Text("grounded=%d jetting=%d", snapshot.m_grounded, snapshot.m_jetting);
+                if (app_mode == AppMode::k_birds_eye_select_spawn) {
+                    ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
+                } else if (app_mode == AppMode::k_birds_eye_select_direction) {
+                    ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
+                }
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Timing")) {
+                ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", fps);
+                ImGui::Text("projectiles: %d", static_cast<int>(projectiles.size()));
+                // Fixed-width label + fixed-width right-justified value:
+                // the "us" suffix stays at the same column regardless of
+                // how many digits the value grows to (up to 6 -- 999999us
+                // is far beyond any tick time worth still aligning for).
+                ImGui::Text("%-18s%6lld us",
+                            "ego step:", static_cast<long long>(timing.m_ego_step_us));
+                ImGui::Text("%-18s%6lld us", "projectiles step:",
+                            static_cast<long long>(timing.m_projectiles_step_us));
+                ImGui::Text("%-18s%6lld us",
+                            "collisions:", static_cast<long long>(timing.m_collision_resolve_us));
+                ImGui::Text("%-18s%6lld us", "total:", static_cast<long long>(timing.m_total_us));
+                if (timing.m_total_us > k_tick_budget_warn_us) {
+                    ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
+                                       "warning: over %.0f%% of the 10ms tick budget",
+                                       k_tick_budget_warn_fraction * 100.0);
+                }
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Controls")) {
+                ImGui::Text(
+                    "A/D move, Ctrl jump, Space ski, W/RMB jet (dir + 2x tap = dash), wheel "
+                    "zoom");
+                ImGui::Text(
+                    "K: respawn (bird's-eye click spawn, click direction; right-click "
+                    "cancels)");
+                ImGui::Text("LMB: fire a projectile toward the mouse cursor");
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
         }
         ImGui::End();
+
+        // Hosts simple status bars/readouts as a group -- currently just
+        // energy, more to follow (e.g. HP) as they're added.
+        ImGui::Begin("HUD");
+        ImGui::Text("%d / %d", snapshot.m_energy, fpsz::k_energy_max);
+        ImGui::ProgressBar(static_cast<float>(snapshot.m_energy) / fpsz::k_energy_max,
+                           ImVec2(-1, 0));
+        ImGui::End();
+
+        // A fixed-position overlay gauge (not a free-floating debug
+        // window): pinned to the right edge, vertically centered, no
+        // title bar/border/resize/move, so it reads as part of the HUD
+        // rather than another draggable panel.
+        constexpr float k_speed_bar_width = 28.0f;
+        constexpr float k_speed_bar_height = 200.0f;
+        constexpr float k_speed_bar_margin_right = 24.0f;
+        const float speed_window_padding = ImGui::GetStyle().WindowPadding.x;
+        const float speed_content_height =
+            ImGui::GetTextLineHeightWithSpacing() + k_speed_bar_height;
+        ImGui::SetNextWindowPos(
+            ImVec2(static_cast<float>(k_window_width) - k_speed_bar_margin_right -
+                       k_speed_bar_width - speed_window_padding,
+                   static_cast<float>(k_window_height) * 0.5f - speed_content_height * 0.5f -
+                       speed_window_padding),
+            ImGuiCond_Always);
+        ImGui::SetNextWindowBgAlpha(0.35f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::Begin("Speed", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
+        ImGui::Text("%.2f m/s", speed_m_s);
+        // The bar's fill fraction is scaled in kph (max 360) -- a unit
+        // switch for the bar's visual scale only; the text above stays
+        // in m/s.
+        constexpr double k_speed_bar_max_kph = 360.0;
+        const double speed_kph = speed_m_s * 3.6;
+        const float speed_fraction =
+            static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
+        const ImVec2 bar_origin = ImGui::GetCursorScreenPos();
+        const ImVec2 bar_end{bar_origin.x + k_speed_bar_width, bar_origin.y + k_speed_bar_height};
+        ImDrawList* speed_draw_list = ImGui::GetWindowDrawList();
+        speed_draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
+        const float fill_height = k_speed_bar_height * speed_fraction;
+        speed_draw_list->AddRectFilled(ImVec2(bar_origin.x, bar_end.y - fill_height), bar_end,
+                                       IM_COL32(80, 180, 255, 255));
+        speed_draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+        ImGui::Dummy(ImVec2(k_speed_bar_width, k_speed_bar_height));
+        ImGui::End();
+        ImGui::PopStyleVar();
 
         if (app_mode == AppMode::k_playing) {
             fpsz::drawDebugVectors(camera, active_slice, snapshot);
