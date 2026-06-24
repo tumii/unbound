@@ -1,0 +1,69 @@
+# Naming-convention enforcement only -- this project's other lint
+# concerns aren't in scope here, so every other check stays off to keep
+# this focused and to avoid unrelated, unrequested churn.
+#
+# Rules:
+#   - functions:          camelBack            (e.g. resolveImpactVelocity)
+#   - classes/structs:    CamelCase            (e.g. PlayerState) -- already
+#                          the convention in use, so mostly a no-op
+#   - variables/params:   snake_case           (e.g. tangential_speed) --
+#                          already the convention in use
+#   - global/constexpr
+#     constants:          k_ prefix + snake_case (e.g. k_gravity_mm_per_second2)
+#   - member variables:   m_ prefix + snake_case (e.g. m_position)
+#
+# Brace placement (OTB) is a formatting, not naming, concern -- see
+# .clang-format's BreakBeforeBraces instead.
+Checks: '-*,readability-identifier-naming'
+HeaderFilterRegex: 'src/.*'
+CheckOptions:
+  - key: readability-identifier-naming.FunctionCase
+    value: camelBack
+  - key: readability-identifier-naming.MethodCase
+    value: camelBack
+
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.StructCase
+    value: CamelCase
+  - key: readability-identifier-naming.UnionCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypeAliasCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypedefCase
+    value: CamelCase
+
+  - key: readability-identifier-naming.VariableCase
+    value: lower_case
+  - key: readability-identifier-naming.LocalVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case
+
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.GlobalConstantPrefix
+    value: k_
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ConstexprVariablePrefix
+    value: k_
+  - key: readability-identifier-naming.ClassConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.ClassConstantPrefix
+    value: k_
+  - key: readability-identifier-naming.StaticConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.StaticConstantPrefix
+    value: k_
+  - key: readability-identifier-naming.EnumConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.EnumConstantPrefix
+    value: k_
+
+  - key: readability-identifier-naming.MemberCase
+    value: lower_case
+  - key: readability-identifier-naming.MemberPrefix
+    value: m_
