@@ -45,38 +45,38 @@ int main() {
     constexpr double k_cell_size_m = 4.0;
 
     fpsz::MapLayer layer;
-    layer.m_grid_width = static_cast<std::uint32_t>(k_width_m / k_cell_size_m) + 1;
-    layer.m_grid_height = static_cast<std::uint32_t>(k_depth_m / k_cell_size_m) + 1;
-    layer.m_heights_m.resize(static_cast<std::size_t>(layer.m_grid_width) * layer.m_grid_height);
-    layer.m_normals_xyz_m.resize(layer.m_heights_m.size() * 3);
+    layer.grid_width = static_cast<std::uint32_t>(k_width_m / k_cell_size_m) + 1;
+    layer.grid_height = static_cast<std::uint32_t>(k_depth_m / k_cell_size_m) + 1;
+    layer.heights_m.resize(static_cast<std::size_t>(layer.grid_width) * layer.grid_height);
+    layer.normals_xyz_m.resize(layer.heights_m.size() * 3);
 
-    for (std::uint32_t iy = 0; iy < layer.m_grid_height; ++iy) {
-        const double y = -k_depth_m / 2.0 + iy * k_cell_size_m;
-        for (std::uint32_t ix = 0; ix < layer.m_grid_width; ++ix) {
-            const double x = -k_width_m / 2.0 + ix * k_cell_size_m;
-            const std::size_t idx = static_cast<std::size_t>(iy) * layer.m_grid_width + ix;
+    for (std::uint32_t iy = 0; iy < layer.grid_height; ++iy) {
+        double const y = -k_depth_m / 2.0 + iy * k_cell_size_m;
+        for (std::uint32_t ix = 0; ix < layer.grid_width; ++ix) {
+            double const x = -k_width_m / 2.0 + ix * k_cell_size_m;
+            std::size_t const idx = static_cast<std::size_t>(iy) * layer.grid_width + ix;
 
-            layer.m_heights_m[idx] = static_cast<float>(heightM(x, y));
+            layer.heights_m[idx] = static_cast<float>(heightM(x, y));
 
             double dhdx = 0.0, dhdy = 0.0;
             heightGradient(x, y, &dhdx, &dhdy);
-            const double nx = -dhdx, ny = -dhdy, nz = 1.0;
-            const double len = std::sqrt(nx * nx + ny * ny + nz * nz);
-            layer.m_normals_xyz_m[idx * 3 + 0] = static_cast<float>(nx / len);
-            layer.m_normals_xyz_m[idx * 3 + 1] = static_cast<float>(ny / len);
-            layer.m_normals_xyz_m[idx * 3 + 2] = static_cast<float>(nz / len);
+            double const nx = -dhdx, ny = -dhdy, nz = 1.0;
+            double const len = std::sqrt(nx * nx + ny * ny + nz * nz);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(nx / len);
+            layer.normals_xyz_m[idx * 3 + 1] = static_cast<float>(ny / len);
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(nz / len);
         }
     }
 
     fpsz::GameMap map;
-    map.m_width_m = k_width_m;
-    map.m_depth_m = k_depth_m;
-    map.m_cell_size_m = k_cell_size_m;
-    map.m_layers.push_back(std::move(layer));
+    map.width_m = k_width_m;
+    map.depth_m = k_depth_m;
+    map.cell_size_m = k_cell_size_m;
+    map.layers.push_back(std::move(layer));
 
-    const std::string out_path = "maps/rolling_hills_800x800.fpsmap";
+    std::string const out_path = "maps/rolling_hills_800x800.fpsmap";
     fpsz::saveMap(map, out_path);
-    std::printf("wrote %s (%u x %u grid)\n", out_path.c_str(), map.m_layers[0].m_grid_width,
-                map.m_layers[0].m_grid_height);
+    std::printf("wrote %s (%u x %u grid)\n", out_path.c_str(), map.layers[0].grid_width,
+                map.layers[0].grid_height);
     return 0;
 }
