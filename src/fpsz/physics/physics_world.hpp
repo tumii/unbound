@@ -6,11 +6,19 @@
 
 namespace fpsz {
 
-// Pure function: the same (prev, input, map, slice) quadruple always
-// produces the same output state. This is what makes the simulation
-// deterministically re-computable from a recorded input stream (the map
-// and slice are both static for a given session, so neither breaks that
-// property).
+// Pure function: the same (prev, input, map, suit, slice) quintuple
+// always produces the same output state. This is what makes the
+// simulation deterministically re-computable from a recorded input
+// stream (the map and slice are both static for a given session, and
+// `suit` is a stateless, all-constexpr value type, so neither breaks
+// that property).
+//
+// Templated on the concrete suit type (LightSuit/MediumSuit/HeavySuit,
+// see suit.hpp) -- no virtual dispatch, per this project's CRTP
+// PhysicsEntity convention (entity.hpp). A runtime suit choice (e.g. the
+// respawn screen's 1/2/3 picker) bridges to this via a plain value
+// switch at the call site, choosing which already-compiled monomorphic
+// instantiation to call -- see main.cpp's RunPhysicsThread.
 //
 // slice.direction sets which way "left/right" move in world space.
 // Every tick, the resulting position and horizontal velocity are also
@@ -22,8 +30,9 @@ namespace fpsz {
 // the ideal line). This is what lets the playable 2D slice through the
 // (genuinely 3D) map be reoriented to any angle while staying internally
 // consistent. Defaults to the original line: through the origin, along x.
-PlayerState step(const PlayerState& prev, const PlayerInputState& input, const GameMap& map,
-                 const Slice& slice = Slice{});
+template <typename Suit>
+PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+                 Suit const& suit, Slice const& slice = Slice{});
 
 // Resolves a collision with a surface of the given unit normal: splits
 // the velocity component pointing into the surface into a small
@@ -38,7 +47,7 @@ PlayerState step(const PlayerState& prev, const PlayerInputState& input, const G
 // impact is a second moving body instead of static terrain. No-op if
 // velocity isn't actually moving into the surface. Exposed publicly
 // (not just used internally by step()) so it's unit-testable.
-Vec3d resolveImpactVelocity(const Vec3d& velocity, const Vec3d& normal,
+Vec3d resolveImpactVelocity(Vec3d const& velocity, Vec3d const& normal,
                             double bounce_fraction = k_impact_bounce_fraction);
 
 // Resolves a collision with a vertical wall (a purely horizontal unit
@@ -49,7 +58,7 @@ Vec3d resolveImpactVelocity(const Vec3d& velocity, const Vec3d& normal,
 // redistribute horizontal impact energy into fall speed (the bug behind
 // "sticks to the wall instead of falling"). This excludes z from the
 // redistribution entirely and restores it untouched.
-Vec3d resolveWallImpact(const Vec3d& velocity, const Vec3d& wall_normal,
+Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal,
                         double bounce_fraction = k_impact_bounce_fraction);
 
 // Projects position and horizontal velocity onto the slice line, in
@@ -61,6 +70,6 @@ Vec3d resolveWallImpact(const Vec3d& velocity, const Vec3d& wall_normal,
 // along the ideal line) from a body's actual position. step() applies
 // this to the player every tick; any other slice-confined body (e.g. a
 // projectile in the 2D test view) needs the same treatment.
-void projectOntoSlice(const Slice& slice, Vec3d* pos, Vec3d* vel);
+void projectOntoSlice(Slice const& slice, Vec3d* pos, Vec3d* vel);
 
 }  // namespace fpsz

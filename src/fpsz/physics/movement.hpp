@@ -15,21 +15,31 @@ namespace fpsz {
 // uniformly" split is also what makes these functions reusable later for
 // non-player actors (projectiles, vehicles) that need the same
 // ground/ski/impact behavior without the player-specific input layer.
+//
+// Each is a template over the concrete suit type (LightSuit/MediumSuit/
+// HeavySuit, see suit.hpp) rather than reading global tunables, so the
+// same code runs for any suit -- no virtual dispatch, per this
+// project's CRTP PhysicsEntity convention (entity.hpp). Defined in
+// movement.cpp (not here) with explicit instantiation for the closed
+// set of known suits, so the bodies aren't re-parsed at every call
+// site.
 
 // --- Leg drive: independent of ground/ski friction mode, so engaging
 // "real" skiing doesn't yank it away as a hard cliff. ---
 
 // The drive contribution while a movement direction is held, along the
 // slope (so it has the right z-tilt to climb/descend, not just push
-// horizontally). Full strength (kRunAccelMmPerSecond2) up to
-// kSkiMinSpeedMmPerSecond, fading linearly to zero by
-// kRunTopSpeedMmPerSecond -- the same speed at which GroundModeAccel's
-// own friction alone would cap a flat-ground run, so this still caps
-// out there too, just smoothly. Zero if `walk_direction` is the zero
-// vector (no direction held) -- this is what keeps omnidirectional
-// skiing (no direction held) from getting a phantom push.
-Vec3d walkDriveAccel(const Vec3d& velocity, const Vec3d& ground_normal,
-                     const Vec3d& walk_direction);
+// horizontally). Full strength (suit.runAccelMmPerSecond2()) up to
+// suit.skiMinSpeedMmPerSecond(), fading linearly to zero by
+// suit.runTopSpeedMmPerSecond() -- the same speed at which
+// GroundModeAccel's own friction alone would cap a flat-ground run, so
+// this still caps out there too, just smoothly. Zero if
+// `walk_direction` is the zero vector (no direction held) -- this is
+// what keeps omnidirectional skiing (no direction held) from getting a
+// phantom push.
+template <typename Suit>
+Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
+                     Vec3d const& walk_direction);
 
 // --- Ground mode: standing and stiction. Walking's actual propulsion is
 // WalkDriveAccel above -- this only covers the friction (and, at low
@@ -51,8 +61,9 @@ Vec3d walkDriveAccel(const Vec3d& velocity, const Vec3d& ground_normal,
 // out once the slope does. The caller passes true whenever the ski key
 // is held, even with no movement key (the omnidirectional case),
 // regardless of current speed.
-Vec3d groundModeAccel(const Vec3d& velocity, const Vec3d& ground_normal,
-                      const Vec3d& walk_direction, bool suppress_stiction = false);
+template <typename Suit>
+Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
+                      Vec3d const& walk_direction, bool suppress_stiction = false);
 
 // --- Ski mode: minimal friction, no stiction -- whatever tangential
 // motion exists (typically from gravity sliding the player down a
@@ -63,7 +74,8 @@ Vec3d groundModeAccel(const Vec3d& velocity, const Vec3d& ground_normal,
 // Omnidirectional skiing: slides wherever the slope's tangent carries
 // the player, unconstrained. This is what full (non-2D-sliced) 3D
 // gameplay will use.
-Vec3d skiOmnidirectionalAccel(const Vec3d& velocity, const Vec3d& ground_normal);
+template <typename Suit>
+Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal);
 
 // Directional skiing: like the above, but constrained to act only along
 // `ski_direction` (a world-space unit vector). The 2D test view always
@@ -74,8 +86,9 @@ Vec3d skiOmnidirectionalAccel(const Vec3d& velocity, const Vec3d& ground_normal)
 // exactly on the slice still comes from step()'s position/velocity
 // projection -- this just keeps the ski friction force itself from
 // fighting a component that's about to be projected away anyway.)
-Vec3d skiDirectionalAccel(const Vec3d& velocity, const Vec3d& ground_normal,
-                          const Vec3d& ski_direction);
+template <typename Suit>
+Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
+                          Vec3d const& ski_direction);
 
 // --- Jump: an instantaneous impulse, additive on top of whichever mode
 // produced the velocity it's added to. ---
@@ -87,6 +100,7 @@ Vec3d skiDirectionalAccel(const Vec3d& velocity, const Vec3d& ground_normal,
 // may end up barely moving forward at all (or even net-backward),
 // depending on how the slope's own normal leans relative to that
 // direction.
-Vec3d jumpImpulse(const Vec3d& ground_normal, const Vec3d& horizontal_direction);
+template <typename Suit>
+Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& horizontal_direction);
 
 }  // namespace fpsz

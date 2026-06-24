@@ -11,10 +11,12 @@ cc_library(
     hdrs = [
         "collision.hpp",
         "constants.hpp",
+        "entity.hpp",
         "movement.hpp",
         "physics_world.hpp",
         "projectile.hpp",
         "state.hpp",
+        "suit.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -53,6 +55,15 @@ cc_test(
 cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "suit_test",
+    srcs = ["suit_test.cc"],
     deps = [
         ":physics",
         "@googletest//:gtest_main",

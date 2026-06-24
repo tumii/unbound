@@ -5,8 +5,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
@@ -15,9 +18,9 @@ namespace fpsz {
 // offset follows the player (see FollowCamera), clamped so the view
 // never shows past the map edges; scale is mouse-wheel-adjustable.
 struct Camera {
-    double m_pixels_per_mm = 0.1;
-    double m_origin_screen_x = 0.0;
-    double m_origin_screen_y = 0.0;
+    double pixels_per_mm = 0.1;
+    double origin_screen_x = 0.0;
+    double origin_screen_y = 0.0;
 };
 
 // Closest-zoom bound (the original fixed-scale default).
@@ -31,13 +34,13 @@ Camera makeDefaultCamera(int window_width, int window_height);
 
 // Signed distance along the slice from its origin to world (x, y) --
 // the 2D renderer's horizontal world coordinate.
-double sliceCoordinate(const Slice& slice, double world_x, double world_y);
+double sliceCoordinate(Slice const& slice, double world_x, double world_y);
 
 // Inverse of the main camera's world-to-screen transform: a screen pixel
 // -> the world point on the slice plane (slice.origin + slice.direction
 // * s, at the corresponding world z) that maps there. Used for aiming
 // with the mouse cursor (e.g. picking a projectile's launch direction).
-Vec3d screenToWorld(const Camera& camera, const Slice& slice, float screen_x, float screen_y);
+Vec3d screenToWorld(Camera const& camera, Slice const& slice, float screen_x, float screen_y);
 
 // The range of slice coordinates ([s_min, s_max], both signed distances
 // from slice.origin) for which the line stays inside the map's
@@ -46,11 +49,11 @@ Vec3d screenToWorld(const Camera& camera, const Slice& slice, float screen_x, fl
 // different point (and at a different distance) than an axis-aligned
 // one would. Used to bound camera panning/zoom-out so the view can't
 // show past where the slice actually leaves the map.
-void sliceVisibleRange(const Slice& slice, const GameMap& map, double* s_min, double* s_max);
+void sliceVisibleRange(Slice const& slice, GameMap const& map, double* s_min, double* s_max);
 
 // Furthest-zoom bound: the scale at which the slice's entire in-map
 // segment fits in the window.
-double minPixelsPerMm(const GameMap& map, const Slice& slice, int window_width);
+double minPixelsPerMm(GameMap const& map, Slice const& slice, int window_width);
 
 // Adjusts camera.pixels_per_mm by one mouse-wheel step (wheel_y, as from
 // SDL_MouseWheelEvent::y), clamped to [min_pixels_per_mm, kMaxPixelsPerMm].
@@ -62,60 +65,77 @@ void applyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);
 // the midpoint of the slice's in-map segment once the whole thing fits
 // on screen); vertically there's no boundary, so it just follows.
 void followCamera(Camera* camera, double target_slice_coord, double target_world_z,
-                  const GameMap& map, const Slice& slice, int window_width, int window_height);
+                  GameMap const& map, Slice const& slice, int window_width, int window_height);
 
-void drawGround(SDL_Renderer* renderer, const Camera& camera, const GameMap& map,
-                const Slice& slice, int window_width, int window_height);
-void drawPlayer(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
-                const PlayerState& state);
+void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
+                Slice const& slice, int window_width, int window_height);
+void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                PlayerState const& state);
 
-// One historical ego position, used to render the fading trail.
+// One historical ego or projectile position, used to render a fading
+// trail. `kind` is only meaningful for a projectile's own trail (see
+// drawProjectileTrail) -- the ego's trail (drawTrail) never sets or
+// reads it. Carried per-entry (rather than looked up from the live
+// projectile by id) so a trail keeps its correct color even after its
+// source projectile has despawned -- trails are explicitly allowed to
+// outlive their projectile already (see main.cpp).
 struct TrailEntry {
-    std::int64_t m_timestamp_ns = 0;
-    Vec3i m_position;
+    std::int64_t timestamp_ns = 0;
+    Vec3i position;
+    WeaponType kind = WeaponType::k_test_ball;
 };
 
 // Draws each trail entry as a capsule fading from 50% opacity (fresh) to
 // fully transparent over the 1 second following its timestamp.
-void drawTrail(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
-               const std::vector<TrailEntry>& trail, std::int64_t now_ns);
+// `suit_type` sizes the capsule -- a single value for the whole trail,
+// not per-entry, since `trail` is always cleared on respawn (the only
+// point a suit change can happen), so every entry in it already shares
+// one suit.
+void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+               std::vector<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type);
 
-// Same fade curve as DrawTrail, but as small red circles (kProjectileRadiusMm)
-// instead of capsules -- one projectile's trail; call once per active
-// projectile.
-void drawProjectileTrail(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
-                         const std::vector<TrailEntry>& trail, std::int64_t now_ns);
+// Same fade curve as DrawTrail, but as a small circle per entry, colored
+// and sized per `entry.kind` -- one projectile's trail; call once per
+// active (or recently-despawned) projectile trail.
+void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                         std::vector<TrailEntry> const& trail, std::int64_t now_ns);
 
 // Draws the gravity/ground-friction/air-drag/thrust/net force vectors and
 // the ground-normal vector as labeled arrows over the player, via ImGui's
 // foreground draw list. Call between ImGui::NewFrame() and ImGui::Render().
-void drawDebugVectors(const Camera& camera, const Slice& slice, const PlayerState& state);
+void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state);
 
-// Draws each projectile as a filled red circle of its true world radius
-// (kProjectileRadiusMm).
-void drawProjectiles(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
-                     const std::vector<ProjectileState>& projectiles);
+// Draws each projectile as a filled circle, colored and sized per its
+// own kind (see colorForWeapon/physicsPropertiesForWeapon).
+void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                     std::vector<ProjectileState> const& projectiles);
+
+// Draws each explosion as an expanding, fading filled circle (colored by
+// its source_weapon) over a short visual lifetime -- purely cosmetic;
+// the one-shot force has already been applied (see explosion.hpp).
+void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                    std::vector<Explosion> const& explosions, std::int64_t now_ns);
 
 // --- Birds-eye view (map-select mode, used by the respawn flow) ---
 
 // A top-down (world x,y -> screen x,y) camera fitting the whole map into
 // the window.
 struct BirdsEyeCamera {
-    double m_pixels_per_mm = 0.0;
-    double m_origin_screen_x = 0.0;
-    double m_origin_screen_y = 0.0;
+    double pixels_per_mm = 0.0;
+    double origin_screen_x = 0.0;
+    double origin_screen_y = 0.0;
 };
 
-BirdsEyeCamera makeBirdsEyeCamera(const GameMap& map, int window_width, int window_height);
+BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height);
 
 // Inverse of the birds-eye camera transform: screen pixel -> world (x,y).
-Vec3d birdsEyeScreenToWorld(const BirdsEyeCamera& camera, float screen_x, float screen_y);
+Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
 // Draws a coarse height-shaded grid of the whole map from above (darker
 // = lower, lighter = higher), plus the spawn point (if chosen) and a
 // preview line out to the current mouse position for picking the slice
 // direction.
-void drawBirdsEyeView(SDL_Renderer* renderer, const BirdsEyeCamera& camera, const GameMap& map,
-                      const Vec3d* spawn_point, float mouse_x, float mouse_y);
+void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
+                      Vec3d const* spawn_point, float mouse_x, float mouse_y);
 
 }  // namespace fpsz

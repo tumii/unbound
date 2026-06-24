@@ -7,6 +7,8 @@
 
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 namespace {
@@ -19,7 +21,7 @@ namespace {
 std::vector<Vec3d> scatteredPositions(int count, double spread_mm, unsigned seed) {
     std::vector<Vec3d> positions(count);
     std::srand(seed);
-    const auto rand01 = [] { return static_cast<double>(std::rand()) / RAND_MAX; };
+    auto const rand01 = [] { return static_cast<double>(std::rand()) / RAND_MAX; };
     for (int i = 0; i < count; ++i) {
         positions[i] =
             Vec3d{(rand01() - 0.5) * spread_mm, (rand01() - 0.5) * spread_mm, rand01() * spread_mm};
@@ -33,11 +35,11 @@ std::vector<Vec3d> scatteredPositions(int count, double spread_mm, unsigned seed
 // not two independently-random points (which would wildly overstate
 // the relative displacement the sweep has to cover, and therefore the
 // substep count, between a typical pair).
-std::vector<Vec3d> displacedBy(const std::vector<Vec3d>& starts, double max_step_mm,
+std::vector<Vec3d> displacedBy(std::vector<Vec3d> const& starts, double max_step_mm,
                                unsigned seed) {
     std::vector<Vec3d> ends(starts.size());
     std::srand(seed);
-    const auto rand_delta = [&] {
+    auto const rand_delta = [&] {
         return (static_cast<double>(std::rand()) / RAND_MAX * 2.0 - 1.0) * max_step_mm;
     };
     for (std::size_t i = 0; i < starts.size(); ++i) {
@@ -68,27 +70,27 @@ constexpr double k_max_per_tick_step_mm = 1300.0;
 // before this scale is real, not a crash in the test runner.
 TEST(CollisionPerformanceTest, BallVsBallSweepFitsTickBudgetAt1024Projectiles) {
     constexpr int k_projectile_count = 1024;
+    double const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
 
-    const std::vector<Vec3d> starts = scatteredPositions(k_projectile_count, k_arena_spread_mm, 1);
-    const std::vector<Vec3d> ends = displacedBy(starts, k_max_per_tick_step_mm, 2);
+    std::vector<Vec3d> const starts = scatteredPositions(k_projectile_count, k_arena_spread_mm, 1);
+    std::vector<Vec3d> const ends = displacedBy(starts, k_max_per_tick_step_mm, 2);
 
-    const auto begin = std::chrono::steady_clock::now();
+    auto const begin = std::chrono::steady_clock::now();
     int hits = 0;
     for (int i = 0; i < k_projectile_count; ++i) {
         for (int j = i + 1; j < k_projectile_count; ++j) {
             Vec3d normal{};
             double penetration = 0.0;
             double hit_t = 0.0;
-            if (sweptSphereSphereOverlap(starts[i], ends[i], k_projectile_radius_mm, starts[j],
-                                         ends[j], k_projectile_radius_mm, &hit_t, &normal,
-                                         &penetration)) {
+            if (sweptSphereSphereOverlap(starts[i], ends[i], ball_radius_mm, starts[j], ends[j],
+                                         ball_radius_mm, &hit_t, &normal, &penetration)) {
                 ++hits;
             }
         }
     }
-    const double elapsed_ms =
+    double const elapsed_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    const double tick_budget_ms = k_physics_tick_seconds * 1000.0;
+    double const tick_budget_ms = k_physics_tick_seconds * 1000.0;
 
     std::cerr << "[CollisionPerformanceTest] "
               << (k_projectile_count * (k_projectile_count - 1) / 2) << " ball-vs-ball pairs ("
@@ -104,38 +106,41 @@ TEST(CollisionPerformanceTest, BallVsBallSweepFitsTickBudgetAt1024Projectiles) {
 TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd1024Projectiles) {
     constexpr int k_projectile_count = 1024;
     constexpr int k_capsule_count = 64;
+    double const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
+    LightSuit const suit;
+    double const capsule_segment_length_mm = suit.collisionVolume().segment_length_mm;
 
-    const std::vector<Vec3d> ball_starts =
+    std::vector<Vec3d> const ball_starts =
         scatteredPositions(k_projectile_count, k_arena_spread_mm, 3);
-    const std::vector<Vec3d> ball_ends = displacedBy(ball_starts, k_max_per_tick_step_mm, 4);
+    std::vector<Vec3d> const ball_ends = displacedBy(ball_starts, k_max_per_tick_step_mm, 4);
     // Ego top running speed (10 m/s, ~100mm/tick) is far slower than a
     // fired projectile -- the per-tick step here is deliberately small
     // relative to the balls' to reflect that.
-    const std::vector<Vec3d> capsule_bottom_starts =
+    std::vector<Vec3d> const capsule_bottom_starts =
         scatteredPositions(k_capsule_count, k_arena_spread_mm, 5);
-    const std::vector<Vec3d> capsule_bottom_ends = displacedBy(capsule_bottom_starts, 100.0, 6);
+    std::vector<Vec3d> const capsule_bottom_ends = displacedBy(capsule_bottom_starts, 100.0, 6);
 
-    const auto begin = std::chrono::steady_clock::now();
+    auto const begin = std::chrono::steady_clock::now();
     int hits = 0;
     for (int i = 0; i < k_projectile_count; ++i) {
         for (int c = 0; c < k_capsule_count; ++c) {
-            const Vec3d cap_offset{0.0, 0.0, k_ego_height_mm - 2.0 * k_ego_radius_mm};
-            const Vec3d top_start = capsule_bottom_starts[c] + cap_offset;
-            const Vec3d top_end = capsule_bottom_ends[c] + cap_offset;
+            Vec3d const cap_offset{0.0, 0.0, capsule_segment_length_mm};
+            Vec3d const top_start = capsule_bottom_starts[c] + cap_offset;
+            Vec3d const top_end = capsule_bottom_ends[c] + cap_offset;
             Vec3d normal{};
             double penetration = 0.0;
             double hit_t = 0.0;
-            if (sweptSphereCapsuleOverlap(ball_starts[i], ball_ends[i], k_projectile_radius_mm,
+            if (sweptSphereCapsuleOverlap(ball_starts[i], ball_ends[i], ball_radius_mm,
                                           capsule_bottom_starts[c], capsule_bottom_ends[c],
-                                          top_start, top_end, k_ego_radius_mm, &hit_t, &normal,
+                                          top_start, top_end, suit.radiusMm(), &hit_t, &normal,
                                           &penetration)) {
                 ++hits;
             }
         }
     }
-    const double elapsed_ms =
+    double const elapsed_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    const double tick_budget_ms = k_physics_tick_seconds * 1000.0;
+    double const tick_budget_ms = k_physics_tick_seconds * 1000.0;
 
     std::cerr << "[CollisionPerformanceTest] " << (k_projectile_count * k_capsule_count)
               << " ball-vs-capsule pairs (" << hits << " hits) in " << elapsed_ms
