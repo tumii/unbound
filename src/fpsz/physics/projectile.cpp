@@ -66,7 +66,9 @@ ProjectileState stepProjectile(const ProjectileState& prev, const GameMap& map,
     }
 
     ProjectileState out;
+    out.m_id = prev.m_id;
     out.m_spawn_timestamp_ns = prev.m_spawn_timestamp_ns;
+    out.m_prev_position = prev.m_position;
     out.m_position = Vec3i{roundToMm(new_pos.m_x), roundToMm(new_pos.m_y), roundToMm(new_pos.m_z)};
     out.m_velocity = Vec3iVel{roundToMm(new_v.m_x), roundToMm(new_v.m_y), roundToMm(new_v.m_z)};
     return out;
@@ -76,29 +78,48 @@ bool isProjectileExpired(const ProjectileState& projectile, std::int64_t now_ns)
     return now_ns - projectile.m_spawn_timestamp_ns >= k_projectile_lifetime_ns;
 }
 
-void resolveProjectileCollisions(PlayerState* ego, std::vector<ProjectileState>* projectiles) {
-    const double ego_x = static_cast<double>(ego->m_position.m_x);
-    const double ego_y = static_cast<double>(ego->m_position.m_y);
-    const double ego_z = static_cast<double>(ego->m_position.m_z);
-    // The capsule's central segment is inset from the visual top/bottom
-    // by k_ego_radius_mm -- the hemispherical caps live beyond these
-    // endpoints, exactly matching DrawCapsule's geometry.
-    const Vec3d capsule_bottom{ego_x, ego_y, ego_z + k_ego_radius_mm};
-    const Vec3d capsule_top{ego_x, ego_y, ego_z + k_ego_height_mm - k_ego_radius_mm};
-    Vec3d ego_v{static_cast<double>(ego->m_velocity.m_x), static_cast<double>(ego->m_velocity.m_y),
-                static_cast<double>(ego->m_velocity.m_z)};
+namespace {
+
+Vec3d toVec3d(const Vec3i& v) {
+    return Vec3d{static_cast<double>(v.m_x), static_cast<double>(v.m_y),
+                 static_cast<double>(v.m_z)};
+}
+
+Vec3d toVec3d(const Vec3iVel& v) {
+    return Vec3d{static_cast<double>(v.m_x), static_cast<double>(v.m_y),
+                 static_cast<double>(v.m_z)};
+}
+
+// The capsule's central segment is inset from the visual top/bottom by
+// k_ego_radius_mm -- the hemispherical caps live beyond these
+// endpoints, exactly matching DrawCapsule's geometry.
+Vec3d capsuleBottom(const PlayerState& state) {
+    return toVec3d(state.m_position) + Vec3d{0.0, 0.0, k_ego_radius_mm};
+}
+
+Vec3d capsuleTop(const PlayerState& state) {
+    return toVec3d(state.m_position) + Vec3d{0.0, 0.0, k_ego_height_mm - k_ego_radius_mm};
+}
+
+}  // namespace
+
+void resolveProjectileCollisions(PlayerState* ego, const PlayerState& ego_prev,
+                                 std::vector<ProjectileState>* projectiles) {
+    const Vec3d capsule_bottom_prev = capsuleBottom(ego_prev);
+    const Vec3d capsule_bottom_now = capsuleBottom(*ego);
+    const Vec3d capsule_top_prev = capsuleTop(ego_prev);
+    const Vec3d capsule_top_now = capsuleTop(*ego);
+    Vec3d ego_v = toVec3d(ego->m_velocity);
 
     const std::size_t count = projectiles->size();
+    std::vector<Vec3d> prev_positions(count);
     std::vector<Vec3d> positions(count);
     std::vector<Vec3d> velocities(count);
     for (std::size_t i = 0; i < count; ++i) {
         const ProjectileState& p = (*projectiles)[i];
-        positions[i] =
-            Vec3d{static_cast<double>(p.m_position.m_x), static_cast<double>(p.m_position.m_y),
-                  static_cast<double>(p.m_position.m_z)};
-        velocities[i] =
-            Vec3d{static_cast<double>(p.m_velocity.m_x), static_cast<double>(p.m_velocity.m_y),
-                  static_cast<double>(p.m_velocity.m_z)};
+        positions[i] = toVec3d(p.m_position);
+        velocities[i] = toVec3d(p.m_velocity);
+        prev_positions[i] = toVec3d(p.m_prev_position);
     }
 
     // Ball vs ego: the ego is ~20x heavier (k_ego_mass_kg vs
@@ -110,8 +131,18 @@ void resolveProjectileCollisions(PlayerState* ego, std::vector<ProjectileState>*
     for (std::size_t i = 0; i < count; ++i) {
         Vec3d normal{};
         double penetration_mm = 0.0;
-        if (sphereCapsuleOverlap(positions[i], k_projectile_radius_mm, capsule_bottom, capsule_top,
-                                 k_ego_radius_mm, &normal, &penetration_mm)) {
+        double hit_t = 0.0;
+        if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], k_projectile_radius_mm,
+                                      capsule_bottom_prev, capsule_bottom_now, capsule_top_prev,
+                                      capsule_top_now, k_ego_radius_mm, &hit_t, &normal,
+                                      &penetration_mm)) {
+            // Stop the ball where it actually first touched the ego this
+            // tick, not at its original end-of-tick position -- a fast
+            // ball can have already swept *through and past* the ego by
+            // then, so resolving against the end position alone would
+            // leave it clipped through (or even back outside) the wrong
+            // side.
+            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
             resolveBodyCollision(&velocities[i], k_projectile_mass_kg, &ego_v, k_ego_mass_kg,
                                  normal, k_projectile_restitution);
             positions[i] = positions[i] + normal * penetration_mm;
@@ -124,8 +155,12 @@ void resolveProjectileCollisions(PlayerState* ego, std::vector<ProjectileState>*
         for (std::size_t j = i + 1; j < count; ++j) {
             Vec3d normal{};
             double penetration_mm = 0.0;
-            if (sphereSphereOverlap(positions[i], k_projectile_radius_mm, positions[j],
-                                    k_projectile_radius_mm, &normal, &penetration_mm)) {
+            double hit_t = 0.0;
+            if (sweptSphereSphereOverlap(prev_positions[i], positions[i], k_projectile_radius_mm,
+                                         prev_positions[j], positions[j], k_projectile_radius_mm,
+                                         &hit_t, &normal, &penetration_mm)) {
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
                 resolveBodyCollision(&velocities[i], k_projectile_mass_kg, &velocities[j],
                                      k_projectile_mass_kg, normal, k_projectile_restitution);
                 positions[i] = positions[i] + normal * (penetration_mm * 0.5);

@@ -117,6 +117,62 @@ void drawCapsule(SDL_Renderer* renderer, const Camera& camera, double center_x, 
     SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
 }
 
+// Draws a capsule (two semicircular caps + a connecting rectangle)
+// between two arbitrary points in the slice+z render plane, oriented
+// along the line between them -- unlike drawCapsule (always vertical,
+// for the upright ego), this can point any direction, e.g. a
+// projectile's actual swept path over one tick (so a fast ball reads as
+// a continuous shape from where it was to where it is, instead of a
+// dot that visibly jumps tick to tick). Falls back to a plain circle at
+// from_s/from_z if the two points coincide (e.g. just spawned, or
+// resting and not moving this tick).
+void drawSweptCapsule(SDL_Renderer* renderer, const Camera& camera, double from_s, double from_z,
+                      double to_s, double to_z, double radius, const SDL_FColor& color) {
+    const double ds = to_s - from_s;
+    const double dz = to_z - from_z;
+    const double sweep_length = std::sqrt(ds * ds + dz * dz);
+
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+
+    if (sweep_length < 1e-6) {
+        appendArcFan(&vertices, &indices, camera, from_s, from_z, radius, 0.0, 2.0 * k_pi, color);
+        SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+        return;
+    }
+
+    const double theta = std::atan2(dz, ds);
+    // Tail cap (at "from"): half circle facing away from "to".
+    appendArcFan(&vertices, &indices, camera, from_s, from_z, radius, theta + k_pi / 2.0,
+                 theta + 3.0 * k_pi / 2.0, color);
+    // Head cap (at "to"): half circle facing the direction of travel.
+    appendArcFan(&vertices, &indices, camera, to_s, to_z, radius, theta - k_pi / 2.0,
+                 theta + k_pi / 2.0, color);
+
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+
+    // Rectangular body connecting the two caps' equators, perpendicular
+    // to the direction of travel.
+    const double perp_s = -std::sin(theta) * radius;
+    const double perp_z = std::cos(theta) * radius;
+    const SDL_FPoint body[4] = {
+        worldToScreen(camera, from_s + perp_s, from_z + perp_z),
+        worldToScreen(camera, to_s + perp_s, to_z + perp_z),
+        worldToScreen(camera, to_s - perp_s, to_z - perp_z),
+        worldToScreen(camera, from_s - perp_s, from_z - perp_z),
+    };
+    const SDL_Vertex body_vertices[4] = {
+        {body[0], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[1], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[2], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[3], color, SDL_FPoint{0.0f, 0.0f}},
+    };
+    const int body_indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
+}
+
 }  // namespace
 
 double sliceCoordinate(const Slice& slice, double world_x, double world_y) {
@@ -261,33 +317,35 @@ void drawTrail(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
 }
 
 // Draws one projectile's fading trail (one historical position per
-// physics tick, same fade curve as DrawTrail) as small red circles
-// instead of capsules, matching DrawProjectiles' shape for the ball
-// itself.
+// physics tick, same fade curve as DrawTrail) as a chain of capsules
+// connecting consecutive ticks' positions -- a continuous swept path,
+// like DrawProjectiles' own prev-to-current capsule, instead of
+// isolated per-tick dots that could visibly gap apart at high speed.
+// `trail` is chronological (oldest first); each segment is colored by
+// its older (trailing) endpoint's age, so the path fades smoothly from
+// tail to head.
 void drawProjectileTrail(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
                          const std::vector<TrailEntry>& trail, std::int64_t now_ns) {
     constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
     constexpr float k_start_alpha = 0.5f;
 
-    std::vector<SDL_Vertex> vertices;
-    std::vector<int> indices;
-    for (const TrailEntry& entry : trail) {
-        const std::int64_t age_ns = now_ns - entry.m_timestamp_ns;
+    for (std::size_t i = 0; i + 1 < trail.size(); ++i) {
+        const TrailEntry& from_entry = trail[i];
+        const TrailEntry& to_entry = trail[i + 1];
+        const std::int64_t age_ns = now_ns - from_entry.m_timestamp_ns;
         if (age_ns < 0 || age_ns >= k_trail_lifetime_ns) continue;
 
         const float age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_trail_lifetime_ns);
         const float alpha = k_start_alpha * (1.0f - age_fraction);
 
-        const double s = sliceCoordinate(slice, static_cast<double>(entry.m_position.m_x),
-                                         static_cast<double>(entry.m_position.m_y));
-        appendArcFan(&vertices, &indices, camera, s, static_cast<double>(entry.m_position.m_z),
-                     k_projectile_radius_mm, 0.0, 2.0 * k_pi,
-                     SDL_FColor{0.85f, 0.15f, 0.15f, alpha});
-    }
-    if (!vertices.empty()) {
-        SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
-                           indices.data(), static_cast<int>(indices.size()));
+        const double from_s = sliceCoordinate(slice, static_cast<double>(from_entry.m_position.m_x),
+                                              static_cast<double>(from_entry.m_position.m_y));
+        const double to_s = sliceCoordinate(slice, static_cast<double>(to_entry.m_position.m_x),
+                                            static_cast<double>(to_entry.m_position.m_y));
+        drawSweptCapsule(renderer, camera, from_s, static_cast<double>(from_entry.m_position.m_z),
+                         to_s, static_cast<double>(to_entry.m_position.m_z), k_projectile_radius_mm,
+                         SDL_FColor{0.85f, 0.15f, 0.15f, alpha});
     }
 }
 
@@ -362,18 +420,18 @@ void drawDebugVectors(const Camera& camera, const Slice& slice, const PlayerStat
 
 void drawProjectiles(SDL_Renderer* renderer, const Camera& camera, const Slice& slice,
                      const std::vector<ProjectileState>& projectiles) {
-    std::vector<SDL_Vertex> vertices;
-    std::vector<int> indices;
     const SDL_FColor red{0.85f, 0.15f, 0.15f, 1.0f};
     for (const ProjectileState& p : projectiles) {
+        // A capsule spanning this tick's actual swept path (prev ->
+        // current), not just a circle at the current position -- a fast
+        // ball can otherwise visibly "jump" between ticks instead of
+        // reading as continuous motion.
+        const double prev_s = sliceCoordinate(slice, static_cast<double>(p.m_prev_position.m_x),
+                                              static_cast<double>(p.m_prev_position.m_y));
         const double s = sliceCoordinate(slice, static_cast<double>(p.m_position.m_x),
                                          static_cast<double>(p.m_position.m_y));
-        appendArcFan(&vertices, &indices, camera, s, static_cast<double>(p.m_position.m_z),
-                     k_projectile_radius_mm, 0.0, 2.0 * k_pi, red);
-    }
-    if (!vertices.empty()) {
-        SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
-                           indices.data(), static_cast<int>(indices.size()));
+        drawSweptCapsule(renderer, camera, prev_s, static_cast<double>(p.m_prev_position.m_z), s,
+                         static_cast<double>(p.m_position.m_z), k_projectile_radius_mm, red);
     }
 }
 

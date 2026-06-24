@@ -9,6 +9,7 @@ cc_binary(
         "//src/fpsz/physics",
         "//src/fpsz/render",
         "//src/fpsz/sync",
+        "//src/fpsz/util",
         "//src/fpsz/world",
         "//third_party/sdl3",
         "@imgui",

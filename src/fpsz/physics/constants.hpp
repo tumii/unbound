@@ -128,6 +128,17 @@ inline constexpr double k_projectile_radius_mm = 150.0;  // 30cm diameter
 // "10% dissipation" in the design note is a velocity-domain shorthand,
 // not a separate energy budget).
 inline constexpr double k_projectile_restitution = 0.9;
+// Extra clearance beyond the exact tangent point when spawning a
+// projectile just outside the ego's capsule (see
+// capsuleSurfacePointFromCenter in collision.hpp). Without this, the
+// spawn position is mathematically exact (zero gap) but gets rounded to
+// the nearest integer millimeter for storage, which can tip it into a
+// sub-millimeter overlap depending on the firing angle -- and that
+// overlap gets caught as a hit_t~=0 collision on the projectile's very
+// first tick, snapping its position back near the spawn point instead
+// of letting it travel (and if the bounce sends it right back in, this
+// repeats every tick, looking "stuck" at the capsule surface forever).
+inline constexpr double k_projectile_spawn_clearance_mm = 20.0;
 inline constexpr std::int64_t k_projectile_lifetime_ns = 3'000'000'000;       // 3s
 inline constexpr double k_projectile_launch_speed_mm_per_second = 130'000.0;  // 130 m/s
 // Smaller, denser, and far less aerodynamically draggy per kg than the
