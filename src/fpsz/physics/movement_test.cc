@@ -5,124 +5,140 @@
 #include <cmath>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 namespace {
 
-double length(const Vec3d& v) { return std::sqrt(dot(v, v)); }
+double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
 }  // namespace
+
+// All tests here exercise LightSuit -- its numbers are exactly this
+// prototype's original (pre-suit-refactor) ego constants, so the
+// expected values below are unchanged from before suits existed.
 
 // --- groundModeAccel: walking, standing, stiction ---
 
 TEST(GroundModeAccelTest, NoDirectionFastSpeedIsPlainFriction) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d velocity{5000, 0, 0};  // 5 m/s, above the stiction threshold
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const velocity{5000, 0, 0};  // 5 m/s, above the stiction threshold
 
-    const Vec3d accel = groundModeAccel(velocity, normal, Vec3d{});
+    Vec3d const accel = groundModeAccel(suit, velocity, normal, Vec3d{});
 
-    const Vec3d expected = velocity * (-k_ground_friction_coeff);
-    EXPECT_NEAR(accel.m_x, expected.m_x, 1e-6);
-    EXPECT_NEAR(accel.m_y, expected.m_y, 1e-6);
-    EXPECT_NEAR(accel.m_z, expected.m_z, 1e-6);
+    Vec3d const expected = velocity * (-suit.groundFrictionCoeff());
+    EXPECT_NEAR(accel.x, expected.x, 1e-6);
+    EXPECT_NEAR(accel.y, expected.y, 1e-6);
+    EXPECT_NEAR(accel.z, expected.z, 1e-6);
 }
 
 TEST(GroundModeAccelTest, NoDirectionSlowSpeedAddsStiction) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d velocity{1000, 0, 0};  // 1 m/s, below the 3 m/s stiction threshold
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const velocity{1000, 0, 0};  // 1 m/s, below the 3 m/s stiction threshold
 
-    const Vec3d accel = groundModeAccel(velocity, normal, Vec3d{});
+    Vec3d const accel = groundModeAccel(suit, velocity, normal, Vec3d{});
 
-    const double plain_friction = k_ground_friction_coeff * 1000.0;
-    const double extra =
+    double const plain_friction = suit.groundFrictionCoeff() * 1000.0;
+    double const extra =
         k_stiction_max_decel_mm_per_second2 * (1.0 - 1000.0 / k_stiction_speed_mm_per_second);
-    EXPECT_NEAR(accel.m_x, -(plain_friction + extra), 1e-6);
+    EXPECT_NEAR(accel.x, -(plain_friction + extra), 1e-6);
 }
 
 TEST(GroundModeAccelTest, SuppressStictionLeavesOnlyPlainFriction) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d velocity{1000, 0, 0};  // 1 m/s, below the stiction threshold
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const velocity{1000, 0, 0};  // 1 m/s, below the stiction threshold
 
-    const Vec3d accel = groundModeAccel(velocity, normal, Vec3d{}, /*suppress_stiction=*/true);
+    Vec3d const accel =
+        groundModeAccel(suit, velocity, normal, Vec3d{}, /*suppress_stiction=*/true);
 
-    EXPECT_NEAR(accel.m_x, -k_ground_friction_coeff * 1000.0, 1e-6);
+    EXPECT_NEAR(accel.x, -suit.groundFrictionCoeff() * 1000.0, 1e-6);
 }
 
 TEST(GroundModeAccelTest, DecelerationNeverOvershootsPastZeroInOneTick) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d velocity{50, 0, 0};  // tiny residual creep
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const velocity{50, 0, 0};  // tiny residual creep
 
-    const Vec3d accel = groundModeAccel(velocity, normal, Vec3d{});
-    const double new_vx = velocity.m_x + accel.m_x * k_physics_tick_seconds;
+    Vec3d const accel = groundModeAccel(suit, velocity, normal, Vec3d{});
+    double const new_vx = velocity.x + accel.x * k_physics_tick_seconds;
 
     EXPECT_GE(new_vx, 0.0) << "decel overshot past zero into the opposite direction";
 }
 
 TEST(GroundModeAccelTest, NeverIncludesDriveEvenWithDirectionHeld) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
 
     // At rest, with a direction held: friction has nothing to oppose
     // (tangential_speed is 0) and drive moved out to walkDriveAccel, so
-    // this should be exactly zero -- not k_run_accel_mm_per_second2.
-    const Vec3d accel = groundModeAccel(Vec3d{}, normal, direction);
+    // this should be exactly zero -- not suit.runAccelMmPerSecond2().
+    Vec3d const accel = groundModeAccel(suit, Vec3d{}, normal, direction);
 
     EXPECT_NEAR(length(accel), 0.0, 1e-9);
 }
 
-// --- walkDriveAccel: full strength below k_ski_min_speed_mm_per_second,
-// fading to zero by k_run_top_speed_mm_per_second, independent of ground/ski
-// friction mode -- see movement.hpp's doc comment for why. ---
+// --- walkDriveAccel: full strength below suit.skiMinSpeedMmPerSecond(),
+// fading to zero by suit.runTopSpeedMmPerSecond(), independent of
+// ground/ski friction mode -- see movement.hpp's doc comment for why. ---
 
 TEST(WalkDriveAccelTest, ZeroWhenNoDirectionHeld) {
-    const Vec3d normal{0, 0, 1};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
 
-    const Vec3d accel = walkDriveAccel(Vec3d{}, normal, Vec3d{});
+    Vec3d const accel = walkDriveAccel(suit, Vec3d{}, normal, Vec3d{});
 
     EXPECT_NEAR(length(accel), 0.0, 1e-9);
 }
 
 TEST(WalkDriveAccelTest, FullStrengthBelowSkiThreshold) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
-    const Vec3d velocity{k_ski_min_speed_mm_per_second - 1.0, 0, 0};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
+    Vec3d const velocity{suit.skiMinSpeedMmPerSecond() - 1.0, 0, 0};
 
-    const Vec3d accel = walkDriveAccel(velocity, normal, direction);
+    Vec3d const accel = walkDriveAccel(suit, velocity, normal, direction);
 
-    EXPECT_NEAR(accel.m_x, k_run_accel_mm_per_second2, 1e-3);
-    EXPECT_NEAR(accel.m_y, 0.0, 1e-6);
-    EXPECT_NEAR(accel.m_z, 0.0, 1e-6);
+    EXPECT_NEAR(accel.x, suit.runAccelMmPerSecond2(), 1e-3);
+    EXPECT_NEAR(accel.y, 0.0, 1e-6);
+    EXPECT_NEAR(accel.z, 0.0, 1e-6);
 }
 
 TEST(WalkDriveAccelTest, FollowsSlopeTangent) {
+    LightSuit const suit;
     // A slope tilted in x: the drive direction should pick up a z-tilt
     // to climb/descend, not stay purely horizontal.
-    const Vec3d normal = normalized(Vec3d{-0.3, 0.0, 1.0});
-    const Vec3d direction{1, 0, 0};
+    Vec3d const normal = normalized(Vec3d{-0.3, 0.0, 1.0});
+    Vec3d const direction{1, 0, 0};
 
-    const Vec3d accel = walkDriveAccel(Vec3d{}, normal, direction);
+    Vec3d const accel = walkDriveAccel(suit, Vec3d{}, normal, direction);
 
-    EXPECT_GT(accel.m_x, 0.0);
-    EXPECT_GT(accel.m_z, 0.0);                   // climbing uphill in +x
+    EXPECT_GT(accel.x, 0.0);
+    EXPECT_GT(accel.z, 0.0);                     // climbing uphill in +x
     EXPECT_NEAR(dot(accel, normal), 0.0, 1e-6);  // stays in the tangent plane
 }
 
 TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
-    const double midpoint = (k_ski_min_speed_mm_per_second + k_run_top_speed_mm_per_second) / 2.0;
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
+    double const midpoint = (suit.skiMinSpeedMmPerSecond() + suit.runTopSpeedMmPerSecond()) / 2.0;
 
-    const Vec3d accel = walkDriveAccel(Vec3d{midpoint, 0, 0}, normal, direction);
+    Vec3d const accel = walkDriveAccel(suit, Vec3d{midpoint, 0, 0}, normal, direction);
 
-    EXPECT_NEAR(accel.m_x, k_run_accel_mm_per_second2 / 2.0, 1e-3);
+    EXPECT_NEAR(accel.x, suit.runAccelMmPerSecond2() / 2.0, 1e-3);
 }
 
 TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
 
-    const Vec3d accel =
-        walkDriveAccel(Vec3d{k_run_top_speed_mm_per_second + 500.0, 0, 0}, normal, direction);
+    Vec3d const accel =
+        walkDriveAccel(suit, Vec3d{suit.runTopSpeedMmPerSecond() + 500.0, 0, 0}, normal, direction);
 
     EXPECT_NEAR(length(accel), 0.0, 1e-9);
 }
@@ -130,82 +146,89 @@ TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
 // --- Ski modes ---
 
 TEST(SkiOmnidirectionalAccelTest, OpposesTangentialVelocityWeakly) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d velocity{4000, 3000, 200};  // mostly tangential, small normal component
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const velocity{4000, 3000, 200};  // mostly tangential, small normal component
 
-    const Vec3d accel = skiOmnidirectionalAccel(velocity, normal);
+    Vec3d const accel = skiOmnidirectionalAccel(suit, velocity, normal);
 
-    const Vec3d tangential{4000, 3000, 0};  // normal component (z) excluded
-    const Vec3d expected = tangential * (-k_ski_friction_coeff);
-    EXPECT_NEAR(accel.m_x, expected.m_x, 1e-6);
-    EXPECT_NEAR(accel.m_y, expected.m_y, 1e-6);
-    EXPECT_NEAR(accel.m_z, expected.m_z, 1e-6);
+    Vec3d const tangential{4000, 3000, 0};  // normal component (z) excluded
+    Vec3d const expected = tangential * (-suit.skiFrictionCoeff());
+    EXPECT_NEAR(accel.x, expected.x, 1e-6);
+    EXPECT_NEAR(accel.y, expected.y, 1e-6);
+    EXPECT_NEAR(accel.z, expected.z, 1e-6);
 }
 
 TEST(SkiDirectionalAccelTest, MatchesOmnidirectionalWhenAlreadyAlongDirection) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
-    const Vec3d velocity{4000, 0, 0};  // already purely along `direction`
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
+    Vec3d const velocity{4000, 0, 0};  // already purely along `direction`
 
-    const Vec3d omni = skiOmnidirectionalAccel(velocity, normal);
-    const Vec3d directional = skiDirectionalAccel(velocity, normal, direction);
+    Vec3d const omni = skiOmnidirectionalAccel(suit, velocity, normal);
+    Vec3d const directional = skiDirectionalAccel(suit, velocity, normal, direction);
 
-    EXPECT_NEAR(directional.m_x, omni.m_x, 1e-6);
-    EXPECT_NEAR(directional.m_y, omni.m_y, 1e-6);
-    EXPECT_NEAR(directional.m_z, omni.m_z, 1e-6);
+    EXPECT_NEAR(directional.x, omni.x, 1e-6);
+    EXPECT_NEAR(directional.y, omni.y, 1e-6);
+    EXPECT_NEAR(directional.z, omni.z, 1e-6);
 }
 
 TEST(SkiDirectionalAccelTest, NeverProducesAccelPerpendicularToDirection) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
     // Velocity with a large component perpendicular to `direction`.
-    const Vec3d velocity{1000, 5000, 0};
+    Vec3d const velocity{1000, 5000, 0};
 
-    const Vec3d accel = skiDirectionalAccel(velocity, normal, direction);
+    Vec3d const accel = skiDirectionalAccel(suit, velocity, normal, direction);
 
-    EXPECT_NEAR(accel.m_y, 0.0, 1e-9);
+    EXPECT_NEAR(accel.y, 0.0, 1e-9);
 }
 
 // --- Jump ---
 
 TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
-    const Vec3d normal{0, 0, 1};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
 
-    const Vec3d impulse = jumpImpulse(normal, Vec3d{});
+    Vec3d const impulse = jumpImpulse(suit, normal, Vec3d{});
 
-    EXPECT_NEAR(impulse.m_x, 0.0, 1e-9);
-    EXPECT_NEAR(impulse.m_y, 0.0, 1e-9);
-    EXPECT_NEAR(impulse.m_z, k_jump_impulse_mm_per_second, 1e-6);
+    EXPECT_NEAR(impulse.x, 0.0, 1e-9);
+    EXPECT_NEAR(impulse.y, 0.0, 1e-9);
+    EXPECT_NEAR(impulse.z, suit.jumpImpulseMmPerSecond(), 1e-6);
 }
 
 TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d direction{1, 0, 0};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
+    Vec3d const direction{1, 0, 0};
 
-    const Vec3d impulse = jumpImpulse(normal, direction);
+    Vec3d const impulse = jumpImpulse(suit, normal, direction);
 
-    EXPECT_NEAR(impulse.m_x, k_jump_directional_boost_mm_per_second, 1e-6);
-    EXPECT_NEAR(impulse.m_z, k_jump_impulse_mm_per_second, 1e-6);
+    EXPECT_NEAR(impulse.x, suit.jumpDirectionalBoostMmPerSecond(), 1e-6);
+    EXPECT_NEAR(impulse.z, suit.jumpImpulseMmPerSecond(), 1e-6);
 }
 
 TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {
-    const Vec3d normal{0, 0, 1};
+    LightSuit const suit;
+    Vec3d const normal{0, 0, 1};
 
-    const Vec3d from_unit = jumpImpulse(normal, Vec3d{1, 0, 0});
-    const Vec3d from_scaled = jumpImpulse(normal, Vec3d{50.0, 0, 0});
+    Vec3d const from_unit = jumpImpulse(suit, normal, Vec3d{1, 0, 0});
+    Vec3d const from_scaled = jumpImpulse(suit, normal, Vec3d{50.0, 0, 0});
 
-    EXPECT_NEAR(from_unit.m_x, from_scaled.m_x, 1e-6);
-    EXPECT_NEAR(from_unit.m_z, from_scaled.m_z, 1e-6);
+    EXPECT_NEAR(from_unit.x, from_scaled.x, 1e-6);
+    EXPECT_NEAR(from_unit.z, from_scaled.z, 1e-6);
 }
 
 TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
+    LightSuit const suit;
     // A slope leaning so its normal has a positive-x lean.
-    const Vec3d normal = normalized(Vec3d{0.3, 0.0, 1.0});
+    Vec3d const normal = normalized(Vec3d{0.3, 0.0, 1.0});
 
-    const Vec3d forward = jumpImpulse(normal, Vec3d{1, 0, 0});
-    const Vec3d backward = jumpImpulse(normal, Vec3d{-1, 0, 0});
+    Vec3d const forward = jumpImpulse(suit, normal, Vec3d{1, 0, 0});
+    Vec3d const backward = jumpImpulse(suit, normal, Vec3d{-1, 0, 0});
 
-    EXPECT_GT(forward.m_x, backward.m_x);
+    EXPECT_GT(forward.x, backward.x);
     EXPECT_GT(length(forward), length(backward));
 }
 

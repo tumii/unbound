@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 namespace {
@@ -14,15 +15,15 @@ namespace {
 // about terrain shape.
 GameMap makeFlatTestMap() {
     GameMap map;
-    map.m_width_m = 100.0;
-    map.m_depth_m = 100.0;
-    map.m_cell_size_m = 50.0;
+    map.width_m = 100.0;
+    map.depth_m = 100.0;
+    map.cell_size_m = 50.0;
     MapLayer layer;
-    layer.m_grid_width = 2;
-    layer.m_grid_height = 2;
-    layer.m_heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
-    layer.m_normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
-    map.m_layers.push_back(layer);
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
     return map;
 }
 
@@ -33,14 +34,14 @@ GameMap makeFlatTestMap() {
 // position/velocity projection fix.
 GameMap makeTiltedTestMap() {
     GameMap map;
-    map.m_width_m = 200.0;
-    map.m_depth_m = 200.0;
-    map.m_cell_size_m = 100.0;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
     MapLayer layer;
-    layer.m_grid_width = 3;
-    layer.m_grid_height = 3;
-    layer.m_heights_m.resize(9);
-    layer.m_normals_xyz_m.resize(27);
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
     // Steep on purpose: a gentle slope's per-tick tangential nudge from
     // gravity is small enough that stiction (intentionally strong below
     // 3 m/s, to kill residual creep) can legitimately hold the player at
@@ -48,19 +49,19 @@ GameMap makeTiltedTestMap() {
     // test's "did it actually move" sanity check meaningless.
     constexpr double k_slope_x = 1.5;
     constexpr double k_slope_y = 2.0;
-    const double normal_len = std::sqrt(k_slope_x * k_slope_x + k_slope_y * k_slope_y + 1.0);
+    double const normal_len = std::sqrt(k_slope_x * k_slope_x + k_slope_y * k_slope_y + 1.0);
     for (int iy = 0; iy < 3; ++iy) {
-        const double y = -100.0 + iy * 100.0;
+        double const y = -100.0 + iy * 100.0;
         for (int ix = 0; ix < 3; ++ix) {
-            const double x = -100.0 + ix * 100.0;
-            const std::size_t idx = static_cast<std::size_t>(iy) * 3 + ix;
-            layer.m_heights_m[idx] = static_cast<float>(k_slope_x * x + k_slope_y * y);
-            layer.m_normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope_x / normal_len);
-            layer.m_normals_xyz_m[idx * 3 + 1] = static_cast<float>(-k_slope_y / normal_len);
-            layer.m_normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+            double const x = -100.0 + ix * 100.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope_x * x + k_slope_y * y);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope_x / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = static_cast<float>(-k_slope_y / normal_len);
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
         }
     }
-    map.m_layers.push_back(layer);
+    map.layers.push_back(layer);
     return map;
 }
 
@@ -71,27 +72,27 @@ GameMap makeTiltedTestMap() {
 // cross-coupling into y to muddy an uphill-vs-downhill comparison.
 GameMap makeXTiltedTestMap() {
     GameMap map;
-    map.m_width_m = 200.0;
-    map.m_depth_m = 200.0;
-    map.m_cell_size_m = 100.0;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
     MapLayer layer;
-    layer.m_grid_width = 3;
-    layer.m_grid_height = 3;
-    layer.m_heights_m.resize(9);
-    layer.m_normals_xyz_m.resize(27);
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
     constexpr double k_slope = 0.3;
-    const double normal_len = std::sqrt(k_slope * k_slope + 1.0);
+    double const normal_len = std::sqrt(k_slope * k_slope + 1.0);
     for (int iy = 0; iy < 3; ++iy) {
         for (int ix = 0; ix < 3; ++ix) {
-            const double x = -100.0 + ix * 100.0;
-            const std::size_t idx = static_cast<std::size_t>(iy) * 3 + ix;
-            layer.m_heights_m[idx] = static_cast<float>(k_slope * x);
-            layer.m_normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope / normal_len);
-            layer.m_normals_xyz_m[idx * 3 + 1] = 0.0f;
-            layer.m_normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+            double const x = -100.0 + ix * 100.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
         }
     }
-    map.m_layers.push_back(layer);
+    map.layers.push_back(layer);
     return map;
 }
 
@@ -109,59 +110,58 @@ constexpr double k_u_shape_coeff = 0.0125;  // height(40m) = 20m
 
 GameMap makeUShapedTestMap() {
     GameMap map;
-    map.m_width_m = 160.0;
-    map.m_depth_m = 20.0;
-    map.m_cell_size_m = 2.0;
+    map.width_m = 160.0;
+    map.depth_m = 20.0;
+    map.cell_size_m = 2.0;
     constexpr int k_grid_width = 81;  // -80..80m in 2m steps
     constexpr int k_grid_height = 3;
     MapLayer layer;
-    layer.m_grid_width = k_grid_width;
-    layer.m_grid_height = k_grid_height;
-    layer.m_heights_m.resize(k_grid_width * k_grid_height);
-    layer.m_normals_xyz_m.resize(k_grid_width * k_grid_height * 3);
+    layer.grid_width = k_grid_width;
+    layer.grid_height = k_grid_height;
+    layer.heights_m.resize(k_grid_width * k_grid_height);
+    layer.normals_xyz_m.resize(k_grid_width * k_grid_height * 3);
     for (int iy = 0; iy < k_grid_height; ++iy) {
         for (int ix = 0; ix < k_grid_width; ++ix) {
-            const double x = -80.0 + ix * 2.0;
-            const double slope = 2.0 * k_u_shape_coeff * x;  // dheight/dx
-            const double normal_len = std::sqrt(slope * slope + 1.0);
-            const std::size_t idx = static_cast<std::size_t>(iy) * k_grid_width + ix;
-            layer.m_heights_m[idx] = static_cast<float>(k_u_shape_coeff * x * x);
-            layer.m_normals_xyz_m[idx * 3 + 0] = static_cast<float>(-slope / normal_len);
-            layer.m_normals_xyz_m[idx * 3 + 1] = 0.0f;
-            layer.m_normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+            double const x = -80.0 + ix * 2.0;
+            double const slope = 2.0 * k_u_shape_coeff * x;  // dheight/dx
+            double const normal_len = std::sqrt(slope * slope + 1.0);
+            std::size_t const idx = static_cast<std::size_t>(iy) * k_grid_width + ix;
+            layer.heights_m[idx] = static_cast<float>(k_u_shape_coeff * x * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
         }
     }
-    map.m_layers.push_back(layer);
+    map.layers.push_back(layer);
     return map;
 }
 
-double length(const Vec3d& v) { return std::sqrt(dot(v, v)); }
+double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
-Vec3d normalizedForTest(const Vec3d& v) {
-    const double len = length(v);
+Vec3d normalizedForTest(Vec3d const& v) {
+    double const len = length(v);
     return len > 1e-9 ? v * (1.0 / len) : Vec3d{};
 }
 
-Vec3d cross(const Vec3d& a, const Vec3d& b) {
-    return Vec3d{a.m_y * b.m_z - a.m_z * b.m_y, a.m_z * b.m_x - a.m_x * b.m_z,
-                 a.m_x * b.m_y - a.m_y * b.m_x};
+Vec3d cross(Vec3d const& a, Vec3d const& b) {
+    return Vec3d{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
 // Builds a velocity hitting `normal` at sin(impact angle)=s (0=grazing,
 // 1=head-on), moving in the `tangent` direction tangentially. `normal`
 // and `tangent` must be orthogonal unit vectors.
-Vec3d makeImpactVelocity(const Vec3d& normal, const Vec3d& tangent, double speed, double s) {
-    const double cos_theta = std::sqrt(std::max(0.0, 1.0 - s * s));
+Vec3d makeImpactVelocity(Vec3d const& normal, Vec3d const& tangent, double speed, double s) {
+    double const cos_theta = std::sqrt(std::max(0.0, 1.0 - s * s));
     return tangent * (speed * cos_theta) - normal * (speed * s);
 }
 
 struct Surface {
-    Vec3d m_normal;
-    Vec3d m_tangent;  // orthogonal to normal
+    Vec3d normal;
+    Vec3d tangent;  // orthogonal to normal
 };
 
 std::vector<Surface> testSurfaces() {
-    const Vec3d diagonal_normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
+    Vec3d const diagonal_normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
     return {
         {Vec3d{0, 0, 1}, Vec3d{1, 0, 0}},                     // flat ground
         {Vec3d{1, 0, 0}, Vec3d{0, 0, 1}},                     // a vertical wall
@@ -181,18 +181,18 @@ std::vector<Surface> testSurfaces() {
 // (including non-axis-aligned 3D normals, which can't be checked visually
 // in this 2D-rendered PoC) to verify that never happens.
 TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
-    const std::vector<double> speeds = {10.0, 100.0, 1000.0, 5000.0, 20000.0};
+    std::vector<double> const speeds = {10.0, 100.0, 1000.0, 5000.0, 20000.0};
 
-    for (const Surface& surface : testSurfaces()) {
+    for (Surface const& surface : testSurfaces()) {
         for (double speed : speeds) {
             for (int i = 0; i <= 20; ++i) {
-                const double s = static_cast<double>(i) / 20.0;  // sweep 0..1
-                const Vec3d incoming =
-                    makeImpactVelocity(surface.m_normal, surface.m_tangent, speed, s);
-                const Vec3d result = resolveImpactVelocity(incoming, surface.m_normal);
+                double const s = static_cast<double>(i) / 20.0;  // sweep 0..1
+                Vec3d const incoming =
+                    makeImpactVelocity(surface.normal, surface.tangent, speed, s);
+                Vec3d const result = resolveImpactVelocity(incoming, surface.normal);
 
-                const double incoming_speed = length(incoming);
-                const double result_speed = length(result);
+                double const incoming_speed = length(incoming);
+                double const result_speed = length(result);
                 EXPECT_LE(result_speed, incoming_speed + 1e-6)
                     << "speed increased after impact: s=" << s
                     << " incoming_speed=" << incoming_speed << " result_speed=" << result_speed;
@@ -202,55 +202,55 @@ TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
 }
 
 TEST(ResolveImpactVelocityTest, HeadOnImpactRetainsExactlyTheBounceFraction) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d incoming{0, 0, -1000.0};  // straight down: pure perpendicular impact
+    Vec3d const normal{0, 0, 1};
+    Vec3d const incoming{0, 0, -1000.0};  // straight down: pure perpendicular impact
 
-    const Vec3d result = resolveImpactVelocity(incoming, normal);
+    Vec3d const result = resolveImpactVelocity(incoming, normal);
 
     EXPECT_NEAR(length(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
-    EXPECT_NEAR(result.m_x, 0.0, 1e-6);
-    EXPECT_NEAR(result.m_y, 0.0, 1e-6);
-    EXPECT_GT(result.m_z, 0.0);  // bounced back outward, along +normal
+    EXPECT_NEAR(result.x, 0.0, 1e-6);
+    EXPECT_NEAR(result.y, 0.0, 1e-6);
+    EXPECT_GT(result.z, 0.0);  // bounced back outward, along +normal
 }
 
 TEST(ResolveImpactVelocityTest, NotMovingIntoSurfaceIsUnchanged) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d incoming{500.0, 0.0, 100.0};  // moving away from the surface
+    Vec3d const normal{0, 0, 1};
+    Vec3d const incoming{500.0, 0.0, 100.0};  // moving away from the surface
 
-    const Vec3d result = resolveImpactVelocity(incoming, normal);
+    Vec3d const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_DOUBLE_EQ(result.m_x, incoming.m_x);
-    EXPECT_DOUBLE_EQ(result.m_y, incoming.m_y);
-    EXPECT_DOUBLE_EQ(result.m_z, incoming.m_z);
+    EXPECT_DOUBLE_EQ(result.x, incoming.x);
+    EXPECT_DOUBLE_EQ(result.y, incoming.y);
+    EXPECT_DOUBLE_EQ(result.z, incoming.z);
 }
 
 TEST(ResolveImpactVelocityTest, GrazingImpactPreservesMostSpeed) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d tangent{1, 0, 0};
-    const Vec3d incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
+    Vec3d const normal{0, 0, 1};
+    Vec3d const tangent{1, 0, 0};
+    Vec3d const incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
 
-    const Vec3d result = resolveImpactVelocity(incoming, normal);
+    Vec3d const result = resolveImpactVelocity(incoming, normal);
 
     EXPECT_GT(length(result), 5000.0 * 0.95);
 }
 
 TEST(ResolveImpactVelocityTest, PreservesTangentialDirection) {
-    const Vec3d normal{0, 0, 1};
-    const Vec3d tangent{0, 1, 0};
-    const Vec3d incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
+    Vec3d const normal{0, 0, 1};
+    Vec3d const tangent{0, 1, 0};
+    Vec3d const incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
 
-    const Vec3d result = resolveImpactVelocity(incoming, normal);
+    Vec3d const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_GT(result.m_y, 0.0);  // still along +tangent, not flipped/rotated
-    EXPECT_NEAR(result.m_x, 0.0, 1e-6);
+    EXPECT_GT(result.y, 0.0);  // still along +tangent, not flipped/rotated
+    EXPECT_NEAR(result.x, 0.0, 1e-6);
 }
 
 TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
-    const Vec3d normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
-    const Vec3d tangent = normalizedForTest(cross(normal, Vec3d{0, 1, 0}));
-    const Vec3d incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
+    Vec3d const normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
+    Vec3d const tangent = normalizedForTest(cross(normal, Vec3d{0, 1, 0}));
+    Vec3d const incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
 
-    const Vec3d result = resolveImpactVelocity(incoming, normal);
+    Vec3d const result = resolveImpactVelocity(incoming, normal);
 
     EXPECT_LE(length(result), 8000.0 + 1e-6);
     EXPECT_GT(length(result), 0.0);
@@ -263,28 +263,28 @@ TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
 // into fall speed -- this is the bug behind "sticks to the wall instead
 // of falling".
 TEST(ResolveWallImpactTest, NeverChangesVerticalSpeed) {
-    const Vec3d wall_normal{1, 0, 0};
-    const std::vector<double> fall_speeds = {0.0, -10.0, -500.0, -5000.0};
-    const std::vector<double> inward_speeds = {1.0, 100.0, 2000.0, 20000.0};
+    Vec3d const wall_normal{1, 0, 0};
+    std::vector<double> const fall_speeds = {0.0, -10.0, -500.0, -5000.0};
+    std::vector<double> const inward_speeds = {1.0, 100.0, 2000.0, 20000.0};
 
     for (double vz : fall_speeds) {
         for (double inward : inward_speeds) {
-            const Vec3d incoming{-inward, 0.0, vz};  // moving into the wall, falling at vz
-            const Vec3d result = resolveWallImpact(incoming, wall_normal);
-            EXPECT_DOUBLE_EQ(result.m_z, vz) << "inward=" << inward << " vz=" << vz;
+            Vec3d const incoming{-inward, 0.0, vz};  // moving into the wall, falling at vz
+            Vec3d const result = resolveWallImpact(incoming, wall_normal);
+            EXPECT_DOUBLE_EQ(result.z, vz) << "inward=" << inward << " vz=" << vz;
         }
     }
 }
 
 TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
-    const Vec3d wall_normal{1, 0, 0};
-    const Vec3d incoming{-2000.0, 300.0, -500.0};  // into the wall, sliding in y, falling
+    Vec3d const wall_normal{1, 0, 0};
+    Vec3d const incoming{-2000.0, 300.0, -500.0};  // into the wall, sliding in y, falling
 
-    const Vec3d result = resolveWallImpact(incoming, wall_normal);
+    Vec3d const result = resolveWallImpact(incoming, wall_normal);
 
-    EXPECT_GT(result.m_x, -2000.0);  // inward speed reduced (bounced/dissipated), not increased
-    EXPECT_DOUBLE_EQ(result.m_z, -500.0);
-    EXPECT_LE(std::sqrt(result.m_x * result.m_x + result.m_y * result.m_y),
+    EXPECT_GT(result.x, -2000.0);  // inward speed reduced (bounced/dissipated), not increased
+    EXPECT_DOUBLE_EQ(result.z, -500.0);
+    EXPECT_LE(std::sqrt(result.x * result.x + result.y * result.y),
               std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
 }
 
@@ -294,17 +294,17 @@ TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
 // hard-zeroed back to 0 every tick before it can build up any speed --
 // falling in a sawtooth of ~1mm steps forever instead of accelerating.
 TEST(StepTest, FreeFallAcceleratesFromRest) {
-    const GameMap map = makeFlatTestMap();
+    GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.m_position = Vec3i{0, 0, 5000};  // 5m up, clear of the ground
-    const PlayerInputState input;          // nothing held
+    state.position = Vec3i{0, 0, 5000};  // 5m up, clear of the ground
+    PlayerInputState const input;        // nothing held
 
     for (int i = 0; i < 5; ++i) {
-        state = step(state, input, map);
+        state = step(state, input, map, LightSuit{});
     }
 
     // 5 ticks of ~-98.1 mm/s each ~= -490 mm/s; generous margin for drag.
-    EXPECT_LT(state.m_velocity.m_z, -300);
+    EXPECT_LT(state.velocity.z, -300);
 }
 
 // Regression test: stiction's extra deceleration doesn't vanish as v->0
@@ -315,19 +315,19 @@ TEST(StepTest, FreeFallAcceleratesFromRest) {
 // (clamping so a tick can't remove more speed than currently exists),
 // this should settle to exactly zero quickly.
 TEST(StepTest, StictionSettlesWithoutOscillating) {
-    const GameMap map = makeFlatTestMap();
+    GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.m_position = Vec3i{0, 0, 0};
-    state.m_velocity = Vec3iVel{50, 0, 0};  // small residual creep, no input held
-    const PlayerInputState input;
+    state.position = Vec3i{0, 0, 0};
+    state.velocity = Vec3iVel{50, 0, 0};  // small residual creep, no input held
+    PlayerInputState const input;
 
     for (int i = 0; i < 50; ++i) {
-        state = step(state, input, map);
+        state = step(state, input, map, LightSuit{});
     }
 
-    EXPECT_EQ(state.m_velocity.m_x, 0);
-    EXPECT_EQ(state.m_velocity.m_y, 0);
-    EXPECT_EQ(state.m_velocity.m_z, 0);
+    EXPECT_EQ(state.velocity.x, 0);
+    EXPECT_EQ(state.velocity.y, 0);
+    EXPECT_EQ(state.velocity.z, 0);
 }
 
 // Slice.direction reorients what "left/right" means in world space (so
@@ -335,20 +335,20 @@ TEST(StepTest, StictionSettlesWithoutOscillating) {
 // the x-axis) without changing the physics itself -- this checks
 // running actually follows it.
 TEST(StepTest, RunningFollowsSliceDirection) {
-    const GameMap map = makeFlatTestMap();
+    GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.m_position = Vec3i{0, 0, 0};
+    state.position = Vec3i{0, 0, 0};
     PlayerInputState input;
-    input.m_move_right = true;
+    input.move_right = true;
 
-    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};  // "right" now means world +y
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};  // "right" now means world +y
 
     for (int i = 0; i < 50; ++i) {
-        state = step(state, input, map, slice);
+        state = step(state, input, map, LightSuit{}, slice);
     }
 
-    EXPECT_GT(state.m_position.m_y, 1000);
-    EXPECT_NEAR(static_cast<double>(state.m_position.m_x), 0.0, 1.0);
+    EXPECT_GT(state.position.y, 1000);
+    EXPECT_NEAR(static_cast<double>(state.position.x), 0.0, 1.0);
 }
 
 // Regression test for "ego moves visually below or above ground since
@@ -360,23 +360,23 @@ TEST(StepTest, RunningFollowsSliceDirection) {
 // out of sync with where the player actually is. The slice must be a
 // hard constraint, not just a preferred control direction.
 TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
-    const GameMap map = makeTiltedTestMap();
+    GameMap const map = makeTiltedTestMap();
     PlayerState state;
-    state.m_position = Vec3i{0, 0, 50};  // just above the tilted surface at (0,0)
-    const PlayerInputState input;        // nothing held -- gravity + the slope do the work
+    state.position = Vec3i{0, 0, 50};  // just above the tilted surface at (0,0)
+    PlayerInputState const input;      // nothing held -- gravity + the slope do the work
 
-    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};  // along x, through the origin
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};  // along x, through the origin
 
     for (int i = 0; i < 200; ++i) {
-        state = step(state, input, map, slice);
-        EXPECT_EQ(state.m_position.m_y, 0) << "tick " << i;
-        EXPECT_EQ(state.m_velocity.m_y, 0) << "tick " << i;
+        state = step(state, input, map, LightSuit{}, slice);
+        EXPECT_EQ(state.position.y, 0) << "tick " << i;
+        EXPECT_EQ(state.velocity.y, 0) << "tick " << i;
     }
 
     // Sanity check that the slope actually did something (the player
     // should have slid some distance along x), so this isn't just
     // trivially passing because nothing moved at all.
-    EXPECT_NE(state.m_position.m_x, 0);
+    EXPECT_NE(state.position.x, 0);
 }
 
 // Regression test for the refactor's "forces primary, gravity always
@@ -385,26 +385,26 @@ TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
 // the same time, since gravity's tangential component continuously
 // opposes it, while the same component assists running downhill.
 TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
-    const GameMap map = makeXTiltedTestMap();
+    GameMap const map = makeXTiltedTestMap();
     // height(x,y) = 0.3*x, so +x is uphill, -x is downhill.
-    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
 
     PlayerState uphill;
-    uphill.m_position = Vec3i{0, 0, 0};
+    uphill.position = Vec3i{0, 0, 0};
     PlayerInputState run_uphill;
-    run_uphill.m_move_right = true;  // along +slice.direction == +x == uphill
+    run_uphill.move_right = true;  // along +slice.direction == +x == uphill
 
     PlayerState downhill;
-    downhill.m_position = Vec3i{0, 0, 0};
+    downhill.position = Vec3i{0, 0, 0};
     PlayerInputState run_downhill;
-    run_downhill.m_move_left = true;  // -x == downhill
+    run_downhill.move_left = true;  // -x == downhill
 
     for (int i = 0; i < 150; ++i) {
-        uphill = step(uphill, run_uphill, map, slice);
-        downhill = step(downhill, run_downhill, map, slice);
+        uphill = step(uphill, run_uphill, map, LightSuit{}, slice);
+        downhill = step(downhill, run_downhill, map, LightSuit{}, slice);
     }
 
-    EXPECT_LT(std::abs(uphill.m_position.m_x), std::abs(downhill.m_position.m_x));
+    EXPECT_LT(std::abs(uphill.position.x), std::abs(downhill.position.x));
 }
 
 // Regression test: skiing must never stiction-stand. Starting from rest
@@ -415,20 +415,19 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
 // and hold the player at rest forever -- that would contradict skiing's
 // "no stiction etc." requirement.
 TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
-    const GameMap map = makeXTiltedTestMap();  // height = 0.3*x
+    GameMap const map = makeXTiltedTestMap();  // height = 0.3*x
     PlayerState state;
-    state.m_position = Vec3i{0, 0, 0};
+    state.position = Vec3i{0, 0, 0};
     PlayerInputState input;
-    input.m_ski_key_held = true;  // omnidirectional: no movement key held
+    input.ski_key_held = true;  // omnidirectional: no movement key held
 
     for (int i = 0; i < 300; ++i) {
-        state = step(state, input, map);
+        state = step(state, input, map, LightSuit{});
     }
 
-    const double speed =
-        std::sqrt(static_cast<double>(state.m_velocity.m_x) * state.m_velocity.m_x +
-                  static_cast<double>(state.m_velocity.m_y) * state.m_velocity.m_y +
-                  static_cast<double>(state.m_velocity.m_z) * state.m_velocity.m_z);
+    double const speed = std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
+                                   static_cast<double>(state.velocity.y) * state.velocity.y +
+                                   static_cast<double>(state.velocity.z) * state.velocity.z);
     EXPECT_GT(speed, 100.0) << "stiction held the skiing player at rest";
 }
 
@@ -438,39 +437,38 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
 // nearly stalled by full ground friction the moment speed drops below
 // kSkiMinSpeedMmPerSecond (which is what happened before this fix, and
 // is exactly the bug report this reproduces: "omni skiing downhill never
-// gets above 0.m_x m/s" and "dead stop going uphill under 8m/s"). Drop
+// gets above 0.x m/s" and "dead stop going uphill under 8m/s"). Drop
 // from one side and check (a) speed near the bottom is clearly
-// non-trivial, well above the old ~0.m_x m/s symptom, and (b) the climb up
+// non-trivial, well above the old ~0.x m/s symptom, and (b) the climb up
 // the far side nearly reaches the starting height (some loss to air
 // drag/the small ski friction coefficient is expected, but it shouldn't
 // be dramatic).
 TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
-    const GameMap map = makeUShapedTestMap();  // height = 0.0125*x^2, bottom at x=0
-    const double start_height_m = 20.0;
-    const Millimeters start_x_mm =
+    GameMap const map = makeUShapedTestMap();  // height = 0.0125*x^2, bottom at x=0
+    double const start_height_m = 20.0;
+    Millimeters const start_x_mm =
         static_cast<Millimeters>(-std::sqrt(start_height_m / k_u_shape_coeff) * 1000.0);
 
     PlayerState state;
-    state.m_position = Vec3i{start_x_mm, 0, static_cast<Millimeters>(start_height_m * 1000.0)};
+    state.position = Vec3i{start_x_mm, 0, static_cast<Millimeters>(start_height_m * 1000.0)};
     PlayerInputState input;
-    input.m_ski_key_held = true;  // omnidirectional: no movement key held
+    input.ski_key_held = true;  // omnidirectional: no movement key held
 
-    const Slice slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
 
     double max_speed_near_bottom = 0.0;
     double max_height_on_far_side_mm = 0.0;
     for (int i = 0; i < 3000; ++i) {
-        state = step(state, input, map, slice);
-        const double speed =
-            std::sqrt(static_cast<double>(state.m_velocity.m_x) * state.m_velocity.m_x +
-                      static_cast<double>(state.m_velocity.m_y) * state.m_velocity.m_y +
-                      static_cast<double>(state.m_velocity.m_z) * state.m_velocity.m_z);
-        if (std::abs(state.m_position.m_x) < 3000) {
+        state = step(state, input, map, LightSuit{}, slice);
+        double const speed = std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
+                                       static_cast<double>(state.velocity.y) * state.velocity.y +
+                                       static_cast<double>(state.velocity.z) * state.velocity.z);
+        if (std::abs(state.position.x) < 3000) {
             max_speed_near_bottom = std::max(max_speed_near_bottom, speed);
         }
-        if (state.m_position.m_x > 5000) {  // clearly on the far side
+        if (state.position.x > 5000) {  // clearly on the far side
             max_height_on_far_side_mm =
-                std::max(max_height_on_far_side_mm, static_cast<double>(state.m_position.m_z));
+                std::max(max_height_on_far_side_mm, static_cast<double>(state.position.z));
         }
     }
 
