@@ -15,41 +15,35 @@ using MillimetersPerSecond = std::int64_t;
 // the 2D PoC plays a single planar slice through it at a time (see
 // Slice below), so x and y both move, constrained to that plane.
 struct Vec3i {
-    Millimeters m_x = 0;
-    Millimeters m_y = 0;
-    Millimeters m_z = 0;
+    Millimeters x = 0;
+    Millimeters y = 0;
+    Millimeters z = 0;
 };
 
 struct Vec3iVel {
-    MillimetersPerSecond m_x = 0;
-    MillimetersPerSecond m_y = 0;
-    MillimetersPerSecond m_z = 0;
+    MillimetersPerSecond x = 0;
+    MillimetersPerSecond y = 0;
+    MillimetersPerSecond z = 0;
 };
 
 // Double-precision 3-vector for intermediate physics math and debug/
 // visualization data (force/acceleration breakdowns, normals) that isn't
 // part of the authoritative fixed-point state.
 struct Vec3d {
-    double m_x = 0.0;
-    double m_y = 0.0;
-    double m_z = 0.0;
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
 };
 
-inline Vec3d operator+(const Vec3d& a, const Vec3d& b) {
-    return {a.m_x + b.m_x, a.m_y + b.m_y, a.m_z + b.m_z};
-}
-inline Vec3d operator-(const Vec3d& a, const Vec3d& b) {
-    return {a.m_x - b.m_x, a.m_y - b.m_y, a.m_z - b.m_z};
-}
-inline Vec3d operator*(const Vec3d& a, double s) { return {a.m_x * s, a.m_y * s, a.m_z * s}; }
-inline double dot(const Vec3d& a, const Vec3d& b) {
-    return a.m_x * b.m_x + a.m_y * b.m_y + a.m_z * b.m_z;
-}
+inline Vec3d operator+(Vec3d const& a, Vec3d const& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec3d operator-(Vec3d const& a, Vec3d const& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec3d operator*(Vec3d const& a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+inline double dot(Vec3d const& a, Vec3d const& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
 // Unit vector along a, or the zero vector if a is too close to zero to
 // normalize meaningfully (avoids NaN from dividing by ~0).
-inline Vec3d normalized(const Vec3d& a) {
-    const double len = std::sqrt(dot(a, a));
+inline Vec3d normalized(Vec3d const& a) {
+    double const len = std::sqrt(dot(a, a));
     return len > 1e-9 ? a * (1.0 / len) : Vec3d{};
 }
 
@@ -63,8 +57,8 @@ inline Vec3d normalized(const Vec3d& a) {
 // the ground along the ideal line -- would silently go out of sync with
 // where the player actually is.
 struct Slice {
-    Vec3d m_origin{0.0, 0.0, 0.0};
-    Vec3d m_direction{1.0, 0.0, 0.0};
+    Vec3d origin{0.0, 0.0, 0.0};
+    Vec3d direction{1.0, 0.0, 0.0};
 };
 
 }  // namespace fpsz

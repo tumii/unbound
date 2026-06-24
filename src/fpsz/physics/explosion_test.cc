@@ -1,0 +1,130 @@
+#include "src/fpsz/physics/explosion.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
+
+namespace fpsz {
+namespace {
+
+double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+
+Vec3d toVec3d(Vec3iVel const& v) {
+    return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+}
+
+}  // namespace
+
+// Regression test for the tuning request this constant was raised for:
+// a self-inflicted "rocket jump" ground shot (which in practice lands
+// some real distance away, not exactly at the explosion's center) must
+// still clearly out-launch a dash -- otherwise there's no reason to
+// prefer the much-harder-to-execute rocket jump over just dashing.
+// Checked at half the blast radius, a generously conservative stand-in
+// for "aimed at the ground near your feet, not a perfect point-blank
+// hit".
+TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
+    DiscProjectile const disc;
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = disc.explosionRadiusMm();
+    explosion.source_weapon = WeaponType::k_disc_launcher;
+
+    PlayerState ego;
+    double const shot_distance_mm = disc.explosionRadiusMm() * 0.5;
+    ego.position = Vec3i{static_cast<Millimeters>(shot_distance_mm), 0, 0};
+    std::vector<ProjectileState> projectiles;
+
+    applyExplosionForce(explosion, disc.explosionPeakImpulse(), &ego, LightSuit{}, &projectiles);
+
+    EXPECT_GT(length(toVec3d(ego.velocity)), k_shared_dash_impulse_mm_per_second * 2.0);
+}
+
+TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
+    constexpr double k_radius_mm = 4000.0;
+    constexpr double k_peak_impulse = 800'000.0;
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = k_radius_mm;
+    explosion.source_weapon = WeaponType::k_grenade_launcher;
+
+    auto const delta_v_at = [&](double distance_mm) {
+        PlayerState ego;
+        ego.position = Vec3i{static_cast<Millimeters>(distance_mm), 0, 0};
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+        return length(toVec3d(ego.velocity));
+    };
+
+    double const at_center = delta_v_at(0.0);
+    double const at_half = delta_v_at(k_radius_mm * 0.5);
+    double const at_full = delta_v_at(k_radius_mm);
+    double const beyond = delta_v_at(k_radius_mm * 1.5);
+
+    EXPECT_NEAR(at_center, k_peak_impulse / LightSuit{}.massKg(), 1.0);
+    EXPECT_NEAR(at_half, at_center * 0.5, 1.0);
+    EXPECT_NEAR(at_full, 0.0, 1e-6);
+    EXPECT_NEAR(beyond, 0.0, 1e-6);
+}
+
+TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
+    constexpr double k_radius_mm = 3000.0;
+    constexpr double k_peak_impulse = 1'000'000.0;
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = k_radius_mm;
+    explosion.source_weapon = WeaponType::k_disc_launcher;
+
+    std::vector<Vec3d> const directions = {
+        {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {1, 1, 0},
+    };
+    for (Vec3d const& dir : directions) {
+        Vec3d const unit = normalized(dir);
+        double const distance_mm = 1000.0;
+        PlayerState ego;
+        ego.position = Vec3i{static_cast<Millimeters>(unit.x * distance_mm),
+                             static_cast<Millimeters>(unit.y * distance_mm),
+                             static_cast<Millimeters>(unit.z * distance_mm)};
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+
+        Vec3d const velocity = toVec3d(ego.velocity);
+        Vec3d const velocity_dir = normalized(velocity);
+        EXPECT_NEAR(dot(velocity_dir, unit), 1.0, 1e-3)
+            << "direction (" << unit.x << "," << unit.y << "," << unit.z << ")";
+    }
+}
+
+// The explicitly-confirmed requirement: explosion force pushes nearby
+// *projectiles* too, not just the ego.
+TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
+    constexpr double k_radius_mm = 3000.0;
+    constexpr double k_peak_impulse = 1'000'000.0;
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = k_radius_mm;
+    explosion.source_weapon = WeaponType::k_disc_launcher;
+
+    PlayerState ego;
+    ego.position = Vec3i{1'000'000, 0, 0};  // far away, uninvolved
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = WeaponType::k_test_ball;
+    projectiles[0].position = Vec3i{1000, 0, 0};  // well inside the blast radius
+    projectiles[1].kind = WeaponType::k_test_ball;
+    projectiles[1].position = Vec3i{5000, 0, 0};  // outside the blast radius
+
+    applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+
+    EXPECT_GT(length(toVec3d(projectiles[0].velocity)), 0.0);
+    EXPECT_EQ(projectiles[1].velocity.x, 0);
+    EXPECT_EQ(projectiles[1].velocity.y, 0);
+    EXPECT_EQ(projectiles[1].velocity.z, 0);
+    // The far-away ego is outside the blast radius too.
+    EXPECT_EQ(ego.velocity.x, 0);
+}
+
+}  // namespace fpsz

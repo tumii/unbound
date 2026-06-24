@@ -10,7 +10,20 @@
 #                          already the convention in use
 #   - global/constexpr
 #     constants:          k_ prefix + snake_case (e.g. k_gravity_mm_per_second2)
-#   - member variables:   m_ prefix + snake_case (e.g. m_position)
+#   - public member
+#     variables:          snake_case, no prefix (e.g. position) -- every
+#                          member variable in this codebase today is a
+#                          public field of a plain data struct (PlayerState,
+#                          ProjectileState, Vec3i, ...); the only private
+#                          members anywhere are static constexpr constants
+#                          (covered by ClassConstantCase below, k_ prefix),
+#                          not instance state, so there's nothing for an m_
+#                          prefix to disambiguate against in practice.
+#   - private/protected
+#     member variables:   m_ prefix + snake_case (e.g. m_position) -- kept
+#                          as the fallback (MemberCase/MemberPrefix) for if
+#                          a genuinely encapsulated class with private
+#                          instance state ever shows up.
 #
 # Brace placement (OTB) is a formatting, not naming, concern -- see
 # .clang-format's BreakBeforeBraces instead.
@@ -67,3 +80,7 @@ CheckOptions:
     value: lower_case
   - key: readability-identifier-naming.MemberPrefix
     value: m_
+  - key: readability-identifier-naming.PublicMemberCase
+    value: lower_case
+  - key: readability-identifier-naming.PublicMemberPrefix
+    value: ''
