@@ -2,8 +2,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
     name = "render",
-    srcs = ["renderer.cpp"],
-    hdrs = ["renderer.hpp"],
+    srcs = [
+        "hud.cpp",
+        "renderer.cpp",
+    ],
+    hdrs = [
+        "hud.hpp",
+        "renderer.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//src/fpsz/physics",

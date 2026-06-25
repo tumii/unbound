@@ -5,11 +5,72 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/physics/entity.hpp"
-#include "src/fpsz/physics/state.hpp"
-#include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/volume.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
+
+// Forward-declared, not included: this header only ever uses PlayerState/
+// PlayerInputState by pointer or reference in declarations below (never
+// accesses a member), so it doesn't need state.hpp's full definitions --
+// and mustn't include it, since state.hpp needs WeaponType (weapon.hpp),
+// which needs ProjectileKind (this file), which would otherwise cycle
+// back here. The .cpp includes state.hpp directly for the actual member
+// access.
+struct PlayerState;
+struct PlayerInputState;
+
+// The physical body a fired weapon becomes -- numbers sourced from
+// "csvs/unbound - numbers - weapons.csv" where it gives one (muzzle
+// velocity), and otherwise an invented, clearly-flagged assumption (the
+// CSV gives no projectile mass/radius/drag/restitution/explosion numbers,
+// only qualitative rate-of-fire/splash-size tags), same spirit as the
+// suit refactor's radius-proportional-to-height assumption. Named after
+// the body, not the weapon that fires it -- weapon.hpp's Chaingun/
+// DiscLauncher/GrenadeLauncher reference these, not the other way around,
+// since multiple weapons (e.g. different sizes of the same gun) can fire
+// the same physical projectile.
+enum class ProjectileKind {
+    k_test_ball,
+    k_chaingun_round,
+    k_disc,
+    k_grenade,
+    k_mortar,
+};
+
+// CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile,
+// on top of PhysicsEntity's generic (massKg/airDragCoeff/collisionVolume)
+// contract. Unlike PhysicsEntity's mandatory forwarders (every Derived
+// *must* define those), the members here are optional defaults for a
+// plain, inert body -- doesn't bounce, doesn't explode -- that a concrete
+// class only overrides (via ordinary name hiding, no virtual dispatch)
+// when it actually differs. This is what lets ChaingunRound, for
+// instance, simply not mention restitution()/explosion at all instead of
+// restating "0.0"/"false" itself.
+template <typename Derived>
+class ProjectileEntity : public PhysicsEntity<Derived> {
+   public:
+    static constexpr double restitution() { return 0.0; }
+    static constexpr bool bouncesOnImpact() { return false; }
+    static constexpr bool hasExplosion() { return false; }
+    static constexpr double explosionRadiusMm() { return 0.0; }
+    static constexpr double explosionPeakImpulse() { return 0.0; }
+    // Peak splash-damage hitpoints at the blast center, falling off with
+    // distance (see explosion.hpp) -- separate from, and in addition to,
+    // every kind's direct-hit damage (always its own massKg(), applied on
+    // contact regardless of whether it explodes; see
+    // resolveProjectileCollisions). Defaults to 0 for non-exploding kinds.
+    static constexpr double explosionPeakDamage() { return 0.0; }
+    // lifetimeNs() has deliberately no default -- every projectile needs
+    // its own real backstop, so Derived must always define it.
+};
+
+// Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything
+// that publicly derives from ProjectileEntity<T> -- as every concrete
+// projectile does -- satisfies this automatically.
+template <typename T>
+concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, ProjectileEntity<T>>;
 
 struct ProjectileState {
     std::uint64_t id = 0;  // stable identity across ticks, e.g. for per-ball trail rendering
@@ -20,87 +81,304 @@ struct ProjectileState {
                           // and rendering (a continuous capsule between the two, since a
                           // fast ball's position can visibly "jump" tick to tick otherwise)
     Vec3iVel velocity;    // mm/s
-    WeaponType kind = WeaponType::k_test_ball;  // mirrors PlayerState::suit_type -- which
-                                                // weapon.hpp entity this element represents,
-                                                // since the vector can hold a live mix of
-                                                // every WeaponType at once (fire a chaingun
-                                                // burst, then switch to grenades -- both
-                                                // coexist), unlike the single-typed ego/suit
+    ProjectileKind kind = ProjectileKind::k_test_ball;  // mirrors PlayerState::suit_type --
+                                                        // which entity below this element
+                                                        // represents, since the vector can
+                                                        // hold a live mix of every
+                                                        // ProjectileKind at once (fire a
+                                                        // chaingun burst, then switch to
+                                                        // grenades -- both coexist), unlike
+                                                        // the single-typed ego/suit
     bool should_despawn = false;  // set by stepProjectile/resolveProjectileCollisions on a
                                   // despawn-triggering impact (or a grenade's hard fuse);
                                   // read by the tick loop to both erase this entry AND, if
-                                  // explosionPropertiesForWeapon(kind).has_explosion,
+                                  // yieldPropertiesForProjectile(kind).has_explosion,
                                   // spawn an Explosion at its last position
 };
 
 // A thrown/fired ball -- the first non-suit dynamic body in the
-// simulation, and the first entity to implement PhysicsEntity besides
-// the player suits (see suit.hpp). Holds its own mass/shape/restitution/
-// lifetime/launch-speed/drag, same CRTP convention as the suits: no
-// data members in PhysicsEntity itself.
-class TestBall : public PhysicsEntity<TestBall> {
+// simulation, and the first entity to implement PhysicsEntity besides the
+// player suits (see suit.hpp). Not part of the default 1/2/3 playable
+// loadout (nothing in weapon.hpp wields it) -- kept as a real,
+// constructible kind since existing tests depend on it directly.
+class TestBall : public ProjectileEntity<TestBall> {
    public:
-    static WeaponType weaponType() { return WeaponType::k_test_ball; }
-    double massKg() const { return k_mass_kg; }
-    double airDragCoeff() const { return k_air_drag_coeff; }
-    CollisionVolume collisionVolume() const { return {k_radius_mm, 0.0}; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_test_ball; }
+    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
 
     // Coefficient of restitution (not an energy fraction): the *speed*
     // separating after a bounce is this fraction of the speed
     // approaching before it, so energy retention is the square of this
     // (90% bounciness here is ~81% of kinetic energy kept per bounce,
     // ~19% lost).
-    double restitution() const { return k_restitution; }
-    std::int64_t lifetimeNs() const { return k_lifetime_ns; }
-    double launchSpeedMmPerSecond() const { return k_launch_speed_mm_per_second; }
-    std::int64_t fireCooldownNs() const { return k_fire_cooldown_ns; }
+    static constexpr double restitution() { return k_restitution; }
+    static constexpr bool bouncesOnImpact() { return true; }
+    static constexpr std::int64_t lifetimeNs() { return k_lifetime_ns; }
 
    private:
     static constexpr double k_mass_kg = 5.0;
     static constexpr double k_radius_mm = 150.0;  // 30cm diameter
     static constexpr double k_restitution = 0.9;
-    static constexpr std::int64_t k_lifetime_ns = 3'000'000'000;       // 3s
-    static constexpr double k_launch_speed_mm_per_second = 130'000.0;  // 130 m/s
+    static constexpr std::int64_t k_lifetime_ns = 3'000'000'000;  // 3s
     // Smaller, denser, and far less aerodynamically draggy per kg than
     // an armored suit -- a placeholder until projectiles need their own
     // tuning pass.
     static constexpr double k_air_drag_coeff = 2e-7;
-    static constexpr std::int64_t k_fire_cooldown_ns = 0;  // unlimited -- the original test
-                                                           // weapon, predates rate limiting
 };
+
+// Hold-to-fire, very fast, dies silently on any impact (no bounce, no
+// explosion) -- "yellow tracer" rounds. Mass/radius revised up from an
+// initial smaller guess: the CSV tags this payload "large projectile"
+// (same size class as pistol/shotgun rounds, not a tiny bullet), and a
+// much smaller/lighter round would both render as a near-invisible dot
+// and imply a physically absurd density relative to TestBall's existing
+// 150mm/5kg scale.
+class ChaingunRound : public ProjectileEntity<ChaingunRound> {
+   public:
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
+    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
+    static constexpr std::int64_t lifetimeNs() { return k_lifetime_ns; }
+
+   private:
+    // Lowered from an initial 1.0kg per a momentum-correctness tuning
+    // pass: at this round's 833 m/s ("3000 kph") muzzle velocity, even
+    // 1kg carries more momentum than a 10kg mortar shell's own
+    // (much-slower) flight speed -- so a ball-vs-ball hit could fling
+    // the mortar around far more than its mass alone would suggest.
+    // resolveBodyCollision (collision.cpp) conserves momentum correctly;
+    // the fix belongs in this number, not the formula -- restitution
+    // can't reduce the effect (it scales the impulse up, not down). 0.25kg
+    // is closer to a real tracer round's mass-to-velocity ratio while
+    // staying the lightest of the 5 projectile kinds.
+    static constexpr double k_mass_kg = 0.25;
+    static constexpr double k_radius_mm = 60.0;
+    static constexpr std::int64_t k_lifetime_ns = 1'500'000'000;  // fallback backstop only --
+                                                                  // impact-despawn is primary
+    static constexpr double k_air_drag_coeff = 5e-8;
+};
+
+// Basically a rocket launcher: explodes on impact (ground/wall/ego),
+// "perfect aerodynamic" payload -> very low drag.
+class DiscProjectile : public ProjectileEntity<DiscProjectile> {
+   public:
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
+    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
+    static constexpr std::int64_t lifetimeNs() { return k_lifetime_ns; }
+    static constexpr bool hasExplosion() { return true; }
+    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+
+   private:
+    static constexpr double k_mass_kg = 6.0;
+    static constexpr double k_radius_mm = 130.0;
+    static constexpr std::int64_t k_lifetime_ns = 5'000'000'000;  // fallback backstop only
+    static constexpr double k_air_drag_coeff = 1e-8;              // "perfect aerodynamic"
+    // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off
+    // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
+    // for the falloff formula. Tuned deliberately high: a self-inflicted
+    // ground shot (a "rocket jump", landing well short of distance 0 in
+    // practice) must still clearly out-launch a dash
+    // (k_shared_dash_impulse_mm_per_second, suit.hpp, ~4.5 m/s) --
+    // that's the whole point of the maneuver. See
+    // GroundShotKnockbackClearlyExceedsDashImpulse in explosion_test.cc.
+    static constexpr double k_explosion_radius_mm = 3000.0;          // "medium" splash
+    static constexpr double k_explosion_peak_impulse = 4'000'000.0;  // engine units: kg*mm/s
+    static constexpr double k_explosion_peak_damage = 500.0;         // per the user's tuning pass
+};
+
+// Safety margin past a fused kind's own fuseNs() for its lifetimeNs()
+// backstop -- see GrenadeProjectile/MortarShell's lifetimeNs() comments.
+inline constexpr std::int64_t k_fuse_lifetime_margin_ns = 1'000'000'000;  // 1s
+
+// Slow, high-arcing, bouncy spheres. Bounces normally off ground/walls
+// for the first bounceWindowNs; after that, the *next* ground/wall
+// impact detonates instead of bouncing. A hard fuseNs timer detonates
+// regardless even with no impact at all. Proximity to the ego detonates
+// early too, *independent* of bounceWindowNs (see
+// resolveProjectileCollisions's doc comment for why this naturally
+// covers "direct hit on the ego" as well, at any age, without a
+// separate code path).
+class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
+   public:
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
+    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
+    static constexpr double restitution() { return k_restitution; }
+    static constexpr bool bouncesOnImpact() { return true; }
+    // Derived from fuseNs() (plus a safety margin), not a separately
+    // tracked constant -- the fuse is always what's actually *meant* to
+    // detonate this, so isProjectileExpired must never fire first (it
+    // did, silently and explosion-lessly, when MortarShell's fuse was
+    // tuned past its own then-independent lifetime constant; see that
+    // class's history). Deriving it here makes that class of bug
+    // impossible to reintroduce by retuning fuseNs() alone.
+    static constexpr std::int64_t lifetimeNs() { return fuseNs() + k_fuse_lifetime_margin_ns; }
+    static constexpr bool hasExplosion() { return true; }
+    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    // "Time to prime"/impact-behavior timing -- grenade-only, not part of
+    // ProjectileEntity's general interface (every other kind has no use
+    // for it at all), so it's read directly from inside the
+    // ProjectileKind::k_grenade branch of stepProjectile/
+    // resolveProjectileCollisions instead of folded into a switch.
+    static constexpr std::int64_t bounceWindowNs() { return k_bounce_window_ns; }
+    static constexpr std::int64_t fuseNs() { return k_fuse_ns; }
+    static constexpr double proximityRadiusMm() { return k_proximity_radius_mm; }
+
+   private:
+    static constexpr double k_mass_kg = 1.2;
+    static constexpr double k_radius_mm = 70.0;
+    static constexpr double k_restitution = 0.5;      // duller bounce than TestBall's 0.9
+    static constexpr double k_air_drag_coeff = 1e-6;  // "non-aerodynamic", higher than TestBall
+    // "large" splash -- wider but softer than the disc's: ~8 m/s at
+    // distance 0 on a Light suit, reaching twice as far outward.
+    static constexpr double k_explosion_radius_mm = 4000.0;
+    static constexpr double k_explosion_peak_impulse = 800'000.0;
+    static constexpr double k_explosion_peak_damage = 300.0;           // per the user's tuning pass
+    static constexpr std::int64_t k_bounce_window_ns = 1'000'000'000;  // 1s
+    static constexpr std::int64_t k_fuse_ns = 2'000'000'000;           // 2s
+    static constexpr double k_proximity_radius_mm = 500.0;
+};
+
+// Heavy-armor-only artillery shell -- modeled directly on
+// GrenadeProjectile (the CSV's mortar entry uses the same "explodes on
+// impact after min 2s" phrasing), just heavier, duller, and with a far
+// huger blast: invented, clearly-flagged assumptions, tune later.
+class MortarShell : public ProjectileEntity<MortarShell> {
+   public:
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
+    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
+    static constexpr double restitution() { return k_restitution; }
+    static constexpr bool bouncesOnImpact() { return true; }
+    // Derived from fuseNs(), same reasoning as GrenadeProjectile's own
+    // lifetimeNs() -- this is exactly the bug that motivated that: an
+    // independently-tracked lifetime constant silently fell behind after
+    // a manual fuseNs() retune (40s), so isProjectileExpired removed the
+    // shell with no explosion at all, well before its fuse ever fired.
+    static constexpr std::int64_t lifetimeNs() { return fuseNs() + k_fuse_lifetime_margin_ns; }
+    static constexpr bool hasExplosion() { return true; }
+    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    // Same "time to prime"/impact-behavior special-casing as
+    // GrenadeProjectile -- see its own comment above.
+    static constexpr std::int64_t bounceWindowNs() { return k_bounce_window_ns; }
+    static constexpr std::int64_t fuseNs() { return k_fuse_ns; }
+    static constexpr double proximityRadiusMm() { return k_proximity_radius_mm; }
+
+   private:
+    static constexpr double k_mass_kg = 10.0;  // a real artillery shell, heavier than a grenade
+                                               // (bumped further per a later tuning pass)
+    static constexpr double k_radius_mm = 150.0;
+    static constexpr double k_restitution = 0.2;        // duller bounce than the grenade's 0.5
+    static constexpr double k_air_drag_coeff = 1.5e-6;  // "non-aerodynamic", heavier than grenade
+    // "HUGE" splash/knockback per the user's spec -- clearly bigger than
+    // both DiscProjectile's and GrenadeProjectile's.
+    static constexpr double k_explosion_radius_mm = 6000.0;
+    static constexpr double k_explosion_peak_impulse = 10'000'000.0;
+    static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
+    static constexpr std::int64_t k_bounce_window_ns = 500'000'000;  // 0.5s -- heavier, less bouncy
+    static constexpr std::int64_t k_fuse_ns = 20'000'000'000;  // 20s, per a manual tuning pass
+    static constexpr double k_proximity_radius_mm = 900.0;     // matches the huge blast
+};
+
+// What stepProjectile/resolveProjectileCollisions need for every element
+// of a heterogeneous std::vector<ProjectileState> (which can hold a live
+// mix of all ProjectileKinds at once), uniformly, every tick -- a switch
+// over ProjectileKind rather than a template parameter, since a single
+// compile-time type can't describe a runtime-mixed collection, invoked
+// once per projectile per tick. Exported from this module (not pushed to
+// a call site) because, unlike a runtime SuitType, there's no point where
+// the heterogeneous-vector-ness goes away: the physics engine itself
+// needs this lookup, not just the application layer.
+struct ProjectilePhysicsProperties {
+    double radius_mm = 0.0;
+    double mass_kg = 0.0;
+    double restitution = 0.0;
+    double air_drag_coeff = 0.0;
+};
+ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind);
+
+// The ProjectileEntity-level (as opposed to PhysicsEntity-level) data:
+// lifetime backstop, terrain bounce-vs-despawn behavior, and explosion
+// yield. has_explosion is false for k_test_ball/k_chaingun_round (silent
+// despawn, no blast).
+struct ProjectileYieldProperties {
+    std::int64_t lifetime_ns = 0;
+    bool bounces_on_impact = false;
+    bool has_explosion = false;
+    double explosion_radius_mm = 0.0;
+    double explosion_peak_impulse = 0.0;  // engine units: kg*mm/s, see explosion.hpp
+    double explosion_peak_damage = 0.0;   // hitpoints, see ProjectileEntity::explosionPeakDamage()
+};
+ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind);
+
+// "Time to prime"/impact-behavior timing -- shared only by grenade and
+// mortar (every other kind has no use for it at all), so this isn't
+// folded into the general per-kind structs above; it's read directly
+// from inside the k_grenade/k_mortar branches of stepProjectile/
+// resolveProjectileCollisions instead.
+struct FuseProperties {
+    std::int64_t bounce_window_ns = 0;
+    std::int64_t fuse_ns = 0;
+    double proximity_radius_mm = 0.0;
+};
+inline FuseProperties fuseProperties(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_grenade: {
+            GrenadeProjectile const grenade;
+            return {grenade.bounceWindowNs(), grenade.fuseNs(), grenade.proximityRadiusMm()};
+        }
+        case ProjectileKind::k_mortar: {
+            MortarShell const mortar;
+            return {mortar.bounceWindowNs(), mortar.fuseNs(), mortar.proximityRadiusMm()};
+        }
+        default:
+            return {};
+    }
+}
 
 // Advances one projectile by one physics tick: gravity, air drag, and
 // bouncing/despawning off terrain/map edges. Pure function of (prev,
 // map, now_ns, slice), like step() for the player -- but unlike step(),
 // NOT templated on a compile-time entity type: prev.kind selects which
-// weapon.hpp entity's properties apply, via a runtime switch
-// (physicsPropertiesForWeapon et al.), because a std::vector<
-// ProjectileState> can hold a live mix of every WeaponType at once (fire
-// a chaingun burst, then switch to grenades -- both coexist), so a
+// entity's properties apply, via a runtime switch
+// (physicsPropertiesForProjectile et al.), because a std::vector<
+// ProjectileState> can hold a live mix of every ProjectileKind at once
+// (fire a chaingun burst, then switch to grenades -- both coexist), so a
 // single compile-time template parameter can't describe it the way
 // step()'s single Suit parameter can for the always-single-typed ego.
 // This is a real trade (a runtime branch table per element per tick
 // instead of one monomorphized body per fixed type) made deliberately,
-// not virtual/inheritance dispatch (no vtable) -- see weapon.hpp's
-// top-of-file comment.
+// not virtual/inheritance dispatch (no vtable).
 //
 // The ball's own ground/wall bounce reuses ResolveImpactVelocity/
 // ResolveWallImpact -- the same formulas the suit's landing uses -- just
 // parameterized with the projectile's own restitution. Non-bouncing
-// weapons (chaingun, disc launcher, and a grenade past its bounce
-// window) skip the bounce formulas entirely on impact and set
-// out.should_despawn instead; a grenade's hard fuse also despawns it
-// even with no impact at all, mid-air. Doesn't know about other
-// projectiles or the ego; that's resolved separately, once per tick,
-// across every body at once -- see ResolveProjectileCollisions (also
-// where a grenade's proximity-to-ego detonation and the despawn-on-
-// ego-contact decision for the other weapons live, since only that
-// function has the ego available).
+// kinds (chaingun round, disc, and a grenade past its bounce window) skip
+// the bounce formulas entirely on impact and set out.should_despawn
+// instead; a grenade's hard fuse also despawns it even with no impact at
+// all, mid-air. Doesn't know about other projectiles or the ego; that's
+// resolved separately, once per tick, across every body at once -- see
+// ResolveProjectileCollisions (also where a grenade's proximity-to-ego
+// detonation and the despawn-on-ego-contact decision for the other kinds
+// live, since only that function has the ego available).
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, std::int64_t now_ns,
                                Slice const& slice = Slice{});
 
 // True once a projectile has outlived its kind's lifetimeNs() -- the
-// pure lifetime-based backstop. Every weapon's *primary* removal path is
+// pure lifetime-based backstop. Every kind's *primary* removal path is
 // the impact-driven should_despawn above; this only catches a
 // projectile that flew off without ever hitting (or getting close to)
 // anything.
@@ -110,8 +388,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, std::int64_t n
 // every pair of projectiles, and every projectile against the ego's
 // capsule (suit.collisionVolume()), adjusting velocities
 // (ResolveBodyCollision, collision.hpp) and nudging ball positions apart
-// wherever they currently overlap -- or, for a non-bouncing weapon kind
-// hitting the ego, setting should_despawn instead of bouncing (mirrors
+// wherever they currently overlap -- or, for a non-bouncing kind hitting
+// the ego, setting should_despawn instead of bouncing (mirrors
 // stepProjectile's terrain-impact handling, but this is the only place
 // the ego is available, so it has to happen here for ego contact
 // specifically). A grenade past its bounce window additionally detonates
@@ -135,7 +413,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, std::int64_t n
 // Templated on `Suit` only (the ego is genuinely single-typed at any
 // moment, same as step()) -- NOT on a Projectile type, since the
 // projectiles vector is heterogeneous; each element's own radius/mass/
-// restitution is looked up via physicsPropertiesForWeapon(p.kind)
+// restitution is looked up via physicsPropertiesForProjectile(p.kind)
 // inside both the ball-vs-ego and ball-vs-ball loops.
 //
 // `ego_prev` is the ego's state *before* this tick's intrinsic step
@@ -146,8 +424,27 @@ bool isProjectileExpired(ProjectileState const& projectile_state, std::int64_t n
 // more than its own radius in a single 10ms tick and tunnel straight
 // through a target without the two ever overlapping at either sampled
 // instant. `now_ns` is needed for the grenade's bounce-window gate.
-template <typename Suit>
+template <SuitEntityType Suit>
 void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
                                  std::int64_t now_ns, std::vector<ProjectileState>* projectiles);
+
+// Builds the ProjectileState a just-fired shot becomes: `state` (the
+// *post*-step PlayerState, already carrying the resolved `current_weapon`
+// and this tick's timestamp/position/velocity) plus `input.aim_world_position`
+// (a world-space point computed main-thread-side from screen/camera --
+// see input_sampler.hpp -- with no other rendering state involved) are
+// almost all this needs; it derives the aim *direction* itself from
+// `aim_world_position - ego_capsule_center`, so the physics thread never
+// touches camera/screen state directly, only this one plain world-space
+// result. `slice` is only a degenerate-aim fallback direction (mouse
+// exactly on the capsule center), same as step()'s own use of it
+// elsewhere. Ports main.cpp's old fire_projectile spawn-position/velocity
+// math verbatim (capsule-surface spawn clearance via
+// capsuleSurfacePointFromCenter, launch velocity added on top of the
+// ego's own). Called by runPhysicsThread exactly when
+// PlayerState::fire_requested_this_tick is set by step().
+template <SuitEntityType Suit>
+ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
+                                     Suit const& suit, Slice const& slice);
 
 }  // namespace fpsz

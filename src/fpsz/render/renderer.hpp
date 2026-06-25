@@ -82,7 +82,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 struct TrailEntry {
     std::int64_t timestamp_ns = 0;
     Vec3i position;
-    WeaponType kind = WeaponType::k_test_ball;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
 };
 
 // Draws each trail entry as a capsule fading from 50% opacity (fresh) to
@@ -106,13 +106,13 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state);
 
 // Draws each projectile as a filled circle, colored and sized per its
-// own kind (see colorForWeapon/physicsPropertiesForWeapon).
+// own kind (see colorForProjectileKind/physicsPropertiesForProjectile).
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles);
 
 // Draws each explosion as an expanding, fading filled circle (colored by
-// its source_weapon) over a short visual lifetime -- purely cosmetic;
-// the one-shot force has already been applied (see explosion.hpp).
+// its source_projectile_kind) over a short visual lifetime -- purely
+// cosmetic; the one-shot force has already been applied (see explosion.hpp).
 void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     std::vector<Explosion> const& explosions, std::int64_t now_ns);
 

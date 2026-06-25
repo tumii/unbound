@@ -1,0 +1,68 @@
+#pragma once
+
+#include <cstdint>
+
+#include "src/fpsz/physics/state.hpp"
+
+namespace fpsz {
+
+// Which input mode main.cpp's event loop and render loop are in --
+// gates which keys/clicks do what and which view (playing vs. the
+// bird's-eye respawn picker) is drawn.
+enum class AppMode {
+    k_playing,
+    k_birds_eye_select_spawn,      // bird's-eye view shown, waiting for the first click
+    k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click
+};
+
+// Per-tick wall-clock cost of each phase of the physics tick, published
+// by the physics thread for the HUD's Timing tab. The current
+// ball-vs-ball/ball-vs-ego collision check is a brute-force O(n^2)-ish
+// sweep over every pair (see collision.hpp's doc comment on the lack of
+// a broad phase yet) -- fine at the handful of projectiles this PoC has
+// been tested with, but watch collision_resolve_us specifically as that
+// count grows; see also CollisionPerformanceTest
+// (collision_performance_test.cc) for a direct measurement at a stated
+// future scale (64 capsules, 1024 projectiles).
+struct PhysicsTickTiming {
+    std::int64_t ego_step_us = 0;
+    std::int64_t projectiles_step_us = 0;
+    std::int64_t collision_resolve_us = 0;
+    std::int64_t total_us = 0;
+    int projectile_count = 0;
+};
+
+// Everything every HUD panel below needs, bundled so each function takes
+// one parameter instead of a dozen loose ones. `snapshot` already carries
+// most of it (position/velocity/armor/energy/suit_type/current_weapon/
+// weapon_cooldown_remaining_ns); the rest is render-loop-local state that
+// has no business living on PlayerState (app_mode, the not-yet-committed
+// pending_suit_type, fps, per-tick timing).
+struct HudState {
+    PlayerState snapshot;
+    AppMode app_mode = AppMode::k_playing;
+    SuitType pending_suit_type = SuitType::k_light;
+    double fps = 0.0;
+    PhysicsTickTiming timing;
+    int projectile_count = 0;
+};
+
+// The free-floating "Player Debug" window (Player/Timing/Controls tabs):
+// position/velocity/grounded/jetting/equipped weapon, bird's-eye-mode
+// prompts, render fps and per-phase tick timing, and the static controls
+// reference text.
+void drawPlayerDebugPanel(HudState const& hud_state);
+
+// The bottom-left pinned health/energy bar overlay.
+void drawStatusBars(HudState const& hud_state, int window_width, int window_height);
+
+// The right-edge pinned speed gauge overlay.
+void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height);
+
+// The bottom-right pinned per-weapon reload-bar overlay -- one row per
+// weapon actually available on the equipped suit (see weapon.hpp's
+// weaponAvailableForSuit), so a Light suit shows 3 rows, Medium 4, Heavy
+// 5. The equipped weapon's row is highlighted.
+void drawWeaponHud(HudState const& hud_state, int window_width, int window_height);
+
+}  // namespace fpsz

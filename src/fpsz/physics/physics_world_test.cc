@@ -7,6 +7,7 @@
 
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
 namespace {
@@ -476,6 +477,282 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     // Should climb most of the way back up -- allow real loss to air
     // drag/ski friction, but it shouldn't be left far short.
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
+}
+
+// --- Dash double-tap window: lives on PlayerInputState now (input
+// handling owns it), not as a suit accessor -- step() must actually
+// consult input.dash_double_tap_window_ns, not a hardcoded/suit-derived
+// value. ---
+
+TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};   // grounded
+    state.timestamp_ns = 200'000'000;  // 200ms after the first jet press
+    state.last_jet_press_ns = 0;
+    state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
+
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.move_right = true;                        // a direction must be held too
+    input.dash_double_tap_window_ns = 300'000'000;  // 300ms -- 200ms elapsed is within it
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(next.velocity.x, LightSuit::dashImpulseMmPerSecond() * 0.9);
+}
+
+// Same elapsed time (200ms) as above, but a window too small to cover
+// it -- confirms step() actually reads the input's own field rather than
+// some other (e.g. hardcoded) value, since shrinking just that field is
+// what flips the outcome.
+TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.timestamp_ns = 200'000'000;
+    state.last_jet_press_ns = 0;
+    state.prev_jet_held = false;
+
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.move_right = true;
+    input.dash_double_tap_window_ns = 50'000'000;  // 50ms -- the 200ms elapsed exceeds this
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_LT(next.velocity.x, LightSuit::dashImpulseMmPerSecond() * 0.5);
+}
+
+// --- Weapon switching/cooldown/firing: step() owns all of this now (not
+// main.cpp's render loop), so render frame rate can never affect it --
+// see suit.hpp's weaponAvailableForSuit and PlayerState's
+// current_weapon/weapon_cooldown_remaining_ns/prev_fire_held/
+// fire_requested_this_tick fields. ---
+
+TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    ASSERT_EQ(state.current_weapon, WeaponType::k_melee);  // the default
+
+    PlayerInputState input;
+    input.desired_weapon = WeaponType::k_chaingun;  // sidearm: every suit has it
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_weapon, WeaponType::k_chaingun);
+}
+
+TEST(WeaponSwitchTest, IgnoresDesiredWeaponNotAvailableForSuit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+
+    PlayerInputState input;
+    input.desired_weapon = WeaponType::k_mortar;  // large slot -- Light has no such slot
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_weapon, WeaponType::k_melee);  // unchanged
+}
+
+// The chaingun is the one automatic weapon: holding fire_held should
+// fire it repeatedly, once per its own cooldown, with no rising-edge
+// gating needed.
+TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.current_weapon = WeaponType::k_chaingun;
+
+    PlayerInputState input;
+    input.fire_held = true;
+    input.desired_weapon = WeaponType::k_chaingun;
+
+    int fire_count = 0;
+    for (int i = 0; i < 30; ++i) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) ++fire_count;
+    }
+
+    // Chaingun's cooldown (66'666'667ns) recovers in ~7 ticks at full
+    // (active-weapon) decay rate, so 30 ticks of continuous holding
+    // should fire it more than once -- proof it actually auto-repeats
+    // rather than firing only on the first tick.
+    EXPECT_GT(fire_count, 1);
+}
+
+// Regression test for the rising-edge gate itself: melee has a *zero*
+// cooldown, so if firing were gated on "cooldown ready" alone (the bug
+// this guards against), holding the mouse down would fire it every
+// single tick, indistinguishable from an automatic weapon. It must only
+// fire once per press.
+TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.current_weapon = WeaponType::k_melee;
+    ASSERT_FALSE(state.prev_fire_held);
+
+    PlayerInputState input;
+    input.fire_held = true;
+    input.desired_weapon = WeaponType::k_melee;
+
+    int fire_count = 0;
+    for (int i = 0; i < 10; ++i) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) ++fire_count;
+    }
+
+    EXPECT_EQ(fire_count, 1);
+}
+
+// Releasing and re-pressing produces a second rising edge, so a second
+// shot is allowed -- confirms the gate tracks fire_held's edge, not just
+// "never fire again after the first shot ever".
+TEST(WeaponFireTest, SemiAutoWeaponFiresAgainOnNextRisingEdge) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.current_weapon = WeaponType::k_melee;
+
+    PlayerInputState held_input;
+    held_input.fire_held = true;
+    held_input.desired_weapon = WeaponType::k_melee;
+    state = step(state, held_input, map, LightSuit{});
+    ASSERT_TRUE(state.fire_requested_this_tick);
+
+    PlayerInputState released_input;
+    released_input.fire_held = false;
+    released_input.desired_weapon = WeaponType::k_melee;
+    state = step(state, released_input, map, LightSuit{});
+    ASSERT_FALSE(state.fire_requested_this_tick);
+
+    state = step(state, held_input, map, LightSuit{});
+    EXPECT_TRUE(state.fire_requested_this_tick);
+}
+
+// --- Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints,
+// genuinely global (unlike armor/energy), regen gated by a 3s no-damage
+// window then an exponential hp/s rate. ---
+
+TEST(ShieldRegenRateHpPerSecondTest, MonotonicallyIncreasesWithElapsedTime) {
+    EXPECT_LT(shieldRegenRateHpPerSecond(0.0), shieldRegenRateHpPerSecond(1.0));
+    EXPECT_LT(shieldRegenRateHpPerSecond(1.0), shieldRegenRateHpPerSecond(2.0));
+}
+
+TEST(ShieldRegenRateHpPerSecondTest, MatchesTheTunedFormulaAtASamplePoint) {
+    // e^(1 + 1.5t) -- retuned slower than the CSV's literal 4.5 slope
+    // (see shieldRegenRateHpPerSecond's comment); spot-check at t=1.
+    EXPECT_NEAR(shieldRegenRateHpPerSecond(1.0), std::exp(1.0 + 1.5), 1e-9);
+}
+
+// Regression pin for the "2s more to fill" tuning request: integrating
+// the rate from an empty shield should take roughly 3.5s after the gate
+// opens to reach the max, not the previous (faster) curve's ~1.5s.
+TEST(ShieldRegenRateHpPerSecondTest,
+     EmptyShieldTakesRoughlyThreeAndAHalfSecondsToFillAfterGateOpens) {
+    double shield_hp = 0.0;
+    constexpr double k_dt_seconds = 0.001;
+    double seconds_since_gate_opened = 0.0;
+    while (shield_hp < static_cast<double>(k_shield_max_hitpoints) &&
+           seconds_since_gate_opened < 10.0) {
+        shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * k_dt_seconds;
+        seconds_since_gate_opened += k_dt_seconds;
+    }
+    EXPECT_NEAR(seconds_since_gate_opened, 3.5, 0.3);
+}
+
+TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.shield = 100;
+    state.timestamp_ns = 2'000'000'000;  // 2s since last_damage_ns
+    state.last_damage_ns = 0;            // < the 3s gate
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.shield, 100);
+}
+
+TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.shield = k_shield_max_hitpoints - 1;
+    // Comfortably past the 3s gate, where the curve's rate is already
+    // enormous -- a single tick should be enough to clamp at the max.
+    state.timestamp_ns = 10'000'000'000;
+    state.last_damage_ns = 0;
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.shield, k_shield_max_hitpoints);
+}
+
+TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3i{0, 0, 0};
+    state.shield = 100;
+    state.timestamp_ns = 10'000'000'000;
+    state.last_damage_ns = 0;
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.last_damage_ns, 0);  // only applyDamage() ever moves this forward
+}
+
+// --- applyDamage: shield absorbs first, overflow reaches armor (floored
+// at 0), and it's what gates shield regen via last_damage_ns. ---
+
+TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+
+    applyDamage(state, 60, 1'000'000'000);
+
+    EXPECT_EQ(state.shield, 40);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_EQ(state.last_damage_ns, 1'000'000'000);
+}
+
+TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
+    PlayerState state;
+    state.shield = 50;
+    state.armor = 500;
+
+    applyDamage(state, 80, 1'000'000'000);
+
+    EXPECT_EQ(state.shield, 0);
+    EXPECT_EQ(state.armor, 470);  // 30 overflow
+}
+
+TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
+    PlayerState state;
+    state.shield = 0;
+    state.armor = 10;
+
+    applyDamage(state, 1000, 1'000'000'000);
+
+    EXPECT_EQ(state.armor, 0);
+}
+
+TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+    state.last_damage_ns = -1;
+
+    applyDamage(state, 0, 1'000'000'000);
+
+    EXPECT_EQ(state.shield, 100);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_EQ(state.last_damage_ns, -1);  // not reset by a no-op
 }
 
 }  // namespace fpsz

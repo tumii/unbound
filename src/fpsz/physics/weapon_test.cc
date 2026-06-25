@@ -2,138 +2,97 @@
 
 #include <gtest/gtest.h>
 
-#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 namespace {
 
+// --- WeaponEntityType: every concrete weapon must satisfy the
+// CRTP+concept contract. ---
+
+static_assert(WeaponEntityType<Melee>);
+static_assert(WeaponEntityType<Chaingun>);
+static_assert(WeaponEntityType<DiscLauncher>);
+static_assert(WeaponEntityType<GrenadeLauncher>);
+static_assert(WeaponEntityType<Mortar>);
+
 // --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
-// assumption) numbers, same regression-pin spirit as suit_test.cc. ---
+// assumption) numbers, same regression-pin spirit as suit_test.cc. Each
+// weapon's own physical-body numbers (mass/shape/drag/restitution/
+// lifetime/explosion) are pinned in projectile_test.cc instead, against
+// the ProjectileKind it fires. ---
 
-TEST(ChaingunRoundTest, MatchesChosenConstants) {
-    ChaingunRound const round;
-    EXPECT_EQ(round.massKg(), 1.0);
-    EXPECT_EQ(round.collisionVolume().radius_mm, 60.0);
-    EXPECT_EQ(round.collisionVolume().segment_length_mm, 0.0);  // sphere
-    EXPECT_EQ(round.restitution(), 0.0);
-    EXPECT_EQ(round.lifetimeNs(), 1'500'000'000);
-    EXPECT_NEAR(round.launchSpeedMmPerSecond(), 833'333.33, 1e-2);  // 3000 kph
-    EXPECT_EQ(round.airDragCoeff(), 5e-8);
-    EXPECT_EQ(round.fireCooldownNs(), 66'666'667);
-    EXPECT_EQ(ChaingunRound::weaponType(), WeaponType::k_chaingun);
+TEST(MeleeTest, MatchesChosenConstants) {
+    EXPECT_EQ(Melee::weaponType(), WeaponType::k_melee);
+    EXPECT_EQ(Melee::name(), "Melee");
+    EXPECT_EQ(Melee::slotCategory(), SlotCategory::k_melee);
+    EXPECT_EQ(Melee::fireCooldownNs(), 0);
+    EXPECT_NEAR(Melee::launchSpeedMmPerSecond(), 130'000.0, 1e-2);  // 130 m/s
+    EXPECT_EQ(Melee::projectileKind(), ProjectileKind::k_test_ball);
 }
 
-TEST(DiscProjectileTest, MatchesChosenConstants) {
-    DiscProjectile const disc;
-    EXPECT_EQ(disc.massKg(), 6.0);
-    EXPECT_EQ(disc.collisionVolume().radius_mm, 130.0);
-    EXPECT_EQ(disc.collisionVolume().segment_length_mm, 0.0);
-    EXPECT_EQ(disc.restitution(), 0.0);
-    EXPECT_EQ(disc.lifetimeNs(), 5'000'000'000);
-    EXPECT_NEAR(disc.launchSpeedMmPerSecond(), 138'888.89, 1e-2);  // 500 kph
-    EXPECT_EQ(disc.airDragCoeff(), 1e-8);
-    EXPECT_EQ(disc.fireCooldownNs(), 666'666'667);
-    EXPECT_EQ(disc.explosionRadiusMm(), 3000.0);
-    EXPECT_EQ(disc.explosionPeakImpulse(), 4'000'000.0);
-    EXPECT_EQ(DiscProjectile::weaponType(), WeaponType::k_disc_launcher);
+TEST(ChaingunTest, MatchesChosenConstants) {
+    EXPECT_EQ(Chaingun::weaponType(), WeaponType::k_chaingun);
+    EXPECT_EQ(Chaingun::name(), "Chaingun");
+    EXPECT_EQ(Chaingun::slotCategory(), SlotCategory::k_sidearm);
+    EXPECT_EQ(Chaingun::fireCooldownNs(), 66'666'667);
+    EXPECT_NEAR(Chaingun::launchSpeedMmPerSecond(), 833'333.33, 1e-2);  // 3000 kph
+    EXPECT_EQ(Chaingun::projectileKind(), ProjectileKind::k_chaingun_round);
 }
 
-TEST(GrenadeProjectileTest, MatchesChosenConstants) {
-    GrenadeProjectile const grenade;
-    EXPECT_EQ(grenade.massKg(), 1.2);
-    EXPECT_EQ(grenade.collisionVolume().radius_mm, 70.0);
-    EXPECT_EQ(grenade.collisionVolume().segment_length_mm, 0.0);
-    EXPECT_EQ(grenade.restitution(), 0.5);
-    EXPECT_EQ(grenade.lifetimeNs(), 2'000'000'000);
-    EXPECT_NEAR(grenade.launchSpeedMmPerSecond(), 69'444.44, 1e-2);  // 250 kph
-    EXPECT_EQ(grenade.airDragCoeff(), 1e-6);
-    EXPECT_EQ(grenade.fireCooldownNs(), 666'666'667);
-    EXPECT_EQ(grenade.explosionRadiusMm(), 4000.0);
-    EXPECT_EQ(grenade.explosionPeakImpulse(), 800'000.0);
-    EXPECT_EQ(grenade.bounceWindowNs(), 1'000'000'000);
-    EXPECT_EQ(grenade.fuseNs(), 2'000'000'000);
-    EXPECT_EQ(grenade.proximityRadiusMm(), 500.0);
-    EXPECT_EQ(GrenadeProjectile::weaponType(), WeaponType::k_grenade_launcher);
+TEST(DiscLauncherTest, MatchesChosenConstants) {
+    EXPECT_EQ(DiscLauncher::weaponType(), WeaponType::k_disc_launcher);
+    EXPECT_EQ(DiscLauncher::name(), "Disc Launcher");
+    EXPECT_EQ(DiscLauncher::slotCategory(), SlotCategory::k_small);
+    EXPECT_EQ(DiscLauncher::fireCooldownNs(), 666'666'667);
+    EXPECT_NEAR(DiscLauncher::launchSpeedMmPerSecond(), 138'888.89, 1e-2);  // 500 kph
+    EXPECT_EQ(DiscLauncher::projectileKind(), ProjectileKind::k_disc);
 }
 
-// --- Lookup functions: must be exact pass-throughs to each CRTP
-// class's own accessors, for every WeaponType. ---
-
-TEST(PhysicsPropertiesForWeaponTest, MatchesEachEntitysOwnAccessors) {
-    TestBall const ball;
-    ProjectilePhysicsProperties const ball_props =
-        physicsPropertiesForWeapon(WeaponType::k_test_ball);
-    EXPECT_EQ(ball_props.radius_mm, ball.collisionVolume().radius_mm);
-    EXPECT_EQ(ball_props.mass_kg, ball.massKg());
-    EXPECT_EQ(ball_props.restitution, ball.restitution());
-    EXPECT_EQ(ball_props.air_drag_coeff, ball.airDragCoeff());
-
-    ChaingunRound const round;
-    ProjectilePhysicsProperties const round_props =
-        physicsPropertiesForWeapon(WeaponType::k_chaingun);
-    EXPECT_EQ(round_props.radius_mm, round.collisionVolume().radius_mm);
-    EXPECT_EQ(round_props.mass_kg, round.massKg());
-
-    DiscProjectile const disc;
-    ProjectilePhysicsProperties const disc_props =
-        physicsPropertiesForWeapon(WeaponType::k_disc_launcher);
-    EXPECT_EQ(disc_props.radius_mm, disc.collisionVolume().radius_mm);
-    EXPECT_EQ(disc_props.mass_kg, disc.massKg());
-
-    GrenadeProjectile const grenade;
-    ProjectilePhysicsProperties const grenade_props =
-        physicsPropertiesForWeapon(WeaponType::k_grenade_launcher);
-    EXPECT_EQ(grenade_props.radius_mm, grenade.collisionVolume().radius_mm);
-    EXPECT_EQ(grenade_props.mass_kg, grenade.massKg());
+TEST(GrenadeLauncherTest, MatchesChosenConstants) {
+    EXPECT_EQ(GrenadeLauncher::weaponType(), WeaponType::k_grenade_launcher);
+    EXPECT_EQ(GrenadeLauncher::name(), "Grenade Launcher");
+    EXPECT_EQ(GrenadeLauncher::slotCategory(), SlotCategory::k_medium);
+    EXPECT_EQ(GrenadeLauncher::fireCooldownNs(), 666'666'667);
+    EXPECT_NEAR(GrenadeLauncher::launchSpeedMmPerSecond(), 69'444.44, 1e-2);  // 250 kph
+    EXPECT_EQ(GrenadeLauncher::projectileKind(), ProjectileKind::k_grenade);
 }
 
-TEST(FiringPropertiesForWeaponTest, MatchesEachEntitysOwnAccessors) {
-    ChaingunRound const round;
-    WeaponFiringProperties const round_props = firingPropertiesForWeapon(WeaponType::k_chaingun);
-    EXPECT_EQ(round_props.fire_cooldown_ns, round.fireCooldownNs());
-    EXPECT_EQ(round_props.launch_speed_mm_per_second, round.launchSpeedMmPerSecond());
-    EXPECT_EQ(round_props.lifetime_ns, round.lifetimeNs());
-
-    GrenadeProjectile const grenade;
-    WeaponFiringProperties const grenade_props =
-        firingPropertiesForWeapon(WeaponType::k_grenade_launcher);
-    EXPECT_EQ(grenade_props.fire_cooldown_ns, grenade.fireCooldownNs());
-    EXPECT_EQ(grenade_props.launch_speed_mm_per_second, grenade.launchSpeedMmPerSecond());
+TEST(MortarTest, MatchesChosenConstants) {
+    EXPECT_EQ(Mortar::weaponType(), WeaponType::k_mortar);
+    EXPECT_EQ(Mortar::name(), "Mortar");
+    EXPECT_EQ(Mortar::slotCategory(), SlotCategory::k_large);
+    EXPECT_EQ(Mortar::fireCooldownNs(), 1'500'000'000);
+    EXPECT_NEAR(Mortar::launchSpeedMmPerSecond(), 55'555.56, 1e-2);  // 200 kph
+    EXPECT_EQ(Mortar::projectileKind(), ProjectileKind::k_mortar);
 }
 
-TEST(ExplosionPropertiesForWeaponTest, NonExplodingWeaponsReportNoExplosion) {
-    EXPECT_FALSE(explosionPropertiesForWeapon(WeaponType::k_test_ball).has_explosion);
-    EXPECT_FALSE(explosionPropertiesForWeapon(WeaponType::k_chaingun).has_explosion);
+// --- weaponAvailableForSuit: melee/sidearm/small are universal; medium
+// needs Medium/Heavy; large needs Heavy only -- see slot.hpp's
+// slotMeetsCapacity and each suit's own slots() in suit.hpp. ---
+
+TEST(WeaponAvailableForSuitTest, MeleeSidearmAndSmallAreUniversal) {
+    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_melee));
+    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_chaingun));
+    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_disc_launcher));
+    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_melee));
+    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_chaingun));
+    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_disc_launcher));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_melee));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_chaingun));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_disc_launcher));
 }
 
-TEST(ExplosionPropertiesForWeaponTest, ExplodingWeaponsMatchEachEntitysOwnAccessors) {
-    DiscProjectile const disc;
-    WeaponExplosionProperties const disc_props =
-        explosionPropertiesForWeapon(WeaponType::k_disc_launcher);
-    EXPECT_TRUE(disc_props.has_explosion);
-    EXPECT_EQ(disc_props.explosion_radius_mm, disc.explosionRadiusMm());
-    EXPECT_EQ(disc_props.explosion_peak_impulse, disc.explosionPeakImpulse());
-
-    GrenadeProjectile const grenade;
-    WeaponExplosionProperties const grenade_props =
-        explosionPropertiesForWeapon(WeaponType::k_grenade_launcher);
-    EXPECT_TRUE(grenade_props.has_explosion);
-    EXPECT_EQ(grenade_props.explosion_radius_mm, grenade.explosionRadiusMm());
-    EXPECT_EQ(grenade_props.explosion_peak_impulse, grenade.explosionPeakImpulse());
+TEST(WeaponAvailableForSuitTest, GrenadeLauncherNeedsMediumOrHeavy) {
+    EXPECT_FALSE(weaponAvailableForSuit<LightSuit>(WeaponType::k_grenade_launcher));
+    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_grenade_launcher));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_grenade_launcher));
 }
 
-TEST(GrenadeFusePropertiesTest, ReturnsTheBounceWindowFuseAndProximityTrio) {
-    GrenadeFuseProperties const fuse = grenadeFuseProperties();
-    EXPECT_EQ(fuse.bounce_window_ns, 1'000'000'000);
-    EXPECT_EQ(fuse.fuse_ns, 2'000'000'000);
-    EXPECT_EQ(fuse.proximity_radius_mm, 500.0);
-}
-
-TEST(WeaponNameTest, ReturnsDistinctNamesForEachWeapon) {
-    EXPECT_STREQ(weaponName(WeaponType::k_test_ball), "Test Ball");
-    EXPECT_STREQ(weaponName(WeaponType::k_chaingun), "Chaingun");
-    EXPECT_STREQ(weaponName(WeaponType::k_disc_launcher), "Disc Launcher");
-    EXPECT_STREQ(weaponName(WeaponType::k_grenade_launcher), "Grenade Launcher");
+TEST(WeaponAvailableForSuitTest, MortarNeedsHeavyOnly) {
+    EXPECT_FALSE(weaponAvailableForSuit<LightSuit>(WeaponType::k_mortar));
+    EXPECT_FALSE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_mortar));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_mortar));
 }
 
 }  // namespace

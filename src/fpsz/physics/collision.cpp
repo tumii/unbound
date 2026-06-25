@@ -39,11 +39,10 @@ bool sphereSphereOverlap(Vec3d const& center_a, double radius_a_mm, Vec3d const&
     return true;
 }
 
-void capsuleAxisEndpoints(Vec3d const& center, CollisionVolume const& volume, Vec3d* bottom,
-                          Vec3d* top) {
-    double const half_segment_mm = volume.segment_length_mm * 0.5;
-    *bottom = center - Vec3d{0.0, 0.0, half_segment_mm};
-    *top = center + Vec3d{0.0, 0.0, half_segment_mm};
+void capsuleAxisEndpoints(Vec3d const& center, Capsule const& capsule, Vec3d& bottom, Vec3d& top) {
+    double const half_segment_mm = capsule.segmentLengthMm() * 0.5;
+    bottom = center - Vec3d{0.0, 0.0, half_segment_mm};
+    top = center + Vec3d{0.0, 0.0, half_segment_mm};
 }
 
 Vec3d capsuleSurfacePointFromCenter(Vec3d const& capsule_bottom, Vec3d const& capsule_top,

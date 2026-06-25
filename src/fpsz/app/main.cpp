@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "src/fpsz/input/input_sampler.hpp"
-#include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
@@ -21,6 +20,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/util/stopwatch.hpp"
@@ -42,28 +42,9 @@ constexpr std::chrono::duration<double> k_min_frame_duration{1.0 / k_max_render_
 // point, both at startup and on every respawn.
 constexpr double k_spawn_height_above_ground_mm = 10000.0;  // 10m
 
-// Extra clearance beyond the exact tangent point when spawning a
-// projectile just outside the ego's capsule (see
-// capsuleSurfacePointFromCenter in collision.hpp). Without this, the
-// spawn position is mathematically exact (zero gap) but gets rounded to
-// the nearest integer millimeter for storage, which can tip it into a
-// sub-millimeter overlap depending on the firing angle -- and that
-// overlap gets caught as a hit_t~=0 collision on the projectile's very
-// first tick, snapping its position back near the spawn point instead
-// of letting it travel. This is about the gap between two *different*
-// entities' shapes at spawn time, not an intrinsic property of either
-// one, so it lives here rather than as a TestBall/suit accessor.
-constexpr double k_projectile_spawn_clearance_mm = 20.0;
-
 // Relative to the process's working directory: run from the repo root
 // (e.g. via the ./play symlink), same as the map generator's output path.
 constexpr char k_map_path[] = "maps/rolling_hills_800x800.fpsmap";
-
-enum class AppMode {
-    k_playing,
-    k_birds_eye_select_spawn,      // bird's-eye view shown, waiting for the first click
-    k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click
-};
 
 // Sent from the main thread to the physics thread to reset its state and
 // reorient the playable slice. request_id is bumped on every new request
@@ -76,41 +57,12 @@ struct RespawnRequest {
     fpsz::Slice slice;
 };
 
-// Sent from the main thread to the physics thread on each projectile
-// launch (left-click, or held for an automatic weapon, while playing) --
-// same request_id dirty-check pattern as RespawnRequest. Position/
-// velocity are computed on the main thread (it already has the camera/
-// mouse state needed to aim), then just carried into the physics
-// thread's own body list.
-struct ProjectileSpawnRequest {
-    std::uint64_t request_id = 0;
-    fpsz::Vec3i position;
-    fpsz::Vec3iVel velocity;
-    fpsz::WeaponType kind = fpsz::WeaponType::k_test_ball;
-};
-
 // Visual fade window for a rendered explosion burst -- also bounds how
 // long the physics thread retains a finished explosion before pruning
 // it (the one-shot force has already been applied; this is purely how
 // long the *visual* needs to keep being published for the render thread
 // to fade it out smoothly across several frames).
 constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
-
-// Per-tick wall-clock cost of each phase of the physics tick, published
-// for the HUD. The current ball-vs-ball/ball-vs-ego collision check is a
-// brute-force O(n^2)-ish sweep over every pair (see collision.hpp's doc
-// comment on the lack of a broad phase yet) -- fine at the handful of
-// projectiles this PoC has been tested with, but watch
-// collision_resolve_us specifically as that count grows; see also
-// CollisionPerformanceTest (collision_performance_test.cc) for a direct
-// measurement at a stated future scale (64 capsules, 1024 projectiles).
-struct PhysicsTickTiming {
-    std::int64_t ego_step_us = 0;
-    std::int64_t projectiles_step_us = 0;
-    std::int64_t collision_resolve_us = 0;
-    std::int64_t total_us = 0;
-    int projectile_count = 0;
-};
 
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
@@ -123,6 +75,38 @@ constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
 
+// Bridges a runtime fpsz::SuitType (all this app ever has -- a player's
+// suit choice -- the compile-time-templated physics module never carries
+// one across this boundary) to each suit's own static accessors. Kept here
+// rather than in suit.hpp: that header only needs to support code already
+// templated on a concrete suit type (movement.hpp, physics_world.hpp), and
+// this dispatch is purely an application-layer concern of main.cpp's own
+// (the same small switch is duplicated once more in renderer.cpp/hud.cpp,
+// which have the identical need but are separate translation units).
+std::int32_t energyMaxForSuitType(fpsz::SuitType suit_type) {
+    switch (suit_type) {
+        case fpsz::SuitType::k_light:
+            return fpsz::LightSuit::energyMax();
+        case fpsz::SuitType::k_medium:
+            return fpsz::MediumSuit::energyMax();
+        case fpsz::SuitType::k_heavy:
+            return fpsz::HeavySuit::energyMax();
+    }
+    return fpsz::LightSuit::energyMax();
+}
+
+std::int32_t armorMaxForSuitType(fpsz::SuitType suit_type) {
+    switch (suit_type) {
+        case fpsz::SuitType::k_light:
+            return fpsz::LightSuit::armorMax();
+        case fpsz::SuitType::k_medium:
+            return fpsz::MediumSuit::armorMax();
+        case fpsz::SuitType::k_heavy:
+            return fpsz::HeavySuit::armorMax();
+    }
+    return fpsz::LightSuit::armorMax();
+}
+
 fpsz::PlayerState makeSpawnState(fpsz::GameMap const& map, double spawn_x, double spawn_y,
                                  fpsz::SuitType suit_type) {
     fpsz::GroundSample const ground = fpsz::sampleGround(map, spawn_x, spawn_y);
@@ -132,7 +116,8 @@ fpsz::PlayerState makeSpawnState(fpsz::GameMap const& map, double spawn_x, doubl
                                  static_cast<fpsz::Millimeters>(std::llround(
                                      ground.height_mm + k_spawn_height_above_ground_mm))};
     state.suit_type = suit_type;
-    state.energy = fpsz::energyMaxForSuit(suit_type);
+    state.energy = energyMaxForSuitType(suit_type);
+    state.armor = armorMaxForSuitType(suit_type);
     return state;
 }
 
@@ -140,17 +125,20 @@ void runPhysicsThread(std::stop_token stop_token,
                       fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
                       fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
                       fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      fpsz::SnapshotBuffer<ProjectileSpawnRequest>* projectile_spawn_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer,
-                      fpsz::SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+                      fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming>* timing_buffer,
                       fpsz::GameMap const* map, fpsz::PlayerState initial_state,
                       fpsz::Slice initial_slice) {
     fpsz::PlayerState state = initial_state;
     fpsz::Slice slice = initial_slice;
     fpsz::SuitType current_suit_type = initial_state.suit_type;
     std::uint64_t last_processed_request_id = 0;
-    std::uint64_t last_processed_projectile_request_id = 0;
+    // Stable per-projectile id, minted here (not by spawnFiredProjectile,
+    // which is otherwise a pure function) since this is the one place
+    // that owns the projectiles vector and can guarantee never reusing
+    // one.
+    std::uint64_t next_projectile_id = 1;
     std::vector<fpsz::ProjectileState> projectiles;
     std::vector<fpsz::Explosion> explosions;
     state_buffer->publish(state);
@@ -169,18 +157,6 @@ void runPhysicsThread(std::stop_token stop_token,
             state_buffer->publish(state);
         }
 
-        ProjectileSpawnRequest const spawn = projectile_spawn_buffer->read();
-        if (spawn.request_id != last_processed_projectile_request_id) {
-            fpsz::ProjectileState projectile;
-            projectile.id = spawn.request_id;
-            projectile.spawn_timestamp_ns = state.timestamp_ns;
-            projectile.position = spawn.position;
-            projectile.velocity = spawn.velocity;
-            projectile.kind = spawn.kind;
-            projectiles.push_back(projectile);
-            last_processed_projectile_request_id = spawn.request_id;
-        }
-
         fpsz::PlayerState const state_prev = state;
 
         fpsz::Stopwatch tick_timer;
@@ -189,7 +165,11 @@ void runPhysicsThread(std::stop_token stop_token,
         // Value-based dispatch to the right monomorphic step<Suit>
         // instantiation for the runtime-chosen suit -- not virtual
         // dispatch (no vtable), per this project's CRTP PhysicsEntity
-        // convention (entity.hpp/suit.hpp).
+        // convention (entity.hpp/suit.hpp). step() itself now owns
+        // weapon switching, cooldown decay, and the fire decision (see
+        // PlayerState::fire_requested_this_tick) -- deterministic and
+        // independent of render frame rate, so the game behaves
+        // identically whether rendering is keeping up or not.
         fpsz::PlayerInputState const input = input_buffer->read();
         switch (current_suit_type) {
             case fpsz::SuitType::k_light:
@@ -204,11 +184,33 @@ void runPhysicsThread(std::stop_token stop_token,
         }
         std::int64_t const ego_step_us = phase_timer.elapsedMicros();
 
+        // Append this tick's fired shot (if any) before stepping the
+        // projectiles vector below, so it gets its own first
+        // stepProjectile call on the same tick it's created -- same
+        // ordering as when this used to be a cross-thread
+        // ProjectileSpawnRequest processed just above the step() call.
+        if (state.fire_requested_this_tick) {
+            fpsz::ProjectileState fired;
+            switch (current_suit_type) {
+                case fpsz::SuitType::k_light:
+                    fired = fpsz::spawnFiredProjectile(state, input, fpsz::LightSuit{}, slice);
+                    break;
+                case fpsz::SuitType::k_medium:
+                    fired = fpsz::spawnFiredProjectile(state, input, fpsz::MediumSuit{}, slice);
+                    break;
+                case fpsz::SuitType::k_heavy:
+                    fired = fpsz::spawnFiredProjectile(state, input, fpsz::HeavySuit{}, slice);
+                    break;
+            }
+            fired.id = next_projectile_id++;
+            projectiles.push_back(fired);
+        }
+
         phase_timer.start();
         // Not templated on a Projectile type (unlike step()'s Suit) --
         // projectile.kind selects the right weapon.hpp entity's
         // properties via a runtime switch internally, since this vector
-        // can hold a live mix of every WeaponType at once. See
+        // can hold a live mix of every ProjectileKind at once. See
         // projectile.hpp's doc comment.
         for (fpsz::ProjectileState& projectile : projectiles) {
             projectile = fpsz::stepProjectile(projectile, *map, state.timestamp_ns, slice);
@@ -233,33 +235,36 @@ void runPhysicsThread(std::stop_token stop_token,
         std::int64_t const collision_resolve_us = phase_timer.elapsedMicros();
 
         // Any projectile flagged for despawn this tick (an impact a
-        // non-bouncing weapon doesn't survive, or a grenade's hard
+        // non-bouncing weapon doesn't survive, or a grenade/mortar's hard
         // fuse/proximity trigger) -- spawn its Explosion (if its kind
         // has one) and apply the one-shot blast force before erasing it.
         for (fpsz::ProjectileState const& p : projectiles) {
             if (!p.should_despawn) continue;
-            fpsz::WeaponExplosionProperties const explosion_props =
-                fpsz::explosionPropertiesForWeapon(p.kind);
-            if (!explosion_props.has_explosion) continue;
+            fpsz::ProjectileYieldProperties const yield_props =
+                fpsz::yieldPropertiesForProjectile(p.kind);
+            if (!yield_props.has_explosion) continue;
 
             fpsz::Explosion explosion;
             explosion.position = p.position;
-            explosion.radius_mm = explosion_props.explosion_radius_mm;
-            explosion.source_weapon = p.kind;
+            explosion.radius_mm = yield_props.explosion_radius_mm;
+            explosion.source_projectile_kind = p.kind;
             explosion.spawn_timestamp_ns = state.timestamp_ns;
 
             switch (current_suit_type) {
                 case fpsz::SuitType::k_light:
-                    fpsz::applyExplosionForce(explosion, explosion_props.explosion_peak_impulse,
-                                              &state, fpsz::LightSuit{}, &projectiles);
+                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
+                                              yield_props.explosion_peak_damage, &state,
+                                              fpsz::LightSuit{}, &projectiles);
                     break;
                 case fpsz::SuitType::k_medium:
-                    fpsz::applyExplosionForce(explosion, explosion_props.explosion_peak_impulse,
-                                              &state, fpsz::MediumSuit{}, &projectiles);
+                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
+                                              yield_props.explosion_peak_damage, &state,
+                                              fpsz::MediumSuit{}, &projectiles);
                     break;
                 case fpsz::SuitType::k_heavy:
-                    fpsz::applyExplosionForce(explosion, explosion_props.explosion_peak_impulse,
-                                              &state, fpsz::HeavySuit{}, &projectiles);
+                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
+                                              yield_props.explosion_peak_damage, &state,
+                                              fpsz::HeavySuit{}, &projectiles);
                     break;
             }
             explosions.push_back(explosion);
@@ -272,7 +277,7 @@ void runPhysicsThread(std::stop_token stop_token,
             return p.should_despawn || fpsz::isProjectileExpired(p, state.timestamp_ns);
         });
 
-        PhysicsTickTiming timing;
+        fpsz::PhysicsTickTiming timing;
         timing.ego_step_us = ego_step_us;
         timing.projectiles_step_us = projectiles_step_us;
         timing.collision_resolve_us = collision_resolve_us;
@@ -356,13 +361,12 @@ int main() {
     fpsz::SnapshotBuffer<fpsz::PlayerInputState> input_buffer;
     fpsz::SnapshotBuffer<fpsz::PlayerState> state_buffer;
     fpsz::SnapshotBuffer<RespawnRequest> respawn_buffer;
-    fpsz::SnapshotBuffer<ProjectileSpawnRequest> projectile_spawn_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>> explosion_buffer;
-    fpsz::SnapshotBuffer<PhysicsTickTiming> timing_buffer;
+    fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming> timing_buffer;
     std::jthread physics_thread(runPhysicsThread, &input_buffer, &state_buffer, &respawn_buffer,
-                                &projectile_spawn_buffer, &projectile_buffer, &explosion_buffer,
-                                &timing_buffer, &map, initial_state, active_slice);
+                                &projectile_buffer, &explosion_buffer, &timing_buffer, &map,
+                                initial_state, active_slice);
 
     int frame_count = 0;
     double fps = 0.0;
@@ -382,94 +386,33 @@ int main() {
     std::map<std::uint64_t, std::vector<fpsz::TrailEntry>> projectile_trails;
     std::int64_t last_projectile_trail_tick_ns = -1;
 
-    AppMode app_mode = AppMode::k_playing;
+    fpsz::AppMode app_mode = fpsz::AppMode::k_playing;
     fpsz::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
     // Persists across respawns (only changed by pressing 1/2/3), not
     // reset every time the bird's-eye flow is entered.
     fpsz::SuitType pending_suit_type = fpsz::SuitType::k_light;
     // Unlike pending_suit_type, takes effect immediately -- there's no
     // "next respawn" commit point for a weapon swap, since switching
-    // mid-air is fine. Defaults to the first of the 3 real weapons
-    // (k_test_ball is kept constructible/testable but isn't part of the
-    // default playable loadout).
-    fpsz::WeaponType current_weapon_type = fpsz::WeaponType::k_chaingun;
-    std::int64_t last_fire_ns = -1;  // shared cooldown clock, updated by whichever path (click
-                                     // or held-check) actually fires -- see the firing block below
+    // mid-air is fine. This is only a *request*: step() (physics thread)
+    // is what actually owns PlayerState::current_weapon, validating the
+    // switch against the equipped suit's slots every tick -- see
+    // weapon.hpp's weaponAvailableForSuit.
+    fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
-    std::uint64_t next_projectile_spawn_request_id = 1;
-
-    // Spawns one projectile of `weapon_type`, aimed at the given screen
-    // position -- shared by the click-fire handler and the chaingun's
-    // hold-to-fire check below, generalizing what used to be a single
-    // TestBall-only block.
-    auto const fire_projectile = [&](fpsz::WeaponType weapon_type, float screen_x, float screen_y) {
-        fpsz::PlayerState const ego = state_buffer.read();
-        fpsz::Vec3d const ego_position{static_cast<double>(ego.position.x),
-                                       static_cast<double>(ego.position.y),
-                                       static_cast<double>(ego.position.z)};
-        fpsz::CollisionVolume const ego_volume = fpsz::collisionVolumeForSuit(ego.suit_type);
-        double const ego_height_mm = ego_volume.segment_length_mm + 2.0 * ego_volume.radius_mm;
-        fpsz::Vec3d const ego_capsule_center =
-            ego_position + fpsz::Vec3d{0.0, 0.0, ego_height_mm * 0.5};
-        // The capsule's central axis endpoints (inset from the visual
-        // top/bottom by the radius -- matches DrawCapsule's geometry).
-        fpsz::Vec3d ego_capsule_bottom{};
-        fpsz::Vec3d ego_capsule_top{};
-        fpsz::capsuleAxisEndpoints(ego_capsule_center, ego_volume, &ego_capsule_bottom,
-                                   &ego_capsule_top);
-        fpsz::Vec3d const mouse_world =
-            fpsz::screenToWorld(camera, active_slice, screen_x, screen_y);
-        fpsz::Vec3d direction = mouse_world - ego_capsule_center;
-        double const dir_len = std::sqrt(fpsz::dot(direction, direction));
-        direction = dir_len > 1e-6 ? direction * (1.0 / dir_len) : active_slice.direction;
-
-        fpsz::WeaponFiringProperties const firing = fpsz::firingPropertiesForWeapon(weapon_type);
-        fpsz::ProjectilePhysicsProperties const physics =
-            fpsz::physicsPropertiesForWeapon(weapon_type);
-        fpsz::Vec3d const launch_velocity =
-            fpsz::Vec3d{static_cast<double>(ego.velocity.x), static_cast<double>(ego.velocity.y),
-                        static_cast<double>(ego.velocity.z)} +
-            direction * firing.launch_speed_mm_per_second;
-        // Spawn just clear of the capsule's own surface in the firing
-        // direction, not at its center -- so the projectile doesn't
-        // start out already overlapping (and immediately self-
-        // colliding with) the ego. The capsule's surface isn't a fixed
-        // radius from its center (unlike a sphere), so this has to
-        // account for the cylindrical body vs. the rounded caps,
-        // particularly when firing steeply up/down. The combined radius
-        // (ego + projectile + clearance margin) is passed straight into
-        // the ray cast rather than pushed out afterward along
-        // `direction` -- near the caps, `direction` generally isn't the
-        // true local surface normal, so pushing further along it can
-        // undershoot the intended clearance (verified by the
-        // SpawnClearanceSurvivesIntegerRoundingForAnyDirection
-        // regression test in collision_test.cc); baking it into the
-        // radius keeps the result exactly that distance from the
-        // capsule's axis, by construction.
-        fpsz::Vec3d const spawn_position = fpsz::capsuleSurfacePointFromCenter(
-            ego_capsule_bottom, ego_capsule_top,
-            ego_volume.radius_mm + physics.radius_mm + k_projectile_spawn_clearance_mm, direction);
-
-        ProjectileSpawnRequest spawn;
-        spawn.request_id = next_projectile_spawn_request_id++;
-        spawn.position =
-            fpsz::Vec3i{static_cast<fpsz::Millimeters>(std::llround(spawn_position.x)),
-                        static_cast<fpsz::Millimeters>(std::llround(spawn_position.y)),
-                        static_cast<fpsz::Millimeters>(std::llround(spawn_position.z))};
-        spawn.velocity = fpsz::Vec3iVel{
-            static_cast<fpsz::MillimetersPerSecond>(std::llround(launch_velocity.x)),
-            static_cast<fpsz::MillimetersPerSecond>(std::llround(launch_velocity.y)),
-            static_cast<fpsz::MillimetersPerSecond>(std::llround(launch_velocity.z))};
-        spawn.kind = weapon_type;
-        projectile_spawn_buffer.publish(spawn);
-    };
+    // Tracks the *previous* frame's armor so the death trigger below only
+    // fires on the falling edge (was alive, now isn't) -- not on every
+    // frame armor happens to still read <= 0. Without the edge check, a
+    // respawn click sets app_mode = k_playing synchronously, but
+    // state_buffer can still return the stale pre-respawn (dead) snapshot
+    // for a frame or two afterward (the physics thread picks up a
+    // respawn request once per its own tick); a level check would see
+    // that stale armor <= 0 and immediately flip back to the bird's-eye
+    // screen right after the user just respawned.
+    std::int32_t last_known_armor = initial_state.armor;
 
     bool running = true;
     while (running) {
         auto const frame_start = std::chrono::steady_clock::now();
-        // Computed early (rather than after the event loop, as before)
-        // so the click-fire handler below can use it for cooldown
-        // gating too.
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
 
@@ -483,9 +426,9 @@ int main() {
                 running = false;
             }
             if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_K) {
-                app_mode = AppMode::k_birds_eye_select_spawn;
+                app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && app_mode != AppMode::k_playing) {
+            if (event.type == SDL_EVENT_KEY_DOWN && app_mode != fpsz::AppMode::k_playing) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
                     pending_suit_type = fpsz::SuitType::k_light;
                 } else if (event.key.scancode == SDL_SCANCODE_2) {
@@ -497,18 +440,27 @@ int main() {
             // Gated to k_playing -- the exact opposite condition from
             // the suit picker above, so the two bindings never collide
             // even though they reuse 1/2/3 (the modes are mutually
-            // exclusive by construction). Del/End/PgDn are wired
-            // redundantly alongside 1/2/3 per the requested defaults.
-            if (event.type == SDL_EVENT_KEY_DOWN && app_mode == AppMode::k_playing) {
+            // exclusive by construction). Slot order (melee/sidearm/
+            // small/medium/large) maps to keys 1-5; Del/End/PgDn/Insert/
+            // Home are wired redundantly alongside, continuing the
+            // existing keypad-cluster pairing. A request for a slot the
+            // equipped suit doesn't have is simply ignored by step().
+            if (event.type == SDL_EVENT_KEY_DOWN && app_mode == fpsz::AppMode::k_playing) {
                 if (event.key.scancode == SDL_SCANCODE_1 ||
                     event.key.scancode == SDL_SCANCODE_DELETE) {
-                    current_weapon_type = fpsz::WeaponType::k_chaingun;
+                    desired_weapon = fpsz::WeaponType::k_melee;
                 } else if (event.key.scancode == SDL_SCANCODE_2 ||
                            event.key.scancode == SDL_SCANCODE_END) {
-                    current_weapon_type = fpsz::WeaponType::k_disc_launcher;
+                    desired_weapon = fpsz::WeaponType::k_chaingun;
                 } else if (event.key.scancode == SDL_SCANCODE_3 ||
                            event.key.scancode == SDL_SCANCODE_PAGEDOWN) {
-                    current_weapon_type = fpsz::WeaponType::k_grenade_launcher;
+                    desired_weapon = fpsz::WeaponType::k_disc_launcher;
+                } else if (event.key.scancode == SDL_SCANCODE_4 ||
+                           event.key.scancode == SDL_SCANCODE_INSERT) {
+                    desired_weapon = fpsz::WeaponType::k_grenade_launcher;
+                } else if (event.key.scancode == SDL_SCANCODE_5 ||
+                           event.key.scancode == SDL_SCANCODE_HOME) {
+                    desired_weapon = fpsz::WeaponType::k_mortar;
                 }
             }
             if (event.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -518,14 +470,15 @@ int main() {
                 fpsz::applyZoom(&camera, wheel_y, min_pixels_per_mm);
             }
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                if (event.button.button == SDL_BUTTON_RIGHT && app_mode != AppMode::k_playing) {
-                    app_mode = AppMode::k_playing;  // cancel the bird's-eye selection
+                if (event.button.button == SDL_BUTTON_RIGHT &&
+                    app_mode != fpsz::AppMode::k_playing) {
+                    app_mode = fpsz::AppMode::k_playing;  // cancel the bird's-eye selection
                 } else if (event.button.button == SDL_BUTTON_LEFT) {
-                    if (app_mode == AppMode::k_birds_eye_select_spawn) {
+                    if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn) {
                         pending_spawn_point = fpsz::birdsEyeScreenToWorld(
                             birds_eye_camera, event.button.x, event.button.y);
-                        app_mode = AppMode::k_birds_eye_select_direction;
-                    } else if (app_mode == AppMode::k_birds_eye_select_direction) {
+                        app_mode = fpsz::AppMode::k_birds_eye_select_direction;
+                    } else if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
                         fpsz::Vec3d const second_point = fpsz::birdsEyeScreenToWorld(
                             birds_eye_camera, event.button.x, event.button.y);
                         fpsz::Vec3d direction = second_point - pending_spawn_point;
@@ -551,53 +504,52 @@ int main() {
                         last_trail_tick_ns = -1;
                         projectile_trails.clear();
                         last_projectile_trail_tick_ns = -1;
-                        app_mode = AppMode::k_playing;
-                    } else if (app_mode == AppMode::k_playing) {
-                        // Cooldown-gated for every weapon, not just the
-                        // chaingun's held path -- disc/grenade have real
-                        // (if slower) cooldowns from their own "medium"
-                        // rof too, and rapid double-clicking shouldn't
-                        // bypass it. One shared clock (last_fire_ns),
-                        // updated by whichever path actually fires.
-                        fpsz::WeaponFiringProperties const firing =
-                            fpsz::firingPropertiesForWeapon(current_weapon_type);
-                        if (now_ns - last_fire_ns >= firing.fire_cooldown_ns) {
-                            fire_projectile(current_weapon_type, event.button.x, event.button.y);
-                            last_fire_ns = now_ns;
-                        }
+                        app_mode = fpsz::AppMode::k_playing;
                     }
+                    // Firing itself (app_mode == k_playing) needs no
+                    // handling here anymore -- step() (physics thread)
+                    // reads PlayerInputState::fire_held every tick and
+                    // owns the entire cooldown-gated fire decision, so
+                    // render-thread lag can never affect how firing
+                    // feels. See sampleInput below for fire_held/
+                    // aim_world_position.
                 }
             }
         }
 
-        fpsz::PlayerInputState const input = fpsz::sampleInput(now_ns);
-        input_buffer.publish(input);
+        // Aiming: a pure screen/camera projection (see renderer.hpp's
+        // screenToWorld) computed here, where the camera/active slice
+        // live -- the *only* piece of "targeting determined on screen"
+        // data handed to physics is this plain world-space point.
+        // step()/spawnFiredProjectile derive the actual aim direction
+        // themselves from this point minus the ego's own position, so
+        // the physics thread never touches camera/screen state, and a
+        // lagging render thread can't desync where a shot actually goes.
+        float mouse_x = 0.0f;
+        float mouse_y = 0.0f;
+        SDL_GetMouseState(&mouse_x, &mouse_y);
+        fpsz::Vec3d const aim_world_position =
+            fpsz::screenToWorld(camera, active_slice, mouse_x, mouse_y);
 
-        // Hold-to-fire: SDL_EVENT_MOUSE_BUTTON_DOWN (handled in the
-        // click branch below) is edge-triggered and fires once per
-        // press, so an automatic weapon needs a separate per-frame
-        // "still held" check instead, the same way sampleInput already
-        // polls keyboard state every frame rather than relying on key-
-        // down events for movement. Gated by the same cooldown clock the
-        // click path uses (last_fire_ns), so releasing and immediately
-        // re-pressing doesn't bypass it by switching paths.
-        if (app_mode == AppMode::k_playing && current_weapon_type == fpsz::WeaponType::k_chaingun) {
-            float mouse_x = 0.0f;
-            float mouse_y = 0.0f;
-            SDL_MouseButtonFlags const buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-            fpsz::WeaponFiringProperties const firing =
-                fpsz::firingPropertiesForWeapon(current_weapon_type);
-            if ((buttons & SDL_BUTTON_LMASK) != 0 &&
-                now_ns - last_fire_ns >= firing.fire_cooldown_ns) {
-                fire_projectile(current_weapon_type, mouse_x, mouse_y);
-                last_fire_ns = now_ns;
-            }
-        }
+        fpsz::PlayerInputState const input =
+            fpsz::sampleInput(now_ns, aim_world_position, desired_weapon);
+        input_buffer.publish(input);
 
         fpsz::PlayerState const snapshot = state_buffer.read();
         std::vector<fpsz::ProjectileState> const projectiles = projectile_buffer.read();
         std::vector<fpsz::Explosion> const explosions = explosion_buffer.read();
-        PhysicsTickTiming const timing = timing_buffer.read();
+        fpsz::PhysicsTickTiming const timing = timing_buffer.read();
+
+        // Armor depleted -- "triggers the respawn screen": reuses the
+        // same bird's-eye picker the K key opens manually, rather than a
+        // separate death screen, since the dead ego simply isn't worth
+        // rendering until a fresh respawn picks a new spawn point/suit.
+        // Falling-edge only -- see last_known_armor's comment above for
+        // why a level check on snapshot.armor alone isn't safe here.
+        if (app_mode == fpsz::AppMode::k_playing && last_known_armor > 0 && snapshot.armor <= 0) {
+            app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
+        }
+        last_known_armor = snapshot.armor;
         double const slice_coord =
             fpsz::sliceCoordinate(active_slice, static_cast<double>(snapshot.position.x),
                                   static_cast<double>(snapshot.position.y));
@@ -646,131 +598,19 @@ int main() {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        double const speed_m_s =
-            std::sqrt(static_cast<double>(snapshot.velocity.x) * snapshot.velocity.x +
-                      static_cast<double>(snapshot.velocity.y) * snapshot.velocity.y +
-                      static_cast<double>(snapshot.velocity.z) * snapshot.velocity.z) /
-            1000.0;
+        fpsz::HudState hud_state;
+        hud_state.snapshot = snapshot;
+        hud_state.app_mode = app_mode;
+        hud_state.pending_suit_type = pending_suit_type;
+        hud_state.fps = fps;
+        hud_state.timing = timing;
+        hud_state.projectile_count = static_cast<int>(projectiles.size());
+        fpsz::drawPlayerDebugPanel(hud_state);
+        fpsz::drawStatusBars(hud_state, k_window_width, k_window_height);
+        fpsz::drawSpeedGauge(hud_state, k_window_width, k_window_height);
+        fpsz::drawWeaponHud(hud_state, k_window_width, k_window_height);
 
-        ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-        if (ImGui::BeginTabBar("PlayerDebugTabs")) {
-            if (ImGui::BeginTabItem("Player")) {
-                // "position: " and "velocity: " are both 10 characters,
-                // and each value field is a fixed width -- with the
-                // default (monospace) ImGui font, this keeps the x/y/z
-                // columns lined up between the two rows.
-                ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
-                            static_cast<long long>(snapshot.position.x),
-                            static_cast<long long>(snapshot.position.y),
-                            static_cast<long long>(snapshot.position.z));
-                ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
-                            static_cast<long long>(snapshot.velocity.x),
-                            static_cast<long long>(snapshot.velocity.y),
-                            static_cast<long long>(snapshot.velocity.z));
-                ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
-                ImGui::Text("weapon: %s", fpsz::weaponName(current_weapon_type));
-                if (app_mode == AppMode::k_birds_eye_select_spawn) {
-                    ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
-                } else if (app_mode == AppMode::k_birds_eye_select_direction) {
-                    ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
-                }
-                if (app_mode != AppMode::k_playing) {
-                    ImGui::TextColored(ImVec4(1, 1, 0, 1),
-                                       "Press 1/2/3 for Light/Medium/Heavy suit (current: %s)",
-                                       fpsz::suitName(pending_suit_type));
-                }
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Timing")) {
-                ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", fps);
-                ImGui::Text("projectiles: %d", static_cast<int>(projectiles.size()));
-                // Fixed-width label + fixed-width right-justified value:
-                // the "us" suffix stays at the same column regardless of
-                // how many digits the value grows to (up to 6 -- 999999us
-                // is far beyond any tick time worth still aligning for).
-                ImGui::Text("%-18s%6lld us",
-                            "ego step:", static_cast<long long>(timing.ego_step_us));
-                ImGui::Text("%-18s%6lld us", "projectiles step:",
-                            static_cast<long long>(timing.projectiles_step_us));
-                ImGui::Text("%-18s%6lld us",
-                            "collisions:", static_cast<long long>(timing.collision_resolve_us));
-                ImGui::Text("%-18s%6lld us", "total:", static_cast<long long>(timing.total_us));
-                if (timing.total_us > k_tick_budget_warn_us) {
-                    ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
-                                       "warning: over %.0f%% of the 10ms tick budget",
-                                       k_tick_budget_warn_fraction * 100.0);
-                }
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Controls")) {
-                ImGui::Text(
-                    "A/D move, Ctrl jump, Space ski, W/RMB jet (dir + 2x tap = dash), wheel "
-                    "zoom");
-                ImGui::Text(
-                    "K: respawn (bird's-eye click spawn, click direction; right-click "
-                    "cancels)");
-                ImGui::Text(
-                    "LMB: fire the current weapon toward the mouse cursor (hold for the "
-                    "chaingun)");
-                ImGui::Text("1/Del: chaingun, 2/End: disc launcher, 3/PgDn: grenade launcher");
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
-        }
-        ImGui::End();
-
-        // Hosts simple status bars/readouts as a group -- currently just
-        // energy, more to follow (e.g. HP) as they're added.
-        ImGui::Begin("HUD");
-        std::int32_t const energy_max = fpsz::energyMaxForSuit(snapshot.suit_type);
-        ImGui::Text("%d / %d", snapshot.energy, energy_max);
-        ImGui::ProgressBar(static_cast<float>(snapshot.energy) / static_cast<float>(energy_max),
-                           ImVec2(-1, 0));
-        ImGui::End();
-
-        // A fixed-position overlay gauge (not a free-floating debug
-        // window): pinned to the right edge, vertically centered, no
-        // title bar/border/resize/move, so it reads as part of the HUD
-        // rather than another draggable panel.
-        constexpr float k_speed_bar_width = 28.0f;
-        constexpr float k_speed_bar_height = 200.0f;
-        constexpr float k_speed_bar_margin_right = 24.0f;
-        float const speed_window_padding = ImGui::GetStyle().WindowPadding.x;
-        float const speed_content_height =
-            ImGui::GetTextLineHeightWithSpacing() + k_speed_bar_height;
-        ImGui::SetNextWindowPos(
-            ImVec2(static_cast<float>(k_window_width) - k_speed_bar_margin_right -
-                       k_speed_bar_width - speed_window_padding,
-                   static_cast<float>(k_window_height) * 0.5f - speed_content_height * 0.5f -
-                       speed_window_padding),
-            ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.35f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::Begin("Speed", nullptr,
-                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
-        ImGui::Text("%.2f m/s", speed_m_s);
-        // The bar's fill fraction is scaled in kph (max 360) -- a unit
-        // switch for the bar's visual scale only; the text above stays
-        // in m/s.
-        constexpr double k_speed_bar_max_kph = 360.0;
-        double const speed_kph = speed_m_s * 3.6;
-        float const speed_fraction =
-            static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
-        ImVec2 const bar_origin = ImGui::GetCursorScreenPos();
-        ImVec2 const bar_end{bar_origin.x + k_speed_bar_width, bar_origin.y + k_speed_bar_height};
-        ImDrawList* speed_draw_list = ImGui::GetWindowDrawList();
-        speed_draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
-        float const fill_height = k_speed_bar_height * speed_fraction;
-        speed_draw_list->AddRectFilled(ImVec2(bar_origin.x, bar_end.y - fill_height), bar_end,
-                                       IM_COL32(80, 180, 255, 255));
-        speed_draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
-        ImGui::Dummy(ImVec2(k_speed_bar_width, k_speed_bar_height));
-        ImGui::End();
-        ImGui::PopStyleVar();
-
-        if (app_mode == AppMode::k_playing) {
+        if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawDebugVectors(camera, active_slice, snapshot);
         }
 
@@ -779,7 +619,7 @@ int main() {
         SDL_SetRenderDrawColor(renderer, 20, 20, 30, 255);
         SDL_RenderClear(renderer);
 
-        if (app_mode == AppMode::k_playing) {
+        if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawGround(renderer, camera, map, active_slice, k_window_width, k_window_height);
             fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot.timestamp_ns,
                             snapshot.suit_type);
@@ -791,11 +631,9 @@ int main() {
             fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
             fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot.timestamp_ns);
         } else {
-            float mouse_x = 0.0f;
-            float mouse_y = 0.0f;
-            SDL_GetMouseState(&mouse_x, &mouse_y);
             fpsz::Vec3d const* spawn_marker =
-                app_mode == AppMode::k_birds_eye_select_direction ? &pending_spawn_point : nullptr;
+                app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
+                                                                        : nullptr;
             fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker, mouse_x, mouse_y);
         }
 

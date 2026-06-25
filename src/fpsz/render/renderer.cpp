@@ -18,18 +18,39 @@ namespace {
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_arc_segments = 16;
 
-SDL_FColor colorForWeapon(WeaponType weapon_type) {
-    switch (weapon_type) {
-        case WeaponType::k_chaingun:
+SDL_FColor colorForProjectileKind(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
             return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};  // yellow tracer
-        case WeaponType::k_disc_launcher:
+        case ProjectileKind::k_disc:
             return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};  // blue
-        case WeaponType::k_grenade_launcher:
+        case ProjectileKind::k_grenade:
             return SDL_FColor{1.0f, 0.55f, 0.1f, 1.0f};  // orange
-        case WeaponType::k_test_ball:
+        case ProjectileKind::k_mortar:
+            return SDL_FColor{0.25f, 0.8f, 0.35f, 1.0f};  // green
+        case ProjectileKind::k_test_ball:
             return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};  // original red
     }
     return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
+}
+
+// Bridges a runtime SuitType (all the renderer ever has -- a PlayerState
+// snapshot's suit_type field, never a compile-time-known suit) to each
+// suit's own static shape. Kept here rather than in suit.hpp: that header
+// only needs to support code already templated on a concrete suit type
+// (movement.hpp, physics_world.hpp); this dispatch is purely a rendering
+// concern (main.cpp has the identical need and its own, separate copy of
+// this same small switch).
+Capsule capsuleForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return volumeOf<LightSuit>();
+        case SuitType::k_medium:
+            return volumeOf<MediumSuit>();
+        case SuitType::k_heavy:
+            return volumeOf<HeavySuit>();
+    }
+    return volumeOf<LightSuit>();
 }
 
 SDL_FPoint worldToScreen(Camera const& camera, double world_x, double world_z) {
@@ -302,12 +323,11 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state) {
-    CollisionVolume const volume = collisionVolumeForSuit(state.suit_type);
-    double const height_mm = volume.segment_length_mm + 2.0 * volume.radius_mm;
+    Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const s = sliceCoordinate(slice, static_cast<double>(state.position.x),
                                      static_cast<double>(state.position.y));
-    drawCapsule(renderer, camera, s, static_cast<double>(state.position.z), volume.radius_mm,
-                height_mm, SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
+    drawCapsule(renderer, camera, s, static_cast<double>(state.position.z), capsule.radiusMm(),
+                capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -315,8 +335,7 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
     constexpr float k_start_alpha = 0.5f;
 
-    CollisionVolume const volume = collisionVolumeForSuit(suit_type);
-    double const height_mm = volume.segment_length_mm + 2.0 * volume.radius_mm;
+    Capsule const capsule = capsuleForSuitType(suit_type);
 
     for (TrailEntry const& entry : trail) {
         std::int64_t const age_ns = now_ns - entry.timestamp_ns;
@@ -328,8 +347,8 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 
         double const s = sliceCoordinate(slice, static_cast<double>(entry.position.x),
                                          static_cast<double>(entry.position.y));
-        drawCapsule(renderer, camera, s, static_cast<double>(entry.position.z), volume.radius_mm,
-                    height_mm, SDL_FColor{0.3f, 0.8f, 0.5f, alpha});
+        drawCapsule(renderer, camera, s, static_cast<double>(entry.position.z), capsule.radiusMm(),
+                    capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, alpha});
     }
 }
 
@@ -360,19 +379,19 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
                                               static_cast<double>(from_entry.position.y));
         double const to_s = sliceCoordinate(slice, static_cast<double>(to_entry.position.x),
                                             static_cast<double>(to_entry.position.y));
-        SDL_FColor color = colorForWeapon(from_entry.kind);
+        SDL_FColor color = colorForProjectileKind(from_entry.kind);
         color.a = alpha;
         drawSweptCapsule(renderer, camera, from_s, static_cast<double>(from_entry.position.z), to_s,
                          static_cast<double>(to_entry.position.z),
-                         physicsPropertiesForWeapon(from_entry.kind).radius_mm, color);
+                         physicsPropertiesForProjectile(from_entry.kind).radius_mm, color);
     }
 }
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
-    CollisionVolume const volume = collisionVolumeForSuit(state.suit_type);
-    double const height_mm = volume.segment_length_mm + 2.0 * volume.radius_mm;
+    Capsule const capsule = capsuleForSuitType(state.suit_type);
+    double const height_mm = capsule.heightMm();
     double const center_s = sliceCoordinate(slice, static_cast<double>(state.position.x),
                                             static_cast<double>(state.position.y));
     double const center_z = static_cast<double>(state.position.z) + height_mm * 0.5;
@@ -395,23 +414,23 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
                       origin.y - static_cast<float>(a.z * k_accel_pixels_per_unit));
     };
 
-    drawArrow(draw_list, origin, accel_point(state.debug_gravity_accel), IM_COL32(255, 80, 80, 255),
+    drawArrow(draw_list, origin, accel_point(state.debug.gravity_accel), IM_COL32(255, 80, 80, 255),
               "gravity");
-    if (dot(state.debug_movement_accel, state.debug_movement_accel) >
+    if (dot(state.debug.movement_accel, state.debug.movement_accel) >
         k_min_accel_to_draw * k_min_accel_to_draw) {
-        drawArrow(draw_list, origin, accel_point(state.debug_movement_accel),
+        drawArrow(draw_list, origin, accel_point(state.debug.movement_accel),
                   IM_COL32(255, 180, 60, 255), "movement");
     }
-    if (dot(state.debug_air_drag_accel, state.debug_air_drag_accel) >
+    if (dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
         k_min_accel_to_draw * k_min_accel_to_draw) {
-        drawArrow(draw_list, origin, accel_point(state.debug_air_drag_accel),
+        drawArrow(draw_list, origin, accel_point(state.debug.air_drag_accel),
                   IM_COL32(100, 160, 255, 255), "air drag");
     }
     if (state.jetting) {
-        drawArrow(draw_list, origin, accel_point(state.debug_thrust_accel),
+        drawArrow(draw_list, origin, accel_point(state.debug.thrust_accel),
                   IM_COL32(80, 255, 120, 255), "thrust");
     }
-    drawArrow(draw_list, origin, accel_point(state.debug_net_accel), IM_COL32(255, 255, 255, 255),
+    drawArrow(draw_list, origin, accel_point(state.debug.net_accel), IM_COL32(255, 255, 255, 255),
               "net");
 
     // Ground perpendicular: only relevant near the ground (the closer to
@@ -422,16 +441,16 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     constexpr double k_ground_normal_show_distance_mm = 2000.0;        // 2m
     constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
     double const height_above_ground_mm =
-        static_cast<double>(state.position.z) - state.debug_ground_height_mm;
+        static_cast<double>(state.position.z) - state.debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
         double const normal_horizontal = dot(
-            Vec3d{state.debug_ground_normal.x, state.debug_ground_normal.y, 0.0}, slice.direction);
+            Vec3d{state.debug.ground_normal.x, state.debug.ground_normal.y, 0.0}, slice.direction);
         SDL_FPoint const ground_point_sdl =
-            worldToScreen(camera, center_s, state.debug_ground_height_mm);
+            worldToScreen(camera, center_s, state.debug.ground_height_mm);
         SDL_FPoint const line_end_sdl = worldToScreen(
             camera, center_s + normal_horizontal * line_length_mm,
-            state.debug_ground_height_mm + state.debug_ground_normal.z * line_length_mm);
+            state.debug.ground_height_mm + state.debug.ground_normal.z * line_length_mm);
         draw_list->AddLine(ImVec2(ground_point_sdl.x, ground_point_sdl.y),
                            ImVec2(line_end_sdl.x, line_end_sdl.y), IM_COL32(160, 160, 160, 255),
                            1.0f);
@@ -451,7 +470,8 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                                          static_cast<double>(p.position.y));
         drawSweptCapsule(renderer, camera, prev_s, static_cast<double>(p.prev_position.z), s,
                          static_cast<double>(p.position.z),
-                         physicsPropertiesForWeapon(p.kind).radius_mm, colorForWeapon(p.kind));
+                         physicsPropertiesForProjectile(p.kind).radius_mm,
+                         colorForProjectileKind(p.kind));
     }
 }
 
@@ -467,7 +487,7 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
         float const age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
         double const radius_mm = explosion.radius_mm * static_cast<double>(age_fraction);
-        SDL_FColor color = colorForWeapon(explosion.source_weapon);
+        SDL_FColor color = colorForProjectileKind(explosion.source_projectile_kind);
         color.a = 1.0f - age_fraction;
 
         double const s = sliceCoordinate(slice, static_cast<double>(explosion.position.x),

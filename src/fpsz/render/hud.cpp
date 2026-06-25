@@ -1,0 +1,412 @@
+#include "src/fpsz/render/hud.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <string_view>
+
+#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
+
+namespace fpsz {
+
+namespace {
+
+// Every weapon, in slot order -- the weapon HUD shows whichever of these
+// `weaponAvailableForSuitType` accepts for the equipped suit (3/4/5 rows
+// depending on suit), rather than a fixed list.
+constexpr std::array<WeaponType, k_weapon_type_count> k_all_weapons = {
+    WeaponType::k_melee, WeaponType::k_chaingun, WeaponType::k_disc_launcher,
+    WeaponType::k_grenade_launcher, WeaponType::k_mortar};
+
+// Bridges a runtime SuitType (all the HUD ever has -- a PlayerState
+// snapshot's suit_type field) to weapon.hpp's weaponAvailableForSuit,
+// which is templated on the concrete suit type. Local to this file, same
+// "dispatch at call sites" precedent as main.cpp/renderer.cpp's own
+// runtime-SuitType bridges -- this is purely a rendering concern, not
+// something weapon.hpp/suit.hpp need to know about.
+bool weaponAvailableForSuitType(WeaponType weapon_type, SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return weaponAvailableForSuit<LightSuit>(weapon_type);
+        case SuitType::k_medium:
+            return weaponAvailableForSuit<MediumSuit>(weapon_type);
+        case SuitType::k_heavy:
+            return weaponAvailableForSuit<HeavySuit>(weapon_type);
+    }
+    return weaponAvailableForSuit<LightSuit>(weapon_type);
+}
+
+// Runtime-SuitType bridges, same precedent as main.cpp/renderer.cpp's own
+// (suit.hpp deliberately doesn't export these -- see suit.hpp's history):
+// each app-layer file that needs a runtime SuitType bridged to a
+// concrete suit's static accessors gets its own small local copy.
+std::int32_t armorMaxForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::armorMax();
+        case SuitType::k_medium:
+            return MediumSuit::armorMax();
+        case SuitType::k_heavy:
+            return HeavySuit::armorMax();
+    }
+    return LightSuit::armorMax();
+}
+
+std::int32_t energyMaxForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::energyMax();
+        case SuitType::k_medium:
+            return MediumSuit::energyMax();
+        case SuitType::k_heavy:
+            return HeavySuit::energyMax();
+    }
+    return LightSuit::energyMax();
+}
+
+std::string_view nameForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::name();
+        case SuitType::k_medium:
+            return MediumSuit::name();
+        case SuitType::k_heavy:
+            return HeavySuit::name();
+    }
+    return LightSuit::name();
+}
+
+// HUD-only color per weapon, matching colorForProjectileKind's
+// tracer/explosion colors (renderer.cpp) so a weapon's reload bar reads
+// as the same "color" as its projectile -- duplicated rather than
+// shared, since that helper returns an SDL_FColor (renderer.cpp's SDL
+// drawing primitives) where this needs an ImGui IM_COL32.
+ImU32 weaponHudColor(WeaponType weapon_type) {
+    switch (weapon_type) {
+        case WeaponType::k_melee:
+            return IM_COL32(220, 40, 40, 255);  // red, matches the original TestBall tracer
+        case WeaponType::k_chaingun:
+            return IM_COL32(255, 230, 50, 255);  // yellow
+        case WeaponType::k_disc_launcher:
+            return IM_COL32(50, 100, 255, 255);  // blue
+        case WeaponType::k_grenade_launcher:
+            return IM_COL32(255, 140, 25, 255);  // orange
+        case WeaponType::k_mortar:
+            return IM_COL32(60, 200, 80, 255);  // green
+    }
+    return IM_COL32(220, 40, 40, 255);
+}
+
+}  // namespace
+
+void drawPlayerDebugPanel(HudState const& hud_state) {
+    PlayerState const& snapshot = hud_state.snapshot;
+
+    ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::BeginTabBar("PlayerDebugTabs")) {
+        if (ImGui::BeginTabItem("Player")) {
+            // "position: " and "velocity: " are both 10 characters, and
+            // each value field is a fixed width -- with the default
+            // (monospace) ImGui font, this keeps the x/y/z columns lined
+            // up between the two rows.
+            ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
+                        static_cast<long long>(snapshot.position.x),
+                        static_cast<long long>(snapshot.position.y),
+                        static_cast<long long>(snapshot.position.z));
+            ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
+                        static_cast<long long>(snapshot.velocity.x),
+                        static_cast<long long>(snapshot.velocity.y),
+                        static_cast<long long>(snapshot.velocity.z));
+            ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
+            std::string_view const current_weapon_name = weaponName(snapshot.current_weapon);
+            ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
+                        current_weapon_name.data());
+            if (hud_state.app_mode == AppMode::k_birds_eye_select_spawn) {
+                ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
+            } else if (hud_state.app_mode == AppMode::k_birds_eye_select_direction) {
+                ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
+            }
+            if (hud_state.app_mode != AppMode::k_playing) {
+                std::string_view const pending_suit_name =
+                    nameForSuitType(hud_state.pending_suit_type);
+                ImGui::TextColored(
+                    ImVec4(1, 1, 0, 1), "Press 1/2/3 for Light/Medium/Heavy suit (current: %.*s)",
+                    static_cast<int>(pending_suit_name.size()), pending_suit_name.data());
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Timing")) {
+            ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", hud_state.fps);
+            ImGui::Text("projectiles: %d", hud_state.projectile_count);
+            // Fixed-width label + fixed-width right-justified value: the
+            // "us" suffix stays at the same column regardless of how many
+            // digits the value grows to (up to 6 -- 999999us is far
+            // beyond any tick time worth still aligning for).
+            ImGui::Text("%-18s%6lld us",
+                        "ego step:", static_cast<long long>(hud_state.timing.ego_step_us));
+            ImGui::Text("%-18s%6lld us", "projectiles step:",
+                        static_cast<long long>(hud_state.timing.projectiles_step_us));
+            ImGui::Text("%-18s%6lld us", "collisions:",
+                        static_cast<long long>(hud_state.timing.collision_resolve_us));
+            ImGui::Text("%-18s%6lld us",
+                        "total:", static_cast<long long>(hud_state.timing.total_us));
+            constexpr double k_tick_budget_warn_fraction = 0.5;
+            constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
+                k_physics_tick_seconds * 1'000'000.0 * k_tick_budget_warn_fraction);
+            if (hud_state.timing.total_us > k_tick_budget_warn_us) {
+                ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
+                                   "warning: over %.0f%% of the 10ms tick budget",
+                                   k_tick_budget_warn_fraction * 100.0);
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Controls")) {
+            ImGui::Text(
+                "A/D move, Ctrl jump, Space ski, W/RMB jet (dir + 2x tap = dash), wheel "
+                "zoom");
+            ImGui::Text(
+                "K: respawn (bird's-eye click spawn, click direction; right-click "
+                "cancels)");
+            ImGui::Text(
+                "LMB: fire the current weapon toward the mouse cursor (hold for the "
+                "chaingun)");
+            ImGui::Text(
+                "1/Del: melee, 2/End: chaingun, 3/PgDn: disc launcher, 4/Insert: grenade "
+                "launcher, 5/Home: mortar");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+}
+
+void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {
+    (void)window_width;
+    PlayerState const& snapshot = hud_state.snapshot;
+
+    // Non-floating overlay (same approach as the Speed gauge): pinned to
+    // the bottom-left corner via a pivot rather than a hand-computed
+    // content height -- see drawWeaponHud's comment for why that
+    // estimate-the-height approach is fragile (it doesn't account for
+    // ImGui's per-item trailing spacing, so it silently drifts as rows
+    // are added). Three stacked horizontal bars: shield above health
+    // (armor) above energy, each filling left-to-right; each bar's own
+    // title sits above it, with the numeric value drawn right-aligned
+    // *inside* the bar itself.
+    constexpr float k_status_bar_width = 220.0f;
+    constexpr float k_status_bar_height = 18.0f;
+    constexpr float k_status_bar_spacing = 6.0f;
+    constexpr float k_status_margin = 24.0f;
+    constexpr float k_status_value_padding = 6.0f;
+    ImGui::SetNextWindowPos(
+        ImVec2(k_status_margin, static_cast<float>(window_height) - k_status_margin),
+        ImGuiCond_Always, ImVec2(0.0f, 1.0f));  // pivot: bottom-left corner
+    ImGui::SetNextWindowBgAlpha(0.35f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("Status", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
+    ImDrawList* status_draw_list = ImGui::GetWindowDrawList();
+
+    auto const draw_bar = [&](char const* title, std::int32_t value, std::int32_t max_value,
+                              ImU32 fill_color) {
+        ImGui::Text("%s", title);
+        ImVec2 const origin = ImGui::GetCursorScreenPos();
+        ImVec2 const end{origin.x + k_status_bar_width, origin.y + k_status_bar_height};
+        float const fraction =
+            max_value > 0 ? static_cast<float>(value) / static_cast<float>(max_value) : 0.0f;
+        status_draw_list->AddRectFilled(origin, end, IM_COL32(40, 40, 40, 200));
+        status_draw_list->AddRectFilled(
+            origin, ImVec2(origin.x + k_status_bar_width * fraction, end.y), fill_color);
+        status_draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
+
+        char value_text[32];
+        std::snprintf(value_text, sizeof(value_text), "%d / %d", value, max_value);
+        ImVec2 const value_size = ImGui::CalcTextSize(value_text);
+        ImVec2 const value_pos{end.x - value_size.x - k_status_value_padding,
+                               origin.y + (k_status_bar_height - value_size.y) * 0.5f};
+        status_draw_list->AddText(value_pos, IM_COL32(255, 255, 255, 255), value_text);
+
+        ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_height));
+    };
+
+    // Shield is a true global (k_shield_max_hitpoints, constants.hpp),
+    // not suit-dependent the way armor/energy are -- so no
+    // shieldMaxForSuitType lookup is needed here.
+    draw_bar("Shield", snapshot.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255));
+    ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_spacing));
+    draw_bar("Armor", snapshot.armor, armorMaxForSuitType(snapshot.suit_type),
+             IM_COL32(50, 230, 90, 255));
+    ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_spacing));
+    draw_bar("Energy", snapshot.energy, energyMaxForSuitType(snapshot.suit_type),
+             IM_COL32(40, 150, 255, 255));
+
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height) {
+    PlayerState const& snapshot = hud_state.snapshot;
+    double const speed_m_s =
+        std::sqrt(static_cast<double>(snapshot.velocity.x) * snapshot.velocity.x +
+                  static_cast<double>(snapshot.velocity.y) * snapshot.velocity.y +
+                  static_cast<double>(snapshot.velocity.z) * snapshot.velocity.z) /
+        1000.0;
+
+    // A fixed-position overlay gauge (not a free-floating debug window):
+    // pinned to the right edge via a pivot, vertically centered, no title
+    // bar/border/resize/move, so it reads as part of the HUD rather than
+    // another draggable panel. The "Speed" label is wider than the
+    // (narrow, 28px) bar, so the window auto-sizes to the label's width
+    // and both the label and the bar are right-aligned within it --
+    // their right edges coincide, with the label hanging off to the left
+    // of the bar.
+    constexpr float k_speed_bar_width = 28.0f;
+    constexpr float k_speed_bar_height = 200.0f;
+    constexpr float k_speed_bar_margin_right = 24.0f;
+    constexpr char k_speed_label[] = "Speed";
+    constexpr float k_speed_value_bottom_padding = 4.0f;
+    ImVec2 const label_size = ImGui::CalcTextSize(k_speed_label);
+    float const content_width = std::max(label_size.x, k_speed_bar_width);
+
+    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_speed_bar_margin_right,
+                                   static_cast<float>(window_height) * 0.5f),
+                            ImGuiCond_Always,
+                            ImVec2(1.0f, 0.5f));  // pivot: right edge, vertically centered
+    ImGui::SetNextWindowBgAlpha(0.35f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("Speed", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
+    float const content_start_x = ImGui::GetCursorPosX();
+
+    ImGui::SetCursorPosX(content_start_x + content_width - label_size.x);
+    ImGui::Text("%s", k_speed_label);
+
+    // The bar's fill fraction is scaled in kph (max 360); the value
+    // drawn inside it is also kph, as an integer (no decimal point).
+    constexpr double k_speed_bar_max_kph = 360.0;
+    double const speed_kph = speed_m_s * 3.6;
+    float const speed_fraction =
+        static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
+
+    ImGui::SetCursorPosX(content_start_x + content_width - k_speed_bar_width);
+    ImVec2 const bar_origin = ImGui::GetCursorScreenPos();
+    ImVec2 const bar_end{bar_origin.x + k_speed_bar_width, bar_origin.y + k_speed_bar_height};
+    ImDrawList* speed_draw_list = ImGui::GetWindowDrawList();
+    speed_draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
+    float const fill_height = k_speed_bar_height * speed_fraction;
+    speed_draw_list->AddRectFilled(ImVec2(bar_origin.x, bar_end.y - fill_height), bar_end,
+                                   IM_COL32(80, 180, 255, 255));
+    speed_draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+
+    char value_text[16];
+    std::snprintf(value_text, sizeof(value_text), "%d", static_cast<int>(std::llround(speed_kph)));
+    ImVec2 const value_size = ImGui::CalcTextSize(value_text);
+    ImVec2 const value_pos{bar_origin.x + (k_speed_bar_width - value_size.x) * 0.5f,
+                           bar_end.y - value_size.y - k_speed_value_bottom_padding};
+    speed_draw_list->AddText(value_pos, IM_COL32(255, 255, 255, 255), value_text);
+
+    ImGui::Dummy(ImVec2(k_speed_bar_width, k_speed_bar_height));
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+void drawWeaponHud(HudState const& hud_state, int window_width, int window_height) {
+    PlayerState const& snapshot = hud_state.snapshot;
+
+    std::array<WeaponType, k_weapon_type_count> available_weapons{};
+    std::size_t available_count = 0;
+    for (WeaponType weapon_type : k_all_weapons) {
+        if (weaponAvailableForSuitType(weapon_type, snapshot.suit_type)) {
+            available_weapons[available_count++] = weapon_type;
+        }
+    }
+
+    // Non-floating overlay, bottom-right: one row per weapon available
+    // on the equipped suit, each showing its name (right-aligned) above
+    // a horizontal reload bar that fills from empty (just fired) to full
+    // (ready) -- visualizing step()'s per-tick cooldown decay. The
+    // currently active weapon's row gets a highlighted border; its name
+    // is also drawn brighter than the others.
+    constexpr float k_weapon_hud_width = 200.0f;
+    constexpr float k_weapon_hud_bar_height = 12.0f;
+    constexpr float k_weapon_hud_row_spacing = 6.0f;  // tightened from 10.0f
+    constexpr float k_weapon_hud_margin = 24.0f;
+    // Anchored from the screen's bottom-right corner via a pivot, the
+    // analogous anchor to the Status window's bottom-left pivot above --
+    // *not* a hand-computed top-left position from an estimated content
+    // height. That estimate (weapon_hud_row_height * count + spacing)
+    // didn't account for ImGui's own per-item trailing ItemSpacing the
+    // way the real auto-resized window does, so it quietly underestimated
+    // total height by a small amount per row; the error only became
+    // large enough to visibly clip past the screen's bottom edge once 5
+    // rows (Heavy suit) accumulated it. AlwaysAutoResize (below) still
+    // matters on top of the pivot -- the row count varies with the
+    // equipped suit (3/4/5) -- but the pivot means the window's *size*
+    // can vary freely without ever needing to be predicted in advance.
+    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_weapon_hud_margin,
+                                   static_cast<float>(window_height) - k_weapon_hud_margin),
+                            ImGuiCond_Always, ImVec2(1.0f, 1.0f));  // pivot: bottom-right corner
+    ImGui::SetNextWindowBgAlpha(0.35f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("WeaponHud", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
+    ImDrawList* weapon_hud_draw_list = ImGui::GetWindowDrawList();
+    for (std::size_t i = 0; i < available_count; ++i) {
+        WeaponType const weapon_type = available_weapons[i];
+        bool const is_active = weapon_type == snapshot.current_weapon;
+        std::string_view const name = weaponName(weapon_type);
+
+        ImVec2 const row_top_left = ImGui::GetCursorScreenPos();
+        float const name_width = ImGui::CalcTextSize(name.data(), name.data() + name.size()).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + k_weapon_hud_width - name_width);
+        ImGui::TextColored(
+            is_active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : ImVec4(0.65f, 0.65f, 0.65f, 1.0f), "%.*s",
+            static_cast<int>(name.size()), name.data());
+
+        ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
+        ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
+                                    weapon_bar_origin.y + k_weapon_hud_bar_height};
+        std::int64_t const cooldown_ns = firingPropertiesForWeapon(weapon_type).fire_cooldown_ns;
+        std::int64_t const remaining_ns =
+            snapshot.weapon_cooldown_remaining_ns[static_cast<std::size_t>(weapon_type)];
+        float const reload_fraction = cooldown_ns > 0 ? 1.0f - static_cast<float>(remaining_ns) /
+                                                                   static_cast<float>(cooldown_ns)
+                                                      : 1.0f;
+        weapon_hud_draw_list->AddRectFilled(weapon_bar_origin, weapon_bar_end,
+                                            IM_COL32(40, 40, 40, 200));
+        weapon_hud_draw_list->AddRectFilled(
+            weapon_bar_origin,
+            ImVec2(weapon_bar_origin.x + k_weapon_hud_width * reload_fraction, weapon_bar_end.y),
+            weaponHudColor(weapon_type));
+        weapon_hud_draw_list->AddRect(weapon_bar_origin, weapon_bar_end,
+                                      IM_COL32(200, 200, 200, 255));
+        ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_bar_height));
+
+        if (is_active) {
+            ImVec2 const highlight_min{row_top_left.x - 4.0f, row_top_left.y - 3.0f};
+            ImVec2 const highlight_max{weapon_bar_end.x + 4.0f, weapon_bar_end.y + 3.0f};
+            weapon_hud_draw_list->AddRect(highlight_min, highlight_max, weaponHudColor(weapon_type),
+                                          0.0f, 0, 2.0f);
+        }
+
+        if (i + 1 < available_count) {
+            ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_row_spacing));
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+}  // namespace fpsz

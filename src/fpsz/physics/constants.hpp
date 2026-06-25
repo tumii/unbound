@@ -61,4 +61,15 @@ inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact toleranc
 inline constexpr double k_stiction_speed_mm_per_second = 3000.0;        // 3 m/s
 inline constexpr double k_stiction_max_decel_mm_per_second2 = 20000.0;  // extra decel at v=0
 
+// Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints and the
+// same regen rule for all three suits (unlike armor/energy, which differ
+// per suit) -- so, like stiction above, this is a true global rather than
+// a PhysicsEntity/SuitEntity accessor. The CSV's regen rule is a hard
+// no-damage gate (this delay) then an exponential hp/s rate once it
+// opens -- the rate itself was retuned slower than the CSV's literal
+// formula in a later manual tuning pass; see physics_world.hpp's
+// shieldRegenRateHpPerSecond.
+inline constexpr std::int32_t k_shield_max_hitpoints = 500;
+inline constexpr std::int64_t k_shield_regen_delay_ns = 3'000'000'000;  // 3s
+
 }  // namespace fpsz

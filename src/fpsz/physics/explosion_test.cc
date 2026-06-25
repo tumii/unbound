@@ -5,7 +5,6 @@
 #include <cmath>
 
 #include "src/fpsz/physics/suit.hpp"
-#include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
 namespace {
@@ -31,14 +30,15 @@ TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
     Explosion explosion;
     explosion.position = Vec3i{0, 0, 0};
     explosion.radius_mm = disc.explosionRadiusMm();
-    explosion.source_weapon = WeaponType::k_disc_launcher;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     PlayerState ego;
     double const shot_distance_mm = disc.explosionRadiusMm() * 0.5;
     ego.position = Vec3i{static_cast<Millimeters>(shot_distance_mm), 0, 0};
     std::vector<ProjectileState> projectiles;
 
-    applyExplosionForce(explosion, disc.explosionPeakImpulse(), &ego, LightSuit{}, &projectiles);
+    applyExplosionForce(explosion, disc.explosionPeakImpulse(), 0.0, &ego, LightSuit{},
+                        &projectiles);
 
     EXPECT_GT(length(toVec3d(ego.velocity)), k_shared_dash_impulse_mm_per_second * 2.0);
 }
@@ -49,13 +49,13 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     Explosion explosion;
     explosion.position = Vec3i{0, 0, 0};
     explosion.radius_mm = k_radius_mm;
-    explosion.source_weapon = WeaponType::k_grenade_launcher;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
 
     auto const delta_v_at = [&](double distance_mm) {
         PlayerState ego;
         ego.position = Vec3i{static_cast<Millimeters>(distance_mm), 0, 0};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+        applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
         return length(toVec3d(ego.velocity));
     };
 
@@ -76,7 +76,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     Explosion explosion;
     explosion.position = Vec3i{0, 0, 0};
     explosion.radius_mm = k_radius_mm;
-    explosion.source_weapon = WeaponType::k_disc_launcher;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     std::vector<Vec3d> const directions = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {1, 1, 0},
@@ -89,7 +89,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
                              static_cast<Millimeters>(unit.y * distance_mm),
                              static_cast<Millimeters>(unit.z * distance_mm)};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+        applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
 
         Vec3d const velocity = toVec3d(ego.velocity);
         Vec3d const velocity_dir = normalized(velocity);
@@ -106,18 +106,18 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     Explosion explosion;
     explosion.position = Vec3i{0, 0, 0};
     explosion.radius_mm = k_radius_mm;
-    explosion.source_weapon = WeaponType::k_disc_launcher;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     PlayerState ego;
     ego.position = Vec3i{1'000'000, 0, 0};  // far away, uninvolved
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = WeaponType::k_test_ball;
+    projectiles[0].kind = ProjectileKind::k_test_ball;
     projectiles[0].position = Vec3i{1000, 0, 0};  // well inside the blast radius
-    projectiles[1].kind = WeaponType::k_test_ball;
+    projectiles[1].kind = ProjectileKind::k_test_ball;
     projectiles[1].position = Vec3i{5000, 0, 0};  // outside the blast radius
 
-    applyExplosionForce(explosion, k_peak_impulse, &ego, LightSuit{}, &projectiles);
+    applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
 
     EXPECT_GT(length(toVec3d(projectiles[0].velocity)), 0.0);
     EXPECT_EQ(projectiles[1].velocity.x, 0);
@@ -125,6 +125,57 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     EXPECT_EQ(projectiles[1].velocity.z, 0);
     // The far-away ego is outside the blast radius too.
     EXPECT_EQ(ego.velocity.x, 0);
+}
+
+// Damage uses a different falloff shape than knockback impulse: full
+// peak_damage out to *half* the blast radius (not just the exact
+// center), then a linear taper from there to exactly 0 at the full
+// radius.
+TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
+    constexpr double k_radius_mm = 4000.0;
+    constexpr double k_peak_damage = 300.0;
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = k_radius_mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+
+    auto const armor_lost_at = [&](double distance_mm) {
+        PlayerState ego;
+        ego.shield = 0;  // drained, so damage reaches armor where this test can see it
+        ego.position = Vec3i{static_cast<Millimeters>(distance_mm), 0, 0};
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForce(explosion, 0.0, k_peak_damage, &ego, LightSuit{}, &projectiles);
+        return ego.armor;
+    };
+
+    // Full peak damage anywhere within half the radius...
+    EXPECT_EQ(armor_lost_at(0.0), LightSuit::armorMax() - 300);
+    EXPECT_EQ(armor_lost_at(k_radius_mm * 0.5), LightSuit::armorMax() - 300);
+    // ...then a linear taper from half radius to the edge...
+    EXPECT_EQ(armor_lost_at(k_radius_mm * 0.75), LightSuit::armorMax() - 150);
+    // ...reaching exactly 0 at (and beyond) the full radius.
+    EXPECT_EQ(armor_lost_at(k_radius_mm), LightSuit::armorMax());
+    EXPECT_EQ(armor_lost_at(k_radius_mm * 1.5), LightSuit::armorMax());
+}
+
+// applyExplosionForce must route the ego's damage through applyDamage,
+// not apply it directly -- shield absorbs first, same as a direct hit.
+TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
+    Explosion explosion;
+    explosion.position = Vec3i{0, 0, 0};
+    explosion.radius_mm = 4000.0;
+    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.spawn_timestamp_ns = 1'000'000'000;
+
+    PlayerState ego;
+    ego.position = Vec3i{0, 0, 0};  // exact center -- full peak damage
+    std::vector<ProjectileState> projectiles;
+
+    applyExplosionForce(explosion, 0.0, 200.0, &ego, LightSuit{}, &projectiles);
+
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
+    EXPECT_EQ(ego.armor, LightSuit::armorMax());
+    EXPECT_EQ(ego.last_damage_ns, explosion.spawn_timestamp_ns);
 }
 
 }  // namespace fpsz

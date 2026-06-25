@@ -21,7 +21,7 @@ Vec3d tangentialVelocity(Vec3d const& velocity, Vec3d const& ground_normal) {
 // instant skiing engages (a hard cliff there either stalls a slow
 // uphill climb right at the threshold, or makes speed oscillate around
 // it).
-template <typename Suit>
+template <SuitEntityType Suit>
 double driveAccelMagnitude(Suit const& suit, double speed) {
     if (speed <= suit.skiMinSpeedMmPerSecond()) return suit.runAccelMmPerSecond2();
     if (speed >= suit.runTopSpeedMmPerSecond()) return 0.0;
@@ -32,7 +32,7 @@ double driveAccelMagnitude(Suit const& suit, double speed) {
 
 }  // namespace
 
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                      Vec3d const& walk_direction) {
     if (dot(walk_direction, walk_direction) < 1e-9) return Vec3d{};
@@ -43,7 +43,7 @@ Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& groun
     return on_slope * magnitude;
 }
 
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                       Vec3d const& walk_direction, bool suppress_stiction) {
     Vec3d const tangential = tangentialVelocity(velocity, ground_normal);
@@ -68,20 +68,20 @@ Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& grou
     return normalized(tangential) * -friction_decel_magnitude;
 }
 
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal) {
     Vec3d const tangential = tangentialVelocity(velocity, ground_normal);
     return tangential * -suit.skiFrictionCoeff();
 }
 
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                           Vec3d const& ski_direction) {
     Vec3d const omni = skiOmnidirectionalAccel(suit, velocity, ground_normal);
     return ski_direction * dot(omni, ski_direction);
 }
 
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& horizontal_direction) {
     Vec3d impulse = ground_normal * suit.jumpImpulseMmPerSecond();
     if (dot(horizontal_direction, horizontal_direction) > 1e-9) {

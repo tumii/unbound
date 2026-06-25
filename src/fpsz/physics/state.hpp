@@ -1,17 +1,50 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
+
+// Debug/visualization only, not authoritative physics state: the
+// force-vector breakdown from the most recent step(), in mm/s^2
+// (ground_normal is a unit vector, not an acceleration). Pulled out of
+// PlayerState itself (rather than flat fields there) so "what does the
+// game actually need" and "what's only ever drawn as an overlay" are
+// visibly two different things, even though the latter still rides along
+// on the former for convenience.
+struct PlayerDebugInfo {
+    Vec3d gravity_accel;
+    Vec3d movement_accel;  // GroundModeAccel or Ski*Accel's contribution, see movement.hpp
+    Vec3d air_drag_accel;
+    Vec3d thrust_accel;
+    Vec3d net_accel;
+    Vec3d ground_normal;
+    double ground_height_mm = 0.0;  // ground height sampled at this tick's final position
+};
 
 struct PlayerState {
     std::int64_t timestamp_ns = 0;  // tick_index * 10'000'000, derived not wall-clock-sampled
     Vec3i position;                 // mm
     Vec3iVel velocity;              // mm/s
     std::int32_t energy = 1000;     // energy pool units, see constants.hpp
+    // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
+    // armors.csv": armor-regen is explicitly 0 for every suit). Damage
+    // hits `shield` first; only the overflow reaches this.
+    std::int32_t armor = 500;
+    // Shield hitpoints -- genuinely suit-independent (the same CSV row
+    // gives 500 for all three suits, unlike energy/armor), so this isn't
+    // a suit accessor the way those are. Regen is gated by
+    // `last_damage_ns`: see shieldRegenRateHpPerSecond (physics_world.hpp).
+    std::int32_t shield = k_shield_max_hitpoints;
+    // Timestamp of the last tick any damage (shield or armor) was taken,
+    // or -1 if never -- gates shield regen the same way last_jet_press_ns
+    // gates the dash double-tap window.
+    std::int64_t last_damage_ns = -1;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself (since
     // step() is now templated on the suit, but this state object alone
@@ -29,16 +62,33 @@ struct PlayerState {
     bool prev_jet_held = false;
     std::int64_t last_jet_press_ns = -1;
 
-    // Debug/visualization only, not authoritative physics state: the
-    // force-vector breakdown from the most recent step(), in mm/s^2
-    // (ground_normal is a unit vector, not an acceleration).
-    Vec3d debug_gravity_accel;
-    Vec3d debug_movement_accel;  // GroundModeAccel or Ski*Accel's contribution, see movement.hpp
-    Vec3d debug_air_drag_accel;
-    Vec3d debug_thrust_accel;
-    Vec3d debug_net_accel;
-    Vec3d debug_ground_normal;
-    double debug_ground_height_mm = 0.0;  // ground height sampled at this tick's final position
+    // Which weapon is equipped and how charged each weapon's cooldown is
+    // -- genuinely part of the player's state (same footing as
+    // energy/armor), not a render-loop local: step() owns switching
+    // (validated against the equipped suit's slots, see weapon.hpp's
+    // weaponAvailableForSuit) and cooldown decay every tick, so the game
+    // behaves identically regardless of render frame rate. melee is the
+    // default since every suit always has that slot.
+    WeaponType current_weapon = WeaponType::k_melee;
+    // Indexed by static_cast<size_t>(WeaponType). The *active* weapon's
+    // entry recovers at full speed each tick, the others at half speed
+    // ("passive reload"), regardless of whether that weapon is even
+    // available on the currently-equipped suit -- harmless to keep
+    // decaying an unreachable slot's entry, simpler than special-casing.
+    std::array<std::int64_t, k_weapon_type_count> weapon_cooldown_remaining_ns{};
+    bool prev_fire_held = false;  // rising-edge detection for semi-auto weapons, mirrors
+                                  // prev_jump_held/prev_jet_held
+
+    // Transient, recomputed fresh every tick (not durable state, same
+    // spirit as `debug` below): true exactly when this tick's step()
+    // decided a shot should be fired, with which weapon -- read once by
+    // runPhysicsThread immediately after calling step() to actually spawn
+    // the projectile (see projectile.hpp's spawnFiredProjectile), since
+    // step() itself never touches the projectiles vector.
+    bool fire_requested_this_tick = false;
+    WeaponType fired_weapon = WeaponType::k_melee;
+
+    PlayerDebugInfo debug;
 };
 
 struct PlayerInputState {
@@ -48,6 +98,24 @@ struct PlayerInputState {
     bool jump_key_held = false;  // "up": jump if grounded+not jetting, else jets up
     bool ski_key_held = false;   // "down": ski if grounded+not jetting, else jets down
     bool jet_modifier_held = false;
+
+    // Where in world space the mouse currently points -- computed
+    // main-thread-side from camera+slice each frame (a pure screen/world
+    // projection, see render/renderer.hpp's screenToWorld), *not* a
+    // screen-space coordinate: the physics thread derives the actual aim
+    // *direction* itself (this point minus the ego's own capsule center),
+    // so it never needs camera/screen state directly. This is the one
+    // piece of "targeting determined on screen, handed to physics" data.
+    Vec3d aim_world_position;
+    bool fire_held = false;  // current mouse-down state, level like jet_modifier_held
+    WeaponType desired_weapon = WeaponType::k_melee;  // whichever weapon-select key was most
+                                                      // recently pressed; level, not edge
+
+    // How large a window between two jet-key presses still counts as a
+    // double-tap (triggering a dash) -- not a suit property (see
+    // input_sampler.hpp's k_dash_double_tap_window_ns, which sampleInput
+    // sets this from); input handling owns it, not the suit.
+    std::int64_t dash_double_tap_window_ns = 0;
 };
 
 }  // namespace fpsz

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/physics/volume.hpp"
 
 namespace fpsz {
 
@@ -18,24 +19,12 @@ namespace fpsz {
 bool sphereSphereOverlap(Vec3d const& center_a, double radius_a_mm, Vec3d const& center_b,
                          double radius_b_mm, Vec3d* normal, double* penetration_mm);
 
-// A body's collision shape: a sphere if segment_length_mm is 0, or a
-// capsule (a line segment of that length plus the radius) otherwise --
-// the two shapes every PhysicsEntity (entity.hpp) currently needs, and
-// not coincidentally the same degenerate-at-zero-length relationship
-// capsuleSurfacePointFromCenter/sphereCapsuleOverlap already rely on
-// internally.
-struct CollisionVolume {
-    double radius_mm = 0.0;
-    double segment_length_mm = 0.0;
-};
-
-// The capsule's central axis endpoints for a body of this volume
-// centered at `center` -- assumes the body is upright (z-aligned),
-// which holds for every entity in this 2D-slice prototype today. For a
-// sphere (segment_length_mm == 0), bottom and top both come out equal
-// to `center`.
-void capsuleAxisEndpoints(Vec3d const& center, CollisionVolume const& volume, Vec3d* bottom,
-                          Vec3d* top);
+// The capsule's central axis endpoints for a body of this shape centered
+// at `center` -- assumes the body is upright (z-aligned), which holds for
+// every entity in this 2D-slice prototype today. For a degenerate capsule
+// (segment_length_mm == 0, i.e. a sphere), bottom and top both come out
+// equal to `center`.
+void capsuleAxisEndpoints(Vec3d const& center, Capsule const& capsule, Vec3d& bottom, Vec3d& top);
 
 // The point on the capsule's surface reached by casting a ray from the
 // midpoint of its axis in `direction` (a unit vector). Unlike a sphere,
