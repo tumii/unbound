@@ -3,11 +3,13 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <type_traits>
 
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/physics_world.hpp"
+#include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
-#include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
 namespace {
@@ -151,7 +153,7 @@ TEST(StepProjectileTest, WallBounceMatchesRestitution) {
 TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = WeaponType::k_chaingun;
+    state.kind = ProjectileKind::k_chaingun_round;
     state.position = Vec3i{0, 0, 100};  // about to hit the ground next tick
     state.velocity = Vec3iVel{0, 0, -50'000};
 
@@ -168,7 +170,7 @@ TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {
 TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = WeaponType::k_disc_launcher;
+    state.kind = ProjectileKind::k_disc;
     state.position = Vec3i{0, 0, 100};
     state.velocity = Vec3iVel{0, 0, -50'000};
 
@@ -182,7 +184,7 @@ TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
 TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = WeaponType::k_grenade_launcher;
+    state.kind = ProjectileKind::k_grenade;
     state.spawn_timestamp_ns = 0;
     state.position = Vec3i{0, 0, 100};
     state.velocity = Vec3iVel{0, 0, -50'000};
@@ -197,7 +199,7 @@ TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
 TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = WeaponType::k_grenade_launcher;
+    state.kind = ProjectileKind::k_grenade;
     state.spawn_timestamp_ns = 0;
     state.position = Vec3i{0, 0, 100};
     state.velocity = Vec3iVel{0, 0, -50'000};
@@ -211,7 +213,7 @@ TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow
 TEST(StepProjectileTest, GrenadeHardFuseFiresMidAirWithNoImpactAtAll) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = WeaponType::k_grenade_launcher;
+    state.kind = ProjectileKind::k_grenade;
     state.spawn_timestamp_ns = 0;
     state.position = Vec3i{0, 0, 50'000};  // high in the air, nowhere near the ground
     state.velocity = Vec3iVel{1000, 0, 0};
@@ -280,12 +282,12 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
         round.collisionVolume().radius_mm + grenade.collisionVolume().radius_mm;
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = WeaponType::k_chaingun;
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
     projectiles[0].position =
         Vec3i{static_cast<Millimeters>(-combined_radius / 2.0 + 5.0), 0, 1000};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3iVel{2000, 0, 0};
-    projectiles[1].kind = WeaponType::k_grenade_launcher;
+    projectiles[1].kind = ProjectileKind::k_grenade;
     projectiles[1].position = Vec3i{static_cast<Millimeters>(combined_radius / 2.0 - 5.0), 0, 1000};
     projectiles[1].prev_position = projectiles[1].position;
     projectiles[1].velocity = Vec3iVel{-2000, 0, 0};
@@ -345,6 +347,9 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     EXPECT_LT(speed(ego.velocity), speed(Vec3iVel{10000, 0, 0}) * 0.2);
     EXPECT_GT(speed(ego.velocity), 0.0);
     EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
+    // Direct-hit damage applies on the bounce path too, not just despawn
+    // -- the ball's own mass (5kg -> 5 hitpoints).
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 5);
 }
 
 // A non-bouncing weapon hitting the ego despawns instead of bouncing
@@ -353,7 +358,7 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = WeaponType::k_chaingun;
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
     rounds[0].position =
         Vec3i{static_cast<Millimeters>(suit.radiusMm() + round.collisionVolume().radius_mm - 10.0),
               0, static_cast<Millimeters>(suit.heightMm() / 2.0)};
@@ -369,6 +374,11 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
 
     EXPECT_TRUE(rounds[0].should_despawn);
     EXPECT_EQ(ego.velocity.x, 0);  // no knockback from the impact itself
+    // Direct-hit damage = the round's own mass, floored at 1 (0.25kg
+    // rounds to 0, which the floor bumps to 1 hitpoint), applied to
+    // shield even though this kind never explodes.
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
+    EXPECT_EQ(ego.last_damage_ns, 0);
 }
 
 // A grenade detonates via proximity to the ego even with zero actual
@@ -385,7 +395,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     ASSERT_LT(contact_distance, proximity_distance);  // sanity-check the two radii really differ
 
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = WeaponType::k_grenade_launcher;
+    projectiles[0].kind = ProjectileKind::k_grenade;
     projectiles[0].spawn_timestamp_ns = 0;
     // Between the two radii: outside actual contact range, but inside
     // the softer proximity range.
@@ -414,6 +424,11 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     resolveProjectileCollisions(&ego, ego_prev, suit, now_ns, &projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
+    // Proximity detonation is "got close", not an actual hit -- no
+    // direct-hit (mass-based) damage from this path. (The explosion
+    // itself, applied separately via applyExplosionForce once main.cpp
+    // sees should_despawn, is what deals damage here.)
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
 }
 
 // Regression test for the "grenade instantly explodes" bug: a grenade
@@ -434,7 +449,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
     double const spawn_distance_from_ego_surface = grenade.collisionVolume().radius_mm + 20.0;
 
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = WeaponType::k_grenade_launcher;
+    projectiles[0].kind = ProjectileKind::k_grenade;
     projectiles[0].spawn_timestamp_ns = 0;
     projectiles[0].position =
         Vec3i{static_cast<Millimeters>(suit.radiusMm() + spawn_distance_from_ego_surface), 0,
@@ -520,4 +535,194 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     EXPECT_LT(static_cast<double>(balls[0].position.x), 0.0);
 }
 
+namespace {
+
+// --- ProjectileEntityType: every concrete projectile must satisfy the
+// CRTP+concept contract. ---
+
+static_assert(ProjectileEntityType<TestBall>);
+static_assert(ProjectileEntityType<ChaingunRound>);
+static_assert(ProjectileEntityType<DiscProjectile>);
+static_assert(ProjectileEntityType<GrenadeProjectile>);
+static_assert(ProjectileEntityType<MortarShell>);
+
+// --- Every projectile is a real Sphere, not Capsule's old
+// {radius, 0.0} sentinel hack. ---
+
+static_assert(std::is_same_v<decltype(TestBall::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(ChaingunRound::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(DiscProjectile::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(GrenadeProjectile::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(MortarShell::collisionVolume()), Sphere>);
+
+// --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
+// assumption) numbers, same regression-pin spirit as suit_test.cc. Each
+// weapon's own cooldown/launch-speed numbers are pinned in weapon_test.cc
+// instead, against the WeaponType that fires this projectile. ---
+
+TEST(TestBallTest, MatchesChosenConstants) {
+    EXPECT_EQ(TestBall::projectileKind(), ProjectileKind::k_test_ball);
+    EXPECT_EQ(TestBall::massKg(), 5.0);
+    EXPECT_EQ(TestBall::collisionVolume().radius_mm, 150.0);
+    EXPECT_EQ(TestBall::collisionVolume().segment_length_mm, 0.0);  // sphere
+    EXPECT_EQ(TestBall::restitution(), 0.9);
+    EXPECT_TRUE(TestBall::bouncesOnImpact());
+    EXPECT_EQ(TestBall::lifetimeNs(), 3'000'000'000);
+    EXPECT_EQ(TestBall::airDragCoeff(), 2e-7);
+    EXPECT_FALSE(TestBall::hasExplosion());
+    EXPECT_EQ(TestBall::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+}
+
+TEST(ChaingunRoundTest, MatchesChosenConstants) {
+    EXPECT_EQ(ChaingunRound::projectileKind(), ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(ChaingunRound::massKg(), 0.25);
+    EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0);
+    EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0);  // sphere
+    EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
+    EXPECT_FALSE(ChaingunRound::bouncesOnImpact());
+    EXPECT_EQ(ChaingunRound::lifetimeNs(), 1'500'000'000);
+    EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8);
+    EXPECT_FALSE(ChaingunRound::hasExplosion());
+    EXPECT_EQ(ChaingunRound::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+}
+
+TEST(DiscProjectileTest, MatchesChosenConstants) {
+    EXPECT_EQ(DiscProjectile::projectileKind(), ProjectileKind::k_disc);
+    EXPECT_EQ(DiscProjectile::massKg(), 6.0);
+    EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 130.0);
+    EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0);
+    EXPECT_EQ(DiscProjectile::restitution(), 0.0);
+    EXPECT_FALSE(DiscProjectile::bouncesOnImpact());
+    EXPECT_EQ(DiscProjectile::lifetimeNs(), 5'000'000'000);
+    EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8);
+    EXPECT_TRUE(DiscProjectile::hasExplosion());
+    EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 3000.0);
+    EXPECT_EQ(DiscProjectile::explosionPeakImpulse(), 4'000'000.0);
+    EXPECT_EQ(DiscProjectile::explosionPeakDamage(), 500.0);
+}
+
+TEST(GrenadeProjectileTest, MatchesChosenConstants) {
+    EXPECT_EQ(GrenadeProjectile::projectileKind(), ProjectileKind::k_grenade);
+    EXPECT_EQ(GrenadeProjectile::massKg(), 1.2);
+    EXPECT_EQ(GrenadeProjectile::collisionVolume().radius_mm, 70.0);
+    EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0);
+    EXPECT_EQ(GrenadeProjectile::restitution(), 0.5);
+    EXPECT_TRUE(GrenadeProjectile::bouncesOnImpact());
+    EXPECT_EQ(GrenadeProjectile::lifetimeNs(), 3'000'000'000);  // fuseNs() + 1s margin
+    EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6);
+    EXPECT_TRUE(GrenadeProjectile::hasExplosion());
+    EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 4000.0);
+    EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0);
+    EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
+    EXPECT_EQ(GrenadeProjectile::bounceWindowNs(), 1'000'000'000);
+    EXPECT_EQ(GrenadeProjectile::fuseNs(), 2'000'000'000);
+    EXPECT_EQ(GrenadeProjectile::proximityRadiusMm(), 500.0);
+}
+
+TEST(MortarShellTest, MatchesChosenConstants) {
+    EXPECT_EQ(MortarShell::projectileKind(), ProjectileKind::k_mortar);
+    EXPECT_EQ(MortarShell::massKg(), 10.0);
+    EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0);
+    EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0);
+    EXPECT_EQ(MortarShell::restitution(), 0.2);
+    EXPECT_TRUE(MortarShell::bouncesOnImpact());
+    EXPECT_EQ(MortarShell::lifetimeNs(), 21'000'000'000);  // fuseNs() + 1s margin
+    EXPECT_EQ(MortarShell::airDragCoeff(), 1.5e-6);
+    EXPECT_TRUE(MortarShell::hasExplosion());
+    EXPECT_EQ(MortarShell::explosionRadiusMm(), 6000.0);
+    EXPECT_EQ(MortarShell::explosionPeakImpulse(), 10'000'000.0);
+    EXPECT_EQ(MortarShell::explosionPeakDamage(), 1000.0);
+    EXPECT_EQ(MortarShell::bounceWindowNs(), 500'000'000);
+    EXPECT_EQ(MortarShell::fuseNs(), 20'000'000'000);
+    EXPECT_EQ(MortarShell::proximityRadiusMm(), 900.0);
+}
+
+// --- Lookup functions: must be exact pass-throughs to each CRTP class's
+// own accessors, for every ProjectileKind. ---
+
+TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
+    ProjectilePhysicsProperties const ball_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
+    EXPECT_EQ(ball_props.radius_mm, TestBall::collisionVolume().radius_mm);
+    EXPECT_EQ(ball_props.mass_kg, TestBall::massKg());
+    EXPECT_EQ(ball_props.restitution, TestBall::restitution());
+    EXPECT_EQ(ball_props.air_drag_coeff, TestBall::airDragCoeff());
+
+    ProjectilePhysicsProperties const round_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(round_props.radius_mm, ChaingunRound::collisionVolume().radius_mm);
+    EXPECT_EQ(round_props.mass_kg, ChaingunRound::massKg());
+
+    ProjectilePhysicsProperties const disc_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_disc);
+    EXPECT_EQ(disc_props.radius_mm, DiscProjectile::collisionVolume().radius_mm);
+    EXPECT_EQ(disc_props.mass_kg, DiscProjectile::massKg());
+
+    ProjectilePhysicsProperties const grenade_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_grenade);
+    EXPECT_EQ(grenade_props.radius_mm, GrenadeProjectile::collisionVolume().radius_mm);
+    EXPECT_EQ(grenade_props.mass_kg, GrenadeProjectile::massKg());
+
+    ProjectilePhysicsProperties const mortar_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_mortar);
+    EXPECT_EQ(mortar_props.radius_mm, MortarShell::collisionVolume().radius_mm);
+    EXPECT_EQ(mortar_props.mass_kg, MortarShell::massKg());
+}
+
+TEST(YieldPropertiesForProjectileTest, NonExplodingKindsReportNoExplosion) {
+    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_test_ball).has_explosion);
+    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).has_explosion);
+}
+
+TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
+    ProjectileYieldProperties const disc_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_disc);
+    EXPECT_TRUE(disc_props.has_explosion);
+    EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
+    EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
+    EXPECT_EQ(disc_props.explosion_peak_damage, DiscProjectile::explosionPeakDamage());
+    EXPECT_EQ(disc_props.lifetime_ns, DiscProjectile::lifetimeNs());
+    EXPECT_FALSE(disc_props.bounces_on_impact);
+
+    ProjectileYieldProperties const grenade_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    EXPECT_TRUE(grenade_props.has_explosion);
+    EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
+    EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
+    EXPECT_EQ(grenade_props.explosion_peak_damage, GrenadeProjectile::explosionPeakDamage());
+    EXPECT_TRUE(grenade_props.bounces_on_impact);
+
+    ProjectileYieldProperties const mortar_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_mortar);
+    EXPECT_TRUE(mortar_props.has_explosion);
+    EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
+    EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
+    EXPECT_EQ(mortar_props.explosion_peak_damage, MortarShell::explosionPeakDamage());
+    EXPECT_TRUE(mortar_props.bounces_on_impact);
+}
+
+TEST(FusePropertiesTest, ReturnsGrenadesBounceWindowFuseAndProximityTrio) {
+    FuseProperties const fuse = fuseProperties(ProjectileKind::k_grenade);
+    EXPECT_EQ(fuse.bounce_window_ns, 1'000'000'000);
+    EXPECT_EQ(fuse.fuse_ns, 2'000'000'000);
+    EXPECT_EQ(fuse.proximity_radius_mm, 500.0);
+}
+
+TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
+    FuseProperties const fuse = fuseProperties(ProjectileKind::k_mortar);
+    EXPECT_EQ(fuse.bounce_window_ns, 500'000'000);
+    EXPECT_EQ(fuse.fuse_ns, 20'000'000'000);  // per a manual tuning pass
+    EXPECT_EQ(fuse.proximity_radius_mm, 900.0);
+}
+
+// Regression test for the bug this exact scenario triggered: a fused
+// kind's lifetimeNs() backstop must always stay past its own fuseNs(),
+// however that fuse gets retuned, or isProjectileExpired silently removes
+// it (no explosion at all) before the fuse ever gets a chance to fire.
+TEST(FusePropertiesTest, LifetimeBackstopAlwaysOutlivesItsOwnFuse) {
+    EXPECT_GT(GrenadeProjectile::lifetimeNs(), fuseProperties(ProjectileKind::k_grenade).fuse_ns);
+    EXPECT_GT(MortarShell::lifetimeNs(), fuseProperties(ProjectileKind::k_mortar).fuse_ns);
+}
+
+}  // namespace
 }  // namespace fpsz

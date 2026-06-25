@@ -1,8 +1,10 @@
 #include "src/fpsz/physics/explosion.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 
+#include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
@@ -37,18 +39,43 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
     return direction * (impulse_magnitude / target_mass_kg);
 }
 
+// Damage at `target_position`, falling off differently than the impulse
+// above per the user's spec: full peak_damage out to *half* the blast
+// radius (not just at the exact center), then a linear taper from there
+// to exactly 0 at the full radius.
+double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
+                                 Vec3d const& target_position) {
+    if (explosion.radius_mm <= 0.0) return 0.0;
+    Vec3d const center = toVec3d(explosion.position);
+    Vec3d const offset = target_position - center;
+    double const distance = std::sqrt(dot(offset, offset));
+    if (distance >= explosion.radius_mm) return 0.0;
+
+    double const half_radius_mm = explosion.radius_mm * 0.5;
+    if (distance <= half_radius_mm) return peak_damage;
+    double const falloff =
+        (explosion.radius_mm - distance) / (explosion.radius_mm - half_radius_mm);
+    return peak_damage * falloff;
+}
+
 }  // namespace
 
 template <typename Suit>
-void applyExplosionForce(Explosion const& explosion, double peak_impulse, PlayerState* ego,
-                         Suit const& suit, std::vector<ProjectileState>* projectiles) {
+void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
+                         PlayerState* ego, Suit const& suit,
+                         std::vector<ProjectileState>* projectiles) {
     Vec3d const ego_delta =
         explosionVelocityDelta(explosion, peak_impulse, toVec3d(ego->position), suit.massKg());
     Vec3d const ego_v = toVec3d(ego->velocity) + ego_delta;
     ego->velocity = Vec3iVel{roundToMm(ego_v.x), roundToMm(ego_v.y), roundToMm(ego_v.z)};
 
+    double const ego_damage =
+        explosionDamageAtDistance(explosion, peak_damage, toVec3d(ego->position));
+    applyDamage(*ego, static_cast<std::int32_t>(std::llround(ego_damage)),
+                explosion.spawn_timestamp_ns);
+
     for (ProjectileState& p : *projectiles) {
-        ProjectilePhysicsProperties const properties = physicsPropertiesForWeapon(p.kind);
+        ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(p.kind);
         Vec3d const delta = explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.position),
                                                    properties.mass_kg);
         if (dot(delta, delta) <= 0.0) continue;
@@ -57,11 +84,11 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, Player
     }
 }
 
-template void applyExplosionForce<LightSuit>(Explosion const&, double, PlayerState*,
+template void applyExplosionForce<LightSuit>(Explosion const&, double, double, PlayerState*,
                                              LightSuit const&, std::vector<ProjectileState>*);
-template void applyExplosionForce<MediumSuit>(Explosion const&, double, PlayerState*,
+template void applyExplosionForce<MediumSuit>(Explosion const&, double, double, PlayerState*,
                                               MediumSuit const&, std::vector<ProjectileState>*);
-template void applyExplosionForce<HeavySuit>(Explosion const&, double, PlayerState*,
+template void applyExplosionForce<HeavySuit>(Explosion const&, double, double, PlayerState*,
                                              HeavySuit const&, std::vector<ProjectileState>*);
 
 }  // namespace fpsz

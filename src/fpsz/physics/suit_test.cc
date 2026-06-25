@@ -9,6 +9,13 @@
 namespace fpsz {
 namespace {
 
+// --- SuitEntityType: every concrete suit must satisfy the CRTP+concept
+// contract movement.hpp/physics_world.hpp constrain their templates on. ---
+
+static_assert(SuitEntityType<LightSuit>);
+static_assert(SuitEntityType<MediumSuit>);
+static_assert(SuitEntityType<HeavySuit>);
+
 // --- LightSuit: a regression pin against this prototype's original
 // (pre-refactor) ego constants. If any of these ever drift, Light no
 // longer matches what shipped before suits existed. ---
@@ -29,12 +36,12 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     EXPECT_EQ(suit.skiMinSpeedMmPerSecond(), 8000.0);
     EXPECT_EQ(suit.jumpImpulseMmPerSecond(), 4500.0);
     EXPECT_EQ(suit.jumpDirectionalBoostMmPerSecond(), 3000.0);
-    EXPECT_EQ(suit.dashDoubleTapWindowNs(), 300'000'000);
     EXPECT_EQ(suit.dashImpulseMmPerSecond(), 4500.0);
     EXPECT_EQ(suit.dashEnergyCost(), 300);
     EXPECT_EQ(suit.energyMax(), 1000);
     EXPECT_EQ(suit.energyDrainPerSecond(), 1000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 500);
+    EXPECT_EQ(suit.armorMax(), 500);
     EXPECT_EQ(LightSuit::suitType(), SuitType::k_light);
 }
 
@@ -60,6 +67,7 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
     EXPECT_EQ(suit.dashEnergyCost(), 800);
     EXPECT_EQ(suit.energyMax(), 2000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 750);
+    EXPECT_EQ(suit.armorMax(), 1500);
     EXPECT_EQ(MediumSuit::suitType(), SuitType::k_medium);
 }
 
@@ -73,6 +81,7 @@ TEST(HeavySuitTest, MatchesArmorsCsv) {
     EXPECT_EQ(suit.dashEnergyCost(), 3200);
     EXPECT_EQ(suit.energyMax(), 4000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 1000);
+    EXPECT_EQ(suit.armorMax(), 3500);
     EXPECT_EQ(HeavySuit::suitType(), SuitType::k_heavy);
 }
 
@@ -97,30 +106,16 @@ TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     EXPECT_NEAR(medium, heavy, 0.1);
 }
 
-// --- Runtime SuitType lookups (collisionVolumeForSuit/energyMaxForSuit/
-// suitName) must agree with each concrete suit's own accessors -- these
-// exist specifically for call sites that have a runtime SuitType but
-// not the full templated entity. ---
-
-TEST(CollisionVolumeForSuitTest, MatchesEachSuitsOwnAccessor) {
-    EXPECT_EQ(collisionVolumeForSuit(SuitType::k_light).radius_mm,
-              LightSuit{}.collisionVolume().radius_mm);
-    EXPECT_EQ(collisionVolumeForSuit(SuitType::k_medium).radius_mm,
-              MediumSuit{}.collisionVolume().radius_mm);
-    EXPECT_EQ(collisionVolumeForSuit(SuitType::k_heavy).radius_mm,
-              HeavySuit{}.collisionVolume().radius_mm);
-}
-
-TEST(EnergyMaxForSuitTest, MatchesEachSuitsOwnAccessor) {
-    EXPECT_EQ(energyMaxForSuit(SuitType::k_light), LightSuit{}.energyMax());
-    EXPECT_EQ(energyMaxForSuit(SuitType::k_medium), MediumSuit{}.energyMax());
-    EXPECT_EQ(energyMaxForSuit(SuitType::k_heavy), HeavySuit{}.energyMax());
-}
+// --- name(): the one piece of per-suit data with no formula behind it.
+// Runtime-SuitType call sites (main.cpp/renderer.cpp) bridge to this and
+// the other static accessors with their own small local switch instead of
+// a shared suit.hpp helper -- see those files' capsuleForSuitType/
+// nameForSuitType. ---
 
 TEST(SuitNameTest, ReturnsDistinctNamesForEachSuit) {
-    EXPECT_STREQ(suitName(SuitType::k_light), "Light");
-    EXPECT_STREQ(suitName(SuitType::k_medium), "Medium");
-    EXPECT_STREQ(suitName(SuitType::k_heavy), "Heavy");
+    EXPECT_EQ(LightSuit::name(), "Light");
+    EXPECT_EQ(MediumSuit::name(), "Medium");
+    EXPECT_EQ(HeavySuit::name(), "Heavy");
 }
 
 // --- PhysicsEntity's shared formula (entity.hpp) -- implemented once,
@@ -132,7 +127,7 @@ TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
     double const speed = std::sqrt(dot(velocity, velocity));
     Vec3d const expected = velocity * (-suit.airDragCoeff() * speed);
 
-    Vec3d const actual = suit.airDragAccel(velocity);
+    Vec3d const actual = airDragAccel(suit, velocity);
     EXPECT_NEAR(actual.x, expected.x, 1e-9);
     EXPECT_NEAR(actual.y, expected.y, 1e-9);
     EXPECT_NEAR(actual.z, expected.z, 1e-9);

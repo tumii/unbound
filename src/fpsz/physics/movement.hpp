@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 
@@ -37,7 +38,7 @@ namespace fpsz {
 // `walk_direction` is the zero vector (no direction held) -- this is
 // what keeps omnidirectional skiing (no direction held) from getting a
 // phantom push.
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                      Vec3d const& walk_direction);
 
@@ -61,7 +62,7 @@ Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& groun
 // out once the slope does. The caller passes true whenever the ski key
 // is held, even with no movement key (the omnidirectional case),
 // regardless of current speed.
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                       Vec3d const& walk_direction, bool suppress_stiction = false);
 
@@ -74,7 +75,7 @@ Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& grou
 // Omnidirectional skiing: slides wherever the slope's tangent carries
 // the player, unconstrained. This is what full (non-2D-sliced) 3D
 // gameplay will use.
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal);
 
 // Directional skiing: like the above, but constrained to act only along
@@ -86,7 +87,7 @@ Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d con
 // exactly on the slice still comes from step()'s position/velocity
 // projection -- this just keeps the ski friction force itself from
 // fighting a component that's about to be projected away anyway.)
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                           Vec3d const& ski_direction);
 
@@ -100,7 +101,7 @@ Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& 
 // may end up barely moving forward at all (or even net-backward),
 // depending on how the slope's own normal leans relative to that
 // direction.
-template <typename Suit>
+template <SuitEntityType Suit>
 Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& horizontal_direction);
 
 }  // namespace fpsz

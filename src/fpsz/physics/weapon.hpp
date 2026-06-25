@@ -1,205 +1,232 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
-#include "src/fpsz/physics/entity.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/slot.hpp"
+#include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
 
-// Weapons beyond the original test ball -- numbers sourced from
-// "csvs/unbound - numbers - weapons.csv"'s "small" (s-slot) variants,
-// since Light's weapon-slot loadout is "cc/sa/s" only (matches using
-// Light as the starting point for the suit refactor too). The CSV gives
-// no projectile mass/radius/drag/restitution/explosion numbers, only
-// muzzle velocity and qualitative rate-of-fire/splash-size tags -- every
-// such value below is an invented, clearly-flagged assumption, tune
-// later, same spirit as the suit refactor's radius-proportional-to-
-// height assumption.
+// The 5 equippable weapons -- numbers sourced from "csvs/unbound -
+// numbers - weapons.csv"'s "small" (s-slot) variants where available
+// (matches using Light as the starting point for the suit refactor too).
+// The CSV gives no cooldown/launch-speed numbers beyond qualitative
+// rate-of-fire tags -- every value below is an invented, clearly-flagged
+// assumption, tune later, same spirit as the suit refactor's
+// radius-proportional-to-height assumption.
 //
-// k_test_ball is kept as a real, constructible kind (existing tests
-// depend on TestBall directly) but is not part of the default 1/2/3
-// playable loadout, which maps to the 3 real weapons only.
+// Each weapon fires a common projectile (see projectile.hpp's
+// ProjectileEntity/ProjectileKind) -- a weapon owns *how often* and *how
+// fast*, the projectile owns *what flies and what it does on impact*.
 enum class WeaponType {
-    k_test_ball,
+    k_melee,
     k_chaingun,
     k_disc_launcher,
     k_grenade_launcher,
+    k_mortar,
 };
 
-// Hold-to-fire, very fast, dies silently on any impact (no bounce, no
-// explosion) -- "yellow tracer" rounds. Mass/radius revised up from an
-// initial smaller guess: the CSV tags this payload "large projectile"
-// (same size class as pistol/shotgun rounds, not a tiny bullet), and a
-// much smaller/lighter round would both render as a near-invisible dot
-// and imply a physically absurd density relative to TestBall's existing
-// 150mm/5kg scale.
-class ChaingunRound : public PhysicsEntity<ChaingunRound> {
+inline constexpr std::size_t k_weapon_type_count = 5;
+
+// CRTP base for Chaingun/DiscLauncher/GrenadeLauncher -- a marker, not a
+// PhysicsEntity (a weapon isn't itself a dynamic body in the simulation;
+// it's an inventory item that fires one). No shared formula to hoist
+// today (unlike SuitEntity's thrust/friction derivations), but exists so
+// WeaponEntityType has something to anchor to, same CRTP+concept pairing
+// convention as every other *Entity in this module.
+template <typename Derived>
+class WeaponEntity {};
+
+template <typename T>
+concept WeaponEntityType = std::derived_from<T, WeaponEntity<T>>;
+
+// Placeholder melee weapon -- "all kinds of the usual (sword, axe,
+// mace,...) ... all identical stats" per the design doc, i.e. mechanically
+// it doesn't matter which skin is equipped. Fires the original TestBall,
+// now exclusively as *this* weapon's projectile rather than a standalone
+// test fixture -- reuses TestBall's historical firing numbers (unlimited
+// cooldown, 130 m/s) since they were always really this weapon's, not the
+// projectile's.
+class Melee : public WeaponEntity<Melee> {
    public:
-    static WeaponType weaponType() { return WeaponType::k_chaingun; }
-    double massKg() const { return k_mass_kg; }
-    double airDragCoeff() const { return k_air_drag_coeff; }
-    CollisionVolume collisionVolume() const { return {k_radius_mm, 0.0}; }
-    double restitution() const { return k_restitution; }
-    std::int64_t lifetimeNs() const { return k_lifetime_ns; }
-    double launchSpeedMmPerSecond() const { return k_launch_speed_mm_per_second; }
-    std::int64_t fireCooldownNs() const { return k_fire_cooldown_ns; }
+    static constexpr WeaponType weaponType() { return WeaponType::k_melee; }
+    static constexpr std::string_view name() { return "Melee"; }
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_melee; }
+    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_test_ball; }
 
    private:
-    static constexpr double k_mass_kg = 1.0;
-    static constexpr double k_radius_mm = 60.0;
-    // Unused in practice -- chaingun rounds despawn on any impact and
-    // never bounce -- but defined for API completeness/symmetry with the
-    // other weapons' restitution() rather than needing a sentinel.
-    static constexpr double k_restitution = 0.0;
-    static constexpr std::int64_t k_lifetime_ns = 1'500'000'000;        // fallback backstop only --
-                                                                        // impact-despawn is primary
+    static constexpr double k_launch_speed_mm_per_second = 130'000.0;  // 130 m/s
+    static constexpr std::int64_t k_fire_cooldown_ns = 0;  // unlimited -- the original test
+                                                           // weapon, predates rate limiting
+};
+
+// Hold-to-fire, very fast, small spinup-free chaingun -- fires
+// ChaingunRound (projectile.hpp).
+class Chaingun : public WeaponEntity<Chaingun> {
+   public:
+    static constexpr WeaponType weaponType() { return WeaponType::k_chaingun; }
+    static constexpr std::string_view name() { return "Chaingun"; }
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_sidearm; }
+    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
+
+   private:
     static constexpr double k_launch_speed_mm_per_second = 833'333.33;  // 3000 kph
-    static constexpr double k_air_drag_coeff = 5e-8;
-    static constexpr std::int64_t k_fire_cooldown_ns = 66'666'667;  // ~15 rounds/s ("fast" rof)
+    static constexpr std::int64_t k_fire_cooldown_ns = 66'666'667;      // ~15 rounds/s ("fast" rof)
 };
 
-// Basically a rocket launcher: explodes on impact (ground/wall/ego),
-// "perfect aerodynamic" payload -> very low drag.
-class DiscProjectile : public PhysicsEntity<DiscProjectile> {
+// Basically a rocket launcher -- fires DiscProjectile (projectile.hpp),
+// which explodes on impact.
+class DiscLauncher : public WeaponEntity<DiscLauncher> {
    public:
-    static WeaponType weaponType() { return WeaponType::k_disc_launcher; }
-    double massKg() const { return k_mass_kg; }
-    double airDragCoeff() const { return k_air_drag_coeff; }
-    CollisionVolume collisionVolume() const { return {k_radius_mm, 0.0}; }
-    double restitution() const { return k_restitution; }
-    std::int64_t lifetimeNs() const { return k_lifetime_ns; }
-    double launchSpeedMmPerSecond() const { return k_launch_speed_mm_per_second; }
-    std::int64_t fireCooldownNs() const { return k_fire_cooldown_ns; }
-    double explosionRadiusMm() const { return k_explosion_radius_mm; }
-    double explosionPeakImpulse() const { return k_explosion_peak_impulse; }
+    static constexpr WeaponType weaponType() { return WeaponType::k_disc_launcher; }
+    static constexpr std::string_view name() { return "Disc Launcher"; }
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_small; }
+    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
 
    private:
-    static constexpr double k_mass_kg = 6.0;
-    static constexpr double k_radius_mm = 130.0;
-    static constexpr double k_restitution = 0.0;  // unused -- explodes on first impact
-    static constexpr std::int64_t k_lifetime_ns = 5'000'000'000;        // fallback backstop only
     static constexpr double k_launch_speed_mm_per_second = 138'888.89;  // 500 kph
-    static constexpr double k_air_drag_coeff = 1e-8;                    // "perfect aerodynamic"
     static constexpr std::int64_t k_fire_cooldown_ns = 666'666'667;  // ~1.5 shots/s ("medium" rof)
-    // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off
-    // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
-    // for the falloff formula. Tuned deliberately high: a self-inflicted
-    // ground shot (a "rocket jump", landing well short of distance 0 in
-    // practice) must still clearly out-launch a dash
-    // (k_shared_dash_impulse_mm_per_second, suit.hpp, ~4.5 m/s) --
-    // that's the whole point of the maneuver. See
-    // GroundShotKnockbackClearlyExceedsDashImpulse in explosion_test.cc.
-    static constexpr double k_explosion_radius_mm = 3000.0;          // "medium" splash
-    static constexpr double k_explosion_peak_impulse = 4'000'000.0;  // engine units: kg*mm/s
 };
 
-// Slow, high-arcing, bouncy spheres. Bounces normally off ground/walls
-// for the first bounceWindowNs; after that, the *next* ground/wall
-// impact detonates instead of bouncing. A hard fuseNs timer detonates
-// regardless even with no impact at all. Proximity to the ego detonates
-// early too, *independent* of bounceWindowNs (see
-// resolveProjectileCollisions's doc comment for why this naturally
-// covers "direct hit on the ego" as well, at any age, without a
-// separate code path).
-class GrenadeProjectile : public PhysicsEntity<GrenadeProjectile> {
+// Slow, high-arcing -- fires GrenadeProjectile (projectile.hpp), which
+// bounces for a while before its next impact (or proximity to the ego,
+// or a hard fuse) detonates it.
+class GrenadeLauncher : public WeaponEntity<GrenadeLauncher> {
    public:
-    static WeaponType weaponType() { return WeaponType::k_grenade_launcher; }
-    double massKg() const { return k_mass_kg; }
-    double airDragCoeff() const { return k_air_drag_coeff; }
-    CollisionVolume collisionVolume() const { return {k_radius_mm, 0.0}; }
-    double restitution() const { return k_restitution; }
-    std::int64_t lifetimeNs() const { return k_lifetime_ns; }
-    double launchSpeedMmPerSecond() const { return k_launch_speed_mm_per_second; }
-    std::int64_t fireCooldownNs() const { return k_fire_cooldown_ns; }
-    double explosionRadiusMm() const { return k_explosion_radius_mm; }
-    double explosionPeakImpulse() const { return k_explosion_peak_impulse; }
-    std::int64_t bounceWindowNs() const { return k_bounce_window_ns; }
-    std::int64_t fuseNs() const { return k_fuse_ns; }
-    double proximityRadiusMm() const { return k_proximity_radius_mm; }
+    static constexpr WeaponType weaponType() { return WeaponType::k_grenade_launcher; }
+    static constexpr std::string_view name() { return "Grenade Launcher"; }
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_medium; }
+    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
 
    private:
-    static constexpr double k_mass_kg = 1.2;
-    static constexpr double k_radius_mm = 70.0;
-    static constexpr double k_restitution = 0.5;  // duller bounce than TestBall's 0.9
-    // Superseded in practice by the 2s hard fuse -- kept for API
-    // completeness/the isProjectileExpired backstop pattern.
-    static constexpr std::int64_t k_lifetime_ns = 2'000'000'000;
     static constexpr double k_launch_speed_mm_per_second = 69'444.44;  // 250 kph
-    static constexpr double k_air_drag_coeff = 1e-6;  // "non-aerodynamic", higher than TestBall
-    static constexpr std::int64_t k_fire_cooldown_ns = 666'666'667;  // ~1.5 shots/s, same as disc
-                                                                     // ("medium" rof for both)
-    // "large" splash -- wider but softer than the disc's: ~8 m/s at
-    // distance 0 on a Light suit, reaching twice as far outward.
-    static constexpr double k_explosion_radius_mm = 4000.0;
-    static constexpr double k_explosion_peak_impulse = 800'000.0;
-    static constexpr std::int64_t k_bounce_window_ns = 1'000'000'000;  // 1s
-    static constexpr std::int64_t k_fuse_ns = 2'000'000'000;           // 2s
-    static constexpr double k_proximity_radius_mm = 500.0;
+    static constexpr std::int64_t k_fire_cooldown_ns = 666'666'667;    // ~1.5 shots/s, same as disc
+                                                                       // ("medium" rof for both)
 };
 
-// What stepProjectile/resolveProjectileCollisions need for every element
-// of a heterogeneous std::vector<ProjectileState> (which can hold a live
-// mix of all WeaponTypes at once), uniformly, every tick -- a switch
-// over WeaponType rather than a template parameter, since a single
-// compile-time type can't describe a runtime-mixed collection. Mirrors
-// collisionVolumeForSuit's pattern (suit.hpp), just invoked once per
-// projectile per tick instead of once per tick total.
-struct ProjectilePhysicsProperties {
-    double radius_mm = 0.0;
-    double mass_kg = 0.0;
-    double restitution = 0.0;
-    double air_drag_coeff = 0.0;
-};
-ProjectilePhysicsProperties physicsPropertiesForWeapon(WeaponType weapon_type);
+// Heavy-armor-only, large-slot artillery piece -- fires MortarShell
+// (projectile.hpp), a heavier/slower/huger cousin of GrenadeProjectile.
+// Same 250 kph muzzle velocity as GrenadeLauncher per the CSV; cooldown
+// invented as slower than grenade's ("slow-" rof vs "medium") since
+// nothing more specific is given -- tune later.
+class Mortar : public WeaponEntity<Mortar> {
+   public:
+    static constexpr WeaponType weaponType() { return WeaponType::k_mortar; }
+    static constexpr std::string_view name() { return "Mortar"; }
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_large; }
+    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
 
-// What main.cpp's fire-input handling needs (cooldown gating, aim
-// velocity, the lifetime backstop) -- not needed by stepProjectile's
-// per-tick math, hence a separate lookup rather than folding into
-// ProjectilePhysicsProperties above.
+   private:
+    // Slower than GrenadeLauncher's 250 kph, per a later tuning pass --
+    // a heavier shell lobbed less briskly.
+    static constexpr double k_launch_speed_mm_per_second = 55'555.56;  // 200 kph
+    static constexpr std::int64_t k_fire_cooldown_ns =
+        1'500'000'000;  // ~0.67 shots/s ("slow-" rof)
+};
+
+// HUD/debug text and the loadout/firing-control runtime lookups -- a
+// switch over WeaponType rather than a template parameter, mirroring
+// projectile.hpp's ProjectileKind lookups, since both the physics thread
+// (firing/weapon-switch validation in step()) and the HUD now need these,
+// not just one app-layer call site.
+inline std::string_view weaponName(WeaponType weapon_type) {
+    switch (weapon_type) {
+        case WeaponType::k_melee:
+            return Melee::name();
+        case WeaponType::k_chaingun:
+            return Chaingun::name();
+        case WeaponType::k_disc_launcher:
+            return DiscLauncher::name();
+        case WeaponType::k_grenade_launcher:
+            return GrenadeLauncher::name();
+        case WeaponType::k_mortar:
+            return Mortar::name();
+    }
+    return Melee::name();
+}
+
+inline SlotCategory slotCategoryForWeapon(WeaponType weapon_type) {
+    switch (weapon_type) {
+        case WeaponType::k_melee:
+            return Melee::slotCategory();
+        case WeaponType::k_chaingun:
+            return Chaingun::slotCategory();
+        case WeaponType::k_disc_launcher:
+            return DiscLauncher::slotCategory();
+        case WeaponType::k_grenade_launcher:
+            return GrenadeLauncher::slotCategory();
+        case WeaponType::k_mortar:
+            return Mortar::slotCategory();
+    }
+    return Melee::slotCategory();
+}
+
+inline ProjectileKind projectileKindForWeapon(WeaponType weapon_type) {
+    switch (weapon_type) {
+        case WeaponType::k_melee:
+            return Melee::projectileKind();
+        case WeaponType::k_chaingun:
+            return Chaingun::projectileKind();
+        case WeaponType::k_disc_launcher:
+            return DiscLauncher::projectileKind();
+        case WeaponType::k_grenade_launcher:
+            return GrenadeLauncher::projectileKind();
+        case WeaponType::k_mortar:
+            return Mortar::projectileKind();
+    }
+    return Melee::projectileKind();
+}
+
+// What main.cpp's fire-input handling and step()'s firing/cooldown-reset
+// logic need (cooldown gating, aim velocity) -- not needed by
+// stepProjectile's per-tick math, hence a separate lookup rather than
+// folding into ProjectilePhysicsProperties (projectile.hpp).
 struct WeaponFiringProperties {
     std::int64_t fire_cooldown_ns = 0;
     double launch_speed_mm_per_second = 0.0;
-    std::int64_t lifetime_ns = 0;
 };
-WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type);
-
-// Whether/how this weapon's projectiles explode on a despawn-triggering
-// impact. has_explosion is false for k_test_ball/k_chaingun (silent
-// despawn, no blast).
-struct WeaponExplosionProperties {
-    bool has_explosion = false;
-    double explosion_radius_mm = 0.0;
-    double explosion_peak_impulse = 0.0;  // engine units: kg*mm/s, see explosion.hpp
-};
-WeaponExplosionProperties explosionPropertiesForWeapon(WeaponType weapon_type);
-
-// Grenade-only fuse timing -- not one-value-per-kind like the structs
-// above (every other weapon has no use for it at all), so this isn't
-// folded into a WeaponType switch; it's read directly from inside the
-// k_grenade_launcher branch of stepProjectile/resolveProjectileCollisions.
-struct GrenadeFuseProperties {
-    std::int64_t bounce_window_ns = 0;
-    std::int64_t fuse_ns = 0;
-    double proximity_radius_mm = 0.0;
-};
-inline GrenadeFuseProperties grenadeFuseProperties() {
-    GrenadeProjectile const grenade;
-    return {grenade.bounceWindowNs(), grenade.fuseNs(), grenade.proximityRadiusMm()};
+inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) {
+    switch (weapon_type) {
+        case WeaponType::k_melee:
+            return {Melee::fireCooldownNs(), Melee::launchSpeedMmPerSecond()};
+        case WeaponType::k_chaingun:
+            return {Chaingun::fireCooldownNs(), Chaingun::launchSpeedMmPerSecond()};
+        case WeaponType::k_disc_launcher:
+            return {DiscLauncher::fireCooldownNs(), DiscLauncher::launchSpeedMmPerSecond()};
+        case WeaponType::k_grenade_launcher:
+            return {GrenadeLauncher::fireCooldownNs(), GrenadeLauncher::launchSpeedMmPerSecond()};
+        case WeaponType::k_mortar:
+            return {Mortar::fireCooldownNs(), Mortar::launchSpeedMmPerSecond()};
+    }
+    return {Melee::fireCooldownNs(), Melee::launchSpeedMmPerSecond()};
 }
 
-// HUD/debug text, mirrors suitName (suit.hpp).
-inline char const* weaponName(WeaponType weapon_type) {
-    switch (weapon_type) {
-        case WeaponType::k_test_ball:
-            return "Test Ball";
-        case WeaponType::k_chaingun:
-            return "Chaingun";
-        case WeaponType::k_disc_launcher:
-            return "Disc Launcher";
-        case WeaponType::k_grenade_launcher:
-            return "Grenade Launcher";
+// True iff `suit` has some slot whose capacity covers the weapon's own
+// slotCategory() -- see slot.hpp's slotMeetsCapacity. Templated on Suit
+// (not a runtime SuitType) since this is called from step(), which is
+// already templated on the concrete suit; a runtime-SuitType caller (the
+// HUD) gets its own small local switch, same "dispatch at call sites"
+// precedent as capsuleForSuitType.
+template <SuitEntityType Suit>
+constexpr bool weaponAvailableForSuit(WeaponType weapon_type) {
+    SlotCategory const required = slotCategoryForWeapon(weapon_type);
+    for (SlotCategory available : Suit::slots()) {
+        if (slotMeetsCapacity(required, available)) return true;
     }
-    return "Test Ball";
+    return false;
 }
 
 }  // namespace fpsz

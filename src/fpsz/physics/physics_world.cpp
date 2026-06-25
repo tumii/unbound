@@ -1,11 +1,15 @@
 #include "src/fpsz/physics/physics_world.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/entity.hpp"
 #include "src/fpsz/physics/movement.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
 
@@ -69,7 +73,20 @@ Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal, double 
     return Vec3d{resolved.x, resolved.y, velocity.z};
 }
 
-template <typename Suit>
+double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
+    return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
+}
+
+void applyDamage(PlayerState& state, std::int32_t damage, std::int64_t now_ns) {
+    if (damage <= 0) return;
+    std::int32_t const shield_absorbed = std::min(state.shield, damage);
+    state.shield -= shield_absorbed;
+    std::int32_t const overflow = damage - shield_absorbed;
+    state.armor = std::max(0, state.armor - overflow);
+    state.last_damage_ns = now_ns;
+}
+
+template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, Slice const& slice) {
     GroundSample const ground0 = sampleGround(map, static_cast<double>(prev.position.x),
@@ -107,7 +124,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool dash_double_tap = false;
     if (jet_rising) {
         if (prev.last_jet_press_ns >= 0 &&
-            prev.timestamp_ns - prev.last_jet_press_ns <= suit.dashDoubleTapWindowNs()) {
+            prev.timestamp_ns - prev.last_jet_press_ns <= input.dash_double_tap_window_ns) {
             dash_double_tap = true;
         }
         new_last_jet_press_ns = prev.timestamp_ns;
@@ -192,7 +209,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Aerodynamic drag always applies (even grounded), independent of
     // ground friction: quadratic in speed, suit-dependent coefficient.
-    Vec3d const air_drag_accel = suit.airDragAccel(prev_v);
+    Vec3d const air_drag_accel = airDragAccel(suit, prev_v);
     accel = accel + air_drag_accel;
 
     Vec3d new_v = prev_v + accel * k_physics_tick_seconds;
@@ -267,24 +284,89 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     if (new_energy < 0) new_energy = 0;
     if (new_energy > suit.energyMax()) new_energy = suit.energyMax();
 
+    // Shield regen: gated by a hard no-damage window, then an exponential
+    // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
+    // `double` before narrowing to int32_t: the rate genuinely reaches
+    // astronomically large values a few seconds into the curve, which
+    // would be UB to truncate directly.
+    std::int64_t const time_since_damage_ns = prev.timestamp_ns - prev.last_damage_ns;
+    double new_shield_hp = static_cast<double>(prev.shield);
+    if (time_since_damage_ns >= k_shield_regen_delay_ns) {
+        double const seconds_since_gate_opened =
+            static_cast<double>(time_since_damage_ns - k_shield_regen_delay_ns) / 1e9;
+        new_shield_hp +=
+            shieldRegenRateHpPerSecond(seconds_since_gate_opened) * k_physics_tick_seconds;
+    }
+    new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
+    std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
+
+    // Weapon switching: instant, validated against the equipped suit's
+    // slots (see weapon.hpp's weaponAvailableForSuit) -- there's no
+    // "next respawn" commit point the way suit changes have, since
+    // swapping weapons mid-air is fine.
+    WeaponType new_current_weapon = prev.current_weapon;
+    if (input.desired_weapon != prev.current_weapon &&
+        weaponAvailableForSuit<Suit>(input.desired_weapon)) {
+        new_current_weapon = input.desired_weapon;
+    }
+
+    // Passive reload: every weapon's cooldown decays this tick -- the
+    // equipped one at full speed, every other at half speed -- regardless
+    // of whether anything fires. Tick-driven (k_physics_tick_seconds, not
+    // wall-clock), so recovery is identical at any render frame rate;
+    // harmless to keep decaying a slot the current suit can't even reach.
+    std::array<std::int64_t, k_weapon_type_count> new_cooldowns = prev.weapon_cooldown_remaining_ns;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        double const reload_rate = static_cast<WeaponType>(i) == new_current_weapon ? 1.0 : 0.5;
+        std::int64_t const recovered_ns =
+            static_cast<std::int64_t>(k_physics_tick_seconds * 1e9 * reload_rate);
+        new_cooldowns[i] = std::max<std::int64_t>(0, new_cooldowns[i] - recovered_ns);
+    }
+
+    // Fire decision: the chaingun is full-auto (fires every tick
+    // fire_held is true, cooldown permitting); every other weapon is
+    // semi-auto and only fires on fire_held's rising edge (mirroring the
+    // jump/jet rising-edge pattern above) -- holding the mouse down on a
+    // single-shot weapon doesn't auto-repeat. Resets that weapon's own
+    // cooldown entry immediately so the next tick's decay starts from a
+    // full cooldown, not zero.
+    bool const fire_rising_edge = input.fire_held && !prev.prev_fire_held;
+    bool const is_automatic_weapon = new_current_weapon == WeaponType::k_chaingun;
+    std::size_t const firing_weapon_index = static_cast<std::size_t>(new_current_weapon);
+    bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
+                                new_cooldowns[firing_weapon_index] <= 0;
+    if (fire_requested) {
+        new_cooldowns[firing_weapon_index] =
+            firingPropertiesForWeapon(new_current_weapon).fire_cooldown_ns;
+    }
+
     PlayerState out;
     out.timestamp_ns = prev.timestamp_ns + static_cast<std::int64_t>(k_physics_tick_seconds * 1e9);
     out.position = Vec3i{roundToMm(new_pos.x), roundToMm(new_pos.y), roundToMm(new_pos.z)};
     out.velocity = Vec3iVel{roundToMm(new_v.x), roundToMm(new_v.y), roundToMm(new_v.z)};
     out.energy = new_energy;
+    out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage
+                             // (resolveProjectileCollisions/applyExplosionForce own that)
+    out.shield = new_shield;
+    out.last_damage_ns = prev.last_damage_ns;  // only applyDamage() ever moves this forward
     out.suit_type = Suit::suitType();
     out.grounded = new_pos.z <= ground1.height_mm + k_ground_epsilon_mm;
     out.jetting = jetting;
     out.prev_jump_held = input.jump_key_held;
     out.prev_jet_held = input.jet_modifier_held;
     out.last_jet_press_ns = new_last_jet_press_ns;
-    out.debug_gravity_accel = gravity_accel_for_mode;
-    out.debug_movement_accel = movement_accel;
-    out.debug_air_drag_accel = air_drag_accel;
-    out.debug_thrust_accel = thrust_accel;
-    out.debug_net_accel = accel;
-    out.debug_ground_normal = normal0;
-    out.debug_ground_height_mm = ground1.height_mm;
+    out.current_weapon = new_current_weapon;
+    out.weapon_cooldown_remaining_ns = new_cooldowns;
+    out.prev_fire_held = input.fire_held;
+    out.fire_requested_this_tick = fire_requested;
+    out.fired_weapon = new_current_weapon;
+    out.debug.gravity_accel = gravity_accel_for_mode;
+    out.debug.movement_accel = movement_accel;
+    out.debug.air_drag_accel = air_drag_accel;
+    out.debug.thrust_accel = thrust_accel;
+    out.debug.net_accel = accel;
+    out.debug.ground_normal = normal0;
+    out.debug.ground_height_mm = ground1.height_mm;
     return out;
 }
 

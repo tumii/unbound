@@ -30,7 +30,7 @@ namespace fpsz {
 // the ideal line). This is what lets the playable 2D slice through the
 // (genuinely 3D) map be reoriented to any angle while staying internally
 // consistent. Defaults to the original line: through the origin, along x.
-template <typename Suit>
+template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, Slice const& slice = Slice{});
 
@@ -71,5 +71,31 @@ Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal,
 // this to the player every tick; any other slice-confined body (e.g. a
 // projectile in the 2D test view) needs the same treatment.
 void projectOntoSlice(Slice const& slice, Vec3d* pos, Vec3d* vel);
+
+// Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after
+// the no-damage gate (k_shield_regen_delay_ns, constants.hpp) has already
+// elapsed -- an exponential ramp, same *shape* as "csvs/unbound - numbers
+// - armors.csv"'s "after 3[s] no dmg: e^(1+4.5 t)", but retuned slower
+// per a manual tuning pass: the CSV's literal 4.5 slope filled an empty
+// shield in ~1.5s after the gate opened, which read as too fast; this
+// exponent instead takes ~3.5s (about 2s longer). Not `constexpr`:
+// std::exp isn't (same reasoning as entity.cpp's airDragAccel and its
+// std::sqrt). Exposed as its own function (rather than inlined into
+// step()) so the curve shape itself is independently testable. Still
+// grows steeply enough that callers must clamp the integrated result in
+// `double` *before* narrowing to PlayerState's `int32_t shield` -- see
+// step()'s own use of it.
+double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
+
+// Applies `damage` hitpoints to `state`: shield absorbs first, any
+// overflow reaches armor (floored at 0; armor never regenerates, per the
+// same CSV row). Updates `last_damage_ns` to `now_ns` whenever
+// `damage > 0`, which is what gates shieldRegenRateHpPerSecond's no-damage
+// window -- a no-op (including no timer reset) for `damage <= 0`. Shared
+// by resolveProjectileCollisions's direct-hit damage and
+// applyExplosionForce's splash damage (both physics-thread-side, never
+// main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in
+// exactly one place.
+void applyDamage(PlayerState& state, std::int32_t damage, std::int64_t now_ns);
 
 }  // namespace fpsz

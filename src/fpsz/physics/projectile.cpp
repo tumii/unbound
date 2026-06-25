@@ -7,6 +7,7 @@
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
+#include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
@@ -24,36 +25,114 @@ Vec3d toVec3d(Vec3iVel const& v) {
     return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
 }
 
+// Extra clearance beyond the exact tangent point when spawning a
+// projectile just outside the ego's capsule (see
+// capsuleSurfacePointFromCenter in collision.hpp). Without this, the
+// spawn position is mathematically exact (zero gap) but gets rounded to
+// the nearest integer millimeter for storage, which can tip it into a
+// sub-millimeter overlap depending on the firing angle -- and that
+// overlap gets caught as a hit_t~=0 collision on the projectile's very
+// first tick, snapping its position back near the spawn point instead
+// of letting it travel. This is about the gap between two *different*
+// entities' shapes at spawn time, not an intrinsic property of either
+// one, so it lives here rather than as a TestBall/suit accessor.
+constexpr double k_projectile_spawn_clearance_mm = 20.0;
+
 }  // namespace
+
+ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_test_ball: {
+            TestBall const ball;
+            return {ball.collisionVolume().radius_mm, ball.massKg(), ball.restitution(),
+                    ball.airDragCoeff()};
+        }
+        case ProjectileKind::k_chaingun_round: {
+            ChaingunRound const round;
+            return {round.collisionVolume().radius_mm, round.massKg(), round.restitution(),
+                    round.airDragCoeff()};
+        }
+        case ProjectileKind::k_disc: {
+            DiscProjectile const disc;
+            return {disc.collisionVolume().radius_mm, disc.massKg(), disc.restitution(),
+                    disc.airDragCoeff()};
+        }
+        case ProjectileKind::k_grenade: {
+            GrenadeProjectile const grenade;
+            return {grenade.collisionVolume().radius_mm, grenade.massKg(), grenade.restitution(),
+                    grenade.airDragCoeff()};
+        }
+        case ProjectileKind::k_mortar: {
+            MortarShell const mortar;
+            return {mortar.collisionVolume().radius_mm, mortar.massKg(), mortar.restitution(),
+                    mortar.airDragCoeff()};
+        }
+    }
+    return physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
+}
+
+ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_test_ball: {
+            TestBall const ball;
+            return {ball.lifetimeNs(),           ball.bouncesOnImpact(),
+                    ball.hasExplosion(),         ball.explosionRadiusMm(),
+                    ball.explosionPeakImpulse(), ball.explosionPeakDamage()};
+        }
+        case ProjectileKind::k_chaingun_round: {
+            ChaingunRound const round;
+            return {round.lifetimeNs(),           round.bouncesOnImpact(),
+                    round.hasExplosion(),         round.explosionRadiusMm(),
+                    round.explosionPeakImpulse(), round.explosionPeakDamage()};
+        }
+        case ProjectileKind::k_disc: {
+            DiscProjectile const disc;
+            return {disc.lifetimeNs(),           disc.bouncesOnImpact(),
+                    disc.hasExplosion(),         disc.explosionRadiusMm(),
+                    disc.explosionPeakImpulse(), disc.explosionPeakDamage()};
+        }
+        case ProjectileKind::k_grenade: {
+            GrenadeProjectile const grenade;
+            return {grenade.lifetimeNs(),           grenade.bouncesOnImpact(),
+                    grenade.hasExplosion(),         grenade.explosionRadiusMm(),
+                    grenade.explosionPeakImpulse(), grenade.explosionPeakDamage()};
+        }
+        case ProjectileKind::k_mortar: {
+            MortarShell const mortar;
+            return {mortar.lifetimeNs(),           mortar.bouncesOnImpact(),
+                    mortar.hasExplosion(),         mortar.explosionRadiusMm(),
+                    mortar.explosionPeakImpulse(), mortar.explosionPeakDamage()};
+        }
+    }
+    return yieldPropertiesForProjectile(ProjectileKind::k_test_ball);
+}
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, std::int64_t now_ns,
                                Slice const& slice) {
-    ProjectilePhysicsProperties const physics = physicsPropertiesForWeapon(prev.kind);
+    ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
     double const radius_mm = physics.radius_mm;
 
     Vec3d const prev_pos = toVec3d(prev.position);
     Vec3d const prev_v = toVec3d(prev.velocity);
     double const prev_speed = std::sqrt(dot(prev_v, prev_v));
 
-    Vec3d const gravity_accel{0.0, 0.0, -k_gravity_mm_per_second2};
+    static constexpr Vec3d k_gravity_accel{0.0, 0.0, -k_gravity_mm_per_second2};
     Vec3d const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
-    Vec3d const accel = gravity_accel + air_drag_accel;
+    Vec3d const accel = k_gravity_accel + air_drag_accel;
 
     Vec3d new_v = prev_v + accel * k_physics_tick_seconds;
     Vec3d new_pos = prev_pos + new_v * k_physics_tick_seconds;
 
-    // Decide bounce-vs-despawn for this weapon kind once, then apply it
-    // uniformly to whichever surface(s) it hits this tick. Test ball
-    // always bounces; chaingun/disc launcher always despawn on first
-    // impact (chaingun silently, disc flagged for an explosion by
-    // explosionPropertiesForWeapon -- decided by the caller, not here);
-    // a grenade bounces normally until its bounce window elapses, then
-    // despawns (and explodes) on its next impact instead.
-    bool should_bounce = true;
-    if (prev.kind == WeaponType::k_chaingun || prev.kind == WeaponType::k_disc_launcher) {
-        should_bounce = false;
-    } else if (prev.kind == WeaponType::k_grenade_launcher) {
-        GrenadeFuseProperties const fuse = grenadeFuseProperties();
+    // Decide bounce-vs-despawn for this projectile kind once, then apply
+    // it uniformly to whichever surface(s) it hits this tick. Test ball
+    // always bounces; chaingun round/disc always despawn on first impact
+    // (chaingun silently, disc flagged for an explosion by
+    // yieldPropertiesForProjectile -- decided by the caller, not here);
+    // grenade/mortar bounce normally until their bounce window elapses,
+    // then despawn (and explode) on their next impact instead.
+    bool should_bounce = yieldPropertiesForProjectile(prev.kind).bounces_on_impact;
+    if (prev.kind == ProjectileKind::k_grenade || prev.kind == ProjectileKind::k_mortar) {
+        FuseProperties const fuse = fuseProperties(prev.kind);
         if (now_ns - prev.spawn_timestamp_ns >= fuse.bounce_window_ns) {
             should_bounce = false;
         }
@@ -101,10 +180,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     bool should_despawn = hit_something && !should_bounce;
 
-    // Grenade's hard fuse: detonates regardless of any impact this tick,
-    // even mid-air.
-    if (prev.kind == WeaponType::k_grenade_launcher) {
-        GrenadeFuseProperties const fuse = grenadeFuseProperties();
+    // Grenade/mortar hard fuse: detonates regardless of any impact this
+    // tick, even mid-air.
+    if (prev.kind == ProjectileKind::k_grenade || prev.kind == ProjectileKind::k_mortar) {
+        FuseProperties const fuse = fuseProperties(prev.kind);
         if (now_ns - prev.spawn_timestamp_ns >= fuse.fuse_ns) {
             should_despawn = true;
         }
@@ -130,20 +209,20 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
 bool isProjectileExpired(ProjectileState const& projectile_state, std::int64_t now_ns) {
     return now_ns - projectile_state.spawn_timestamp_ns >=
-           firingPropertiesForWeapon(projectile_state.kind).lifetime_ns;
+           yieldPropertiesForProjectile(projectile_state.kind).lifetime_ns;
 }
 
-template <typename Suit>
+template <SuitEntityType Suit>
 void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
                                  std::int64_t now_ns, std::vector<ProjectileState>* projectiles) {
     Vec3d capsule_bottom_prev{};
     Vec3d capsule_top_prev{};
     capsuleAxisEndpoints(toVec3d(ego_prev.position) + Vec3d{0.0, 0.0, suit.heightMm() * 0.5},
-                         suit.collisionVolume(), &capsule_bottom_prev, &capsule_top_prev);
+                         suit.collisionVolume(), capsule_bottom_prev, capsule_top_prev);
     Vec3d capsule_bottom_now{};
     Vec3d capsule_top_now{};
     capsuleAxisEndpoints(toVec3d(ego->position) + Vec3d{0.0, 0.0, suit.heightMm() * 0.5},
-                         suit.collisionVolume(), &capsule_bottom_now, &capsule_top_now);
+                         suit.collisionVolume(), capsule_bottom_now, capsule_top_now);
     Vec3d ego_v = toVec3d(ego->velocity);
     double const ego_radius_mm = suit.collisionVolume().radius_mm;
 
@@ -158,7 +237,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
         positions[i] = toVec3d(p.position);
         velocities[i] = toVec3d(p.velocity);
         prev_positions[i] = toVec3d(p.prev_position);
-        properties[i] = physicsPropertiesForWeapon(p.kind);
+        properties[i] = physicsPropertiesForProjectile(p.kind);
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
         // already marked for removal doesn't get a second chance to
@@ -177,25 +256,24 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
     // back).
     for (std::size_t i = 0; i < count; ++i) {
         if (should_despawn[i]) continue;
-        WeaponType const kind = (*projectiles)[i].kind;
+        ProjectileKind const kind = (*projectiles)[i].kind;
 
-        if (kind == WeaponType::k_grenade_launcher) {
-            GrenadeFuseProperties const fuse = grenadeFuseProperties();
+        if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
+            FuseProperties const fuse = fuseProperties(kind);
             std::int64_t const age_ns = now_ns - (*projectiles)[i].spawn_timestamp_ns;
             // Gated by the same bounce window stepProjectile uses for
-            // ground/wall impacts -- a grenade necessarily spawns close
-            // to whoever just fired it (within the spawn-clearance
+            // ground/wall impacts -- a grenade/mortar necessarily spawns
+            // close to whoever just fired it (within the spawn-clearance
             // margin), which is itself inside the proximity radius
             // below, so checking this from spawn would detonate every
-            // grenade on its very first tick (the bug this guards
-            // against). The grenade is treated as a point, and the
-            // ego's capsule radius is inflated by the proximity margin;
-            // since that margin is comfortably larger than any actual
-            // ego-contact distance, this naturally also covers "the
-            // grenade directly hit the ego" as the maximal case of "got
-            // close", once past the bounce window -- see
-            // projectile.hpp's doc comment. If this triggers, skip the
-            // normal contact check below entirely for this grenade.
+            // one on its very first tick (the bug this guards against).
+            // It's treated as a point, and the ego's capsule radius is
+            // inflated by the proximity margin; since that margin is
+            // comfortably larger than any actual ego-contact distance,
+            // this naturally also covers "it directly hit the ego" as
+            // the maximal case of "got close", once past the bounce
+            // window -- see projectile.hpp's doc comment. If this
+            // triggers, skip the normal contact check below entirely.
             if (age_ns >= fuse.bounce_window_ns) {
                 Vec3d proximity_normal{};
                 double proximity_penetration_mm = 0.0;
@@ -225,7 +303,18 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             // leave it clipped through (or even back outside) the wrong
             // side.
             positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-            if (kind == WeaponType::k_test_ball) {
+            // Direct-hit damage: every kind's own mass, in hitpoints, on
+            // any resolved contact -- separate from (and, for the 3
+            // exploding kinds, in addition to) the larger splash damage
+            // applyExplosionForce deals once should_despawn triggers an
+            // explosion. Not applied to the proximity-detonation branch
+            // above: that's "got close", not an actual hit. Floored at 1
+            // (not just rounded) so a sub-1kg mass -- e.g. ChaingunRound's
+            // 0.25kg -- can never round down to a no-op 0 damage hit.
+            std::int64_t const direct_hit_damage =
+                std::max<std::int64_t>(1, std::llround(properties[i].mass_kg));
+            applyDamage(*ego, static_cast<std::int32_t>(direct_hit_damage), now_ns);
+            if (kind == ProjectileKind::k_test_ball) {
                 resolveBodyCollision(&velocities[i], properties[i].mass_kg, &ego_v, suit.massKg(),
                                      normal, properties[i].restitution);
                 positions[i] = positions[i] + normal * penetration_mm;
@@ -237,7 +326,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
     // independently (rather than a single shared value), since the
-    // vector can hold a live mix of every WeaponType at once -- the
+    // vector can hold a live mix of every ProjectileKind at once -- the
     // direct point where dropping the Projectile template parameter
     // matters. Combined restitution is the lesser of the two (the less
     // bouncy material dominates the contact); a despawning projectile is
@@ -283,5 +372,64 @@ template void resolveProjectileCollisions<MediumSuit>(PlayerState*, PlayerState 
 template void resolveProjectileCollisions<HeavySuit>(PlayerState*, PlayerState const&,
                                                      HeavySuit const&, std::int64_t,
                                                      std::vector<ProjectileState>*);
+
+// `out.id` is deliberately left at its default (0): a fresh, never-reused
+// id is the caller's job (runPhysicsThread owns the one counter for it,
+// the same way it already owns next_processed_request_id-style counters),
+// not something this otherwise-pure function should mint itself.
+template <SuitEntityType Suit>
+ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
+                                     Suit const& suit, Slice const& slice) {
+    Vec3d const ego_position = toVec3d(state.position);
+    Capsule const ego_volume = suit.collisionVolume();
+    double const ego_height_mm = ego_volume.heightMm();
+    Vec3d const ego_capsule_center = ego_position + Vec3d{0.0, 0.0, ego_height_mm * 0.5};
+    // The capsule's central axis endpoints (inset from the visual
+    // top/bottom by the radius -- matches DrawCapsule's geometry).
+    Vec3d ego_capsule_bottom{};
+    Vec3d ego_capsule_top{};
+    capsuleAxisEndpoints(ego_capsule_center, ego_volume, ego_capsule_bottom, ego_capsule_top);
+
+    Vec3d direction = input.aim_world_position - ego_capsule_center;
+    double const dir_len = std::sqrt(dot(direction, direction));
+    direction = dir_len > 1e-6 ? direction * (1.0 / dir_len) : slice.direction;
+
+    WeaponFiringProperties const firing = firingPropertiesForWeapon(state.current_weapon);
+    ProjectileKind const kind = projectileKindForWeapon(state.current_weapon);
+    ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
+    Vec3d const launch_velocity =
+        toVec3d(state.velocity) + direction * firing.launch_speed_mm_per_second;
+    // Spawn just clear of the capsule's own surface in the firing
+    // direction, not at its center -- so the projectile doesn't start out
+    // already overlapping (and immediately self-colliding with) the ego.
+    // See k_projectile_spawn_clearance_mm's own comment for why the
+    // clearance margin is baked into the radius passed to the ray cast
+    // rather than applied afterward.
+    Vec3d const spawn_position = capsuleSurfacePointFromCenter(
+        ego_capsule_bottom, ego_capsule_top,
+        ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm, direction);
+
+    ProjectileState out;
+    out.spawn_timestamp_ns = state.timestamp_ns;
+    out.position = Vec3i{static_cast<Millimeters>(std::llround(spawn_position.x)),
+                         static_cast<Millimeters>(std::llround(spawn_position.y)),
+                         static_cast<Millimeters>(std::llround(spawn_position.z))};
+    out.prev_position = out.position;
+    out.velocity = Vec3iVel{static_cast<MillimetersPerSecond>(std::llround(launch_velocity.x)),
+                            static_cast<MillimetersPerSecond>(std::llround(launch_velocity.y)),
+                            static_cast<MillimetersPerSecond>(std::llround(launch_velocity.z))};
+    out.kind = kind;
+    return out;
+}
+
+template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
+                                                         PlayerInputState const&, LightSuit const&,
+                                                         Slice const&);
+template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
+                                                          PlayerInputState const&,
+                                                          MediumSuit const&, Slice const&);
+template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
+                                                         PlayerInputState const&, HeavySuit const&,
+                                                         Slice const&);
 
 }  // namespace fpsz

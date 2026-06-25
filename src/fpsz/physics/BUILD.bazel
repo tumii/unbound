@@ -4,11 +4,11 @@ cc_library(
     name = "physics",
     srcs = [
         "collision.cpp",
+        "entity.cpp",
         "explosion.cpp",
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
-        "weapon.cpp",
     ],
     hdrs = [
         "collision.hpp",
@@ -18,8 +18,10 @@ cc_library(
         "movement.hpp",
         "physics_world.hpp",
         "projectile.hpp",
+        "slot.hpp",
         "state.hpp",
         "suit.hpp",
+        "volume.hpp",
         "weapon.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -101,5 +103,19 @@ cc_test(
     deps = [
         ":physics",
         "@googletest//:gtest_main",
+    ],
+)
+
+# Stage 0 spike for the mp-units migration (see the project's mp-units
+# plan): validates the vendored dependency compiles and that
+# cartesian_vector covers what core/types.hpp's Vec3d already does. Not
+# wired into any other target -- deleted once the spike has answered its
+# questions, not a permanent fixture.
+cc_test(
+    name = "units_spike_test",
+    srcs = ["units_spike_test.cc"],
+    deps = [
+        "@googletest//:gtest_main",
+        "@mp-units",
     ],
 )
