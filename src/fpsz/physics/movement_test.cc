@@ -63,7 +63,7 @@ TEST(GroundModeAccelTest, DecelerationNeverOvershootsPastZeroInOneTick) {
     Vec3d const velocity{50, 0, 0};  // tiny residual creep
 
     Vec3d const accel = groundModeAccel(suit, velocity, normal, Vec3d{});
-    double const new_vx = velocity.x + accel.x * k_physics_tick_seconds;
+    double const new_vx = velocity.x + accel.x * k_physics_tick_seconds.numerical_value_in(s);
 
     EXPECT_GE(new_vx, 0.0) << "decel overshot past zero into the opposite direction";
 }
@@ -81,8 +81,8 @@ TEST(GroundModeAccelTest, NeverIncludesDriveEvenWithDirectionHeld) {
     EXPECT_NEAR(length(accel), 0.0, 1e-9);
 }
 
-// --- walkDriveAccel: full strength below suit.skiMinSpeedMmPerSecond(),
-// fading to zero by suit.runTopSpeedMmPerSecond(), independent of
+// --- walkDriveAccel: full strength below suit.skiMinSpeed(),
+// fading to zero by suit.runTopSpeed(), independent of
 // ground/ski friction mode -- see movement.hpp's doc comment for why. ---
 
 TEST(WalkDriveAccelTest, ZeroWhenNoDirectionHeld) {
@@ -98,7 +98,7 @@ TEST(WalkDriveAccelTest, FullStrengthBelowSkiThreshold) {
     LightSuit const suit;
     Vec3d const normal{0, 0, 1};
     Vec3d const direction{1, 0, 0};
-    Vec3d const velocity{suit.skiMinSpeedMmPerSecond() - 1.0, 0, 0};
+    Vec3d const velocity{suit.skiMinSpeed().numerical_value_in(mm / s) - 1.0, 0, 0};
 
     Vec3d const accel = walkDriveAccel(suit, velocity, normal, direction);
 
@@ -125,7 +125,8 @@ TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
     LightSuit const suit;
     Vec3d const normal{0, 0, 1};
     Vec3d const direction{1, 0, 0};
-    double const midpoint = (suit.skiMinSpeedMmPerSecond() + suit.runTopSpeedMmPerSecond()) / 2.0;
+    double const midpoint =
+        ((suit.skiMinSpeed() + suit.runTopSpeed()) / 2.0).numerical_value_in(mm / s);
 
     Vec3d const accel = walkDriveAccel(suit, Vec3d{midpoint, 0, 0}, normal, direction);
 
@@ -138,7 +139,8 @@ TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
     Vec3d const direction{1, 0, 0};
 
     Vec3d const accel =
-        walkDriveAccel(suit, Vec3d{suit.runTopSpeedMmPerSecond() + 500.0, 0, 0}, normal, direction);
+        walkDriveAccel(suit, Vec3d{suit.runTopSpeed().numerical_value_in(mm / s) + 500.0, 0, 0},
+                       normal, direction);
 
     EXPECT_NEAR(length(accel), 0.0, 1e-9);
 }

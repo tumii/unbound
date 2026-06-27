@@ -436,7 +436,7 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
 // with no direction held -- just gravity -- through a half-pipe should
 // be nearly energy-conserving, like a real frictionless slide, not
 // nearly stalled by full ground friction the moment speed drops below
-// kSkiMinSpeedMmPerSecond (which is what happened before this fix, and
+// kskiMinSpeed (which is what happened before this fix, and
 // is exactly the bug report this reproduces: "omni skiing downhill never
 // gets above 0.x m/s" and "dead stop going uphill under 8m/s"). Drop
 // from one side and check (a) speed near the bottom is clearly
@@ -487,15 +487,15 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
 TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};   // grounded
-    state.timestamp_ns = 200'000'000;  // 200ms after the first jet press
-    state.last_jet_press_ns = 0;
+    state.position = Vec3i{0, 0, 0};                  // grounded
+    state.timestamp_ns = tickFromNanos(200'000'000);  // 200ms after the first jet press
+    state.last_jet_press_ns = tickFromNanos(0);
     state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
 
     PlayerInputState input;
     input.jet_modifier_held = true;
-    input.move_right = true;                        // a direction must be held too
-    input.dash_double_tap_window_ns = 300'000'000;  // 300ms -- 200ms elapsed is within it
+    input.move_right = true;                             // a direction must be held too
+    input.dash_double_tap_window_ns = 300'000'000 * ns;  // 300ms -- 200ms elapsed is within it
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
@@ -510,14 +510,14 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3i{0, 0, 0};
-    state.timestamp_ns = 200'000'000;
-    state.last_jet_press_ns = 0;
+    state.timestamp_ns = tickFromNanos(200'000'000);
+    state.last_jet_press_ns = tickFromNanos(0);
     state.prev_jet_held = false;
 
     PlayerInputState input;
     input.jet_modifier_held = true;
     input.move_right = true;
-    input.dash_double_tap_window_ns = 50'000'000;  // 50ms -- the 200ms elapsed exceeds this
+    input.dash_double_tap_window_ns = 50'000'000 * ns;  // 50ms -- the 200ms elapsed exceeds this
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
@@ -667,8 +667,8 @@ TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
     PlayerState state;
     state.position = Vec3i{0, 0, 0};
     state.shield = 100;
-    state.timestamp_ns = 2'000'000'000;  // 2s since last_damage_ns
-    state.last_damage_ns = 0;            // < the 3s gate
+    state.timestamp_ns = tickFromNanos(2'000'000'000);  // 2s since last_damage_ns
+    state.last_damage_ns = tickFromNanos(0);            // < the 3s gate
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
@@ -683,8 +683,8 @@ TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
     state.shield = k_shield_max_hitpoints - 1;
     // Comfortably past the 3s gate, where the curve's rate is already
     // enormous -- a single tick should be enough to clamp at the max.
-    state.timestamp_ns = 10'000'000'000;
-    state.last_damage_ns = 0;
+    state.timestamp_ns = tickFromNanos(10'000'000'000);
+    state.last_damage_ns = tickFromNanos(0);
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
@@ -697,13 +697,13 @@ TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
     PlayerState state;
     state.position = Vec3i{0, 0, 0};
     state.shield = 100;
-    state.timestamp_ns = 10'000'000'000;
-    state.last_damage_ns = 0;
+    state.timestamp_ns = tickFromNanos(10'000'000'000);
+    state.last_damage_ns = tickFromNanos(0);
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(next.last_damage_ns, 0);  // only applyDamage() ever moves this forward
+    EXPECT_EQ(next.last_damage_ns, tickFromNanos(0));  // only applyDamage() ever moves this forward
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
@@ -714,11 +714,11 @@ TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
     state.shield = 100;
     state.armor = 500;
 
-    applyDamage(state, 60, 1'000'000'000);
+    applyDamage(state, 60, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.shield, 40);
     EXPECT_EQ(state.armor, 500);
-    EXPECT_EQ(state.last_damage_ns, 1'000'000'000);
+    EXPECT_EQ(state.last_damage_ns, tickFromNanos(1'000'000'000));
 }
 
 TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
@@ -726,7 +726,7 @@ TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
     state.shield = 50;
     state.armor = 500;
 
-    applyDamage(state, 80, 1'000'000'000);
+    applyDamage(state, 80, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.shield, 0);
     EXPECT_EQ(state.armor, 470);  // 30 overflow
@@ -737,7 +737,7 @@ TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
     state.shield = 0;
     state.armor = 10;
 
-    applyDamage(state, 1000, 1'000'000'000);
+    applyDamage(state, 1000, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.armor, 0);
 }
@@ -746,13 +746,13 @@ TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
     PlayerState state;
     state.shield = 100;
     state.armor = 500;
-    state.last_damage_ns = -1;
+    state.last_damage_ns = std::nullopt;  // never damaged
 
-    applyDamage(state, 0, 1'000'000'000);
+    applyDamage(state, 0, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.shield, 100);
     EXPECT_EQ(state.armor, 500);
-    EXPECT_EQ(state.last_damage_ns, -1);  // not reset by a no-op
+    EXPECT_FALSE(state.last_damage_ns.has_value());  // a no-op must not open the gate
 }
 
 }  // namespace fpsz

@@ -1,0 +1,34 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Header-only (MP_UNITS_BUILD_CXX_MODULES is off by default upstream, so
+# the one .cpp under src/core is a C++20 module-interface unit we never
+# build -- this overlay only ever needs the include/ trees). systems/
+# holds the SI/ISQ unit definitions (mp-units/systems/si, isq, ...);
+# core/ holds the quantity/unit framework itself (mp-units/framework.h,
+# cartesian_vector.h, etc.) -- both are needed for any real usage.
+#
+# MP_UNITS_API_CONTRACTS=0 (NONE) and MP_UNITS_API_STD_FORMAT=1 are set
+# explicitly rather than left to the headers' own __has_include-based
+# auto-detection (compat_macros.h): NONE avoids needing gsl-lite/ms-gsl
+# at all (we vendor neither), and forcing std::format (available on
+# clang-22, this project's toolchain) avoids ever needing {fmt}. Without
+# these defines the auto-detection would likely land in the same place,
+# but pinning it is more robust than depending on which optional headers
+# happen *not* to be reachable.
+cc_library(
+    name = "mp-units",
+    hdrs = glob([
+        "src/core/include/**/*.h",
+        "src/systems/include/**/*.h",
+    ]),
+    defines = [
+        "MP_UNITS_API_CONTRACTS=0",
+        "MP_UNITS_API_STD_FORMAT=1",
+        "MP_UNITS_API_NO_CRTP=0",
+    ],
+    includes = [
+        "src/core/include",
+        "src/systems/include",
+    ],
+    visibility = ["//visibility:public"],
+)

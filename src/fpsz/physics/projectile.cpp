@@ -44,27 +44,27 @@ ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind) 
     switch (kind) {
         case ProjectileKind::k_test_ball: {
             TestBall const ball;
-            return {ball.collisionVolume().radius_mm, ball.massKg(), ball.restitution(),
+            return {ball.collisionVolume().radius_mm, ball.mass(), ball.restitution(),
                     ball.airDragCoeff()};
         }
         case ProjectileKind::k_chaingun_round: {
             ChaingunRound const round;
-            return {round.collisionVolume().radius_mm, round.massKg(), round.restitution(),
+            return {round.collisionVolume().radius_mm, round.mass(), round.restitution(),
                     round.airDragCoeff()};
         }
         case ProjectileKind::k_disc: {
             DiscProjectile const disc;
-            return {disc.collisionVolume().radius_mm, disc.massKg(), disc.restitution(),
+            return {disc.collisionVolume().radius_mm, disc.mass(), disc.restitution(),
                     disc.airDragCoeff()};
         }
         case ProjectileKind::k_grenade: {
             GrenadeProjectile const grenade;
-            return {grenade.collisionVolume().radius_mm, grenade.massKg(), grenade.restitution(),
+            return {grenade.collisionVolume().radius_mm, grenade.mass(), grenade.restitution(),
                     grenade.airDragCoeff()};
         }
         case ProjectileKind::k_mortar: {
             MortarShell const mortar;
-            return {mortar.collisionVolume().radius_mm, mortar.massKg(), mortar.restitution(),
+            return {mortar.collisionVolume().radius_mm, mortar.mass(), mortar.restitution(),
                     mortar.airDragCoeff()};
         }
     }
@@ -75,39 +75,48 @@ ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_test_ball: {
             TestBall const ball;
-            return {ball.lifetimeNs(),           ball.bouncesOnImpact(),
-                    ball.hasExplosion(),         ball.explosionRadiusMm(),
-                    ball.explosionPeakImpulse(), ball.explosionPeakDamage()};
+            return {
+                ball.lifetime(),          ball.bouncesOnImpact(),      ball.hasExplosion(),
+                ball.explosionRadiusMm(), ball.explosionPeakImpulse(), ball.explosionPeakDamage()};
         }
         case ProjectileKind::k_chaingun_round: {
             ChaingunRound const round;
-            return {round.lifetimeNs(),           round.bouncesOnImpact(),
-                    round.hasExplosion(),         round.explosionRadiusMm(),
-                    round.explosionPeakImpulse(), round.explosionPeakDamage()};
+            return {round.lifetime(),
+                    round.bouncesOnImpact(),
+                    round.hasExplosion(),
+                    round.explosionRadiusMm(),
+                    round.explosionPeakImpulse(),
+                    round.explosionPeakDamage()};
         }
         case ProjectileKind::k_disc: {
             DiscProjectile const disc;
-            return {disc.lifetimeNs(),           disc.bouncesOnImpact(),
-                    disc.hasExplosion(),         disc.explosionRadiusMm(),
-                    disc.explosionPeakImpulse(), disc.explosionPeakDamage()};
+            return {
+                disc.lifetime(),          disc.bouncesOnImpact(),      disc.hasExplosion(),
+                disc.explosionRadiusMm(), disc.explosionPeakImpulse(), disc.explosionPeakDamage()};
         }
         case ProjectileKind::k_grenade: {
             GrenadeProjectile const grenade;
-            return {grenade.lifetimeNs(),           grenade.bouncesOnImpact(),
-                    grenade.hasExplosion(),         grenade.explosionRadiusMm(),
-                    grenade.explosionPeakImpulse(), grenade.explosionPeakDamage()};
+            return {grenade.lifetime(),
+                    grenade.bouncesOnImpact(),
+                    grenade.hasExplosion(),
+                    grenade.explosionRadiusMm(),
+                    grenade.explosionPeakImpulse(),
+                    grenade.explosionPeakDamage()};
         }
         case ProjectileKind::k_mortar: {
             MortarShell const mortar;
-            return {mortar.lifetimeNs(),           mortar.bouncesOnImpact(),
-                    mortar.hasExplosion(),         mortar.explosionRadiusMm(),
-                    mortar.explosionPeakImpulse(), mortar.explosionPeakDamage()};
+            return {mortar.lifetime(),
+                    mortar.bouncesOnImpact(),
+                    mortar.hasExplosion(),
+                    mortar.explosionRadiusMm(),
+                    mortar.explosionPeakImpulse(),
+                    mortar.explosionPeakDamage()};
         }
     }
     return yieldPropertiesForProjectile(ProjectileKind::k_test_ball);
 }
 
-ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, std::int64_t now_ns,
+ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now_ns,
                                Slice const& slice) {
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
     double const radius_mm = physics.radius_mm;
@@ -120,8 +129,11 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3d const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
     Vec3d const accel = k_gravity_accel + air_drag_accel;
 
-    Vec3d new_v = prev_v + accel * k_physics_tick_seconds;
-    Vec3d new_pos = prev_pos + new_v * k_physics_tick_seconds;
+    // Unwrapped to a raw double: velocity/position aren't quantity-typed
+    // yet themselves (this pass converts mass and tick-seconds first).
+    double const dt_seconds = k_physics_tick_seconds.numerical_value_in(s);
+    Vec3d new_v = prev_v + accel * dt_seconds;
+    Vec3d new_pos = prev_pos + new_v * dt_seconds;
 
     // Decide bounce-vs-despawn for this projectile kind once, then apply
     // it uniformly to whichever surface(s) it hits this tick. Test ball
@@ -207,14 +219,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     return out;
 }
 
-bool isProjectileExpired(ProjectileState const& projectile_state, std::int64_t now_ns) {
+bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now_ns) {
     return now_ns - projectile_state.spawn_timestamp_ns >=
            yieldPropertiesForProjectile(projectile_state.kind).lifetime_ns;
 }
 
 template <SuitEntityType Suit>
 void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
-                                 std::int64_t now_ns, std::vector<ProjectileState>* projectiles) {
+                                 TickPoint now_ns, std::vector<ProjectileState>* projectiles) {
     Vec3d capsule_bottom_prev{};
     Vec3d capsule_top_prev{};
     capsuleAxisEndpoints(toVec3d(ego_prev.position) + Vec3d{0.0, 0.0, suit.heightMm() * 0.5},
@@ -260,7 +272,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
 
         if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
             FuseProperties const fuse = fuseProperties(kind);
-            std::int64_t const age_ns = now_ns - (*projectiles)[i].spawn_timestamp_ns;
+            NanosecondI64 const age_ns = now_ns - (*projectiles)[i].spawn_timestamp_ns;
             // Gated by the same bounce window stepProjectile uses for
             // ground/wall impacts -- a grenade/mortar necessarily spawns
             // close to whoever just fired it (within the spawn-clearance
@@ -312,10 +324,10 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             // (not just rounded) so a sub-1kg mass -- e.g. ChaingunRound's
             // 0.25kg -- can never round down to a no-op 0 damage hit.
             std::int64_t const direct_hit_damage =
-                std::max<std::int64_t>(1, std::llround(properties[i].mass_kg));
+                std::max<std::int64_t>(1, std::llround(properties[i].mass.numerical_value_in(kg)));
             applyDamage(*ego, static_cast<std::int32_t>(direct_hit_damage), now_ns);
             if (kind == ProjectileKind::k_test_ball) {
-                resolveBodyCollision(&velocities[i], properties[i].mass_kg, &ego_v, suit.massKg(),
+                resolveBodyCollision(&velocities[i], properties[i].mass, &ego_v, suit.mass(),
                                      normal, properties[i].restitution);
                 positions[i] = positions[i] + normal * penetration_mm;
             } else {
@@ -345,8 +357,8 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
                 positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
                 double const combined_restitution =
                     std::min(properties[i].restitution, properties[j].restitution);
-                resolveBodyCollision(&velocities[i], properties[i].mass_kg, &velocities[j],
-                                     properties[j].mass_kg, normal, combined_restitution);
+                resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
+                                     properties[j].mass, normal, combined_restitution);
                 positions[i] = positions[i] + normal * (penetration_mm * 0.5);
                 positions[j] = positions[j] - normal * (penetration_mm * 0.5);
             }
@@ -364,13 +376,13 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
 }
 
 template void resolveProjectileCollisions<LightSuit>(PlayerState*, PlayerState const&,
-                                                     LightSuit const&, std::int64_t,
+                                                     LightSuit const&, TickPoint,
                                                      std::vector<ProjectileState>*);
 template void resolveProjectileCollisions<MediumSuit>(PlayerState*, PlayerState const&,
-                                                      MediumSuit const&, std::int64_t,
+                                                      MediumSuit const&, TickPoint,
                                                       std::vector<ProjectileState>*);
 template void resolveProjectileCollisions<HeavySuit>(PlayerState*, PlayerState const&,
-                                                     HeavySuit const&, std::int64_t,
+                                                     HeavySuit const&, TickPoint,
                                                      std::vector<ProjectileState>*);
 
 // `out.id` is deliberately left at its default (0): a fresh, never-reused

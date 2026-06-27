@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/volume.hpp"
 
 namespace fpsz {
@@ -104,7 +105,7 @@ bool sweptSphereCapsuleOverlap(Vec3d const& sphere_start, Vec3d const& sphere_en
 // *static* terrain (infinite effective mass on one side); this one is
 // the general two-finite-mass exchange, for when both sides actually
 // move.
-void resolveBodyCollision(Vec3d* velocity_a, double mass_a_kg, Vec3d* velocity_b, double mass_b_kg,
-                          Vec3d const& normal, double restitution);
+void resolveBodyCollision(Vec3d* velocity_a, KilogramF64 mass_a, Vec3d* velocity_b,
+                          KilogramF64 mass_b, Vec3d const& normal, double restitution);
 
 }  // namespace fpsz

@@ -157,8 +157,9 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             ImGui::Text("%-18s%6lld us",
                         "total:", static_cast<long long>(hud_state.timing.total_us));
             constexpr double k_tick_budget_warn_fraction = 0.5;
-            constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
-                k_physics_tick_seconds * 1'000'000.0 * k_tick_budget_warn_fraction);
+            constexpr std::int64_t k_tick_budget_warn_us =
+                static_cast<std::int64_t>(k_physics_tick_seconds.numerical_value_in(s) *
+                                          1'000'000.0 * k_tick_budget_warn_fraction);
             if (hud_state.timing.total_us > k_tick_budget_warn_us) {
                 ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
                                    "warning: over %.0f%% of the 10ms tick budget",
@@ -378,9 +379,10 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
         ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
                                     weapon_bar_origin.y + k_weapon_hud_bar_height};
-        std::int64_t const cooldown_ns = firingPropertiesForWeapon(weapon_type).fire_cooldown_ns;
+        std::int64_t const cooldown_ns =
+            toNanos(firingPropertiesForWeapon(weapon_type).fire_cooldown_ns);
         std::int64_t const remaining_ns =
-            snapshot.weapon_cooldown_remaining_ns[static_cast<std::size_t>(weapon_type)];
+            toNanos(snapshot.weapon_cooldown_remaining_ns[static_cast<std::size_t>(weapon_type)]);
         float const reload_fraction = cooldown_ns > 0 ? 1.0f - static_cast<float>(remaining_ns) /
                                                                    static_cast<float>(cooldown_ns)
                                                       : 1.0f;

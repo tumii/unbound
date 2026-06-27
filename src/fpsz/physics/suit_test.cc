@@ -9,6 +9,8 @@
 namespace fpsz {
 namespace {
 
+using namespace mp_units::si::unit_symbols;
+
 // --- SuitEntityType: every concrete suit must satisfy the CRTP+concept
 // contract movement.hpp/physics_world.hpp constrain their templates on. ---
 
@@ -22,18 +24,18 @@ static_assert(SuitEntityType<HeavySuit>);
 
 TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     LightSuit const suit;
-    EXPECT_EQ(suit.massKg(), 100.0);
+    EXPECT_EQ(suit.mass(), 100.0 * kg);
     EXPECT_EQ(suit.heightMm(), 1800.0);
     EXPECT_EQ(suit.radiusMm(), 300.0);
     EXPECT_EQ(suit.collisionVolume().radius_mm, 300.0);
     EXPECT_EQ(suit.collisionVolume().segment_length_mm, 1200.0);
     EXPECT_EQ(suit.airDragCoeff(), 2e-6);
     EXPECT_EQ(suit.thrustAccelMmPerSecond2(), 19500.0);
-    EXPECT_EQ(suit.runTopSpeedMmPerSecond(), 10000.0);
+    EXPECT_EQ(suit.runTopSpeed(), 10000.0 * mm / s);
     EXPECT_EQ(suit.runAccelMmPerSecond2(), 64000.0);
     EXPECT_NEAR(suit.groundFrictionCoeff(), 6.38, 1e-9);
     EXPECT_EQ(suit.skiFrictionCoeff(), 0.01);
-    EXPECT_EQ(suit.skiMinSpeedMmPerSecond(), 8000.0);
+    EXPECT_EQ(suit.skiMinSpeed(), 8000.0 * mm / s);
     EXPECT_EQ(suit.jumpImpulseMmPerSecond(), 4500.0);
     EXPECT_EQ(suit.jumpDirectionalBoostMmPerSecond(), 3000.0);
     EXPECT_EQ(suit.dashImpulseMmPerSecond(), 4500.0);
@@ -59,7 +61,7 @@ TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
 
 TEST(MediumSuitTest, MatchesArmorsCsv) {
     MediumSuit const suit;
-    EXPECT_EQ(suit.massKg(), 300.0);
+    EXPECT_EQ(suit.mass(), 300.0 * kg);
     EXPECT_EQ(suit.heightMm(), 2000.0);
     EXPECT_EQ(suit.radiusMm(), 330.0);
     EXPECT_EQ(suit.airDragCoeff(), 4e-6);  // relative air drag: 2x
@@ -73,7 +75,7 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
 
 TEST(HeavySuitTest, MatchesArmorsCsv) {
     HeavySuit const suit;
-    EXPECT_EQ(suit.massKg(), 700.0);
+    EXPECT_EQ(suit.mass(), 700.0 * kg);
     EXPECT_EQ(suit.heightMm(), 2200.0);
     EXPECT_EQ(suit.radiusMm(), 370.0);
     EXPECT_EQ(suit.airDragCoeff(), 8e-6);  // relative air drag: 4x

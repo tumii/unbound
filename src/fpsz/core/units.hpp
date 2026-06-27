@@ -1,0 +1,78 @@
+#pragma once
+
+#include <mp-units/framework.h>
+#include <mp-units/systems/isq/space_and_time.h>
+#include <mp-units/systems/si.h>
+
+#include <cstdint>
+
+namespace fpsz {
+
+// Bare unit symbols (kg, m, mm, s, ...) available unqualified throughout
+// fpsz -- so a value is constructed as `100.0 * kg`, never
+// `100.0 * mp_units::si::kilogram`. mp-units deliberately has no
+// brace-init from a raw arithmetic type for any dimensioned unit
+// (`quantity<si::kilogram>{100.0}` is a compile error) specifically to
+// force the unit to be spelled at every construction site -- `* kg` is
+// that required spelling, not an optional shorthand.
+using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
+
+// mp-units quantity aliases for this project's physics types -- always
+// used through one of these, never spelled out as `mp_units::quantity<...>`
+// at the point of use. Naming convention: `UnitNameRepType`, e.g.
+// `MilliMeterI32` for `quantity<si::milli<si::metre>, std::int32_t>`,
+// `MilliMeterF64` for the same unit with a `double` representation. The
+// unit being part of the *type* (not a variable-name suffix like the
+// legacy `_mm`/`_kg` convention in core/types.hpp) is the whole point of
+// the migration; spelling the template out inline everywhere would just
+// trade one kind of verbosity for another. Add a new alias here the
+// first time a new unit/representation combination is actually needed,
+// following the same pattern -- not speculatively ahead of need.
+using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, double>;
+using SecondF64 = mp_units::quantity<mp_units::si::second, double>;
+// A *duration* / time delta -- fuse & bounce windows, cooldowns, the
+// dash double-tap window, the shield-regen delay, and any difference of
+// two timestamps. NOT an absolute timestamp: that's `TickPoint` below,
+// an affine *point*, so the type system forbids meaningless operations
+// like timestamp+timestamp while still allowing timestamp-timestamp (=
+// this duration) and timestamp+duration. The int64 nanosecond rep
+// preserves exact deterministic tick counting.
+using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, std::int64_t>;
+
+// Affine origin for simulation time: "tick 0" (sim start). There is no
+// wall-clock epoch in the deterministic model -- timestamps are
+// tick_index * 10ms measured from here.
+inline constexpr struct TickOrigin final : mp_units::absolute_point_origin<mp_units::isq::time> {
+} k_tick_origin;
+
+// An absolute *timestamp* -- a point on the simulation timeline, not a
+// duration. `a - b` of two TickPoints yields a NanosecondI64 duration;
+// `point + duration` yields a TickPoint; `point + point` is a compile
+// error (the affine-space safety the std::quantity/P3094 model gives).
+using TickPoint =
+    mp_units::quantity_point<mp_units::si::nano<mp_units::si::second>, k_tick_origin, std::int64_t>;
+
+using LengthI64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, std::int64_t>;
+using LengthF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, double>;
+using SpeedI64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second,
+                                    std::int64_t>;
+using SpeedF64 =
+    mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, double>;
+
+// Boundary helpers for code crossing between typed physics time and raw
+// int64 nanosecond counts -- chrono interop and the render/trail layer
+// (deliberately left untyped, render-side timing being out of the
+// physics-migration's scope). Usable from outside `namespace fpsz` as
+// `fpsz::toNanos(...)` / `fpsz::fromNanos(...)` without needing the bare
+// `ns` unit symbol in scope there (the `using namespace` above only
+// injects it within fpsz).
+constexpr std::int64_t toNanos(NanosecondI64 t) { return t.numerical_value_in(ns); }
+constexpr NanosecondI64 fromNanos(std::int64_t n) { return n * ns; }
+// Timestamp variants: offset-from-tick_origin as a raw int64 ns count,
+// and back. (Can't overload fromNanos on return type, hence the name.)
+constexpr std::int64_t toNanos(TickPoint t) {
+    return t.quantity_from_zero().numerical_value_in(ns);
+}
+constexpr TickPoint tickFromNanos(std::int64_t n) { return k_tick_origin + n * ns; }
+
+}  // namespace fpsz

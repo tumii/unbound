@@ -2,8 +2,10 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
@@ -28,10 +30,10 @@ struct PlayerDebugInfo {
 };
 
 struct PlayerState {
-    std::int64_t timestamp_ns = 0;  // tick_index * 10'000'000, derived not wall-clock-sampled
-    Vec3i position;                 // mm
-    Vec3iVel velocity;              // mm/s
-    std::int32_t energy = 1000;     // energy pool units, see constants.hpp
+    TickPoint timestamp_ns = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
+    Vec3i position;                             // mm
+    Vec3iVel velocity;                          // mm/s
+    std::int32_t energy = 1000;                 // energy pool units, see constants.hpp
     // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
     // armors.csv": armor-regen is explicitly 0 for every suit). Damage
     // hits `shield` first; only the overflow reaches this.
@@ -42,9 +44,9 @@ struct PlayerState {
     // `last_damage_ns`: see shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     // Timestamp of the last tick any damage (shield or armor) was taken,
-    // or -1 if never -- gates shield regen the same way last_jet_press_ns
-    // gates the dash double-tap window.
-    std::int64_t last_damage_ns = -1;
+    // or nullopt if never -- gates shield regen the same way
+    // last_jet_press_ns gates the dash double-tap window.
+    std::optional<TickPoint> last_damage_ns;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself (since
     // step() is now templated on the suit, but this state object alone
@@ -60,7 +62,7 @@ struct PlayerState {
     // Dash double-tap detection: rising-edge + last-press-timestamp
     // tracking for the jet key, kept in state so step() stays pure.
     bool prev_jet_held = false;
-    std::int64_t last_jet_press_ns = -1;
+    std::optional<TickPoint> last_jet_press_ns;  // nullopt = no prior press yet
 
     // Which weapon is equipped and how charged each weapon's cooldown is
     // -- genuinely part of the player's state (same footing as
@@ -75,7 +77,7 @@ struct PlayerState {
     // ("passive reload"), regardless of whether that weapon is even
     // available on the currently-equipped suit -- harmless to keep
     // decaying an unreachable slot's entry, simpler than special-casing.
-    std::array<std::int64_t, k_weapon_type_count> weapon_cooldown_remaining_ns{};
+    std::array<NanosecondI64, k_weapon_type_count> weapon_cooldown_remaining_ns{};
     bool prev_fire_held = false;  // rising-edge detection for semi-auto weapons, mirrors
                                   // prev_jump_held/prev_jet_held
 
@@ -92,7 +94,7 @@ struct PlayerState {
 };
 
 struct PlayerInputState {
-    std::int64_t timestamp_ns = 0;
+    TickPoint timestamp_ns = tickFromNanos(0);
     bool move_left = false;
     bool move_right = false;
     bool jump_key_held = false;  // "up": jump if grounded+not jetting, else jets up
@@ -115,7 +117,7 @@ struct PlayerInputState {
     // double-tap (triggering a dash) -- not a suit property (see
     // input_sampler.hpp's k_dash_double_tap_window_ns, which sampleInput
     // sets this from); input handling owns it, not the suit.
-    std::int64_t dash_double_tap_window_ns = 0;
+    NanosecondI64 dash_double_tap_window_ns = 0 * ns;
 };
 
 }  // namespace fpsz

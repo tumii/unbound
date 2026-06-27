@@ -2,6 +2,10 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 
 cc_library(
     name = "core",
-    hdrs = ["types.hpp"],
+    hdrs = [
+        "types.hpp",
+        "units.hpp",
+    ],
     visibility = ["//visibility:public"],
+    deps = ["@mp-units"],
 )

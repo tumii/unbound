@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/entity.hpp"
 #include "src/fpsz/physics/slot.hpp"
 #include "src/fpsz/physics/volume.hpp"
@@ -36,14 +37,14 @@ inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m/s
 inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
 inline constexpr double k_shared_ski_friction_coeff = 0.01;
-inline constexpr double k_shared_ski_min_speed_mm_per_second = 8000.0;  // 8 m/s
+inline constexpr SpeedF64 k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 inline constexpr double k_shared_dash_impulse_mm_per_second = 4500.0;
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 
 // CRTP base for LightSuit/MediumSuit/HeavySuit, on top of PhysicsEntity's
-// generic (massKg/airDragCoeff/collisionVolume) contract. Centralizes
+// generic (mass/airDragCoeff/collisionVolume) contract. Centralizes
 // everything that today would otherwise be hand-copied identically across
 // all three concrete suits:
 //  - the k_shared_* constants above are genuinely suit-independent today,
@@ -51,11 +52,11 @@ inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 //    accessor on each suit;
 //  - collisionVolume(), thrustAccelMmPerSecond2(), and groundFrictionCoeff()
 //    are *formulas* whose inputs vary per suit (radiusMm()/heightMm()/
-//    thrusterCount()/massKg()/airDragCoeff()) but whose shape doesn't, so
+//    thrusterCount()/mass()/airDragCoeff()) but whose shape doesn't, so
 //    they're computed once here from Derived's raw data rather than
 //    re-derived identically in every suit.
 // Derived need only supply the genuinely suit-specific raw values:
-// suitType(), name(), massKg(), airDragCoeff(), heightMm(), radiusMm(),
+// suitType(), name(), mass(), airDragCoeff(), heightMm(), radiusMm(),
 // thrusterCount(), dashEnergyCost(), energyMax(), energyRegenPerSecond(),
 // armorMax().
 template <typename Derived>
@@ -65,11 +66,15 @@ class SuitEntity : public PhysicsEntity<Derived> {
         return Capsule{Derived::radiusMm(), Derived::heightMm() - 2.0 * Derived::radiusMm()};
     }
     static constexpr double thrustAccelMmPerSecond2() {
-        return (Derived::thrusterCount() * k_thruster_force_newtons_per_unit / Derived::massKg()) *
-               1000.0;
+        // mass() is the one mp-units quantity in this formula so far
+        // (Stage 1 of the migration converts mass first); unwrapped to a
+        // raw double here since force/acceleration aren't quantity-typed
+        // yet themselves.
+        double const mass_value = Derived::mass().numerical_value_in(kg);
+        return (Derived::thrusterCount() * k_thruster_force_newtons_per_unit / mass_value) * 1000.0;
     }
-    static constexpr double runTopSpeedMmPerSecond() {
-        return k_shared_run_top_speed_mm_per_second;
+    static constexpr SpeedF64 runTopSpeed() {
+        return k_shared_run_top_speed_mm_per_second * mm / s;
     }
     static constexpr double runAccelMmPerSecond2() { return k_shared_run_accel_mm_per_second2; }
     static constexpr double groundFrictionCoeff() {
@@ -79,9 +84,7 @@ class SuitEntity : public PhysicsEntity<Derived> {
                k_shared_run_top_speed_mm_per_second;
     }
     static constexpr double skiFrictionCoeff() { return k_shared_ski_friction_coeff; }
-    static constexpr double skiMinSpeedMmPerSecond() {
-        return k_shared_ski_min_speed_mm_per_second;
-    }
+    static constexpr SpeedF64 skiMinSpeed() { return k_shared_ski_min_speed; }
     static constexpr double jumpImpulseMmPerSecond() { return k_shared_jump_impulse_mm_per_second; }
     static constexpr double jumpDirectionalBoostMmPerSecond() {
         return k_shared_jump_directional_boost_mm_per_second;
@@ -104,7 +107,7 @@ class LightSuit : public SuitEntity<LightSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_light; }
     static constexpr std::string_view name() { return "Light"; }
-    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr double airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
@@ -120,7 +123,7 @@ class LightSuit : public SuitEntity<LightSuit> {
     }
 
    private:
-    static constexpr double k_mass_kg = 100.0;
+    static constexpr KilogramF64 k_mass = 100.0 * kg;
     static constexpr double k_height_mm = 1800.0;
     static constexpr double k_radius_mm = 300.0;
     static constexpr double k_air_drag_coeff = 2e-6;  // CSV relative air drag: 1x
@@ -135,7 +138,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_medium; }
     static constexpr std::string_view name() { return "Medium"; }
-    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr double airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
@@ -151,7 +154,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     }
 
    private:
-    static constexpr double k_mass_kg = 300.0;
+    static constexpr KilogramF64 k_mass = 300.0 * kg;
     static constexpr double k_height_mm = 2000.0;
     // Radius isn't in the CSV -- assumed proportional to height at
     // Light's ratio (300/1800), rounded to a clean 10mm.
@@ -168,7 +171,7 @@ class HeavySuit : public SuitEntity<HeavySuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_heavy; }
     static constexpr std::string_view name() { return "Heavy"; }
-    static constexpr double massKg() { return k_mass_kg; }
+    static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr double airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
@@ -184,7 +187,7 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     }
 
    private:
-    static constexpr double k_mass_kg = 700.0;
+    static constexpr KilogramF64 k_mass = 700.0 * kg;
     static constexpr double k_height_mm = 2200.0;
     static constexpr double k_radius_mm = 370.0;      // see MediumSuit's comment
     static constexpr double k_air_drag_coeff = 8e-6;  // CSV relative air drag: 4x

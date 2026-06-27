@@ -64,7 +64,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     double const at_full = delta_v_at(k_radius_mm);
     double const beyond = delta_v_at(k_radius_mm * 1.5);
 
-    EXPECT_NEAR(at_center, k_peak_impulse / LightSuit{}.massKg(), 1.0);
+    EXPECT_NEAR(at_center, k_peak_impulse / LightSuit{}.mass().numerical_value_in(kg), 1.0);
     EXPECT_NEAR(at_half, at_center * 0.5, 1.0);
     EXPECT_NEAR(at_full, 0.0, 1e-6);
     EXPECT_NEAR(beyond, 0.0, 1e-6);
@@ -165,7 +165,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     explosion.position = Vec3i{0, 0, 0};
     explosion.radius_mm = 4000.0;
     explosion.source_projectile_kind = ProjectileKind::k_mortar;
-    explosion.spawn_timestamp_ns = 1'000'000'000;
+    explosion.spawn_timestamp_ns = tickFromNanos(1'000'000'000);
 
     PlayerState ego;
     ego.position = Vec3i{0, 0, 0};  // exact center -- full peak damage

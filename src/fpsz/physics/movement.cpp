@@ -14,7 +14,7 @@ Vec3d tangentialVelocity(Vec3d const& velocity, Vec3d const& ground_normal) {
     return velocity - ground_normal * dot(velocity, ground_normal);
 }
 
-// Full leg-drive strength up to suit.skiMinSpeedMmPerSecond(), fading
+// Full leg-drive strength up to suit.skiMinSpeed(), fading
 // linearly to zero by suit.runTopSpeedMmPerSecond() -- the same two
 // speeds that bound "skiing isn't worth it yet" already, reused here so
 // drive phases out smoothly across that range instead of vanishing the
@@ -22,11 +22,13 @@ Vec3d tangentialVelocity(Vec3d const& velocity, Vec3d const& ground_normal) {
 // uphill climb right at the threshold, or makes speed oscillate around
 // it).
 template <SuitEntityType Suit>
-double driveAccelMagnitude(Suit const& suit, double speed) {
-    if (speed <= suit.skiMinSpeedMmPerSecond()) return suit.runAccelMmPerSecond2();
-    if (speed >= suit.runTopSpeedMmPerSecond()) return 0.0;
-    double const t = (speed - suit.skiMinSpeedMmPerSecond()) /
-                     (suit.runTopSpeedMmPerSecond() - suit.skiMinSpeedMmPerSecond());
+double driveAccelMagnitude(Suit const& suit, SpeedF64 speed) {
+    if (speed <= suit.skiMinSpeed()) return suit.runAccelMmPerSecond2();
+    if (speed >= suit.runTopSpeed()) return 0.0;
+    // Ratio of two speeds is dimensionless; mp-units won't implicitly
+    // narrow that to a bare double, so take it in the shared mm/s unit.
+    double const t = (speed - suit.skiMinSpeed()).numerical_value_in(mm / s) /
+                     (suit.runTopSpeed() - suit.skiMinSpeed()).numerical_value_in(mm / s);
     return suit.runAccelMmPerSecond2() * (1.0 - t);
 }
 
@@ -36,7 +38,7 @@ template <SuitEntityType Suit>
 Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
                      Vec3d const& walk_direction) {
     if (dot(walk_direction, walk_direction) < 1e-9) return Vec3d{};
-    double const magnitude = driveAccelMagnitude(suit, std::sqrt(dot(velocity, velocity)));
+    double const magnitude = driveAccelMagnitude(suit, std::sqrt(dot(velocity, velocity)) * mm / s);
     if (magnitude <= 0.0) return Vec3d{};
     Vec3d const on_slope =
         normalized(walk_direction - ground_normal * dot(walk_direction, ground_normal));
@@ -63,7 +65,8 @@ Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& grou
         friction_decel_magnitude += k_stiction_max_decel_mm_per_second2 *
                                     (1.0 - tangential_speed / k_stiction_speed_mm_per_second);
     }
-    double const max_decel_this_tick = tangential_speed / k_physics_tick_seconds;
+    double const max_decel_this_tick =
+        tangential_speed / k_physics_tick_seconds.numerical_value_in(s);
     friction_decel_magnitude = std::min(friction_decel_magnitude, max_decel_this_tick);
     return normalized(tangential) * -friction_decel_magnitude;
 }

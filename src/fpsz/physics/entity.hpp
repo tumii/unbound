@@ -3,13 +3,14 @@
 #include <concepts>
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
 
 namespace fpsz {
 
 // Static-polymorphism interface for any dynamic body in the simulation (a
 // player suit, a projectile, ...) -- CRTP, not virtual dispatch, per this
 // project's "never use runtime polymorphism" rule. `Derived` must provide
-// massKg(), airDragCoeff(), and collisionVolume() as static constexpr
+// mass(), airDragCoeff(), and collisionVolume() as static constexpr
 // functions; this base has no data members of its own (the concrete suit/
 // projectile classes own all their tunables) and exists for two things:
 // (1) documenting the handful of properties every entity genuinely shares,
@@ -26,7 +27,7 @@ namespace fpsz {
 template <typename Derived>
 class PhysicsEntity {
    public:
-    static constexpr double massKg() { return Derived::massKg(); }
+    static constexpr KilogramF64 mass() { return Derived::mass(); }
     static constexpr double airDragCoeff() { return Derived::airDragCoeff(); }
     static constexpr auto collisionVolume() { return Derived::collisionVolume(); }
 };
