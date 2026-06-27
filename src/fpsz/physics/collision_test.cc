@@ -13,6 +13,8 @@
 namespace fpsz {
 namespace {
 
+using namespace mp_units::si::unit_symbols;
+
 double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
 
 constexpr double k_pi = 3.14159265358979323846;
@@ -430,7 +432,7 @@ TEST(ResolveBodyCollisionTest, ConservesMomentumForAnyMassesAndRestitution) {
             Vec3d vb{2000, 0, 0};   // and vb moves toward +normal
             Vec3d const momentum_before = va * mass_a + vb * mass_b;
 
-            resolveBodyCollision(&va, mass_a, &vb, mass_b, normal, restitution);
+            resolveBodyCollision(&va, mass_a * kg, &vb, mass_b * kg, normal, restitution);
 
             Vec3d const momentum_after = va * mass_a + vb * mass_b;
             EXPECT_NEAR(momentum_before.x, momentum_after.x, 1e-3)
@@ -445,7 +447,7 @@ TEST(ResolveBodyCollisionTest, FullyElasticConservesNormalRelativeSpeed) {
     Vec3d vb{1000, 0, 0};
     double const approach_speed = -dot(va - vb, normal);  // positive: closing speed
 
-    resolveBodyCollision(&va, 10.0, &vb, 10.0, normal, 1.0);
+    resolveBodyCollision(&va, 10.0 * kg, &vb, 10.0 * kg, normal, 1.0);
 
     double const separation_speed = dot(va - vb, normal);  // positive: now separating
     EXPECT_NEAR(separation_speed, approach_speed, 1e-3);
@@ -455,7 +457,7 @@ TEST(ResolveBodyCollisionTest, FullyInelasticLeavesNoRelativeNormalVelocity) {
     Vec3d va{-5000, 0, 0};
     Vec3d vb{1000, 0, 0};
 
-    resolveBodyCollision(&va, 10.0, &vb, 30.0, Vec3d{1, 0, 0}, 0.0);
+    resolveBodyCollision(&va, 10.0 * kg, &vb, 30.0 * kg, Vec3d{1, 0, 0}, 0.0);
 
     EXPECT_NEAR(va.x, vb.x, 1e-3);
 }
@@ -467,7 +469,7 @@ TEST(ResolveBodyCollisionTest, PartialRestitutionMatchesCoefficientDefinition) {
     double const approach_speed = -dot(va - vb, normal);
     constexpr double k_restitution = 0.9;
 
-    resolveBodyCollision(&va, 5.0, &vb, 100.0, normal, k_restitution);
+    resolveBodyCollision(&va, 5.0 * kg, &vb, 100.0 * kg, normal, k_restitution);
 
     double const separation_speed = dot(va - vb, normal);
     EXPECT_NEAR(separation_speed, k_restitution * approach_speed, 1e-3);
@@ -480,7 +482,7 @@ TEST(ResolveBodyCollisionTest, HeavyBodyIsBarelyAffectedByLightBody) {
     Vec3d ball_v{-10000, 0, 0};  // approaching the capsule along -x
     Vec3d capsule_v{0, 0, 0};
 
-    resolveBodyCollision(&ball_v, 5.0, &capsule_v, 100.0, Vec3d{1, 0, 0}, 0.9);
+    resolveBodyCollision(&ball_v, 5.0 * kg, &capsule_v, 100.0 * kg, Vec3d{1, 0, 0}, 0.9);
 
     EXPECT_LT(length(capsule_v), length(Vec3d{-10000, 0, 0}) * 0.2);
     EXPECT_GT(length(capsule_v), 0.0);  // but it's not literally immovable
@@ -492,7 +494,7 @@ TEST(ResolveBodyCollisionTest, NoOpWhenAlreadySeparating) {
     Vec3d const va_before = va;
     Vec3d const vb_before = vb;
 
-    resolveBodyCollision(&va, 10.0, &vb, 10.0, Vec3d{0, 0, 1}, 0.9);
+    resolveBodyCollision(&va, 10.0 * kg, &vb, 10.0 * kg, Vec3d{0, 0, 1}, 0.9);
 
     EXPECT_NEAR(va.z, va_before.z, 1e-9);
     EXPECT_NEAR(vb.z, vb_before.z, 1e-9);

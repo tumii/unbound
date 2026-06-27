@@ -96,6 +96,6 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 // applyExplosionForce's splash damage (both physics-thread-side, never
 // main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in
 // exactly one place.
-void applyDamage(PlayerState& state, std::int32_t damage, std::int64_t now_ns);
+void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now_ns);
 
 }  // namespace fpsz

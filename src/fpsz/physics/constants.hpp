@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "src/fpsz/core/units.hpp"
+
 namespace fpsz {
 
 // Genuinely universal, entity-independent constants only -- everything
@@ -12,7 +14,7 @@ namespace fpsz {
 // PhysicsEntity convention (see entity.hpp) -- no data members in
 // PhysicsEntity itself.
 
-inline constexpr double k_physics_tick_seconds = 0.01;  // 100 Hz, n = 10ms
+inline constexpr SecondF64 k_physics_tick_seconds = 0.01 * s;  // 100 Hz, n = 10ms
 
 inline constexpr double k_gravity_mm_per_second2 = 9810.0;
 
@@ -70,6 +72,6 @@ inline constexpr double k_stiction_max_decel_mm_per_second2 = 20000.0;  // extra
 // formula in a later manual tuning pass; see physics_world.hpp's
 // shieldRegenRateHpPerSecond.
 inline constexpr std::int32_t k_shield_max_hitpoints = 500;
-inline constexpr std::int64_t k_shield_regen_delay_ns = 3'000'000'000;  // 3s
+inline constexpr NanosecondI64 k_shield_regen_delay_ns = 3'000'000'000 * ns;  // 3s
 
 }  // namespace fpsz

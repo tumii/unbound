@@ -77,7 +77,7 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
 
-void applyDamage(PlayerState& state, std::int32_t damage, std::int64_t now_ns) {
+void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now_ns) {
     if (damage <= 0) return;
     std::int32_t const shield_absorbed = std::min(state.shield, damage);
     state.shield -= shield_absorbed;
@@ -89,6 +89,11 @@ void applyDamage(PlayerState& state, std::int32_t damage, std::int64_t now_ns) {
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, Slice const& slice) {
+    // Unwrapped once here, used throughout: velocity/position/energy
+    // aren't quantity-typed yet themselves (mass was Stage 1's first
+    // conversion; this is its second), so the rest of this function
+    // stays in plain double space.
+    double const dt_seconds = k_physics_tick_seconds.numerical_value_in(s);
     GroundSample const ground0 = sampleGround(map, static_cast<double>(prev.position.x),
                                               static_cast<double>(prev.position.y));
     Vec3d const normal0{ground0.normal_x, ground0.normal_y, ground0.normal_z};
@@ -120,11 +125,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // tracking lives in PlayerState so step() stays a pure function of
     // (prev, input, map).
     bool const jet_rising = input.jet_modifier_held && !prev.prev_jet_held;
-    std::int64_t new_last_jet_press_ns = prev.last_jet_press_ns;
+    std::optional<TickPoint> new_last_jet_press_ns = prev.last_jet_press_ns;
     bool dash_double_tap = false;
     if (jet_rising) {
-        if (prev.last_jet_press_ns >= 0 &&
-            prev.timestamp_ns - prev.last_jet_press_ns <= input.dash_double_tap_window_ns) {
+        if (prev.last_jet_press_ns &&
+            prev.timestamp_ns - *prev.last_jet_press_ns <= input.dash_double_tap_window_ns) {
             dash_double_tap = true;
         }
         new_last_jet_press_ns = prev.timestamp_ns;
@@ -172,7 +177,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     } else if (grounded) {
         jump_rising_edge = input.jump_key_held && !prev.prev_jump_held;
 
-        // The skiMinSpeedMmPerSecond() gate exists only to stop a
+        // The skiMinSpeed() gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
         // would otherwise get near-zero friction *and* full drive at
         // once, trivializing the "build up momentum first" point of
@@ -187,7 +192,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         double const tangential_speed = std::sqrt(dot(v_tangential, v_tangential));
         bool const walking = dot(walk_direction, walk_direction) > 1e-9;
         bool const effective_skiing =
-            input.ski_key_held && (!walking || tangential_speed >= suit.skiMinSpeedMmPerSecond());
+            input.ski_key_held &&
+            (!walking || tangential_speed >= suit.skiMinSpeed().numerical_value_in(mm / s));
 
         if (effective_skiing) {
             // Directional: the 2D test view always constrains skiing to
@@ -212,7 +218,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     Vec3d const air_drag_accel = airDragAccel(suit, prev_v);
     accel = accel + air_drag_accel;
 
-    Vec3d new_v = prev_v + accel * k_physics_tick_seconds;
+    Vec3d new_v = prev_v + accel * dt_seconds;
 
     if (jump_rising_edge) {
         new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
@@ -224,9 +230,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         new_v = new_v + dash_dir * suit.dashImpulseMmPerSecond();
     }
 
-    Vec3d new_pos{static_cast<double>(prev.position.x) + new_v.x * k_physics_tick_seconds,
-                  static_cast<double>(prev.position.y) + new_v.y * k_physics_tick_seconds,
-                  static_cast<double>(prev.position.z) + new_v.z * k_physics_tick_seconds};
+    Vec3d new_pos{static_cast<double>(prev.position.x) + new_v.x * dt_seconds,
+                  static_cast<double>(prev.position.y) + new_v.y * dt_seconds,
+                  static_cast<double>(prev.position.z) + new_v.z * dt_seconds};
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
@@ -275,11 +281,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     std::int32_t new_energy = prev.energy;
     if (dash_triggered) new_energy -= suit.dashEnergyCost();
     if (jetting) {
-        new_energy -=
-            static_cast<std::int32_t>(suit.energyDrainPerSecond() * k_physics_tick_seconds);
+        new_energy -= static_cast<std::int32_t>(suit.energyDrainPerSecond() * dt_seconds);
     } else {
-        new_energy +=
-            static_cast<std::int32_t>(suit.energyRegenPerSecond() * k_physics_tick_seconds);
+        new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
     }
     if (new_energy < 0) new_energy = 0;
     if (new_energy > suit.energyMax()) new_energy = suit.energyMax();
@@ -289,13 +293,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // `double` before narrowing to int32_t: the rate genuinely reaches
     // astronomically large values a few seconds into the curve, which
     // would be UB to truncate directly.
-    std::int64_t const time_since_damage_ns = prev.timestamp_ns - prev.last_damage_ns;
+    // No recorded damage yet means "infinitely long ago", i.e. the gate
+    // is open; otherwise gate on the elapsed time since the last hit.
     double new_shield_hp = static_cast<double>(prev.shield);
+    NanosecondI64 const time_since_damage_ns =
+        prev.last_damage_ns ? prev.timestamp_ns - *prev.last_damage_ns : k_shield_regen_delay_ns;
     if (time_since_damage_ns >= k_shield_regen_delay_ns) {
+        // value_cast to a double rep before asking for seconds: a direct
+        // ns->s read on the int64 rep would be a lossy (truncating) unit
+        // conversion mp-units rejects at compile time.
         double const seconds_since_gate_opened =
-            static_cast<double>(time_since_damage_ns - k_shield_regen_delay_ns) / 1e9;
-        new_shield_hp +=
-            shieldRegenRateHpPerSecond(seconds_since_gate_opened) * k_physics_tick_seconds;
+            mp_units::value_cast<double>(time_since_damage_ns - k_shield_regen_delay_ns)
+                .numerical_value_in(s);
+        new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
     }
     new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
     std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
@@ -312,15 +322,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Passive reload: every weapon's cooldown decays this tick -- the
     // equipped one at full speed, every other at half speed -- regardless
-    // of whether anything fires. Tick-driven (k_physics_tick_seconds, not
+    // of whether anything fires. Tick-driven (dt_seconds, not
     // wall-clock), so recovery is identical at any render frame rate;
     // harmless to keep decaying a slot the current suit can't even reach.
-    std::array<std::int64_t, k_weapon_type_count> new_cooldowns = prev.weapon_cooldown_remaining_ns;
+    std::array<NanosecondI64, k_weapon_type_count> new_cooldowns =
+        prev.weapon_cooldown_remaining_ns;
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         double const reload_rate = static_cast<WeaponType>(i) == new_current_weapon ? 1.0 : 0.5;
-        std::int64_t const recovered_ns =
-            static_cast<std::int64_t>(k_physics_tick_seconds * 1e9 * reload_rate);
-        new_cooldowns[i] = std::max<std::int64_t>(0, new_cooldowns[i] - recovered_ns);
+        NanosecondI64 const recovered_ns =
+            static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
+        new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered_ns);
     }
 
     // Fire decision: the chaingun is full-auto (fires every tick
@@ -334,14 +345,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool const is_automatic_weapon = new_current_weapon == WeaponType::k_chaingun;
     std::size_t const firing_weapon_index = static_cast<std::size_t>(new_current_weapon);
     bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
-                                new_cooldowns[firing_weapon_index] <= 0;
+                                new_cooldowns[firing_weapon_index] <= 0 * ns;
     if (fire_requested) {
         new_cooldowns[firing_weapon_index] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown_ns;
     }
 
     PlayerState out;
-    out.timestamp_ns = prev.timestamp_ns + static_cast<std::int64_t>(k_physics_tick_seconds * 1e9);
+    out.timestamp_ns = prev.timestamp_ns + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
     out.position = Vec3i{roundToMm(new_pos.x), roundToMm(new_pos.y), roundToMm(new_pos.z)};
     out.velocity = Vec3iVel{roundToMm(new_v.x), roundToMm(new_v.y), roundToMm(new_v.z)};
     out.energy = new_energy;

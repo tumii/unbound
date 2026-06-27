@@ -17,13 +17,13 @@ struct Explosion {
     Vec3i position;
     double radius_mm = 0.0;
     ProjectileKind source_projectile_kind = ProjectileKind::k_test_ball;
-    std::int64_t spawn_timestamp_ns = 0;  // for the *visual* fade only -- the force below is
-                                          // applied once, at creation, never re-applied
+    TickPoint spawn_timestamp_ns = tickFromNanos(0);  // for the *visual* fade only -- the force
+                                                      // below is applied once, never re-applied
 };
 
 // One-shot outward impulse: falls off LINEARLY from peak_impulse at
 // distance 0 to exactly 0 at explosion.radius_mm, then
-// velocity_change = impulse_vector / mass_kg (the engine's impulse, not
+// velocity_change = impulse_vector / mass (the engine's impulse, not
 // SI force -- same convention ResolveBodyCollision uses elsewhere, but
 // this is NOT a two-body contact resolution: no restitution, one-sided
 // (only targets move, the explosion has no mass/velocity of its own to

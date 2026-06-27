@@ -4,7 +4,7 @@
 
 namespace fpsz {
 
-PlayerInputState sampleInput(std::int64_t now_ns, Vec3d const& aim_world_position,
+PlayerInputState sampleInput(TickPoint now_ns, Vec3d const& aim_world_position,
                              WeaponType desired_weapon) {
     bool const* keys = SDL_GetKeyboardState(nullptr);
     SDL_MouseButtonFlags const mouse_buttons = SDL_GetMouseState(nullptr, nullptr);

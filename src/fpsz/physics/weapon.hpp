@@ -55,14 +55,14 @@ class Melee : public WeaponEntity<Melee> {
     static constexpr WeaponType weaponType() { return WeaponType::k_melee; }
     static constexpr std::string_view name() { return "Melee"; }
     static constexpr SlotCategory slotCategory() { return SlotCategory::k_melee; }
-    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr NanosecondI64 fireCooldownNs() { return k_fire_cooldown_ns; }
     static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_test_ball; }
 
    private:
     static constexpr double k_launch_speed_mm_per_second = 130'000.0;  // 130 m/s
-    static constexpr std::int64_t k_fire_cooldown_ns = 0;  // unlimited -- the original test
-                                                           // weapon, predates rate limiting
+    static constexpr NanosecondI64 k_fire_cooldown_ns = 0 * ns;  // unlimited -- the original test
+                                                                 // weapon, predates rate limiting
 };
 
 // Hold-to-fire, very fast, small spinup-free chaingun -- fires
@@ -72,13 +72,14 @@ class Chaingun : public WeaponEntity<Chaingun> {
     static constexpr WeaponType weaponType() { return WeaponType::k_chaingun; }
     static constexpr std::string_view name() { return "Chaingun"; }
     static constexpr SlotCategory slotCategory() { return SlotCategory::k_sidearm; }
-    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr NanosecondI64 fireCooldownNs() { return k_fire_cooldown_ns; }
     static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
 
    private:
     static constexpr double k_launch_speed_mm_per_second = 833'333.33;  // 3000 kph
-    static constexpr std::int64_t k_fire_cooldown_ns = 66'666'667;      // ~15 rounds/s ("fast" rof)
+    static constexpr NanosecondI64 k_fire_cooldown_ns =
+        66'666'667 * ns;  // ~15 rounds/s ("fast" rof)
 };
 
 // Basically a rocket launcher -- fires DiscProjectile (projectile.hpp),
@@ -88,13 +89,14 @@ class DiscLauncher : public WeaponEntity<DiscLauncher> {
     static constexpr WeaponType weaponType() { return WeaponType::k_disc_launcher; }
     static constexpr std::string_view name() { return "Disc Launcher"; }
     static constexpr SlotCategory slotCategory() { return SlotCategory::k_small; }
-    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr NanosecondI64 fireCooldownNs() { return k_fire_cooldown_ns; }
     static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
 
    private:
     static constexpr double k_launch_speed_mm_per_second = 138'888.89;  // 500 kph
-    static constexpr std::int64_t k_fire_cooldown_ns = 666'666'667;  // ~1.5 shots/s ("medium" rof)
+    static constexpr NanosecondI64 k_fire_cooldown_ns =
+        666'666'667 * ns;  // ~1.5 shots/s ("medium" rof)
 };
 
 // Slow, high-arcing -- fires GrenadeProjectile (projectile.hpp), which
@@ -105,14 +107,15 @@ class GrenadeLauncher : public WeaponEntity<GrenadeLauncher> {
     static constexpr WeaponType weaponType() { return WeaponType::k_grenade_launcher; }
     static constexpr std::string_view name() { return "Grenade Launcher"; }
     static constexpr SlotCategory slotCategory() { return SlotCategory::k_medium; }
-    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr NanosecondI64 fireCooldownNs() { return k_fire_cooldown_ns; }
     static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
 
    private:
     static constexpr double k_launch_speed_mm_per_second = 69'444.44;  // 250 kph
-    static constexpr std::int64_t k_fire_cooldown_ns = 666'666'667;    // ~1.5 shots/s, same as disc
-                                                                       // ("medium" rof for both)
+    static constexpr NanosecondI64 k_fire_cooldown_ns =
+        666'666'667 * ns;  // ~1.5 shots/s, same as disc
+                           // ("medium" rof for both)
 };
 
 // Heavy-armor-only, large-slot artillery piece -- fires MortarShell
@@ -125,7 +128,7 @@ class Mortar : public WeaponEntity<Mortar> {
     static constexpr WeaponType weaponType() { return WeaponType::k_mortar; }
     static constexpr std::string_view name() { return "Mortar"; }
     static constexpr SlotCategory slotCategory() { return SlotCategory::k_large; }
-    static constexpr std::int64_t fireCooldownNs() { return k_fire_cooldown_ns; }
+    static constexpr NanosecondI64 fireCooldownNs() { return k_fire_cooldown_ns; }
     static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
 
@@ -133,8 +136,8 @@ class Mortar : public WeaponEntity<Mortar> {
     // Slower than GrenadeLauncher's 250 kph, per a later tuning pass --
     // a heavier shell lobbed less briskly.
     static constexpr double k_launch_speed_mm_per_second = 55'555.56;  // 200 kph
-    static constexpr std::int64_t k_fire_cooldown_ns =
-        1'500'000'000;  // ~0.67 shots/s ("slow-" rof)
+    static constexpr NanosecondI64 k_fire_cooldown_ns =
+        1'500'000'000 * ns;  // ~0.67 shots/s ("slow-" rof)
 };
 
 // HUD/debug text and the loadout/firing-control runtime lookups -- a
@@ -195,7 +198,7 @@ inline ProjectileKind projectileKindForWeapon(WeaponType weapon_type) {
 // stepProjectile's per-tick math, hence a separate lookup rather than
 // folding into ProjectilePhysicsProperties (projectile.hpp).
 struct WeaponFiringProperties {
-    std::int64_t fire_cooldown_ns = 0;
+    NanosecondI64 fire_cooldown_ns = 0 * ns;
     double launch_speed_mm_per_second = 0.0;
 };
 inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) {

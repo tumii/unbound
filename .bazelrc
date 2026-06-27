@@ -1,3 +1,8 @@
 build --cxxopt=-std=c++20
 build --host_cxxopt=-std=c++20
-build --repo_env=CC=clang
+# clang-22 (the bare "clang" on PATH) has a confirmed, currently-open
+# regression breaking mp-units (llvm/llvm-project#175831) -- pinned to
+# clang-21 instead, which doesn't have it. clang21 is an Arch/Manjaro
+# `extra` repo package (already installed alongside the default clang),
+# not symlinked onto PATH as "clang-21", hence the full path.
+build --repo_env=CC=/usr/lib/llvm21/bin/clang-21

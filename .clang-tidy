@@ -28,7 +28,13 @@
 # Brace placement (OTB) is a formatting, not naming, concern -- see
 # .clang-format's BreakBeforeBraces instead.
 Checks: '-*,readability-identifier-naming'
-HeaderFilterRegex: 'src/.*'
+# Anchored to THIS project's own subtree. The previous 'src/.*' was an
+# unanchored substring match that also caught vendored headers under
+# bazel's external repos (e.g. .../+http_archive+mp-units/src/core/...),
+# so a `--fix` pass rewrote mp-units' own identifiers and broke the
+# build. 'src/fpsz/' only matches our headers, never third-party ones
+# (mp-units lives under .../mp-units/src/core|systems/, no 'src/fpsz').
+HeaderFilterRegex: 'src/fpsz/.*'
 CheckOptions:
   - key: readability-identifier-naming.FunctionCase
     value: camelBack

@@ -15,3 +15,11 @@ http_archive(
     strip_prefix = "imgui-1.92.8",
     build_file = "//third_party/imgui:BUILD.imgui.bazel",
 )
+
+http_archive(
+    name = "mp-units",
+    url = "https://github.com/mpusz/mp-units/archive/refs/tags/v2.5.0.tar.gz",
+    sha256 = "a6bd48bee699f11f0ed5b04b8c5006d15f76e6d898e058db3880554d2e47a400",
+    strip_prefix = "mp-units-2.5.0",
+    build_file = "//third_party/mp-units:BUILD.mp-units.bazel",
+)

@@ -102,15 +102,20 @@ bool sphereCapsuleOverlap(Vec3d const& sphere_center, double sphere_radius_mm,
                                capsule_radius_mm, normal, penetration_mm);
 }
 
-void resolveBodyCollision(Vec3d* velocity_a, double mass_a_kg, Vec3d* velocity_b, double mass_b_kg,
-                          Vec3d const& normal, double restitution) {
+void resolveBodyCollision(Vec3d* velocity_a, KilogramF64 mass_a, Vec3d* velocity_b,
+                          KilogramF64 mass_b, Vec3d const& normal, double restitution) {
     double const relative_normal_velocity = dot(*velocity_a - *velocity_b, normal);
     if (relative_normal_velocity >= 0.0) return;  // already separating
 
+    // Unwrapped to raw doubles: velocity/impulse aren't quantity-typed
+    // yet themselves (this pass converts mass first), so the formula
+    // stays in plain double space from here.
+    double const mass_a_value = mass_a.numerical_value_in(kg);
+    double const mass_b_value = mass_b.numerical_value_in(kg);
     double const impulse =
-        -(1.0 + restitution) * relative_normal_velocity / (1.0 / mass_a_kg + 1.0 / mass_b_kg);
-    *velocity_a = *velocity_a + normal * (impulse / mass_a_kg);
-    *velocity_b = *velocity_b - normal * (impulse / mass_b_kg);
+        -(1.0 + restitution) * relative_normal_velocity / (1.0 / mass_a_value + 1.0 / mass_b_value);
+    *velocity_a = *velocity_a + normal * (impulse / mass_a_value);
+    *velocity_b = *velocity_b - normal * (impulse / mass_b_value);
 }
 
 int chooseSweepSubstepCount(double relative_displacement_mm, double combined_radius_mm) {

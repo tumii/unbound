@@ -45,6 +45,11 @@ struct Capsule : Volume<Capsule> {
 // sphere never has a segment to begin with.
 struct Sphere : Volume<Sphere> {
     double radius_mm = 0.0;
+    // Deliberately named to match Capsule's instance member so the
+    // Volume<Derived> CRTP can read `self().segment_length_mm` uniformly
+    // for both shapes -- NOT k_-prefixed despite being static constexpr,
+    // since the structural CRTP contract dictates the name here.
+    // NOLINTNEXTLINE(readability-identifier-naming)
     static constexpr double segment_length_mm = 0.0;
 
     constexpr Sphere() = default;

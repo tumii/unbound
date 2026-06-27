@@ -70,7 +70,8 @@ constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 // behind.
 constexpr double k_tick_budget_warn_fraction = 0.5;
 constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
-    fpsz::k_physics_tick_seconds * 1'000'000.0 * k_tick_budget_warn_fraction);
+    fpsz::k_physics_tick_seconds.numerical_value_in(mp_units::si::second) * 1'000'000.0 *
+    k_tick_budget_warn_fraction);
 // Rate-limits the warning print itself -- a sustained overrun should
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
@@ -270,7 +271,8 @@ void runPhysicsThread(std::stop_token stop_token,
             explosions.push_back(explosion);
         }
         std::erase_if(explosions, [&](fpsz::Explosion const& e) {
-            return state.timestamp_ns - e.spawn_timestamp_ns >= k_explosion_visual_lifetime_ns;
+            return fpsz::toNanos(state.timestamp_ns - e.spawn_timestamp_ns) >=
+                   k_explosion_visual_lifetime_ns;
         });
 
         std::erase_if(projectiles, [&](fpsz::ProjectileState const& p) {
@@ -298,7 +300,9 @@ void runPhysicsThread(std::stop_token stop_token,
                          "collisions=%lldus\n",
                          static_cast<long long>(timing.total_us),
                          static_cast<long long>(k_tick_budget_warn_us),
-                         static_cast<long long>(fpsz::k_physics_tick_seconds * 1'000'000.0),
+                         static_cast<long long>(
+                             fpsz::k_physics_tick_seconds.numerical_value_in(mp_units::si::second) *
+                             1'000'000.0),
                          timing.projectile_count, static_cast<long long>(ego_step_us),
                          static_cast<long long>(projectiles_step_us),
                          static_cast<long long>(collision_resolve_us));
@@ -381,7 +385,7 @@ int main() {
     // entries accumulate correctly across frames even as other
     // projectiles spawn/expire and shift the snapshot vector's indices.
     // A trail is only erased once it has no entries left of its own
-    // (i.e. it's allowed to fade out for up to kTrailLifetimeNs even
+    // (i.e. it's allowed to fade out for up to kTraillifetime even
     // after its ball has despawned), not the instant the ball is gone.
     std::map<std::uint64_t, std::vector<fpsz::TrailEntry>> projectile_trails;
     std::int64_t last_projectile_trail_tick_ns = -1;
@@ -532,13 +536,17 @@ int main() {
             fpsz::screenToWorld(camera, active_slice, mouse_x, mouse_y);
 
         fpsz::PlayerInputState const input =
-            fpsz::sampleInput(now_ns, aim_world_position, desired_weapon);
+            fpsz::sampleInput(fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon);
         input_buffer.publish(input);
 
         fpsz::PlayerState const snapshot = state_buffer.read();
         std::vector<fpsz::ProjectileState> const projectiles = projectile_buffer.read();
         std::vector<fpsz::Explosion> const explosions = explosion_buffer.read();
         fpsz::PhysicsTickTiming const timing = timing_buffer.read();
+        // Unwrapped once for the render/trail bookkeeping below, which is
+        // kept in raw int64 nanoseconds (render-side timing is out of the
+        // physics-units migration's scope -- see core/units.hpp).
+        std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp_ns);
 
         // Armor depleted -- "triggers the respawn screen": reuses the
         // same bird's-eye picker the K key opens manually, rather than a
@@ -556,26 +564,25 @@ int main() {
         fpsz::followCamera(&camera, slice_coord, static_cast<double>(snapshot.position.z), map,
                            active_slice, k_window_width, k_window_height);
 
-        if (snapshot.timestamp_ns != last_trail_tick_ns) {
-            trail.push_back(fpsz::TrailEntry{snapshot.timestamp_ns, snapshot.position});
-            last_trail_tick_ns = snapshot.timestamp_ns;
+        if (snapshot_ns != last_trail_tick_ns) {
+            trail.push_back(fpsz::TrailEntry{snapshot_ns, snapshot.position});
+            last_trail_tick_ns = snapshot_ns;
         }
-        while (!trail.empty() &&
-               snapshot.timestamp_ns - trail.front().timestamp_ns >= k_trail_lifetime_ns) {
+        while (!trail.empty() && snapshot_ns - trail.front().timestamp_ns >= k_trail_lifetime_ns) {
             trail.erase(trail.begin());
         }
 
-        if (snapshot.timestamp_ns != last_projectile_trail_tick_ns) {
+        if (snapshot_ns != last_projectile_trail_tick_ns) {
             for (fpsz::ProjectileState const& projectile : projectiles) {
                 projectile_trails[projectile.id].push_back(
-                    fpsz::TrailEntry{snapshot.timestamp_ns, projectile.position, projectile.kind});
+                    fpsz::TrailEntry{snapshot_ns, projectile.position, projectile.kind});
             }
-            last_projectile_trail_tick_ns = snapshot.timestamp_ns;
+            last_projectile_trail_tick_ns = snapshot_ns;
         }
         for (auto it = projectile_trails.begin(); it != projectile_trails.end();) {
             std::vector<fpsz::TrailEntry>& entries = it->second;
             while (!entries.empty() &&
-                   snapshot.timestamp_ns - entries.front().timestamp_ns >= k_trail_lifetime_ns) {
+                   snapshot_ns - entries.front().timestamp_ns >= k_trail_lifetime_ns) {
                 entries.erase(entries.begin());
             }
             if (entries.empty()) {
@@ -621,15 +628,13 @@ int main() {
 
         if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawGround(renderer, camera, map, active_slice, k_window_width, k_window_height);
-            fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot.timestamp_ns,
-                            snapshot.suit_type);
+            fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns, snapshot.suit_type);
             fpsz::drawPlayer(renderer, camera, active_slice, snapshot);
             for (auto const& [id, entries] : projectile_trails) {
-                fpsz::drawProjectileTrail(renderer, camera, active_slice, entries,
-                                          snapshot.timestamp_ns);
+                fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
             }
             fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
-            fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot.timestamp_ns);
+            fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
         } else {
             fpsz::Vec3d const* spawn_marker =
                 app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
