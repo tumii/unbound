@@ -17,5 +17,5 @@ This is toy project to test capabilities of AI models in helping me with designi
   * input and physics have top priority, independent from rendering (this allows portability to any render engine).
     For now, we use SDL for everything, but that might change.
   * game state is saved in fixed-point (millimeter x,y,z, millimeter/s vx,vy, vz per player etc.) and internally is also always rounded to this every n milliseconds (n is a parameter that is initially 10)
-* there is an old write up of many ideas in csvs/ for more context
+* there is a comprehensive write up of the core concept and more ideas in `csvs/` for more context
 * game shall be implemented in C++20, main compiler clang, build system bazel

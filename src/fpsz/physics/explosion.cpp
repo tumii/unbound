@@ -13,12 +13,20 @@ namespace {
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
-Vec3d toVec3d(Vec3i const& v) {
-    return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+Vec3d toVec3d(Vec3Point<ExactLength> const& v) {
+    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm)),
+                 static_cast<double>(v.y.numerical_value_in(mm)),
+                 static_cast<double>(v.z.numerical_value_in(mm))};
 }
 
-Vec3d toVec3d(Vec3iVel const& v) {
-    return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
+    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
+                 static_cast<double>(v.y.numerical_value_in(mm / s)),
+                 static_cast<double>(v.z.numerical_value_in(mm / s))};
+}
+
+Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
+    return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
 // Velocity change (impulse / mass) this explosion imparts to a target of
@@ -70,7 +78,7 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, double
     Vec3d const ego_delta =
         explosionVelocityDelta(explosion, peak_impulse, toVec3d(ego->position), suit.mass());
     Vec3d const ego_v = toVec3d(ego->velocity) + ego_delta;
-    ego->velocity = Vec3iVel{roundToMm(ego_v.x), roundToMm(ego_v.y), roundToMm(ego_v.z)};
+    ego->velocity = toExactSpeedVec(ego_v);
 
     double const ego_damage =
         explosionDamageAtDistance(explosion, peak_damage, toVec3d(ego->position));
@@ -83,7 +91,7 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, double
             explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;
         Vec3d const new_v = toVec3d(p.velocity) + delta;
-        p.velocity = Vec3iVel{roundToMm(new_v.x), roundToMm(new_v.y), roundToMm(new_v.z)};
+        p.velocity = toExactSpeedVec(new_v);
     }
 }
 

@@ -14,7 +14,7 @@ namespace fpsz {
 // render-time decision derived from source_projectile_kind, the same way
 // drawProjectiles derives a projectile's color from its own kind.
 struct Explosion {
-    Vec3i position;
+    Vec3Point<ExactLength> position;
     double radius_mm = 0.0;
     ProjectileKind source_projectile_kind = ProjectileKind::k_test_ball;
     TickPoint spawn_timestamp_ns = tickFromNanos(0);  // for the *visual* fade only -- the force

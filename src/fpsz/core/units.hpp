@@ -52,12 +52,39 @@ inline constexpr struct TickOrigin final : mp_units::absolute_point_origin<mp_un
 using TickPoint =
     mp_units::quantity_point<mp_units::si::nano<mp_units::si::second>, k_tick_origin, std::int64_t>;
 
-using LengthI64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, std::int64_t>;
-using LengthF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, double>;
-using SpeedI64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second,
-                                    std::int64_t>;
-using SpeedF64 =
-    mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, double>;
+// Length comes in two deliberately-distinct forms, named for the
+// representation difference rather than carrying an F64/I64 suffix:
+//   - `ExactLength`: integer millimetres -- the precise, authoritative
+//     form for stored state (positions), where determinism needs exact
+//     fixed-point values. Prefer this wherever it makes sense.
+//   - `Length`: double metres -- the convenient floating form for
+//     intermediate math / derived results.
+// mp-units converts between them automatically where they meet (e.g.
+// an ExactLength position plus a Length displacement), so the unit
+// mismatch (mm vs m) is handled by the type system, not by hand.
+using ExactLength = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, std::int64_t>;
+using Length = mp_units::quantity<mp_units::si::metre, double>;
+// Speed mirrors the Length pair: `ExactSpeed` is the precise authoritative
+// form (integer mm/s, for stored velocity state) and `Speed` the
+// convenient floating form (double m/s). mp-units converts between them
+// (and to/from mm/s literals) automatically where they meet.
+using ExactSpeed =
+    mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second,
+                       std::int64_t>;
+using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, double>;
+// Acceleration follows the Speed/Length semantic-naming convention (m/s²,
+// double) -- the natural result of differentiating Speed by a duration.
+using Acceleration =
+    mp_units::quantity<mp_units::si::metre / (mp_units::si::second * mp_units::si::second), double>;
+// Dimensionally-awkward physics coefficients carry their real reciprocal
+// units rather than being bare doubles, so the acceleration formulas stay
+// dimensionally honest with no unwrap/rewrap: a friction coefficient is a
+// rate (1/s, multiplies a speed to give an acceleration); the air-drag
+// coefficient is per-millimetre (1/mm, since drag accel = coeff * speed *
+// velocity).
+using PerSecondF64 = mp_units::quantity<mp_units::one / mp_units::si::second, double>;
+using PerMilliMeterF64 =
+    mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 
 // Boundary helpers for code crossing between typed physics time and raw
 // int64 nanosecond counts -- chrono interop and the render/trail layer
@@ -74,5 +101,12 @@ constexpr std::int64_t toNanos(TickPoint t) {
     return t.quantity_from_zero().numerical_value_in(ns);
 }
 constexpr TickPoint tickFromNanos(std::int64_t n) { return k_tick_origin + n * ns; }
+
+// Length boundary helpers, the spatial analogue of toNanos/fromNanos: for
+// code outside `namespace fpsz` (main.cpp's render/camera glue) that works
+// in raw int64 millimetres, where the bare `mm` symbol isn't in scope.
+// Construct an ExactLength from raw mm, and extract one back to raw mm.
+constexpr ExactLength exactLengthFromMm(std::int64_t v) { return v * mm; }
+constexpr std::int64_t toMillimeters(ExactLength q) { return q.numerical_value_in(mm); }
 
 }  // namespace fpsz

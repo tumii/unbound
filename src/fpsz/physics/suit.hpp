@@ -37,7 +37,7 @@ inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m/s
 inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
 inline constexpr double k_shared_ski_friction_coeff = 0.01;
-inline constexpr SpeedF64 k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
+inline constexpr Speed k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 inline constexpr double k_shared_dash_impulse_mm_per_second = 4500.0;
@@ -65,31 +65,36 @@ class SuitEntity : public PhysicsEntity<Derived> {
     static constexpr Capsule collisionVolume() {
         return Capsule{Derived::radiusMm(), Derived::heightMm() - 2.0 * Derived::radiusMm()};
     }
-    static constexpr double thrustAccelMmPerSecond2() {
-        // mass() is the one mp-units quantity in this formula so far
-        // (Stage 1 of the migration converts mass first); unwrapped to a
-        // raw double here since force/acceleration aren't quantity-typed
-        // yet themselves.
+    static constexpr Acceleration thrustAccelMmPerSecond2() {
+        // N/kg is exactly m/s^2, so the thruster force over mass gives the
+        // acceleration directly -- no unit fudge factor, the quantity type
+        // carries it.
         double const mass_value = Derived::mass().numerical_value_in(kg);
-        return (Derived::thrusterCount() * k_thruster_force_newtons_per_unit / mass_value) * 1000.0;
+        return (Derived::thrusterCount() * k_thruster_force_newtons_per_unit / mass_value) *
+               (m / (s * s));
     }
-    static constexpr SpeedF64 runTopSpeed() {
-        return k_shared_run_top_speed_mm_per_second * mm / s;
+    static constexpr Speed runTopSpeed() { return k_shared_run_top_speed_mm_per_second * mm / s; }
+    static constexpr Acceleration runAccelMmPerSecond2() {
+        return k_shared_run_accel_mm_per_second2 * mm / (s * s);
     }
-    static constexpr double runAccelMmPerSecond2() { return k_shared_run_accel_mm_per_second2; }
-    static constexpr double groundFrictionCoeff() {
-        return (k_shared_run_accel_mm_per_second2 - Derived::airDragCoeff() *
-                                                        k_shared_run_top_speed_mm_per_second *
-                                                        k_shared_run_top_speed_mm_per_second) /
-               k_shared_run_top_speed_mm_per_second;
+    static constexpr PerSecondF64 groundFrictionCoeff() {
+        // Dimensionally honest now: accel minus (per-mm drag * speed^2) is
+        // an accel; divided by a speed it's a rate (1/s) -- exactly what a
+        // friction coefficient that multiplies a speed to give a decel is.
+        return (runAccelMmPerSecond2() - Derived::airDragCoeff() * runTopSpeed() * runTopSpeed()) /
+               runTopSpeed();
     }
-    static constexpr double skiFrictionCoeff() { return k_shared_ski_friction_coeff; }
-    static constexpr SpeedF64 skiMinSpeed() { return k_shared_ski_min_speed; }
-    static constexpr double jumpImpulseMmPerSecond() { return k_shared_jump_impulse_mm_per_second; }
-    static constexpr double jumpDirectionalBoostMmPerSecond() {
-        return k_shared_jump_directional_boost_mm_per_second;
+    static constexpr PerSecondF64 skiFrictionCoeff() { return k_shared_ski_friction_coeff / s; }
+    static constexpr Speed skiMinSpeed() { return k_shared_ski_min_speed; }
+    static constexpr Speed jumpImpulseMmPerSecond() {
+        return k_shared_jump_impulse_mm_per_second * mm / s;
     }
-    static constexpr double dashImpulseMmPerSecond() { return k_shared_dash_impulse_mm_per_second; }
+    static constexpr Speed jumpDirectionalBoostMmPerSecond() {
+        return k_shared_jump_directional_boost_mm_per_second * mm / s;
+    }
+    static constexpr Speed dashImpulseMmPerSecond() {
+        return k_shared_dash_impulse_mm_per_second * mm / s;
+    }
     static constexpr std::int32_t energyDrainPerSecond() {
         return k_shared_energy_drain_per_second;
     }
@@ -108,7 +113,7 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr SuitType suitType() { return SuitType::k_light; }
     static constexpr std::string_view name() { return "Light"; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
@@ -126,7 +131,7 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr KilogramF64 k_mass = 100.0 * kg;
     static constexpr double k_height_mm = 1800.0;
     static constexpr double k_radius_mm = 300.0;
-    static constexpr double k_air_drag_coeff = 2e-6;  // CSV relative air drag: 1x
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 2e-6 / mm;  // CSV relative air drag: 1x
     static constexpr int k_thruster_count = 2;
     static constexpr std::int32_t k_dash_energy_cost = 300;         // CSV energy/dash
     static constexpr std::int32_t k_energy_max = 1000;              // CSV energy
@@ -139,7 +144,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr SuitType suitType() { return SuitType::k_medium; }
     static constexpr std::string_view name() { return "Medium"; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
@@ -159,7 +164,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     // Radius isn't in the CSV -- assumed proportional to height at
     // Light's ratio (300/1800), rounded to a clean 10mm.
     static constexpr double k_radius_mm = 330.0;
-    static constexpr double k_air_drag_coeff = 4e-6;  // CSV relative air drag: 2x
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 4e-6 / mm;  // CSV relative air drag: 2x
     static constexpr int k_thruster_count = 4;
     static constexpr std::int32_t k_dash_energy_cost = 800;         // CSV energy/dash
     static constexpr std::int32_t k_energy_max = 2000;              // CSV energy
@@ -172,7 +177,7 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr SuitType suitType() { return SuitType::k_heavy; }
     static constexpr std::string_view name() { return "Heavy"; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr double heightMm() { return k_height_mm; }
     static constexpr double radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
@@ -189,8 +194,8 @@ class HeavySuit : public SuitEntity<HeavySuit> {
    private:
     static constexpr KilogramF64 k_mass = 700.0 * kg;
     static constexpr double k_height_mm = 2200.0;
-    static constexpr double k_radius_mm = 370.0;      // see MediumSuit's comment
-    static constexpr double k_air_drag_coeff = 8e-6;  // CSV relative air drag: 4x
+    static constexpr double k_radius_mm = 370.0;                     // see MediumSuit's comment
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 8e-6 / mm;  // CSV relative air drag: 4x
     static constexpr int k_thruster_count = 8;
     static constexpr std::int32_t k_dash_energy_cost = 3200;         // CSV energy/dash
     static constexpr std::int32_t k_energy_max = 4000;               // CSV energy

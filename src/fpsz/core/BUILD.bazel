@@ -5,6 +5,7 @@ cc_library(
     hdrs = [
         "types.hpp",
         "units.hpp",
+        "vec3.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = ["@mp-units"],

@@ -4,6 +4,7 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
 
 namespace fpsz {
 
@@ -28,7 +29,7 @@ template <typename Derived>
 class PhysicsEntity {
    public:
     static constexpr KilogramF64 mass() { return Derived::mass(); }
-    static constexpr double airDragCoeff() { return Derived::airDragCoeff(); }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return Derived::airDragCoeff(); }
     static constexpr auto collisionVolume() { return Derived::collisionVolume(); }
 };
 
@@ -61,6 +62,6 @@ constexpr auto volumeOf() {
 // known suits, so the body isn't re-parsed at every call site (same
 // convention as movement.hpp/movement.cpp).
 template <PhysicsEntityType Entity>
-Vec3d airDragAccel(Entity const& entity, Vec3d const& velocity);
+Vec3<Acceleration> airDragAccel(Entity const& entity, Vec3<Speed> const& velocity);
 
 }  // namespace fpsz

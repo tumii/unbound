@@ -10,21 +10,21 @@ namespace fpsz {
 
 namespace {
 
-Vec3d tangentialVelocity(Vec3d const& velocity, Vec3d const& ground_normal) {
+Vec3<Speed> tangentialVelocity(Vec3<Speed> const& velocity, Vec3<double> const& ground_normal) {
     return velocity - ground_normal * dot(velocity, ground_normal);
 }
 
 // Full leg-drive strength up to suit.skiMinSpeed(), fading
-// linearly to zero by suit.runTopSpeedMmPerSecond() -- the same two
+// linearly to zero by suit.runTopSpeed() -- the same two
 // speeds that bound "skiing isn't worth it yet" already, reused here so
 // drive phases out smoothly across that range instead of vanishing the
 // instant skiing engages (a hard cliff there either stalls a slow
 // uphill climb right at the threshold, or makes speed oscillate around
 // it).
 template <SuitEntityType Suit>
-double driveAccelMagnitude(Suit const& suit, SpeedF64 speed) {
+Acceleration driveAccelMagnitude(Suit const& suit, Speed speed) {
     if (speed <= suit.skiMinSpeed()) return suit.runAccelMmPerSecond2();
-    if (speed >= suit.runTopSpeed()) return 0.0;
+    if (speed >= suit.runTopSpeed()) return 0.0 * mm / (s * s);
     // Ratio of two speeds is dimensionless; mp-units won't implicitly
     // narrow that to a bare double, so take it in the shared mm/s unit.
     double const t = (speed - suit.skiMinSpeed()).numerical_value_in(mm / s) /
@@ -35,21 +35,23 @@ double driveAccelMagnitude(Suit const& suit, SpeedF64 speed) {
 }  // namespace
 
 template <SuitEntityType Suit>
-Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                     Vec3d const& walk_direction) {
-    if (dot(walk_direction, walk_direction) < 1e-9) return Vec3d{};
-    double const magnitude = driveAccelMagnitude(suit, std::sqrt(dot(velocity, velocity)) * mm / s);
-    if (magnitude <= 0.0) return Vec3d{};
-    Vec3d const on_slope =
+Vec3<Acceleration> walkDriveAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                  Vec3<double> const& ground_normal,
+                                  Vec3<double> const& walk_direction) {
+    if (dot(walk_direction, walk_direction) < 1e-9) return Vec3<Acceleration>{};
+    Acceleration const drive = driveAccelMagnitude(suit, magnitude(velocity));
+    if (drive <= 0.0 * mm / (s * s)) return Vec3<Acceleration>{};
+    Vec3<double> const on_slope =
         normalized(walk_direction - ground_normal * dot(walk_direction, ground_normal));
-    return on_slope * magnitude;
+    return on_slope * drive;
 }
 
 template <SuitEntityType Suit>
-Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                      Vec3d const& walk_direction, bool suppress_stiction) {
-    Vec3d const tangential = tangentialVelocity(velocity, ground_normal);
-    double const tangential_speed = std::sqrt(dot(tangential, tangential));
+Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                   Vec3<double> const& ground_normal,
+                                   Vec3<double> const& walk_direction, bool suppress_stiction) {
+    Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
+    Speed const tangential_speed = magnitude(tangential);
     bool const walking = dot(walk_direction, walk_direction) > 1e-9;
 
     // Standing/stiction: no direction held and already slow -- add extra
@@ -60,33 +62,37 @@ Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& grou
     // opposite direction, which would oscillate forever instead of
     // settling. Stiction is a contact-physics property, not a suit one
     // (see constants.hpp), so it's read globally here, not via `suit`.
-    double friction_decel_magnitude = suit.groundFrictionCoeff() * tangential_speed;
+    Acceleration friction_decel_magnitude = suit.groundFrictionCoeff() * tangential_speed;
     if (!walking && !suppress_stiction && tangential_speed < k_stiction_speed_mm_per_second) {
-        friction_decel_magnitude += k_stiction_max_decel_mm_per_second2 *
-                                    (1.0 - tangential_speed / k_stiction_speed_mm_per_second);
+        double const stiction_ramp =
+            1.0 -
+            (tangential_speed / k_stiction_speed_mm_per_second).numerical_value_in(mp_units::one);
+        friction_decel_magnitude += k_stiction_max_decel_mm_per_second2 * stiction_ramp;
     }
-    double const max_decel_this_tick =
-        tangential_speed / k_physics_tick_seconds.numerical_value_in(s);
+    Acceleration const max_decel_this_tick = tangential_speed / k_physics_tick_seconds;
     friction_decel_magnitude = std::min(friction_decel_magnitude, max_decel_this_tick);
     return normalized(tangential) * -friction_decel_magnitude;
 }
 
 template <SuitEntityType Suit>
-Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal) {
-    Vec3d const tangential = tangentialVelocity(velocity, ground_normal);
+Vec3<Acceleration> skiOmnidirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                           Vec3<double> const& ground_normal) {
+    Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
     return tangential * -suit.skiFrictionCoeff();
 }
 
 template <SuitEntityType Suit>
-Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                          Vec3d const& ski_direction) {
-    Vec3d const omni = skiOmnidirectionalAccel(suit, velocity, ground_normal);
+Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                       Vec3<double> const& ground_normal,
+                                       Vec3<double> const& ski_direction) {
+    Vec3<Acceleration> const omni = skiOmnidirectionalAccel(suit, velocity, ground_normal);
     return ski_direction * dot(omni, ski_direction);
 }
 
 template <SuitEntityType Suit>
-Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& horizontal_direction) {
-    Vec3d impulse = ground_normal * suit.jumpImpulseMmPerSecond();
+Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
+                        Vec3<double> const& horizontal_direction) {
+    Vec3<Speed> impulse = ground_normal * suit.jumpImpulseMmPerSecond();
     if (dot(horizontal_direction, horizontal_direction) > 1e-9) {
         impulse =
             impulse + normalized(horizontal_direction) * suit.jumpDirectionalBoostMmPerSecond();
@@ -94,33 +100,46 @@ Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& hor
     return impulse;
 }
 
-template Vec3d walkDriveAccel<LightSuit>(LightSuit const&, Vec3d const&, Vec3d const&,
-                                         Vec3d const&);
-template Vec3d walkDriveAccel<MediumSuit>(MediumSuit const&, Vec3d const&, Vec3d const&,
-                                          Vec3d const&);
-template Vec3d walkDriveAccel<HeavySuit>(HeavySuit const&, Vec3d const&, Vec3d const&,
-                                         Vec3d const&);
+template Vec3<Acceleration> walkDriveAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                                      Vec3<double> const&, Vec3<double> const&);
+template Vec3<Acceleration> walkDriveAccel<MediumSuit>(MediumSuit const&, Vec3<Speed> const&,
+                                                       Vec3<double> const&, Vec3<double> const&);
+template Vec3<Acceleration> walkDriveAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                                      Vec3<double> const&, Vec3<double> const&);
 
-template Vec3d groundModeAccel<LightSuit>(LightSuit const&, Vec3d const&, Vec3d const&,
-                                          Vec3d const&, bool);
-template Vec3d groundModeAccel<MediumSuit>(MediumSuit const&, Vec3d const&, Vec3d const&,
-                                           Vec3d const&, bool);
-template Vec3d groundModeAccel<HeavySuit>(HeavySuit const&, Vec3d const&, Vec3d const&,
-                                          Vec3d const&, bool);
+template Vec3<Acceleration> groundModeAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                                       Vec3<double> const&, Vec3<double> const&,
+                                                       bool);
+template Vec3<Acceleration> groundModeAccel<MediumSuit>(MediumSuit const&, Vec3<Speed> const&,
+                                                        Vec3<double> const&, Vec3<double> const&,
+                                                        bool);
+template Vec3<Acceleration> groundModeAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                                       Vec3<double> const&, Vec3<double> const&,
+                                                       bool);
 
-template Vec3d skiOmnidirectionalAccel<LightSuit>(LightSuit const&, Vec3d const&, Vec3d const&);
-template Vec3d skiOmnidirectionalAccel<MediumSuit>(MediumSuit const&, Vec3d const&, Vec3d const&);
-template Vec3d skiOmnidirectionalAccel<HeavySuit>(HeavySuit const&, Vec3d const&, Vec3d const&);
+template Vec3<Acceleration> skiOmnidirectionalAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                                               Vec3<double> const&);
+template Vec3<Acceleration> skiOmnidirectionalAccel<MediumSuit>(MediumSuit const&,
+                                                                Vec3<Speed> const&,
+                                                                Vec3<double> const&);
+template Vec3<Acceleration> skiOmnidirectionalAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                                               Vec3<double> const&);
 
-template Vec3d skiDirectionalAccel<LightSuit>(LightSuit const&, Vec3d const&, Vec3d const&,
-                                              Vec3d const&);
-template Vec3d skiDirectionalAccel<MediumSuit>(MediumSuit const&, Vec3d const&, Vec3d const&,
-                                               Vec3d const&);
-template Vec3d skiDirectionalAccel<HeavySuit>(HeavySuit const&, Vec3d const&, Vec3d const&,
-                                              Vec3d const&);
+template Vec3<Acceleration> skiDirectionalAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                                           Vec3<double> const&,
+                                                           Vec3<double> const&);
+template Vec3<Acceleration> skiDirectionalAccel<MediumSuit>(MediumSuit const&, Vec3<Speed> const&,
+                                                            Vec3<double> const&,
+                                                            Vec3<double> const&);
+template Vec3<Acceleration> skiDirectionalAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                                           Vec3<double> const&,
+                                                           Vec3<double> const&);
 
-template Vec3d jumpImpulse<LightSuit>(LightSuit const&, Vec3d const&, Vec3d const&);
-template Vec3d jumpImpulse<MediumSuit>(MediumSuit const&, Vec3d const&, Vec3d const&);
-template Vec3d jumpImpulse<HeavySuit>(HeavySuit const&, Vec3d const&, Vec3d const&);
+template Vec3<Speed> jumpImpulse<LightSuit>(LightSuit const&, Vec3<double> const&,
+                                            Vec3<double> const&);
+template Vec3<Speed> jumpImpulse<MediumSuit>(MediumSuit const&, Vec3<double> const&,
+                                             Vec3<double> const&);
+template Vec3<Speed> jumpImpulse<HeavySuit>(HeavySuit const&, Vec3<double> const&,
+                                            Vec3<double> const&);
 
 }  // namespace fpsz

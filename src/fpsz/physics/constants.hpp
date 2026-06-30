@@ -16,7 +16,7 @@ namespace fpsz {
 
 inline constexpr SecondF64 k_physics_tick_seconds = 0.01 * s;  // 100 Hz, n = 10ms
 
-inline constexpr double k_gravity_mm_per_second2 = 9810.0;
+inline constexpr Acceleration k_gravity_mm_per_second2 = 9810.0 * mm / (s * s);
 
 // Below this speed, velocity is hard-zeroed rather than left to decay
 // asymptotically, so integer-rounding residue can't linger forever.
@@ -60,8 +60,9 @@ inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact toleranc
 // property of how contact/friction itself behaves, not of any
 // particular suit, so unlike the movement constants in suit.hpp it's
 // global rather than a PhysicsEntity accessor.
-inline constexpr double k_stiction_speed_mm_per_second = 3000.0;        // 3 m/s
-inline constexpr double k_stiction_max_decel_mm_per_second2 = 20000.0;  // extra decel at v=0
+inline constexpr Speed k_stiction_speed_mm_per_second = 3000.0 * mm / s;  // 3 m/s
+inline constexpr Acceleration k_stiction_max_decel_mm_per_second2 =
+    20000.0 * mm / (s * s);  // extra decel at v=0
 
 // Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints and the
 // same regen rule for all three suits (unlike armor/energy, which differ

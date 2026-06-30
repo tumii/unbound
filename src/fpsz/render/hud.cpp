@@ -116,13 +116,13 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             // (monospace) ImGui font, this keeps the x/y/z columns lined
             // up between the two rows.
             ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
-                        static_cast<long long>(snapshot.position.x),
-                        static_cast<long long>(snapshot.position.y),
-                        static_cast<long long>(snapshot.position.z));
+                        static_cast<long long>(snapshot.position.x.numerical_value_in(mm)),
+                        static_cast<long long>(snapshot.position.y.numerical_value_in(mm)),
+                        static_cast<long long>(snapshot.position.z.numerical_value_in(mm)));
             ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
-                        static_cast<long long>(snapshot.velocity.x),
-                        static_cast<long long>(snapshot.velocity.y),
-                        static_cast<long long>(snapshot.velocity.z));
+                        static_cast<long long>(snapshot.velocity.x.numerical_value_in(mm / s)),
+                        static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
+                        static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
             ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
             std::string_view const current_weapon_name = weaponName(snapshot.current_weapon);
             ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
@@ -255,11 +255,10 @@ void drawStatusBars(HudState const& hud_state, int window_width, int window_heig
 
 void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height) {
     PlayerState const& snapshot = hud_state.snapshot;
-    double const speed_m_s =
-        std::sqrt(static_cast<double>(snapshot.velocity.x) * snapshot.velocity.x +
-                  static_cast<double>(snapshot.velocity.y) * snapshot.velocity.y +
-                  static_cast<double>(snapshot.velocity.z) * snapshot.velocity.z) /
-        1000.0;
+    double const vx = static_cast<double>(snapshot.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(snapshot.velocity.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(snapshot.velocity.z.numerical_value_in(mm / s));
+    double const speed_m_s = std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0;
 
     // A fixed-position overlay gauge (not a free-floating debug window):
     // pinned to the right edge via a pivot, vertically centered, no title

@@ -324,10 +324,11 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
-    double const s = sliceCoordinate(slice, static_cast<double>(state.position.x),
-                                     static_cast<double>(state.position.y));
-    drawCapsule(renderer, camera, s, static_cast<double>(state.position.z), capsule.radiusMm(),
-                capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
+    double const s =
+        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.position.y.numerical_value_in(mm)));
+    drawCapsule(renderer, camera, s, static_cast<double>(state.position.z.numerical_value_in(mm)),
+                capsule.radiusMm(), capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -392,16 +393,19 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 
     Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const height_mm = capsule.heightMm();
-    double const center_s = sliceCoordinate(slice, static_cast<double>(state.position.x),
-                                            static_cast<double>(state.position.y));
-    double const center_z = static_cast<double>(state.position.z) + height_mm * 0.5;
+    double const center_s =
+        sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
+                        static_cast<double>(state.position.y.numerical_value_in(mm)));
+    double const center_z =
+        static_cast<double>(state.position.z.numerical_value_in(mm)) + height_mm * 0.5;
     SDL_FPoint const origin_sdl = worldToScreen(camera, center_s, center_z);
     ImVec2 const origin(origin_sdl.x, origin_sdl.y);
 
     // Fixed screen-space scale (independent of camera zoom) so the
     // overlay stays legible at any zoom level: gravity always draws at
     // ~70px.
-    constexpr double k_accel_pixels_per_unit = 70.0 / k_gravity_mm_per_second2;
+    constexpr double k_accel_pixels_per_unit =
+        70.0 / k_gravity_mm_per_second2.numerical_value_in(mm / (s * s));
     constexpr double k_min_accel_to_draw = 50.0;  // mm/s^2, skip near-zero arrows
 
     // Projects a world-space (x,y,z) vector onto the slice's horizontal
@@ -441,7 +445,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     constexpr double k_ground_normal_show_distance_mm = 2000.0;        // 2m
     constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
     double const height_above_ground_mm =
-        static_cast<double>(state.position.z) - state.debug.ground_height_mm;
+        static_cast<double>(state.position.z.numerical_value_in(mm)) - state.debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
         double const normal_horizontal = dot(
@@ -464,14 +468,16 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         // current), not just a circle at the current position -- a fast
         // ball can otherwise visibly "jump" between ticks instead of
         // reading as continuous motion.
-        double const prev_s = sliceCoordinate(slice, static_cast<double>(p.prev_position.x),
-                                              static_cast<double>(p.prev_position.y));
-        double const s = sliceCoordinate(slice, static_cast<double>(p.position.x),
-                                         static_cast<double>(p.position.y));
-        drawSweptCapsule(renderer, camera, prev_s, static_cast<double>(p.prev_position.z), s,
-                         static_cast<double>(p.position.z),
-                         physicsPropertiesForProjectile(p.kind).radius_mm,
-                         colorForProjectileKind(p.kind));
+        double const prev_s =
+            sliceCoordinate(slice, static_cast<double>(p.prev_position.x.numerical_value_in(mm)),
+                            static_cast<double>(p.prev_position.y.numerical_value_in(mm)));
+        double const s =
+            sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
+                            static_cast<double>(p.position.y.numerical_value_in(mm)));
+        drawSweptCapsule(
+            renderer, camera, prev_s, static_cast<double>(p.prev_position.z.numerical_value_in(mm)),
+            s, static_cast<double>(p.position.z.numerical_value_in(mm)),
+            physicsPropertiesForProjectile(p.kind).radius_mm, colorForProjectileKind(p.kind));
     }
 }
 
@@ -490,12 +496,14 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
         SDL_FColor color = colorForProjectileKind(explosion.source_projectile_kind);
         color.a = 1.0f - age_fraction;
 
-        double const s = sliceCoordinate(slice, static_cast<double>(explosion.position.x),
-                                         static_cast<double>(explosion.position.y));
+        double const s =
+            sliceCoordinate(slice, static_cast<double>(explosion.position.x.numerical_value_in(mm)),
+                            static_cast<double>(explosion.position.y.numerical_value_in(mm)));
         std::vector<SDL_Vertex> vertices;
         std::vector<int> indices;
-        appendArcFan(&vertices, &indices, camera, s, static_cast<double>(explosion.position.z),
-                     radius_mm, 0.0, 2.0 * k_pi, color);
+        appendArcFan(&vertices, &indices, camera, s,
+                     static_cast<double>(explosion.position.z.numerical_value_in(mm)), radius_mm,
+                     0.0, 2.0 * k_pi, color);
         SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
                            indices.data(), static_cast<int>(indices.size()));
     }

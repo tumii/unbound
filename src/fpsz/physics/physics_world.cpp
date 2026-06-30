@@ -17,6 +17,28 @@ namespace {
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
+// Round a raw mm/s-doubles Vec3d back into the typed authoritative
+// velocity (mm/s int64). The integrator math is still untyped Vec3d, so
+// this is the write-boundary unwrap, mirroring projectile.cpp's helper.
+Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
+    return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
+}
+
+// Likewise for position: round a raw mm-doubles Vec3d into the typed
+// authoritative affine point (mm int64).
+Vec3Point<ExactLength> toExactLengthPoint(Vec3d const& v) {
+    return {roundToMm(v.x) * mm, roundToMm(v.y) * mm, roundToMm(v.z) * mm};
+}
+
+// Unwrap typed accel/direction vectors down to raw Vec3d for the
+// debug-overlay layer (PlayerDebugInfo), which is render-side display, not
+// physics -- kept untyped (mm/s^2 doubles) like the trail layer.
+Vec3d toVec3d(Vec3<Acceleration> const& a) {
+    return {a.x.numerical_value_in(mm / (s * s)), a.y.numerical_value_in(mm / (s * s)),
+            a.z.numerical_value_in(mm / (s * s))};
+}
+Vec3d toVec3d(Vec3<double> const& v) { return {v.x, v.y, v.z}; }
+
 }  // namespace
 
 void projectOntoSlice(Slice const& slice, Vec3d* pos, Vec3d* vel) {
@@ -94,16 +116,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // conversion; this is its second), so the rest of this function
     // stays in plain double space.
     double const dt_seconds = k_physics_tick_seconds.numerical_value_in(s);
-    GroundSample const ground0 = sampleGround(map, static_cast<double>(prev.position.x),
-                                              static_cast<double>(prev.position.y));
-    Vec3d const normal0{ground0.normal_x, ground0.normal_y, ground0.normal_z};
+    GroundSample const ground0 =
+        sampleGround(map, static_cast<double>(prev.position.x.numerical_value_in(mm)),
+                     static_cast<double>(prev.position.y.numerical_value_in(mm)));
+    Vec3<double> const normal0{ground0.normal_x, ground0.normal_y, ground0.normal_z};
 
     bool const jetting = input.jet_modifier_held && prev.energy > 0;
-    bool const grounded =
-        static_cast<double>(prev.position.z) <= ground0.height_mm + k_ground_epsilon_mm;
+    bool const grounded = static_cast<double>(prev.position.z.numerical_value_in(mm)) <=
+                          ground0.height_mm + k_ground_epsilon_mm;
 
-    Vec3d const prev_v{static_cast<double>(prev.velocity.x), static_cast<double>(prev.velocity.y),
-                       static_cast<double>(prev.velocity.z)};
+    Vec3<Speed> const prev_v{prev.velocity};
 
     // Shared direction-key resolution: left/right + up/down (jump/ski
     // keys, while jetting or dashing) -- used for thrust vectoring,
@@ -117,7 +139,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
     // "Left/right" is along slice.direction, not always world x, so the
     // playable slice can be reoriented without changing any of the below.
-    Vec3d const walk_direction = slice.direction * dir_x;
+    // slice.direction is the render-layer's legacy Vec3d direction; lift it
+    // into a typed dimensionless Vec3<double> for the typed accel math.
+    Vec3<double> const slice_dir{slice.direction.x, slice.direction.y, slice.direction.z};
+    Vec3<double> const walk_direction = slice_dir * dir_x;
 
     // Dash: hold a direction and double-tap jet within the window for an
     // instant impulse in that direction -- dashing with the jets, since
@@ -137,7 +162,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool const dash_triggered =
         dash_double_tap && (dir_x != 0.0 || dir_z != 0.0) && prev.energy >= suit.dashEnergyCost();
 
-    Vec3d const gravity_accel{0.0, 0.0, -k_gravity_mm_per_second2};
+    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
+                                           -k_gravity_mm_per_second2};
     // While actually resting on the ground (not jetting -- thrust is
     // doing its own thing there, even if technically within ground
     // epsilon), the ground's reaction force exactly cancels gravity's
@@ -150,13 +176,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // but now only matters for *actual* impacts, e.g. landing a jump
     // with real inward velocity to dissipate, not every resting tick).
     bool const resting_on_ground = grounded && !jetting;
-    Vec3d const gravity_accel_for_mode =
+    Vec3<Acceleration> const gravity_accel_for_mode =
         resting_on_ground ? gravity_accel - normal0 * dot(gravity_accel, normal0) : gravity_accel;
-    Vec3d thrust_accel{};
-    Vec3d movement_accel{};
+    Vec3<Acceleration> thrust_accel{};
+    Vec3<Acceleration> movement_accel{};
     bool jump_rising_edge = false;
 
-    Vec3d accel = gravity_accel_for_mode;
+    Vec3<Acceleration> accel = gravity_accel_for_mode;
 
     // Central mode dispatch: pick exactly one of jetting/ski/ground/
     // airborne, then delegate that mode's acceleration to its own
@@ -166,11 +192,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     if (jetting) {
         if (dir_x == 0.0 && dir_z == 0.0) {
             // Only-jet, no direction held: cancel gravity exactly (hover).
-            thrust_accel = Vec3d{0.0, 0.0, k_gravity_mm_per_second2};
+            thrust_accel = Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
+                                              k_gravity_mm_per_second2};
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
             // while jetting) set the thrust direction directly.
-            Vec3d const dir = normalized(Vec3d{walk_direction.x, walk_direction.y, dir_z});
+            Vec3<double> const dir =
+                normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
             thrust_accel = dir * suit.thrustAccelMmPerSecond2();
         }
         accel = accel + thrust_accel;
@@ -188,12 +216,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // friction the entire time below the threshold, which is way
         // more dissipative than skiing is supposed to be and starves it
         // of the speed gravity should be giving it.
-        Vec3d const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
-        double const tangential_speed = std::sqrt(dot(v_tangential, v_tangential));
+        Vec3<Speed> const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
+        Speed const tangential_speed = magnitude(v_tangential);
         bool const walking = dot(walk_direction, walk_direction) > 1e-9;
         bool const effective_skiing =
-            input.ski_key_held &&
-            (!walking || tangential_speed >= suit.skiMinSpeed().numerical_value_in(mm / s));
+            input.ski_key_held && (!walking || tangential_speed >= suit.skiMinSpeed());
 
         if (effective_skiing) {
             // Directional: the 2D test view always constrains skiing to
@@ -201,7 +228,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             // symmetric about an arbitrarily chosen line, would slide
             // the player out of frame); full 3D gameplay would pass no
             // direction and call SkiOmnidirectionalAccel instead.
-            movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice.direction);
+            movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
         } else {
             movement_accel =
                 groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_key_held);
@@ -215,24 +242,33 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Aerodynamic drag always applies (even grounded), independent of
     // ground friction: quadratic in speed, suit-dependent coefficient.
-    Vec3d const air_drag_accel = airDragAccel(suit, prev_v);
+    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit, prev_v);
     accel = accel + air_drag_accel;
 
-    Vec3d new_v = prev_v + accel * dt_seconds;
+    // Euler integration, now dimensionally checked: Speed + Acceleration *
+    // Duration is a Speed (the compiler rejects any unit slip here).
+    Vec3<Speed> new_v_typed = prev_v + accel * k_physics_tick_seconds;
 
     if (jump_rising_edge) {
-        new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
+        new_v_typed = new_v_typed + jumpImpulse(suit, normal0, walk_direction);
     }
     if (dash_triggered) {
-        Vec3d const world_dir = normalized(Vec3d{walk_direction.x, walk_direction.y, dir_z});
-        Vec3d const dash_dir =
+        Vec3<double> const world_dir =
+            normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
+        Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v = new_v + dash_dir * suit.dashImpulseMmPerSecond();
+        new_v_typed = new_v_typed + dash_dir * suit.dashImpulseMmPerSecond();
     }
 
-    Vec3d new_pos{static_cast<double>(prev.position.x) + new_v.x * dt_seconds,
-                  static_cast<double>(prev.position.y) + new_v.y * dt_seconds,
-                  static_cast<double>(prev.position.z) + new_v.z * dt_seconds};
+    // Boundary back down to the still-untyped position/collision section
+    // below (wall/ground impact, slice projection): raw mm/s doubles.
+    Vec3d new_v{new_v_typed.x.numerical_value_in(mm / s), new_v_typed.y.numerical_value_in(mm / s),
+                new_v_typed.z.numerical_value_in(mm / s)};
+
+    Vec3d new_pos{
+        static_cast<double>(prev.position.x.numerical_value_in(mm)) + new_v.x * dt_seconds,
+        static_cast<double>(prev.position.y.numerical_value_in(mm)) + new_v.y * dt_seconds,
+        static_cast<double>(prev.position.z.numerical_value_in(mm)) + new_v.z * dt_seconds};
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
@@ -353,8 +389,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     PlayerState out;
     out.timestamp_ns = prev.timestamp_ns + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
-    out.position = Vec3i{roundToMm(new_pos.x), roundToMm(new_pos.y), roundToMm(new_pos.z)};
-    out.velocity = Vec3iVel{roundToMm(new_v.x), roundToMm(new_v.y), roundToMm(new_v.z)};
+    out.position = toExactLengthPoint(new_pos);
+    out.velocity = toExactSpeedVec(new_v);
     out.energy = new_energy;
     out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage
                              // (resolveProjectileCollisions/applyExplosionForce own that)
@@ -371,12 +407,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.prev_fire_held = input.fire_held;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
-    out.debug.gravity_accel = gravity_accel_for_mode;
-    out.debug.movement_accel = movement_accel;
-    out.debug.air_drag_accel = air_drag_accel;
-    out.debug.thrust_accel = thrust_accel;
-    out.debug.net_accel = accel;
-    out.debug.ground_normal = normal0;
+    out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
+    out.debug.movement_accel = toVec3d(movement_accel);
+    out.debug.air_drag_accel = toVec3d(air_drag_accel);
+    out.debug.thrust_accel = toVec3d(thrust_accel);
+    out.debug.net_accel = toVec3d(accel);
+    out.debug.ground_normal = toVec3d(normal0);
     out.debug.ground_height_mm = ground1.height_mm;
     return out;
 }

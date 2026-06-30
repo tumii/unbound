@@ -12,6 +12,8 @@
 namespace fpsz {
 namespace {
 
+using namespace mp_units::si::unit_symbols;
+
 // A tiny flat map, just enough for step()-level tests that don't care
 // about terrain shape.
 GameMap makeFlatTestMap() {
@@ -297,15 +299,16 @@ TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
 TEST(StepTest, FreeFallAcceleratesFromRest) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 5000};  // 5m up, clear of the ground
-    PlayerInputState const input;        // nothing held
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // 5m up, clear of the ground
+    PlayerInputState const input;                           // nothing held
 
     for (int i = 0; i < 5; ++i) {
         state = step(state, input, map, LightSuit{});
     }
 
     // 5 ticks of ~-98.1 mm/s each ~= -490 mm/s; generous margin for drag.
-    EXPECT_LT(state.velocity.z, -300);
+    EXPECT_LT(state.velocity.z, -300 * mm / s);
 }
 
 // Regression test: stiction's extra deceleration doesn't vanish as v->0
@@ -318,17 +321,18 @@ TEST(StepTest, FreeFallAcceleratesFromRest) {
 TEST(StepTest, StictionSettlesWithoutOscillating) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
-    state.velocity = Vec3iVel{50, 0, 0};  // small residual creep, no input held
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.velocity = Vec3<ExactSpeed>{50 * mm / s, 0 * mm / s,
+                                      0 * mm / s};  // small residual creep, no input held
     PlayerInputState const input;
 
     for (int i = 0; i < 50; ++i) {
         state = step(state, input, map, LightSuit{});
     }
 
-    EXPECT_EQ(state.velocity.x, 0);
-    EXPECT_EQ(state.velocity.y, 0);
-    EXPECT_EQ(state.velocity.z, 0);
+    EXPECT_EQ(state.velocity.x, 0 * mm / s);
+    EXPECT_EQ(state.velocity.y, 0 * mm / s);
+    EXPECT_EQ(state.velocity.z, 0 * mm / s);
 }
 
 // Slice.direction reorients what "left/right" means in world space (so
@@ -338,7 +342,7 @@ TEST(StepTest, StictionSettlesWithoutOscillating) {
 TEST(StepTest, RunningFollowsSliceDirection) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
     input.move_right = true;
 
@@ -348,8 +352,8 @@ TEST(StepTest, RunningFollowsSliceDirection) {
         state = step(state, input, map, LightSuit{}, slice);
     }
 
-    EXPECT_GT(state.position.y, 1000);
-    EXPECT_NEAR(static_cast<double>(state.position.x), 0.0, 1.0);
+    EXPECT_GT(state.position.y, 1000 * mm);
+    EXPECT_NEAR(static_cast<double>(state.position.x.numerical_value_in(mm)), 0.0, 1.0);
 }
 
 // Regression test for "ego moves visually below or above ground since
@@ -363,21 +367,22 @@ TEST(StepTest, RunningFollowsSliceDirection) {
 TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
     GameMap const map = makeTiltedTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 50};  // just above the tilted surface at (0,0)
-    PlayerInputState const input;      // nothing held -- gravity + the slope do the work
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 50 * mm};  // just above the tilted surface at (0,0)
+    PlayerInputState const input;  // nothing held -- gravity + the slope do the work
 
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};  // along x, through the origin
 
     for (int i = 0; i < 200; ++i) {
         state = step(state, input, map, LightSuit{}, slice);
-        EXPECT_EQ(state.position.y, 0) << "tick " << i;
-        EXPECT_EQ(state.velocity.y, 0) << "tick " << i;
+        EXPECT_EQ(state.position.y, 0 * mm) << "tick " << i;
+        EXPECT_EQ(state.velocity.y, 0 * mm / s) << "tick " << i;
     }
 
     // Sanity check that the slope actually did something (the player
     // should have slid some distance along x), so this isn't just
     // trivially passing because nothing moved at all.
-    EXPECT_NE(state.position.x, 0);
+    EXPECT_NE(state.position.x, 0 * mm);
 }
 
 // Regression test for the refactor's "forces primary, gravity always
@@ -391,12 +396,12 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
 
     PlayerState uphill;
-    uphill.position = Vec3i{0, 0, 0};
+    uphill.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState run_uphill;
     run_uphill.move_right = true;  // along +slice.direction == +x == uphill
 
     PlayerState downhill;
-    downhill.position = Vec3i{0, 0, 0};
+    downhill.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState run_downhill;
     run_downhill.move_left = true;  // -x == downhill
 
@@ -405,7 +410,7 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
         downhill = step(downhill, run_downhill, map, LightSuit{}, slice);
     }
 
-    EXPECT_LT(std::abs(uphill.position.x), std::abs(downhill.position.x));
+    EXPECT_LT(mp_units::abs(uphill.position.x), mp_units::abs(downhill.position.x));
 }
 
 // Regression test: skiing must never stiction-stand. Starting from rest
@@ -418,7 +423,7 @@ TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
 TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
     GameMap const map = makeXTiltedTestMap();  // height = 0.3*x
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
     input.ski_key_held = true;  // omnidirectional: no movement key held
 
@@ -426,9 +431,13 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
         state = step(state, input, map, LightSuit{});
     }
 
-    double const speed = std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
-                                   static_cast<double>(state.velocity.y) * state.velocity.y +
-                                   static_cast<double>(state.velocity.z) * state.velocity.z);
+    double const speed =
+        std::sqrt(static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) +
+                  static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) +
+                  static_cast<double>(state.velocity.z.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.z.numerical_value_in(mm / s)));
     EXPECT_GT(speed, 100.0) << "stiction held the skiing player at rest";
 }
 
@@ -451,7 +460,8 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
         static_cast<Millimeters>(-std::sqrt(start_height_m / k_u_shape_coeff) * 1000.0);
 
     PlayerState state;
-    state.position = Vec3i{start_x_mm, 0, static_cast<Millimeters>(start_height_m * 1000.0)};
+    state.position = Vec3Point<ExactLength>{start_x_mm * mm, 0 * mm,
+                                            static_cast<Millimeters>(start_height_m * 1000.0) * mm};
     PlayerInputState input;
     input.ski_key_held = true;  // omnidirectional: no movement key held
 
@@ -461,15 +471,20 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     double max_height_on_far_side_mm = 0.0;
     for (int i = 0; i < 3000; ++i) {
         state = step(state, input, map, LightSuit{}, slice);
-        double const speed = std::sqrt(static_cast<double>(state.velocity.x) * state.velocity.x +
-                                       static_cast<double>(state.velocity.y) * state.velocity.y +
-                                       static_cast<double>(state.velocity.z) * state.velocity.z);
-        if (std::abs(state.position.x) < 3000) {
+        double const speed =
+            std::sqrt(static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) +
+                      static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) +
+                      static_cast<double>(state.velocity.z.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.z.numerical_value_in(mm / s)));
+        if (mp_units::abs(state.position.x) < 3000 * mm) {
             max_speed_near_bottom = std::max(max_speed_near_bottom, speed);
         }
-        if (state.position.x > 5000) {  // clearly on the far side
+        if (state.position.x > 5000 * mm) {  // clearly on the far side
             max_height_on_far_side_mm =
-                std::max(max_height_on_far_side_mm, static_cast<double>(state.position.z));
+                std::max(max_height_on_far_side_mm,
+                         static_cast<double>(state.position.z.numerical_value_in(mm)));
         }
     }
 
@@ -487,7 +502,7 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
 TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};                  // grounded
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // grounded
     state.timestamp_ns = tickFromNanos(200'000'000);  // 200ms after the first jet press
     state.last_jet_press_ns = tickFromNanos(0);
     state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
@@ -509,7 +524,7 @@ TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
 TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.timestamp_ns = tickFromNanos(200'000'000);
     state.last_jet_press_ns = tickFromNanos(0);
     state.prev_jet_held = false;
@@ -533,7 +548,7 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
 TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ASSERT_EQ(state.current_weapon, WeaponType::k_melee);  // the default
 
     PlayerInputState input;
@@ -546,7 +561,7 @@ TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
 TEST(WeaponSwitchTest, IgnoresDesiredWeaponNotAvailableForSuit) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
     input.desired_weapon = WeaponType::k_mortar;  // large slot -- Light has no such slot
@@ -561,7 +576,7 @@ TEST(WeaponSwitchTest, IgnoresDesiredWeaponNotAvailableForSuit) {
 TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.current_weapon = WeaponType::k_chaingun;
 
     PlayerInputState input;
@@ -589,7 +604,7 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.current_weapon = WeaponType::k_melee;
     ASSERT_FALSE(state.prev_fire_held);
 
@@ -612,7 +627,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
 TEST(WeaponFireTest, SemiAutoWeaponFiresAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.current_weapon = WeaponType::k_melee;
 
     PlayerInputState held_input;
@@ -665,7 +680,7 @@ TEST(ShieldRegenRateHpPerSecondTest,
 TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.shield = 100;
     state.timestamp_ns = tickFromNanos(2'000'000'000);  // 2s since last_damage_ns
     state.last_damage_ns = tickFromNanos(0);            // < the 3s gate
@@ -679,7 +694,7 @@ TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
 TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.shield = k_shield_max_hitpoints - 1;
     // Comfortably past the 3s gate, where the curve's rate is already
     // enormous -- a single tick should be enough to clamp at the max.
@@ -695,7 +710,7 @@ TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
 TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
-    state.position = Vec3i{0, 0, 0};
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.shield = 100;
     state.timestamp_ns = tickFromNanos(10'000'000'000);
     state.last_damage_ns = tickFromNanos(0);

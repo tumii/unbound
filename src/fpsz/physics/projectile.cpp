@@ -17,12 +17,30 @@ namespace {
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
-Vec3d toVec3d(Vec3i const& v) {
-    return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+// Typed authoritative position (mm int64 affine point) -> raw mm doubles
+// for the still-untyped integrator/collision math, and back (rounding to
+// an int64-mm point). Boundary unwrap pattern, same spirit as velocity.
+Vec3d toVec3d(Vec3Point<ExactLength> const& v) {
+    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm)),
+                 static_cast<double>(v.y.numerical_value_in(mm)),
+                 static_cast<double>(v.z.numerical_value_in(mm))};
 }
 
-Vec3d toVec3d(Vec3iVel const& v) {
-    return Vec3d{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+Vec3Point<ExactLength> toExactLengthPoint(Vec3d const& v) {
+    return {roundToMm(v.x) * mm, roundToMm(v.y) * mm, roundToMm(v.z) * mm};
+}
+
+// Typed authoritative velocity (mm/s int64) -> raw mm/s doubles for the
+// still-untyped integrator math, and back (rounding to int64 mm/s). The
+// boundary unwrap pattern, same spirit as the mass/time conversions.
+Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
+    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
+                 static_cast<double>(v.y.numerical_value_in(mm / s)),
+                 static_cast<double>(v.z.numerical_value_in(mm / s))};
+}
+
+Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
+    return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
 // Extra clearance beyond the exact tangent point when spawning a
@@ -125,8 +143,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3d const prev_v = toVec3d(prev.velocity);
     double const prev_speed = std::sqrt(dot(prev_v, prev_v));
 
-    static constexpr Vec3d k_gravity_accel{0.0, 0.0, -k_gravity_mm_per_second2};
-    Vec3d const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
+    // stepProjectile's integrator is still untyped Vec3d (the ego's step()
+    // is the typed one this stage); unwrap the now-typed gravity/drag
+    // constants to raw mm-based doubles at this boundary.
+    static constexpr Vec3d k_gravity_accel{
+        0.0, 0.0, -k_gravity_mm_per_second2.numerical_value_in(mm / (s * s))};
+    Vec3d const air_drag_accel =
+        prev_v * (-physics.air_drag_coeff.numerical_value_in(mp_units::one / mm) * prev_speed);
     Vec3d const accel = k_gravity_accel + air_drag_accel;
 
     // Unwrapped to a raw double: velocity/position aren't quantity-typed
@@ -213,8 +236,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.spawn_timestamp_ns = prev.spawn_timestamp_ns;
     out.kind = prev.kind;
     out.prev_position = prev.position;
-    out.position = Vec3i{roundToMm(new_pos.x), roundToMm(new_pos.y), roundToMm(new_pos.z)};
-    out.velocity = Vec3iVel{roundToMm(new_v.x), roundToMm(new_v.y), roundToMm(new_v.z)};
+    out.position = toExactLengthPoint(new_pos);
+    out.velocity = toExactSpeedVec(new_v);
     out.should_despawn = should_despawn;
     return out;
 }
@@ -366,13 +389,11 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        (*projectiles)[i].position =
-            Vec3i{roundToMm(positions[i].x), roundToMm(positions[i].y), roundToMm(positions[i].z)};
-        (*projectiles)[i].velocity = Vec3iVel{
-            roundToMm(velocities[i].x), roundToMm(velocities[i].y), roundToMm(velocities[i].z)};
+        (*projectiles)[i].position = toExactLengthPoint(positions[i]);
+        (*projectiles)[i].velocity = toExactSpeedVec(velocities[i]);
         (*projectiles)[i].should_despawn = should_despawn[i];
     }
-    ego->velocity = Vec3iVel{roundToMm(ego_v.x), roundToMm(ego_v.y), roundToMm(ego_v.z)};
+    ego->velocity = toExactSpeedVec(ego_v);
 }
 
 template void resolveProjectileCollisions<LightSuit>(PlayerState*, PlayerState const&,
@@ -423,13 +444,9 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 
     ProjectileState out;
     out.spawn_timestamp_ns = state.timestamp_ns;
-    out.position = Vec3i{static_cast<Millimeters>(std::llround(spawn_position.x)),
-                         static_cast<Millimeters>(std::llround(spawn_position.y)),
-                         static_cast<Millimeters>(std::llround(spawn_position.z))};
+    out.position = toExactLengthPoint(spawn_position);
     out.prev_position = out.position;
-    out.velocity = Vec3iVel{static_cast<MillimetersPerSecond>(std::llround(launch_velocity.x)),
-                            static_cast<MillimetersPerSecond>(std::llround(launch_velocity.y)),
-                            static_cast<MillimetersPerSecond>(std::llround(launch_velocity.z))};
+    out.velocity = toExactSpeedVec(launch_velocity);
     out.kind = kind;
     return out;
 }

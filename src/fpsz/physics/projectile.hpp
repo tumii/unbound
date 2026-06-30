@@ -5,6 +5,7 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/entity.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/volume.hpp"
@@ -76,12 +77,13 @@ concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, Proj
 struct ProjectileState {
     std::uint64_t id = 0;  // stable identity across ticks, e.g. for per-ball trail rendering
     TickPoint spawn_timestamp_ns = tickFromNanos(0);
-    Vec3i position;       // mm, the ball's *center*, after this tick
-    Vec3i prev_position;  // mm, its center before this tick -- the other end of this
-                          // tick's swept path, for both collision (sweptSphere*Overlap)
-                          // and rendering (a continuous capsule between the two, since a
-                          // fast ball's position can visibly "jump" tick to tick otherwise)
-    Vec3iVel velocity;    // mm/s
+    Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
+    Vec3Point<ExactLength>
+        prev_position;          // mm, its center before this tick -- the other end of this
+                                // tick's swept path, for both collision (sweptSphere*Overlap)
+                                // and rendering (a continuous capsule between the two, since a
+                                // fast ball's position can visibly "jump" tick to tick otherwise)
+    Vec3<ExactSpeed> velocity;  // mm/s (typed authoritative state)
     ProjectileKind kind = ProjectileKind::k_test_ball;  // mirrors PlayerState::suit_type --
                                                         // which entity below this element
                                                         // represents, since the vector can
@@ -106,7 +108,7 @@ class TestBall : public ProjectileEntity<TestBall> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_test_ball; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
 
     // Coefficient of restitution (not an energy fraction): the *speed*
@@ -126,7 +128,7 @@ class TestBall : public ProjectileEntity<TestBall> {
     // Smaller, denser, and far less aerodynamically draggy per kg than
     // an armored suit -- a placeholder until projectiles need their own
     // tuning pass.
-    static constexpr double k_air_drag_coeff = 2e-7;
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 2e-7 / mm;
 };
 
 // Hold-to-fire, very fast, dies silently on any impact (no bounce, no
@@ -140,7 +142,7 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime_ns; }
 
@@ -159,7 +161,7 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     static constexpr double k_radius_mm = 60.0;
     static constexpr NanosecondI64 k_lifetime_ns = 1'500'000'000 * ns;  // fallback backstop only --
                                                                         // impact-despawn is primary
-    static constexpr double k_air_drag_coeff = 5e-8;
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 5e-8 / mm;
 };
 
 // Basically a rocket launcher: explodes on impact (ground/wall/ego),
@@ -168,7 +170,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime_ns; }
     static constexpr bool hasExplosion() { return true; }
@@ -180,7 +182,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr KilogramF64 k_mass = 6.0 * kg;
     static constexpr double k_radius_mm = 130.0;
     static constexpr NanosecondI64 k_lifetime_ns = 5'000'000'000 * ns;  // fallback backstop only
-    static constexpr double k_air_drag_coeff = 1e-8;                    // "perfect aerodynamic"
+    static constexpr PerMilliMeterF64 k_air_drag_coeff = 1e-8 / mm;     // "perfect aerodynamic"
     // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off
     // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
     // for the falloff formula. Tuned deliberately high: a self-inflicted
@@ -210,7 +212,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool bouncesOnImpact() { return true; }
@@ -238,8 +240,9 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
     static constexpr double k_radius_mm = 70.0;
-    static constexpr double k_restitution = 0.5;      // duller bounce than TestBall's 0.9
-    static constexpr double k_air_drag_coeff = 1e-6;  // "non-aerodynamic", higher than TestBall
+    static constexpr double k_restitution = 0.5;  // duller bounce than TestBall's 0.9
+    static constexpr PerMilliMeterF64 k_air_drag_coeff =
+        1e-6 / mm;  // "non-aerodynamic", higher than TestBall
     // "large" splash -- wider but softer than the disc's: ~8 m/s at
     // distance 0 on a Light suit, reaching twice as far outward.
     static constexpr double k_explosion_radius_mm = 4000.0;
@@ -258,7 +261,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
     static constexpr KilogramF64 mass() { return k_mass; }
-    static constexpr double airDragCoeff() { return k_air_drag_coeff; }
+    static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool bouncesOnImpact() { return true; }
@@ -283,8 +286,9 @@ class MortarShell : public ProjectileEntity<MortarShell> {
         10.0 * kg;  // a real artillery shell, heavier than a grenade
                     // (bumped further per a later tuning pass)
     static constexpr double k_radius_mm = 150.0;
-    static constexpr double k_restitution = 0.2;        // duller bounce than the grenade's 0.5
-    static constexpr double k_air_drag_coeff = 1.5e-6;  // "non-aerodynamic", heavier than grenade
+    static constexpr double k_restitution = 0.2;  // duller bounce than the grenade's 0.5
+    static constexpr PerMilliMeterF64 k_air_drag_coeff =
+        1.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than
     // both DiscProjectile's and GrenadeProjectile's.
     static constexpr double k_explosion_radius_mm = 6000.0;
@@ -310,7 +314,7 @@ struct ProjectilePhysicsProperties {
     double radius_mm = 0.0;
     KilogramF64 mass = 0.0 * kg;
     double restitution = 0.0;
-    double air_drag_coeff = 0.0;
+    PerMilliMeterF64 air_drag_coeff = 0.0 / mm;
 };
 ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind);
 

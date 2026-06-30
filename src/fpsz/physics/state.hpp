@@ -6,6 +6,7 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
@@ -31,8 +32,8 @@ struct PlayerDebugInfo {
 
 struct PlayerState {
     TickPoint timestamp_ns = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
-    Vec3i position;                             // mm
-    Vec3iVel velocity;                          // mm/s
+    Vec3Point<ExactLength> position;            // mm (typed authoritative affine point)
+    Vec3<ExactSpeed> velocity;                  // mm/s (typed authoritative state)
     std::int32_t energy = 1000;                 // energy pool units, see constants.hpp
     // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
     // armors.csv": armor-regen is explicitly 0 for every suit). Damage
