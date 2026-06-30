@@ -108,14 +108,23 @@ std::int32_t armorMaxForSuitType(fpsz::SuitType suit_type) {
     return fpsz::LightSuit::armorMax();
 }
 
+// Render/trail boundary: the typed authoritative position (affine point,
+// mm int64) down to the render layer's raw-mm Vec3i, the spatial analogue
+// of toNanos for the trail timestamps. Render-side coords are deliberately
+// untyped (out of the physics-migration's scope), crossed here.
+fpsz::Vec3i toRenderVec3i(fpsz::Vec3Point<fpsz::ExactLength> const& p) {
+    return fpsz::Vec3i{fpsz::toMillimeters(p.x), fpsz::toMillimeters(p.y),
+                       fpsz::toMillimeters(p.z)};
+}
+
 fpsz::PlayerState makeSpawnState(fpsz::GameMap const& map, double spawn_x, double spawn_y,
                                  fpsz::SuitType suit_type) {
     fpsz::GroundSample const ground = fpsz::sampleGround(map, spawn_x, spawn_y);
     fpsz::PlayerState state;
-    state.position = fpsz::Vec3i{static_cast<fpsz::Millimeters>(std::llround(spawn_x)),
-                                 static_cast<fpsz::Millimeters>(std::llround(spawn_y)),
-                                 static_cast<fpsz::Millimeters>(std::llround(
-                                     ground.height_mm + k_spawn_height_above_ground_mm))};
+    state.position = fpsz::Vec3Point<fpsz::ExactLength>{
+        fpsz::exactLengthFromMm(std::llround(spawn_x)),
+        fpsz::exactLengthFromMm(std::llround(spawn_y)),
+        fpsz::exactLengthFromMm(std::llround(ground.height_mm + k_spawn_height_above_ground_mm))};
     state.suit_type = suit_type;
     state.energy = energyMaxForSuitType(suit_type);
     state.armor = armorMaxForSuitType(suit_type);
@@ -558,14 +567,15 @@ int main() {
             app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
         }
         last_known_armor = snapshot.armor;
-        double const slice_coord =
-            fpsz::sliceCoordinate(active_slice, static_cast<double>(snapshot.position.x),
-                                  static_cast<double>(snapshot.position.y));
-        fpsz::followCamera(&camera, slice_coord, static_cast<double>(snapshot.position.z), map,
+        double const slice_coord = fpsz::sliceCoordinate(
+            active_slice, static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
+            static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));
+        fpsz::followCamera(&camera, slice_coord,
+                           static_cast<double>(fpsz::toMillimeters(snapshot.position.z)), map,
                            active_slice, k_window_width, k_window_height);
 
         if (snapshot_ns != last_trail_tick_ns) {
-            trail.push_back(fpsz::TrailEntry{snapshot_ns, snapshot.position});
+            trail.push_back(fpsz::TrailEntry{snapshot_ns, toRenderVec3i(snapshot.position)});
             last_trail_tick_ns = snapshot_ns;
         }
         while (!trail.empty() && snapshot_ns - trail.front().timestamp_ns >= k_trail_lifetime_ns) {
@@ -574,8 +584,8 @@ int main() {
 
         if (snapshot_ns != last_projectile_trail_tick_ns) {
             for (fpsz::ProjectileState const& projectile : projectiles) {
-                projectile_trails[projectile.id].push_back(
-                    fpsz::TrailEntry{snapshot_ns, projectile.position, projectile.kind});
+                projectile_trails[projectile.id].push_back(fpsz::TrailEntry{
+                    snapshot_ns, toRenderVec3i(projectile.position), projectile.kind});
             }
             last_projectile_trail_tick_ns = snapshot_ns;
         }

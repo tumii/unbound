@@ -7,13 +7,13 @@
 namespace fpsz {
 
 template <PhysicsEntityType Entity>
-Vec3d airDragAccel(Entity const&, Vec3d const& velocity) {
-    double const speed = std::sqrt(dot(velocity, velocity));
+Vec3<Acceleration> airDragAccel(Entity const&, Vec3<Speed> const& velocity) {
+    Speed const speed = magnitude(velocity);
     return velocity * (-Entity::airDragCoeff() * speed);
 }
 
-template Vec3d airDragAccel<LightSuit>(LightSuit const&, Vec3d const&);
-template Vec3d airDragAccel<MediumSuit>(MediumSuit const&, Vec3d const&);
-template Vec3d airDragAccel<HeavySuit>(HeavySuit const&, Vec3d const&);
+template Vec3<Acceleration> airDragAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&);
+template Vec3<Acceleration> airDragAccel<MediumSuit>(MediumSuit const&, Vec3<Speed> const&);
+template Vec3<Acceleration> airDragAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&);
 
 }  // namespace fpsz

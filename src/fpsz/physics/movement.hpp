@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
@@ -39,8 +40,9 @@ namespace fpsz {
 // what keeps omnidirectional skiing (no direction held) from getting a
 // phantom push.
 template <SuitEntityType Suit>
-Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                     Vec3d const& walk_direction);
+Vec3<Acceleration> walkDriveAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                  Vec3<double> const& ground_normal,
+                                  Vec3<double> const& walk_direction);
 
 // --- Ground mode: standing and stiction. Walking's actual propulsion is
 // WalkDriveAccel above -- this only covers the friction (and, at low
@@ -63,8 +65,10 @@ Vec3d walkDriveAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& groun
 // is held, even with no movement key (the omnidirectional case),
 // regardless of current speed.
 template <SuitEntityType Suit>
-Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                      Vec3d const& walk_direction, bool suppress_stiction = false);
+Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                   Vec3<double> const& ground_normal,
+                                   Vec3<double> const& walk_direction,
+                                   bool suppress_stiction = false);
 
 // --- Ski mode: minimal friction, no stiction -- whatever tangential
 // motion exists (typically from gravity sliding the player down a
@@ -76,7 +80,8 @@ Vec3d groundModeAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& grou
 // the player, unconstrained. This is what full (non-2D-sliced) 3D
 // gameplay will use.
 template <SuitEntityType Suit>
-Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal);
+Vec3<Acceleration> skiOmnidirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                           Vec3<double> const& ground_normal);
 
 // Directional skiing: like the above, but constrained to act only along
 // `ski_direction` (a world-space unit vector). The 2D test view always
@@ -88,8 +93,9 @@ Vec3d skiOmnidirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d con
 // projection -- this just keeps the ski friction force itself from
 // fighting a component that's about to be projected away anyway.)
 template <SuitEntityType Suit>
-Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& ground_normal,
-                          Vec3d const& ski_direction);
+Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                       Vec3<double> const& ground_normal,
+                                       Vec3<double> const& ski_direction);
 
 // --- Jump: an instantaneous impulse, additive on top of whichever mode
 // produced the velocity it's added to. ---
@@ -102,6 +108,7 @@ Vec3d skiDirectionalAccel(Suit const& suit, Vec3d const& velocity, Vec3d const& 
 // depending on how the slope's own normal leans relative to that
 // direction.
 template <SuitEntityType Suit>
-Vec3d jumpImpulse(Suit const& suit, Vec3d const& ground_normal, Vec3d const& horizontal_direction);
+Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
+                        Vec3<double> const& horizontal_direction);
 
 }  // namespace fpsz
