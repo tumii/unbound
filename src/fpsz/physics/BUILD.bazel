@@ -36,6 +36,7 @@ cc_test(
     srcs = ["physics_world_test.cc"],
     deps = [
         ":physics",
+        "//src/fpsz/testing:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )
@@ -45,6 +46,7 @@ cc_test(
     srcs = ["movement_test.cc"],
     deps = [
         ":physics",
+        "//src/fpsz/testing:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )
@@ -63,6 +65,7 @@ cc_test(
     srcs = ["projectile_test.cc"],
     deps = [
         ":physics",
+        "//src/fpsz/testing:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )
@@ -72,6 +75,7 @@ cc_test(
     srcs = ["suit_test.cc"],
     deps = [
         ":physics",
+        "//src/fpsz/testing:quantity_matchers",
         "@googletest//:gtest_main",
     ],
 )

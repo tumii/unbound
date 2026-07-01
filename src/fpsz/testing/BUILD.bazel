@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Test-only support: EXPECT_QUANTITY_EQ / EXPECT_QUANTITY_NEAR for asserting
+# on mp-units quantities directly (no `.numerical_value_in(...)` unwrapping
+# in the test source). Depended on by the physics test targets.
+cc_library(
+    name = "quantity_matchers",
+    testonly = True,
+    hdrs = ["quantity_matchers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@googletest//:gtest",
+        "@mp-units",
+    ],
+)

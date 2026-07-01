@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/testing/quantity_matchers.hpp"
 
 namespace fpsz {
 namespace {
@@ -24,21 +25,21 @@ static_assert(SuitEntityType<HeavySuit>);
 
 TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     LightSuit const suit;
-    EXPECT_EQ(suit.mass(), 100.0 * kg);
+    EXPECT_QUANTITY_EQ(100.0 * kg, suit.mass());
     EXPECT_EQ(suit.heightMm(), 1800.0);
     EXPECT_EQ(suit.radiusMm(), 300.0);
     EXPECT_EQ(suit.collisionVolume().radius_mm, 300.0);
     EXPECT_EQ(suit.collisionVolume().segment_length_mm, 1200.0);
-    EXPECT_EQ(suit.airDragCoeff(), 2e-6 / mm);
-    EXPECT_EQ(suit.thrustAccel(), 19500.0 * mm / (s * s));
-    EXPECT_EQ(suit.runTopSpeed(), 10000.0 * mm / s);
-    EXPECT_EQ(suit.runAccel(), 64000.0 * mm / (s * s));
-    EXPECT_NEAR(suit.groundFrictionCoeff().numerical_value_in(mp_units::one / s), 6.38, 1e-9);
-    EXPECT_EQ(suit.skiFrictionCoeff(), 0.01 / s);
-    EXPECT_EQ(suit.skiMinSpeed(), 8000.0 * mm / s);
-    EXPECT_EQ(suit.jumpImpulse(), 4500.0 * mm / s);
-    EXPECT_EQ(suit.jumpDirectionalBoost(), 3000.0 * mm / s);
-    EXPECT_EQ(suit.dashImpulse(), 4500.0 * mm / s);
+    EXPECT_QUANTITY_EQ(2e-6 / mm, suit.airDragCoeff());
+    EXPECT_QUANTITY_EQ(19500.0 * mm / (s * s), suit.thrustAccel());
+    EXPECT_QUANTITY_EQ(10000.0 * mm / s, suit.runTopSpeed());
+    EXPECT_QUANTITY_EQ(64000.0 * mm / (s * s), suit.runAccel());
+    EXPECT_QUANTITY_NEAR(6.38 / s, suit.groundFrictionCoeff(), 1e-9 / s);
+    EXPECT_QUANTITY_EQ(0.01 / s, suit.skiFrictionCoeff());
+    EXPECT_QUANTITY_EQ(8000.0 * mm / s, suit.skiMinSpeed());
+    EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.jumpImpulse());
+    EXPECT_QUANTITY_EQ(3000.0 * mm / s, suit.jumpDirectionalBoost());
+    EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.dashImpulse());
     EXPECT_EQ(suit.dashEnergyCost(), 300);
     EXPECT_EQ(suit.energyMax(), 1000);
     EXPECT_EQ(suit.energyDrainPerSecond(), 1000);
@@ -51,8 +52,8 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
 // suit.hpp's comment on why -- but still worth pinning against the
 // original ego's values here.
 TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
-    EXPECT_EQ(k_stiction_speed, 3000.0 * mm / s);
-    EXPECT_EQ(k_stiction_max_decel, 20000.0 * mm / (s * s));
+    EXPECT_QUANTITY_EQ(3000.0 * mm / s, k_stiction_speed);
+    EXPECT_QUANTITY_EQ(20000.0 * mm / (s * s), k_stiction_max_decel);
 }
 
 // --- Medium/Heavy: sanity-check the CSV-sourced values (armors.csv) and
@@ -61,11 +62,11 @@ TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
 
 TEST(MediumSuitTest, MatchesArmorsCsv) {
     MediumSuit const suit;
-    EXPECT_EQ(suit.mass(), 300.0 * kg);
+    EXPECT_QUANTITY_EQ(300.0 * kg, suit.mass());
     EXPECT_EQ(suit.heightMm(), 2000.0);
     EXPECT_EQ(suit.radiusMm(), 330.0);
-    EXPECT_EQ(suit.airDragCoeff(), 4e-6 / mm);  // relative air drag: 2x
-    EXPECT_EQ(suit.thrustAccel(), 13000.0 * mm / (s * s));
+    EXPECT_QUANTITY_EQ(4e-6 / mm, suit.airDragCoeff());  // relative air drag: 2x
+    EXPECT_QUANTITY_EQ(13000.0 * mm / (s * s), suit.thrustAccel());
     EXPECT_EQ(suit.dashEnergyCost(), 800);
     EXPECT_EQ(suit.energyMax(), 2000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 750);
@@ -75,11 +76,12 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
 
 TEST(HeavySuitTest, MatchesArmorsCsv) {
     HeavySuit const suit;
-    EXPECT_EQ(suit.mass(), 700.0 * kg);
+    EXPECT_QUANTITY_EQ(700.0 * kg, suit.mass());
     EXPECT_EQ(suit.heightMm(), 2200.0);
     EXPECT_EQ(suit.radiusMm(), 370.0);
-    EXPECT_EQ(suit.airDragCoeff(), 8e-6 / mm);  // relative air drag: 4x
-    EXPECT_NEAR(suit.thrustAccel().numerical_value_in(mm / (s * s)), 11142.857142857143, 1e-6);
+    EXPECT_QUANTITY_EQ(8e-6 / mm, suit.airDragCoeff());  // relative air drag: 4x
+    EXPECT_QUANTITY_NEAR(11142.857142857143 * mm / (s * s), suit.thrustAccel(),
+                         1e-6 * mm / (s * s));
     EXPECT_EQ(suit.dashEnergyCost(), 3200);
     EXPECT_EQ(suit.energyMax(), 4000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 1000);
@@ -101,11 +103,11 @@ TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
 // "generalizable pattern found" payoff of deriving groundFrictionCoeff()
 // per-suit instead of copying one suit's number to the others.
 TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
-    double const light = LightSuit{}.groundFrictionCoeff().numerical_value_in(mp_units::one / s);
-    double const medium = MediumSuit{}.groundFrictionCoeff().numerical_value_in(mp_units::one / s);
-    double const heavy = HeavySuit{}.groundFrictionCoeff().numerical_value_in(mp_units::one / s);
-    EXPECT_NEAR(light, medium, 0.1);
-    EXPECT_NEAR(medium, heavy, 0.1);
+    PerSecondF64 const light = LightSuit{}.groundFrictionCoeff();
+    PerSecondF64 const medium = MediumSuit{}.groundFrictionCoeff();
+    PerSecondF64 const heavy = HeavySuit{}.groundFrictionCoeff();
+    EXPECT_QUANTITY_NEAR(light, medium, 0.1 / s);
+    EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
 }
 
 // --- name(): the one piece of per-suit data with no formula behind it.
@@ -130,12 +132,9 @@ TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
     Vec3<Acceleration> const expected = velocity * (-suit.airDragCoeff() * speed);
 
     Vec3<Acceleration> const actual = airDragAccel(suit, velocity);
-    EXPECT_NEAR(actual.x.numerical_value_in(mm / (s * s)),
-                expected.x.numerical_value_in(mm / (s * s)), 1e-9);
-    EXPECT_NEAR(actual.y.numerical_value_in(mm / (s * s)),
-                expected.y.numerical_value_in(mm / (s * s)), 1e-9);
-    EXPECT_NEAR(actual.z.numerical_value_in(mm / (s * s)),
-                expected.z.numerical_value_in(mm / (s * s)), 1e-9);
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, 1e-9 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, 1e-9 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, 1e-9 * mm / (s * s));
 }
 
 }  // namespace

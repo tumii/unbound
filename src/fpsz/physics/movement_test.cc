@@ -6,6 +6,7 @@
 
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/testing/quantity_matchers.hpp"
 
 namespace fpsz {
 namespace {
@@ -115,9 +116,9 @@ TEST(WalkDriveAccelTest, FullStrengthBelowSkiThreshold) {
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, velocity, normal, direction);
 
-    EXPECT_NEAR(inMmPerS2(accel.x), suit.runAccel().numerical_value_in(mm / (s * s)), 1e-3);
-    EXPECT_NEAR(inMmPerS2(accel.y), 0.0, 1e-6);
-    EXPECT_NEAR(inMmPerS2(accel.z), 0.0, 1e-6);
+    EXPECT_QUANTITY_NEAR(suit.runAccel(), accel.x, 1e-3 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(0 * mm / (s * s), accel.y, 1e-6 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(0 * mm / (s * s), accel.z, 1e-6 * mm / (s * s));
 }
 
 TEST(WalkDriveAccelTest, FollowsSlopeTangent) {
@@ -129,10 +130,10 @@ TEST(WalkDriveAccelTest, FollowsSlopeTangent) {
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, Vec3<Speed>{}, normal, direction);
 
-    EXPECT_GT(inMmPerS2(accel.x), 0.0);
-    EXPECT_GT(inMmPerS2(accel.z), 0.0);  // climbing uphill in +x
-    EXPECT_NEAR(dot(accel, normal).numerical_value_in(mm / (s * s)), 0.0,
-                1e-6);  // stays in the tangent plane
+    EXPECT_GT(accel.x, 0 * mm / (s * s));
+    EXPECT_GT(accel.z, 0 * mm / (s * s));  // climbing uphill in +x
+    // stays in the tangent plane
+    EXPECT_QUANTITY_NEAR(0 * mm / (s * s), dot(accel, normal), 1e-6 * mm / (s * s));
 }
 
 TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
@@ -144,7 +145,7 @@ TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, vel(midpoint, 0, 0), normal, direction);
 
-    EXPECT_NEAR(inMmPerS2(accel.x), suit.runAccel().numerical_value_in(mm / (s * s)) / 2.0, 1e-3);
+    EXPECT_QUANTITY_NEAR(suit.runAccel() / 2.0, accel.x, 1e-3 * mm / (s * s));
 }
 
 TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
@@ -207,9 +208,9 @@ TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
 
     Vec3<Speed> const impulse = jumpImpulse(suit, normal, Vec3<double>{});
 
-    EXPECT_NEAR(inMmPerS(impulse.x), 0.0, 1e-9);
-    EXPECT_NEAR(inMmPerS(impulse.y), 0.0, 1e-9);
-    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulse().numerical_value_in(mm / s), 1e-6);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
+    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
 }
 
 TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
@@ -219,8 +220,8 @@ TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
 
     Vec3<Speed> const impulse = jumpImpulse(suit, normal, direction);
 
-    EXPECT_NEAR(inMmPerS(impulse.x), suit.jumpDirectionalBoost().numerical_value_in(mm / s), 1e-6);
-    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulse().numerical_value_in(mm / s), 1e-6);
+    EXPECT_QUANTITY_NEAR(suit.jumpDirectionalBoost(), impulse.x, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
 }
 
 TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {

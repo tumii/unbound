@@ -10,6 +10,7 @@
 #include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/testing/quantity_matchers.hpp"
 
 namespace fpsz {
 namespace {
@@ -108,8 +109,7 @@ TEST(StepProjectileTest, RestsCloseToGroundHeightPlusRadius) {
 
     for (int i = 0; i < 50; ++i) {
         state = stepProjectile(state, map, tickFromNanos(0));
-        EXPECT_NEAR(static_cast<double>(state.position.z.numerical_value_in(mm)), radius_mm, 50.0)
-            << "tick " << i;
+        EXPECT_QUANTITY_NEAR(radius_mm * mm, state.position.z, 50.0 * mm) << "tick " << i;
     }
 }
 
@@ -281,9 +281,7 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
     EXPECT_NEAR(momentum_before, momentum_after, 5.0);  // mm/s, rounding tolerance
     // No longer approaching: ball 0 should now be moving slower/away in
     // +x than ball 1, i.e. they're separating along the contact normal.
-    EXPECT_GT(static_cast<double>(balls[1].velocity.x.numerical_value_in(mm / s)) -
-                  static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)),
-              -1.0);
+    EXPECT_GT(balls[1].velocity.x - balls[0].velocity.x, -1.0 * mm / s);
 }
 
 // The direct verification that dropping the Projectile template
@@ -322,9 +320,7 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     // masses used must be each weapon's own (chaingun 1.0kg, grenade
     // 1.2kg), not a single shared value, which the momentum split below
     // confirms.
-    EXPECT_GE(static_cast<double>(projectiles[1].velocity.x.numerical_value_in(mm / s)) -
-                  static_cast<double>(projectiles[0].velocity.x.numerical_value_in(mm / s)),
-              -1.0);
+    EXPECT_GE(projectiles[1].velocity.x - projectiles[0].velocity.x, -1.0 * mm / s);
     // Lighter chaingun round (1.0kg) should come away with a larger
     // *signed* velocity change than the heavier grenade (1.2kg) from the
     // same impulse -- only true if each element's own mass was actually
@@ -597,8 +593,8 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     // substantially) instead of sailing through at ~140 m/s, and it
     // ends this tick on the near (-x) side of the ego, not clipped
     // through to where its original, untouched end position was (+x).
-    EXPECT_LT(static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)), 0.0);
-    EXPECT_LT(static_cast<double>(balls[0].position.x.numerical_value_in(mm)), 0.0);
+    EXPECT_LT(balls[0].velocity.x, 0 * mm / s);
+    EXPECT_LT(balls[0].position.x, 0 * mm);
 }
 
 namespace {

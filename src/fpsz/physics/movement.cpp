@@ -25,10 +25,11 @@ template <SuitEntityType Suit>
 Acceleration driveAccelMagnitude(Suit const& suit, Speed speed) {
     if (speed <= suit.skiMinSpeed()) return suit.runAccel();
     if (speed >= suit.runTopSpeed()) return 0.0 * mm / (s * s);
-    // Ratio of two speeds is dimensionless; mp-units won't implicitly
-    // narrow that to a bare double, so take it in the shared mm/s unit.
-    double const t = (speed - suit.skiMinSpeed()).numerical_value_in(mm / s) /
-                     (suit.runTopSpeed() - suit.skiMinSpeed()).numerical_value_in(mm / s);
+    // Ratio of two speeds is dimensionless; keep the division typed (a
+    // quantity<one>) and unwrap that once, rather than unwrapping both
+    // operands to bare mm/s first.
+    double const t = ((speed - suit.skiMinSpeed()) / (suit.runTopSpeed() - suit.skiMinSpeed()))
+                         .numerical_value_in(mp_units::one);
     return suit.runAccel() * (1.0 - t);
 }
 
