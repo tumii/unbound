@@ -431,13 +431,14 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     PlayerState const ego_prev = ego;
 
     // Confirm there's genuinely no contact-level overlap at this distance.
-    Vec3d const ego_capsule_bottom{0, 0, suit.radiusMm()};
-    Vec3d const ego_capsule_top{0, 0, suit.heightMm() - suit.radiusMm()};
-    Vec3d normal{};
-    double penetration = 0.0;
-    ASSERT_FALSE(sphereCapsuleOverlap(Vec3d{placement_distance, 0, suit.heightMm() / 2.0},
-                                      grenade.collisionVolume().radius_mm, ego_capsule_bottom,
-                                      ego_capsule_top, suit.radiusMm(), &normal, &penetration));
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm() * mm};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, (suit.heightMm() - suit.radiusMm()) * mm};
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{placement_distance * mm, 0 * mm, suit.heightMm() / 2.0 * mm},
+        grenade.collisionVolume().radius_mm * mm, ego_capsule_bottom, ego_capsule_top,
+        suit.radiusMm() * mm, &normal, &penetration));
 
     TickPoint const now_ns = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
     resolveProjectileCollisions(&ego, ego_prev, suit, now_ns, &projectiles);
@@ -536,17 +537,19 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     // check at either the start or end position alone sees no overlap
     // (700mm > the combined radius), even though the path between them
     // passes directly through the capsule's axis.
-    Vec3d const ego_capsule_bottom{0, 0, suit.radiusMm()};
-    Vec3d const ego_capsule_top{0, 0, suit.heightMm() - suit.radiusMm()};
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm() * mm};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, (suit.heightMm() - suit.radiusMm()) * mm};
     double const ball_radius_mm = ball.collisionVolume().radius_mm;
-    Vec3d normal{};
-    double penetration = 0.0;
-    ASSERT_FALSE(sphereCapsuleOverlap(Vec3d{-700, 0, static_cast<double>(ego_mid_height)},
-                                      ball_radius_mm, ego_capsule_bottom, ego_capsule_top,
-                                      suit.radiusMm(), &normal, &penetration));
-    ASSERT_FALSE(sphereCapsuleOverlap(Vec3d{700, 0, static_cast<double>(ego_mid_height)},
-                                      ball_radius_mm, ego_capsule_bottom, ego_capsule_top,
-                                      suit.radiusMm(), &normal, &penetration));
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{-700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm() * mm, &normal,
+        &penetration));
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm() * mm, &normal,
+        &penetration));
 
     resolveProjectileCollisions(&ego, ego_prev, suit, tickFromNanos(0), &balls);
 

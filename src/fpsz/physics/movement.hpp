@@ -31,7 +31,7 @@ namespace fpsz {
 
 // The drive contribution while a movement direction is held, along the
 // slope (so it has the right z-tilt to climb/descend, not just push
-// horizontally). Full strength (suit.runAccelMmPerSecond2()) up to
+// horizontally). Full strength (suit.runAccel()) up to
 // suit.skiMinSpeed(), fading linearly to zero by
 // suit.runTopSpeed() -- the same speed at which
 // GroundModeAccel's own friction alone would cap a flat-ground run, so

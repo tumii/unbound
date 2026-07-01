@@ -404,8 +404,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     // Fixed screen-space scale (independent of camera zoom) so the
     // overlay stays legible at any zoom level: gravity always draws at
     // ~70px.
-    constexpr double k_accel_pixels_per_unit =
-        70.0 / k_gravity_mm_per_second2.numerical_value_in(mm / (s * s));
+    constexpr double k_accel_pixels_per_unit = 70.0 / k_gravity.numerical_value_in(mm / (s * s));
     constexpr double k_min_accel_to_draw = 50.0;  // mm/s^2, skip near-zero arrows
 
     // Projects a world-space (x,y,z) vector onto the slice's horizontal

@@ -17,30 +17,22 @@ namespace {
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
-// Typed authoritative position (mm int64 affine point) -> raw mm doubles
-// for the still-untyped integrator/collision math, and back (rounding to
-// an int64-mm point). Boundary unwrap pattern, same spirit as velocity.
-Vec3d toVec3d(Vec3Point<ExactLength> const& v) {
-    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm)),
-                 static_cast<double>(v.y.numerical_value_in(mm)),
-                 static_cast<double>(v.z.numerical_value_in(mm))};
+// Read the stored authoritative state (mm-int64 affine point / mm-int64
+// velocity) as the integrator/collision kernel's typed length/speed
+// vectors (metres, m·s⁻¹, doubles), and round typed results back to those
+// stored forms. The whole projectile integrator is dimensioned end to end
+// now, so these are the only state<->math boundary conversions left.
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
+
+Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm)) * mm, roundToMm(v.y.numerical_value_in(mm)) * mm,
+            roundToMm(v.z.numerical_value_in(mm)) * mm};
 }
 
-Vec3Point<ExactLength> toExactLengthPoint(Vec3d const& v) {
-    return {roundToMm(v.x) * mm, roundToMm(v.y) * mm, roundToMm(v.z) * mm};
-}
-
-// Typed authoritative velocity (mm/s int64) -> raw mm/s doubles for the
-// still-untyped integrator math, and back (rounding to int64 mm/s). The
-// boundary unwrap pattern, same spirit as the mass/time conversions.
-Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
-    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
-                 static_cast<double>(v.y.numerical_value_in(mm / s)),
-                 static_cast<double>(v.z.numerical_value_in(mm / s))};
-}
-
-Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
-    return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
+Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.y.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
 
 // Extra clearance beyond the exact tangent point when spawning a
@@ -137,26 +129,22 @@ ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now_ns,
                                Slice const& slice) {
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
-    double const radius_mm = physics.radius_mm;
+    Length const radius = physics.radius_mm * mm;
 
-    Vec3d const prev_pos = toVec3d(prev.position);
-    Vec3d const prev_v = toVec3d(prev.velocity);
-    double const prev_speed = std::sqrt(dot(prev_v, prev_v));
+    Vec3<Length> const prev_pos = toLengthVec(prev.position);
+    Vec3<Speed> const prev_v = prev.velocity;
+    Speed const prev_speed = magnitude(prev_v);
 
-    // stepProjectile's integrator is still untyped Vec3d (the ego's step()
-    // is the typed one this stage); unwrap the now-typed gravity/drag
-    // constants to raw mm-based doubles at this boundary.
-    static constexpr Vec3d k_gravity_accel{
-        0.0, 0.0, -k_gravity_mm_per_second2.numerical_value_in(mm / (s * s))};
-    Vec3d const air_drag_accel =
-        prev_v * (-physics.air_drag_coeff.numerical_value_in(mp_units::one / mm) * prev_speed);
-    Vec3d const accel = k_gravity_accel + air_drag_accel;
+    // Fully dimensioned integrator, matching step(): gravity is an
+    // acceleration, drag accel = -(per-mm coeff) * speed * velocity, both
+    // m/s^2; the Euler step is Speed + Acceleration * Duration.
+    static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
+                                                        -k_gravity};
+    Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
+    Vec3<Acceleration> const accel = k_gravity_accel + air_drag_accel;
 
-    // Unwrapped to a raw double: velocity/position aren't quantity-typed
-    // yet themselves (this pass converts mass and tick-seconds first).
-    double const dt_seconds = k_physics_tick_seconds.numerical_value_in(s);
-    Vec3d new_v = prev_v + accel * dt_seconds;
-    Vec3d new_pos = prev_pos + new_v * dt_seconds;
+    Vec3<Speed> new_v = prev_v + accel * k_physics_tick_seconds;
+    Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick_seconds;
 
     // Decide bounce-vs-despawn for this projectile kind once, then apply
     // it uniformly to whichever surface(s) it hits this tick. Test ball
@@ -175,40 +163,42 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     // Map edges are solid walls, same as the ego -- but a ball's
     // *surface*, not its center, is what should touch the wall.
-    double const half_width_mm = map.width_m * 1000.0 / 2.0;
-    double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
+    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
+    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
     bool hit_something = false;
-    if (new_pos.x < -half_width_mm + radius_mm) {
-        new_pos.x = -half_width_mm + radius_mm;
+    if (new_pos.x < -half_width + radius) {
+        new_pos.x = -half_width + radius;
         hit_something = true;
         if (should_bounce)
-            new_v = resolveWallImpact(new_v, Vec3d{1.0, 0.0, 0.0}, physics.restitution);
-    } else if (new_pos.x > half_width_mm - radius_mm) {
-        new_pos.x = half_width_mm - radius_mm;
+            new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0}, physics.restitution);
+    } else if (new_pos.x > half_width - radius) {
+        new_pos.x = half_width - radius;
         hit_something = true;
         if (should_bounce) {
-            new_v = resolveWallImpact(new_v, Vec3d{-1.0, 0.0, 0.0}, physics.restitution);
+            new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0}, physics.restitution);
         }
     }
-    if (new_pos.y < -half_depth_mm + radius_mm) {
-        new_pos.y = -half_depth_mm + radius_mm;
+    if (new_pos.y < -half_depth + radius) {
+        new_pos.y = -half_depth + radius;
         hit_something = true;
         if (should_bounce)
-            new_v = resolveWallImpact(new_v, Vec3d{0.0, 1.0, 0.0}, physics.restitution);
-    } else if (new_pos.y > half_depth_mm - radius_mm) {
-        new_pos.y = half_depth_mm - radius_mm;
+            new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0}, physics.restitution);
+    } else if (new_pos.y > half_depth - radius) {
+        new_pos.y = half_depth - radius;
         hit_something = true;
         if (should_bounce) {
-            new_v = resolveWallImpact(new_v, Vec3d{0.0, -1.0, 0.0}, physics.restitution);
+            new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0}, physics.restitution);
         }
     }
 
-    GroundSample const ground = sampleGround(map, new_pos.x, new_pos.y);
-    if (new_pos.z < ground.height_mm + radius_mm) {
-        new_pos.z = ground.height_mm + radius_mm;
+    // sampleGround is the terrain-heightfield boundary (raw mm doubles).
+    GroundSample const ground =
+        sampleGround(map, new_pos.x.numerical_value_in(mm), new_pos.y.numerical_value_in(mm));
+    if (new_pos.z < ground.height_mm * mm + radius) {
+        new_pos.z = ground.height_mm * mm + radius;
         hit_something = true;
         if (should_bounce) {
-            Vec3d const normal{ground.normal_x, ground.normal_y, ground.normal_z};
+            Vec3<double> const normal{ground.normal_x, ground.normal_y, ground.normal_z};
             new_v = resolveImpactVelocity(new_v, normal, physics.restitution);
         }
     }
@@ -226,9 +216,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     projectOntoSlice(slice, &new_pos, &new_v);
 
-    if (dot(new_v, new_v) <
-        k_zero_velocity_threshold_mm_per_second * k_zero_velocity_threshold_mm_per_second) {
-        new_v = Vec3d{};
+    if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
+        new_v = Vec3<Speed>{};
     }
 
     ProjectileState out;
@@ -250,28 +239,29 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now_
 template <SuitEntityType Suit>
 void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
                                  TickPoint now_ns, std::vector<ProjectileState>* projectiles) {
-    Vec3d capsule_bottom_prev{};
-    Vec3d capsule_top_prev{};
-    capsuleAxisEndpoints(toVec3d(ego_prev.position) + Vec3d{0.0, 0.0, suit.heightMm() * 0.5},
-                         suit.collisionVolume(), capsule_bottom_prev, capsule_top_prev);
-    Vec3d capsule_bottom_now{};
-    Vec3d capsule_top_now{};
-    capsuleAxisEndpoints(toVec3d(ego->position) + Vec3d{0.0, 0.0, suit.heightMm() * 0.5},
-                         suit.collisionVolume(), capsule_bottom_now, capsule_top_now);
-    Vec3d ego_v = toVec3d(ego->velocity);
-    double const ego_radius_mm = suit.collisionVolume().radius_mm;
+    Vec3<Length> const ego_center_offset{0.0 * mm, 0.0 * mm, suit.heightMm() * 0.5 * mm};
+    Vec3<Length> capsule_bottom_prev{};
+    Vec3<Length> capsule_top_prev{};
+    capsuleAxisEndpoints(toLengthVec(ego_prev.position) + ego_center_offset, suit.collisionVolume(),
+                         capsule_bottom_prev, capsule_top_prev);
+    Vec3<Length> capsule_bottom_now{};
+    Vec3<Length> capsule_top_now{};
+    capsuleAxisEndpoints(toLengthVec(ego->position) + ego_center_offset, suit.collisionVolume(),
+                         capsule_bottom_now, capsule_top_now);
+    Vec3<Speed> ego_v = ego->velocity;
+    Length const ego_radius = suit.collisionVolume().radius_mm * mm;
 
     std::size_t const count = projectiles->size();
-    std::vector<Vec3d> prev_positions(count);
-    std::vector<Vec3d> positions(count);
-    std::vector<Vec3d> velocities(count);
+    std::vector<Vec3<Length>> prev_positions(count);
+    std::vector<Vec3<Length>> positions(count);
+    std::vector<Vec3<Speed>> velocities(count);
     std::vector<ProjectilePhysicsProperties> properties(count);
     std::vector<bool> should_despawn(count);
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& p = (*projectiles)[i];
-        positions[i] = toVec3d(p.position);
-        velocities[i] = toVec3d(p.velocity);
-        prev_positions[i] = toVec3d(p.prev_position);
+        positions[i] = toLengthVec(p.position);
+        velocities[i] = p.velocity;
+        prev_positions[i] = toLengthVec(p.prev_position);
         properties[i] = physicsPropertiesForProjectile(p.kind);
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
@@ -310,27 +300,26 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             // window -- see projectile.hpp's doc comment. If this
             // triggers, skip the normal contact check below entirely.
             if (age_ns >= fuse.bounce_window_ns) {
-                Vec3d proximity_normal{};
-                double proximity_penetration_mm = 0.0;
+                Vec3<double> proximity_normal{};
+                Length proximity_penetration{};
                 double proximity_hit_t = 0.0;
                 if (sweptSphereCapsuleOverlap(
-                        prev_positions[i], positions[i], 0.0, capsule_bottom_prev,
+                        prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev,
                         capsule_bottom_now, capsule_top_prev, capsule_top_now,
-                        ego_radius_mm + fuse.proximity_radius_mm, &proximity_hit_t,
-                        &proximity_normal, &proximity_penetration_mm)) {
+                        ego_radius + fuse.proximity_radius_mm * mm, &proximity_hit_t,
+                        &proximity_normal, &proximity_penetration)) {
                     should_despawn[i] = true;
                     continue;
                 }
             }
         }
 
-        Vec3d normal{};
-        double penetration_mm = 0.0;
+        Vec3<double> normal{};
+        Length penetration{};
         double hit_t = 0.0;
-        if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
+        if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm * mm,
                                       capsule_bottom_prev, capsule_bottom_now, capsule_top_prev,
-                                      capsule_top_now, ego_radius_mm, &hit_t, &normal,
-                                      &penetration_mm)) {
+                                      capsule_top_now, ego_radius, &hit_t, &normal, &penetration)) {
             // Stop the ball where it actually first touched the ego this
             // tick, not at its original end-of-tick position -- a fast
             // ball can have already swept *through and past* the ego by
@@ -352,7 +341,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             if (kind == ProjectileKind::k_test_ball) {
                 resolveBodyCollision(&velocities[i], properties[i].mass, &ego_v, suit.mass(),
                                      normal, properties[i].restitution);
-                positions[i] = positions[i] + normal * penetration_mm;
+                positions[i] = positions[i] + normal * penetration;
             } else {
                 should_despawn[i] = true;
             }
@@ -370,20 +359,21 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
         if (should_despawn[i]) continue;
         for (std::size_t j = i + 1; j < count; ++j) {
             if (should_despawn[j]) continue;
-            Vec3d normal{};
-            double penetration_mm = 0.0;
+            Vec3<double> normal{};
+            Length penetration{};
             double hit_t = 0.0;
-            if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
-                                         prev_positions[j], positions[j], properties[j].radius_mm,
-                                         &hit_t, &normal, &penetration_mm)) {
+            if (sweptSphereSphereOverlap(prev_positions[i], positions[i],
+                                         properties[i].radius_mm * mm, prev_positions[j],
+                                         positions[j], properties[j].radius_mm * mm, &hit_t,
+                                         &normal, &penetration)) {
                 positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
                 positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
                 double const combined_restitution =
                     std::min(properties[i].restitution, properties[j].restitution);
                 resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
                                      properties[j].mass, normal, combined_restitution);
-                positions[i] = positions[i] + normal * (penetration_mm * 0.5);
-                positions[j] = positions[j] - normal * (penetration_mm * 0.5);
+                positions[i] = positions[i] + normal * (penetration * 0.5);
+                positions[j] = positions[j] - normal * (penetration * 0.5);
             }
         }
     }
@@ -413,34 +403,42 @@ template void resolveProjectileCollisions<HeavySuit>(PlayerState*, PlayerState c
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      Suit const& suit, Slice const& slice) {
-    Vec3d const ego_position = toVec3d(state.position);
+    Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     double const ego_height_mm = ego_volume.heightMm();
-    Vec3d const ego_capsule_center = ego_position + Vec3d{0.0, 0.0, ego_height_mm * 0.5};
+    Vec3<Length> const ego_capsule_center =
+        ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5 * mm};
     // The capsule's central axis endpoints (inset from the visual
     // top/bottom by the radius -- matches DrawCapsule's geometry).
-    Vec3d ego_capsule_bottom{};
-    Vec3d ego_capsule_top{};
+    Vec3<Length> ego_capsule_bottom{};
+    Vec3<Length> ego_capsule_top{};
     capsuleAxisEndpoints(ego_capsule_center, ego_volume, ego_capsule_bottom, ego_capsule_top);
 
-    Vec3d direction = input.aim_world_position - ego_capsule_center;
-    double const dir_len = std::sqrt(dot(direction, direction));
-    direction = dir_len > 1e-6 ? direction * (1.0 / dir_len) : slice.direction;
+    // aim_world_position stays the render layer's raw-mm Vec3d input; lift
+    // it to a typed length point to difference against the ego center.
+    Vec3<Length> const aim{input.aim_world_position.x * mm, input.aim_world_position.y * mm,
+                           input.aim_world_position.z * mm};
+    Vec3<Length> const to_aim = aim - ego_capsule_center;
+    Length const dir_len = magnitude(to_aim);
+    Vec3<double> const direction =
+        dir_len > 1e-6 * mm ? normalized(to_aim)
+                            : Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
 
     WeaponFiringProperties const firing = firingPropertiesForWeapon(state.current_weapon);
     ProjectileKind const kind = projectileKindForWeapon(state.current_weapon);
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
-    Vec3d const launch_velocity =
-        toVec3d(state.velocity) + direction * firing.launch_speed_mm_per_second;
+    Vec3<Speed> const launch_velocity =
+        Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
     // Spawn just clear of the capsule's own surface in the firing
     // direction, not at its center -- so the projectile doesn't start out
     // already overlapping (and immediately self-colliding with) the ego.
     // See k_projectile_spawn_clearance_mm's own comment for why the
     // clearance margin is baked into the radius passed to the ray cast
     // rather than applied afterward.
-    Vec3d const spawn_position = capsuleSurfacePointFromCenter(
+    Vec3<Length> const spawn_position = capsuleSurfacePointFromCenter(
         ego_capsule_bottom, ego_capsule_top,
-        ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm, direction);
+        (ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm) * mm,
+        direction);
 
     ProjectileState out;
     out.spawn_timestamp_ns = state.timestamp_ns;

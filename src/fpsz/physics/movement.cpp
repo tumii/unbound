@@ -23,13 +23,13 @@ Vec3<Speed> tangentialVelocity(Vec3<Speed> const& velocity, Vec3<double> const& 
 // it).
 template <SuitEntityType Suit>
 Acceleration driveAccelMagnitude(Suit const& suit, Speed speed) {
-    if (speed <= suit.skiMinSpeed()) return suit.runAccelMmPerSecond2();
+    if (speed <= suit.skiMinSpeed()) return suit.runAccel();
     if (speed >= suit.runTopSpeed()) return 0.0 * mm / (s * s);
     // Ratio of two speeds is dimensionless; mp-units won't implicitly
     // narrow that to a bare double, so take it in the shared mm/s unit.
     double const t = (speed - suit.skiMinSpeed()).numerical_value_in(mm / s) /
                      (suit.runTopSpeed() - suit.skiMinSpeed()).numerical_value_in(mm / s);
-    return suit.runAccelMmPerSecond2() * (1.0 - t);
+    return suit.runAccel() * (1.0 - t);
 }
 
 }  // namespace
@@ -56,18 +56,17 @@ Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity
 
     // Standing/stiction: no direction held and already slow -- add extra
     // deceleration on top of normal friction (0 extra at the threshold,
-    // increasing linearly down to v=0 -- see k_stiction_max_decel_mm_per_second2
+    // increasing linearly down to v=0 -- see k_stiction_max_decel
     // in constants.hpp for why it must be additive, not a replacement).
     // Clamped so a single tick can't decelerate past zero into the
     // opposite direction, which would oscillate forever instead of
     // settling. Stiction is a contact-physics property, not a suit one
     // (see constants.hpp), so it's read globally here, not via `suit`.
     Acceleration friction_decel_magnitude = suit.groundFrictionCoeff() * tangential_speed;
-    if (!walking && !suppress_stiction && tangential_speed < k_stiction_speed_mm_per_second) {
+    if (!walking && !suppress_stiction && tangential_speed < k_stiction_speed) {
         double const stiction_ramp =
-            1.0 -
-            (tangential_speed / k_stiction_speed_mm_per_second).numerical_value_in(mp_units::one);
-        friction_decel_magnitude += k_stiction_max_decel_mm_per_second2 * stiction_ramp;
+            1.0 - (tangential_speed / k_stiction_speed).numerical_value_in(mp_units::one);
+        friction_decel_magnitude += k_stiction_max_decel * stiction_ramp;
     }
     Acceleration const max_decel_this_tick = tangential_speed / k_physics_tick_seconds;
     friction_decel_magnitude = std::min(friction_decel_magnitude, max_decel_this_tick);
@@ -92,10 +91,9 @@ Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velo
 template <SuitEntityType Suit>
 Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
                         Vec3<double> const& horizontal_direction) {
-    Vec3<Speed> impulse = ground_normal * suit.jumpImpulseMmPerSecond();
+    Vec3<Speed> impulse = ground_normal * suit.jumpImpulse();
     if (dot(horizontal_direction, horizontal_direction) > 1e-9) {
-        impulse =
-            impulse + normalized(horizontal_direction) * suit.jumpDirectionalBoostMmPerSecond();
+        impulse = impulse + normalized(horizontal_direction) * suit.jumpDirectionalBoost();
     }
     return impulse;
 }
