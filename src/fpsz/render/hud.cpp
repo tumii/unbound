@@ -378,13 +378,12 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
         ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
                                     weapon_bar_origin.y + k_weapon_hud_bar_height};
-        std::int64_t const cooldown_ns =
-            toNanos(firingPropertiesForWeapon(weapon_type).fire_cooldown_ns);
-        std::int64_t const remaining_ns =
-            toNanos(snapshot.weapon_cooldown_remaining_ns[static_cast<std::size_t>(weapon_type)]);
-        float const reload_fraction = cooldown_ns > 0 ? 1.0f - static_cast<float>(remaining_ns) /
-                                                                   static_cast<float>(cooldown_ns)
-                                                      : 1.0f;
+        std::int64_t const cooldown = toNanos(firingPropertiesForWeapon(weapon_type).fire_cooldown);
+        std::int64_t const remaining =
+            toNanos(snapshot.weapon_cooldown_remaining[static_cast<std::size_t>(weapon_type)]);
+        float const reload_fraction =
+            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
+                         : 1.0f;
         weapon_hud_draw_list->AddRectFilled(weapon_bar_origin, weapon_bar_end,
                                             IM_COL32(40, 40, 40, 200));
         weapon_hud_draw_list->AddRectFilled(

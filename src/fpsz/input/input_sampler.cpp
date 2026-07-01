@@ -4,13 +4,13 @@
 
 namespace fpsz {
 
-PlayerInputState sampleInput(TickPoint now_ns, Vec3d const& aim_world_position,
+PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_position,
                              WeaponType desired_weapon) {
     bool const* keys = SDL_GetKeyboardState(nullptr);
     SDL_MouseButtonFlags const mouse_buttons = SDL_GetMouseState(nullptr, nullptr);
 
     PlayerInputState input;
-    input.timestamp_ns = now_ns;
+    input.timestamp = now;
     input.move_left = keys[SDL_SCANCODE_A] || keys[SDL_SCANCODE_LEFT];
     input.move_right = keys[SDL_SCANCODE_D] || keys[SDL_SCANCODE_RIGHT];
     input.jump_key_held = keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_UP];
@@ -19,7 +19,7 @@ PlayerInputState sampleInput(TickPoint now_ns, Vec3d const& aim_world_position,
     input.aim_world_position = aim_world_position;
     input.fire_held = (mouse_buttons & SDL_BUTTON_LMASK) != 0;
     input.desired_weapon = desired_weapon;
-    input.dash_double_tap_window_ns = k_dash_double_tap_window_ns;
+    input.dash_double_tap_window = k_dash_double_tap_window;
     return input;
 }
 

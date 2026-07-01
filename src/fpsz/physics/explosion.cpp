@@ -83,7 +83,7 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, double
     double const ego_damage =
         explosionDamageAtDistance(explosion, peak_damage, toVec3d(ego->position));
     applyDamage(*ego, static_cast<std::int32_t>(std::llround(ego_damage)),
-                explosion.spawn_timestamp_ns);
+                explosion.spawn_timestamp);
 
     for (ProjectileState& p : *projectiles) {
         ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(p.kind);

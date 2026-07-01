@@ -223,7 +223,7 @@ void runPhysicsThread(std::stop_token stop_token,
         // can hold a live mix of every ProjectileKind at once. See
         // projectile.hpp's doc comment.
         for (fpsz::ProjectileState& projectile : projectiles) {
-            projectile = fpsz::stepProjectile(projectile, *map, state.timestamp_ns, slice);
+            projectile = fpsz::stepProjectile(projectile, *map, state.timestamp, slice);
         }
         std::int64_t const projectiles_step_us = phase_timer.elapsedMicros();
 
@@ -231,15 +231,15 @@ void runPhysicsThread(std::stop_token stop_token,
         switch (current_suit_type) {
             case fpsz::SuitType::k_light:
                 fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::LightSuit{},
-                                                  state.timestamp_ns, &projectiles);
+                                                  state.timestamp, &projectiles);
                 break;
             case fpsz::SuitType::k_medium:
                 fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::MediumSuit{},
-                                                  state.timestamp_ns, &projectiles);
+                                                  state.timestamp, &projectiles);
                 break;
             case fpsz::SuitType::k_heavy:
                 fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::HeavySuit{},
-                                                  state.timestamp_ns, &projectiles);
+                                                  state.timestamp, &projectiles);
                 break;
         }
         std::int64_t const collision_resolve_us = phase_timer.elapsedMicros();
@@ -258,7 +258,7 @@ void runPhysicsThread(std::stop_token stop_token,
             explosion.position = p.position;
             explosion.radius_mm = yield_props.explosion_radius_mm;
             explosion.source_projectile_kind = p.kind;
-            explosion.spawn_timestamp_ns = state.timestamp_ns;
+            explosion.spawn_timestamp = state.timestamp;
 
             switch (current_suit_type) {
                 case fpsz::SuitType::k_light:
@@ -280,12 +280,12 @@ void runPhysicsThread(std::stop_token stop_token,
             explosions.push_back(explosion);
         }
         std::erase_if(explosions, [&](fpsz::Explosion const& e) {
-            return fpsz::toNanos(state.timestamp_ns - e.spawn_timestamp_ns) >=
+            return fpsz::toNanos(state.timestamp - e.spawn_timestamp) >=
                    k_explosion_visual_lifetime_ns;
         });
 
         std::erase_if(projectiles, [&](fpsz::ProjectileState const& p) {
-            return p.should_despawn || fpsz::isProjectileExpired(p, state.timestamp_ns);
+            return p.should_despawn || fpsz::isProjectileExpired(p, state.timestamp);
         });
 
         fpsz::PhysicsTickTiming timing;
@@ -412,16 +412,19 @@ int main() {
     // weapon.hpp's weaponAvailableForSuit.
     fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
-    // Tracks the *previous* frame's armor so the death trigger below only
-    // fires on the falling edge (was alive, now isn't) -- not on every
-    // frame armor happens to still read <= 0. Without the edge check, a
-    // respawn click sets app_mode = k_playing synchronously, but
-    // state_buffer can still return the stale pre-respawn (dead) snapshot
-    // for a frame or two afterward (the physics thread picks up a
-    // respawn request once per its own tick); a level check would see
-    // that stale armor <= 0 and immediately flip back to the bird's-eye
-    // screen right after the user just respawned.
-    std::int32_t last_known_armor = initial_state.armor;
+    // Death is a *level* check (armor <= 0 while playing), gated by this
+    // latch rather than a falling edge. A falling-edge check
+    // (was-alive-now-isn't) could *miss* the transition -- if armor first
+    // reads <= 0 in a frame where the previous armor was already <= 0 (e.g.
+    // it hit 0 during the bird's-eye/stale-respawn window), no edge ever
+    // fires and the ego is stuck alive-at-0-but-unkillable. Instead: fire
+    // whenever playing and dead and not already awaiting an in-flight
+    // respawn. `awaiting_respawn` is set the moment a respawn is published
+    // (app_mode flips to k_playing synchronously, but state_buffer can
+    // still return the stale pre-respawn dead snapshot for a frame or two)
+    // and cleared by the first genuinely-alive (armor > 0) snapshot, so the
+    // stale window is skipped without ever masking a real death.
+    bool awaiting_respawn = false;
 
     bool running = true;
     while (running) {
@@ -512,6 +515,10 @@ int main() {
                             map, pending_spawn_point.x, pending_spawn_point.y, pending_suit_type);
                         respawn.slice = active_slice;
                         respawn_buffer.publish(respawn);
+                        // Suppress the death re-trigger until this respawn's
+                        // fresh (alive) snapshot actually arrives -- see
+                        // awaiting_respawn's declaration.
+                        awaiting_respawn = true;
 
                         trail.clear();
                         last_trail_tick_ns = -1;
@@ -555,18 +562,21 @@ int main() {
         // Unwrapped once for the render/trail bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
-        std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp_ns);
+        std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp);
 
         // Armor depleted -- "triggers the respawn screen": reuses the
         // same bird's-eye picker the K key opens manually, rather than a
         // separate death screen, since the dead ego simply isn't worth
         // rendering until a fresh respawn picks a new spawn point/suit.
-        // Falling-edge only -- see last_known_armor's comment above for
-        // why a level check on snapshot.armor alone isn't safe here.
-        if (app_mode == fpsz::AppMode::k_playing && last_known_armor > 0 && snapshot.armor <= 0) {
+        // A genuinely-alive snapshot clears the respawn latch; otherwise, if
+        // we're playing and dead and not mid-respawn, the ego died -> send
+        // it to the same bird's-eye picker. Level check + latch, not a
+        // falling edge -- see awaiting_respawn's declaration for why.
+        if (snapshot.armor > 0) {
+            awaiting_respawn = false;
+        } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn) {
             app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
         }
-        last_known_armor = snapshot.armor;
         double const slice_coord = fpsz::sliceCoordinate(
             active_slice, static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
             static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));

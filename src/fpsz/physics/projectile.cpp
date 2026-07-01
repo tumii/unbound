@@ -48,6 +48,20 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // one, so it lives here rather than as a TestBall/suit accessor.
 constexpr double k_projectile_spawn_clearance_mm = 20.0;
 
+// A just-fired projectile ignores its OWNER (the ego it was fired from)
+// for this long after spawn, so firing back through/around yourself --
+// e.g. a disc fired downward while jetting up -- doesn't immediately
+// detonate on your own capsule before the projectile has cleared it (the
+// spawn clearance alone isn't enough once the ego is *moving into* the
+// muzzle). This is owner-specific: terrain (stepProjectile) and other
+// projectiles still collide/detonate immediately, and it must NOT be
+// extended to a second player's capsule once one exists -- that has to
+// detonate on contact right away. In this single-player prototype the ego
+// IS always the owner of every projectile resolveProjectileCollisions
+// sees, so gating the ego contact by this window is exactly the owner
+// grace; when a real owner id lands, scope this to owner-vs-projectile.
+constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
+
 }  // namespace
 
 ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind) {
@@ -126,7 +140,7 @@ ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
     return yieldPropertiesForProjectile(ProjectileKind::k_test_ball);
 }
 
-ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now_ns,
+ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                Slice const& slice) {
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
     Length const radius = physics.radius_mm * mm;
@@ -156,7 +170,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool should_bounce = yieldPropertiesForProjectile(prev.kind).bounces_on_impact;
     if (prev.kind == ProjectileKind::k_grenade || prev.kind == ProjectileKind::k_mortar) {
         FuseProperties const fuse = fuseProperties(prev.kind);
-        if (now_ns - prev.spawn_timestamp_ns >= fuse.bounce_window_ns) {
+        if (now - prev.spawn_timestamp >= fuse.bounce_window) {
             should_bounce = false;
         }
     }
@@ -209,7 +223,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // tick, even mid-air.
     if (prev.kind == ProjectileKind::k_grenade || prev.kind == ProjectileKind::k_mortar) {
         FuseProperties const fuse = fuseProperties(prev.kind);
-        if (now_ns - prev.spawn_timestamp_ns >= fuse.fuse_ns) {
+        if (now - prev.spawn_timestamp >= fuse.fuse) {
             should_despawn = true;
         }
     }
@@ -222,7 +236,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     ProjectileState out;
     out.id = prev.id;
-    out.spawn_timestamp_ns = prev.spawn_timestamp_ns;
+    out.spawn_timestamp = prev.spawn_timestamp;
     out.kind = prev.kind;
     out.prev_position = prev.position;
     out.position = toExactLengthPoint(new_pos);
@@ -231,14 +245,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     return out;
 }
 
-bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now_ns) {
-    return now_ns - projectile_state.spawn_timestamp_ns >=
-           yieldPropertiesForProjectile(projectile_state.kind).lifetime_ns;
+bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
+    return now - projectile_state.spawn_timestamp >=
+           yieldPropertiesForProjectile(projectile_state.kind).lifetime;
 }
 
 template <SuitEntityType Suit>
 void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
-                                 TickPoint now_ns, std::vector<ProjectileState>* projectiles) {
+                                 TickPoint now, std::vector<ProjectileState>* projectiles) {
     Vec3<Length> const ego_center_offset{0.0 * mm, 0.0 * mm, suit.heightMm() * 0.5 * mm};
     Vec3<Length> capsule_bottom_prev{};
     Vec3<Length> capsule_top_prev{};
@@ -282,10 +296,10 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
     for (std::size_t i = 0; i < count; ++i) {
         if (should_despawn[i]) continue;
         ProjectileKind const kind = (*projectiles)[i].kind;
+        NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
 
         if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
             FuseProperties const fuse = fuseProperties(kind);
-            NanosecondI64 const age_ns = now_ns - (*projectiles)[i].spawn_timestamp_ns;
             // Gated by the same bounce window stepProjectile uses for
             // ground/wall impacts -- a grenade/mortar necessarily spawns
             // close to whoever just fired it (within the spawn-clearance
@@ -299,7 +313,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             // the maximal case of "got close", once past the bounce
             // window -- see projectile.hpp's doc comment. If this
             // triggers, skip the normal contact check below entirely.
-            if (age_ns >= fuse.bounce_window_ns) {
+            if (age >= fuse.bounce_window) {
                 Vec3<double> proximity_normal{};
                 Length proximity_penetration{};
                 double proximity_hit_t = 0.0;
@@ -320,6 +334,14 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
         if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm * mm,
                                       capsule_bottom_prev, capsule_bottom_now, capsule_top_prev,
                                       capsule_top_now, ego_radius, &hit_t, &normal, &penetration)) {
+            // Owner self-collision grace: a freshly-fired projectile ignores
+            // the ego it was fired from for the first k_owner_collision_grace
+            // (see its comment) -- no damage, no despawn/explosion, no bounce;
+            // it just passes through and keeps flying. test_ball isn't
+            // weapon-fired (no owner), so it's exempt and still bounces.
+            if (kind != ProjectileKind::k_test_ball && age < k_owner_collision_grace) {
+                continue;
+            }
             // Stop the ball where it actually first touched the ego this
             // tick, not at its original end-of-tick position -- a fast
             // ball can have already swept *through and past* the ego by
@@ -337,7 +359,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
             // 0.25kg -- can never round down to a no-op 0 damage hit.
             std::int64_t const direct_hit_damage =
                 std::max<std::int64_t>(1, std::llround(properties[i].mass.numerical_value_in(kg)));
-            applyDamage(*ego, static_cast<std::int32_t>(direct_hit_damage), now_ns);
+            applyDamage(*ego, static_cast<std::int32_t>(direct_hit_damage), now);
             if (kind == ProjectileKind::k_test_ball) {
                 resolveBodyCollision(&velocities[i], properties[i].mass, &ego_v, suit.mass(),
                                      normal, properties[i].restitution);
@@ -441,7 +463,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
         direction);
 
     ProjectileState out;
-    out.spawn_timestamp_ns = state.timestamp_ns;
+    out.spawn_timestamp = state.timestamp;
     out.position = toExactLengthPoint(spawn_position);
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);

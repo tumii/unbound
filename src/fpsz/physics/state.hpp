@@ -31,10 +31,10 @@ struct PlayerDebugInfo {
 };
 
 struct PlayerState {
-    TickPoint timestamp_ns = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
-    Vec3Point<ExactLength> position;            // mm (typed authoritative affine point)
-    Vec3<ExactSpeed> velocity;                  // mm/s (typed authoritative state)
-    std::int32_t energy = 1000;                 // energy pool units, see constants.hpp
+    TickPoint timestamp = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
+    Vec3Point<ExactLength> position;         // mm (typed authoritative affine point)
+    Vec3<ExactSpeed> velocity;               // mm/s (typed authoritative state)
+    std::int32_t energy = 1000;              // energy pool units, see constants.hpp
     // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
     // armors.csv": armor-regen is explicitly 0 for every suit). Damage
     // hits `shield` first; only the overflow reaches this.
@@ -42,12 +42,12 @@ struct PlayerState {
     // Shield hitpoints -- genuinely suit-independent (the same CSV row
     // gives 500 for all three suits, unlike energy/armor), so this isn't
     // a suit accessor the way those are. Regen is gated by
-    // `last_damage_ns`: see shieldRegenRateHpPerSecond (physics_world.hpp).
+    // `last_damage`: see shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     // Timestamp of the last tick any damage (shield or armor) was taken,
     // or nullopt if never -- gates shield regen the same way
-    // last_jet_press_ns gates the dash double-tap window.
-    std::optional<TickPoint> last_damage_ns;
+    // last_jet_press gates the dash double-tap window.
+    std::optional<TickPoint> last_damage;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself (since
     // step() is now templated on the suit, but this state object alone
@@ -63,7 +63,7 @@ struct PlayerState {
     // Dash double-tap detection: rising-edge + last-press-timestamp
     // tracking for the jet key, kept in state so step() stays pure.
     bool prev_jet_held = false;
-    std::optional<TickPoint> last_jet_press_ns;  // nullopt = no prior press yet
+    std::optional<TickPoint> last_jet_press;  // nullopt = no prior press yet
 
     // Which weapon is equipped and how charged each weapon's cooldown is
     // -- genuinely part of the player's state (same footing as
@@ -78,7 +78,7 @@ struct PlayerState {
     // ("passive reload"), regardless of whether that weapon is even
     // available on the currently-equipped suit -- harmless to keep
     // decaying an unreachable slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_weapon_type_count> weapon_cooldown_remaining_ns{};
+    std::array<NanosecondI64, k_weapon_type_count> weapon_cooldown_remaining{};
     bool prev_fire_held = false;  // rising-edge detection for semi-auto weapons, mirrors
                                   // prev_jump_held/prev_jet_held
 
@@ -95,7 +95,7 @@ struct PlayerState {
 };
 
 struct PlayerInputState {
-    TickPoint timestamp_ns = tickFromNanos(0);
+    TickPoint timestamp = tickFromNanos(0);
     bool move_left = false;
     bool move_right = false;
     bool jump_key_held = false;  // "up": jump if grounded+not jetting, else jets up
@@ -116,9 +116,9 @@ struct PlayerInputState {
 
     // How large a window between two jet-key presses still counts as a
     // double-tap (triggering a dash) -- not a suit property (see
-    // input_sampler.hpp's k_dash_double_tap_window_ns, which sampleInput
+    // input_sampler.hpp's k_dash_double_tap_window, which sampleInput
     // sets this from); input handling owns it, not the suit.
-    NanosecondI64 dash_double_tap_window_ns = 0 * ns;
+    NanosecondI64 dash_double_tap_window = 0 * ns;
 };
 
 }  // namespace fpsz

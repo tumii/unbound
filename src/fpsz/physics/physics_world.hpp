@@ -73,7 +73,7 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
 void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 
 // Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after
-// the no-damage gate (k_shield_regen_delay_ns, constants.hpp) has already
+// the no-damage gate (k_shield_regen_delay, constants.hpp) has already
 // elapsed -- an exponential ramp, same *shape* as "csvs/unbound - numbers
 // - armors.csv"'s "after 3[s] no dmg: e^(1+4.5 t)", but retuned slower
 // per a manual tuning pass: the CSV's literal 4.5 slope filled an empty
@@ -89,13 +89,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
 // Applies `damage` hitpoints to `state`: shield absorbs first, any
 // overflow reaches armor (floored at 0; armor never regenerates, per the
-// same CSV row). Updates `last_damage_ns` to `now_ns` whenever
+// same CSV row). Updates `last_damage` to `now` whenever
 // `damage > 0`, which is what gates shieldRegenRateHpPerSecond's no-damage
 // window -- a no-op (including no timer reset) for `damage <= 0`. Shared
 // by resolveProjectileCollisions's direct-hit damage and
 // applyExplosionForce's splash damage (both physics-thread-side, never
 // main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in
 // exactly one place.
-void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now_ns);
+void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 }  // namespace fpsz
