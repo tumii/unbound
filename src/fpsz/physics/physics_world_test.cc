@@ -8,6 +8,7 @@
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/testing/quantity_matchers.hpp"
 
 namespace fpsz {
 namespace {
@@ -209,8 +210,8 @@ TEST(ResolveImpactVelocityTest, HeadOnImpactRetainsExactlyTheBounceFraction) {
     Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
     EXPECT_NEAR(speedMag(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
-    EXPECT_NEAR(result.x.numerical_value_in(mm / s), 0.0, 1e-6);
-    EXPECT_NEAR(result.y.numerical_value_in(mm / s), 0.0, 1e-6);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.y, 1e-6 * mm / s);
     EXPECT_GT(result.z, 0.0 * mm / s);  // bounced back outward, along +normal
 }
 
@@ -244,7 +245,7 @@ TEST(ResolveImpactVelocityTest, PreservesTangentialDirection) {
     Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
     EXPECT_GT(result.y, 0.0 * mm / s);  // still along +tangent, not flipped/rotated
-    EXPECT_NEAR(result.x.numerical_value_in(mm / s), 0.0, 1e-6);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
 }
 
 TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
@@ -357,7 +358,7 @@ TEST(StepTest, RunningFollowsSliceDirection) {
     }
 
     EXPECT_GT(state.position.y, 1000 * mm);
-    EXPECT_NEAR(static_cast<double>(state.position.x.numerical_value_in(mm)), 0.0, 1.0);
+    EXPECT_QUANTITY_NEAR(0 * mm, state.position.x, 1.0 * mm);
 }
 
 // Regression test for "ego moves visually below or above ground since
