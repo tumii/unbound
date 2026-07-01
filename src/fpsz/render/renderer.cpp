@@ -486,7 +486,7 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
                                                                           // distinct from the 1s
                                                                           // projectile-trail fade
     for (Explosion const& explosion : explosions) {
-        std::int64_t const age_ns = now_ns - toNanos(explosion.spawn_timestamp_ns);
+        std::int64_t const age_ns = now_ns - toNanos(explosion.spawn_timestamp);
         if (age_ns < 0 || age_ns >= k_explosion_visual_lifetime_ns) continue;
 
         float const age_fraction =

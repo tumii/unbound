@@ -174,7 +174,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0;
     explosion.source_projectile_kind = ProjectileKind::k_mortar;
-    explosion.spawn_timestamp_ns = tickFromNanos(1'000'000'000);
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego;
     ego.position =
@@ -185,7 +185,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
 
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
     EXPECT_EQ(ego.armor, LightSuit::armorMax());
-    EXPECT_EQ(ego.last_damage_ns, explosion.spawn_timestamp_ns);
+    EXPECT_EQ(ego.last_damage, explosion.spawn_timestamp);
 }
 
 }  // namespace fpsz

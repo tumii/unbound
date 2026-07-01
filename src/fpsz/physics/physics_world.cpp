@@ -117,13 +117,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
 
-void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now_ns) {
+void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return;
     std::int32_t const shield_absorbed = std::min(state.shield, damage);
     state.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
     state.armor = std::max(0, state.armor - overflow);
-    state.last_damage_ns = now_ns;
+    state.last_damage = now;
 }
 
 template <SuitEntityType Suit>
@@ -168,14 +168,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // tracking lives in PlayerState so step() stays a pure function of
     // (prev, input, map).
     bool const jet_rising = input.jet_modifier_held && !prev.prev_jet_held;
-    std::optional<TickPoint> new_last_jet_press_ns = prev.last_jet_press_ns;
+    std::optional<TickPoint> new_last_jet_press = prev.last_jet_press;
     bool dash_double_tap = false;
     if (jet_rising) {
-        if (prev.last_jet_press_ns &&
-            prev.timestamp_ns - *prev.last_jet_press_ns <= input.dash_double_tap_window_ns) {
+        if (prev.last_jet_press &&
+            prev.timestamp - *prev.last_jet_press <= input.dash_double_tap_window) {
             dash_double_tap = true;
         }
-        new_last_jet_press_ns = prev.timestamp_ns;
+        new_last_jet_press = prev.timestamp;
     }
     bool const dash_triggered =
         dash_double_tap && (dir_x != 0.0 || dir_z != 0.0) && prev.energy >= suit.dashEnergyCost();
@@ -343,14 +343,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // No recorded damage yet means "infinitely long ago", i.e. the gate
     // is open; otherwise gate on the elapsed time since the last hit.
     double new_shield_hp = static_cast<double>(prev.shield);
-    NanosecondI64 const time_since_damage_ns =
-        prev.last_damage_ns ? prev.timestamp_ns - *prev.last_damage_ns : k_shield_regen_delay_ns;
-    if (time_since_damage_ns >= k_shield_regen_delay_ns) {
+    NanosecondI64 const time_since_damage =
+        prev.last_damage ? prev.timestamp - *prev.last_damage : k_shield_regen_delay;
+    if (time_since_damage >= k_shield_regen_delay) {
         // value_cast to a double rep before asking for seconds: a direct
         // ns->s read on the int64 rep would be a lossy (truncating) unit
         // conversion mp-units rejects at compile time.
         double const seconds_since_gate_opened =
-            mp_units::value_cast<double>(time_since_damage_ns - k_shield_regen_delay_ns)
+            mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
                 .numerical_value_in(s);
         new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
     }
@@ -372,13 +372,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // of whether anything fires. Tick-driven (dt_seconds, not
     // wall-clock), so recovery is identical at any render frame rate;
     // harmless to keep decaying a slot the current suit can't even reach.
-    std::array<NanosecondI64, k_weapon_type_count> new_cooldowns =
-        prev.weapon_cooldown_remaining_ns;
+    std::array<NanosecondI64, k_weapon_type_count> new_cooldowns = prev.weapon_cooldown_remaining;
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         double const reload_rate = static_cast<WeaponType>(i) == new_current_weapon ? 1.0 : 0.5;
-        NanosecondI64 const recovered_ns =
+        NanosecondI64 const recovered =
             static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
-        new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered_ns);
+        new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
     }
 
     // Fire decision: the chaingun is full-auto (fires every tick
@@ -395,26 +394,26 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                                 new_cooldowns[firing_weapon_index] <= 0 * ns;
     if (fire_requested) {
         new_cooldowns[firing_weapon_index] =
-            firingPropertiesForWeapon(new_current_weapon).fire_cooldown_ns;
+            firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
     }
 
     PlayerState out;
-    out.timestamp_ns = prev.timestamp_ns + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
+    out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
     out.position = toExactLengthPoint(new_pos);
     out.velocity = toExactSpeedVec(new_v);
     out.energy = new_energy;
     out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage
                              // (resolveProjectileCollisions/applyExplosionForce own that)
     out.shield = new_shield;
-    out.last_damage_ns = prev.last_damage_ns;  // only applyDamage() ever moves this forward
+    out.last_damage = prev.last_damage;  // only applyDamage() ever moves this forward
     out.suit_type = Suit::suitType();
     out.grounded = new_pos.z.numerical_value_in(mm) <= ground1.height_mm + k_ground_epsilon_mm;
     out.jetting = jetting;
     out.prev_jump_held = input.jump_key_held;
     out.prev_jet_held = input.jet_modifier_held;
-    out.last_jet_press_ns = new_last_jet_press_ns;
+    out.last_jet_press = new_last_jet_press;
     out.current_weapon = new_current_weapon;
-    out.weapon_cooldown_remaining_ns = new_cooldowns;
+    out.weapon_cooldown_remaining = new_cooldowns;
     out.prev_fire_held = input.fire_held;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;

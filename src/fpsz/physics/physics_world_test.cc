@@ -500,21 +500,21 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
 
 // --- Dash double-tap window: lives on PlayerInputState now (input
 // handling owns it), not as a suit accessor -- step() must actually
-// consult input.dash_double_tap_window_ns, not a hardcoded/suit-derived
+// consult input.dash_double_tap_window, not a hardcoded/suit-derived
 // value. ---
 
 TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // grounded
-    state.timestamp_ns = tickFromNanos(200'000'000);  // 200ms after the first jet press
-    state.last_jet_press_ns = tickFromNanos(0);
+    state.timestamp = tickFromNanos(200'000'000);  // 200ms after the first jet press
+    state.last_jet_press = tickFromNanos(0);
     state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
 
     PlayerInputState input;
     input.jet_modifier_held = true;
-    input.move_right = true;                             // a direction must be held too
-    input.dash_double_tap_window_ns = 300'000'000 * ns;  // 300ms -- 200ms elapsed is within it
+    input.move_right = true;                          // a direction must be held too
+    input.dash_double_tap_window = 300'000'000 * ns;  // 300ms -- 200ms elapsed is within it
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
@@ -529,14 +529,14 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.timestamp_ns = tickFromNanos(200'000'000);
-    state.last_jet_press_ns = tickFromNanos(0);
+    state.timestamp = tickFromNanos(200'000'000);
+    state.last_jet_press = tickFromNanos(0);
     state.prev_jet_held = false;
 
     PlayerInputState input;
     input.jet_modifier_held = true;
     input.move_right = true;
-    input.dash_double_tap_window_ns = 50'000'000 * ns;  // 50ms -- the 200ms elapsed exceeds this
+    input.dash_double_tap_window = 50'000'000 * ns;  // 50ms -- the 200ms elapsed exceeds this
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
@@ -546,7 +546,7 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
 // --- Weapon switching/cooldown/firing: step() owns all of this now (not
 // main.cpp's render loop), so render frame rate can never affect it --
 // see suit.hpp's weaponAvailableForSuit and PlayerState's
-// current_weapon/weapon_cooldown_remaining_ns/prev_fire_held/
+// current_weapon/weapon_cooldown_remaining/prev_fire_held/
 // fire_requested_this_tick fields. ---
 
 TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
@@ -686,8 +686,8 @@ TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.shield = 100;
-    state.timestamp_ns = tickFromNanos(2'000'000'000);  // 2s since last_damage_ns
-    state.last_damage_ns = tickFromNanos(0);            // < the 3s gate
+    state.timestamp = tickFromNanos(2'000'000'000);  // 2s since last_damage
+    state.last_damage = tickFromNanos(0);            // < the 3s gate
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
@@ -702,8 +702,8 @@ TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
     state.shield = k_shield_max_hitpoints - 1;
     // Comfortably past the 3s gate, where the curve's rate is already
     // enormous -- a single tick should be enough to clamp at the max.
-    state.timestamp_ns = tickFromNanos(10'000'000'000);
-    state.last_damage_ns = tickFromNanos(0);
+    state.timestamp = tickFromNanos(10'000'000'000);
+    state.last_damage = tickFromNanos(0);
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
@@ -716,17 +716,17 @@ TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.shield = 100;
-    state.timestamp_ns = tickFromNanos(10'000'000'000);
-    state.last_damage_ns = tickFromNanos(0);
+    state.timestamp = tickFromNanos(10'000'000'000);
+    state.last_damage = tickFromNanos(0);
     PlayerInputState const input;
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(next.last_damage_ns, tickFromNanos(0));  // only applyDamage() ever moves this forward
+    EXPECT_EQ(next.last_damage, tickFromNanos(0));  // only applyDamage() ever moves this forward
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
-// at 0), and it's what gates shield regen via last_damage_ns. ---
+// at 0), and it's what gates shield regen via last_damage. ---
 
 TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
     PlayerState state;
@@ -737,7 +737,7 @@ TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
 
     EXPECT_EQ(state.shield, 40);
     EXPECT_EQ(state.armor, 500);
-    EXPECT_EQ(state.last_damage_ns, tickFromNanos(1'000'000'000));
+    EXPECT_EQ(state.last_damage, tickFromNanos(1'000'000'000));
 }
 
 TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
@@ -765,13 +765,13 @@ TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
     PlayerState state;
     state.shield = 100;
     state.armor = 500;
-    state.last_damage_ns = std::nullopt;  // never damaged
+    state.last_damage = std::nullopt;  // never damaged
 
     applyDamage(state, 0, tickFromNanos(1'000'000'000));
 
     EXPECT_EQ(state.shield, 100);
     EXPECT_EQ(state.armor, 500);
-    EXPECT_FALSE(state.last_damage_ns.has_value());  // a no-op must not open the gate
+    EXPECT_FALSE(state.last_damage.has_value());  // a no-op must not open the gate
 }
 
 }  // namespace fpsz

@@ -35,7 +35,7 @@ struct PhysicsTickTiming {
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/current_weapon/
-// weapon_cooldown_remaining_ns); the rest is render-loop-local state that
+// weapon_cooldown_remaining); the rest is render-loop-local state that
 // has no business living on PlayerState (app_mode, the not-yet-committed
 // pending_suit_type, fps, per-tick timing).
 struct HudState {

@@ -41,7 +41,7 @@ double speed(Vec3<ExactSpeed> const& v) {
 
 // --- stepProjectile ---
 // Most of these exercise k_test_ball (the default ProjectileState::kind),
-// whose behavior doesn't depend on now_ns at all, so 0 is used throughout
+// whose behavior doesn't depend on now at all, so 0 is used throughout
 // unless a test is specifically about time-gated weapon behavior below.
 
 TEST(StepProjectileTest, FreeFallAcceleratesFromRest) {
@@ -196,13 +196,12 @@ TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.kind = ProjectileKind::k_grenade;
-    state.spawn_timestamp_ns = tickFromNanos(0);
+    state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
-    TickPoint const now_ns =
-        tickFromNanos(500'000'000);  // 0.5s -- still within the 1s bounce window
-    ProjectileState const next = stepProjectile(state, map, now_ns);
+    TickPoint const now = tickFromNanos(500'000'000);  // 0.5s -- still within the 1s bounce window
+    ProjectileState const next = stepProjectile(state, map, now);
 
     EXPECT_FALSE(next.should_despawn);
     EXPECT_GT(next.velocity.z, 0 * mm / s);  // bounced back up
@@ -212,12 +211,12 @@ TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.kind = ProjectileKind::k_grenade;
-    state.spawn_timestamp_ns = tickFromNanos(0);
+    state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
-    TickPoint const now_ns = tickFromNanos(1'500'000'000);  // 1.5s -- past the 1s bounce window
-    ProjectileState const next = stepProjectile(state, map, now_ns);
+    TickPoint const now = tickFromNanos(1'500'000'000);  // 1.5s -- past the 1s bounce window
+    ProjectileState const next = stepProjectile(state, map, now);
 
     EXPECT_TRUE(next.should_despawn);
 }
@@ -226,13 +225,13 @@ TEST(StepProjectileTest, GrenadeHardFuseFiresMidAirWithNoImpactAtAll) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.kind = ProjectileKind::k_grenade;
-    state.spawn_timestamp_ns = tickFromNanos(0);
+    state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, 50'000 * mm};  // high in the air, nowhere near the ground
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
 
-    TickPoint const now_ns = tickFromNanos(2'000'000'000);  // exactly the 2s hard fuse
-    ProjectileState const next = stepProjectile(state, map, now_ns);
+    TickPoint const now = tickFromNanos(2'000'000'000);  // exactly the 2s hard fuse
+    ProjectileState const next = stepProjectile(state, map, now);
 
     EXPECT_TRUE(next.should_despawn);
 }
@@ -242,15 +241,15 @@ TEST(StepProjectileTest, GrenadeHardFuseFiresMidAirWithNoImpactAtAll) {
 TEST(IsProjectileExpiredTest, FalseBeforeLifetimeElapsed) {
     TestBall const ball;
     ProjectileState p;
-    p.spawn_timestamp_ns = tickFromNanos(1'000'000'000);
-    EXPECT_FALSE(isProjectileExpired(p, p.spawn_timestamp_ns + ball.lifetime() - 1 * ns));
+    p.spawn_timestamp = tickFromNanos(1'000'000'000);
+    EXPECT_FALSE(isProjectileExpired(p, p.spawn_timestamp + ball.lifetime() - 1 * ns));
 }
 
 TEST(IsProjectileExpiredTest, TrueAfterLifetimeElapsed) {
     TestBall const ball;
     ProjectileState p;
-    p.spawn_timestamp_ns = tickFromNanos(1'000'000'000);
-    EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp_ns + ball.lifetime()));
+    p.spawn_timestamp = tickFromNanos(1'000'000'000);
+    EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp + ball.lifetime()));
 }
 
 // --- resolveProjectileCollisions ---
@@ -388,7 +387,12 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
     PlayerState const ego_prev = ego;
 
-    resolveProjectileCollisions(&ego, ego_prev, suit, tickFromNanos(0), &rounds);
+    // Past the owner self-collision grace (a round contacting the ego
+    // within the first ~0.1s after firing is ignored -- see
+    // k_owner_collision_grace); this test is about the despawn-on-contact
+    // *mechanics*, so it runs well after that window (round spawned at t=0).
+    TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
+    resolveProjectileCollisions(&ego, ego_prev, suit, now, &rounds);
 
     EXPECT_TRUE(rounds[0].should_despawn);
     EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
@@ -396,7 +400,43 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     // rounds to 0, which the floor bumps to 1 hitpoint), applied to
     // shield even though this kind never explodes.
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
-    EXPECT_EQ(ego.last_damage_ns, tickFromNanos(0));
+    EXPECT_EQ(ego.last_damage, now);
+}
+
+// Regression: a projectile fired from the ego and overlapping the ego's
+// own capsule must NOT detonate/despawn on the owner within the first few
+// ticks (k_owner_collision_grace) -- the "disc fired downward while jetting
+// up instantly explodes on yourself" bug -- but must once past that window.
+// (Terrain and other bodies still detonate immediately; those are handled
+// elsewhere and aren't graced.)
+TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnItsOwnerWithinGrace) {
+    LightSuit const suit;
+    DiscProjectile const disc;
+    ProjectileState disc_state;
+    disc_state.kind = ProjectileKind::k_disc;
+    disc_state.spawn_timestamp = tickFromNanos(0);
+    // Overlapping the ego's own capsule, as a shot fired back through
+    // yourself would be on its first tick.
+    disc_state.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(suit.radiusMm() + disc.collisionVolume().radius_mm - 10.0) * mm,
+        0 * mm, static_cast<Millimeters>(suit.heightMm() / 2.0) * mm};
+    disc_state.prev_position = disc_state.position;
+    disc_state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    // Within the grace window (one tick after firing): no self-detonation,
+    // no self-damage -- the disc passes through its owner.
+    std::vector<ProjectileState> within = {disc_state};
+    resolveProjectileCollisions(&ego, ego, suit, tickFromNanos(10'000'000), &within);
+    EXPECT_FALSE(within[0].should_despawn);
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
+
+    // Past the grace window: the very same overlap does detonate/despawn.
+    std::vector<ProjectileState> past = {disc_state};
+    resolveProjectileCollisions(&ego, ego, suit, tickFromNanos(200'000'000), &past);
+    EXPECT_TRUE(past[0].should_despawn);
 }
 
 // A grenade detonates via proximity to the ego even with zero actual
@@ -414,7 +454,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
 
     std::vector<ProjectileState> projectiles(1);
     projectiles[0].kind = ProjectileKind::k_grenade;
-    projectiles[0].spawn_timestamp_ns = tickFromNanos(0);
+    projectiles[0].spawn_timestamp = tickFromNanos(0);
     // Between the two radii: outside actual contact range, but inside
     // the softer proximity range.
     double const placement_distance = (contact_distance + proximity_distance) / 2.0;
@@ -440,8 +480,8 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
         grenade.collisionVolume().radius_mm * mm, ego_capsule_bottom, ego_capsule_top,
         suit.radiusMm() * mm, &normal, &penetration));
 
-    TickPoint const now_ns = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
-    resolveProjectileCollisions(&ego, ego_prev, suit, now_ns, &projectiles);
+    TickPoint const now = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
+    resolveProjectileCollisions(&ego, ego_prev, suit, now, &projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
     // Proximity detonation is "got close", not an actual hit -- no
@@ -470,7 +510,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
 
     std::vector<ProjectileState> projectiles(1);
     projectiles[0].kind = ProjectileKind::k_grenade;
-    projectiles[0].spawn_timestamp_ns = tickFromNanos(0);
+    projectiles[0].spawn_timestamp = tickFromNanos(0);
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(suit.radiusMm() + spawn_distance_from_ego_surface) * mm, 0 * mm,
         static_cast<Millimeters>(suit.heightMm() / 2.0) * mm};
@@ -634,14 +674,14 @@ TEST(GrenadeProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0);
     EXPECT_EQ(GrenadeProjectile::restitution(), 0.5);
     EXPECT_TRUE(GrenadeProjectile::bouncesOnImpact());
-    EXPECT_EQ(GrenadeProjectile::lifetime(), 3'000'000'000 * ns);  // fuseNs() + 1s margin
+    EXPECT_EQ(GrenadeProjectile::lifetime(), 3'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
     EXPECT_TRUE(GrenadeProjectile::hasExplosion());
     EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 4000.0);
     EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0);
     EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
-    EXPECT_EQ(GrenadeProjectile::bounceWindowNs(), 1'000'000'000 * ns);
-    EXPECT_EQ(GrenadeProjectile::fuseNs(), 2'000'000'000 * ns);
+    EXPECT_EQ(GrenadeProjectile::bounceWindow(), 1'000'000'000 * ns);
+    EXPECT_EQ(GrenadeProjectile::fuse(), 2'000'000'000 * ns);
     EXPECT_EQ(GrenadeProjectile::proximityRadiusMm(), 500.0);
 }
 
@@ -652,14 +692,14 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0);
     EXPECT_EQ(MortarShell::restitution(), 0.2);
     EXPECT_TRUE(MortarShell::bouncesOnImpact());
-    EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuseNs() + 1s margin
+    EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(MortarShell::airDragCoeff(), 1.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
     EXPECT_EQ(MortarShell::explosionRadiusMm(), 6000.0);
     EXPECT_EQ(MortarShell::explosionPeakImpulse(), 10'000'000.0);
     EXPECT_EQ(MortarShell::explosionPeakDamage(), 1000.0);
-    EXPECT_EQ(MortarShell::bounceWindowNs(), 500'000'000 * ns);
-    EXPECT_EQ(MortarShell::fuseNs(), 20'000'000'000 * ns);
+    EXPECT_EQ(MortarShell::bounceWindow(), 500'000'000 * ns);
+    EXPECT_EQ(MortarShell::fuse(), 20'000'000'000 * ns);
     EXPECT_EQ(MortarShell::proximityRadiusMm(), 900.0);
 }
 
@@ -707,7 +747,7 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
     EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
     EXPECT_EQ(disc_props.explosion_peak_damage, DiscProjectile::explosionPeakDamage());
-    EXPECT_EQ(disc_props.lifetime_ns, DiscProjectile::lifetime());
+    EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
     EXPECT_FALSE(disc_props.bounces_on_impact);
 
     ProjectileYieldProperties const grenade_props =
@@ -729,25 +769,25 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
 
 TEST(FusePropertiesTest, ReturnsGrenadesBounceWindowFuseAndProximityTrio) {
     FuseProperties const fuse = fuseProperties(ProjectileKind::k_grenade);
-    EXPECT_EQ(fuse.bounce_window_ns, 1'000'000'000 * ns);
-    EXPECT_EQ(fuse.fuse_ns, 2'000'000'000 * ns);
+    EXPECT_EQ(fuse.bounce_window, 1'000'000'000 * ns);
+    EXPECT_EQ(fuse.fuse, 2'000'000'000 * ns);
     EXPECT_EQ(fuse.proximity_radius_mm, 500.0);
 }
 
 TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
     FuseProperties const fuse = fuseProperties(ProjectileKind::k_mortar);
-    EXPECT_EQ(fuse.bounce_window_ns, 500'000'000 * ns);
-    EXPECT_EQ(fuse.fuse_ns, 20'000'000'000 * ns);  // per a manual tuning pass
+    EXPECT_EQ(fuse.bounce_window, 500'000'000 * ns);
+    EXPECT_EQ(fuse.fuse, 20'000'000'000 * ns);  // per a manual tuning pass
     EXPECT_EQ(fuse.proximity_radius_mm, 900.0);
 }
 
 // Regression test for the bug this exact scenario triggered: a fused
-// kind's lifetime() backstop must always stay past its own fuseNs(),
+// kind's lifetime() backstop must always stay past its own fuse(),
 // however that fuse gets retuned, or isProjectileExpired silently removes
 // it (no explosion at all) before the fuse ever gets a chance to fire.
 TEST(FusePropertiesTest, LifetimeBackstopAlwaysOutlivesItsOwnFuse) {
-    EXPECT_GT(GrenadeProjectile::lifetime(), fuseProperties(ProjectileKind::k_grenade).fuse_ns);
-    EXPECT_GT(MortarShell::lifetime(), fuseProperties(ProjectileKind::k_mortar).fuse_ns);
+    EXPECT_GT(GrenadeProjectile::lifetime(), fuseProperties(ProjectileKind::k_grenade).fuse);
+    EXPECT_GT(MortarShell::lifetime(), fuseProperties(ProjectileKind::k_mortar).fuse);
 }
 
 }  // namespace

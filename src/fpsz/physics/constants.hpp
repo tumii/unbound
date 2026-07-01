@@ -72,6 +72,6 @@ inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  //
 // formula in a later manual tuning pass; see physics_world.hpp's
 // shieldRegenRateHpPerSecond.
 inline constexpr std::int32_t k_shield_max_hitpoints = 500;
-inline constexpr NanosecondI64 k_shield_regen_delay_ns = 3'000'000'000 * ns;  // 3s
+inline constexpr NanosecondI64 k_shield_regen_delay = 3'000'000'000 * ns;  // 3s
 
 }  // namespace fpsz

@@ -17,8 +17,8 @@ struct Explosion {
     Vec3Point<ExactLength> position;
     double radius_mm = 0.0;
     ProjectileKind source_projectile_kind = ProjectileKind::k_test_ball;
-    TickPoint spawn_timestamp_ns = tickFromNanos(0);  // for the *visual* fade only -- the force
-                                                      // below is applied once, never re-applied
+    TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
+                                                   // below is applied once, never re-applied
 };
 
 // One-shot outward impulse: falls off LINEARLY from peak_impulse at
