@@ -27,47 +27,50 @@ bool sweepLinear(int substep_count, double* hit_t, TestAtT&& test_at) {
 
 }  // namespace
 
-bool sphereSphereOverlap(Vec3d const& center_a, double radius_a_mm, Vec3d const& center_b,
-                         double radius_b_mm, Vec3d* normal, double* penetration_mm) {
-    Vec3d const delta = center_a - center_b;
-    double const dist = std::sqrt(dot(delta, delta));
-    double const combined_radius = radius_a_mm + radius_b_mm;
+bool sphereSphereOverlap(Vec3<Length> const& center_a, Length radius_a,
+                         Vec3<Length> const& center_b, Length radius_b, Vec3<double>* normal,
+                         Length* penetration) {
+    Vec3<Length> const delta = center_a - center_b;
+    Length const dist = magnitude(delta);
+    Length const combined_radius = radius_a + radius_b;
     if (dist >= combined_radius) return false;
 
-    *normal = dist > 1e-6 ? delta * (1.0 / dist) : Vec3d{0.0, 0.0, 1.0};
-    *penetration_mm = combined_radius - dist;
+    *normal = dist > 1e-6 * mm ? normalized(delta) : Vec3<double>{0.0, 0.0, 1.0};
+    *penetration = combined_radius - dist;
     return true;
 }
 
-void capsuleAxisEndpoints(Vec3d const& center, Capsule const& capsule, Vec3d& bottom, Vec3d& top) {
-    double const half_segment_mm = capsule.segmentLengthMm() * 0.5;
-    bottom = center - Vec3d{0.0, 0.0, half_segment_mm};
-    top = center + Vec3d{0.0, 0.0, half_segment_mm};
+void capsuleAxisEndpoints(Vec3<Length> const& center, Capsule const& capsule, Vec3<Length>& bottom,
+                          Vec3<Length>& top) {
+    Length const half_segment = capsule.segmentLengthMm() * 0.5 * mm;
+    bottom = center - Vec3<Length>{0.0 * mm, 0.0 * mm, half_segment};
+    top = center + Vec3<Length>{0.0 * mm, 0.0 * mm, half_segment};
 }
 
-Vec3d capsuleSurfacePointFromCenter(Vec3d const& capsule_bottom, Vec3d const& capsule_top,
-                                    double capsule_radius_mm, Vec3d const& direction) {
-    Vec3d const axis = capsule_top - capsule_bottom;
-    double const axis_length = std::sqrt(dot(axis, axis));
-    Vec3d const center = (capsule_bottom + capsule_top) * 0.5;
-    if (axis_length < 1e-6) {
+Vec3<Length> capsuleSurfacePointFromCenter(Vec3<Length> const& capsule_bottom,
+                                           Vec3<Length> const& capsule_top, Length capsule_radius,
+                                           Vec3<double> const& direction) {
+    Vec3<Length> const axis = capsule_top - capsule_bottom;
+    Length const axis_length = magnitude(axis);
+    Vec3<Length> const center = (capsule_bottom + capsule_top) * 0.5;
+    if (axis_length < 1e-6 * mm) {
         // Degenerate (zero-length axis) capsule is just a sphere.
-        return center + direction * capsule_radius_mm;
+        return center + direction * capsule_radius;
     }
 
-    Vec3d const axis_dir = axis * (1.0 / axis_length);
-    double const half_axis_length = axis_length * 0.5;
+    Vec3<double> const axis_dir = normalized(axis);
+    Length const half_axis_length = axis_length * 0.5;
     double const d_axial = dot(direction, axis_dir);
-    Vec3d const perp = direction - axis_dir * d_axial;
-    double const d_perp = std::sqrt(dot(perp, perp));
+    Vec3<double> const perp = direction - axis_dir * d_axial;
+    double const d_perp = magnitude(perp);
 
     // Try the cylindrical side wall first: valid only if the resulting
     // hit point's position along the axis still falls within the
     // straight segment (otherwise the ray exits through a rounded cap
     // before ever reaching that radius).
     if (d_perp > 1e-9) {
-        double const t_cylinder = capsule_radius_mm / d_perp;
-        if (std::abs(d_axial * t_cylinder) <= half_axis_length) {
+        Length const t_cylinder = capsule_radius / d_perp;
+        if (mp_units::abs(d_axial * t_cylinder) <= half_axis_length) {
             return center + direction * t_cylinder;
         }
     }
@@ -77,85 +80,88 @@ Vec3d capsuleSurfacePointFromCenter(Vec3d const& capsule_bottom, Vec3d const& ca
     // taking the far root (the ray travels through the cylinder's
     // interior before reaching this sphere's *outer* surface).
     double const cap_sign = d_axial >= 0.0 ? 1.0 : -1.0;
-    Vec3d const cap_center = center + axis_dir * (cap_sign * half_axis_length);
-    Vec3d const to_center = center - cap_center;
-    double const b = dot(direction, to_center);
-    double const c = dot(to_center, to_center) - capsule_radius_mm * capsule_radius_mm;
-    double const discriminant = std::max(0.0, b * b - c);
-    double const t = -b + std::sqrt(discriminant);
+    Vec3<Length> const cap_center = center + axis_dir * (cap_sign * half_axis_length);
+    Vec3<Length> const to_center = center - cap_center;
+    Length const b = dot(direction, to_center);
+    auto const c = dot(to_center, to_center) - capsule_radius * capsule_radius;
+    auto const discriminant = std::max(0.0 * (m * m), b * b - c);
+    Length const t = -b + mp_units::sqrt(discriminant);
     return center + direction * t;
 }
 
-bool sphereCapsuleOverlap(Vec3d const& sphere_center, double sphere_radius_mm,
-                          Vec3d const& capsule_bottom, Vec3d const& capsule_top,
-                          double capsule_radius_mm, Vec3d* normal, double* penetration_mm) {
-    Vec3d const axis = capsule_top - capsule_bottom;
-    double const axis_len_sq = dot(axis, axis);
-    double t = axis_len_sq > 1e-9 ? dot(sphere_center - capsule_bottom, axis) / axis_len_sq : 0.0;
+bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radius,
+                          Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                          Length capsule_radius, Vec3<double>* normal, Length* penetration) {
+    Vec3<Length> const axis = capsule_top - capsule_bottom;
+    auto const axis_len_sq = dot(axis, axis);
+    double t = axis_len_sq > 1e-9 * (mm * mm)
+                   ? (dot(sphere_center - capsule_bottom, axis) / axis_len_sq)
+                         .numerical_value_in(mp_units::one)
+                   : 0.0;
     t = std::clamp(t, 0.0, 1.0);
-    Vec3d const closest_point_on_axis = capsule_bottom + axis * t;
+    Vec3<Length> const closest_point_on_axis = capsule_bottom + axis * t;
 
     // The closest point on the segment, treated as a sphere of
-    // capsule_radius_mm, is exactly the capsule's surface at that point
+    // capsule_radius, is exactly the capsule's surface at that point
     // -- so this is just sphere-vs-sphere from here.
-    return sphereSphereOverlap(sphere_center, sphere_radius_mm, closest_point_on_axis,
-                               capsule_radius_mm, normal, penetration_mm);
+    return sphereSphereOverlap(sphere_center, sphere_radius, closest_point_on_axis, capsule_radius,
+                               normal, penetration);
 }
 
-void resolveBodyCollision(Vec3d* velocity_a, KilogramF64 mass_a, Vec3d* velocity_b,
-                          KilogramF64 mass_b, Vec3d const& normal, double restitution) {
-    double const relative_normal_velocity = dot(*velocity_a - *velocity_b, normal);
-    if (relative_normal_velocity >= 0.0) return;  // already separating
+void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
+                          KilogramF64 mass_b, Vec3<double> const& normal, double restitution) {
+    Speed const relative_normal_velocity = dot(*velocity_a - *velocity_b, normal);
+    if (relative_normal_velocity >= 0.0 * (m / s)) return;  // already separating
 
-    // Unwrapped to raw doubles: velocity/impulse aren't quantity-typed
-    // yet themselves (this pass converts mass first), so the formula
-    // stays in plain double space from here.
-    double const mass_a_value = mass_a.numerical_value_in(kg);
-    double const mass_b_value = mass_b.numerical_value_in(kg);
-    double const impulse =
-        -(1.0 + restitution) * relative_normal_velocity / (1.0 / mass_a_value + 1.0 / mass_b_value);
-    *velocity_a = *velocity_a + normal * (impulse / mass_a_value);
-    *velocity_b = *velocity_b - normal * (impulse / mass_b_value);
+    // Fully dimensioned: impulse is a momentum (relative speed over the
+    // reduced inverse-mass sum), and impulse/mass is a speed again.
+    auto const impulse =
+        -(1.0 + restitution) * relative_normal_velocity / (1.0 / mass_a + 1.0 / mass_b);
+    *velocity_a = *velocity_a + normal * (impulse / mass_a);
+    *velocity_b = *velocity_b - normal * (impulse / mass_b);
 }
 
-int chooseSweepSubstepCount(double relative_displacement_mm, double combined_radius_mm) {
-    if (combined_radius_mm <= 0.0) return 1;
-    double const max_step_mm = combined_radius_mm * 0.5;
-    int const count = static_cast<int>(std::ceil(relative_displacement_mm / max_step_mm));
+int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius) {
+    if (combined_radius <= 0.0 * mm) return 1;
+    Length const max_step = combined_radius * 0.5;
+    int const count = static_cast<int>(
+        std::ceil((relative_displacement / max_step).numerical_value_in(mp_units::one)));
     return std::clamp(count, 1, 64);
 }
 
-bool sweptSphereSphereOverlap(Vec3d const& start_a, Vec3d const& end_a, double radius_a_mm,
-                              Vec3d const& start_b, Vec3d const& end_b, double radius_b_mm,
-                              double* hit_t, Vec3d* normal, double* penetration_mm) {
-    Vec3d const relative_motion = (end_a - start_a) - (end_b - start_b);
-    int const substeps = chooseSweepSubstepCount(std::sqrt(dot(relative_motion, relative_motion)),
-                                                 radius_a_mm + radius_b_mm);
+bool sweptSphereSphereOverlap(Vec3<Length> const& start_a, Vec3<Length> const& end_a,
+                              Length radius_a, Vec3<Length> const& start_b,
+                              Vec3<Length> const& end_b, Length radius_b, double* hit_t,
+                              Vec3<double>* normal, Length* penetration) {
+    Vec3<Length> const relative_motion = (end_a - start_a) - (end_b - start_b);
+    int const substeps = chooseSweepSubstepCount(magnitude(relative_motion), radius_a + radius_b);
     return sweepLinear(substeps, hit_t, [&](double t) {
-        Vec3d const pos_a = start_a + (end_a - start_a) * t;
-        Vec3d const pos_b = start_b + (end_b - start_b) * t;
-        return sphereSphereOverlap(pos_a, radius_a_mm, pos_b, radius_b_mm, normal, penetration_mm);
+        Vec3<Length> const pos_a = start_a + (end_a - start_a) * t;
+        Vec3<Length> const pos_b = start_b + (end_b - start_b) * t;
+        return sphereSphereOverlap(pos_a, radius_a, pos_b, radius_b, normal, penetration);
     });
 }
 
-bool sweptSphereCapsuleOverlap(Vec3d const& sphere_start, Vec3d const& sphere_end,
-                               double sphere_radius_mm, Vec3d const& capsule_bottom_start,
-                               Vec3d const& capsule_bottom_end, Vec3d const& capsule_top_start,
-                               Vec3d const& capsule_top_end, double capsule_radius_mm,
-                               double* hit_t, Vec3d* normal, double* penetration_mm) {
+bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> const& sphere_end,
+                               Length sphere_radius, Vec3<Length> const& capsule_bottom_start,
+                               Vec3<Length> const& capsule_bottom_end,
+                               Vec3<Length> const& capsule_top_start,
+                               Vec3<Length> const& capsule_top_end, Length capsule_radius,
+                               double* hit_t, Vec3<double>* normal, Length* penetration) {
     // The capsule only translates (no rotation), so its bottom endpoint's
     // displacement alone represents the whole shape's motion for sizing
     // the sweep.
-    Vec3d const relative_motion =
+    Vec3<Length> const relative_motion =
         (sphere_end - sphere_start) - (capsule_bottom_end - capsule_bottom_start);
-    int const substeps = chooseSweepSubstepCount(std::sqrt(dot(relative_motion, relative_motion)),
-                                                 sphere_radius_mm + capsule_radius_mm);
+    int const substeps =
+        chooseSweepSubstepCount(magnitude(relative_motion), sphere_radius + capsule_radius);
     return sweepLinear(substeps, hit_t, [&](double t) {
-        Vec3d const sphere_pos = sphere_start + (sphere_end - sphere_start) * t;
-        Vec3d const bottom = capsule_bottom_start + (capsule_bottom_end - capsule_bottom_start) * t;
-        Vec3d const top = capsule_top_start + (capsule_top_end - capsule_top_start) * t;
-        return sphereCapsuleOverlap(sphere_pos, sphere_radius_mm, bottom, top, capsule_radius_mm,
-                                    normal, penetration_mm);
+        Vec3<Length> const sphere_pos = sphere_start + (sphere_end - sphere_start) * t;
+        Vec3<Length> const bottom =
+            capsule_bottom_start + (capsule_bottom_end - capsule_bottom_start) * t;
+        Vec3<Length> const top = capsule_top_start + (capsule_top_end - capsule_top_start) * t;
+        return sphereCapsuleOverlap(sphere_pos, sphere_radius, bottom, top, capsule_radius, normal,
+                                    penetration);
     });
 }
 

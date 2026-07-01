@@ -139,38 +139,35 @@ GameMap makeUShapedTestMap() {
     return map;
 }
 
-double length(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+double speedMag(Vec3<Speed> const& v) { return magnitude(v).numerical_value_in(mm / s); }
 
-Vec3d normalizedForTest(Vec3d const& v) {
-    double const len = length(v);
-    return len > 1e-9 ? v * (1.0 / len) : Vec3d{};
+Vec3<double> cross(Vec3<double> const& a, Vec3<double> const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
-Vec3d cross(Vec3d const& a, Vec3d const& b) {
-    return Vec3d{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
-// Builds a velocity hitting `normal` at sin(impact angle)=s (0=grazing,
-// 1=head-on), moving in the `tangent` direction tangentially. `normal`
-// and `tangent` must be orthogonal unit vectors.
-Vec3d makeImpactVelocity(Vec3d const& normal, Vec3d const& tangent, double speed, double s) {
-    double const cos_theta = std::sqrt(std::max(0.0, 1.0 - s * s));
-    return tangent * (speed * cos_theta) - normal * (speed * s);
+// Builds a velocity hitting `normal` at sin(impact angle)=sin_impact
+// (0=grazing, 1=head-on), moving in the `tangent` direction tangentially.
+// `normal` and `tangent` must be orthogonal unit vectors; speed is mm/s.
+// (sin_impact, not `s`, to avoid shadowing the `s` second-unit symbol.)
+Vec3<Speed> makeImpactVelocity(Vec3<double> const& normal, Vec3<double> const& tangent,
+                               double speed, double sin_impact) {
+    double const cos_theta = std::sqrt(std::max(0.0, 1.0 - sin_impact * sin_impact));
+    return tangent * (speed * cos_theta * mm / s) - normal * (speed * sin_impact * mm / s);
 }
 
 struct Surface {
-    Vec3d normal;
-    Vec3d tangent;  // orthogonal to normal
+    Vec3<double> normal;
+    Vec3<double> tangent;  // orthogonal to normal
 };
 
 std::vector<Surface> testSurfaces() {
-    Vec3d const diagonal_normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
+    Vec3<double> const diagonal_normal = normalized(Vec3<double>{1.0, 2.0, 3.0});
     return {
-        {Vec3d{0, 0, 1}, Vec3d{1, 0, 0}},                     // flat ground
-        {Vec3d{1, 0, 0}, Vec3d{0, 0, 1}},                     // a vertical wall
-        {normalizedForTest(Vec3d{1, 0, 1}), Vec3d{0, 1, 0}},  // 45-degree slope
+        {Vec3<double>{0, 0, 1}, Vec3<double>{1, 0, 0}},              // flat ground
+        {Vec3<double>{1, 0, 0}, Vec3<double>{0, 0, 1}},              // a vertical wall
+        {normalized(Vec3<double>{1, 0, 1}), Vec3<double>{0, 1, 0}},  // 45-degree slope
         {diagonal_normal,
-         normalizedForTest(cross(diagonal_normal, Vec3d{0, 1, 0}))},  // arbitrary 3D
+         normalized(cross(diagonal_normal, Vec3<double>{0, 1, 0}))},  // arbitrary 3D
     };
 }
 
@@ -190,12 +187,12 @@ TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
         for (double speed : speeds) {
             for (int i = 0; i <= 20; ++i) {
                 double const s = static_cast<double>(i) / 20.0;  // sweep 0..1
-                Vec3d const incoming =
+                Vec3<Speed> const incoming =
                     makeImpactVelocity(surface.normal, surface.tangent, speed, s);
-                Vec3d const result = resolveImpactVelocity(incoming, surface.normal);
+                Vec3<Speed> const result = resolveImpactVelocity(incoming, surface.normal);
 
-                double const incoming_speed = length(incoming);
-                double const result_speed = length(result);
+                double const incoming_speed = speedMag(incoming);
+                double const result_speed = speedMag(result);
                 EXPECT_LE(result_speed, incoming_speed + 1e-6)
                     << "speed increased after impact: s=" << s
                     << " incoming_speed=" << incoming_speed << " result_speed=" << result_speed;
@@ -205,58 +202,60 @@ TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
 }
 
 TEST(ResolveImpactVelocityTest, HeadOnImpactRetainsExactlyTheBounceFraction) {
-    Vec3d const normal{0, 0, 1};
-    Vec3d const incoming{0, 0, -1000.0};  // straight down: pure perpendicular impact
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<Speed> const incoming{0 * mm / s, 0 * mm / s,
+                               -1000.0 * mm / s};  // straight down: pure perpendicular impact
 
-    Vec3d const result = resolveImpactVelocity(incoming, normal);
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_NEAR(length(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
-    EXPECT_NEAR(result.x, 0.0, 1e-6);
-    EXPECT_NEAR(result.y, 0.0, 1e-6);
-    EXPECT_GT(result.z, 0.0);  // bounced back outward, along +normal
+    EXPECT_NEAR(speedMag(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
+    EXPECT_NEAR(result.x.numerical_value_in(mm / s), 0.0, 1e-6);
+    EXPECT_NEAR(result.y.numerical_value_in(mm / s), 0.0, 1e-6);
+    EXPECT_GT(result.z, 0.0 * mm / s);  // bounced back outward, along +normal
 }
 
 TEST(ResolveImpactVelocityTest, NotMovingIntoSurfaceIsUnchanged) {
-    Vec3d const normal{0, 0, 1};
-    Vec3d const incoming{500.0, 0.0, 100.0};  // moving away from the surface
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<Speed> const incoming{500.0 * mm / s, 0.0 * mm / s,
+                               100.0 * mm / s};  // moving away from the surface
 
-    Vec3d const result = resolveImpactVelocity(incoming, normal);
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_DOUBLE_EQ(result.x, incoming.x);
-    EXPECT_DOUBLE_EQ(result.y, incoming.y);
-    EXPECT_DOUBLE_EQ(result.z, incoming.z);
+    EXPECT_DOUBLE_EQ(result.x.numerical_value_in(mm / s), incoming.x.numerical_value_in(mm / s));
+    EXPECT_DOUBLE_EQ(result.y.numerical_value_in(mm / s), incoming.y.numerical_value_in(mm / s));
+    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), incoming.z.numerical_value_in(mm / s));
 }
 
 TEST(ResolveImpactVelocityTest, GrazingImpactPreservesMostSpeed) {
-    Vec3d const normal{0, 0, 1};
-    Vec3d const tangent{1, 0, 0};
-    Vec3d const incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<double> const tangent{1, 0, 0};
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
 
-    Vec3d const result = resolveImpactVelocity(incoming, normal);
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_GT(length(result), 5000.0 * 0.95);
+    EXPECT_GT(speedMag(result), 5000.0 * 0.95);
 }
 
 TEST(ResolveImpactVelocityTest, PreservesTangentialDirection) {
-    Vec3d const normal{0, 0, 1};
-    Vec3d const tangent{0, 1, 0};
-    Vec3d const incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<double> const tangent{0, 1, 0};
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
 
-    Vec3d const result = resolveImpactVelocity(incoming, normal);
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_GT(result.y, 0.0);  // still along +tangent, not flipped/rotated
-    EXPECT_NEAR(result.x, 0.0, 1e-6);
+    EXPECT_GT(result.y, 0.0 * mm / s);  // still along +tangent, not flipped/rotated
+    EXPECT_NEAR(result.x.numerical_value_in(mm / s), 0.0, 1e-6);
 }
 
 TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
-    Vec3d const normal = normalizedForTest(Vec3d{1.0, 2.0, 3.0});
-    Vec3d const tangent = normalizedForTest(cross(normal, Vec3d{0, 1, 0}));
-    Vec3d const incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
+    Vec3<double> const normal = normalized(Vec3<double>{1.0, 2.0, 3.0});
+    Vec3<double> const tangent = normalized(cross(normal, Vec3<double>{0, 1, 0}));
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
 
-    Vec3d const result = resolveImpactVelocity(incoming, normal);
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
 
-    EXPECT_LE(length(result), 8000.0 + 1e-6);
-    EXPECT_GT(length(result), 0.0);
+    EXPECT_LE(speedMag(result), 8000.0 + 1e-6);
+    EXPECT_GT(speedMag(result), 0.0);
 }
 
 // Regression test: a wall hit must never touch vertical (falling)
@@ -266,33 +265,38 @@ TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
 // into fall speed -- this is the bug behind "sticks to the wall instead
 // of falling".
 TEST(ResolveWallImpactTest, NeverChangesVerticalSpeed) {
-    Vec3d const wall_normal{1, 0, 0};
+    Vec3<double> const wall_normal{1, 0, 0};
     std::vector<double> const fall_speeds = {0.0, -10.0, -500.0, -5000.0};
     std::vector<double> const inward_speeds = {1.0, 100.0, 2000.0, 20000.0};
 
     for (double vz : fall_speeds) {
         for (double inward : inward_speeds) {
-            Vec3d const incoming{-inward, 0.0, vz};  // moving into the wall, falling at vz
-            Vec3d const result = resolveWallImpact(incoming, wall_normal);
-            EXPECT_DOUBLE_EQ(result.z, vz) << "inward=" << inward << " vz=" << vz;
+            // moving into the wall, falling at vz
+            Vec3<Speed> const incoming{-inward * mm / s, 0.0 * mm / s, vz * mm / s};
+            Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
+            EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), vz)
+                << "inward=" << inward << " vz=" << vz;
         }
     }
 }
 
 TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
-    Vec3d const wall_normal{1, 0, 0};
-    Vec3d const incoming{-2000.0, 300.0, -500.0};  // into the wall, sliding in y, falling
+    Vec3<double> const wall_normal{1, 0, 0};
+    // into the wall, sliding in y, falling
+    Vec3<Speed> const incoming{-2000.0 * mm / s, 300.0 * mm / s, -500.0 * mm / s};
 
-    Vec3d const result = resolveWallImpact(incoming, wall_normal);
+    Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
 
-    EXPECT_GT(result.x, -2000.0);  // inward speed reduced (bounced/dissipated), not increased
-    EXPECT_DOUBLE_EQ(result.z, -500.0);
-    EXPECT_LE(std::sqrt(result.x * result.x + result.y * result.y),
-              std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
+    // inward speed reduced (bounced/dissipated), not increased
+    EXPECT_GT(result.x, -2000.0 * mm / s);
+    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), -500.0);
+    double const rx = result.x.numerical_value_in(mm / s);
+    double const ry = result.y.numerical_value_in(mm / s);
+    EXPECT_LE(std::sqrt(rx * rx + ry * ry), std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
 }
 
-// Regression test: kZeroVelocityThresholdMmPerSecond must stay well
-// below gravity's per-tick contribution (kGravityMmPerSecond2 *
+// Regression test: kZeroVelocityThreshold must stay well
+// below gravity's per-tick contribution (kGravity *
 // kPhysicsTickSeconds = 98.1 mm/s), or free-fall starting from rest gets
 // hard-zeroed back to 0 every tick before it can build up any speed --
 // falling in a sawtooth of ~1mm steps forever instead of accelerating.
@@ -514,7 +518,7 @@ TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_GT(next.velocity.x, LightSuit::dashImpulseMmPerSecond() * 0.9);
+    EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9);
 }
 
 // Same elapsed time (200ms) as above, but a window too small to cover
@@ -536,7 +540,7 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_LT(next.velocity.x, LightSuit::dashImpulseMmPerSecond() * 0.5);
+    EXPECT_LT(next.velocity.x, LightSuit::dashImpulse() * 0.5);
 }
 
 // --- Weapon switching/cooldown/firing: step() owns all of this now (not

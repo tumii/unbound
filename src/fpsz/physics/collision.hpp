@@ -2,6 +2,7 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/volume.hpp"
 
 namespace fpsz {
@@ -12,20 +13,30 @@ namespace fpsz {
 // the current player-vs-projectile case. The orchestration that knows
 // *which* bodies to check against each other each tick lives in
 // projectile.hpp instead.
+//
+// Coordinates here are typed length vectors (Vec3<Length>), radii/
+// penetration are Length, normals are dimensionless Vec3<double>, and the
+// body solver's velocities are Vec3<Speed>. Positions are plain length
+// vectors rather than affine Vec3Point: this is a pure geometry kernel
+// (midpoints, lerps, centroids) where the point/vector distinction that
+// matters at the state/API level would just fight the math -- the caller
+// holds the affine Vec3Point state and hands displacements in here.
 
 // True if two spheres overlap; only fills `normal` (pointing from b
-// toward a) and `penetration_mm` (how far apart they need to move to
-// just touch) when it returns true. If the centers exactly coincide,
-// `normal` arbitrarily points +z rather than being left undefined.
-bool sphereSphereOverlap(Vec3d const& center_a, double radius_a_mm, Vec3d const& center_b,
-                         double radius_b_mm, Vec3d* normal, double* penetration_mm);
+// toward a) and `penetration` (how far apart they need to move to just
+// touch) when it returns true. If the centers exactly coincide, `normal`
+// arbitrarily points +z rather than being left undefined.
+bool sphereSphereOverlap(Vec3<Length> const& center_a, Length radius_a,
+                         Vec3<Length> const& center_b, Length radius_b, Vec3<double>* normal,
+                         Length* penetration);
 
 // The capsule's central axis endpoints for a body of this shape centered
 // at `center` -- assumes the body is upright (z-aligned), which holds for
 // every entity in this 2D-slice prototype today. For a degenerate capsule
 // (segment_length_mm == 0, i.e. a sphere), bottom and top both come out
 // equal to `center`.
-void capsuleAxisEndpoints(Vec3d const& center, Capsule const& capsule, Vec3d& bottom, Vec3d& top);
+void capsuleAxisEndpoints(Vec3<Length> const& center, Capsule const& capsule, Vec3<Length>& bottom,
+                          Vec3<Length>& top);
 
 // The point on the capsule's surface reached by casting a ray from the
 // midpoint of its axis in `direction` (a unit vector). Unlike a sphere,
@@ -34,21 +45,22 @@ void capsuleAxisEndpoints(Vec3d const& center, Capsule const& capsule, Vec3d& bo
 // spawning something just outside a character's capsule along an
 // arbitrary aim direction (including steep up/down angles toward the
 // caps) lands exactly on the surface instead of still inside it.
-Vec3d capsuleSurfacePointFromCenter(Vec3d const& capsule_bottom, Vec3d const& capsule_top,
-                                    double capsule_radius_mm, Vec3d const& direction);
+Vec3<Length> capsuleSurfacePointFromCenter(Vec3<Length> const& capsule_bottom,
+                                           Vec3<Length> const& capsule_top, Length capsule_radius,
+                                           Vec3<double> const& direction);
 
 // True if a sphere overlaps a capsule (a line segment with a radius,
 // e.g. the player's body -- see kEgoHeightMm/kEgoRadiusMm in
 // constants.hpp for where that shape is defined). `capsule_bottom` and
 // `capsule_top` are the segment's two end points (the *central axis*
 // endpoints, not the capsule's overall top/bottom -- i.e. already
-// inset from the visual extremes by capsule_radius_mm, the same way the
+// inset from the visual extremes by capsule_radius, the same way the
 // rendered capsule's hemispherical caps are centered there). `normal`
 // (pointing from the capsule axis toward the sphere center) and
-// `penetration_mm` are only filled in when this returns true.
-bool sphereCapsuleOverlap(Vec3d const& sphere_center, double sphere_radius_mm,
-                          Vec3d const& capsule_bottom, Vec3d const& capsule_top,
-                          double capsule_radius_mm, Vec3d* normal, double* penetration_mm);
+// `penetration` are only filled in when this returns true.
+bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radius,
+                          Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                          Length capsule_radius, Vec3<double>* normal, Length* penetration);
 
 // --- Swept (continuous) variants: a body moving fast enough can cover
 // more than its own radius in a single tick, so checking overlap only
@@ -69,27 +81,29 @@ bool sphereCapsuleOverlap(Vec3d const& sphere_center, double sphere_radius_mm,
 // margin against missing a grazing hit near a substep boundary).
 // Clamped to a sane cap so a degenerate huge displacement can't make a
 // sweep arbitrarily expensive.
-int chooseSweepSubstepCount(double relative_displacement_mm, double combined_radius_mm);
+int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius);
 
 // Sweeps two spheres, each linearly interpolated from its own start to
 // end position over the tick. `hit_t` (the substep fraction in [0,1] at
-// which the earliest overlap was found), `normal`, and `penetration_mm`
+// which the earliest overlap was found), `normal`, and `penetration`
 // are only filled in when this returns true; `hit_t` is 0 if already
 // overlapping at the start.
-bool sweptSphereSphereOverlap(Vec3d const& start_a, Vec3d const& end_a, double radius_a_mm,
-                              Vec3d const& start_b, Vec3d const& end_b, double radius_b_mm,
-                              double* hit_t, Vec3d* normal, double* penetration_mm);
+bool sweptSphereSphereOverlap(Vec3<Length> const& start_a, Vec3<Length> const& end_a,
+                              Length radius_a, Vec3<Length> const& start_b,
+                              Vec3<Length> const& end_b, Length radius_b, double* hit_t,
+                              Vec3<double>* normal, Length* penetration);
 
 // Sweeps a moving sphere against a capsule whose two axis endpoints
 // each translate linearly from their own start to end position over the
 // tick (e.g. the ego walking/falling while the ball flies past).
-// `hit_t`/`normal`/`penetration_mm` have the same semantics as
+// `hit_t`/`normal`/`penetration` have the same semantics as
 // sweptSphereSphereOverlap.
-bool sweptSphereCapsuleOverlap(Vec3d const& sphere_start, Vec3d const& sphere_end,
-                               double sphere_radius_mm, Vec3d const& capsule_bottom_start,
-                               Vec3d const& capsule_bottom_end, Vec3d const& capsule_top_start,
-                               Vec3d const& capsule_top_end, double capsule_radius_mm,
-                               double* hit_t, Vec3d* normal, double* penetration_mm);
+bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> const& sphere_end,
+                               Length sphere_radius, Vec3<Length> const& capsule_bottom_start,
+                               Vec3<Length> const& capsule_bottom_end,
+                               Vec3<Length> const& capsule_top_start,
+                               Vec3<Length> const& capsule_top_end, Length capsule_radius,
+                               double* hit_t, Vec3<double>* normal, Length* penetration);
 
 // Resolves a collision between two *dynamic* bodies along `normal`
 // (pointing from b toward a): the standard momentum-conserving,
@@ -105,7 +119,7 @@ bool sweptSphereCapsuleOverlap(Vec3d const& sphere_start, Vec3d const& sphere_en
 // *static* terrain (infinite effective mass on one side); this one is
 // the general two-finite-mass exchange, for when both sides actually
 // move.
-void resolveBodyCollision(Vec3d* velocity_a, KilogramF64 mass_a, Vec3d* velocity_b,
-                          KilogramF64 mass_b, Vec3d const& normal, double restitution);
+void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
+                          KilogramF64 mass_b, Vec3<double> const& normal, double restitution);
 
 }  // namespace fpsz

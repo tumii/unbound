@@ -33,7 +33,7 @@ inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 // place to start differentiating them later instead of three to keep in
 // sync. (Stiction is the analogous case one level further out: it isn't a
 // suit property at all, so it lives as a true global in constants.hpp
-// instead of here -- see k_stiction_speed_mm_per_second.)
+// instead of here -- see k_stiction_speed.)
 inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m/s
 inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
 inline constexpr double k_shared_ski_friction_coeff = 0.01;
@@ -50,7 +50,7 @@ inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 //  - the k_shared_* constants above are genuinely suit-independent today,
 //    so they're returned directly here instead of an identical one-line
 //    accessor on each suit;
-//  - collisionVolume(), thrustAccelMmPerSecond2(), and groundFrictionCoeff()
+//  - collisionVolume(), thrustAccel(), and groundFrictionCoeff()
 //    are *formulas* whose inputs vary per suit (radiusMm()/heightMm()/
 //    thrusterCount()/mass()/airDragCoeff()) but whose shape doesn't, so
 //    they're computed once here from Derived's raw data rather than
@@ -65,7 +65,7 @@ class SuitEntity : public PhysicsEntity<Derived> {
     static constexpr Capsule collisionVolume() {
         return Capsule{Derived::radiusMm(), Derived::heightMm() - 2.0 * Derived::radiusMm()};
     }
-    static constexpr Acceleration thrustAccelMmPerSecond2() {
+    static constexpr Acceleration thrustAccel() {
         // N/kg is exactly m/s^2, so the thruster force over mass gives the
         // acceleration directly -- no unit fudge factor, the quantity type
         // carries it.
@@ -74,27 +74,23 @@ class SuitEntity : public PhysicsEntity<Derived> {
                (m / (s * s));
     }
     static constexpr Speed runTopSpeed() { return k_shared_run_top_speed_mm_per_second * mm / s; }
-    static constexpr Acceleration runAccelMmPerSecond2() {
+    static constexpr Acceleration runAccel() {
         return k_shared_run_accel_mm_per_second2 * mm / (s * s);
     }
     static constexpr PerSecondF64 groundFrictionCoeff() {
         // Dimensionally honest now: accel minus (per-mm drag * speed^2) is
         // an accel; divided by a speed it's a rate (1/s) -- exactly what a
         // friction coefficient that multiplies a speed to give a decel is.
-        return (runAccelMmPerSecond2() - Derived::airDragCoeff() * runTopSpeed() * runTopSpeed()) /
+        return (runAccel() - Derived::airDragCoeff() * runTopSpeed() * runTopSpeed()) /
                runTopSpeed();
     }
     static constexpr PerSecondF64 skiFrictionCoeff() { return k_shared_ski_friction_coeff / s; }
     static constexpr Speed skiMinSpeed() { return k_shared_ski_min_speed; }
-    static constexpr Speed jumpImpulseMmPerSecond() {
-        return k_shared_jump_impulse_mm_per_second * mm / s;
-    }
-    static constexpr Speed jumpDirectionalBoostMmPerSecond() {
+    static constexpr Speed jumpImpulse() { return k_shared_jump_impulse_mm_per_second * mm / s; }
+    static constexpr Speed jumpDirectionalBoost() {
         return k_shared_jump_directional_boost_mm_per_second * mm / s;
     }
-    static constexpr Speed dashImpulseMmPerSecond() {
-        return k_shared_dash_impulse_mm_per_second * mm / s;
-    }
+    static constexpr Speed dashImpulse() { return k_shared_dash_impulse_mm_per_second * mm / s; }
     static constexpr std::int32_t energyDrainPerSecond() {
         return k_shared_energy_drain_per_second;
     }

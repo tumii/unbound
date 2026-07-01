@@ -47,8 +47,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 // impact is a second moving body instead of static terrain. No-op if
 // velocity isn't actually moving into the surface. Exposed publicly
 // (not just used internally by step()) so it's unit-testable.
-Vec3d resolveImpactVelocity(Vec3d const& velocity, Vec3d const& normal,
-                            double bounce_fraction = k_impact_bounce_fraction);
+Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                                  double bounce_fraction = k_impact_bounce_fraction);
 
 // Resolves a collision with a vertical wall (a purely horizontal unit
 // normal). Unlike a sloped ground contact, a wall must never affect
@@ -58,8 +58,8 @@ Vec3d resolveImpactVelocity(Vec3d const& velocity, Vec3d const& normal,
 // redistribute horizontal impact energy into fall speed (the bug behind
 // "sticks to the wall instead of falling"). This excludes z from the
 // redistribution entirely and restores it untouched.
-Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal,
-                        double bounce_fraction = k_impact_bounce_fraction);
+Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
+                              double bounce_fraction = k_impact_bounce_fraction);
 
 // Projects position and horizontal velocity onto the slice line, in
 // place. Real 3D slope/normal effects (and the wall/ground impact
@@ -70,7 +70,7 @@ Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal,
 // along the ideal line) from a body's actual position. step() applies
 // this to the player every tick; any other slice-confined body (e.g. a
 // projectile in the 2D test view) needs the same treatment.
-void projectOntoSlice(Slice const& slice, Vec3d* pos, Vec3d* vel);
+void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 
 // Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after
 // the no-damage gate (k_shield_regen_delay_ns, constants.hpp) has already

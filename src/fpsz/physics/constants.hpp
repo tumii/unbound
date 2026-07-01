@@ -16,20 +16,20 @@ namespace fpsz {
 
 inline constexpr SecondF64 k_physics_tick_seconds = 0.01 * s;  // 100 Hz, n = 10ms
 
-inline constexpr Acceleration k_gravity_mm_per_second2 = 9810.0 * mm / (s * s);
+inline constexpr Acceleration k_gravity = 9810.0 * mm / (s * s);
 
 // Below this speed, velocity is hard-zeroed rather than left to decay
 // asymptotically, so integer-rounding residue can't linger forever.
 // Must stay well below any real single-tick velocity contribution, or
 // it fights legitimate accumulation instead of just cleaning up noise --
-// gravity alone adds kGravityMmPerSecond2 * kPhysicsTickSeconds = 98.1
+// gravity alone adds kGravity * kPhysicsTickSeconds = 98.1
 // mm/s per tick, so a 100 mm/s threshold (the original value here)
 // silently zeroed every tick of free-fall starting from rest, making an
 // object fall in 0.98mm/tick sawtooth steps forever instead of
 // accelerating (the bug behind "stuck at the wall, sinking only
 // slowly"). 5 mm/s comfortably catches rounding noise while staying an
 // order of magnitude below that.
-inline constexpr double k_zero_velocity_threshold_mm_per_second = 5.0;  // 0.005 m/s
+inline constexpr Speed k_zero_velocity_threshold = 5.0 * mm / s;  // 0.005 m/s
 
 // Impact energy transfer: of the velocity component pointing into a
 // surface, kImpactBounceFraction of it reflects back as a direct
@@ -51,7 +51,7 @@ inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact toleranc
 
 // Stiction: below this speed, with no run/ski input, an *extra*
 // deceleration is added on top of normal ground friction: 0 extra at
-// k_stiction_speed_mm_per_second (continuous hand-off -- normal
+// k_stiction_speed (continuous hand-off -- normal
 // friction's own decel at that speed is unchanged, only growing below
 // it) and increasing linearly as speed drops, maxing out at v=0. Must be
 // additive, not a replacement, or there'd be a jump in total
@@ -60,9 +60,8 @@ inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact toleranc
 // property of how contact/friction itself behaves, not of any
 // particular suit, so unlike the movement constants in suit.hpp it's
 // global rather than a PhysicsEntity accessor.
-inline constexpr Speed k_stiction_speed_mm_per_second = 3000.0 * mm / s;  // 3 m/s
-inline constexpr Acceleration k_stiction_max_decel_mm_per_second2 =
-    20000.0 * mm / (s * s);  // extra decel at v=0
+inline constexpr Speed k_stiction_speed = 3000.0 * mm / s;                    // 3 m/s
+inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  // extra decel at v=0
 
 // Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints and the
 // same regen rule for all three suits (unlike armor/energy, which differ

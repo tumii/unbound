@@ -54,8 +54,8 @@ TEST(GroundModeAccelTest, NoDirectionSlowSpeedAddsStiction) {
     Vec3<Acceleration> const accel = groundModeAccel(suit, velocity, normal, Vec3<double>{});
 
     double const plain_friction = perSecond(suit.groundFrictionCoeff()) * 1000.0;
-    double const extra = k_stiction_max_decel_mm_per_second2.numerical_value_in(mm / (s * s)) *
-                         (1.0 - 1000.0 / k_stiction_speed_mm_per_second.numerical_value_in(mm / s));
+    double const extra = k_stiction_max_decel.numerical_value_in(mm / (s * s)) *
+                         (1.0 - 1000.0 / k_stiction_speed.numerical_value_in(mm / s));
     EXPECT_NEAR(inMmPerS2(accel.x), -(plain_friction + extra), 1e-6);
 }
 
@@ -88,7 +88,7 @@ TEST(GroundModeAccelTest, NeverIncludesDriveEvenWithDirectionHeld) {
 
     // At rest, with a direction held: friction has nothing to oppose
     // (tangential_speed is 0) and drive moved out to walkDriveAccel, so
-    // this should be exactly zero -- not suit.runAccelMmPerSecond2().
+    // this should be exactly zero -- not suit.runAccel().
     Vec3<Acceleration> const accel = groundModeAccel(suit, Vec3<Speed>{}, normal, direction);
 
     EXPECT_NEAR(accelLen(accel), 0.0, 1e-9);
@@ -115,8 +115,7 @@ TEST(WalkDriveAccelTest, FullStrengthBelowSkiThreshold) {
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, velocity, normal, direction);
 
-    EXPECT_NEAR(inMmPerS2(accel.x), suit.runAccelMmPerSecond2().numerical_value_in(mm / (s * s)),
-                1e-3);
+    EXPECT_NEAR(inMmPerS2(accel.x), suit.runAccel().numerical_value_in(mm / (s * s)), 1e-3);
     EXPECT_NEAR(inMmPerS2(accel.y), 0.0, 1e-6);
     EXPECT_NEAR(inMmPerS2(accel.z), 0.0, 1e-6);
 }
@@ -145,8 +144,7 @@ TEST(WalkDriveAccelTest, RampsLinearlyBetweenThresholds) {
 
     Vec3<Acceleration> const accel = walkDriveAccel(suit, vel(midpoint, 0, 0), normal, direction);
 
-    EXPECT_NEAR(inMmPerS2(accel.x),
-                suit.runAccelMmPerSecond2().numerical_value_in(mm / (s * s)) / 2.0, 1e-3);
+    EXPECT_NEAR(inMmPerS2(accel.x), suit.runAccel().numerical_value_in(mm / (s * s)) / 2.0, 1e-3);
 }
 
 TEST(WalkDriveAccelTest, ZeroAtAndAboveTopSpeed) {
@@ -211,8 +209,7 @@ TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
 
     EXPECT_NEAR(inMmPerS(impulse.x), 0.0, 1e-9);
     EXPECT_NEAR(inMmPerS(impulse.y), 0.0, 1e-9);
-    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulseMmPerSecond().numerical_value_in(mm / s),
-                1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulse().numerical_value_in(mm / s), 1e-6);
 }
 
 TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
@@ -222,10 +219,8 @@ TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
 
     Vec3<Speed> const impulse = jumpImpulse(suit, normal, direction);
 
-    EXPECT_NEAR(inMmPerS(impulse.x),
-                suit.jumpDirectionalBoostMmPerSecond().numerical_value_in(mm / s), 1e-6);
-    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulseMmPerSecond().numerical_value_in(mm / s),
-                1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.x), suit.jumpDirectionalBoost().numerical_value_in(mm / s), 1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.z), suit.jumpImpulse().numerical_value_in(mm / s), 1e-6);
 }
 
 TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {

@@ -30,15 +30,15 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     EXPECT_EQ(suit.collisionVolume().radius_mm, 300.0);
     EXPECT_EQ(suit.collisionVolume().segment_length_mm, 1200.0);
     EXPECT_EQ(suit.airDragCoeff(), 2e-6 / mm);
-    EXPECT_EQ(suit.thrustAccelMmPerSecond2(), 19500.0 * mm / (s * s));
+    EXPECT_EQ(suit.thrustAccel(), 19500.0 * mm / (s * s));
     EXPECT_EQ(suit.runTopSpeed(), 10000.0 * mm / s);
-    EXPECT_EQ(suit.runAccelMmPerSecond2(), 64000.0 * mm / (s * s));
+    EXPECT_EQ(suit.runAccel(), 64000.0 * mm / (s * s));
     EXPECT_NEAR(suit.groundFrictionCoeff().numerical_value_in(mp_units::one / s), 6.38, 1e-9);
     EXPECT_EQ(suit.skiFrictionCoeff(), 0.01 / s);
     EXPECT_EQ(suit.skiMinSpeed(), 8000.0 * mm / s);
-    EXPECT_EQ(suit.jumpImpulseMmPerSecond(), 4500.0 * mm / s);
-    EXPECT_EQ(suit.jumpDirectionalBoostMmPerSecond(), 3000.0 * mm / s);
-    EXPECT_EQ(suit.dashImpulseMmPerSecond(), 4500.0 * mm / s);
+    EXPECT_EQ(suit.jumpImpulse(), 4500.0 * mm / s);
+    EXPECT_EQ(suit.jumpDirectionalBoost(), 3000.0 * mm / s);
+    EXPECT_EQ(suit.dashImpulse(), 4500.0 * mm / s);
     EXPECT_EQ(suit.dashEnergyCost(), 300);
     EXPECT_EQ(suit.energyMax(), 1000);
     EXPECT_EQ(suit.energyDrainPerSecond(), 1000);
@@ -51,8 +51,8 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
 // suit.hpp's comment on why -- but still worth pinning against the
 // original ego's values here.
 TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
-    EXPECT_EQ(k_stiction_speed_mm_per_second, 3000.0 * mm / s);
-    EXPECT_EQ(k_stiction_max_decel_mm_per_second2, 20000.0 * mm / (s * s));
+    EXPECT_EQ(k_stiction_speed, 3000.0 * mm / s);
+    EXPECT_EQ(k_stiction_max_decel, 20000.0 * mm / (s * s));
 }
 
 // --- Medium/Heavy: sanity-check the CSV-sourced values (armors.csv) and
@@ -65,7 +65,7 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
     EXPECT_EQ(suit.heightMm(), 2000.0);
     EXPECT_EQ(suit.radiusMm(), 330.0);
     EXPECT_EQ(suit.airDragCoeff(), 4e-6 / mm);  // relative air drag: 2x
-    EXPECT_EQ(suit.thrustAccelMmPerSecond2(), 13000.0 * mm / (s * s));
+    EXPECT_EQ(suit.thrustAccel(), 13000.0 * mm / (s * s));
     EXPECT_EQ(suit.dashEnergyCost(), 800);
     EXPECT_EQ(suit.energyMax(), 2000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 750);
@@ -79,8 +79,7 @@ TEST(HeavySuitTest, MatchesArmorsCsv) {
     EXPECT_EQ(suit.heightMm(), 2200.0);
     EXPECT_EQ(suit.radiusMm(), 370.0);
     EXPECT_EQ(suit.airDragCoeff(), 8e-6 / mm);  // relative air drag: 4x
-    EXPECT_NEAR(suit.thrustAccelMmPerSecond2().numerical_value_in(mm / (s * s)), 11142.857142857143,
-                1e-6);
+    EXPECT_NEAR(suit.thrustAccel().numerical_value_in(mm / (s * s)), 11142.857142857143, 1e-6);
     EXPECT_EQ(suit.dashEnergyCost(), 3200);
     EXPECT_EQ(suit.energyMax(), 4000);
     EXPECT_EQ(suit.energyRegenPerSecond(), 1000);
@@ -92,8 +91,8 @@ TEST(HeavySuitTest, MatchesArmorsCsv) {
 // since mass grows faster (7x) than thruster count (4x) -- the
 // confirmed, intentional design choice this refactor was built around.
 TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
-    EXPECT_GT(LightSuit{}.thrustAccelMmPerSecond2(), MediumSuit{}.thrustAccelMmPerSecond2());
-    EXPECT_GT(MediumSuit{}.thrustAccelMmPerSecond2(), HeavySuit{}.thrustAccelMmPerSecond2());
+    EXPECT_GT(LightSuit{}.thrustAccel(), MediumSuit{}.thrustAccel());
+    EXPECT_GT(MediumSuit{}.thrustAccel(), HeavySuit{}.thrustAccel());
 }
 
 // Despite differing drag, the derived ground friction should still let

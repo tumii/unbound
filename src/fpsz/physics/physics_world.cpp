@@ -17,17 +17,20 @@ namespace {
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
-// Round a raw mm/s-doubles Vec3d back into the typed authoritative
-// velocity (mm/s int64). The integrator math is still untyped Vec3d, so
-// this is the write-boundary unwrap, mirroring projectile.cpp's helper.
-Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
-    return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
+// Read the stored affine position (mm int64) as a typed length vector for
+// the integrator math, and round typed length/speed results back into the
+// authoritative mm-int64 stored forms.
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
+
+Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.y.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
 
-// Likewise for position: round a raw mm-doubles Vec3d into the typed
-// authoritative affine point (mm int64).
-Vec3Point<ExactLength> toExactLengthPoint(Vec3d const& v) {
-    return {roundToMm(v.x) * mm, roundToMm(v.y) * mm, roundToMm(v.z) * mm};
+Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm)) * mm, roundToMm(v.y.numerical_value_in(mm)) * mm,
+            roundToMm(v.z.numerical_value_in(mm)) * mm};
 }
 
 // Unwrap typed accel/direction vectors down to raw Vec3d for the
@@ -41,31 +44,43 @@ Vec3d toVec3d(Vec3<double> const& v) { return {v.x, v.y, v.z}; }
 
 }  // namespace
 
-void projectOntoSlice(Slice const& slice, Vec3d* pos, Vec3d* vel) {
-    double const along =
-        dot(Vec3d{pos->x - slice.origin.x, pos->y - slice.origin.y, 0.0}, slice.direction);
-    pos->x = slice.origin.x + slice.direction.x * along;
-    pos->y = slice.origin.y + slice.direction.y * along;
+void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
+    // slice.origin/direction are the render layer's raw Vec3d (mm / unit
+    // vector); origin gets lifted to typed length, direction is a
+    // dimensionless Vec3<double>.
+    Vec3<double> const slice_dir{slice.direction.x, slice.direction.y, slice.direction.z};
+    Length const origin_x = slice.origin.x * mm;
+    Length const origin_y = slice.origin.y * mm;
+    Length const along =
+        dot(Vec3<Length>{pos->x - origin_x, pos->y - origin_y, 0.0 * mm}, slice_dir);
+    pos->x = origin_x + slice_dir.x * along;
+    pos->y = origin_y + slice_dir.y * along;
 
-    double const v_along = dot(Vec3d{vel->x, vel->y, 0.0}, slice.direction);
-    vel->x = slice.direction.x * v_along;
-    vel->y = slice.direction.y * v_along;
+    Speed const v_along = dot(Vec3<Speed>{vel->x, vel->y, 0.0 * mm / s}, slice_dir);
+    vel->x = slice_dir.x * v_along;
+    vel->y = slice_dir.y * v_along;
 }
 
-Vec3d resolveImpactVelocity(Vec3d const& velocity, Vec3d const& normal, double bounce_fraction) {
-    double const v_normal = dot(velocity, normal);
-    if (v_normal >= 0.0) return velocity;
+Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                                  double bounce_fraction) {
+    Speed const v_normal = dot(velocity, normal);
+    if (v_normal >= 0.0 * (m / s)) return velocity;
 
-    double const speed = std::sqrt(dot(velocity, velocity));
-    double const inward_speed = -v_normal;
+    Speed const speed = magnitude(velocity);
+    Speed const inward_speed = -v_normal;
     // sin(impact angle), clamped to [0,1]: floating-point rounding in the
     // division can otherwise push this a hair past 1.0 for a near-exact
     // head-on hit, which would make (1-s) go slightly negative below.
-    double const s = speed > 1e-9 ? std::min(1.0, inward_speed / speed) : 1.0;
+    // Named impact_sin, not `s`, to avoid shadowing the `s` second-unit
+    // symbol used in the `m / s` unit expressions below.
+    double const impact_sin =
+        speed > 1e-9 * (m / s)
+            ? std::min(1.0, (inward_speed / speed).numerical_value_in(mp_units::one))
+            : 1.0;
 
-    Vec3d const tangential_velocity = velocity - normal * v_normal;
-    double const tangential_speed = std::sqrt(dot(tangential_velocity, tangential_velocity));
-    Vec3d const tangential_dir = normalized(tangential_velocity);
+    Vec3<Speed> const tangential_velocity = velocity - normal * v_normal;
+    Speed const tangential_speed = magnitude(tangential_velocity);
+    Vec3<double> const tangential_dir = normalized(tangential_velocity);
 
     // Redistribute *energy* (v^2), not raw speed: bounce_speed is a
     // direct velocity (a literal restitution-coefficient-style "5% of
@@ -75,24 +90,27 @@ Vec3d resolveImpactVelocity(Vec3d const& velocity, Vec3d const& normal, double b
     // earlier version of this function did -- can produce a resultant
     // speed *larger* than the incoming speed, which is the bug that
     // motivated the unit tests in physics_world_test.cc.
-    double const bounce_speed = bounce_fraction * s * inward_speed;
-    double const inward_energy = inward_speed * inward_speed;
-    double const remaining_energy = std::max(0.0, inward_energy - bounce_speed * bounce_speed);
-    double const transfer_energy = remaining_energy * (1.0 - s);
+    Speed const bounce_speed = bounce_fraction * impact_sin * inward_speed;
+    auto const inward_energy = inward_speed * inward_speed;
+    auto const remaining_energy =
+        std::max(0.0 * (m / s) * (m / s), inward_energy - bounce_speed * bounce_speed);
+    auto const transfer_energy = remaining_energy * (1.0 - impact_sin);
 
     // Guard against sqrt of a tiny negative due to floating-point noise
     // (most visible right at a head-on hit, where tangential_speed is
     // itself ~0).
-    double const new_tangential_speed =
-        std::sqrt(std::max(0.0, tangential_speed * tangential_speed + transfer_energy));
+    Speed const new_tangential_speed = mp_units::sqrt(
+        std::max(0.0 * (m / s) * (m / s), tangential_speed * tangential_speed + transfer_energy));
 
     return tangential_dir * new_tangential_speed + normal * bounce_speed;
 }
 
-Vec3d resolveWallImpact(Vec3d const& velocity, Vec3d const& wall_normal, double bounce_fraction) {
-    Vec3d const horizontal_velocity{velocity.x, velocity.y, 0.0};
-    Vec3d const resolved = resolveImpactVelocity(horizontal_velocity, wall_normal, bounce_fraction);
-    return Vec3d{resolved.x, resolved.y, velocity.z};
+Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
+                              double bounce_fraction) {
+    Vec3<Speed> const horizontal_velocity{velocity.x, velocity.y, 0.0 * mm / s};
+    Vec3<Speed> const resolved =
+        resolveImpactVelocity(horizontal_velocity, wall_normal, bounce_fraction);
+    return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
 }
 
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
@@ -162,8 +180,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool const dash_triggered =
         dash_double_tap && (dir_x != 0.0 || dir_z != 0.0) && prev.energy >= suit.dashEnergyCost();
 
-    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
-                                           -k_gravity_mm_per_second2};
+    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
     // While actually resting on the ground (not jetting -- thrust is
     // doing its own thing there, even if technically within ground
     // epsilon), the ground's reaction force exactly cancels gravity's
@@ -192,14 +209,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     if (jetting) {
         if (dir_x == 0.0 && dir_z == 0.0) {
             // Only-jet, no direction held: cancel gravity exactly (hover).
-            thrust_accel = Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
-                                              k_gravity_mm_per_second2};
+            thrust_accel =
+                Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
             // while jetting) set the thrust direction directly.
             Vec3<double> const dir =
                 normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
-            thrust_accel = dir * suit.thrustAccelMmPerSecond2();
+            thrust_accel = dir * suit.thrustAccel();
         }
         accel = accel + thrust_accel;
     } else if (grounded) {
@@ -247,53 +264,48 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Euler integration, now dimensionally checked: Speed + Acceleration *
     // Duration is a Speed (the compiler rejects any unit slip here).
-    Vec3<Speed> new_v_typed = prev_v + accel * k_physics_tick_seconds;
+    Vec3<Speed> new_v = prev_v + accel * k_physics_tick_seconds;
 
     if (jump_rising_edge) {
-        new_v_typed = new_v_typed + jumpImpulse(suit, normal0, walk_direction);
+        new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
     }
     if (dash_triggered) {
         Vec3<double> const world_dir =
             normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
         Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v_typed = new_v_typed + dash_dir * suit.dashImpulseMmPerSecond();
+        new_v = new_v + dash_dir * suit.dashImpulse();
     }
 
-    // Boundary back down to the still-untyped position/collision section
-    // below (wall/ground impact, slice projection): raw mm/s doubles.
-    Vec3d new_v{new_v_typed.x.numerical_value_in(mm / s), new_v_typed.y.numerical_value_in(mm / s),
-                new_v_typed.z.numerical_value_in(mm / s)};
-
-    Vec3d new_pos{
-        static_cast<double>(prev.position.x.numerical_value_in(mm)) + new_v.x * dt_seconds,
-        static_cast<double>(prev.position.y.numerical_value_in(mm)) + new_v.y * dt_seconds,
-        static_cast<double>(prev.position.z.numerical_value_in(mm)) + new_v.z * dt_seconds};
+    Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick_seconds;
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
     // resolveWallImpact.
-    double const half_width_mm = map.width_m * 1000.0 / 2.0;
-    double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
-    if (new_pos.x < -half_width_mm) {
-        new_pos.x = -half_width_mm;
-        new_v = resolveWallImpact(new_v, Vec3d{1.0, 0.0, 0.0});
-    } else if (new_pos.x > half_width_mm) {
-        new_pos.x = half_width_mm;
-        new_v = resolveWallImpact(new_v, Vec3d{-1.0, 0.0, 0.0});
+    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
+    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
+    if (new_pos.x < -half_width) {
+        new_pos.x = -half_width;
+        new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0});
+    } else if (new_pos.x > half_width) {
+        new_pos.x = half_width;
+        new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0});
     }
-    if (new_pos.y < -half_depth_mm) {
-        new_pos.y = -half_depth_mm;
-        new_v = resolveWallImpact(new_v, Vec3d{0.0, 1.0, 0.0});
-    } else if (new_pos.y > half_depth_mm) {
-        new_pos.y = half_depth_mm;
-        new_v = resolveWallImpact(new_v, Vec3d{0.0, -1.0, 0.0});
+    if (new_pos.y < -half_depth) {
+        new_pos.y = -half_depth;
+        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0});
+    } else if (new_pos.y > half_depth) {
+        new_pos.y = half_depth;
+        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
     }
 
-    GroundSample const ground1 = sampleGround(map, new_pos.x, new_pos.y);
-    if (new_pos.z < ground1.height_mm) {
-        new_pos.z = ground1.height_mm;
-        Vec3d const normal1{ground1.normal_x, ground1.normal_y, ground1.normal_z};
+    // sampleGround is the terrain-heightfield (map/asset) boundary, kept in
+    // raw mm doubles; unwrap position across it and re-wrap the height.
+    GroundSample const ground1 =
+        sampleGround(map, new_pos.x.numerical_value_in(mm), new_pos.y.numerical_value_in(mm));
+    if (new_pos.z < ground1.height_mm * mm) {
+        new_pos.z = ground1.height_mm * mm;
+        Vec3<double> const normal1{ground1.normal_x, ground1.normal_y, ground1.normal_z};
         new_v = resolveImpactVelocity(new_v, normal1);
     }
 
@@ -309,9 +321,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Hard-zero near-stationary velocity so floating-point residue can't
     // linger indefinitely.
-    if (dot(new_v, new_v) <
-        k_zero_velocity_threshold_mm_per_second * k_zero_velocity_threshold_mm_per_second) {
-        new_v = Vec3d{};
+    if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
+        new_v = Vec3<Speed>{};
     }
 
     std::int32_t new_energy = prev.energy;
@@ -397,7 +408,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.shield = new_shield;
     out.last_damage_ns = prev.last_damage_ns;  // only applyDamage() ever moves this forward
     out.suit_type = Suit::suitType();
-    out.grounded = new_pos.z <= ground1.height_mm + k_ground_epsilon_mm;
+    out.grounded = new_pos.z.numerical_value_in(mm) <= ground1.height_mm + k_ground_epsilon_mm;
     out.jetting = jetting;
     out.prev_jump_held = input.jump_key_held;
     out.prev_jet_held = input.jet_modifier_held;
