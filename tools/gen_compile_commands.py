@@ -12,6 +12,33 @@ from pathlib import Path
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 
 
+def systemize_external_includes(args):
+    """Rewrite vendored (`external/...`) `-I`/`-iquote` flags to `-isystem`.
+
+    Bazel emits third-party dep include dirs (mp-units, imgui, ...) as plain
+    `-I`, which makes clang-tidy analyze *their* headers as user code -- for
+    mp-units that's ~39k naming-convention warnings generated then suppressed
+    on every staged file, making the pre-commit hook slow. Marking them
+    `-isystem` makes clang/clang-tidy treat them as system headers and skip
+    analyzing them, so the naming check only ever looks at this repo's own
+    `src/fpsz/**`. This touches only the tooling DB (clangd/clang-tidy), never
+    the real Bazel build.
+    """
+    out = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("-I") and arg != "-I" and "external/" in arg[2:]:
+            out += ["-isystem", arg[2:]]  # combined -I<path>
+        elif arg in ("-I", "-iquote") and i + 1 < len(args) and "external/" in args[i + 1]:
+            out += ["-isystem", args[i + 1]]  # separated -I / -iquote <path>
+            i += 1
+        else:
+            out.append(arg)
+        i += 1
+    return out
+
+
 def main():
     aquery = subprocess.run(
         ["bazel", "aquery", 'mnemonic("CppCompile", //...)', "--output=jsonproto"],
@@ -39,7 +66,7 @@ def main():
             # "arguments" (e.g. external/.../imgui) -- those only exist
             # under Bazel's execroot, not the workspace root.
             "directory": execroot,
-            "arguments": args,
+            "arguments": systemize_external_includes(args),
             # "file" is absolute and points at the real, editable source
             # file (not the execroot's copy), so clangd/clang-tidy -fix
             # operate on what you're actually editing.
