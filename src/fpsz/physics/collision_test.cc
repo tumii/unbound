@@ -124,6 +124,78 @@ TEST(SphereCapsuleOverlapTest, NoOverlapWhenClearOfTheWholeShape) {
                                       300.0 * mm, &normal, &penetration));
 }
 
+// --- capsuleCapsuleOverlap ---
+
+TEST(CapsuleCapsuleOverlapTest, TwoUprightCapsulesOverlapSideBySide) {
+    // Two vertical capsules whose z-ranges fully overlap, axes 350mm apart
+    // horizontally -- the closest distance is that horizontal gap, so with
+    // 300+150 combined radius they interpenetrate by 100mm. This is the
+    // agent-vs-agent case (parallel axes -> the segment solver's denom==0
+    // branch).
+    Vec3<Length> const bottom_a = pos(0, 0, 0);
+    Vec3<Length> const top_a = pos(0, 0, 1200);
+    Vec3<Length> const bottom_b = pos(350, 0, 0);
+    Vec3<Length> const top_b = pos(350, 0, 1200);
+
+    Vec3<double> normal{};
+    Length penetration{};
+    bool const overlapping = capsuleCapsuleOverlap(bottom_a, top_a, 300.0 * mm, bottom_b, top_b,
+                                                   150.0 * mm, &normal, &penetration);
+
+    EXPECT_TRUE(overlapping);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);  // (300+150) - 350
+    EXPECT_NEAR(normal.x, -1.0, 1e-6);            // from b toward a: -x
+    EXPECT_NEAR(normal.y, 0.0, 1e-6);
+    EXPECT_NEAR(normal.z, 0.0, 1e-6);
+}
+
+TEST(CapsuleCapsuleOverlapTest, ParallelCapsulesWithPartialZOverlapUseHorizontalDistance) {
+    // b is shifted up so only its lower half shares z with a's upper half;
+    // within that shared band the closest distance is still purely
+    // horizontal (600mm), not the diagonal to an endpoint -- the segment
+    // solver's t-clamp/re-solve must find that band.
+    Vec3<Length> const bottom_a = pos(0, 0, 0);
+    Vec3<Length> const top_a = pos(0, 0, 1000);
+    Vec3<Length> const bottom_b = pos(600, 0, 500);
+    Vec3<Length> const top_b = pos(600, 0, 1500);
+
+    Vec3<double> normal{};
+    Length penetration{};
+    bool const overlapping = capsuleCapsuleOverlap(bottom_a, top_a, 350.0 * mm, bottom_b, top_b,
+                                                   350.0 * mm, &normal, &penetration);
+
+    EXPECT_TRUE(overlapping);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);  // (350+350) - 600 horizontal
+    EXPECT_NEAR(normal.x, -1.0, 1e-6);
+    EXPECT_NEAR(normal.z, 0.0, 1e-6);  // purely horizontal within the shared band
+}
+
+TEST(CapsuleCapsuleOverlapTest, NoOverlapWhenAxesFarApart) {
+    Vec3<double> normal{};
+    Length penetration{};
+    EXPECT_FALSE(capsuleCapsuleOverlap(pos(0, 0, 0), pos(0, 0, 1200), 300.0 * mm, pos(2000, 0, 0),
+                                       pos(2000, 0, 1200), 150.0 * mm, &normal, &penetration));
+}
+
+TEST(CapsuleCapsuleOverlapTest, StackedCapsulesTouchEndToEndThroughTheCaps) {
+    // a below, b above, sharing the x/y axis line: the closest points are
+    // a's top endpoint and b's bottom endpoint, 300mm apart vertically, so
+    // 200+150 combined radius overlaps by 50mm along -z (b pushed up off a).
+    Vec3<Length> const bottom_a = pos(0, 0, 0);
+    Vec3<Length> const top_a = pos(0, 0, 1000);
+    Vec3<Length> const bottom_b = pos(0, 0, 1300);
+    Vec3<Length> const top_b = pos(0, 0, 2300);
+
+    Vec3<double> normal{};
+    Length penetration{};
+    bool const overlapping = capsuleCapsuleOverlap(bottom_a, top_a, 200.0 * mm, bottom_b, top_b,
+                                                   150.0 * mm, &normal, &penetration);
+
+    EXPECT_TRUE(overlapping);
+    EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);  // (200+150) - 300
+    EXPECT_NEAR(normal.z, -1.0, 1e-6);           // from b (upper) toward a (lower): -z
+}
+
 // --- capsuleSurfacePointFromCenter ---
 
 TEST(CapsuleSurfacePointFromCenterTest, HorizontalDirectionExitsThroughCylinderWall) {

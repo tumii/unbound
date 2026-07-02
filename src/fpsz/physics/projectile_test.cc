@@ -38,6 +38,18 @@ double speed(Vec3<ExactSpeed> const& v) {
     return std::sqrt(x * x + y * y + z * z);
 }
 
+// Convenience for the single-ego tests: resolve one (stationary this tick)
+// ego against the projectiles. Sets prev_position = position (the ego isn't
+// moving in these unit tests), wraps it in a one-element agents list for the
+// multi-agent resolveProjectileCollisions, and writes the mutated ego back.
+void resolveEgoCollisions(PlayerState& ego, TickPoint now,
+                          std::vector<ProjectileState>& projectiles) {
+    ego.prev_position = ego.position;
+    std::vector<PlayerState> agents = {ego};
+    resolveProjectileCollisions(&agents, now, &projectiles);
+    ego = agents[0];
+}
+
 }  // namespace
 
 // --- stepProjectile ---
@@ -272,8 +284,7 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
 
     // Same position for "prev" and "current" -- already overlapping at
     // both ends of a zero-length sweep, exactly like the un-swept case.
-    PlayerState const ego_prev = ego;
-    resolveProjectileCollisions(&ego, ego_prev, LightSuit{}, tickFromNanos(0), &balls);
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     double const momentum_after =
         static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)) +
@@ -308,9 +319,8 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
 
     PlayerState ego;
     ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
-    PlayerState const ego_prev = ego;
 
-    resolveProjectileCollisions(&ego, ego_prev, LightSuit{}, tickFromNanos(0), &projectiles);
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
 
     // They were approaching; after resolution they must be separating
     // (or at least not still closing), proving the overlap was actually
@@ -353,8 +363,7 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
 
-    PlayerState const ego_prev = ego;
-    resolveProjectileCollisions(&ego, ego_prev, suit, tickFromNanos(0), &balls);
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     EXPECT_LT(speed(ego.velocity),
               speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
@@ -381,14 +390,13 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     PlayerState ego;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
-    PlayerState const ego_prev = ego;
 
     // Past the owner self-collision grace (a round contacting the ego
     // within the first ~0.1s after firing is ignored -- see
     // k_owner_collision_grace); this test is about the despawn-on-contact
     // *mechanics*, so it runs well after that window (round spawned at t=0).
     TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
-    resolveProjectileCollisions(&ego, ego_prev, suit, now, &rounds);
+    resolveEgoCollisions(ego, now, rounds);
 
     EXPECT_TRUE(rounds[0].should_despawn);
     EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
@@ -425,14 +433,65 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
     // Within the grace window (one tick after firing): no self-detonation,
     // no self-damage -- the disc passes through its owner.
     std::vector<ProjectileState> within = {disc_state};
-    resolveProjectileCollisions(&ego, ego, suit, tickFromNanos(10'000'000), &within);
+    resolveEgoCollisions(ego, tickFromNanos(10'000'000), within);
     EXPECT_FALSE(within[0].should_despawn);
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
 
     // Past the grace window: the very same overlap does detonate/despawn.
     std::vector<ProjectileState> past = {disc_state};
-    resolveProjectileCollisions(&ego, ego, suit, tickFromNanos(200'000'000), &past);
+    resolveEgoCollisions(ego, tickFromNanos(200'000'000), past);
     EXPECT_TRUE(past[0].should_despawn);
+}
+
+// Multi-agent: the owner grace is scoped to the *firer* only. A fresh shot
+// (owner = agent 0) passes through agent 0's own capsule within the grace
+// window, but hits any OTHER agent (a bot at agent index 1) immediately.
+TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents) {
+    LightSuit const suit;
+    DiscProjectile const disc;
+    Millimeters const surface_offset =
+        static_cast<Millimeters>(suit.radiusMm() + disc.collisionVolume().radius_mm - 10.0);
+    Millimeters const mid_height = static_cast<Millimeters>(suit.heightMm() / 2.0);
+
+    // A fresh disc fired by agent 0, sitting overlapping the capsule centered
+    // at `center` (owner supplied so we can point it at either agent).
+    auto disc_overlapping = [&](Vec3Point<ExactLength> const& center) {
+        ProjectileState d;
+        d.kind = ProjectileKind::k_disc;
+        d.owner = 0;  // fired by the ego (agent 0)
+        d.spawn_timestamp = tickFromNanos(0);
+        d.position = Vec3Point<ExactLength>{center.x + surface_offset * mm, center.y,
+                                            center.z + mid_height * mm};
+        d.prev_position = d.position;
+        d.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
+        return d;
+    };
+
+    Vec3Point<ExactLength> const ego_pos{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const bot_pos{5000 * mm, 0 * mm, 0 * mm};  // 5m along the slice
+    auto make_agents = [&] {
+        std::vector<PlayerState> agents(2);  // [0] = ego (owner), [1] = bot
+        agents[0].position = ego_pos;
+        agents[0].prev_position = ego_pos;
+        agents[1].position = bot_pos;
+        agents[1].prev_position = bot_pos;
+        return agents;
+    };
+
+    // Overlapping the NON-owner bot, fresh -> detonates immediately (no grace).
+    {
+        std::vector<PlayerState> agents = make_agents();
+        std::vector<ProjectileState> projectiles = {disc_overlapping(bot_pos)};
+        resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+        EXPECT_TRUE(projectiles[0].should_despawn);
+    }
+    // Overlapping its OWN owner (agent 0), same fresh age -> passes through.
+    {
+        std::vector<PlayerState> agents = make_agents();
+        std::vector<ProjectileState> projectiles = {disc_overlapping(ego_pos)};
+        resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+        EXPECT_FALSE(projectiles[0].should_despawn);
+    }
 }
 
 // A grenade detonates via proximity to the ego even with zero actual
@@ -464,7 +523,6 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     PlayerState ego;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
-    PlayerState const ego_prev = ego;
 
     // Confirm there's genuinely no contact-level overlap at this distance.
     Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm() * mm};
@@ -477,7 +535,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
         suit.radiusMm() * mm, &normal, &penetration));
 
     TickPoint const now = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
-    resolveProjectileCollisions(&ego, ego_prev, suit, now, &projectiles);
+    resolveEgoCollisions(ego, now, projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
     // Proximity detonation is "got close", not an actual hit -- no
@@ -517,10 +575,9 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
     PlayerState ego;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
-    PlayerState const ego_prev = ego;
 
     TickPoint const spawn_tick_now_ns = tickFromNanos(10'000'000);  // one tick (10ms) after spawn
-    resolveProjectileCollisions(&ego, ego_prev, suit, spawn_tick_now_ns, &projectiles);
+    resolveEgoCollisions(ego, spawn_tick_now_ns, projectiles);
 
     EXPECT_FALSE(projectiles[0].should_despawn);
 }
@@ -537,8 +594,7 @@ TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
     ego.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
     Vec3<ExactSpeed> const ego_velocity_before = ego.velocity;
 
-    PlayerState const ego_prev = ego;
-    resolveProjectileCollisions(&ego, ego_prev, LightSuit{}, tickFromNanos(0), &balls);
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     EXPECT_EQ(balls[0].position.x, ball_before.position.x);
     EXPECT_EQ(balls[0].velocity.x, ball_before.velocity.x);
@@ -559,7 +615,6 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
     ego.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // capsule spans z=[0, suit.heightMm()]
     ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
-    PlayerState const ego_prev = ego;
 
     std::vector<ProjectileState> balls(1);
     Millimeters const ego_mid_height = static_cast<Millimeters>(suit.heightMm() / 2.0);
@@ -587,7 +642,7 @@ TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
         ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm() * mm, &normal,
         &penetration));
 
-    resolveProjectileCollisions(&ego, ego_prev, suit, tickFromNanos(0), &balls);
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
 
     // Caught: the ball bounced (velocity changed sign/magnitude
     // substantially) instead of sailing through at ~140 m/s, and it

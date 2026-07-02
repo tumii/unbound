@@ -29,6 +29,21 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
     return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
+// Runtime SuitType -> mass, so the blast can be applied to every agent
+// (ego + bots, mixed suits). Local per-call-site dispatch, per this
+// project's "dispatch at call sites" convention.
+KilogramF64 massForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::mass();
+        case SuitType::k_medium:
+            return MediumSuit::mass();
+        case SuitType::k_heavy:
+            return HeavySuit::mass();
+    }
+    return LightSuit::mass();
+}
+
 // Velocity change (impulse / mass) this explosion imparts to a target of
 // `target_mass` sitting at `target_position` -- zero at and beyond the
 // blast radius, linearly increasing to peak_impulse/target_mass at the
@@ -71,19 +86,24 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 
 }  // namespace
 
-template <typename Suit>
 void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
-                         PlayerState* ego, Suit const& suit,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles) {
-    Vec3d const ego_delta =
-        explosionVelocityDelta(explosion, peak_impulse, toVec3d(ego->position), suit.mass());
-    Vec3d const ego_v = toVec3d(ego->velocity) + ego_delta;
-    ego->velocity = toExactSpeedVec(ego_v);
+    // Every agent (ego + bots) catches the falloff impulse + damage, scaled
+    // by its own suit mass -- so a blast near a bot knocks it back and hurts
+    // it, not just the player.
+    for (PlayerState& agent : *agents) {
+        KilogramF64 const agent_mass = massForSuitType(agent.suit_type);
+        Vec3d const delta =
+            explosionVelocityDelta(explosion, peak_impulse, toVec3d(agent.position), agent_mass);
+        Vec3d const agent_v = toVec3d(agent.velocity) + delta;
+        agent.velocity = toExactSpeedVec(agent_v);
 
-    double const ego_damage =
-        explosionDamageAtDistance(explosion, peak_damage, toVec3d(ego->position));
-    applyDamage(*ego, static_cast<std::int32_t>(std::llround(ego_damage)),
-                explosion.spawn_timestamp);
+        double const damage =
+            explosionDamageAtDistance(explosion, peak_damage, toVec3d(agent.position));
+        applyDamage(agent, static_cast<std::int32_t>(std::llround(damage)),
+                    explosion.spawn_timestamp);
+    }
 
     for (ProjectileState& p : *projectiles) {
         ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(p.kind);
@@ -94,12 +114,5 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, double
         p.velocity = toExactSpeedVec(new_v);
     }
 }
-
-template void applyExplosionForce<LightSuit>(Explosion const&, double, double, PlayerState*,
-                                             LightSuit const&, std::vector<ProjectileState>*);
-template void applyExplosionForce<MediumSuit>(Explosion const&, double, double, PlayerState*,
-                                              MediumSuit const&, std::vector<ProjectileState>*);
-template void applyExplosionForce<HeavySuit>(Explosion const&, double, double, PlayerState*,
-                                             HeavySuit const&, std::vector<ProjectileState>*);
 
 }  // namespace fpsz

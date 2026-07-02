@@ -69,7 +69,7 @@ Vec3<Acceleration> groundModeAccel(Suit const& suit, Vec3<Speed> const& velocity
             1.0 - (tangential_speed / k_stiction_speed).numerical_value_in(mp_units::one);
         friction_decel_magnitude += k_stiction_max_decel * stiction_ramp;
     }
-    Acceleration const max_decel_this_tick = tangential_speed / k_physics_tick_seconds;
+    Acceleration const max_decel_this_tick = tangential_speed / k_physics_tick;
     friction_decel_magnitude = std::min(friction_decel_magnitude, max_decel_this_tick);
     return normalized(tangential) * -friction_decel_magnitude;
 }

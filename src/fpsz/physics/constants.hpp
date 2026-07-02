@@ -14,7 +14,7 @@ namespace fpsz {
 // PhysicsEntity convention (see entity.hpp) -- no data members in
 // PhysicsEntity itself.
 
-inline constexpr SecondF64 k_physics_tick_seconds = 0.01 * s;  // 100 Hz, n = 10ms
+inline constexpr SecondF64 k_physics_tick = 0.01 * s;  // 100 Hz, n = 10ms
 
 inline constexpr Acceleration k_gravity = 9810.0 * mm / (s * s);
 

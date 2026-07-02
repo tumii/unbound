@@ -19,6 +19,15 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
                  static_cast<double>(v.z.numerical_value_in(mm / s))};
 }
 
+// Single-ego convenience wrapping the multi-agent applyExplosionForce (these
+// tests predate the bots; they only assert on the one ego).
+void applyExplosionForceToEgo(Explosion const& explosion, double peak_impulse, double peak_damage,
+                              PlayerState& ego, std::vector<ProjectileState>& projectiles) {
+    std::vector<PlayerState> agents = {ego};
+    applyExplosionForce(explosion, peak_impulse, peak_damage, &agents, &projectiles);
+    ego = agents[0];
+}
+
 }  // namespace
 
 // Regression test for the tuning request this constant was raised for:
@@ -42,8 +51,7 @@ TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
         Vec3Point<ExactLength>{static_cast<Millimeters>(shot_distance_mm) * mm, 0 * mm, 0 * mm};
     std::vector<ProjectileState> projectiles;
 
-    applyExplosionForce(explosion, disc.explosionPeakImpulse(), 0.0, &ego, LightSuit{},
-                        &projectiles);
+    applyExplosionForceToEgo(explosion, disc.explosionPeakImpulse(), 0.0, ego, projectiles);
 
     EXPECT_GT(length(toVec3d(ego.velocity)), k_shared_dash_impulse_mm_per_second * 2.0);
 }
@@ -61,7 +69,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
         ego.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
+        applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
         return length(toVec3d(ego.velocity));
     };
 
@@ -95,7 +103,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
                                               static_cast<Millimeters>(unit.y * distance_mm) * mm,
                                               static_cast<Millimeters>(unit.z * distance_mm) * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
+        applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
 
         Vec3d const velocity = toVec3d(ego.velocity);
         Vec3d const velocity_dir = normalized(velocity);
@@ -125,7 +133,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     projectiles[1].position =
         Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};  // outside the blast radius
 
-    applyExplosionForce(explosion, k_peak_impulse, 0.0, &ego, LightSuit{}, &projectiles);
+    applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
 
     EXPECT_GT(length(toVec3d(projectiles[0].velocity)), 0.0);
     EXPECT_EQ(projectiles[1].velocity.x, 0 * mm / s);
@@ -153,7 +161,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
         ego.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, 0.0, k_peak_damage, &ego, LightSuit{}, &projectiles);
+        applyExplosionForceToEgo(explosion, 0.0, k_peak_damage, ego, projectiles);
         return ego.armor;
     };
 
@@ -181,7 +189,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center -- full peak damage
     std::vector<ProjectileState> projectiles;
 
-    applyExplosionForce(explosion, 0.0, 200.0, &ego, LightSuit{}, &projectiles);
+    applyExplosionForceToEgo(explosion, 0.0, 200.0, ego, projectiles);
 
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
     EXPECT_EQ(ego.armor, LightSuit::armorMax());

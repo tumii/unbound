@@ -77,7 +77,7 @@ TEST(GroundModeAccelTest, DecelerationNeverOvershootsPastZeroInOneTick) {
     Vec3<Speed> const velocity = vel(50, 0, 0);  // tiny residual creep
 
     Vec3<Acceleration> const accel = groundModeAccel(suit, velocity, normal, Vec3<double>{});
-    double const new_vx = 50.0 + inMmPerS2(accel.x) * k_physics_tick_seconds.numerical_value_in(s);
+    double const new_vx = 50.0 + inMmPerS2(accel.x) * k_physics_tick.numerical_value_in(s);
 
     EXPECT_GE(new_vx, 0.0) << "decel overshot past zero into the opposite direction";
 }

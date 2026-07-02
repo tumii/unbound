@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
@@ -773,6 +774,76 @@ TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
     EXPECT_EQ(state.shield, 100);
     EXPECT_EQ(state.armor, 500);
     EXPECT_FALSE(state.last_damage.has_value());  // a no-op must not open the gate
+}
+
+// --- resolveAgentCollisions ---
+
+namespace {
+
+// An agent standing (feet at this position) with the given suit.
+PlayerState agentAt(SuitType suit_type, double feet_x_mm) {
+    PlayerState state;
+    state.suit_type = suit_type;
+    state.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(feet_x_mm) * mm, 0 * mm, 0 * mm};
+    return state;
+}
+
+}  // namespace
+
+TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrically) {
+    // Two light agents (radius 300mm each -> 600mm combined) with feet
+    // 400mm apart overlap by 200mm; equal masses split the push evenly, so
+    // each moves out 100mm and they end up exactly touching (600mm apart).
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 400.0)};
+
+    resolveAgentCollisions(&agents);
+
+    EXPECT_QUANTITY_NEAR(-100 * mm, agents[0].position.x, 1 * mm);
+    EXPECT_QUANTITY_NEAR(500 * mm, agents[1].position.x, 1 * mm);
+    EXPECT_QUANTITY_NEAR(600 * mm, agents[1].position.x - agents[0].position.x, 1 * mm);
+}
+
+TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
+    // a moving into b (+x) with b at rest -- after resolution they must no
+    // longer be approaching along the contact normal.
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 400.0)};
+    agents[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    resolveAgentCollisions(&agents);
+
+    // a slowed (it was driving into b), b pushed forward.
+    EXPECT_LT(agents[0].velocity.x, 2000 * mm / s);
+    EXPECT_GT(agents[1].velocity.x, 0 * mm / s);
+}
+
+TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
+    // Light (100kg) vs heavy (700kg) overlapping: the inverse-mass split
+    // makes the light body absorb the bulk of the positional correction.
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_heavy, 500.0)};
+    Millimeters const light_start = agents[0].position.x.numerical_value_in(mm);
+    Millimeters const heavy_start = agents[1].position.x.numerical_value_in(mm);
+
+    resolveAgentCollisions(&agents);
+
+    Millimeters const light_moved =
+        std::abs(agents[0].position.x.numerical_value_in(mm) - light_start);
+    Millimeters const heavy_moved =
+        std::abs(agents[1].position.x.numerical_value_in(mm) - heavy_start);
+    EXPECT_GT(light_moved, heavy_moved * 3);  // 7:1 inverse-mass ratio, comfortably > 3x
+}
+
+TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 5000.0)};
+
+    resolveAgentCollisions(&agents);
+
+    EXPECT_EQ(agents[0].position.x, 0 * mm);
+    EXPECT_EQ(agents[1].position.x, 5000 * mm);
 }
 
 }  // namespace fpsz

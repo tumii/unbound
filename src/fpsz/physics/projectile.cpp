@@ -48,19 +48,44 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // one, so it lives here rather than as a TestBall/suit accessor.
 constexpr double k_projectile_spawn_clearance_mm = 20.0;
 
-// A just-fired projectile ignores its OWNER (the ego it was fired from)
+// A just-fired projectile ignores its OWNER agent (the one that fired it)
 // for this long after spawn, so firing back through/around yourself --
 // e.g. a disc fired downward while jetting up -- doesn't immediately
 // detonate on your own capsule before the projectile has cleared it (the
-// spawn clearance alone isn't enough once the ego is *moving into* the
-// muzzle). This is owner-specific: terrain (stepProjectile) and other
-// projectiles still collide/detonate immediately, and it must NOT be
-// extended to a second player's capsule once one exists -- that has to
-// detonate on contact right away. In this single-player prototype the ego
-// IS always the owner of every projectile resolveProjectileCollisions
-// sees, so gating the ego contact by this window is exactly the owner
-// grace; when a real owner id lands, scope this to owner-vs-projectile.
+// spawn clearance alone isn't enough once the agent is *moving into* the
+// muzzle). Owner-specific: terrain (stepProjectile), other projectiles, and
+// EVERY OTHER agent's capsule still collide/detonate immediately -- only the
+// firer is graced (see resolveProjectileCollisions's owner check against
+// ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
+
+// Runtime SuitType -> the suit's collision shape / mass, so every agent
+// (ego + bots, mixed suits) can be treated as a projectile target uniformly.
+// Local per-call-site dispatch (this project's "dispatch at call sites"
+// convention), not exported from suit.hpp.
+Capsule collisionVolumeForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::collisionVolume();
+        case SuitType::k_medium:
+            return MediumSuit::collisionVolume();
+        case SuitType::k_heavy:
+            return HeavySuit::collisionVolume();
+    }
+    return LightSuit::collisionVolume();
+}
+
+KilogramF64 massForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::mass();
+        case SuitType::k_medium:
+            return MediumSuit::mass();
+        case SuitType::k_heavy:
+            return HeavySuit::mass();
+    }
+    return LightSuit::mass();
+}
 
 }  // namespace
 
@@ -157,8 +182,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
     Vec3<Acceleration> const accel = k_gravity_accel + air_drag_accel;
 
-    Vec3<Speed> new_v = prev_v + accel * k_physics_tick_seconds;
-    Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick_seconds;
+    Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
+    Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
 
     // Decide bounce-vs-despawn for this projectile kind once, then apply
     // it uniformly to whichever surface(s) it hits this tick. Test ball
@@ -250,21 +275,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
            yieldPropertiesForProjectile(projectile_state.kind).lifetime;
 }
 
-template <SuitEntityType Suit>
-void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
-                                 TickPoint now, std::vector<ProjectileState>* projectiles) {
-    Vec3<Length> const ego_center_offset{0.0 * mm, 0.0 * mm, suit.heightMm() * 0.5 * mm};
-    Vec3<Length> capsule_bottom_prev{};
-    Vec3<Length> capsule_top_prev{};
-    capsuleAxisEndpoints(toLengthVec(ego_prev.position) + ego_center_offset, suit.collisionVolume(),
-                         capsule_bottom_prev, capsule_top_prev);
-    Vec3<Length> capsule_bottom_now{};
-    Vec3<Length> capsule_top_now{};
-    capsuleAxisEndpoints(toLengthVec(ego->position) + ego_center_offset, suit.collisionVolume(),
-                         capsule_bottom_now, capsule_top_now);
-    Vec3<Speed> ego_v = ego->velocity;
-    Length const ego_radius = suit.collisionVolume().radius_mm * mm;
-
+void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
+                                 std::vector<ProjectileState>* projectiles) {
     std::size_t const count = projectiles->size();
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
@@ -280,94 +292,111 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
         // already marked for removal doesn't get a second chance to
-        // bounce off the ego or another projectile below.
+        // bounce off an agent or another projectile below.
         should_despawn[i] = p.should_despawn;
     }
 
-    // Ball vs ego: the ego is far heavier than any projectile, so it
-    // absorbs only a small velocity change and none of the positional
-    // correction when bouncing -- pushing the ball out fully is visually
-    // indistinguishable from a mass-weighted split at this mass ratio,
-    // and avoids nudging the ego off the slice/ground constraints step()
-    // otherwise maintains. Non-bouncing weapon kinds despawn on contact
-    // instead of bouncing (no velocity change to the ego from the impact
-    // itself -- only an explosion, applied separately, knocks anything
-    // back).
-    for (std::size_t i = 0; i < count; ++i) {
-        if (should_despawn[i]) continue;
-        ProjectileKind const kind = (*projectiles)[i].kind;
-        NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
+    // Every agent (ego at index 0, then the bots) is a projectile target.
+    // An agent is far heavier than any projectile, so it absorbs only a
+    // small velocity change and none of the positional correction when a
+    // bouncing ball hits it -- pushing the ball out fully is visually
+    // indistinguishable from a mass-weighted split at this ratio, and avoids
+    // nudging the agent off the slice/ground constraints step() maintains.
+    // Non-bouncing weapon kinds despawn on contact instead of bouncing (only
+    // their explosion, applied separately, imparts knockback). Each agent's
+    // own swept capsule (prev_position -> position, both set by step() this
+    // tick) is checked, so a fast agent walking into a shot is caught too.
+    for (std::size_t a = 0; a < agents->size(); ++a) {
+        PlayerState& agent = (*agents)[a];
+        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        KilogramF64 const agent_mass = massForSuitType(agent.suit_type);
+        Length const agent_radius = volume.radius_mm * mm;
+        Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5 * mm};
+        Vec3<Length> capsule_bottom_prev{};
+        Vec3<Length> capsule_top_prev{};
+        capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
+                             capsule_bottom_prev, capsule_top_prev);
+        Vec3<Length> capsule_bottom_now{};
+        Vec3<Length> capsule_top_now{};
+        capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume,
+                             capsule_bottom_now, capsule_top_now);
+        Vec3<Speed> agent_v = agent.velocity;
 
-        if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
-            FuseProperties const fuse = fuseProperties(kind);
-            // Gated by the same bounce window stepProjectile uses for
-            // ground/wall impacts -- a grenade/mortar necessarily spawns
-            // close to whoever just fired it (within the spawn-clearance
-            // margin), which is itself inside the proximity radius
-            // below, so checking this from spawn would detonate every
-            // one on its very first tick (the bug this guards against).
-            // It's treated as a point, and the ego's capsule radius is
-            // inflated by the proximity margin; since that margin is
-            // comfortably larger than any actual ego-contact distance,
-            // this naturally also covers "it directly hit the ego" as
-            // the maximal case of "got close", once past the bounce
-            // window -- see projectile.hpp's doc comment. If this
-            // triggers, skip the normal contact check below entirely.
-            if (age >= fuse.bounce_window) {
-                Vec3<double> proximity_normal{};
-                Length proximity_penetration{};
-                double proximity_hit_t = 0.0;
-                if (sweptSphereCapsuleOverlap(
-                        prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev,
-                        capsule_bottom_now, capsule_top_prev, capsule_top_now,
-                        ego_radius + fuse.proximity_radius_mm * mm, &proximity_hit_t,
-                        &proximity_normal, &proximity_penetration)) {
-                    should_despawn[i] = true;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (should_despawn[i]) continue;
+            ProjectileKind const kind = (*projectiles)[i].kind;
+            NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
+
+            if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
+                FuseProperties const fuse = fuseProperties(kind);
+                // Proximity detonation, gated by the same bounce window
+                // stepProjectile uses -- a grenade/mortar spawns within the
+                // spawn-clearance margin of its firer (inside the proximity
+                // radius), so checking from spawn would detonate every one on
+                // its first tick (the bug this guards against). Past the
+                // window it applies to any agent (including the firer, whose
+                // own window has by then elapsed). The margin is comfortably
+                // larger than any actual contact distance, so this also
+                // covers a direct hit as the maximal "got close" case.
+                if (age >= fuse.bounce_window) {
+                    Vec3<double> proximity_normal{};
+                    Length proximity_penetration{};
+                    double proximity_hit_t = 0.0;
+                    if (sweptSphereCapsuleOverlap(
+                            prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev,
+                            capsule_bottom_now, capsule_top_prev, capsule_top_now,
+                            agent_radius + fuse.proximity_radius_mm * mm, &proximity_hit_t,
+                            &proximity_normal, &proximity_penetration)) {
+                        should_despawn[i] = true;
+                        continue;
+                    }
+                }
+            }
+
+            Vec3<double> normal{};
+            Length penetration{};
+            double hit_t = 0.0;
+            if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i],
+                                          properties[i].radius_mm * mm, capsule_bottom_prev,
+                                          capsule_bottom_now, capsule_top_prev, capsule_top_now,
+                                          agent_radius, &hit_t, &normal, &penetration)) {
+                // Owner self-collision grace: a freshly-fired projectile
+                // ignores the agent that fired it (owner == a) for the first
+                // k_owner_collision_grace -- passes through, no damage/
+                // despawn/bounce. EVERY OTHER agent's capsule is hit
+                // immediately (no grace). test_ball isn't weapon-fired (no
+                // owner) so it's exempt and always resolves.
+                bool const is_owner = (*projectiles)[i].owner == a;
+                if (kind != ProjectileKind::k_test_ball && is_owner &&
+                    age < k_owner_collision_grace) {
                     continue;
+                }
+                // Stop the ball where it actually first touched the agent
+                // this tick, not at its original end-of-tick position -- a
+                // fast ball can have already swept through and past the agent
+                // by then, so resolving against the end position alone would
+                // leave it clipped through (or back outside) the wrong side.
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                // Direct-hit damage: every kind's own mass, in hitpoints, on
+                // any resolved contact -- separate from (and, for the 3
+                // exploding kinds, in addition to) the larger splash damage
+                // applyExplosionForce deals once should_despawn triggers an
+                // explosion. Floored at 1 (not just rounded) so a sub-1kg
+                // mass -- e.g. ChaingunRound's 0.25kg -- can never round down
+                // to a no-op 0 damage hit.
+                std::int64_t const direct_hit_damage = std::max<std::int64_t>(
+                    1, std::llround(properties[i].mass.numerical_value_in(kg)));
+                applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
+                if (kind == ProjectileKind::k_test_ball) {
+                    resolveBodyCollision(&velocities[i], properties[i].mass, &agent_v, agent_mass,
+                                         normal, properties[i].restitution);
+                    positions[i] = positions[i] + normal * penetration;
+                } else {
+                    should_despawn[i] = true;
                 }
             }
         }
-
-        Vec3<double> normal{};
-        Length penetration{};
-        double hit_t = 0.0;
-        if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm * mm,
-                                      capsule_bottom_prev, capsule_bottom_now, capsule_top_prev,
-                                      capsule_top_now, ego_radius, &hit_t, &normal, &penetration)) {
-            // Owner self-collision grace: a freshly-fired projectile ignores
-            // the ego it was fired from for the first k_owner_collision_grace
-            // (see its comment) -- no damage, no despawn/explosion, no bounce;
-            // it just passes through and keeps flying. test_ball isn't
-            // weapon-fired (no owner), so it's exempt and still bounces.
-            if (kind != ProjectileKind::k_test_ball && age < k_owner_collision_grace) {
-                continue;
-            }
-            // Stop the ball where it actually first touched the ego this
-            // tick, not at its original end-of-tick position -- a fast
-            // ball can have already swept *through and past* the ego by
-            // then, so resolving against the end position alone would
-            // leave it clipped through (or even back outside) the wrong
-            // side.
-            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-            // Direct-hit damage: every kind's own mass, in hitpoints, on
-            // any resolved contact -- separate from (and, for the 3
-            // exploding kinds, in addition to) the larger splash damage
-            // applyExplosionForce deals once should_despawn triggers an
-            // explosion. Not applied to the proximity-detonation branch
-            // above: that's "got close", not an actual hit. Floored at 1
-            // (not just rounded) so a sub-1kg mass -- e.g. ChaingunRound's
-            // 0.25kg -- can never round down to a no-op 0 damage hit.
-            std::int64_t const direct_hit_damage =
-                std::max<std::int64_t>(1, std::llround(properties[i].mass.numerical_value_in(kg)));
-            applyDamage(*ego, static_cast<std::int32_t>(direct_hit_damage), now);
-            if (kind == ProjectileKind::k_test_ball) {
-                resolveBodyCollision(&velocities[i], properties[i].mass, &ego_v, suit.mass(),
-                                     normal, properties[i].restitution);
-                positions[i] = positions[i] + normal * penetration;
-            } else {
-                should_despawn[i] = true;
-            }
-        }
+        agent.velocity = toExactSpeedVec(agent_v);
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
@@ -405,18 +434,7 @@ void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, 
         (*projectiles)[i].velocity = toExactSpeedVec(velocities[i]);
         (*projectiles)[i].should_despawn = should_despawn[i];
     }
-    ego->velocity = toExactSpeedVec(ego_v);
 }
-
-template void resolveProjectileCollisions<LightSuit>(PlayerState*, PlayerState const&,
-                                                     LightSuit const&, TickPoint,
-                                                     std::vector<ProjectileState>*);
-template void resolveProjectileCollisions<MediumSuit>(PlayerState*, PlayerState const&,
-                                                      MediumSuit const&, TickPoint,
-                                                      std::vector<ProjectileState>*);
-template void resolveProjectileCollisions<HeavySuit>(PlayerState*, PlayerState const&,
-                                                     HeavySuit const&, TickPoint,
-                                                     std::vector<ProjectileState>*);
 
 // `out.id` is deliberately left at its default (0): a fresh, never-reused
 // id is the caller's job (runPhysicsThread owns the one counter for it,

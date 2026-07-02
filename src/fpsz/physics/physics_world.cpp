@@ -5,10 +5,12 @@
 #include <cmath>
 #include <cstddef>
 
+#include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/entity.hpp"
 #include "src/fpsz/physics/movement.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/volume.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
@@ -41,6 +43,35 @@ Vec3d toVec3d(Vec3<Acceleration> const& a) {
             a.z.numerical_value_in(mm / (s * s))};
 }
 Vec3d toVec3d(Vec3<double> const& v) { return {v.x, v.y, v.z}; }
+
+// Runtime SuitType -> collision shape / mass, so an agent's capsule and
+// mass can be resolved from the one `suit_type` its PlayerState carries
+// (ego + bots are a mix of suits). Local per-call-site dispatch, per this
+// project's "dispatch at call sites" convention -- projectile.cpp/
+// explosion.cpp keep their own copies for the same reason.
+Capsule collisionVolumeForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::collisionVolume();
+        case SuitType::k_medium:
+            return MediumSuit::collisionVolume();
+        case SuitType::k_heavy:
+            return HeavySuit::collisionVolume();
+    }
+    return LightSuit::collisionVolume();
+}
+
+KilogramF64 massForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::mass();
+        case SuitType::k_medium:
+            return MediumSuit::mass();
+        case SuitType::k_heavy:
+            return HeavySuit::mass();
+    }
+    return LightSuit::mass();
+}
 
 }  // namespace
 
@@ -126,6 +157,61 @@ void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     state.last_damage = now;
 }
 
+void resolveAgentCollisions(std::vector<PlayerState>* agents) {
+    std::size_t const n = agents->size();
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            PlayerState& a = (*agents)[i];
+            PlayerState& b = (*agents)[j];
+            Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
+            Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
+            // position is at the feet; the capsule center is half a body up.
+            Vec3<Length> const center_a =
+                toLengthVec(a.position) +
+                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5 * mm};
+            Vec3<Length> const center_b =
+                toLengthVec(b.position) +
+                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5 * mm};
+            Vec3<Length> bottom_a{};
+            Vec3<Length> top_a{};
+            Vec3<Length> bottom_b{};
+            Vec3<Length> top_b{};
+            capsuleAxisEndpoints(center_a, volume_a, bottom_a, top_a);
+            capsuleAxisEndpoints(center_b, volume_b, bottom_b, top_b);
+
+            Vec3<double> normal{};
+            Length penetration{};
+            if (!capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm() * mm, bottom_b, top_b,
+                                       volume_b.radiusMm() * mm, &normal, &penetration)) {
+                continue;
+            }
+
+            // Split the push-apart by inverse mass (lighter body yields more),
+            // so neither stays embedded and a heavy suit shoves a light one
+            // rather than the reverse. normal points from b toward a.
+            KilogramF64 const mass_a = massForSuitType(a.suit_type);
+            KilogramF64 const mass_b = massForSuitType(b.suit_type);
+            double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
+            double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
+            double const frac_a = inv_a / (inv_a + inv_b);
+            a.position =
+                toExactLengthPoint(toLengthVec(a.position) + normal * penetration * frac_a);
+            b.position =
+                toExactLengthPoint(toLengthVec(b.position) - normal * penetration * (1.0 - frac_a));
+
+            // Exchange the normal-direction velocities (near-inelastic, same
+            // low bounce fraction as terrain contacts -- agents shouldn't
+            // ping off each other springily).
+            Vec3<Speed> velocity_a{a.velocity};
+            Vec3<Speed> velocity_b{b.velocity};
+            resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
+                                 k_impact_bounce_fraction);
+            a.velocity = toExactSpeedVec(velocity_a);
+            b.velocity = toExactSpeedVec(velocity_b);
+        }
+    }
+}
+
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, Slice const& slice) {
@@ -133,7 +219,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // aren't quantity-typed yet themselves (mass was Stage 1's first
     // conversion; this is its second), so the rest of this function
     // stays in plain double space.
-    double const dt_seconds = k_physics_tick_seconds.numerical_value_in(s);
+    double const dt_seconds = k_physics_tick.numerical_value_in(s);
     GroundSample const ground0 =
         sampleGround(map, static_cast<double>(prev.position.x.numerical_value_in(mm)),
                      static_cast<double>(prev.position.y.numerical_value_in(mm)));
@@ -264,7 +350,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // Euler integration, now dimensionally checked: Speed + Acceleration *
     // Duration is a Speed (the compiler rejects any unit slip here).
-    Vec3<Speed> new_v = prev_v + accel * k_physics_tick_seconds;
+    Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
 
     if (jump_rising_edge) {
         new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
@@ -277,7 +363,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         new_v = new_v + dash_dir * suit.dashImpulse();
     }
 
-    Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick_seconds;
+    Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
@@ -332,8 +418,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     } else {
         new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
     }
-    if (new_energy < 0) new_energy = 0;
-    if (new_energy > suit.energyMax()) new_energy = suit.energyMax();
+    new_energy = std::clamp(new_energy, 0, suit.energyMax());
 
     // Shield regen: gated by a hard no-damage window, then an exponential
     // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
@@ -400,6 +485,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
     out.position = toExactLengthPoint(new_pos);
+    // The other end of this tick's swept capsule path (where the agent was
+    // before this step), so resolveProjectileCollisions can sweep it.
+    out.prev_position = prev.position;
     out.velocity = toExactSpeedVec(new_v);
     out.energy = new_energy;
     out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage

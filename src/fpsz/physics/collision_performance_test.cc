@@ -92,7 +92,7 @@ TEST(CollisionPerformanceTest, BallVsBallSweepFitsTickBudgetAt1024Projectiles) {
     }
     double const elapsed_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    double const tick_budget_ms = k_physics_tick_seconds.numerical_value_in(s) * 1000.0;
+    double const tick_budget_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
 
     std::cerr << "[CollisionPerformanceTest] "
               << (k_projectile_count * (k_projectile_count - 1) / 2) << " ball-vs-ball pairs ("
@@ -143,7 +143,7 @@ TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd10
     }
     double const elapsed_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    double const tick_budget_ms = k_physics_tick_seconds.numerical_value_in(s) * 1000.0;
+    double const tick_budget_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
 
     std::cerr << "[CollisionPerformanceTest] " << (k_projectile_count * k_capsule_count)
               << " ball-vs-capsule pairs (" << hits << " hits) in " << elapsed_ms
