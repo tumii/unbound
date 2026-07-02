@@ -322,13 +322,13 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state) {
+                PlayerState const& state, SDL_FColor const& color) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const s =
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
                         static_cast<double>(state.position.y.numerical_value_in(mm)));
     drawCapsule(renderer, camera, s, static_cast<double>(state.position.z.numerical_value_in(mm)),
-                capsule.radiusMm(), capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
+                capsule.radiusMm(), capsule.heightMm(), color);
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,

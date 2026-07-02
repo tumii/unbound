@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/world/map_data.hpp"
@@ -97,5 +99,18 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 // main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in
 // exactly one place.
 void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
+
+// Resolves interpenetration between the agents on the field (ego + bots),
+// pairwise -- each agent's upright capsule (sized/massed at runtime from
+// its suit_type) that overlaps another's is pushed apart along the contact
+// normal (split by inverse mass, so the lighter body yields more) and has
+// its normal-direction velocity exchanged via resolveBodyCollision
+// (collision.hpp; agents are near-elastic to each other). Purely O(n^2)
+// over the handful of agents sharing a slice -- no broad-phase. Positions
+// are nudged directly here; step()'s projectOntoSlice re-snaps any tiny
+// off-slice drift on the following tick (this runs after step(), same as
+// resolveProjectileCollisions). No self-pairing (i < j), so an agent never
+// collides with itself.
+void resolveAgentCollisions(std::vector<PlayerState>* agents);
 
 }  // namespace fpsz

@@ -33,8 +33,15 @@ struct PlayerDebugInfo {
 struct PlayerState {
     TickPoint timestamp = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
     Vec3Point<ExactLength> position;         // mm (typed authoritative affine point)
-    Vec3<ExactSpeed> velocity;               // mm/s (typed authoritative state)
-    std::int32_t energy = 1000;              // energy pool units, see constants.hpp
+    // The center before this tick -- the other end of this tick's swept
+    // path, set by step() to the pre-step position. Used by
+    // resolveProjectileCollisions to sweep this agent's capsule against
+    // fast projectiles (same role as ProjectileState::prev_position), which
+    // is what lets *every* agent (ego + bots) be a projectile target
+    // without threading a separate previous-state through.
+    Vec3Point<ExactLength> prev_position;
+    Vec3<ExactSpeed> velocity;   // mm/s (typed authoritative state)
+    std::int32_t energy = 1000;  // energy pool units, see constants.hpp
     // Armor hitpoints -- never regenerates (per "csvs/unbound - numbers -
     // armors.csv": armor-regen is explicitly 0 for every suit). Damage
     // hits `shield` first; only the overflow reaches this.

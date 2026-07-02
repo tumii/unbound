@@ -62,6 +62,19 @@ bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radiu
                           Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                           Length capsule_radius, Vec3<double>* normal, Length* penetration);
 
+// True if two capsules overlap. Each capsule is its central-axis segment
+// (the same `bottom`/`top` endpoints capsuleAxisEndpoints produces --
+// already inset from the visual extremes by the radius) plus a radius.
+// Works for arbitrarily-oriented segments (finds the closest points
+// between the two axes, then treats each as a sphere of its radius), so
+// it isn't limited to the upright, parallel case the current agents
+// happen to be -- future non-upright bodies reuse it unchanged. `normal`
+// (pointing from b's axis toward a's) and `penetration` are only filled
+// in when this returns true.
+bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
+                           Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
+                           Vec3<double>* normal, Length* penetration);
+
 // --- Swept (continuous) variants: a body moving fast enough can cover
 // more than its own radius in a single tick, so checking overlap only
 // at the tick's *end* position can miss it entirely -- it was never

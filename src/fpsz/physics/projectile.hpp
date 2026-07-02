@@ -76,6 +76,14 @@ concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, Proj
 
 struct ProjectileState {
     std::uint64_t id = 0;  // stable identity across ticks, e.g. for per-ball trail rendering
+    // The agent that fired this projectile (0 = the player ego; bots and,
+    // eventually, networked players get their own ids). Foundation for
+    // scoping the owner self-collision grace to *its* firer only -- a shot
+    // passes through the agent that fired it for the first few ticks, but
+    // must hit any OTHER agent's capsule immediately (see
+    // resolveProjectileCollisions / k_owner_collision_grace). Today only the
+    // ego fires, so this is 0 in practice.
+    std::uint64_t owner = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
     Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
     Vec3Point<ExactLength>
@@ -417,23 +425,25 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 // actually travel before anything (terrain *or* the ego) can detonate
 // it early.
 //
-// Templated on `Suit` only (the ego is genuinely single-typed at any
-// moment, same as step()) -- NOT on a Projectile type, since the
-// projectiles vector is heterogeneous; each element's own radius/mass/
-// restitution is looked up via physicsPropertiesForProjectile(p.kind)
-// inside both the ball-vs-ego and ball-vs-ball loops.
+// `agents` is every dynamic capsule on the field -- the player ego at index
+// 0, then the uncontrolled bots (a step toward multiplayer). Each is a
+// projectile target; its suit shape/mass is dispatched at runtime from
+// `PlayerState::suit_type` (the vector is genuinely mixed-suit, so this is
+// no longer templated on one Suit). Each agent sweeps its own capsule from
+// `prev_position` to `position` (both set by step() this tick), and each
+// projectile likewise carries its own `prev_position` -- both are needed so
+// a fast body isn't missed by an end-of-tick-only check (tunneling). NOT
+// templated on a Projectile type either: the projectiles vector is
+// heterogeneous, each element's radius/mass/restitution looked up via
+// physicsPropertiesForProjectile(p.kind).
 //
-// `ego_prev` is the ego's state *before* this tick's intrinsic step
-// (`*ego` is the state *after*); each projectile carries its own
-// equivalent (`prev_position`) already. Both are used to sweep each
-// body's actual path across the tick rather than only checking the
-// end-of-tick positions -- a fast-moving projectile can otherwise cover
-// more than its own radius in a single 10ms tick and tunnel straight
-// through a target without the two ever overlapping at either sampled
-// instant. `now` is needed for the grenade's bounce-window gate.
-template <SuitEntityType Suit>
-void resolveProjectileCollisions(PlayerState* ego, PlayerState const& ego_prev, Suit const& suit,
-                                 TickPoint now, std::vector<ProjectileState>* projectiles);
+// The self-collision grace (k_owner_collision_grace) is scoped by
+// `ProjectileState::owner`: a fresh shot passes through *its firer* for the
+// first few ticks but hits any OTHER agent immediately. `now` drives that
+// grace and the grenade bounce-window gate. Agents are mutated in place
+// (velocity knockback + armor/shield damage via applyDamage).
+void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
+                                 std::vector<ProjectileState>* projectiles);
 
 // Builds the ProjectileState a just-fired shot becomes: `state` (the
 // *post*-step PlayerState, already carrying the resolved `current_weapon`

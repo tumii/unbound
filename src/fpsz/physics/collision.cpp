@@ -108,6 +108,58 @@ bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radiu
                                normal, penetration);
 }
 
+bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
+                           Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
+                           Vec3<double>* normal, Length* penetration) {
+    // Closest points between the two axis segments (Ericson, Real-Time
+    // Collision Detection: ClosestPtSegmentSegment) -- then the capsule
+    // overlap is just sphere-vs-sphere at those points, each sphere being
+    // the axis point plus that capsule's radius. `s`/`t` are the
+    // dimensionless [0,1] parameters along each axis.
+    Vec3<Length> const d1 = top_a - bottom_a;
+    Vec3<Length> const d2 = top_b - bottom_b;
+    Vec3<Length> const r = bottom_a - bottom_b;
+    auto const seg_len_sq_a = dot(d1, d1);  // Length^2
+    auto const seg_len_sq_b = dot(d2, d2);
+    auto const f = dot(d2, r);
+    auto const eps = 1e-9 * (mm * mm);
+
+    auto const clamp_unit = [](auto ratio) {
+        return std::clamp(ratio.numerical_value_in(mp_units::one), 0.0, 1.0);
+    };
+
+    double s = 0.0;
+    double t = 0.0;
+    if (seg_len_sq_a <= eps && seg_len_sq_b <= eps) {
+        // Both degenerate (two spheres): closest points are the endpoints.
+    } else if (seg_len_sq_a <= eps) {
+        t = clamp_unit(f / seg_len_sq_b);  // a is a sphere; project onto b
+    } else {
+        auto const c = dot(d1, r);
+        if (seg_len_sq_b <= eps) {
+            s = clamp_unit(-c / seg_len_sq_a);  // b is a sphere; project onto a
+        } else {
+            auto const b = dot(d1, d2);
+            auto const denom = seg_len_sq_a * seg_len_sq_b - b * b;  // Length^4, >= 0
+            // denom == 0 for parallel axes (our upright agents); s stays 0
+            // and the t-clamp/re-solve below still lands the true closest pair.
+            if (denom > eps * eps) s = clamp_unit((b * f - c * seg_len_sq_b) / denom);
+            t = ((b * s + f) / seg_len_sq_b).numerical_value_in(mp_units::one);
+            if (t < 0.0) {
+                t = 0.0;
+                s = clamp_unit(-c / seg_len_sq_a);
+            } else if (t > 1.0) {
+                t = 1.0;
+                s = clamp_unit((b - c) / seg_len_sq_a);
+            }
+        }
+    }
+
+    Vec3<Length> const closest_a = bottom_a + d1 * s;
+    Vec3<Length> const closest_b = bottom_b + d2 * t;
+    return sphereSphereOverlap(closest_a, radius_a, closest_b, radius_b, normal, penetration);
+}
+
 void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
                           KilogramF64 mass_b, Vec3<double> const& normal, double restitution) {
     Speed const relative_normal_velocity = dot(*velocity_a - *velocity_b, normal);

@@ -69,8 +69,11 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
 
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
+// `color` defaults to the ego's green; uncontrolled bot agents pass a
+// distinct color so they read as "other players" on the same slice.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state);
+                PlayerState const& state,
+                SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f});
 
 // One historical ego or projectile position, used to render a fading
 // trail. `kind` is only meaningful for a projectile's own trail (see

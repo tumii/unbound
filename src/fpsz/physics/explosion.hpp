@@ -45,17 +45,18 @@ struct Explosion {
 // feeds the same shield-then-armor/regen-gate bookkeeping a direct hit
 // does.
 //
-// Templated on `Suit` only, mirroring resolveProjectileCollisions: the
-// ego is single-typed, the projectiles vector is heterogeneous (each
-// element's mass looked up via physicsPropertiesForProjectile internally).
-// Only velocities (and the ego's shield/armor) change, never positions
-// (same precedent as the ego side of ball-vs-ego resolution in
-// resolveProjectileCollisions). Applied exactly once, on the tick the
-// explosion is created -- not a sustained field; no chained detonations
+// `agents` is every dynamic capsule on the field (ego at index 0, then the
+// bots) -- the blast's falloff impulse+damage is applied to each, using its
+// own suit mass (dispatched at runtime from suit_type, so this is no longer
+// templated on one Suit), same as resolveProjectileCollisions. The
+// projectiles vector is heterogeneous (each element's mass looked up via
+// physicsPropertiesForProjectile internally). Only velocities (and each
+// agent's shield/armor) change, never positions (same precedent as the
+// agent side of ball-vs-agent resolution). Applied exactly once, on the tick
+// the explosion is created -- not a sustained field; no chained detonations
 // (an explosion inside another's radius doesn't prematurely trigger it).
-template <typename Suit>
 void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
-                         PlayerState* ego, Suit const& suit,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles);
 
 }  // namespace fpsz

@@ -157,9 +157,8 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             ImGui::Text("%-18s%6lld us",
                         "total:", static_cast<long long>(hud_state.timing.total_us));
             constexpr double k_tick_budget_warn_fraction = 0.5;
-            constexpr std::int64_t k_tick_budget_warn_us =
-                static_cast<std::int64_t>(k_physics_tick_seconds.numerical_value_in(s) *
-                                          1'000'000.0 * k_tick_budget_warn_fraction);
+            constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
+                k_physics_tick.numerical_value_in(s) * 1'000'000.0 * k_tick_budget_warn_fraction);
             if (hud_state.timing.total_us > k_tick_budget_warn_us) {
                 ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
                                    "warning: over %.0f%% of the 10ms tick budget",

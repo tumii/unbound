@@ -4,11 +4,13 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
 #include <map>
+#include <random>
 #include <thread>
 #include <vector>
 
@@ -69,9 +71,9 @@ constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 // jitter before a tick actually overruns and the physics thread falls
 // behind.
 constexpr double k_tick_budget_warn_fraction = 0.5;
-constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
-    fpsz::k_physics_tick_seconds.numerical_value_in(mp_units::si::second) * 1'000'000.0 *
-    k_tick_budget_warn_fraction);
+constexpr std::int64_t k_tick_budget_warn_us =
+    static_cast<std::int64_t>(fpsz::k_physics_tick.numerical_value_in(mp_units::si::second) *
+                              1'000'000.0 * k_tick_budget_warn_fraction);
 // Rate-limits the warning print itself -- a sustained overrun should
 // still be visible, just not flooding stderr once per tick (100/s).
 constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
@@ -131,9 +133,54 @@ fpsz::PlayerState makeSpawnState(fpsz::GameMap const& map, double spawn_x, doubl
     return state;
 }
 
+// Render color for the uncontrolled bot capsules -- a neutral gray, so they
+// read as "other agents on the field" distinct from the ego's green.
+constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
+
+// Runtime-SuitType dispatch to the right monomorphic step<Suit>: the ego's
+// tick loop has this inline (with timing), but the bots reuse it. Not
+// virtual dispatch (no vtable) -- picks the already-compiled instantiation
+// for the runtime suit, per the CRTP PhysicsEntity convention.
+fpsz::PlayerState stepAnySuit(fpsz::PlayerState const& state, fpsz::PlayerInputState const& input,
+                              fpsz::GameMap const& map, fpsz::Slice const& slice) {
+    switch (state.suit_type) {
+        case fpsz::SuitType::k_light:
+            return fpsz::step(state, input, map, fpsz::LightSuit{}, slice);
+        case fpsz::SuitType::k_medium:
+            return fpsz::step(state, input, map, fpsz::MediumSuit{}, slice);
+        case fpsz::SuitType::k_heavy:
+            return fpsz::step(state, input, map, fpsz::HeavySuit{}, slice);
+    }
+    return fpsz::step(state, input, map, fpsz::LightSuit{}, slice);
+}
+
+// One uncontrolled bot capsule of each suit class (light/medium/heavy) at
+// random positions along the ego's slice -- a first step toward a
+// multi-agent field. They run the exact same step() physics as the ego
+// (settling under gravity onto the slice), just with no input, so they land
+// and stand where they fall. Respawned alongside the ego.
+std::vector<fpsz::PlayerState> spawnBots(fpsz::GameMap const& map, fpsz::Slice const& slice,
+                                         std::mt19937& rng) {
+    // Random signed distances along the slice from its origin (the ego's own
+    // spawn point), kept modest so they land near the action and stay in-map.
+    std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);  // +-40m along the slice
+    std::array<fpsz::SuitType, 3> const suit_types = {
+        fpsz::SuitType::k_light, fpsz::SuitType::k_medium, fpsz::SuitType::k_heavy};
+    std::vector<fpsz::PlayerState> bots;
+    bots.reserve(suit_types.size());
+    for (fpsz::SuitType const suit_type : suit_types) {
+        double const offset = offset_dist(rng);
+        double const x = slice.origin.x + slice.direction.x * offset;
+        double const y = slice.origin.y + slice.direction.y * offset;
+        bots.push_back(makeSpawnState(map, x, y, suit_type));
+    }
+    return bots;
+}
+
 void runPhysicsThread(std::stop_token stop_token,
                       fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
                       fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                      fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                       fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer,
@@ -151,7 +198,14 @@ void runPhysicsThread(std::stop_token stop_token,
     std::uint64_t next_projectile_id = 1;
     std::vector<fpsz::ProjectileState> projectiles;
     std::vector<fpsz::Explosion> explosions;
+    // Uncontrolled bot agents: same physics as the ego, no input. Fixed
+    // seed so their layout is deterministic per session (the whole sim is
+    // deterministic); re-drawn on each respawn.
+    std::mt19937 bot_rng(0xB0715EEDu);
+    fpsz::PlayerInputState const bot_input;  // no keys held -- bots just settle and stand
+    std::vector<fpsz::PlayerState> bots = spawnBots(*map, slice, bot_rng);
     state_buffer->publish(state);
+    bots_buffer->publish(bots);
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -164,10 +218,10 @@ void runPhysicsThread(std::stop_token stop_token,
             last_processed_request_id = respawn.request_id;
             projectiles.clear();
             explosions.clear();
+            bots = spawnBots(*map, slice, bot_rng);
             state_buffer->publish(state);
+            bots_buffer->publish(bots);
         }
-
-        fpsz::PlayerState const state_prev = state;
 
         fpsz::Stopwatch tick_timer;
         fpsz::Stopwatch phase_timer;
@@ -213,6 +267,7 @@ void runPhysicsThread(std::stop_token stop_token,
                     break;
             }
             fired.id = next_projectile_id++;
+            fired.owner = 0;  // the ego is agent 0 (see the agents list below)
             projectiles.push_back(fired);
         }
 
@@ -227,27 +282,36 @@ void runPhysicsThread(std::stop_token stop_token,
         }
         std::int64_t const projectiles_step_us = phase_timer.elapsedMicros();
 
-        phase_timer.start();
-        switch (current_suit_type) {
-            case fpsz::SuitType::k_light:
-                fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::LightSuit{},
-                                                  state.timestamp, &projectiles);
-                break;
-            case fpsz::SuitType::k_medium:
-                fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::MediumSuit{},
-                                                  state.timestamp, &projectiles);
-                break;
-            case fpsz::SuitType::k_heavy:
-                fpsz::resolveProjectileCollisions(&state, state_prev, fpsz::HeavySuit{},
-                                                  state.timestamp, &projectiles);
-                break;
+        // Step the uncontrolled bots (the exact same step() physics as the
+        // ego, just with no input) so their capsules are current *before*
+        // collision resolution below -- that's what makes them real
+        // projectile targets, not just scenery.
+        for (fpsz::PlayerState& bot : bots) {
+            bot = stepAnySuit(bot, bot_input, *map, slice);
         }
+
+        phase_timer.start();
+        // Resolve every agent (ego at index 0, then the bots) against the
+        // projectiles in one pass -- a projectile's `owner` is an index into
+        // this list, so the self-collision grace applies to the firer only.
+        std::vector<fpsz::PlayerState> agents;
+        agents.reserve(1 + bots.size());
+        agents.push_back(state);
+        for (fpsz::PlayerState const& bot : bots) {
+            agents.push_back(bot);
+        }
+        fpsz::resolveProjectileCollisions(&agents, state.timestamp, &projectiles);
+        // Agents (ego + bots) also collide with each other -- capsules push
+        // apart instead of passing through. Same `agents` list, so it rides
+        // the same collision-timing window.
+        fpsz::resolveAgentCollisions(&agents);
         std::int64_t const collision_resolve_us = phase_timer.elapsedMicros();
 
         // Any projectile flagged for despawn this tick (an impact a
         // non-bouncing weapon doesn't survive, or a grenade/mortar's hard
         // fuse/proximity trigger) -- spawn its Explosion (if its kind
-        // has one) and apply the one-shot blast force before erasing it.
+        // has one) and apply the one-shot blast force to every agent before
+        // erasing it.
         for (fpsz::ProjectileState const& p : projectiles) {
             if (!p.should_despawn) continue;
             fpsz::ProjectileYieldProperties const yield_props =
@@ -260,32 +324,27 @@ void runPhysicsThread(std::stop_token stop_token,
             explosion.source_projectile_kind = p.kind;
             explosion.spawn_timestamp = state.timestamp;
 
-            switch (current_suit_type) {
-                case fpsz::SuitType::k_light:
-                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                                              yield_props.explosion_peak_damage, &state,
-                                              fpsz::LightSuit{}, &projectiles);
-                    break;
-                case fpsz::SuitType::k_medium:
-                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                                              yield_props.explosion_peak_damage, &state,
-                                              fpsz::MediumSuit{}, &projectiles);
-                    break;
-                case fpsz::SuitType::k_heavy:
-                    fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                                              yield_props.explosion_peak_damage, &state,
-                                              fpsz::HeavySuit{}, &projectiles);
-                    break;
-            }
+            fpsz::applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
+                                      yield_props.explosion_peak_damage, &agents, &projectiles);
             explosions.push_back(explosion);
         }
+
+        // Split the mutated agents back out (both collision and the blasts
+        // above wrote through `agents`). The ego is agent 0; the bots follow.
+        state = agents[0];
+        for (std::size_t i = 0; i < bots.size(); ++i) {
+            bots[i] = agents[i + 1];
+        }
+        // A bot whose armor has been drained to 0 (by direct hits and/or
+        // explosion splash) is dead -- despawn its capsule. Bots never fire
+        // (empty input), so no in-flight projectile carries a bot owner index
+        // that this reindexing would invalidate; only the ego (owner 0, never
+        // removed here) does. Dead bots stay gone until the next ego respawn
+        // re-runs spawnBots.
+        std::erase_if(bots, [](fpsz::PlayerState const& bot) { return bot.armor <= 0; });
         std::erase_if(explosions, [&](fpsz::Explosion const& e) {
             return fpsz::toNanos(state.timestamp - e.spawn_timestamp) >=
                    k_explosion_visual_lifetime_ns;
-        });
-
-        std::erase_if(projectiles, [&](fpsz::ProjectileState const& p) {
-            return p.should_despawn || fpsz::isProjectileExpired(p, state.timestamp);
         });
 
         fpsz::PhysicsTickTiming timing;
@@ -303,24 +362,34 @@ void runPhysicsThread(std::stop_token stop_token,
         auto const now = std::chrono::steady_clock::now();
         if (timing.total_us > k_tick_budget_warn_us &&
             now - last_warn_time >= std::chrono::nanoseconds(k_tick_budget_warn_interval_ns)) {
-            std::fprintf(stderr,
-                         "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
-                         "with %d projectiles -- step=%lldus projectiles=%lldus "
-                         "collisions=%lldus\n",
-                         static_cast<long long>(timing.total_us),
-                         static_cast<long long>(k_tick_budget_warn_us),
-                         static_cast<long long>(
-                             fpsz::k_physics_tick_seconds.numerical_value_in(mp_units::si::second) *
-                             1'000'000.0),
-                         timing.projectile_count, static_cast<long long>(ego_step_us),
-                         static_cast<long long>(projectiles_step_us),
-                         static_cast<long long>(collision_resolve_us));
+            std::fprintf(
+                stderr,
+                "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
+                "with %d projectiles -- step=%lldus projectiles=%lldus "
+                "collisions=%lldus\n",
+                static_cast<long long>(timing.total_us),
+                static_cast<long long>(k_tick_budget_warn_us),
+                static_cast<long long>(
+                    fpsz::k_physics_tick.numerical_value_in(mp_units::si::second) * 1'000'000.0),
+                timing.projectile_count, static_cast<long long>(ego_step_us),
+                static_cast<long long>(projectiles_step_us),
+                static_cast<long long>(collision_resolve_us));
             last_warn_time = now;
         }
 
         state_buffer->publish(state);
+        bots_buffer->publish(bots);
         projectile_buffer->publish(projectiles);
         explosion_buffer->publish(explosions);
+
+        // Erase despawned/expired projectiles only *after* publishing, so a
+        // projectile that hit something this tick is still rendered (and
+        // trailed) at its actual impact point for that frame -- otherwise a
+        // fast round vanishes a tick early and its trail ends short of the
+        // capsule it hit, well before the impact.
+        std::erase_if(projectiles, [&](fpsz::ProjectileState const& p) {
+            return p.should_despawn || fpsz::isProjectileExpired(p, state.timestamp);
+        });
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -373,13 +442,14 @@ int main() {
 
     fpsz::SnapshotBuffer<fpsz::PlayerInputState> input_buffer;
     fpsz::SnapshotBuffer<fpsz::PlayerState> state_buffer;
+    fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>> bots_buffer;
     fpsz::SnapshotBuffer<RespawnRequest> respawn_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>> explosion_buffer;
     fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming> timing_buffer;
-    std::jthread physics_thread(runPhysicsThread, &input_buffer, &state_buffer, &respawn_buffer,
-                                &projectile_buffer, &explosion_buffer, &timing_buffer, &map,
-                                initial_state, active_slice);
+    std::jthread physics_thread(runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
+                                &respawn_buffer, &projectile_buffer, &explosion_buffer,
+                                &timing_buffer, &map, initial_state, active_slice);
 
     int frame_count = 0;
     double fps = 0.0;
@@ -556,6 +626,7 @@ int main() {
         input_buffer.publish(input);
 
         fpsz::PlayerState const snapshot = state_buffer.read();
+        std::vector<fpsz::PlayerState> const bots = bots_buffer.read();
         std::vector<fpsz::ProjectileState> const projectiles = projectile_buffer.read();
         std::vector<fpsz::Explosion> const explosions = explosion_buffer.read();
         fpsz::PhysicsTickTiming const timing = timing_buffer.read();
@@ -649,6 +720,11 @@ int main() {
         if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawGround(renderer, camera, map, active_slice, k_window_width, k_window_height);
             fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns, snapshot.suit_type);
+            // Uncontrolled bot agents on the slice, drawn before (under) the
+            // ego so the player's own capsule stays on top where they overlap.
+            for (fpsz::PlayerState const& bot : bots) {
+                fpsz::drawPlayer(renderer, camera, active_slice, bot, k_bot_color);
+            }
             fpsz::drawPlayer(renderer, camera, active_slice, snapshot);
             for (auto const& [id, entries] : projectile_trails) {
                 fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
