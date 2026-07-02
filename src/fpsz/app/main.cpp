@@ -25,6 +25,7 @@
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
+#include "src/fpsz/server/game_server.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
@@ -202,9 +203,16 @@ void runPhysicsThread(std::stop_token stop_token,
     // Fixed seed so the bot layout is deterministic per session (the whole
     // sim is deterministic); re-drawn on each respawn.
     std::mt19937 bot_rng(0xB0715EEDu);
-    fpsz::WorldState world = makeWorld(initial_state, initial_slice, *map, bot_rng);
+    // Listen-server: the app hosts the authoritative GameServer (the same
+    // stepWorld kernel a networked server runs) and renders its state. The world
+    // is pre-composed with the host ego (k_ego_agent_id) + bots. Remote clients
+    // will predict against snapshots (GameClient), but the host has zero latency
+    // so it just renders authoritative -- no local prediction needed.
+    constexpr std::size_t k_history_capacity = 256;
+    fpsz::GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
+                            k_history_capacity);
     std::uint64_t last_processed_request_id = 0;
-    publishWorld(world, state_buffer, bots_buffer, projectile_buffer, explosion_buffer);
+    publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer, explosion_buffer);
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -212,23 +220,22 @@ void runPhysicsThread(std::stop_token stop_token,
         RespawnRequest const respawn = respawn_buffer->read();
         if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
-            // Fresh world on respawn (clock, layout, and each agent's own
-            // projectile-id counter reset, like the ego's fresh spawn state);
-            // projectiles/trails are cleared too, so per-life id reuse is
-            // invisible and stays deterministic.
-            world = makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng);
-            publishWorld(world, state_buffer, bots_buffer, projectile_buffer, explosion_buffer);
+            // Fresh authoritative world on respawn (clock, layout, and each
+            // agent's own projectile-id counter reset); a new GameServer
+            // replaces the old, dropping its history.
+            server = fpsz::GameServer(
+                *map, makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng),
+                k_history_capacity);
+            publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer,
+                         explosion_buffer);
         }
 
-        // The whole per-tick simulation now lives in stepWorld (physics/
-        // world_state.hpp): step every agent, spawn+step projectiles, resolve
-        // collisions, apply/spawn explosions, prune. Only the ego is
-        // controlled; stepWorld defaults every other agent to no-input.
-        fpsz::WorldInput world_input;
-        world_input.agent_inputs.push_back(input_buffer->read());
-
+        // Feed the host ego's input to the authoritative server and advance one
+        // tick. Bots have no buffered input (they settle and stand); a networked
+        // player's input would arrive via setInput on its own agent id.
+        server.setInput(fpsz::k_ego_agent_id, input_buffer->read());
         fpsz::WorldStepTiming step_timing;
-        world = fpsz::stepWorld(world, world_input, *map, &step_timing);
+        server.tick(&step_timing);
 
         // Map the physics-layer timing onto the render-layer HUD struct (the
         // "ego step" slot now covers all agents, not just the ego).
@@ -261,10 +268,11 @@ void runPhysicsThread(std::stop_token stop_token,
             last_warn_time = now;
         }
 
-        // Projectile pruning (despawned/expired) is now stepWorld's job, done
-        // at the *start* of the next tick -- so an impact this tick is still
-        // published (and rendered/trailed) at its true impact point first.
-        publishWorld(world, state_buffer, bots_buffer, projectile_buffer, explosion_buffer);
+        // Projectile pruning (despawned/expired) is stepWorld's job, done at the
+        // *start* of the next tick -- so an impact this tick is still published
+        // (and rendered/trailed) at its true impact point first.
+        publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer,
+                     explosion_buffer);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

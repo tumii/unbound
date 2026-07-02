@@ -8,6 +8,7 @@ cc_binary(
         "//src/fpsz/input",
         "//src/fpsz/physics",
         "//src/fpsz/render",
+        "//src/fpsz/server:game_server",
         "//src/fpsz/sync",
         "//src/fpsz/util",
         "//src/fpsz/world",

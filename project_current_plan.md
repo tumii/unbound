@@ -33,9 +33,71 @@ as status quo).
   and agent-agent stay brute-force (few agents in practice; 64×1024 ball-vs-capsule measures
   ~4.7ms, under budget) — broad-phase them later only if agent counts grow.
 
-Next: Phase 4 (canonical device-independent input → headless server runner → transport +
-snapshot correction). State-history/serialization from Phase 2 are the substrate; wire them
-into the app when the server/testbench consumes them.
+- Phase 4 (in progress): **canonical input done** — `PlayerInputState::aim_world_position`
+  (resolution-derived `Vec3d`) replaced by fixed-point `aim_target` (`Vec3Point<ExactLength>`),
+  the world point the crosshair is on. Aim is now a `{base = ego, target = aim_target}` pair:
+  direction = `normalize(aim_target − ego_center)` (one subtraction + one sqrt, no trig), the
+  target serializes exactly and is identical client/server (pixel-perfect). `sampleInput`
+  rounds the cursor-world point to mm; `spawnFiredProjectile`/serialization updated.
+
+- Phase 4 cont: **headless server runner done** — `GameServer` (`src/fpsz/server`) owns the
+  authoritative `WorldState` and advances it via `stepWorld` with **no SDL/render dep**
+  (`ldd` confirms; ~0.9 µs/tick over 1000 ticks). Server-assigned agent ids from 1 (0 reserved
+  for a client's local ego), latest-wins per-agent input buffering, records to `StateHistory`,
+  emits serialized snapshots — consuming the Phase 2 substrate. Tests: two servers with
+  identical inputs produce byte-identical snapshots; id assignment + per-agent input routing;
+  snapshot decodes to authoritative state. **Fixed a real bug** en route: `stepProjectile`
+  dropped `ProjectileState::owner` each tick (masked while only the ego/id-0 fired; the server's
+  ids-from-1 exposed it) — now preserved, with a regression test.
+
+- Phase 4 cont: **client prediction + reconciliation done** — `GameClient` (`src/fpsz/client`,
+  headless) runs the same `stepWorld` kernel to predict ahead of the server (local agent uses
+  its real input, others predicted no-input), logs its inputs, and `applySnapshot` reconciles:
+  adopt the authoritative snapshot, replay the logged inputs for ticks after it (rollback +
+  replay). Added `serializePlayerInput`/`deserializePlayerInput` for the input channel. Tests:
+  (1) reconciling to a *current* snapshot keeps the client authoritative-equal to the server
+  (corrects a mispredicted server-driven bot), over both serialized channels; (2) reconciling
+  to a *lagging* snapshot rolls back + replays to exactly an independent forward-sim, and
+  actually changed the raw prediction. The in-process serialized byte-passing in the test IS
+  the loopback transport seam.
+
+- Phase 4 cont: **app wired onto the server core** — `runPhysicsThread` now hosts an
+  authoritative `GameServer` (listen-server host) instead of calling `stepWorld` directly:
+  `server.setInput(k_ego_agent_id, input); server.tick(&timing)` and it renders `server.state()`.
+  Behavior-preserving (ego stays id 0 / never-removed via the pre-composed-world constructor, so
+  the existing death/respawn flow is unchanged); the app now also retains history + can snapshot.
+  The host renders authoritative (zero latency → no local prediction); `GameClient` prediction is
+  the *remote* path, activated with sockets.
+
+- Phase 4 cont: **transport seam done (loopback stage)** — `src/fpsz/net` adds a datagram
+  `Channel` interface (unreliable/unordered/message-framed, carrying exactly the bytes
+  `sync/serialization` produces) and `LoopbackLink`, a deterministic in-process implementation
+  with tunable `LinkConditions` (latency/jitter/loss) whose clock is the sim tick (explicit
+  `advance()`, no wall clock, seeded splitmix64 → whole sessions reproduce bit-for-bit). Tests:
+  `loopback_link_test` (latency delays by exactly N ticks, full drop delivers nothing, jitter
+  reorders, fixed-seed determinism); `net_session_test` runs a full `GameServer`↔`GameClient`
+  session exchanging serialized snapshots + inputs across the link — perfect link applies every
+  snapshot, a lossy/jittery link (25% drop) still survives 600 ticks applying snapshots in
+  strictly increasing order (reordered stale ones ignored, never rolling the client back), and
+  the whole lossy session is reproducible. A real UDP/WebSocket socket now just implements
+  `Channel`; this loop drives it unchanged. **Suite green (16/16).**
+
+Doctrine locked in this session (see the netcode-design note): **server-authoritative +
+snapshot correction** (not P2P lockstep — the double-based sim is only same-binary
+deterministic, and we don't need cross-machine bit-equality under this model). Input is
+**quantized to the fixed tick** it first affects (high-rate polling buys latency/edge-accuracy,
+not sub-tick sim state — the sim is only defined at tick boundaries, by design); smoothness is
+a render-side interpolation concern. Snapshot cadence should be **10–20 Hz** (1 Hz drifts a
+mispredicted peer up to a second → large slerp snaps), **delta-compressed** against the last
+client-acked baseline using the existing serialization + history. Slerp/interpolation lives on
+the render edge only, never in `stepWorld`.
+
+Next: Phase 4 cont. — a **real socket** implementation of `Channel` (native UDP is the eventual
+target per `csvs/unbound - netcode.csv`; a WebSocket variant for the browser client) plus the
+async IO to pump it, replacing `LoopbackLink` for remote play. Then Phase 5: **config as data**
+(`GameConfig`: keybindings/resolution/loadout/map read at launch, pulling the hardcoded
+scancodes out of `input_sampler`/`main.cpp`) — the prerequisite for the browser config UI,
+independent of the sim/net work so it can be pulled forward anytime.
 
 ---
 

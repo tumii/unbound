@@ -20,8 +20,9 @@ using Bytes = std::vector<std::byte>;
 
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
 // one; bump k_format_version on any wire-layout change.
-constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;  // "FSWZ"
-constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;  // "FSIZ"
+constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;   // "FSWZ"
+constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;   // "FSIZ"
+constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;  // "FSPZ"
 constexpr std::uint8_t k_format_version = 1;
 
 // --- Little-endian fixed-width primitives ---
@@ -145,7 +146,7 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putBool(b, in.jump_key_held);
     putBool(b, in.ski_key_held);
     putBool(b, in.jet_modifier_held);
-    putVec3d(b, in.aim_world_position);
+    putPoint(b, in.aim_target);
     putBool(b, in.fire_held);
     putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
     putNanos(b, in.dash_double_tap_window);
@@ -158,7 +159,7 @@ PlayerInputState getInput(Reader& r) {
     in.jump_key_held = r.boolean();
     in.ski_key_held = r.boolean();
     in.jet_modifier_held = r.boolean();
-    in.aim_world_position = getVec3d(r);
+    in.aim_target = getPoint(r);
     in.fire_held = r.boolean();
     in.desired_weapon = static_cast<WeaponType>(r.u8());
     in.dash_double_tap_window = getNanos(r);
@@ -310,6 +311,22 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
     input.agent_inputs.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getInput(r));
     return input;
+}
+
+std::vector<std::byte> serializePlayerInput(PlayerInputState const& input) {
+    Bytes b;
+    putU32(b, k_player_input_magic);
+    putU8(b, k_format_version);
+    putInput(b, input);
+    return b;
+}
+
+PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes) {
+    Reader r(bytes);
+    if (r.u32() != k_player_input_magic)
+        throw std::runtime_error("deserialize: bad PlayerInput magic");
+    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    return getInput(r);
 }
 
 }  // namespace fpsz

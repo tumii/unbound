@@ -23,9 +23,14 @@ namespace fpsz {
 std::vector<std::byte> serializeWorldState(WorldState const& state);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
+// A single agent's input -- the per-connection input channel message (the
+// server maps the connection to an agent id, so the id isn't on the wire).
+std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
+
 // Decode. Throws std::runtime_error on a bad magic/version or a truncated
 // buffer (any read past the end).
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes);
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
+PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 
 }  // namespace fpsz

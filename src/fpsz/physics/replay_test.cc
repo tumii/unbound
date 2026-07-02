@@ -96,7 +96,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
         ego.ski_key_held = (t / 30) % 2 == 0;
         ego.fire_held = (t % 10) < 3;
         ego.desired_weapon = WeaponType::k_chaingun;
-        ego.aim_world_position = Vec3d{50000.0, 0.0, 3000.0};
+        ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
         ego.dash_double_tap_window = 250'000'000 * ns;
 
         WorldInput wi;

@@ -451,13 +451,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 // Builds the ProjectileState a just-fired shot becomes: `state` (the
 // *post*-step PlayerState, already carrying the resolved `current_weapon`
-// and this tick's timestamp/position/velocity) plus `input.aim_world_position`
-// (a world-space point computed main-thread-side from screen/camera --
-// see input_sampler.hpp -- with no other rendering state involved) are
-// almost all this needs; it derives the aim *direction* itself from
-// `aim_world_position - ego_capsule_center`, so the physics thread never
-// touches camera/screen state directly, only this one plain world-space
-// result. `slice` is only a degenerate-aim fallback direction (mouse
+// and this tick's timestamp/position/velocity) plus `input.aim_target`
+// (the fixed-point world-space point the crosshair is on, computed
+// main-thread-side from screen/camera -- see input_sampler.hpp) are almost all
+// this needs; it derives the aim *direction* itself from
+// `aim_target - ego_capsule_center` (the {base, target} pair), so the physics
+// thread never touches camera/screen state directly, only this one plain
+// world-space point. `slice` is only a degenerate-aim fallback direction (mouse
 // exactly on the capsule center), same as step()'s own use of it
 // elsewhere. Ports main.cpp's old fire_projectile spawn-position/velocity
 // math verbatim (capsule-surface spawn clearance via

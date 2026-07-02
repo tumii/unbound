@@ -268,6 +268,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     ProjectileState out;
     out.id = prev.id;
+    // Owner must survive stepping (the owner self-collision grace depends on
+    // it) -- previously masked because only the ego (id 0) fired, so a dropped
+    // owner still read as 0; a server assigns ids from 1, which exposes it.
+    out.owner = prev.owner;
     out.spawn_timestamp = prev.spawn_timestamp;
     out.kind = prev.kind;
     out.prev_position = prev.position;
@@ -313,101 +317,142 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // their explosion, applied separately, imparts knockback). Each agent's
     // own swept capsule (prev_position -> position, both set by step() this
     // tick) is checked, so a fast agent walking into a shot is caught too.
-    for (std::size_t a = 0; a < agents->size(); ++a) {
-        PlayerState& agent = (*agents)[a];
+    //
+    // Precompute every agent's collision geometry up front, then iterate
+    // projectile-outer / agent-inner and resolve each projectile against the
+    // NEAREST agent it hits (smallest hit_t along its own trajectory) rather
+    // than the first by vector index. A fast round can sweep through a near
+    // capsule *and* a farther one in a single tick; picking by vector index
+    // let it "hit the capsule behind" the nearer one whenever the far agent
+    // happened to sit earlier in the (randomly ordered) agents vector.
+    std::size_t const agent_count = agents->size();
+    std::vector<Capsule> agent_volumes(agent_count);
+    std::vector<KilogramF64> agent_masses(agent_count);
+    std::vector<Length> agent_radii(agent_count);
+    std::vector<Vec3<Length>> capsule_bottom_prev(agent_count);
+    std::vector<Vec3<Length>> capsule_top_prev(agent_count);
+    std::vector<Vec3<Length>> capsule_bottom_now(agent_count);
+    std::vector<Vec3<Length>> capsule_top_now(agent_count);
+    std::vector<Vec3<Speed>> agent_velocities(agent_count);
+    for (std::size_t a = 0; a < agent_count; ++a) {
+        PlayerState const& agent = (*agents)[a];
         Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
-        KilogramF64 const agent_mass = massForSuitType(agent.suit_type);
-        Length const agent_radius = volume.radius_mm * mm;
+        agent_volumes[a] = volume;
+        agent_masses[a] = massForSuitType(agent.suit_type);
+        agent_radii[a] = volume.radius_mm * mm;
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5 * mm};
-        Vec3<Length> capsule_bottom_prev{};
-        Vec3<Length> capsule_top_prev{};
         capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
-                             capsule_bottom_prev, capsule_top_prev);
-        Vec3<Length> capsule_bottom_now{};
-        Vec3<Length> capsule_top_now{};
+                             capsule_bottom_prev[a], capsule_top_prev[a]);
         capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume,
-                             capsule_bottom_now, capsule_top_now);
-        Vec3<Speed> agent_v = agent.velocity;
+                             capsule_bottom_now[a], capsule_top_now[a]);
+        agent_velocities[a] = agent.velocity;
+    }
 
-        for (std::size_t i = 0; i < count; ++i) {
-            if (should_despawn[i]) continue;
-            ProjectileKind const kind = (*projectiles)[i].kind;
-            NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (should_despawn[i]) continue;
+        ProjectileKind const kind = (*projectiles)[i].kind;
+        NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
 
-            if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
-                FuseProperties const fuse = fuseProperties(kind);
-                // Proximity detonation, gated by the same bounce window
-                // stepProjectile uses -- a grenade/mortar spawns within the
-                // spawn-clearance margin of its firer (inside the proximity
-                // radius), so checking from spawn would detonate every one on
-                // its first tick (the bug this guards against). Past the
-                // window it applies to any agent (including the firer, whose
-                // own window has by then elapsed). The margin is comfortably
-                // larger than any actual contact distance, so this also
-                // covers a direct hit as the maximal "got close" case.
-                if (age >= fuse.bounce_window) {
+        if (kind == ProjectileKind::k_grenade || kind == ProjectileKind::k_mortar) {
+            FuseProperties const fuse = fuseProperties(kind);
+            // Proximity detonation, gated by the same bounce window
+            // stepProjectile uses -- a grenade/mortar spawns within the
+            // spawn-clearance margin of its firer (inside the proximity
+            // radius), so checking from spawn would detonate every one on its
+            // first tick (the bug this guards against). Past the window it
+            // applies to any agent (including the firer, whose own window has
+            // by then elapsed). The margin is comfortably larger than any
+            // actual contact distance, so this also covers a direct hit as the
+            // maximal "got close" case. It's order-independent -- close to ANY
+            // agent detonates it -- so it doesn't need the nearest-hit logic
+            // the direct pass below does.
+            if (age >= fuse.bounce_window) {
+                bool detonated = false;
+                for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
                     Vec3<double> proximity_normal{};
                     Length proximity_penetration{};
                     double proximity_hit_t = 0.0;
-                    if (sweptSphereCapsuleOverlap(
-                            prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev,
-                            capsule_bottom_now, capsule_top_prev, capsule_top_now,
-                            agent_radius + fuse.proximity_radius_mm * mm, &proximity_hit_t,
-                            &proximity_normal, &proximity_penetration)) {
-                        should_despawn[i] = true;
-                        continue;
-                    }
+                    detonated = sweptSphereCapsuleOverlap(
+                        prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev[a],
+                        capsule_bottom_now[a], capsule_top_prev[a], capsule_top_now[a],
+                        agent_radii[a] + fuse.proximity_radius_mm * mm, &proximity_hit_t,
+                        &proximity_normal, &proximity_penetration);
                 }
-            }
-
-            Vec3<double> normal{};
-            Length penetration{};
-            double hit_t = 0.0;
-            if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i],
-                                          properties[i].radius_mm * mm, capsule_bottom_prev,
-                                          capsule_bottom_now, capsule_top_prev, capsule_top_now,
-                                          agent_radius, &hit_t, &normal, &penetration)) {
-                // Owner self-collision grace: a freshly-fired projectile
-                // ignores the agent that fired it (owner == agent.agent_id)
-                // for the first k_owner_collision_grace -- passes through, no
-                // damage/despawn/bounce. EVERY OTHER agent's capsule is hit
-                // immediately (no grace). test_ball isn't weapon-fired (no
-                // owner) so it's exempt and always resolves.
-                bool const is_owner = (*projectiles)[i].owner == agent.agent_id;
-                if (kind != ProjectileKind::k_test_ball && is_owner &&
-                    age < k_owner_collision_grace) {
-                    continue;
-                }
-                // Stop the ball where it actually first touched the agent
-                // this tick, not at its original end-of-tick position -- a
-                // fast ball can have already swept through and past the agent
-                // by then, so resolving against the end position alone would
-                // leave it clipped through (or back outside) the wrong side.
-                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-                // Direct-hit damage scales with the impact's kinetic energy
-                // (½·m·v_rel², using the projectile's velocity relative to the
-                // agent) -- separate from (and, for the exploding kinds, on top
-                // of) the larger splash damage applyExplosionForce deals once
-                // should_despawn triggers an explosion. Floored at 1 so any
-                // real contact registers. See k_damage_per_joule for the
-                // calibration.
-                Vec3<Speed> const impact_velocity = velocities[i] - agent_v;
-                auto const impact_energy =
-                    0.5 * properties[i].mass * dot(impact_velocity, impact_velocity);
-                double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
-                std::int64_t const direct_hit_damage =
-                    std::max<std::int64_t>(1, std::llround(k_damage_per_joule * impact_joules));
-                applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
-                if (kind == ProjectileKind::k_test_ball) {
-                    resolveBodyCollision(&velocities[i], properties[i].mass, &agent_v, agent_mass,
-                                         normal, properties[i].restitution);
-                    positions[i] = positions[i] + normal * penetration;
-                } else {
+                if (detonated) {
                     should_despawn[i] = true;
+                    continue;
                 }
             }
         }
-        agent.velocity = toExactSpeedVec(agent_v);
+
+        // Direct hit: scan every agent, keep the one this projectile's swept
+        // sphere touches earliest (smallest hit_t), and resolve against only
+        // that nearest agent. Ties (equal hit_t) resolve to the lower vector
+        // index -- deterministic, and irrelevant in practice for two agents at
+        // literally the same distance.
+        std::size_t best_agent = agent_count;
+        double best_hit_t = 0.0;
+        Vec3<double> best_normal{};
+        Length best_penetration{};
+        for (std::size_t a = 0; a < agent_count; ++a) {
+            Vec3<double> normal{};
+            Length penetration{};
+            double hit_t = 0.0;
+            if (!sweptSphereCapsuleOverlap(
+                    prev_positions[i], positions[i], properties[i].radius_mm * mm,
+                    capsule_bottom_prev[a], capsule_bottom_now[a], capsule_top_prev[a],
+                    capsule_top_now[a], agent_radii[a], &hit_t, &normal, &penetration)) {
+                continue;
+            }
+            // Owner self-collision grace: a freshly-fired projectile ignores
+            // the agent that fired it (owner == agent_id) for the first
+            // k_owner_collision_grace -- it passes through (not even counted as
+            // a candidate hit here). EVERY OTHER agent's capsule is hit
+            // immediately (no grace). test_ball isn't weapon-fired (no owner)
+            // so it's exempt and always resolves.
+            bool const is_owner = (*projectiles)[i].owner == (*agents)[a].agent_id;
+            if (kind != ProjectileKind::k_test_ball && is_owner && age < k_owner_collision_grace) {
+                continue;
+            }
+            if (best_agent == agent_count || hit_t < best_hit_t) {
+                best_agent = a;
+                best_hit_t = hit_t;
+                best_normal = normal;
+                best_penetration = penetration;
+            }
+        }
+        if (best_agent == agent_count) continue;
+
+        PlayerState& agent = (*agents)[best_agent];
+        // Stop the ball where it actually first touched the agent this tick,
+        // not at its original end-of-tick position -- a fast ball can have
+        // already swept through and past the agent by then, so resolving
+        // against the end position alone would leave it clipped through (or
+        // back outside) the wrong side.
+        positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * best_hit_t;
+        // Direct-hit damage scales with the impact's kinetic energy
+        // (½·m·v_rel², using the projectile's velocity relative to the agent)
+        // -- separate from (and, for the exploding kinds, on top of) the larger
+        // splash damage applyExplosionForce deals once should_despawn triggers
+        // an explosion. Floored at 1 so any real contact registers. See
+        // k_damage_per_joule for the calibration.
+        Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
+        auto const impact_energy = 0.5 * properties[i].mass * dot(impact_velocity, impact_velocity);
+        double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
+        std::int64_t const direct_hit_damage =
+            std::max<std::int64_t>(1, std::llround(k_damage_per_joule * impact_joules));
+        applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
+        if (kind == ProjectileKind::k_test_ball) {
+            resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
+                                 agent_masses[best_agent], best_normal, properties[i].restitution);
+            positions[i] = positions[i] + best_normal * best_penetration;
+        } else {
+            should_despawn[i] = true;
+        }
+    }
+
+    for (std::size_t a = 0; a < agent_count; ++a) {
+        (*agents)[a].velocity = toExactSpeedVec(agent_velocities[a]);
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
@@ -468,10 +513,11 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     Vec3<Length> ego_capsule_top{};
     capsuleAxisEndpoints(ego_capsule_center, ego_volume, ego_capsule_bottom, ego_capsule_top);
 
-    // aim_world_position stays the render layer's raw-mm Vec3d input; lift
-    // it to a typed length point to difference against the ego center.
-    Vec3<Length> const aim{input.aim_world_position.x * mm, input.aim_world_position.y * mm,
-                           input.aim_world_position.z * mm};
+    // aim_target is the fixed-point world point the crosshair is on; lift it to
+    // a typed length vector and take the {base = ego center -> target}
+    // displacement. Direction is its normalization -- one subtraction + one
+    // sqrt, no trig (see PlayerInputState::aim_target).
+    Vec3<Length> const aim = toLengthVec(input.aim_target);
     Vec3<Length> const to_aim = aim - ego_capsule_center;
     Length const dir_len = magnitude(to_aim);
     Vec3<double> const direction =

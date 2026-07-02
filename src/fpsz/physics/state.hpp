@@ -120,14 +120,15 @@ struct PlayerInputState {
     bool ski_key_held = false;   // "down": ski if grounded+not jetting, else jets down
     bool jet_modifier_held = false;
 
-    // Where in world space the mouse currently points -- computed
-    // main-thread-side from camera+slice each frame (a pure screen/world
-    // projection, see render/renderer.hpp's screenToWorld), *not* a
-    // screen-space coordinate: the physics thread derives the actual aim
-    // *direction* itself (this point minus the ego's own capsule center),
-    // so it never needs camera/screen state directly. This is the one
-    // piece of "targeting determined on screen, handed to physics" data.
-    Vec3d aim_world_position;
+    // The world-space point the crosshair is aimed at (the "target"),
+    // computed main-thread-side from camera+slice each frame (screenToWorld,
+    // render/renderer.hpp). Fixed-point (mm) so it serializes exactly and both
+    // client and server use the identical point -- pixel-perfect, with no trig.
+    // The fire *direction* is derived at spawn as normalize(aim_target - the
+    // firer's own capsule center), i.e. the aim is a {base = ego, target =
+    // aim_target} pair; the physics thread never touches camera/screen state.
+    // (In full 3D the target generalizes to the crosshair ray's geometry hit.)
+    Vec3Point<ExactLength> aim_target;
     bool fire_held = false;  // current mouse-down state, level like jet_modifier_held
     WeaponType desired_weapon = WeaponType::k_melee;  // whichever weapon-select key was most
                                                       // recently pressed; level, not edge
