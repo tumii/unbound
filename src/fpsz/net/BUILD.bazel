@@ -1,0 +1,41 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# Transport seam: a datagram-oriented Channel interface plus an in-process,
+# deterministic lossy/jittery loopback implementation of it. This is the
+# stand-in a real UDP/WebSocket socket will later replace, letting the
+# server<->client rollback loop run under adverse network conditions in a plain
+# headless unit test. No SDL, no OS sockets, no wall clock.
+cc_library(
+    name = "net",
+    srcs = ["loopback_link.cpp"],
+    hdrs = [
+        "channel.hpp",
+        "loopback_link.hpp",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "loopback_link_test",
+    srcs = ["loopback_link_test.cc"],
+    deps = [
+        ":net",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The full networked session: server + client exchanging serialized snapshots
+# and inputs across the loopback link.
+cc_test(
+    name = "net_session_test",
+    srcs = ["net_session_test.cc"],
+    deps = [
+        ":net",
+        "//src/fpsz/client:game_client",
+        "//src/fpsz/physics",
+        "//src/fpsz/server:game_server",
+        "//src/fpsz/sync:serialization",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)

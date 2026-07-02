@@ -19,14 +19,14 @@ inline constexpr NanosecondI64 k_dash_double_tap_window = 300'000'000 * ns;  // 
 // Reads the current SDL keyboard/mouse state. Must be called from the
 // thread that is pumping SDL events (SDL's main-thread requirement).
 //
-// `aim_world_position` and `desired_weapon` are *not* read from SDL here:
+// `aim_world_target` and `desired_weapon` are *not* read from SDL here:
 // they're handed in already resolved by the caller (main.cpp owns the
-// camera/active slice needed to turn a screen pixel into a world point,
-// and the weapon-select key edge-detection) -- this function's only job
-// is to fold them in alongside the device state it does read directly,
-// so every PlayerInputState field ends up populated the same way every
-// tick regardless of where each piece of data actually originates.
-PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_position,
+// camera/active slice needed to turn a screen pixel into a world point, and
+// the weapon-select key edge-detection) -- this function folds them in
+// alongside the device state it reads directly. `aim_world_target` comes in as
+// the raw Vec3d cursor-world point; it's rounded here into the input's
+// fixed-point `aim_target`.
+PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
                              WeaponType desired_weapon);
 
 }  // namespace fpsz

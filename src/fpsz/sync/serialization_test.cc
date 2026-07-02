@@ -185,7 +185,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.jet_modifier_held = true;
     ego.fire_held = true;
     ego.desired_weapon = WeaponType::k_mortar;
-    ego.aim_world_position = Vec3d{12345.5, -678.25, 90.125};
+    ego.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
     ego.dash_double_tap_window = 250'000'000 * ns;
     original.agent_inputs.push_back(ego);
     original.agent_inputs.push_back(PlayerInputState{});  // a default (bot) input
@@ -205,9 +205,9 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.jet_modifier_held, b.jet_modifier_held);
         EXPECT_EQ(a.fire_held, b.fire_held);
         EXPECT_EQ(a.desired_weapon, b.desired_weapon);
-        EXPECT_EQ(a.aim_world_position.x, b.aim_world_position.x);
-        EXPECT_EQ(a.aim_world_position.y, b.aim_world_position.y);
-        EXPECT_EQ(a.aim_world_position.z, b.aim_world_position.z);
+        EXPECT_EQ(toMillimeters(a.aim_target.x), toMillimeters(b.aim_target.x));
+        EXPECT_EQ(toMillimeters(a.aim_target.y), toMillimeters(b.aim_target.y));
+        EXPECT_EQ(toMillimeters(a.aim_target.z), toMillimeters(b.aim_target.z));
         EXPECT_EQ(toNanos(a.dash_double_tap_window), toNanos(b.dash_double_tap_window));
     }
 }

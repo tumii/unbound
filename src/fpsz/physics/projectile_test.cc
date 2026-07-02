@@ -87,6 +87,21 @@ TEST(StepProjectileTest, PreservesIdAcrossTicks) {
     }
 }
 
+// Regression: owner (the firer's stable agent id) must survive stepping too --
+// the owner self-collision grace depends on it. Was dropped historically,
+// masked only because the sole firer was the ego (id 0).
+TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.owner = 7;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    for (int i = 0; i < 3; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_EQ(state.owner, 7u) << "tick " << i;
+    }
+}
+
 // Regression test: prev_position must track where the ball *was*
 // before this tick (the other end of this tick's swept path), not its
 // spawn point or its own post-step position.
@@ -495,6 +510,47 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
         resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
         EXPECT_FALSE(projectiles[0].should_despawn);
     }
+}
+
+// A fast non-bouncing round that sweeps through a NEAR capsule and a FARTHER
+// one in the same tick must resolve against the near one -- even when the far
+// agent sits earlier in the (arbitrarily ordered) agents vector. Regression
+// for the old agent-outer/projectile-inner loop, which resolved against the
+// first overlapping agent by vector index and let a fast round "hit the
+// capsule behind" a nearer one.
+TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstInVector) {
+    LightSuit const suit;
+    Millimeters const mid_height = static_cast<Millimeters>(suit.heightMm() / 2.0);
+
+    // Two agents on the x axis; the FAR one is deliberately placed at index 0
+    // and the NEAR one at index 1, so a vector-index-first resolver would pick
+    // the wrong (far) agent. Neither is the owner (ids 1 and 2 vs owner 0), so
+    // no grace is involved.
+    std::vector<PlayerState> agents(2);
+    agents[0].agent_id = 1;  // far
+    agents[0].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+    agents[1].agent_id = 2;  // near
+    agents[1].position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    agents[1].prev_position = agents[1].position;
+
+    // A chaingun round swept from x=0 to x=4000 in one tick, at capsule-center
+    // height -- it passes through the near agent (x=1000) before the far one
+    // (x=3000).
+    ProjectileState round;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.owner = 0;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid_height * mm};
+    round.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, mid_height * mm};
+    round.velocity = Vec3<ExactSpeed>{800000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> projectiles = {round};
+
+    resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_LT(agents[1].shield, k_shield_max_hitpoints);  // near agent took the hit
+    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints);  // far agent untouched
 }
 
 // A grenade detonates via proximity to the ego even with zero actual

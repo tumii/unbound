@@ -1,0 +1,40 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+# The authoritative sim, headless -- deliberately has NO SDL/render dependency
+# (deps below are physics + sync + world only), which is what proves the same
+# stepWorld kernel runs server-side.
+cc_library(
+    name = "game_server",
+    srcs = ["game_server.cpp"],
+    hdrs = ["game_server.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics",
+        "//src/fpsz/sync:serialization",
+        "//src/fpsz/sync:state_history",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_binary(
+    name = "server",
+    srcs = ["server_main.cpp"],
+    deps = [
+        ":game_server",
+        "//src/fpsz/core",
+        "//src/fpsz/physics",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "game_server_test",
+    srcs = ["game_server_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/fpsz/physics",
+        "//src/fpsz/sync:serialization",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)

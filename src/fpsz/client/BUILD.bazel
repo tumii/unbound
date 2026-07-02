@@ -1,0 +1,27 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# Client-side prediction + reconciliation, headless (no SDL) so it's testable
+# and the app can wrap it. Runs the same stepWorld kernel as the server.
+cc_library(
+    name = "game_client",
+    srcs = ["game_client.cpp"],
+    hdrs = ["game_client.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "game_client_test",
+    srcs = ["game_client_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/fpsz/physics",
+        "//src/fpsz/server:game_server",
+        "//src/fpsz/sync:serialization",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
