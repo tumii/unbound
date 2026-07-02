@@ -1,81 +1,160 @@
-# Current plan — browser-served config, native game (Option 2.2)
+# Current plan — deterministic multiplayer prototype (unified)
 
-Concrete steps toward the target in `project_summary.md`. The client stays a native,
-multithreaded binary; the binary embeds a local HTTP server that serves a browser config UI
-and receives the chosen config back, then opens the native game window.
+One ordered plan across all workstreams (sim core, netcode, collision performance, browser
+config). North star from the brief: **a deterministic, multi-agent simulation where a client
+consumes (a) other agents' inputs and (b) periodic full-gamestate snapshots** — snapshots
+both prevent desync (authoritative correction) and enable rewind / fast-forward / spectating
+/ simplified tactical rendering. Configuration/menus are browser-served (Option 2.2); the
+game renders natively.
 
-**Baseline assumption:** the mp-units strong-typing migration is complete; treat typed
-physics (`core/units.hpp`) as the status quo.
+Baseline assumption: the mp-units strong-typing migration is complete (treat typed physics
+as status quo).
 
-## Architecture being built
+---
 
-```
-run ./play  ─►  native binary starts
-                 ├─ embeds HTTP server on 127.0.0.1:<port>
-                 ├─ opens the user's browser to that URL
-                 ├─ serves config UI (HTML/JS): keybindings, resolution, loadout, map
-                 ├─ browser POSTs config JSON back to the SAME process
-                 └─ process parses config ─► opens native SDL window (threads/GPU as now)
-```
+## Decisions already taken
 
-The config also round-trips through a file on disk (browser → config file → game reads on
-launch), so the two halves stay decoupled and a config can be reused/inspected without the UI.
+- **Determinism policy:** accept small floating-point drift and rely on **snapshot
+  correction** (the CSV's filter-based, probabilistic netcode doctrine), with **one
+  authoritative reference build**. Not pursuing full integer/fixed-point now — but keep it on
+  the radar as *both* a determinism and a performance lever (see Perf note). Action (pending):
+  add `build --copt=-ffp-contract=off` to `.bazelrc` to stop FMA fusion diverging replays.
+- **Slice is a prototype device, not a multiplayer contradiction.** The per-player `Slice`
+  (`core/types.hpp`) exists only because the PoC has no 3D visualization. The mini-multiplayer
+  demo uses **one fixed, shared slice as the level** — all agents on the same plane. This is
+  *not* throwaway: constraining physics to a 1D plane is exactly what 3D skiing along a chosen
+  direction reduces to. So: `WorldState` carries a single world-level slice; per-player slice
+  selection stays only in the single-player prototype's respawn flow.
 
-## Step 1 — Config as data (pure C++ refactor, no browser yet)
+## Perf note (keep visible across every step)
 
-Goal: make everything the UI will eventually set into a single serializable config, read at
-launch. This is valuable on its own and de-risks the rest.
+We already run near the 100Hz tick budget (`main.cpp`'s tick-budget warning fires at 50% of
+the 10ms tick; agent/projectile collision is O(n²) with no broad-phase). `-O2` is on and
+`-ffp-contract=off` may cost some throughput. So performance is not a "later" concern bolted
+on at the end — it gets a **dedicated workstream with a real testbench** (Phase 3), placed
+right after the state buffers exist so the bench can replay recorded gameplay.
 
-- Define a `GameConfig` struct: keybindings (action → scancode table), resolution, starting
-  suit/loadout, map path. Give it JSON load/save (pick a small header-only JSON lib; add via
-  `MODULE.bazel` http_archive, mirror the mp-units/imgui pattern).
-- Replace hardcoded inputs with config lookups:
-  - keybindings out of `input/input_sampler.cpp` and the inline weapon/suit key handling in
-    `app/main.cpp` → an action→scancode map from `GameConfig`.
-  - `k_window_width/height`, `k_map_path`, the `k_light` starting suit → `GameConfig` fields.
-- `main()` reads a config file at a known path on launch (fall back to defaults if absent).
-- Tests: JSON round-trip; default config validity.
+---
 
-## Step 2 — Embed the HTTP server + serve a static UI
+## Current reality (what the codebase scrutiny found)
 
-- Add a small embeddable HTTP server dependency (e.g. a single-header C++ server) via
-  `MODULE.bazel`. Keep it in a new `src/fpsz/serve/` module.
-- On startup (before opening the game window), bind `127.0.0.1:<port>`, serve a static
-  `index.html` + JS, and open the default browser at that URL (SDL/OS "open URL").
-- Endpoints: `GET /` (the UI), `POST /start` (receives config JSON → writes the config file
-  → signals main to proceed), plus `GET /defaults` and any lookup data (map list, weapon/suit
-  metadata) the UI needs to render choices.
-- Main-loop control flow: "serving menu" state → on `/start`, transition to "running game"
-  (open the native window). Keep it single-process; the server can keep running in a
-  background thread for later mid-session config.
+- **The sim kernel is already multi-agent-ready.** `step<Suit>()` is pure
+  (`physics_world.hpp`); collision, projectile, *and* explosion resolution all already take
+  `std::vector<PlayerState>* agents` + `std::vector<ProjectileState>*`
+  (`resolveAgentCollisions`, `resolveProjectileCollisions`, `applyExplosionForce`).
+  `ProjectileState::owner` reserves per-firer identity. The hard "many agents in one world"
+  physics is done.
+- **Orchestration + transport are still single-agent.** `app/main.cpp`'s `runPhysicsThread`
+  simulates one ego; `SnapshotBuffer<T>` (`sync/`) is a single-slot latest-wins slot with no
+  history. This is the real gap.
+- **Determinism is good but not portable.** No RNG, no wall-clock in the sim (timestamps come
+  from tick index); all math is `double`, rounded to int-mm every tick → deterministic for
+  replay on one binary, not bit-identical across compilers/archs.
+- **No serialization exists** for game state or input (only maps, `world/map_data`). There is
+  no `WorldState` type yet.
 
-## Step 3 — Build the browser config UI
+---
 
-- Static HTML/JS (vanilla is enough for the prototype; no build toolchain needed). Forms for
-  keybindings (capture keypress → scancode), resolution, suit/loadout, map select.
-- Populate choices from the `GET /defaults` + metadata endpoints so the UI never hardcodes
-  game data. Submit via `POST /start`.
-- Keep in-game HUD/menus as ImGui for now; only pre-game config is browser-side.
+## The unified ordered plan
 
-## Step 4 — Packaging / "ship to another PC"
+### Phase 0 — Foundations
+1. **Add `-ffp-contract=off`** to `.bazelrc` (determinism policy above). *(pending)*
+2. **Define `WorldState` + extract pure `stepWorld`.** The single most enabling change.
+   - New `physics/world_state.hpp`: `TickPoint tick`, one world-level `Slice`,
+     `std::vector<PlayerState> agents`, `std::vector<ProjectileState> projectiles`,
+     `std::vector<Explosion> explosions`, and the (now deterministic) projectile-id counter.
+   - `WorldInput` = per-agent `PlayerInputState` for a tick (keyed by agent id).
+   - Extract `WorldState stepWorld(WorldState const&, WorldInput const&, GameMap const&)` from
+     `runPhysicsThread` (`app/main.cpp` ~157-327): step each agent by its suit, spawn fired
+     projectiles, step projectiles, resolve collisions, spawn/apply/prune explosions. Keep the
+     per-suit `switch` dispatch (call-site-dispatch convention). Fold the duplicated
+     `roundToMm`/`toLengthVec`/`toExactLengthPoint`/`toExactSpeedVec` converters into one place
+     near `core/units.hpp` while touching this.
+   - `main.cpp` becomes a thin driver: sample local input → `stepWorld` → publish.
+3. **Lock determinism in with a replay test.** `physics/replay_test.cc`: run a recorded
+   `WorldInput` stream through `stepWorld` twice, assert bit-identical `WorldState`; include a
+   2-3 agent scenario firing at each other. This must pass before building anything on top.
 
-- Bundle the static UI assets with the binary (embed as resources, or ship alongside).
-- Static-link everything except the GPU/windowing driver layer; produce a self-contained
-  x86-64 binary. Verify on a clean machine (no dev toolchain, no SDL install).
-- Deliverable: user runs one binary → browser opens → configure → play, native window.
+### Phase 1 — Multi-agent shared world
+4. **Network-safe identity.** Replace the local `next_projectile_id` counter with a
+   deterministic scheme owned by `stepWorld` (e.g. `(owner_id << 32) | per_owner_counter`).
+   Formalize stable agent ids (not vector positions); `ProjectileState::owner` already
+   reserves 0 = ego.
+5. **Drive N agents locally.** Wire `main.cpp` to run several agents through `stepWorld` on
+   one shared fixed slice (bots with scripted/dumb inputs are fine). This gives a real
+   multi-agent sim to serialize, benchmark, and later network — all before sockets exist.
 
-## Later (not now, but shape decisions around it)
+### Phase 2 — State plumbing (unblocks the testbench and the netcode)
+6. **Serialization (versioned).** `sync/serialization.{hpp,cpp}`: deterministic binary
+   encode/decode for `WorldState`, `WorldInput`, `PlayerInputState` (explicit widths, stable
+   field order, handle `std::optional<TickPoint>`). Round-trip tests. Transport-independent.
+7. **State history ring buffer.** `sync/state_history.hpp`: a bounded ring of
+   `(tick, WorldState)` + the `WorldInput` per tick, so the sim can be rewound to a retained
+   tick and re-simulated forward (rollback) or scrubbed (spectator). `SnapshotBuffer` stays as
+   the render thread's latest-wins hand-off; history is a separate sim/net-owned structure.
 
-- **Multiplayer:** native UDP filter-based netcode (`csvs/unbound - netcode.csv`); the same
-  server/UI seam becomes lobby/matchmaking. The `serve/` module + config endpoints generalize
-  into the lobby API.
-- **3D engine swap:** replace the 2D `render/` layer; physics/netcode/config are unaffected
-  by design (render stays untyped and behind its own boundary).
+### Phase 3 — Collision performance + testbench  ← the merge point
+8. **Meaningful testbench.** Build on Phases 2's serialization + history: record real
+   multi-agent gameplay to a `WorldInput` stream, replay it headlessly through `stepWorld`,
+   and measure per-phase tick cost (extend the existing `collision_performance_test.cc` and
+   `PhysicsTickTiming`). This is why collision perf is scheduled *here* — the buffers make the
+   bench representative instead of synthetic.
+9. **Broad-phase collision.** Replace the O(n²) agent/agent, projectile/agent, projectile/
+   projectile scans (`resolveAgentCollisions`, `resolveProjectileCollisions`) with a
+   broad-phase (uniform grid / sweep-and-prune fits the single-slice layout well). Quantify
+   the `-ffp-contract=off` cost here too; decide whether any hot-path fixed-point is warranted.
 
-## Working notes for agents
+### Phase 4 — Networked input + transport
+10. **Canonical, device-independent input.** `PlayerInputState::aim_world_position` is a
+    `Vec3d` from camera+screen (resolution-dependent, `screenToWorld`). Define a canonical
+    aim representation (fixed-point direction/angle) that is what gets serialized; keep the
+    screen→world projection on the client edge only.
+11. **Headless server runner.** A `//src/fpsz/server` binary running `stepWorld` at fixed
+    tick with **no SDL/render dep** (the sim already has zero SDL dependency). Same kernel,
+    authoritative side.
+12. **Transport + correction.** Start with an in-process/loopback channel, then a socket
+    (native UDP is the eventual target per `csvs/unbound - netcode.csv`). Client forward-sims
+    from the latest snapshot using local + received inputs; on each server snapshot, rewind
+    (Phase 2's history) and replay forward. This realizes the "played forward locally,
+    corrected by server ground-truth" doctrine.
 
-- Follow the conventions in `project_summary.md` (naming, mp-units aliases, call-site
-  dispatch, render/physics boundary).
-- Don't hand-run clang-format/clang-tidy (pre-commit hook does it). Don't self-verify
-  gameplay by launching the binary — ask the user; rely on gtest for logic.
-- Sub-tasks are specified separately; this file is the framing, not a spec.
+### Phase 5 — Browser-served config (Option 2.2)
+13. **Config as data.** A serializable `GameConfig` (keybindings, resolution, loadout, map),
+    read at launch — pull the hardcoded scancodes out of `input/input_sampler.cpp` and the
+    inline weapon/suit key handling in `app/main.cpp`; pull `k_window_width/height`,
+    `k_map_path`, the `k_light` default out to config. *(Independent of the sim/net work — may
+    be pulled earlier if convenient, but it lives in the one plan here.)*
+14. **Embedded HTTP server + UI.** New `src/fpsz/serve/`: serve a static HTML/JS config UI,
+    receive the chosen config back (POST → config file → sim reads it). Binary opens the
+    browser; "Start" transitions to the native game window.
+15. **Package** as one self-contained binary for another PC (static-link all but the GPU/
+    windowing driver layer).
+
+---
+
+## Remaining open TODOs (smaller, decide when reached)
+
+- **Wire form of networked fields must be fixed-point**, not the render/physics-boundary raw
+  `Vec3d`s (aim, normals). Confirm during Phase 2/Phase 4 serialization.
+- **Agent lifecycle** (join/leave/respawn) semantics in `WorldState` — define stable-id
+  add/remove when Phase 1 formalizes agent ids.
+- **Fixed-point hot path** — revisit only if Phase 3 shows `-ffp-contract=off` costs too much
+  or if cross-build divergence ever bites despite snapshot correction.
+
+## Low-hanging fruit (opportunistic)
+
+- Hoist the duplicated `roundToMm`/`toLengthVec`/`toExactLengthPoint`/`toExactSpeedVec`
+  converters (in `physics_world.cpp` and `projectile.cpp`) — do it inside step 2. (The suit
+  `switch`es stay duplicated by convention; these plain converters aren't intentional.)
+- `SnapshotBuffer` deep-copies whole vectors under lock every publish/read — once `WorldState`
+  carries many entities, a double/triple-buffer pointer swap avoids it. Revisit after step 2.
+- `trail.erase(trail.begin())` in a loop (`main.cpp`) is O(n) front-erase per tick — a
+  `std::deque`/ring buffer is cheaper. Render-side, trivial.
+
+## Order at a glance
+
+`ffp-contract → WorldState/stepWorld → replay test → deterministic ids → N agents local →
+serialization → state history → [collision testbench → broad-phase] → canonical input →
+headless server → transport/correction → browser config`.
+
+Sub-tasks get their own specs; this file is the framing and the sequence.
