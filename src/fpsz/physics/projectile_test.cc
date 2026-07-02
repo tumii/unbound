@@ -369,9 +369,10 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
               speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
     EXPECT_GT(speed(ego.velocity), 0.0);
     EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
-    // Direct-hit damage applies on the bounce path too, not just despawn
-    // -- the ball's own mass (5kg -> 5 hitpoints).
-    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 5);
+    // Direct-hit damage applies on the bounce path too, not just despawn. It's
+    // now kinetic-energy based: this 5kg ball at only 10 m/s carries
+    // ½·5·10² = 250 J -> well under 1 hitpoint, so it floors to the minimum 1.
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
 }
 
 // A non-bouncing weapon hitting the ego despawns instead of bouncing
@@ -444,8 +445,8 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
 }
 
 // Multi-agent: the owner grace is scoped to the *firer* only. A fresh shot
-// (owner = agent 0) passes through agent 0's own capsule within the grace
-// window, but hits any OTHER agent (a bot at agent index 1) immediately.
+// (owner = agent id 0) passes through agent 0's own capsule within the grace
+// window, but hits any OTHER agent (a bot with agent id 1) immediately.
 TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents) {
     LightSuit const suit;
     DiscProjectile const disc;
@@ -470,9 +471,11 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
     Vec3Point<ExactLength> const ego_pos{0 * mm, 0 * mm, 0 * mm};
     Vec3Point<ExactLength> const bot_pos{5000 * mm, 0 * mm, 0 * mm};  // 5m along the slice
     auto make_agents = [&] {
-        std::vector<PlayerState> agents(2);  // [0] = ego (owner), [1] = bot
+        std::vector<PlayerState> agents(2);  // [0] = ego (owner, id 0), [1] = bot (id 1)
+        agents[0].agent_id = 0;
         agents[0].position = ego_pos;
         agents[0].prev_position = ego_pos;
+        agents[1].agent_id = 1;
         agents[1].position = bot_pos;
         agents[1].prev_position = bot_pos;
         return agents;

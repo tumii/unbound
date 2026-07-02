@@ -1,0 +1,31 @@
+#pragma once
+
+#include <cstddef>
+#include <vector>
+
+#include "src/fpsz/physics/world_state.hpp"
+
+namespace fpsz {
+
+// Versioned, little-endian, endian-explicit binary encoding of the
+// authoritative sim state: WorldState is the snapshot channel, WorldInput the
+// input channel. Deterministic (fixed field order, fixed widths) so the same
+// value always yields the same bytes and decodes identically -- the foundation
+// the netcode's snapshot + input transport is built on.
+//
+// Only *authoritative* state is encoded. PlayerState::debug is render-side and
+// recomputed by step(), so it is intentionally omitted; a decoded WorldState
+// carries default (zeroed) debug info.
+//
+// Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
+// assigned-id remap is a caller concern at this boundary, not baked in here
+// (see project_current_plan.md / the netcode-identity note).
+std::vector<std::byte> serializeWorldState(WorldState const& state);
+std::vector<std::byte> serializeWorldInput(WorldInput const& input);
+
+// Decode. Throws std::runtime_error on a bad magic/version or a truncated
+// buffer (any read past the end).
+WorldState deserializeWorldState(std::vector<std::byte> const& bytes);
+WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
+
+}  // namespace fpsz

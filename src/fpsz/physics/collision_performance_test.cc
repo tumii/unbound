@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 
 namespace fpsz {
@@ -54,6 +56,14 @@ constexpr double k_arena_spread_mm = 800'000.0;  // matches the existing 800x800
 // upper bound for how far any one body moves in a single tick.
 constexpr double k_max_per_tick_step_mm = 1300.0;
 
+// Perf-arena positions are built as Vec3<Length> (metres); projectile state
+// stores affine mm-int points, so round each into that form.
+Vec3Point<ExactLength> toPoint(Vec3<Length> const& v) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(v.x.numerical_value_in(mm))),
+                                  exactLengthFromMm(std::llround(v.y.numerical_value_in(mm))),
+                                  exactLengthFromMm(std::llround(v.z.numerical_value_in(mm)))};
+}
+
 }  // namespace
 
 // These are safeguard probes, not correctness tests: the current
@@ -68,41 +78,38 @@ constexpr double k_max_per_tick_step_mm = 1300.0;
 // so a failure here is the literal "warning" this is meant to give --
 // it means the broad phase mentioned in collision.hpp needs to happen
 // before this scale is real, not a crash in the test runner.
-TEST(CollisionPerformanceTest, BallVsBallSweepFitsTickBudgetAt1024Projectiles) {
+TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectiles) {
     constexpr int k_projectile_count = 1024;
-    double const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
-
     std::vector<Vec3<Length>> const starts =
         scatteredPositions(k_projectile_count, k_arena_spread_mm, 1);
     std::vector<Vec3<Length>> const ends = displacedBy(starts, k_max_per_tick_step_mm, 2);
 
-    auto const begin = std::chrono::steady_clock::now();
-    int hits = 0;
+    std::vector<ProjectileState> projectiles(k_projectile_count);
     for (int i = 0; i < k_projectile_count; ++i) {
-        for (int j = i + 1; j < k_projectile_count; ++j) {
-            Vec3<double> normal{};
-            Length penetration{};
-            double hit_t = 0.0;
-            if (sweptSphereSphereOverlap(starts[i], ends[i], ball_radius_mm * mm, starts[j],
-                                         ends[j], ball_radius_mm * mm, &hit_t, &normal,
-                                         &penetration)) {
-                ++hits;
-            }
-        }
+        projectiles[i].id = static_cast<std::uint64_t>(i);
+        projectiles[i].kind = ProjectileKind::k_test_ball;
+        projectiles[i].prev_position = toPoint(starts[i]);
+        projectiles[i].position = toPoint(ends[i]);
     }
+    // No agents: isolate the ball-vs-ball path (the O(n^2) the broad phase
+    // targets). This exercises the *real* resolveProjectileCollisions -- broad
+    // phase and all -- not the raw narrow-phase primitive in isolation.
+    std::vector<PlayerState> agents;
+    TickPoint const now = tickFromNanos(1'000'000'000);
+
+    auto const begin = std::chrono::steady_clock::now();
+    resolveProjectileCollisions(&agents, now, &projectiles);
     double const elapsed_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
     double const tick_budget_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
 
-    std::cerr << "[CollisionPerformanceTest] "
-              << (k_projectile_count * (k_projectile_count - 1) / 2) << " ball-vs-ball pairs ("
-              << hits << " hits) in " << elapsed_ms << " ms (tick budget: " << tick_budget_ms
+    std::cerr << "[CollisionPerformanceTest] ball-vs-ball resolution over " << k_projectile_count
+              << " projectiles in " << elapsed_ms << " ms (tick budget: " << tick_budget_ms
               << " ms)\n";
 
     EXPECT_LT(elapsed_ms, tick_budget_ms)
-        << "ball-vs-ball collision alone exceeds the 100Hz tick budget at " << k_projectile_count
-        << " projectiles -- needs a broad phase (spatial grid/BVH) before running at this "
-           "scale, not just a faster narrow phase.";
+        << "ball-vs-ball resolution exceeds the 100Hz tick budget at " << k_projectile_count
+        << " projectiles even with the broad phase.";
 }
 
 TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd1024Projectiles) {

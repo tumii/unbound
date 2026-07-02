@@ -1,0 +1,78 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/world/map_data.hpp"
+
+namespace fpsz {
+
+// The entire dynamic simulation state at one tick -- "the whole gamestate"
+// the netcode snapshots and the replay/rollback machinery rewinds to. Every
+// per-tick input plus one of these fully determines the next one via
+// stepWorld(), which is what makes the sim deterministically re-computable
+// (see stepWorld's own contract). Everything the old single-ego
+// runPhysicsThread kept as thread-locals now lives here as one value.
+//
+// The ego (local player) has this stable agent id by convention; the app
+// reads it back for the camera/HUD and drives respawn off its death.
+inline constexpr std::uint64_t k_ego_agent_id = 0;
+
+// Each agent carries its own stable PlayerState::agent_id (the ego is
+// k_ego_agent_id), so identity no longer depends on position in `agents` -- a
+// dead non-ego agent can be removed without invalidating any
+// ProjectileState::owner. The ego is kept at index 0 as a convenience for the
+// app, but nothing in the sim relies on that ordering. Projectile ids are
+// minted from each firer's own PlayerState::projectiles_spawned, so there is
+// no central id counter here.
+struct WorldState {
+    TickPoint tick = tickFromNanos(0);
+    // One world-level playable slice shared by every agent (the mini-
+    // multiplayer demo is a single fixed slice as the level; per-player slice
+    // selection stays only in the single-player prototype's respawn flow).
+    Slice slice;
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> projectiles;
+    std::vector<Explosion> explosions;
+};
+
+// All agents' inputs for one tick, parallel to WorldState::agents by index.
+// A missing entry (fewer inputs than agents) is treated as a default
+// (no-keys-held) input -- e.g. the uncontrolled bots.
+struct WorldInput {
+    std::vector<PlayerInputState> agent_inputs;
+};
+
+// Per-phase wall-clock costs of one stepWorld() call, in microseconds -- a
+// side-channel measurement that NEVER affects the returned WorldState (so
+// determinism/replay is unaffected; the replay path passes nullptr). The
+// physics layer's own timing type; the app maps it onto the render layer's
+// PhysicsTickTiming for the debug HUD, keeping physics free of a render dep.
+struct WorldStepTiming {
+    std::int64_t agents_step_us = 0;
+    std::int64_t projectiles_step_us = 0;
+    std::int64_t collision_resolve_us = 0;
+    std::int64_t total_us = 0;
+    int agent_count = 0;
+    int projectile_count = 0;
+};
+
+// Advances the whole world by one 100Hz tick: steps every agent by its own
+// input (each dispatched to its suit), spawns any fired projectiles, steps
+// the projectiles, resolves projectile/agent and agent/agent collisions,
+// spawns+applies explosions, and prunes despawned projectiles / dead non-ego
+// agents / faded explosions. Pure with respect to state: the same
+// (prev, input, map-via-prev.slice) always yields the same result, so a
+// recorded WorldInput stream re-simulates identically (see replay_test).
+//
+// `timing_out` (optional) receives the per-phase costs; pass nullptr on the
+// hot deterministic path where timing isn't wanted.
+WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
+                     WorldStepTiming* timing_out = nullptr);
+
+}  // namespace fpsz

@@ -1,0 +1,173 @@
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/world/map_data.hpp"
+
+// Locks in the core determinism property stepWorld() exists to provide: a
+// recorded (initial WorldState + per-tick WorldInput) stream re-simulates to
+// a bit-identical trajectory. This is the foundation the snapshot/rollback
+// netcode is built on -- if it ever regresses, replay/spectator/correction
+// all silently break, so it must fail loudly here first.
+namespace fpsz {
+namespace {
+
+// A flat, in-memory 2x2 heightfield (ground at z=0, up-normal everywhere) so
+// the test needs no map asset on disk -- the bazel test sandbox has none.
+GameMap makeFlatMap() {
+    GameMap map;
+    map.width_m = 2000.0;
+    map.depth_m = 2000.0;
+    map.cell_size_m = 2000.0;  // 2 grid cells span the full 2000m extent
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
+    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+    map.layers.push_back(layer);
+    return map;
+}
+
+PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
+                      SuitType suit) {
+    PlayerState s;
+    s.agent_id = agent_id;
+    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                        exactLengthFromMm(std::llround(y_mm)),
+                                        exactLengthFromMm(std::llround(z_mm))};
+    s.prev_position = s.position;
+    s.suit_type = suit;
+    return s;
+}
+
+ProjectileState makeProjectile(ProjectileKind kind, std::uint64_t id, double x_mm, double y_mm,
+                               double z_mm, double vx, double vy, double vz) {
+    ProjectileState p;
+    p.id = id;
+    p.owner = 99;  // no agent has this index, so it collides with everyone
+    p.kind = kind;
+    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                        exactLengthFromMm(std::llround(y_mm)),
+                                        exactLengthFromMm(std::llround(z_mm))};
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                                  static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                                  static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+    return p;
+}
+
+WorldState makeInitialWorld() {
+    WorldState w;
+    w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
+    w.tick = tickFromNanos(0);
+    w.agents.push_back(makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light));      // ego (id 0)
+    w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
+    w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
+    // A grenade falling onto the forward bot (exercises fuse/proximity ->
+    // explosion -> splash) and a bouncing test ball moving down the slice.
+    // High ids so they don't alias the ego's owner-scoped shot ids.
+    w.projectiles.push_back(makeProjectile(ProjectileKind::k_grenade, 1'000'001, 1500.0, 0.0,
+                                           8000.0, 0.0, 0.0, -2000.0));
+    w.projectiles.push_back(
+        makeProjectile(ProjectileKind::k_test_ball, 1'000'002, 0.0, 0.0, 6000.0, 1000.0, 0.0, 0.0));
+    return w;
+}
+
+// A varied but fully deterministic ego-input script (bots get default/no-input
+// entries) -- movement, jets, skiing, jumps, and firing all toggled on
+// different cycles so the whole pipeline is exercised each run.
+std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
+    std::vector<WorldInput> out;
+    out.reserve(ticks);
+    for (int t = 0; t < ticks; ++t) {
+        PlayerInputState ego;
+        ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        ego.move_right = (t / 20) % 2 == 0;
+        ego.move_left = (t / 20) % 2 == 1;
+        ego.jump_key_held = (t % 50) == 0;
+        ego.jet_modifier_held = (t % 3) != 0;
+        ego.ski_key_held = (t / 30) % 2 == 0;
+        ego.fire_held = (t % 10) < 3;
+        ego.desired_weapon = WeaponType::k_chaingun;
+        ego.aim_world_position = Vec3d{50000.0, 0.0, 3000.0};
+        ego.dash_double_tap_window = 250'000'000 * ns;
+
+        WorldInput wi;
+        wi.agent_inputs.push_back(ego);
+        for (std::size_t a = 1; a < agent_count; ++a) wi.agent_inputs.push_back(PlayerInputState{});
+        out.push_back(std::move(wi));
+    }
+    return out;
+}
+
+// A compact integer fingerprint of the authoritative state -- exact fixed-point
+// fields only (no doubles), so equality is unambiguous.
+void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
+    sig.push_back(toMillimeters(a.position.x));
+    sig.push_back(toMillimeters(a.position.y));
+    sig.push_back(toMillimeters(a.position.z));
+    sig.push_back(a.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(a.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(a.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(a.energy);
+    sig.push_back(a.armor);
+    sig.push_back(a.shield);
+    sig.push_back(static_cast<std::int64_t>(a.suit_type));
+}
+
+std::vector<std::int64_t> signature(WorldState const& w) {
+    std::vector<std::int64_t> sig;
+    sig.push_back(toNanos(w.tick));
+    sig.push_back(static_cast<std::int64_t>(w.agents.size()));
+    for (PlayerState const& a : w.agents) appendAgent(sig, a);
+    sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
+    for (ProjectileState const& p : w.projectiles) {
+        sig.push_back(static_cast<std::int64_t>(p.id));
+        sig.push_back(static_cast<std::int64_t>(p.owner));
+        sig.push_back(toMillimeters(p.position.x));
+        sig.push_back(toMillimeters(p.position.y));
+        sig.push_back(toMillimeters(p.position.z));
+        sig.push_back(p.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(p.velocity.y.numerical_value_in(mm / s));
+        sig.push_back(p.velocity.z.numerical_value_in(mm / s));
+        sig.push_back(static_cast<std::int64_t>(p.kind));
+        sig.push_back(p.should_despawn ? 1 : 0);
+    }
+    sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
+    return sig;
+}
+
+TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "replay diverged at tick " << t;
+    }
+
+    // Guard against a vacuously-true test: the sim must actually have advanced
+    // (the ego fell under gravity from its 5m spawn).
+    EXPECT_LT(toMillimeters(a.agents.front().position.z), 5000);
+}
+
+}  // namespace
+}  // namespace fpsz

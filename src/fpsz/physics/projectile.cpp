@@ -59,6 +59,13 @@ constexpr double k_projectile_spawn_clearance_mm = 20.0;
 // ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
 
+// Direct-hit damage is proportional to the impact's kinetic energy
+// (½·m·v_rel²), calibrated so a chaingun round at its ~833 m/s muzzle speed
+// deals ~5: KE = ½·0.25kg·(833.33 m/s)² ≈ 86,806 J, and 86,806 · k ≈ 5. So a
+// fast light round hurts and a slow heavy one barely does. A hand-tunable
+// balance number.
+constexpr double k_damage_per_joule = 5.76e-5;
+
 // Runtime SuitType -> the suit's collision shape / mass, so every agent
 // (ego + bots, mixed suits) can be treated as a projectile target uniformly.
 // Local per-call-site dispatch (this project's "dispatch at call sites"
@@ -361,12 +368,12 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                           capsule_bottom_now, capsule_top_prev, capsule_top_now,
                                           agent_radius, &hit_t, &normal, &penetration)) {
                 // Owner self-collision grace: a freshly-fired projectile
-                // ignores the agent that fired it (owner == a) for the first
-                // k_owner_collision_grace -- passes through, no damage/
-                // despawn/bounce. EVERY OTHER agent's capsule is hit
+                // ignores the agent that fired it (owner == agent.agent_id)
+                // for the first k_owner_collision_grace -- passes through, no
+                // damage/despawn/bounce. EVERY OTHER agent's capsule is hit
                 // immediately (no grace). test_ball isn't weapon-fired (no
                 // owner) so it's exempt and always resolves.
-                bool const is_owner = (*projectiles)[i].owner == a;
+                bool const is_owner = (*projectiles)[i].owner == agent.agent_id;
                 if (kind != ProjectileKind::k_test_ball && is_owner &&
                     age < k_owner_collision_grace) {
                     continue;
@@ -377,15 +384,19 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 // by then, so resolving against the end position alone would
                 // leave it clipped through (or back outside) the wrong side.
                 positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-                // Direct-hit damage: every kind's own mass, in hitpoints, on
-                // any resolved contact -- separate from (and, for the 3
-                // exploding kinds, in addition to) the larger splash damage
-                // applyExplosionForce deals once should_despawn triggers an
-                // explosion. Floored at 1 (not just rounded) so a sub-1kg
-                // mass -- e.g. ChaingunRound's 0.25kg -- can never round down
-                // to a no-op 0 damage hit.
-                std::int64_t const direct_hit_damage = std::max<std::int64_t>(
-                    1, std::llround(properties[i].mass.numerical_value_in(kg)));
+                // Direct-hit damage scales with the impact's kinetic energy
+                // (½·m·v_rel², using the projectile's velocity relative to the
+                // agent) -- separate from (and, for the exploding kinds, on top
+                // of) the larger splash damage applyExplosionForce deals once
+                // should_despawn triggers an explosion. Floored at 1 so any
+                // real contact registers. See k_damage_per_joule for the
+                // calibration.
+                Vec3<Speed> const impact_velocity = velocities[i] - agent_v;
+                auto const impact_energy =
+                    0.5 * properties[i].mass * dot(impact_velocity, impact_velocity);
+                double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
+                std::int64_t const direct_hit_damage =
+                    std::max<std::int64_t>(1, std::llround(k_damage_per_joule * impact_joules));
                 applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
                 if (kind == ProjectileKind::k_test_ball) {
                     resolveBodyCollision(&velocities[i], properties[i].mass, &agent_v, agent_mass,
@@ -400,32 +411,35 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
-    // independently (rather than a single shared value), since the
-    // vector can hold a live mix of every ProjectileKind at once -- the
-    // direct point where dropping the Projectile template parameter
-    // matters. Combined restitution is the lesser of the two (the less
-    // bouncy material dominates the contact); a despawning projectile is
-    // skipped here too, same reasoning as the ball-vs-ego loop above.
+    // independently (rather than a single shared value), since the vector can
+    // hold a live mix of every ProjectileKind at once. Combined restitution is
+    // the lesser of the two (the less bouncy material dominates the contact); a
+    // despawning projectile is skipped here too, same as the ball-vs-agent loop.
+    //
+    // Broad phase first: only pairs whose swept AABBs overlap can possibly hit,
+    // and they come back in ascending (i, j) order -- so this resolves
+    // identically to a brute-force i<j double loop, just without its O(n^2)
+    // scan (see collision.hpp's sweptAabbOverlapPairs).
+    std::vector<Aabb> boxes(count);
     for (std::size_t i = 0; i < count; ++i) {
-        if (should_despawn[i]) continue;
-        for (std::size_t j = i + 1; j < count; ++j) {
-            if (should_despawn[j]) continue;
-            Vec3<double> normal{};
-            Length penetration{};
-            double hit_t = 0.0;
-            if (sweptSphereSphereOverlap(prev_positions[i], positions[i],
-                                         properties[i].radius_mm * mm, prev_positions[j],
-                                         positions[j], properties[j].radius_mm * mm, &hit_t,
-                                         &normal, &penetration)) {
-                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
-                double const combined_restitution =
-                    std::min(properties[i].restitution, properties[j].restitution);
-                resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
-                                     properties[j].mass, normal, combined_restitution);
-                positions[i] = positions[i] + normal * (penetration * 0.5);
-                positions[j] = positions[j] - normal * (penetration * 0.5);
-            }
+        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius_mm * mm);
+    }
+    for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
+        if (should_despawn[i] || should_despawn[j]) continue;
+        Vec3<double> normal{};
+        Length penetration{};
+        double hit_t = 0.0;
+        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius_mm * mm,
+                                     prev_positions[j], positions[j], properties[j].radius_mm * mm,
+                                     &hit_t, &normal, &penetration)) {
+            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+            positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
+            double const combined_restitution =
+                std::min(properties[i].restitution, properties[j].restitution);
+            resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],
+                                 properties[j].mass, normal, combined_restitution);
+            positions[i] = positions[i] + normal * (penetration * 0.5);
+            positions[j] = positions[j] - normal * (penetration * 0.5);
         }
     }
 

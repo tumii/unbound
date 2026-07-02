@@ -53,6 +53,20 @@ Capsule capsuleForSuitType(SuitType suit_type) {
     return volumeOf<LightSuit>();
 }
 
+// Runtime SuitType -> that suit's max armor (health), for sizing the health
+// bar's filled fraction. Same call-site-dispatch pattern as capsuleForSuitType.
+std::int32_t armorMaxForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::armorMax();
+        case SuitType::k_medium:
+            return MediumSuit::armorMax();
+        case SuitType::k_heavy:
+            return HeavySuit::armorMax();
+    }
+    return LightSuit::armorMax();
+}
+
 SDL_FPoint worldToScreen(Camera const& camera, double world_x, double world_z) {
     SDL_FPoint p;
     p.x = static_cast<float>(camera.origin_screen_x + world_x * camera.pixels_per_mm);
@@ -209,6 +223,61 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
     SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
 }
 
+// --- Per-capsule health/shield readout (drawn above each agent) ---
+
+// Blue capsule border: a slightly larger capsule drawn behind the body. Solid
+// while a shield remains; blinks while it regenerates.
+constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
+constexpr double k_capsule_border_px = 3.0;
+constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
+
+// Health + shield bars, in screen pixels. Width follows the capsule's on-screen
+// size but is clamped to a minimum so the readout stays legible when zoomed out.
+constexpr float k_health_bar_height_px = 10.0f;
+constexpr float k_status_bar_border_px = 2.0f;  // white frame thickness (outset)
+constexpr float k_status_bar_min_width_px = 44.0f;
+constexpr float k_status_bar_gap_px = 7.0f;  // above the capsule's top
+
+// Green health bar with a white border frame, and the shield bar as a
+// semi-transparent blue overlay sized to cover the health bar AND its border
+// exactly, filled left-to-right by shield fraction.
+void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
+                           double capsule_top_z, double radius_mm, PlayerState const& state) {
+    double const armor_max = static_cast<double>(armorMaxForSuitType(state.suit_type));
+    float const armor_frac =
+        armor_max > 0.0 ? static_cast<float>(std::clamp(state.armor / armor_max, 0.0, 1.0)) : 0.0f;
+    float const shield_frac = static_cast<float>(
+        std::clamp(static_cast<double>(state.shield) / k_shield_max_hitpoints, 0.0, 1.0));
+
+    SDL_FPoint const top = worldToScreen(camera, center_s, capsule_top_z);
+    float const bar_w = std::max(k_status_bar_min_width_px,
+                                 static_cast<float>(2.0 * radius_mm * camera.pixels_per_mm));
+    float const b = k_status_bar_border_px;
+    float const inner_left = top.x - bar_w * 0.5f;
+    // Stack upward from `gap` above the capsule: border (b) + bar (H) + border (b).
+    float const inner_top = top.y - k_status_bar_gap_px - b - k_health_bar_height_px;
+
+    SDL_FRect const border_rect{inner_left - b, inner_top - b, bar_w + 2.0f * b,
+                                k_health_bar_height_px + 2.0f * b};
+    SDL_FRect const inner_rect{inner_left, inner_top, bar_w, k_health_bar_height_px};
+
+    // White border frame (filled outset), then dark backing, then green fill.
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    SDL_RenderFillRect(renderer, &border_rect);
+    SDL_SetRenderDrawColor(renderer, 20, 20, 24, 230);
+    SDL_RenderFillRect(renderer, &inner_rect);
+    SDL_FRect const health_fill{inner_left, inner_top, bar_w * armor_frac, k_health_bar_height_px};
+    SDL_SetRenderDrawColor(renderer, 60, 200, 80, 255);
+    SDL_RenderFillRect(renderer, &health_fill);
+
+    // Shield: semi-transparent blue overlay covering the health bar + border
+    // exactly (same rect as border_rect), filled left-to-right by shield frac.
+    SDL_FRect const shield_fill{border_rect.x, border_rect.y, border_rect.w * shield_frac,
+                                border_rect.h};
+    SDL_SetRenderDrawColor(renderer, 70, 140, 255, 130);
+    SDL_RenderFillRect(renderer, &shield_fill);
+}
+
 }  // namespace
 
 double sliceCoordinate(Slice const& slice, double world_x, double world_y) {
@@ -324,11 +393,29 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, SDL_FColor const& color) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
+    double const radius_mm = capsule.radiusMm();
+    double const height_mm = capsule.heightMm();
     double const s =
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
                         static_cast<double>(state.position.y.numerical_value_in(mm)));
-    drawCapsule(renderer, camera, s, static_cast<double>(state.position.z.numerical_value_in(mm)),
-                capsule.radiusMm(), capsule.heightMm(), color);
+    double const base_z = static_cast<double>(state.position.z.numerical_value_in(mm));
+
+    // Blue shield border: solid while a shield remains, blinking while it's
+    // regenerating (no-damage gate open and not yet full). Drawn as a slightly
+    // larger capsule behind the body so it reads as an outline ring.
+    bool const gate_open = !state.last_damage.has_value() ||
+                           (state.timestamp - *state.last_damage) >= k_shield_regen_delay;
+    bool const regenerating = gate_open && state.shield < k_shield_max_hitpoints;
+    bool const blink_on = (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
+    bool const draw_border = regenerating ? blink_on : (state.shield > 0);
+    if (draw_border) {
+        double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
+        drawCapsule(renderer, camera, s, base_z - border_mm, radius_mm + border_mm,
+                    height_mm + 2.0 * border_mm, k_shield_border_color);
+    }
+
+    drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
+    drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state);
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,

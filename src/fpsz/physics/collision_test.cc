@@ -530,4 +530,29 @@ TEST(ResolveBodyCollisionTest, NoOpWhenAlreadySeparating) {
     EXPECT_NEAR(asMmS(vb.z), asMmS(vb_before.z), 1e-9);
 }
 
+// --- Broad phase ---
+
+TEST(SweptAabbOverlapPairsTest, ReportsOnlyOverlappingBoxesInAscendingOrder) {
+    std::vector<Aabb> const boxes = {
+        sweptSphereAabb(pos(0, 0, 0), pos(0, 0, 0), 100.0 * mm),        // 0
+        sweptSphereAabb(pos(150, 0, 0), pos(150, 0, 0), 100.0 * mm),    // 1: overlaps 0
+        sweptSphereAabb(pos(1000, 0, 0), pos(1000, 0, 0), 100.0 * mm),  // 2: x-separated
+        sweptSphereAabb(pos(0, 0, 1000), pos(0, 0, 1000), 100.0 * mm),  // 3: z-separated
+    };
+    std::vector<std::pair<int, int>> const expected = {{0, 1}};
+    EXPECT_EQ(sweptAabbOverlapPairs(boxes), expected);
+}
+
+TEST(SweptAabbOverlapPairsTest, SweptBoxCatchesATargetInItsPath) {
+    // A fast mover whose end position is well past a static target, but whose
+    // swept AABB still bounds the target it passes -- the tunneling case the
+    // broad phase must not prune away.
+    std::vector<Aabb> const boxes = {
+        sweptSphereAabb(pos(0, 0, 0), pos(500, 0, 0), 100.0 * mm),    // 0: sweeps across
+        sweptSphereAabb(pos(400, 0, 0), pos(400, 0, 0), 100.0 * mm),  // 1: in its path
+    };
+    std::vector<std::pair<int, int>> const expected = {{0, 1}};
+    EXPECT_EQ(sweptAabbOverlapPairs(boxes), expected);
+}
+
 }  // namespace fpsz

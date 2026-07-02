@@ -1,0 +1,228 @@
+#include "src/fpsz/sync/serialization.hpp"
+
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/physics/world_state.hpp"
+
+// Round-trip: serialize -> deserialize must reproduce every authoritative
+// field exactly (PlayerState::debug is deliberately not encoded). A deliberately
+// varied fixture exercises both optional branches, non-zero cooldowns, multiple
+// agents/projectiles/explosions, and a non-axis slice.
+namespace fpsz {
+namespace {
+
+// Fingerprints of the *serialized* fields, as exact integers (doubles bit-cast)
+// so equality is unambiguous.
+void appendOptTick(std::vector<std::int64_t>& sig, std::optional<TickPoint> const& o) {
+    sig.push_back(o.has_value() ? 1 : 0);
+    sig.push_back(o.has_value() ? toNanos(*o) : 0);
+}
+
+void appendVec3d(std::vector<std::int64_t>& sig, Vec3d const& v) {
+    sig.push_back(std::bit_cast<std::int64_t>(v.x));
+    sig.push_back(std::bit_cast<std::int64_t>(v.y));
+    sig.push_back(std::bit_cast<std::int64_t>(v.z));
+}
+
+void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
+    sig.push_back(toNanos(p.timestamp));
+    sig.push_back(static_cast<std::int64_t>(p.agent_id));
+    sig.push_back(static_cast<std::int64_t>(p.projectiles_spawned));
+    sig.push_back(toMillimeters(p.position.x));
+    sig.push_back(toMillimeters(p.position.y));
+    sig.push_back(toMillimeters(p.position.z));
+    sig.push_back(toMillimeters(p.prev_position.x));
+    sig.push_back(toMillimeters(p.prev_position.y));
+    sig.push_back(toMillimeters(p.prev_position.z));
+    sig.push_back(p.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(p.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(p.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(p.energy);
+    sig.push_back(p.armor);
+    sig.push_back(p.shield);
+    appendOptTick(sig, p.last_damage);
+    sig.push_back(static_cast<std::int64_t>(p.suit_type));
+    sig.push_back(p.grounded ? 1 : 0);
+    sig.push_back(p.jetting ? 1 : 0);
+    sig.push_back(p.prev_jump_held ? 1 : 0);
+    sig.push_back(p.prev_jet_held ? 1 : 0);
+    appendOptTick(sig, p.last_jet_press);
+    sig.push_back(static_cast<std::int64_t>(p.current_weapon));
+    for (NanosecondI64 const& c : p.weapon_cooldown_remaining) sig.push_back(toNanos(c));
+    sig.push_back(p.prev_fire_held ? 1 : 0);
+    sig.push_back(p.fire_requested_this_tick ? 1 : 0);
+    sig.push_back(static_cast<std::int64_t>(p.fired_weapon));
+}
+
+std::vector<std::int64_t> signature(WorldState const& w) {
+    std::vector<std::int64_t> sig;
+    sig.push_back(toNanos(w.tick));
+    appendVec3d(sig, w.slice.origin);
+    appendVec3d(sig, w.slice.direction);
+    sig.push_back(static_cast<std::int64_t>(w.agents.size()));
+    for (PlayerState const& a : w.agents) appendPlayer(sig, a);
+    sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
+    for (ProjectileState const& p : w.projectiles) {
+        sig.push_back(static_cast<std::int64_t>(p.id));
+        sig.push_back(static_cast<std::int64_t>(p.owner));
+        sig.push_back(toNanos(p.spawn_timestamp));
+        sig.push_back(toMillimeters(p.position.x));
+        sig.push_back(toMillimeters(p.position.z));
+        sig.push_back(p.velocity.x.numerical_value_in(mm / s));
+        sig.push_back(static_cast<std::int64_t>(p.kind));
+        sig.push_back(p.should_despawn ? 1 : 0);
+    }
+    sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
+    for (Explosion const& e : w.explosions) {
+        sig.push_back(toMillimeters(e.position.x));
+        sig.push_back(std::bit_cast<std::int64_t>(e.radius_mm));
+        sig.push_back(static_cast<std::int64_t>(e.source_projectile_kind));
+        sig.push_back(toNanos(e.spawn_timestamp));
+    }
+    return sig;
+}
+
+PlayerState makeAgentAlpha() {
+    PlayerState p;
+    p.timestamp = tickFromNanos(1'230'000'000);
+    p.agent_id = 7;
+    p.projectiles_spawned = 42;
+    p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.prev_position = Vec3Point<ExactLength>{1200 * mm, -560 * mm, 8800 * mm};
+    p.velocity = Vec3<ExactSpeed>{340 * (mm / s), -12 * (mm / s), 5678 * (mm / s)};
+    p.energy = 815;
+    p.armor = 273;
+    p.shield = 199;
+    p.last_damage = tickFromNanos(1'100'000'000);  // present branch
+    p.suit_type = SuitType::k_heavy;
+    p.grounded = true;
+    p.jetting = false;
+    p.prev_jump_held = true;
+    p.prev_jet_held = true;
+    p.last_jet_press = tickFromNanos(1'050'000'000);  // present branch
+    p.current_weapon = WeaponType::k_grenade_launcher;
+    p.weapon_cooldown_remaining[0] = 10'000'000 * ns;
+    p.weapon_cooldown_remaining[2] = 250'000'000 * ns;
+    p.prev_fire_held = true;
+    p.fire_requested_this_tick = true;
+    p.fired_weapon = WeaponType::k_chaingun;
+    return p;
+}
+
+PlayerState makeAgentBeta() {
+    PlayerState p;
+    p.timestamp = tickFromNanos(1'230'000'000);
+    p.agent_id = 9;
+    p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
+    p.prev_position = p.position;
+    p.suit_type = SuitType::k_light;
+    p.last_damage = std::nullopt;     // absent branch
+    p.last_jet_press = std::nullopt;  // absent branch
+    p.current_weapon = WeaponType::k_melee;
+    return p;
+}
+
+WorldState makeVariedWorld() {
+    WorldState w;
+    w.tick = tickFromNanos(1'230'000'000);
+    w.slice = Slice{Vec3d{500.0, -250.0, 0.0}, Vec3d{0.6, 0.8, 0.0}};  // non-axis
+    w.agents = {makeAgentAlpha(), makeAgentBeta()};
+
+    ProjectileState grenade;
+    grenade.id = (7ULL << 32) | 41;
+    grenade.owner = 7;
+    grenade.spawn_timestamp = tickFromNanos(1'000'000'000);
+    grenade.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
+    grenade.prev_position = Vec3Point<ExactLength>{1990 * mm, 10 * mm, 3050 * mm};
+    grenade.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), -5000 * (mm / s)};
+    grenade.kind = ProjectileKind::k_grenade;
+    grenade.should_despawn = true;
+
+    ProjectileState round;
+    round.id = (7ULL << 32) | 42;
+    round.owner = 7;
+    round.spawn_timestamp = tickFromNanos(1'200'000'000);
+    round.position = Vec3Point<ExactLength>{2500 * mm, 0 * mm, 3200 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{9000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    round.kind = ProjectileKind::k_chaingun_round;
+
+    w.projectiles = {grenade, round};
+
+    Explosion boom;
+    boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
+    boom.radius_mm = 4000.0;
+    boom.source_projectile_kind = ProjectileKind::k_grenade;
+    boom.spawn_timestamp = tickFromNanos(1'230'000'000);
+    w.explosions = {boom};
+    return w;
+}
+
+TEST(SerializationTest, WorldStateRoundTrips) {
+    WorldState const original = makeVariedWorld();
+    std::vector<std::byte> const bytes = serializeWorldState(original);
+    WorldState const restored = deserializeWorldState(bytes);
+    EXPECT_EQ(signature(restored), signature(original));
+}
+
+TEST(SerializationTest, WorldInputRoundTrips) {
+    WorldInput original;
+    PlayerInputState ego;
+    ego.timestamp = tickFromNanos(990'000'000);
+    ego.move_right = true;
+    ego.jet_modifier_held = true;
+    ego.fire_held = true;
+    ego.desired_weapon = WeaponType::k_mortar;
+    ego.aim_world_position = Vec3d{12345.5, -678.25, 90.125};
+    ego.dash_double_tap_window = 250'000'000 * ns;
+    original.agent_inputs.push_back(ego);
+    original.agent_inputs.push_back(PlayerInputState{});  // a default (bot) input
+
+    std::vector<std::byte> const bytes = serializeWorldInput(original);
+    WorldInput const restored = deserializeWorldInput(bytes);
+
+    ASSERT_EQ(restored.agent_inputs.size(), original.agent_inputs.size());
+    for (std::size_t i = 0; i < original.agent_inputs.size(); ++i) {
+        PlayerInputState const& a = original.agent_inputs[i];
+        PlayerInputState const& b = restored.agent_inputs[i];
+        EXPECT_EQ(toNanos(a.timestamp), toNanos(b.timestamp));
+        EXPECT_EQ(a.move_left, b.move_left);
+        EXPECT_EQ(a.move_right, b.move_right);
+        EXPECT_EQ(a.jump_key_held, b.jump_key_held);
+        EXPECT_EQ(a.ski_key_held, b.ski_key_held);
+        EXPECT_EQ(a.jet_modifier_held, b.jet_modifier_held);
+        EXPECT_EQ(a.fire_held, b.fire_held);
+        EXPECT_EQ(a.desired_weapon, b.desired_weapon);
+        EXPECT_EQ(a.aim_world_position.x, b.aim_world_position.x);
+        EXPECT_EQ(a.aim_world_position.y, b.aim_world_position.y);
+        EXPECT_EQ(a.aim_world_position.z, b.aim_world_position.z);
+        EXPECT_EQ(toNanos(a.dash_double_tap_window), toNanos(b.dash_double_tap_window));
+    }
+}
+
+TEST(SerializationTest, TruncatedBufferThrows) {
+    std::vector<std::byte> bytes = serializeWorldState(makeVariedWorld());
+    bytes.resize(bytes.size() / 2);
+    EXPECT_THROW(deserializeWorldState(bytes), std::runtime_error);
+    EXPECT_THROW(deserializeWorldState({}), std::runtime_error);  // empty -> bad magic/underflow
+}
+
+TEST(SerializationTest, WrongMagicThrows) {
+    std::vector<std::byte> const input_bytes = serializeWorldInput(WorldInput{});
+    EXPECT_THROW(deserializeWorldState(input_bytes), std::runtime_error);
+}
+
+}  // namespace
+}  // namespace fpsz
