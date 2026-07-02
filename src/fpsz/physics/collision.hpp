@@ -1,5 +1,8 @@
 #pragma once
 
+#include <utility>
+#include <vector>
+
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/core/vec3.hpp"
@@ -134,5 +137,29 @@ bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> co
 // move.
 void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
                           KilogramF64 mass_b, Vec3<double> const& normal, double restitution);
+
+// --- Broad phase: prune the O(n^2) pairwise sweep down to just the pairs
+// whose swept motion could possibly overlap this tick, so the expensive
+// narrow-phase sweep only runs on candidates. ---
+
+// Axis-aligned bounding box in typed length space.
+struct Aabb {
+    Vec3<Length> min;
+    Vec3<Length> max;
+};
+
+// The AABB of a sphere of `radius` swept linearly from `start` to `end` -- it
+// bounds the body's whole tick of motion, so two swept spheres whose boxes
+// don't overlap cannot possibly collide this tick.
+Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length radius);
+
+// The index pairs (i < j) whose AABBs overlap, returned in ascending (i, then
+// j) order -- the only pairs a narrow-phase sweep can report a hit for. A
+// caller iterates these exactly as it would a brute-force i<j double loop, just
+// skipping the non-overlapping majority: identical results, no O(n^2) scan.
+// Conservative -- never omits a truly-overlapping pair (it may include extra
+// ones the narrow phase then rejects). Sort-and-sweep on x: O(n log n + k) for
+// k reported pairs, versus O(n^2) brute force.
+std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes);
 
 }  // namespace fpsz

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
+#include <utility>
+#include <vector>
 
 namespace fpsz {
 
@@ -171,6 +174,45 @@ void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Spee
         -(1.0 + restitution) * relative_normal_velocity / (1.0 / mass_a + 1.0 / mass_b);
     *velocity_a = *velocity_a + normal * (impulse / mass_a);
     *velocity_b = *velocity_b - normal * (impulse / mass_b);
+}
+
+Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length radius) {
+    Aabb box;
+    box.min = Vec3<Length>{std::min(start.x, end.x) - radius, std::min(start.y, end.y) - radius,
+                           std::min(start.z, end.z) - radius};
+    box.max = Vec3<Length>{std::max(start.x, end.x) + radius, std::max(start.y, end.y) + radius,
+                           std::max(start.z, end.z) + radius};
+    return box;
+}
+
+std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes) {
+    int const n = static_cast<int>(boxes.size());
+    std::vector<int> order(static_cast<std::size_t>(n));
+    std::iota(order.begin(), order.end(), 0);
+    // Sort by AABB min-x so a forward sweep only ever has to consider still-open
+    // boxes (those whose max-x hasn't passed the current min-x).
+    std::sort(order.begin(), order.end(),
+              [&](int a, int b) { return boxes[a].min.x < boxes[b].min.x; });
+
+    std::vector<std::pair<int, int>> pairs;
+    std::vector<int> active;  // indices still open on the x sweep
+    for (int idx : order) {
+        Length const x_min = boxes[idx].min.x;
+        std::erase_if(active, [&](int a) { return boxes[a].max.x < x_min; });
+        for (int a : active) {
+            Aabb const& box_a = boxes[a];
+            Aabb const& box_b = boxes[idx];
+            // x already overlaps (sweep invariant); confirm y and z.
+            bool const overlap_yz = box_a.max.y >= box_b.min.y && box_a.min.y <= box_b.max.y &&
+                                    box_a.max.z >= box_b.min.z && box_a.min.z <= box_b.max.z;
+            if (overlap_yz) pairs.emplace_back(std::min(a, idx), std::max(a, idx));
+        }
+        active.push_back(idx);
+    }
+    // Ascending (i, j) so callers resolve pairs in the same order a brute-force
+    // i<j double loop would.
+    std::sort(pairs.begin(), pairs.end());
+    return pairs;
 }
 
 int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius) {

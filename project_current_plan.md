@@ -10,6 +10,33 @@ game renders natively.
 Baseline assumption: the mp-units strong-typing migration is complete (treat typed physics
 as status quo).
 
+**Status:** Phases 0 and 1 done.
+- Phase 0: `-ffp-contract=off` set; `WorldState`/`WorldInput`/`stepWorld` landed
+  (`physics/world_state.hpp`, `physics/world_step.cpp`); `main.cpp`'s `runPhysicsThread` is a
+  thin driver over `stepWorld`; replay determinism test passes (`physics/replay_test.cc`).
+- Phase 1: stable `PlayerState::agent_id` + owner-scoped deterministic projectile ids
+  (`(agent_id << 32) | projectiles_spawned`); `ProjectileState::owner` is now a stable id, not
+  a vector index, so removing a dead agent never invalidates it; `WorldState::next_projectile_id`
+  removed; `k_ego_agent_id` added. N-agents-local was already satisfied (bots are agents).
+- Phase 2: `StateHistory` ring buffer (`sync/state_history.hpp`) — bounded (tick, WorldState,
+  WorldInput) window; tests cover the capacity bound and the rollback property (rewind to a
+  retained tick, replay recorded inputs, reproduce recorded states exactly). Versioned
+  little-endian serialization (`sync/serialization.{hpp,cpp}`) for WorldState/WorldInput with
+  round-trip + truncation/magic tests. Both are substrate — not yet wired into the running app
+  (no consumer until the testbench/transport); wire when Phase 3/4 needs live recording.
+- Phase 3: sweep-and-prune broad-phase (`collision.hpp`: `Aabb`, `sweptSphereAabb`,
+  `sweptAabbOverlapPairs`) now backs the ball-vs-ball resolution — candidate pairs processed in
+  ascending (i,j) order, so results stay byte-identical to the old O(n²) loop (replay + 2-ball
+  tests confirm). The `collision_performance_test` was repointed at the *real*
+  `resolveProjectileCollisions` path: ball-vs-ball over 1024 projectiles dropped from ~28-34ms
+  to ~0.14ms (~200×), well under the 10ms budget. **Whole suite is green (12/12).** Ball-vs-agent
+  and agent-agent stay brute-force (few agents in practice; 64×1024 ball-vs-capsule measures
+  ~4.7ms, under budget) — broad-phase them later only if agent counts grow.
+
+Next: Phase 4 (canonical device-independent input → headless server runner → transport +
+snapshot correction). State-history/serialization from Phase 2 are the substrate; wire them
+into the app when the server/testbench consumes them.
+
 ---
 
 ## Decisions already taken

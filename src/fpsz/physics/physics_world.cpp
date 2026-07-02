@@ -484,6 +484,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
+    // Identity/bookkeeping the physics never touches but that must survive
+    // every tick -- step() rebuilds `out` from scratch, so anything not copied
+    // here silently resets (see PlayerState).
+    out.agent_id = prev.agent_id;
+    out.projectiles_spawned = prev.projectiles_spawned;
     out.position = toExactLengthPoint(new_pos);
     // The other end of this tick's swept capsule path (where the agent was
     // before this step), so resolveProjectileCollisions can sweep it.

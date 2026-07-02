@@ -9,6 +9,7 @@ cc_library(
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
+        "world_step.cpp",
     ],
     hdrs = [
         "collision.hpp",
@@ -23,6 +24,7 @@ cc_library(
         "suit.hpp",
         "volume.hpp",
         "weapon.hpp",
+        "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -92,6 +94,15 @@ cc_test(
 cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "replay_test",
+    srcs = ["replay_test.cc"],
     deps = [
         ":physics",
         "@googletest//:gtest_main",

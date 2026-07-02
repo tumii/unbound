@@ -75,14 +75,18 @@ template <typename T>
 concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, ProjectileEntity<T>>;
 
 struct ProjectileState {
-    std::uint64_t id = 0;  // stable identity across ticks, e.g. for per-ball trail rendering
-    // The agent that fired this projectile (0 = the player ego; bots and,
-    // eventually, networked players get their own ids). Foundation for
-    // scoping the owner self-collision grace to *its* firer only -- a shot
-    // passes through the agent that fired it for the first few ticks, but
-    // must hit any OTHER agent's capsule immediately (see
-    // resolveProjectileCollisions / k_owner_collision_grace). Today only the
-    // ego fires, so this is 0 in practice.
+    // Stable, deterministic identity: (owner << 32) | the firer's own
+    // per-agent spawn counter, minted by stepWorld -- unique across owners and
+    // reproducible from the input stream (used e.g. for per-ball trail
+    // rendering and, later, network reference).
+    std::uint64_t id = 0;
+    // The stable agent id (PlayerState::agent_id, NOT a vector index) of the
+    // agent that fired this projectile (ego = 0; bots and networked players
+    // get their own). Scopes the self-collision grace to *its* firer only -- a
+    // shot passes through the agent that fired it for the first few ticks but
+    // hits any OTHER agent immediately (see resolveProjectileCollisions /
+    // k_owner_collision_grace). Being a stable id (not an index), it stays
+    // correct even as agents are added/removed mid-round.
     std::uint64_t owner = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
     Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick

@@ -1,0 +1,315 @@
+#include "src/fpsz/sync/serialization.hpp"
+
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+
+#include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/weapon.hpp"
+
+namespace fpsz {
+
+namespace {
+
+using Bytes = std::vector<std::byte>;
+
+// Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
+// one; bump k_format_version on any wire-layout change.
+constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;  // "FSWZ"
+constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;  // "FSIZ"
+constexpr std::uint8_t k_format_version = 1;
+
+// --- Little-endian fixed-width primitives ---
+
+void putU8(Bytes& b, std::uint8_t v) { b.push_back(std::byte{v}); }
+void putU32(Bytes& b, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
+}
+void putU64(Bytes& b, std::uint64_t v) {
+    for (int i = 0; i < 8; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
+}
+void putI32(Bytes& b, std::int32_t v) { putU32(b, std::bit_cast<std::uint32_t>(v)); }
+void putI64(Bytes& b, std::int64_t v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
+void putF64(Bytes& b, double v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
+void putBool(Bytes& b, bool v) { putU8(b, v ? 1 : 0); }
+
+class Reader {
+   public:
+    explicit Reader(Bytes const& bytes) : m_bytes(bytes) {}
+
+    std::uint8_t u8() {
+        if (m_pos + 1 > m_bytes.size()) throw std::runtime_error("deserialize: buffer underflow");
+        return std::to_integer<std::uint8_t>(m_bytes[m_pos++]);
+    }
+    std::uint32_t u32() {
+        std::uint32_t v = 0;
+        for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(u8()) << (8 * i);
+        return v;
+    }
+    std::uint64_t u64() {
+        std::uint64_t v = 0;
+        for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(u8()) << (8 * i);
+        return v;
+    }
+    std::int32_t i32() { return std::bit_cast<std::int32_t>(u32()); }
+    std::int64_t i64() { return std::bit_cast<std::int64_t>(u64()); }
+    double f64() { return std::bit_cast<double>(u64()); }
+    bool boolean() { return u8() != 0; }
+
+   private:
+    Bytes const& m_bytes;
+    std::size_t m_pos = 0;
+};
+
+// --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
+
+void putTick(Bytes& b, TickPoint t) { putI64(b, toNanos(t)); }
+TickPoint getTick(Reader& r) { return tickFromNanos(r.i64()); }
+
+void putNanos(Bytes& b, NanosecondI64 n) { putI64(b, toNanos(n)); }
+NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
+
+void putLen(Bytes& b, ExactLength q) { putI64(b, toMillimeters(q)); }
+ExactLength getLen(Reader& r) { return exactLengthFromMm(r.i64()); }
+
+void putSpeed(Bytes& b, ExactSpeed q) { putI64(b, q.numerical_value_in(mm / s)); }
+ExactSpeed getSpeed(Reader& r) { return r.i64() * (mm / s); }
+
+void putPoint(Bytes& b, Vec3Point<ExactLength> const& p) {
+    putLen(b, p.x);
+    putLen(b, p.y);
+    putLen(b, p.z);
+}
+Vec3Point<ExactLength> getPoint(Reader& r) {
+    ExactLength const x = getLen(r);
+    ExactLength const y = getLen(r);
+    ExactLength const z = getLen(r);
+    return Vec3Point<ExactLength>{x, y, z};
+}
+
+void putVel(Bytes& b, Vec3<ExactSpeed> const& v) {
+    putSpeed(b, v.x);
+    putSpeed(b, v.y);
+    putSpeed(b, v.z);
+}
+Vec3<ExactSpeed> getVel(Reader& r) {
+    ExactSpeed const x = getSpeed(r);
+    ExactSpeed const y = getSpeed(r);
+    ExactSpeed const z = getSpeed(r);
+    return Vec3<ExactSpeed>{x, y, z};
+}
+
+void putVec3d(Bytes& b, Vec3d const& v) {
+    putF64(b, v.x);
+    putF64(b, v.y);
+    putF64(b, v.z);
+}
+Vec3d getVec3d(Reader& r) {
+    double const x = r.f64();
+    double const y = r.f64();
+    double const z = r.f64();
+    return Vec3d{x, y, z};
+}
+
+void putOptTick(Bytes& b, std::optional<TickPoint> const& o) {
+    putBool(b, o.has_value());
+    if (o.has_value()) putTick(b, *o);
+}
+std::optional<TickPoint> getOptTick(Reader& r) {
+    if (!r.boolean()) return std::nullopt;
+    return getTick(r);
+}
+
+// --- Aggregate encoders/decoders ---
+
+void putSlice(Bytes& b, Slice const& s) {
+    putVec3d(b, s.origin);
+    putVec3d(b, s.direction);
+}
+Slice getSlice(Reader& r) {
+    Slice s;
+    s.origin = getVec3d(r);
+    s.direction = getVec3d(r);
+    return s;
+}
+
+void putInput(Bytes& b, PlayerInputState const& in) {
+    putTick(b, in.timestamp);
+    putBool(b, in.move_left);
+    putBool(b, in.move_right);
+    putBool(b, in.jump_key_held);
+    putBool(b, in.ski_key_held);
+    putBool(b, in.jet_modifier_held);
+    putVec3d(b, in.aim_world_position);
+    putBool(b, in.fire_held);
+    putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
+    putNanos(b, in.dash_double_tap_window);
+}
+PlayerInputState getInput(Reader& r) {
+    PlayerInputState in;
+    in.timestamp = getTick(r);
+    in.move_left = r.boolean();
+    in.move_right = r.boolean();
+    in.jump_key_held = r.boolean();
+    in.ski_key_held = r.boolean();
+    in.jet_modifier_held = r.boolean();
+    in.aim_world_position = getVec3d(r);
+    in.fire_held = r.boolean();
+    in.desired_weapon = static_cast<WeaponType>(r.u8());
+    in.dash_double_tap_window = getNanos(r);
+    return in;
+}
+
+void putPlayer(Bytes& b, PlayerState const& p) {
+    putTick(b, p.timestamp);
+    putU64(b, p.agent_id);
+    putU64(b, p.projectiles_spawned);
+    putPoint(b, p.position);
+    putPoint(b, p.prev_position);
+    putVel(b, p.velocity);
+    putI32(b, p.energy);
+    putI32(b, p.armor);
+    putI32(b, p.shield);
+    putOptTick(b, p.last_damage);
+    putU8(b, static_cast<std::uint8_t>(p.suit_type));
+    putBool(b, p.grounded);
+    putBool(b, p.jetting);
+    putBool(b, p.prev_jump_held);
+    putBool(b, p.prev_jet_held);
+    putOptTick(b, p.last_jet_press);
+    putU8(b, static_cast<std::uint8_t>(p.current_weapon));
+    for (NanosecondI64 const& cooldown : p.weapon_cooldown_remaining) putNanos(b, cooldown);
+    putBool(b, p.prev_fire_held);
+    putBool(b, p.fire_requested_this_tick);
+    putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
+    // PlayerState::debug intentionally omitted (render-side, recomputed).
+}
+PlayerState getPlayer(Reader& r) {
+    PlayerState p;
+    p.timestamp = getTick(r);
+    p.agent_id = r.u64();
+    p.projectiles_spawned = r.u64();
+    p.position = getPoint(r);
+    p.prev_position = getPoint(r);
+    p.velocity = getVel(r);
+    p.energy = r.i32();
+    p.armor = r.i32();
+    p.shield = r.i32();
+    p.last_damage = getOptTick(r);
+    p.suit_type = static_cast<SuitType>(r.u8());
+    p.grounded = r.boolean();
+    p.jetting = r.boolean();
+    p.prev_jump_held = r.boolean();
+    p.prev_jet_held = r.boolean();
+    p.last_jet_press = getOptTick(r);
+    p.current_weapon = static_cast<WeaponType>(r.u8());
+    for (NanosecondI64& cooldown : p.weapon_cooldown_remaining) cooldown = getNanos(r);
+    p.prev_fire_held = r.boolean();
+    p.fire_requested_this_tick = r.boolean();
+    p.fired_weapon = static_cast<WeaponType>(r.u8());
+    return p;
+}
+
+void putProjectile(Bytes& b, ProjectileState const& p) {
+    putU64(b, p.id);
+    putU64(b, p.owner);
+    putTick(b, p.spawn_timestamp);
+    putPoint(b, p.position);
+    putPoint(b, p.prev_position);
+    putVel(b, p.velocity);
+    putU8(b, static_cast<std::uint8_t>(p.kind));
+    putBool(b, p.should_despawn);
+}
+ProjectileState getProjectile(Reader& r) {
+    ProjectileState p;
+    p.id = r.u64();
+    p.owner = r.u64();
+    p.spawn_timestamp = getTick(r);
+    p.position = getPoint(r);
+    p.prev_position = getPoint(r);
+    p.velocity = getVel(r);
+    p.kind = static_cast<ProjectileKind>(r.u8());
+    p.should_despawn = r.boolean();
+    return p;
+}
+
+void putExplosion(Bytes& b, Explosion const& e) {
+    putPoint(b, e.position);
+    putF64(b, e.radius_mm);
+    putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
+    putTick(b, e.spawn_timestamp);
+}
+Explosion getExplosion(Reader& r) {
+    Explosion e;
+    e.position = getPoint(r);
+    e.radius_mm = r.f64();
+    e.source_projectile_kind = static_cast<ProjectileKind>(r.u8());
+    e.spawn_timestamp = getTick(r);
+    return e;
+}
+
+}  // namespace
+
+std::vector<std::byte> serializeWorldState(WorldState const& state) {
+    Bytes b;
+    putU32(b, k_world_state_magic);
+    putU8(b, k_format_version);
+    putTick(b, state.tick);
+    putSlice(b, state.slice);
+    putU32(b, static_cast<std::uint32_t>(state.agents.size()));
+    for (PlayerState const& a : state.agents) putPlayer(b, a);
+    putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
+    for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
+    putU32(b, static_cast<std::uint32_t>(state.explosions.size()));
+    for (Explosion const& e : state.explosions) putExplosion(b, e);
+    return b;
+}
+
+WorldState deserializeWorldState(std::vector<std::byte> const& bytes) {
+    Reader r(bytes);
+    if (r.u32() != k_world_state_magic)
+        throw std::runtime_error("deserialize: bad WorldState magic");
+    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    WorldState state;
+    state.tick = getTick(r);
+    state.slice = getSlice(r);
+    std::uint32_t const agent_count = r.u32();
+    state.agents.reserve(agent_count);
+    for (std::uint32_t i = 0; i < agent_count; ++i) state.agents.push_back(getPlayer(r));
+    std::uint32_t const projectile_count = r.u32();
+    state.projectiles.reserve(projectile_count);
+    for (std::uint32_t i = 0; i < projectile_count; ++i)
+        state.projectiles.push_back(getProjectile(r));
+    std::uint32_t const explosion_count = r.u32();
+    state.explosions.reserve(explosion_count);
+    for (std::uint32_t i = 0; i < explosion_count; ++i) state.explosions.push_back(getExplosion(r));
+    return state;
+}
+
+std::vector<std::byte> serializeWorldInput(WorldInput const& input) {
+    Bytes b;
+    putU32(b, k_world_input_magic);
+    putU8(b, k_format_version);
+    putU32(b, static_cast<std::uint32_t>(input.agent_inputs.size()));
+    for (PlayerInputState const& in : input.agent_inputs) putInput(b, in);
+    return b;
+}
+
+WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
+    Reader r(bytes);
+    if (r.u32() != k_world_input_magic)
+        throw std::runtime_error("deserialize: bad WorldInput magic");
+    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    WorldInput input;
+    std::uint32_t const count = r.u32();
+    input.agent_inputs.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getInput(r));
+    return input;
+}
+
+}  // namespace fpsz

@@ -32,7 +32,18 @@ struct PlayerDebugInfo {
 
 struct PlayerState {
     TickPoint timestamp = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
-    Vec3Point<ExactLength> position;         // mm (typed authoritative affine point)
+    // Stable identity of this agent within the world (ego = 0; bots and,
+    // later, networked players get their own). Unlike a position in the
+    // agents vector, this survives add/remove -- so ProjectileState::owner
+    // references it, not a vector index. Carried through step() unchanged.
+    std::uint64_t agent_id = 0;
+    // Count of projectiles this agent has ever spawned -- the low half of each
+    // fired projectile's deterministic id ((agent_id << 32) |
+    // projectiles_spawned), so ids never collide across owners and replay
+    // identically from the input stream. stepWorld bumps it on fire; step()
+    // carries it through.
+    std::uint64_t projectiles_spawned = 0;
+    Vec3Point<ExactLength> position;  // mm (typed authoritative affine point)
     // The center before this tick -- the other end of this tick's swept
     // path, set by step() to the pre-step position. Used by
     // resolveProjectileCollisions to sweep this agent's capsule against
