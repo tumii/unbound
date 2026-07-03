@@ -224,5 +224,30 @@ TEST(SerializationTest, WrongMagicThrows) {
     EXPECT_THROW(deserializeWorldState(input_bytes), std::runtime_error);
 }
 
+// A forged element count must be rejected BEFORE reserve() -- 0xFFFFFFFF would
+// otherwise attempt a multi-GB allocation from one hostile datagram. An empty
+// world ends in exactly three u32 counts (agents, projectiles, explosions), so
+// the agent count sits 12 bytes from the end -- layout-robust patching.
+TEST(SerializationTest, ImplausibleElementCountThrowsInsteadOfAllocating) {
+    std::vector<std::byte> bytes = serializeWorldState(WorldState{});
+    ASSERT_GE(bytes.size(), 12u);
+    std::size_t const agent_count_offset = bytes.size() - 12;
+    for (int i = 0; i < 4; ++i) bytes[agent_count_offset + i] = std::byte{0xFF};
+    EXPECT_THROW(deserializeWorldState(bytes), std::runtime_error);
+}
+
+// Enum bytes off the wire index arrays downstream (weapon cooldown table, suit
+// dispatch); an out-of-range value must throw, not flow into UB. The input
+// layout ends with the weapon byte followed by the 8-byte dash window, so the
+// weapon byte sits 9 bytes from the end -- layout-robust patching.
+TEST(SerializationTest, OutOfRangeEnumByteThrows) {
+    PlayerInputState in;
+    in.desired_weapon = WeaponType::k_chaingun;
+    std::vector<std::byte> bytes = serializePlayerInput(in);
+    ASSERT_GE(bytes.size(), 9u);
+    bytes[bytes.size() - 9] = std::byte{0xEE};  // desired_weapon -> garbage
+    EXPECT_THROW(deserializePlayerInput(bytes), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace fpsz

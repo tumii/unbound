@@ -63,10 +63,40 @@ class Reader {
     double f64() { return std::bit_cast<double>(u64()); }
     bool boolean() { return u8() != 0; }
 
+    std::size_t remaining() const { return m_bytes.size() - m_pos; }
+
    private:
     Bytes const& m_bytes;
     std::size_t m_pos = 0;
 };
+
+// A hostile/corrupt element count must be rejected BEFORE reserve() -- a forged
+// count of 0xFFFFFFFF would otherwise attempt a multi-GB allocation. Every
+// element type encodes to well over 8 bytes, so any plausible count is bounded
+// by remaining/8; this stays valid however the per-element layouts evolve.
+std::uint32_t checkedCount(Reader& r) {
+    std::uint32_t const count = r.u32();
+    if (count > r.remaining() / 8) throw std::runtime_error("deserialize: implausible count");
+    return count;
+}
+
+// Enum bytes off the wire index arrays (weapon cooldowns, suit/projectile
+// tables), so an out-of-range value is UB downstream -- reject it here.
+SuitType checkedSuit(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_suit_type_count) throw std::runtime_error("deserialize: bad SuitType");
+    return static_cast<SuitType>(raw);
+}
+WeaponType checkedWeapon(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_weapon_type_count) throw std::runtime_error("deserialize: bad WeaponType");
+    return static_cast<WeaponType>(raw);
+}
+ProjectileKind checkedKind(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_projectile_kind_count) throw std::runtime_error("deserialize: bad ProjectileKind");
+    return static_cast<ProjectileKind>(raw);
+}
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
 
@@ -162,7 +192,7 @@ PlayerInputState getInput(Reader& r) {
     in.jet_modifier_held = r.boolean();
     in.aim_target = getPoint(r);
     in.fire_held = r.boolean();
-    in.desired_weapon = static_cast<WeaponType>(r.u8());
+    in.desired_weapon = checkedWeapon(r);
     in.dash_double_tap_window = getNanos(r);
     return in;
 }
@@ -203,17 +233,17 @@ PlayerState getPlayer(Reader& r) {
     p.armor = r.i32();
     p.shield = r.i32();
     p.last_damage = getOptTick(r);
-    p.suit_type = static_cast<SuitType>(r.u8());
+    p.suit_type = checkedSuit(r);
     p.grounded = r.boolean();
     p.jetting = r.boolean();
     p.prev_jump_held = r.boolean();
     p.prev_jet_held = r.boolean();
     p.last_jet_press = getOptTick(r);
-    p.current_weapon = static_cast<WeaponType>(r.u8());
+    p.current_weapon = checkedWeapon(r);
     for (NanosecondI64& cooldown : p.weapon_cooldown_remaining) cooldown = getNanos(r);
     p.prev_fire_held = r.boolean();
     p.fire_requested_this_tick = r.boolean();
-    p.fired_weapon = static_cast<WeaponType>(r.u8());
+    p.fired_weapon = checkedWeapon(r);
     return p;
 }
 
@@ -235,7 +265,7 @@ ProjectileState getProjectile(Reader& r) {
     p.position = getPoint(r);
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
-    p.kind = static_cast<ProjectileKind>(r.u8());
+    p.kind = checkedKind(r);
     p.should_despawn = r.boolean();
     return p;
 }
@@ -250,7 +280,7 @@ Explosion getExplosion(Reader& r) {
     Explosion e;
     e.position = getPoint(r);
     e.radius_mm = r.f64();
-    e.source_projectile_kind = static_cast<ProjectileKind>(r.u8());
+    e.source_projectile_kind = checkedKind(r);
     e.spawn_timestamp = getTick(r);
     return e;
 }
@@ -259,6 +289,10 @@ Explosion getExplosion(Reader& r) {
 
 std::vector<std::byte> serializeWorldState(WorldState const& state) {
     Bytes b;
+    // Rough per-element encoded sizes -- one allocation instead of log(n)
+    // regrowths at 20 snapshots/s (exactness doesn't matter, only magnitude).
+    b.reserve(96 + state.agents.size() * 200 + state.projectiles.size() * 112 +
+              state.explosions.size() * 48);
     putU32(b, k_world_state_magic);
     putU8(b, k_format_version);
     putTick(b, state.tick);
@@ -280,14 +314,14 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes) {
     WorldState state;
     state.tick = getTick(r);
     state.slice = getSlice(r);
-    std::uint32_t const agent_count = r.u32();
+    std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
     for (std::uint32_t i = 0; i < agent_count; ++i) state.agents.push_back(getPlayer(r));
-    std::uint32_t const projectile_count = r.u32();
+    std::uint32_t const projectile_count = checkedCount(r);
     state.projectiles.reserve(projectile_count);
     for (std::uint32_t i = 0; i < projectile_count; ++i)
         state.projectiles.push_back(getProjectile(r));
-    std::uint32_t const explosion_count = r.u32();
+    std::uint32_t const explosion_count = checkedCount(r);
     state.explosions.reserve(explosion_count);
     for (std::uint32_t i = 0; i < explosion_count; ++i) state.explosions.push_back(getExplosion(r));
     return state;
@@ -308,7 +342,7 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
         throw std::runtime_error("deserialize: bad WorldInput magic");
     if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
     WorldInput input;
-    std::uint32_t const count = r.u32();
+    std::uint32_t const count = checkedCount(r);
     input.agent_inputs.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) input.agent_inputs.push_back(getInput(r));
     return input;
@@ -345,7 +379,7 @@ std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> con
         throw std::runtime_error("deserialize: bad PlayerInputs magic");
     if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
     std::vector<PlayerInputState> inputs;
-    std::uint32_t const count = r.u32();
+    std::uint32_t const count = checkedCount(r);
     inputs.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) inputs.push_back(getInput(r));
     return inputs;

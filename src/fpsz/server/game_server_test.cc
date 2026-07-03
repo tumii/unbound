@@ -12,6 +12,7 @@
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/sync/serialization.hpp"
+#include "src/fpsz/testing/net_test_util.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
@@ -21,30 +22,9 @@
 namespace fpsz {
 namespace {
 
-constexpr std::int64_t k_tick_ns = 10'000'000;
-
-GameMap makeFlatMap() {
-    GameMap map;
-    map.width_m = 2000.0;
-    map.depth_m = 2000.0;
-    map.cell_size_m = 2000.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
-    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-    map.layers.push_back(layer);
-    return map;
-}
-
-PlayerState makeAgent(double x_mm, double z_mm) {
-    PlayerState p;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
-    return p;
-}
+// Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
+// across the netcode suites.
+constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
 // A firing, moving input for the shooter aimed down the slice toward the target.
 PlayerInputState shooterInput(int t) {

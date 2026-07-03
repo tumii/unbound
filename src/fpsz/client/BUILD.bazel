@@ -21,6 +21,7 @@ cc_test(
         "//src/fpsz/physics",
         "//src/fpsz/server:game_server",
         "//src/fpsz/sync:serialization",
+        "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
         "@googletest//:gtest_main",
     ],

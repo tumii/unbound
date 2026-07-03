@@ -32,7 +32,10 @@ UdpChannel::UdpChannel(std::uint16_t local_port) {
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // ANY, not LOOPBACK: a loopback bind can only ever hear same-machine
+    // peers, which silently breaks real two-machine LAN play. The latch
+    // filter (setLatchFilter) is the compensating guard on the open port.
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(local_port);
     if (::bind(m_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) fail("bind");
 }
@@ -46,7 +49,8 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_has_peer(other.m_has_peer),
       m_peer_fixed(other.m_peer_fixed),
       m_peer_addr(other.m_peer_addr),
-      m_peer_port(other.m_peer_port) {
+      m_peer_port(other.m_peer_port),
+      m_latch_first_byte(other.m_latch_first_byte) {
     other.m_fd = -1;
     other.m_has_peer = false;
 }
@@ -59,6 +63,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peer_fixed = other.m_peer_fixed;
         m_peer_addr = other.m_peer_addr;
         m_peer_port = other.m_peer_port;
+        m_latch_first_byte = other.m_latch_first_byte;
         other.m_fd = -1;
         other.m_has_peer = false;
     }
@@ -106,10 +111,18 @@ std::vector<std::vector<std::byte>> UdpChannel::receive() {
             if (errno == EINTR) continue;
             break;  // any other error: stop draining this pass
         }
-        // Server side (peer not fixed by connectTo): latch onto the sender, and
-        // re-latch on every datagram so a restarted client on a fresh port is
-        // picked up -- this is what makes rejoining work.
-        if (!m_peer_fixed) {
+        bool const from_peer =
+            m_has_peer && src.sin_addr.s_addr == m_peer_addr && src.sin_port == m_peer_port;
+        if (!from_peer) {
+            if (m_peer_fixed) continue;  // client side: strangers can't inject
+            // Server side: (re)latch onto the sender -- re-latching is what
+            // makes a client rejoining on a fresh port work. With a latch
+            // filter set, only the app's handshake byte may latch; any other
+            // stranger datagram is dropped before it reaches the protocol.
+            if (m_latch_first_byte &&
+                (n < 1 || std::to_integer<std::uint8_t>(buf[0]) != *m_latch_first_byte)) {
+                continue;
+            }
             m_peer_addr = src.sin_addr.s_addr;
             m_peer_port = src.sin_port;
             m_has_peer = true;

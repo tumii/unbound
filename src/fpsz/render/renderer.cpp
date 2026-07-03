@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <vector>
 
@@ -419,7 +420,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::vector<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type) {
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type) {
     constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
     constexpr float k_start_alpha = 0.5f;
 
@@ -449,7 +450,7 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // its older (trailing) endpoint's age, so the path fades smoothly from
 // tail to head.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                         std::vector<TrailEntry> const& trail, std::int64_t now_ns) {
+                         std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
     constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
     constexpr float k_start_alpha = 0.5f;
 

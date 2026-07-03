@@ -41,6 +41,10 @@ enum class ProjectileKind {
     k_mortar,
 };
 
+// Number of ProjectileKind values -- the wire-decode range check
+// (sync/serialization) rejects any raw byte at/past this.
+inline constexpr std::size_t k_projectile_kind_count = 5;
+
 // CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile,
 // on top of PhysicsEntity's generic (mass/airDragCoeff/collisionVolume)
 // contract. Unlike PhysicsEntity's mandatory forwarders (every Derived

@@ -53,6 +53,12 @@ class GameHost {
     std::optional<std::uint64_t> clientId() const { return m_client_id; }
 
    private:
+    // Map half-extents in mm (grids are centered on world (0,0)), kept for
+    // validating client-supplied spawn coordinates (the GameMap itself moves
+    // into m_server). Members precede m_server so they initialize before the
+    // map is moved from.
+    double m_map_half_width_mm = 0.0;
+    double m_map_half_depth_mm = 0.0;
     GameServer m_server;
     Channel* m_link;
     SpawnFactory m_spawn_factory;

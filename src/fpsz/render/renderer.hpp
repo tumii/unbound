@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <deque>
 #include <vector>
 
 #include "src/fpsz/physics/explosion.hpp"
@@ -95,13 +96,13 @@ struct TrailEntry {
 // point a suit change can happen), so every entry in it already shares
 // one suit.
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::vector<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type);
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type);
 
 // Same fade curve as DrawTrail, but as a small circle per entry, colored
 // and sized per `entry.kind` -- one projectile's trail; call once per
 // active (or recently-despawned) projectile trail.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                         std::vector<TrailEntry> const& trail, std::int64_t now_ns);
+                         std::deque<TrailEntry> const& trail, std::int64_t now_ns);
 
 // Draws the gravity/ground-friction/air-drag/thrust/net force vectors and
 // the ground-normal vector as labeled arrows over the player, via ImGui's

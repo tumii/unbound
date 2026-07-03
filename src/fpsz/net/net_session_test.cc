@@ -11,6 +11,7 @@
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/server/game_server.hpp"
 #include "src/fpsz/sync/serialization.hpp"
+#include "src/fpsz/testing/net_test_util.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
@@ -22,73 +23,9 @@
 namespace fpsz {
 namespace {
 
-constexpr std::int64_t k_tick_ns = 10'000'000;
-
-GameMap makeFlatMap() {
-    GameMap map;
-    map.width_m = 2000.0;
-    map.depth_m = 2000.0;
-    map.cell_size_m = 2000.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
-    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-    map.layers.push_back(layer);
-    return map;
-}
-
-PlayerState makeAgent(double x_mm, double z_mm) {
-    PlayerState p;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
-    return p;
-}
-
-PlayerInputState egoInput(int t) {
-    PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-    in.move_right = (t / 12) % 2 == 0;
-    in.jet_modifier_held = (t % 3) != 0;
-    in.fire_held = (t % 6) < 2;
-    in.desired_weapon = WeaponType::k_chaingun;
-    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
-    return in;
-}
-
-PlayerInputState botInput(int t) {
-    PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-    in.move_left = (t / 8) % 2 == 0;
-    in.jet_modifier_held = (t % 2) == 0;
-    in.dash_double_tap_window = 250'000'000 * ns;
-    return in;
-}
-
-std::vector<std::int64_t> worldSignature(WorldState const& w) {
-    std::vector<std::int64_t> sig;
-    sig.push_back(toNanos(w.tick));
-    sig.push_back(static_cast<std::int64_t>(w.agents.size()));
-    for (PlayerState const& a : w.agents) {
-        sig.push_back(static_cast<std::int64_t>(a.agent_id));
-        sig.push_back(toMillimeters(a.position.x));
-        sig.push_back(toMillimeters(a.position.z));
-        sig.push_back(a.velocity.x.numerical_value_in(mm / s));
-        sig.push_back(a.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(a.armor);
-        sig.push_back(a.shield);
-    }
-    sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
-    for (ProjectileState const& p : w.projectiles) {
-        sig.push_back(static_cast<std::int64_t>(p.id));
-        sig.push_back(toMillimeters(p.position.x));
-        sig.push_back(toMillimeters(p.position.z));
-    }
-    return sig;
-}
+// Fixtures (flat map, agents, input patterns, worldSignature) come from
+// testing/net_test_util.hpp, shared across the netcode suites.
+constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
 struct SessionResult {
     std::vector<std::int64_t> client_final;
