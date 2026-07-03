@@ -40,6 +40,17 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     m_inputs.erase(agent_id);
 }
 
+void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
+    state.agent_id = agent_id;
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id == agent_id) {
+            agent = std::move(state);
+            return;
+        }
+    }
+    m_world.agents.push_back(std::move(state));
+}
+
 void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {
     m_inputs[agent_id] = input;
 }

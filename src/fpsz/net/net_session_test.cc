@@ -147,6 +147,174 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
     return r;
 }
 
+// Diagnostic for the two-machine "client projectiles don't render" report: with
+// a delayed link, does the client's world actually hold projectiles while its
+// agent is firing? (The render just draws client.state().projectiles.)
+TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    std::uint64_t const bot = server.addAgent(makeAgent(6000.0, 5000.0));
+    GameClient client(map, ego, server.state(), 512);
+    LinkConditions cond;
+    cond.latency_ticks = 4;
+    cond.seed = 7;
+    LoopbackLink link(cond);
+
+    int max_client_projectiles = 0;
+    int max_server_projectiles = 0;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 300; ++t) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            WorldState snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState const in = egoInput(t);
+        client.predict(in);
+        link.client().send(serializePlayerInput(in));
+        for (std::vector<std::byte> const& dg : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.setInput(bot, botInput(t));
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+        max_client_projectiles =
+            std::max(max_client_projectiles, static_cast<int>(client.state().projectiles.size()));
+        max_server_projectiles =
+            std::max(max_server_projectiles, static_cast<int>(server.state().projectiles.size()));
+    }
+    EXPECT_GT(max_server_projectiles, 0) << "server never had projectiles (test setup)";
+    EXPECT_GT(max_client_projectiles, 0) << "client never held a projectile to render";
+}
+
+// The important case for "host projectiles/explosions don't show on the client":
+// a projectile fired by an agent the client does NOT control (so it can't
+// predict it -- it must come from snapshots). The bot fires; the ego (client's
+// agent) doesn't. Does the client's world end up holding the bot's projectile?
+TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    std::uint64_t const bot = server.addAgent(makeAgent(6000.0, 5000.0));
+    GameClient client(map, ego, server.state(), 512);
+    LinkConditions cond;
+    cond.latency_ticks = 4;
+    cond.seed = 11;
+    LoopbackLink link(cond);
+
+    auto bot_fires = [](int t) {
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.fire_held = true;
+        in.desired_weapon = WeaponType::k_chaingun;
+        in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
+        in.dash_double_tap_window = 250'000'000 * ns;
+        return in;
+    };
+
+    int max_client_bot_projectiles = 0;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 300; ++t) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            WorldState snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState idle;  // the ego (client's agent) does NOT fire
+        idle.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        idle.dash_double_tap_window = 250'000'000 * ns;
+        client.predict(idle);
+        link.client().send(serializePlayerInput(idle));
+        for (std::vector<std::byte> const& dg : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.setInput(bot, bot_fires(t));
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+        // Count only projectiles owned by the bot in the client's world.
+        int bot_projectiles = 0;
+        for (ProjectileState const& p : client.state().projectiles)
+            if (p.owner == bot) ++bot_projectiles;
+        max_client_bot_projectiles = std::max(max_client_bot_projectiles, bot_projectiles);
+    }
+    EXPECT_GT(max_client_bot_projectiles, 0)
+        << "client never saw the bot's (server-authoritative) projectiles";
+}
+
+// Faithful to the app's --connect client: it JOINS mid-game, so (a) its world
+// starts at the host's current (high) tick, and (b) its own agent is NOT the
+// front of the vector (the host ego + bots precede it). Reproduce that and check
+// its fired projectiles survive to be rendered.
+TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const host_ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.addAgent(makeAgent(2000.0, 5000.0));  // a bot
+    // The host has already been running for a while when the joiner connects.
+    for (int t = 1; t <= 400; ++t) {
+        server.setInput(host_ego, PlayerInputState{});
+        server.tick();
+    }
+    std::uint64_t const joiner = server.addAgent(makeAgent(6000.0, 5000.0));  // last in the vector
+    GameClient client(map, joiner, server.state(), 512);  // starts at the host's high tick
+    LinkConditions cond;
+    cond.latency_ticks = 4;
+    cond.seed = 3;
+    LoopbackLink link(cond);
+
+    auto joiner_fires = [&](int t) {
+        PlayerInputState in = egoInput(t);  // has fire_held + chaingun
+        in.timestamp =
+            tickFromNanos(toNanos(server.state().tick) + t * k_tick_ns);  // high, wall-ish
+        return in;
+    };
+
+    int max_joiner_projectiles = 0;
+    int client_ticks_with_proj = 0;
+    int server_ticks_with_proj = 0;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 300; ++t) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            WorldState snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState const in = joiner_fires(t);
+        client.predict(in);
+        link.client().send(serializePlayerInput(in));
+        for (std::vector<std::byte> const& dg : link.server().receive()) {
+            server.setInput(joiner, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+        int joiner_projectiles = 0;
+        for (ProjectileState const& p : client.state().projectiles)
+            if (p.owner == joiner) ++joiner_projectiles;
+        max_joiner_projectiles = std::max(max_joiner_projectiles, joiner_projectiles);
+        if (joiner_projectiles > 0) ++client_ticks_with_proj;
+        int server_joiner_projectiles = 0;
+        for (ProjectileState const& p : server.state().projectiles)
+            if (p.owner == joiner) ++server_joiner_projectiles;
+        if (server_joiner_projectiles > 0) ++server_ticks_with_proj;
+    }
+    EXPECT_GT(max_joiner_projectiles, 0) << "mid-game joiner's own projectiles never appear";
+    // The client should hold its own projectiles on at least as many ticks as
+    // the server does (it predicts them immediately, so typically MORE) -- i.e.
+    // no flicker/gap that would make them invisible. (Measured ~40 vs 33.)
+    EXPECT_GE(client_ticks_with_proj, server_ticks_with_proj)
+        << "client " << client_ticks_with_proj << " vs server " << server_ticks_with_proj;
+}
+
 // A perfect wire loses nothing: every snapshot is applied except at most the
 // final one still in flight when the loop ends.
 TEST(NetSessionTest, PerfectLinkAppliesEverySnapshot) {

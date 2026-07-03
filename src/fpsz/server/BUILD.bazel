@@ -16,6 +16,23 @@ cc_library(
     ],
 )
 
+# Listen-server wrapper: GameServer + the wire protocol to serve one remote
+# joiner. Pulls in net (Channel) + net:messages; still no SDL/render.
+cc_library(
+    name = "game_host",
+    srcs = ["game_host.cpp"],
+    hdrs = ["game_host.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_server",
+        "//src/fpsz/core",
+        "//src/fpsz/net",
+        "//src/fpsz/net:messages",
+        "//src/fpsz/physics",
+        "//src/fpsz/world",
+    ],
+)
+
 cc_binary(
     name = "server",
     srcs = ["server_main.cpp"],
@@ -34,6 +51,20 @@ cc_test(
         ":game_server",
         "//src/fpsz/physics",
         "//src/fpsz/sync:serialization",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "game_host_test",
+    srcs = ["game_host_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/fpsz/core",
+        "//src/fpsz/net",
+        "//src/fpsz/net:messages",
+        "//src/fpsz/physics",
         "//src/fpsz/world",
         "@googletest//:gtest_main",
     ],

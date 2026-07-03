@@ -27,10 +27,17 @@ std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 // server maps the connection to an agent id, so the id isn't on the wire).
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 
+// A batch of one client's recent inputs (ordered, oldest first) -- the
+// redundant input stream: sending the last N each packet lets the server
+// reconstruct every input despite loss, so single-tick events (a disc click's
+// fire edge) aren't dropped the way a latest-wins single input is.
+std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs);
+
 // Decode. Throws std::runtime_error on a bad magic/version or a truncated
 // buffer (any read past the end).
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes);
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
+std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes);
 
 }  // namespace fpsz

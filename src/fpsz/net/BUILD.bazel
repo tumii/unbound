@@ -7,10 +7,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # headless unit test. No SDL, no OS sockets, no wall clock.
 cc_library(
     name = "net",
-    srcs = ["loopback_link.cpp"],
+    srcs = [
+        "loopback_link.cpp",
+        "udp_channel.cpp",
+    ],
     hdrs = [
         "channel.hpp",
         "loopback_link.hpp",
+        "udp_channel.hpp",
     ],
     visibility = ["//visibility:public"],
 )
@@ -18,6 +22,45 @@ cc_library(
 cc_test(
     name = "loopback_link_test",
     srcs = ["loopback_link_test.cc"],
+    deps = [
+        ":net",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The wire protocol (type-tagged datagrams) layered on top of a Channel. Kept
+# separate from ":net" so the transport (Channel/sockets) stays game-agnostic;
+# this target knows about WorldState/PlayerInputState via serialization.
+cc_library(
+    name = "messages",
+    srcs = ["messages.cpp"],
+    hdrs = ["messages.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics",
+        "//src/fpsz/sync:serialization",
+    ],
+)
+
+cc_test(
+    name = "messages_test",
+    srcs = ["messages_test.cc"],
+    deps = [
+        ":messages",
+        "//src/fpsz/physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The real transport: a non-blocking UDP socket behind the same Channel
+# interface. Kept in the same target as the loopback so callers depend on one
+# "net" library regardless of which Channel they wire up.
+cc_test(
+    name = "udp_channel_test",
+    srcs = ["udp_channel_test.cc"],
+    # Uses the loopback interface; harmless where it's unavailable (the test
+    # GTEST_SKIPs), but tagged so it can be filtered in a no-network sandbox.
+    tags = ["requires-network"],
     deps = [
         ":net",
         "@googletest//:gtest_main",
@@ -35,6 +78,23 @@ cc_test(
         "//src/fpsz/physics",
         "//src/fpsz/server:game_server",
         "//src/fpsz/sync:serialization",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The same session but over the full wire path: GameHost + GameClient
+# handshaking and exchanging messages across two real UdpChannels.
+cc_test(
+    name = "udp_session_test",
+    srcs = ["udp_session_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":messages",
+        ":net",
+        "//src/fpsz/client:game_client",
+        "//src/fpsz/physics",
+        "//src/fpsz/server:game_host",
         "//src/fpsz/world",
         "@googletest//:gtest_main",
     ],
