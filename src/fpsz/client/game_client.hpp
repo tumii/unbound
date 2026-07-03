@@ -33,9 +33,12 @@ class GameClient {
                std::size_t input_log_capacity);
 
     // Advances the predicted world one tick: the local agent uses `local_input`,
-    // every other agent is predicted with no input. Logs the input so a later
-    // snapshot can replay it.
-    void predict(PlayerInputState local_input);
+    // every other agent is predicted with no input. Before stepping, the input
+    // is stamped with the tick it produces -- the tick-tag the server applies
+    // it at (GameServer::queueInput), which is what makes reconciliation replay
+    // converge. Logs the stamped input for replay and RETURNS it: the caller
+    // must transmit the returned (stamped) input, not the one it passed in.
+    [[nodiscard]] PlayerInputState predict(PlayerInputState local_input);
 
     // Server-authoritative correction: adopt `authoritative` (whose tick is <=
     // the client's current tick) and replay the logged local inputs for the

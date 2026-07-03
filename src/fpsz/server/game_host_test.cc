@@ -108,5 +108,54 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     EXPECT_GE(max_owned_projectiles, 1) << "the single-tick fire click never produced a shot";
 }
 
+// Regression for the respawn desync (netcode_fix_plan.md F2): respawnLocal
+// injects a spawn state whose timestamp is a fresh epoch (makeSpawnState leaves
+// it at 0) at the FRONT of the agents vector -- and stepWorld used to derive
+// the world tick from that agent, so the world clock jumped backwards and the
+// joiner's monotonic snapshot guard rejected every later snapshot forever.
+TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    for (int t = 0; t < 50; ++t) host.tick();
+    std::int64_t const before_ns = toNanos(host.state().tick);
+    ASSERT_EQ(before_ns, 50LL * 10'000'000);
+
+    host.respawnLocal(makeAgent(1000.0, 5000.0, k_ego_agent_id));  // timestamp = 0 state
+    host.tick();
+
+    EXPECT_EQ(toNanos(host.state().tick), before_ns + 10'000'000)
+        << "respawn dragged the world clock (snapshots would be rejected as stale)";
+    // The respawned ego runs on the world clock, not its own spawn epoch.
+    ASSERT_FALSE(host.state().agents.empty());
+    EXPECT_EQ(toNanos(host.state().agents.front().timestamp), toNanos(host.state().tick));
+}
+
+// Anyone can send UDP to the host's port: a garbage datagram must be dropped,
+// not unwind the host's thread (messageType/decode throw on malformed input).
+TEST(GameHostTest, MalformedDatagramIsIgnored) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    link.client().send({std::byte{0xFF}});               // unknown type byte
+    link.client().send({});                              // empty datagram
+    link.client().send({static_cast<std::byte>(0x02)});  // truncated welcome-typed
+    link.advance();
+    EXPECT_NO_THROW({
+        host.poll();
+        host.tick();
+    });
+}
+
 }  // namespace
 }  // namespace fpsz

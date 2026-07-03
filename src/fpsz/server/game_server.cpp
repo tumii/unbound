@@ -4,9 +4,17 @@
 #include <utility>
 #include <vector>
 
+#include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/sync/serialization.hpp"
 
 namespace fpsz {
+
+namespace {
+// Per-agent bound on buffered tick-tagged inputs: 64 ticks = 0.64s of lead at
+// 100 Hz, far beyond any sane client lead -- past it the oldest queued entry
+// is dropped so a runaway/hostile sender can't grow the buffer without limit.
+constexpr std::size_t k_max_queued_inputs_per_agent = 64;
+}  // namespace
 
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
@@ -28,6 +36,13 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
 std::uint64_t GameServer::addAgent(PlayerState initial) {
     std::uint64_t const id = m_next_agent_id++;
     initial.agent_id = id;
+    // Join on the server clock: an agent stamped with its own epoch (e.g. a
+    // spawn state built with timestamp 0 mid-session) must not carry that
+    // foreign clock into the world (netcode_fix_plan.md F2), and its first
+    // collision sweep must not start from wherever the stamp-less default
+    // prev_position points.
+    initial.timestamp = m_world.tick;
+    initial.prev_position = initial.position;
     m_world.agents.push_back(std::move(initial));
     return id;
 }
@@ -38,10 +53,17 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     // agent's shots simply become ownerless (hit everyone, no self-grace).
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
+    m_queued.erase(agent_id);
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     state.agent_id = agent_id;
+    state.timestamp = m_world.tick;  // same clock discipline as addAgent
+    state.prev_position = state.position;
+    // The old life's inputs must not drive the fresh spawn (a stale held-fire
+    // would make it shoot by itself until the next real input arrives).
+    m_inputs.erase(agent_id);
+    m_queued.erase(agent_id);
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id == agent_id) {
             agent = std::move(state);
@@ -55,12 +77,41 @@ void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {
     m_inputs[agent_id] = input;
 }
 
+void GameServer::queueInput(std::uint64_t agent_id, PlayerInputState input) {
+    std::int64_t const tag_ns = toNanos(input.timestamp);
+    if (tag_ns <= toNanos(m_world.tick)) {
+        // That tick has already been produced -- applying it now would place
+        // the input at a different tick than the client predicted with it.
+        ++m_late_inputs_dropped;
+        return;
+    }
+    auto& queue = m_queued[agent_id];
+    queue[tag_ns] = input;
+    while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
+}
+
 WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
+    std::int64_t const produced_ns = toNanos(m_world.tick) + k_physics_tick_ns;
     // WorldInput is parallel to WorldState::agents by index, so assemble it in
     // agent order, looking each agent's buffered input up by its stable id.
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
+        // A tick-tagged input for exactly the tick being produced wins and
+        // becomes the new coasting input; without one, coast on the latest
+        // applied/staged input (the setInput path / the last consumed tag).
+        auto const queued_it = m_queued.find(agent.agent_id);
+        if (queued_it != m_queued.end()) {
+            auto& queue = queued_it->second;
+            while (!queue.empty() && queue.begin()->first < produced_ns) {
+                queue.erase(queue.begin());  // missed its tick in the buffer
+                ++m_late_inputs_dropped;
+            }
+            if (!queue.empty() && queue.begin()->first == produced_ns) {
+                m_inputs[agent.agent_id] = queue.begin()->second;
+                queue.erase(queue.begin());
+            }
+        }
         auto const it = m_inputs.find(agent.agent_id);
         input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
     }

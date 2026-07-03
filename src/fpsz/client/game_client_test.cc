@@ -102,10 +102,11 @@ TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
     int const ticks = 150;
     int const snapshot_cadence = 10;
     for (int t = 1; t <= ticks; ++t) {
-        PlayerInputState const ego_in = egoInput(t);
-        client.predict(ego_in);
+        // predict() stamps the input with the tick it produces; the stamped
+        // input is what crosses the wire.
+        PlayerInputState const stamped = client.predict(egoInput(t));
         // Input channel over the wire: client serializes its input, server decodes.
-        server.setInput(ego, deserializePlayerInput(serializePlayerInput(ego_in)));
+        server.setInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
         server.setInput(bot, botInput(t));
         server.tick();
 
@@ -128,7 +129,7 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     int const now = 120;           // client predicts this far ahead
     int const snapshot_tick = 80;  // server has only processed this far
 
-    for (int t = 1; t <= now; ++t) client.predict(egoInput(t));
+    for (int t = 1; t <= now; ++t) (void)client.predict(egoInput(t));
     WorldState const predicted = client.state();
 
     for (int t = 1; t <= snapshot_tick; ++t) {

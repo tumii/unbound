@@ -16,6 +16,13 @@ namespace fpsz {
 
 inline constexpr SecondF64 k_physics_tick = 0.01 * s;  // 100 Hz, n = 10ms
 
+// The same fixed tick as a raw nanosecond count: the world-clock increment
+// (WorldState::tick advances by exactly this per stepWorld) and the granularity
+// of the netcode's input tick-tags (PlayerInputState::timestamp names the tick
+// an input produces -- see GameServer::queueInput).
+inline constexpr std::int64_t k_physics_tick_ns =
+    static_cast<std::int64_t>(k_physics_tick.numerical_value_in(s) * 1e9);
+
 inline constexpr Acceleration k_gravity = 9810.0 * mm / (s * s);
 
 // Below this speed, velocity is hard-zeroed rather than left to decay

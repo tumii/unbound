@@ -127,10 +127,9 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
             // snap_ns < last_applied_tick: a stale, reordered snapshot -- ignored.
         }
 
-        // (2) Predict locally and ship the input upstream.
-        PlayerInputState const ego_in = egoInput(t);
-        client.predict(ego_in);
-        link.client().send(serializePlayerInput(ego_in));
+        // (2) Predict locally and ship the stamped input upstream.
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        link.client().send(serializePlayerInput(stamped));
 
         // (3) Server ingests whatever inputs arrived, steps, emits snapshots.
         for (std::vector<std::byte> const& dg : link.server().receive()) {
@@ -173,9 +172,8 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const in = egoInput(t);
-        client.predict(in);
-        link.client().send(serializePlayerInput(in));
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        link.client().send(serializePlayerInput(stamped));
         for (std::vector<std::byte> const& dg : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
         }
@@ -228,10 +226,9 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
             }
         }
         PlayerInputState idle;  // the ego (client's agent) does NOT fire
-        idle.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         idle.dash_double_tap_window = 250'000'000 * ns;
-        client.predict(idle);
-        link.client().send(serializePlayerInput(idle));
+        PlayerInputState const stamped = client.predict(idle);
+        link.client().send(serializePlayerInput(stamped));
         for (std::vector<std::byte> const& dg : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
         }
@@ -289,9 +286,8 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const in = joiner_fires(t);
-        client.predict(in);
-        link.client().send(serializePlayerInput(in));
+        PlayerInputState const stamped = client.predict(joiner_fires(t));
+        link.client().send(serializePlayerInput(stamped));
         for (std::vector<std::byte> const& dg : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
         }
@@ -342,6 +338,61 @@ TEST(NetSessionTest, ClientSurvivesLossyJitteryLink) {
     EXPECT_TRUE(r.applications_monotonic);             // reordered stale ones ignored
     EXPECT_GE(r.last_applied_tick, 0);
     EXPECT_EQ(r.client_final.front(), static_cast<std::int64_t>(600) * k_tick_ns);
+}
+
+// THE convergence property of tick-tagged input + client lead (the fix for the
+// ego rubber-band, netcode_fix_plan.md F1): with a passive world (no agent the
+// client can't predict), a lossless latency-only link, and the client leading
+// by latency+1 so every tagged input reaches the server before its tick,
+// prediction is exact -- so every snapshot reconciliation must leave the
+// client's world bit-identical (a no-op). Before the fix this failed on every
+// snapshot: the server applied inputs at arrival ticks, not their predicted
+// ticks, so even a perfect client lost ~latency of input per correction.
+TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
+    GameClient client(map, ego, server.state(), 512);
+    constexpr int k_latency = 3;
+    constexpr int k_lead = k_latency + 1;
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    LoopbackLink link(cond);
+
+    int corrections_checked = 0;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 300; ++t) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) <= last_applied) continue;
+            last_applied = toNanos(snap.tick);
+            std::vector<std::int64_t> const before = worldSignature(client.state());
+            client.applySnapshot(snap);
+            EXPECT_EQ(before, worldSignature(client.state()))
+                << "reconciliation was not a no-op at loop " << t;
+            ++corrections_checked;
+        }
+        // Pace the client k_lead ticks ahead of the server. During the ramp-up
+        // the pipeline isn't primed (those tags arrive late, drop, and the
+        // server coasts its default input), so predict with the same default;
+        // the real input pattern starts once every tag can arrive on time.
+        std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
+        while (toNanos(client.tick()) < target) {
+            PlayerInputState const raw = t <= k_lead + k_latency ? PlayerInputState{} : egoInput(t);
+            PlayerInputState const stamped = client.predict(raw);
+            link.client().send(serializePlayerInput(stamped));
+        }
+        for (std::vector<std::byte> const& dg : link.server().receive()) {
+            server.queueInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+    }
+    EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
+    // Only the unprimed ramp-up tags may drop as late; steady state loses none.
+    EXPECT_LE(server.lateInputsDropped(), k_lead + k_latency);
 }
 
 // The entire networked session -- deterministic sim + seeded link -- reproduces

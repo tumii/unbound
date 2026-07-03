@@ -98,6 +98,44 @@ TEST(GameServerTest, AssignsStableIdsFromOneAndRoutesInputByAgent) {
     }
 }
 
+// The tick-tag contract (netcode_fix_plan.md F1): a queued input applies at
+// EXACTLY the tick its timestamp names -- not on arrival, not in arrival order
+// -- and a tag at/before the current tick is dropped as late, never misapplied.
+TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
+    GameServer server(makeFlatMap(), Slice{}, 128);
+    std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 3000.0));
+
+    auto tagged = [](int t, bool fire) {
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.desired_weapon = WeaponType::k_chaingun;
+        in.fire_held = fire;
+        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+        in.dash_double_tap_window = 250'000'000 * ns;
+        return in;
+    };
+    // The whole burst is queued up-front (the client leads the server), with a
+    // lone fire click tagged for tick 3.
+    server.queueInput(shooter, tagged(1, false));
+    server.queueInput(shooter, tagged(2, false));
+    server.queueInput(shooter, tagged(3, true));
+    server.queueInput(shooter, tagged(4, false));
+
+    server.tick();  // -> tick 1 (weapon switch requested)
+    EXPECT_TRUE(server.state().projectiles.empty());
+    server.tick();  // -> tick 2
+    EXPECT_TRUE(server.state().projectiles.empty());
+    server.tick();  // -> tick 3: the tagged fire edge lands here and only here
+    EXPECT_EQ(server.state().projectiles.size(), 1u);
+    EXPECT_EQ(server.lateInputsDropped(), 0);
+
+    // A tag for an already-produced tick is late: dropped and counted.
+    server.queueInput(shooter, tagged(2, true));
+    EXPECT_EQ(server.lateInputsDropped(), 1);
+    server.tick();  // -> tick 4: the held-false tag applies; no second shot
+    EXPECT_EQ(server.state().projectiles.size(), 1u);
+}
+
 TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
     GameServer server(makeFlatMap(), Slice{}, 128);
     std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 4000.0));
