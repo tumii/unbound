@@ -22,6 +22,10 @@ enum class SuitType {
     k_heavy,
 };
 
+// Number of SuitType values -- the wire-decode range check
+// (sync/serialization) rejects any raw byte at/past this.
+inline constexpr std::size_t k_suit_type_count = 3;
+
 // Per-thruster force, derived once from the original ego: 2 thrusters
 // produced a combined 1950N (1500N * 1.3 thrust bonus). Applied
 // uniformly below since the CSV gives thruster *count*, not force.

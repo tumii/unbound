@@ -14,6 +14,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/server/game_host.hpp"
+#include "src/fpsz/testing/net_test_util.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 // The full two-endpoint path on real sockets, in one process: a GameHost and a
@@ -23,35 +24,8 @@
 namespace fpsz {
 namespace {
 
-GameMap makeFlatMap() {
-    GameMap map;
-    map.width_m = 2000.0;
-    map.depth_m = 2000.0;
-    map.cell_size_m = 2000.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
-    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-    map.layers.push_back(layer);
-    return map;
-}
-
-PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id) {
-    PlayerState p;
-    p.agent_id = id;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
-    return p;
-}
-
-bool hasAgent(WorldState const& w, std::uint64_t id) {
-    for (PlayerState const& a : w.agents)
-        if (a.agent_id == id) return true;
-    return false;
-}
+// Fixtures (flat map, agents, hasAgent) come from testing/net_test_util.hpp,
+// shared across the netcode suites.
 
 TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     std::optional<UdpChannel> host_link;
@@ -195,6 +169,63 @@ TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
     EXPECT_NE(first_link->localPort(), second_link->localPort());
     EXPECT_TRUE(pump_until_welcome(*second_link))
         << "host did not re-accept the reconnecting client";
+}
+
+// With the Hello latch filter, a stranger's non-Hello datagram must neither
+// steal the served peer (session hijack) nor reach the protocol layer at all:
+// the served client keeps receiving snapshots addressed to ITS port.
+TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> client_link;
+    std::optional<UdpChannel> attacker_link;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
+        attacker_link.emplace(0);
+        attacker_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
+        256, 1);  // snapshot every tick, so the legit client hears constantly
+
+    // Legit client latches via Hello.
+    bool welcomed = false;
+    for (int t = 0; t < 400 && !welcomed; ++t) {
+        client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) welcomed = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(welcomed) << "legit client never got a Welcome";
+
+    // The attacker spams non-Hello traffic (a spawn request + raw garbage) --
+    // datagrams that used to re-latch the peer and steal the snapshot stream.
+    int snapshots_after_attack = 0;
+    for (int t = 0; t < 200; ++t) {
+        attacker_link->send(encodeSpawnRequest(SpawnRequestData{SuitType::k_heavy, 0, 0}));
+        attacker_link->send({std::byte{0x7F}, std::byte{0x00}});
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_snapshot) ++snapshots_after_attack;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_GT(snapshots_after_attack, 0)
+        << "the served client stopped hearing the host -- the attacker stole the session";
+    // And the attacker's spawn request never became an agent.
+    EXPECT_FALSE(host.clientId().has_value());
 }
 
 }  // namespace

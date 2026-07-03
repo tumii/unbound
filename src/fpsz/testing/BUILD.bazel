@@ -13,3 +13,17 @@ cc_library(
         "@mp-units",
     ],
 )
+
+# Shared fixtures for the netcode test suites (flat map, agent/input factories,
+# world signature) -- previously copy-pasted into every client/server/net test.
+cc_library(
+    name = "net_test_util",
+    testonly = True,
+    hdrs = ["net_test_util.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/physics",
+        "//src/fpsz/world",
+    ],
+)

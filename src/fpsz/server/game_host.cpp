@@ -1,5 +1,6 @@
 #include "src/fpsz/server/game_host.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <utility>
 #include <vector>
@@ -12,7 +13,9 @@ namespace fpsz {
 GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
                    SpawnFactory spawn_factory, std::size_t history_capacity,
                    int snapshot_period_ticks)
-    : m_server(std::move(map), std::move(initial), history_capacity),
+    : m_map_half_width_mm(map.width_m * 1000.0 / 2.0),
+      m_map_half_depth_mm(map.depth_m * 1000.0 / 2.0),
+      m_server(std::move(map), std::move(initial), history_capacity),
       m_link(client_link),
       m_spawn_factory(std::move(spawn_factory)),
       m_snapshot_period_ticks(snapshot_period_ticks < 1 ? 1 : snapshot_period_ticks) {}
@@ -37,9 +40,16 @@ void GameHost::poll() {
                     break;
                 case MessageType::k_spawn_request: {
                     SpawnRequestData const request = decodeSpawnRequest(datagram);
-                    PlayerState spawn =
-                        m_spawn_factory(request.suit, static_cast<double>(request.x_mm),
-                                        static_cast<double>(request.y_mm));
+                    // The requested spot is client-supplied intent: clamp it to
+                    // the map before it reaches the spawn factory, so a hostile
+                    // or buggy client can't spawn at absurd coordinates. Map
+                    // grids are centered on world (0,0) (see sampleGround), so
+                    // the valid range is +-half the extent.
+                    double const x_mm = std::clamp(static_cast<double>(request.x_mm),
+                                                   -m_map_half_width_mm, m_map_half_width_mm);
+                    double const y_mm = std::clamp(static_cast<double>(request.y_mm),
+                                                   -m_map_half_depth_mm, m_map_half_depth_mm);
+                    PlayerState spawn = m_spawn_factory(request.suit, x_mm, y_mm);
                     if (!m_client_id) {
                         m_client_id = m_server.addAgent(std::move(spawn));  // first spawn: new id
                     } else {

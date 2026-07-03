@@ -115,8 +115,22 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         auto const it = m_inputs.find(agent.agent_id);
         input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
     }
+    std::size_t const agents_before = m_world.agents.size();
     m_world = stepWorld(m_world, input, m_map, timing_out);
     m_history.record(m_world, input);
+    // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
+    // their buffered inputs whenever the roster shrank -- otherwise the maps
+    // grow one dead entry per kill. resetAgent re-clears on respawn anyway.
+    if (m_world.agents.size() < agents_before) {
+        auto const is_present = [&](std::uint64_t id) {
+            for (PlayerState const& agent : m_world.agents) {
+                if (agent.agent_id == id) return true;
+            }
+            return false;
+        };
+        std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
+    }
     return m_world;
 }
 

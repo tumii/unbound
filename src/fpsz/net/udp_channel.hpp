@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,12 +19,17 @@ namespace fpsz {
 //
 // Peering, via sendto/recvfrom (the socket is never connect()ed):
 //   - Client side: connectTo(host, port) fixes the peer up front. receive()
-//     keeps that peer.
-//   - Server side: leave the peer unset; receive() latches onto whoever last
-//     sent, so send() replies to them. Crucially it *re-latches* on every
-//     datagram, so a client that restarts on a new ephemeral port is picked up
-//     automatically -- which is what makes rejoining work (a connect()ed socket
-//     would silently drop the new client's packets).
+//     keeps that peer and DROPS datagrams from anyone else (a third party must
+//     not be able to inject snapshots).
+//   - Server side: leave the peer unset; receive() latches onto a sender so
+//     send() replies to them, and can *re-latch* to a new sender -- which is
+//     what makes a client rejoining on a fresh ephemeral port work (a
+//     connect()ed socket would silently drop it). With setLatchFilter, only a
+//     datagram starting with the given byte (the app's Hello) may latch or
+//     re-latch, and every other stranger datagram is dropped -- so a stray
+//     packet can neither steal the session nor reach the protocol layer.
+//     (Full hijack protection still needs a session token: a forged Hello can
+//     displace the peer. Flagged in side_findings.md.)
 // send() before a peer exists is a silent no-op.
 class UdpChannel : public Channel {
    public:
@@ -46,6 +52,12 @@ class UdpChannel : public Channel {
     // won't re-latch away from it.
     void connectTo(std::string const& host, std::uint16_t port);
 
+    // Server side: only datagrams whose first byte equals `first_byte` may
+    // (re)latch the peer; other datagrams from non-peer senders are dropped.
+    // The transport stays protocol-agnostic -- the app passes its own
+    // handshake byte (MessageType::k_hello).
+    void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
+
     bool hasPeer() const { return m_has_peer; }
 
     void send(std::vector<std::byte> payload) override;
@@ -54,9 +66,10 @@ class UdpChannel : public Channel {
    private:
     int m_fd = -1;
     bool m_has_peer = false;
-    bool m_peer_fixed = false;      // connectTo was called -> don't re-latch
-    std::uint32_t m_peer_addr = 0;  // network byte order
-    std::uint16_t m_peer_port = 0;  // network byte order
+    bool m_peer_fixed = false;                       // connectTo was called -> don't re-latch
+    std::uint32_t m_peer_addr = 0;                   // network byte order
+    std::uint16_t m_peer_port = 0;                   // network byte order
+    std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
 };
 
 }  // namespace fpsz

@@ -11,34 +11,14 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/testing/net_test_util.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
 namespace {
 
-GameMap makeFlatMap() {
-    GameMap map;
-    map.width_m = 2000.0;
-    map.depth_m = 2000.0;
-    map.cell_size_m = 2000.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
-    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-    map.layers.push_back(layer);
-    return map;
-}
-
-PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id) {
-    PlayerState p;
-    p.agent_id = id;
-    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
-                                        exactLengthFromMm(std::llround(z_mm))};
-    p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
-    return p;
-}
+// Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
+// across the netcode suites.
 
 std::uint64_t handshake(GameHost& host, LoopbackLink& link) {
     link.client().send(encodeHello());

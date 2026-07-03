@@ -153,15 +153,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         return toNanos(next.tick - e.spawn_timestamp) >= k_explosion_visual_lifetime_ns;
     });
 
-    // A non-ego agent drained to 0 armor is dead -- remove its capsule. The
-    // ego (k_ego_agent_id) is retained through death so the app can detect it
-    // and drive respawn. Owners are stable agent ids now, so removing an agent
-    // never invalidates any projectile's owner (unlike a vector-index scheme).
-    for (std::size_t i = next.agents.size(); i-- > 0;) {
-        if (next.agents[i].agent_id != k_ego_agent_id && next.agents[i].armor <= 0) {
-            next.agents.erase(next.agents.begin() + i);
-        }
-    }
+    // An agent drained to 0 armor is dead -- remove its capsule, the EGO
+    // INCLUDED. "I have no body" is the app's death signal now (the published
+    // LocalPlayerView::has_body drives the respawn picker), so the old
+    // keep-the-dead-ego-so-the-app-can-see-armor-0 special case is obsolete --
+    // and it made the host's dead ego linger as a corpse in every world while
+    // a dead joiner vanished. Respawn re-adds by stable id (resetAgent), and
+    // owners are stable agent ids, so removal never invalidates a projectile.
+    std::erase_if(next.agents, [](PlayerState const& a) { return a.armor <= 0; });
 
     if (timing_out != nullptr) {
         timing_out->agents_step_us = agents_step_us;

@@ -103,6 +103,16 @@ struct RespawnRequest {
     fpsz::Slice slice;
 };
 
+// What the render thread sees of the locally-controlled agent. `has_body`
+// makes "no local agent in the world" (unspawned client, dead-and-pruned
+// joiner) explicit -- previously that case published a default PlayerState
+// with armor forced to 0, and the rest of the default state (origin position,
+// light suit) still reached the HUD/camera as if it were a real body.
+struct LocalPlayerView {
+    fpsz::PlayerState state;
+    bool has_body = false;
+};
+
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
 // jitter before a tick actually overruns and the physics thread falls
@@ -155,6 +165,69 @@ fpsz::Vec3i toRenderVec3i(fpsz::Vec3Point<fpsz::ExactLength> const& p) {
     return fpsz::Vec3i{fpsz::toMillimeters(p.x), fpsz::toMillimeters(p.y),
                        fpsz::toMillimeters(p.z)};
 }
+
+// The local agent's render position in the given world, or nullopt if it has
+// no body there (unspawned/dead) -- used to measure how far a snapshot
+// correction moved the predicted ego.
+std::optional<fpsz::Vec3i> localAgentPositionMm(fpsz::WorldState const& world, std::uint64_t id) {
+    for (fpsz::PlayerState const& agent : world.agents) {
+        if (agent.agent_id == id) return toRenderVec3i(agent.position);
+    }
+    return std::nullopt;
+}
+
+// Render-side smoothing of prediction corrections ("slerp on the render edge",
+// the 2D linear stand-in). When applySnapshot moves the predicted ego -- a
+// genuine misprediction; with tick-tagged inputs a correct prediction
+// reconciles as a no-op -- the render keeps showing the pre-correction
+// position and decays the difference exponentially, so the fix lands over
+// ~100ms instead of as a visible snap. The sim state is NEVER touched: this is
+// an offset added to the published (rendered) ego position only, so it can't
+// desync anything.
+class CorrectionSmoother {
+   public:
+    // Feed the ego's render position captured before/after a reconcile.
+    void onCorrection(fpsz::Vec3i const& before_mm, fpsz::Vec3i const& after_mm) {
+        double const dx = static_cast<double>(before_mm.x - after_mm.x) + m_x;
+        double const dy = static_cast<double>(before_mm.y - after_mm.y) + m_y;
+        double const dz = static_cast<double>(before_mm.z - after_mm.z) + m_z;
+        // A huge jump is a teleport (respawn/rejoin correction), not a
+        // misprediction -- snap rather than sliding the ego across the map.
+        if (dx * dx + dy * dy + dz * dz > k_snap_mm * k_snap_mm) {
+            reset();
+            return;
+        }
+        m_x = dx;
+        m_y = dy;
+        m_z = dz;
+    }
+
+    // Once per published tick: shrink the remaining offset.
+    void decay() {
+        m_x *= k_decay_per_tick;
+        m_y *= k_decay_per_tick;
+        m_z *= k_decay_per_tick;
+        if (m_x * m_x + m_y * m_y + m_z * m_z < 1.0) reset();  // < 1mm: done
+    }
+
+    void reset() { m_x = m_y = m_z = 0.0; }
+
+    fpsz::Vec3i offsetMm() const {
+        return fpsz::Vec3i{static_cast<fpsz::Millimeters>(std::llround(m_x)),
+                           static_cast<fpsz::Millimeters>(std::llround(m_y)),
+                           static_cast<fpsz::Millimeters>(std::llround(m_z))};
+    }
+
+   private:
+    // 0.85/tick at 100 Hz ~= 60ms half-life: fast enough to stay honest to the
+    // authoritative state, slow enough that a few-cm correction reads as a
+    // nudge, not a pop.
+    static constexpr double k_decay_per_tick = 0.85;
+    static constexpr double k_snap_mm = 2000.0;  // 2m: treat as teleport
+    double m_x = 0.0;
+    double m_y = 0.0;
+    double m_z = 0.0;
+};
 
 fpsz::PlayerState makeSpawnState(fpsz::GameMap const& map, double spawn_x, double spawn_y,
                                  fpsz::SuitType suit_type) {
@@ -223,26 +296,37 @@ fpsz::WorldState makeWorld(fpsz::PlayerState const& ego, fpsz::Slice const& slic
 // the local/host player, whose agent is the vector's front; for a joined client
 // the local agent is server-assigned and sits anywhere in the vector, so it's
 // found by id rather than assumed to be front.
+// `local_render_offset_mm` is the correction smoother's residual (see
+// CorrectionSmoother): added to the local agent's PUBLISHED position only, so
+// the render eases into a reconcile correction while the sim stays exact.
 void publishWorld(fpsz::WorldState const& world, std::uint64_t local_agent_id,
-                  fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                  fpsz::SnapshotBuffer<LocalPlayerView>* state_buffer,
                   fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                   fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
-                  fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer) {
-    fpsz::PlayerState local{};
-    bool found = false;
+                  fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer,
+                  fpsz::Vec3i const& local_render_offset_mm = fpsz::Vec3i{}) {
+    LocalPlayerView local;
     std::vector<fpsz::PlayerState> others;
     for (fpsz::PlayerState const& agent : world.agents) {
-        if (!found && agent.agent_id == local_agent_id) {
-            local = agent;
-            found = true;
+        if (!local.has_body && agent.agent_id == local_agent_id) {
+            local.state = agent;
+            local.has_body = true;
         } else {
             others.push_back(agent);
         }
     }
-    // No local body (a client that is unspawned or dead): report armor 0 so the
-    // app's death check drives the bird's-eye respawn picker, rather than drawing
-    // a default agent at the origin (which reads as "alive, in the ground").
-    if (!found) local.armor = 0;
+    if (local.has_body) {
+        local.state.position = fpsz::Vec3Point<fpsz::ExactLength>{
+            local.state.position.x + fpsz::exactLengthFromMm(local_render_offset_mm.x),
+            local.state.position.y + fpsz::exactLengthFromMm(local_render_offset_mm.y),
+            local.state.position.z + fpsz::exactLengthFromMm(local_render_offset_mm.z)};
+    }
+    // No local body (a client that is unspawned or dead): has_body=false drives
+    // the app's bird's-eye respawn picker explicitly (the old scheme faked it
+    // by forcing armor to 0 on an otherwise-default state). The armor zeroing
+    // stays purely for DISPLAY parity -- the HUD bars should read empty, not
+    // default-full, on the picker screen; no logic keys off it anymore.
+    if (!local.has_body) local.state.armor = 0;
     state_buffer->publish(local);
     bots_buffer->publish(others);
     projectile_buffer->publish(world.projectiles);
@@ -251,7 +335,7 @@ void publishWorld(fpsz::WorldState const& world, std::uint64_t local_agent_id,
 
 void runPhysicsThread(std::stop_token stop_token,
                       fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
-                      fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                      fpsz::SnapshotBuffer<LocalPlayerView>* state_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                       fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
                       fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
@@ -292,6 +376,7 @@ void runPhysicsThread(std::stop_token stop_token,
     std::optional<fpsz::GameClient> client;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
+    CorrectionSmoother smoother;
     auto rebuild_client = [&] {
         fpsz::LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
@@ -299,6 +384,7 @@ void runPhysicsThread(std::stop_token stop_token,
         client.emplace(*map, fpsz::k_ego_agent_id, server.state(), k_history_capacity);
         last_applied_snapshot_ns = -1;
         target_client_ns = fpsz::toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
+        smoother.reset();
     };
     if (k_networked) rebuild_client();
 
@@ -338,7 +424,16 @@ void runPhysicsThread(std::stop_token stop_token,
                 fpsz::WorldState snapshot = fpsz::deserializeWorldState(datagram);
                 std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.tick);
                 if (snapshot_ns > last_applied_snapshot_ns) {
+                    // Measure how far the reconcile moved the predicted ego and
+                    // hand the delta to the render-side smoother.
+                    auto const before = localAgentPositionMm(client->state(), fpsz::k_ego_agent_id);
                     client->applySnapshot(snapshot);
+                    auto const after = localAgentPositionMm(client->state(), fpsz::k_ego_agent_id);
+                    if (before && after) {
+                        smoother.onCorrection(*before, *after);
+                    } else {
+                        smoother.reset();  // ego (dis)appeared: nothing to ease
+                    }
                     last_applied_snapshot_ns = snapshot_ns;
                 }
             }
@@ -402,8 +497,9 @@ void runPhysicsThread(std::stop_token stop_token,
         // Projectile pruning (despawned/expired) is stepWorld's job, done at the
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
+        smoother.decay();
         publishWorld(rendered_world(), fpsz::k_ego_agent_id, state_buffer, bots_buffer,
-                     projectile_buffer, explosion_buffer);
+                     projectile_buffer, explosion_buffer, smoother.offsetMm());
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -432,7 +528,7 @@ void publishTiming(fpsz::WorldStepTiming const& step_timing,
 // joiner) intact so the joiner isn't disturbed.
 void runHostThread(std::stop_token stop_token,
                    fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
-                   fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                   fpsz::SnapshotBuffer<LocalPlayerView>* state_buffer,
                    fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                    fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
                    fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
@@ -441,6 +537,9 @@ void runHostThread(std::stop_token stop_token,
                    fpsz::GameMap const* map, fpsz::PlayerState initial_state,
                    fpsz::Slice initial_slice, std::uint16_t port) {
     fpsz::UdpChannel link(port);
+    // Open port on all interfaces: only a Hello may (re)latch the served peer;
+    // every other stranger datagram is dropped at the transport.
+    link.setLatchFilter(static_cast<std::uint8_t>(fpsz::MessageType::k_hello));
     std::printf("[net] hosting on udp/%u -- waiting for a joiner to --connect\n", port);
 
     std::mt19937 bot_rng(0xB0715EEDu);
@@ -491,7 +590,7 @@ void runHostThread(std::stop_token stop_token,
 // bird's-eye picker.
 void runClientThread(std::stop_token stop_token,
                      fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
-                     fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                     fpsz::SnapshotBuffer<LocalPlayerView>* state_buffer,
                      fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                      fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
@@ -564,6 +663,7 @@ void runClientThread(std::stop_token stop_token,
     // survives.
     constexpr std::size_t k_input_redundancy = 8;
     std::deque<fpsz::PlayerInputState> input_history;
+    CorrectionSmoother smoother;
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
         for (std::vector<std::byte> const& datagram : link.receive()) {
@@ -584,6 +684,7 @@ void runClientThread(std::stop_token stop_token,
                         authoritative_projectiles.clear();
                         authoritative_explosions.clear();
                         input_history.clear();
+                        smoother.reset();  // a (re)spawn is a teleport, not a correction
                         target_ns = world_ns + k_client_lead_ticks * k_tick_ns;
                         if (local_id != fpsz::k_unspawned_agent_id) {
                             std::printf("[net] spawned as agent %llu\n",
@@ -602,7 +703,16 @@ void runClientThread(std::stop_token stop_token,
                             // (invisible).
                             authoritative_projectiles = snapshot.projectiles;
                             authoritative_explosions = snapshot.explosions;
+                            // Measure how far the reconcile moved the predicted
+                            // ego; the render-side smoother eases that delta out.
+                            auto const before = localAgentPositionMm(client->state(), local_id);
                             client->applySnapshot(snapshot);
+                            auto const after = localAgentPositionMm(client->state(), local_id);
+                            if (before && after) {
+                                smoother.onCorrection(*before, *after);
+                            } else {
+                                smoother.reset();  // ego (dis)appeared: nothing to ease
+                            }
                             last_applied_snapshot_ns = snapshot_ns;
                             // Lead resync: keep the predicted tick k_client_lead
                             // ahead of the freshest authoritative tick, clamped
@@ -658,8 +768,9 @@ void runClientThread(std::stop_token stop_token,
         fpsz::WorldState render_world = client->state();
         render_world.projectiles = authoritative_projectiles;
         render_world.explosions = authoritative_explosions;
+        smoother.decay();
         publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer);
+                     explosion_buffer, smoother.offsetMm());
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -732,7 +843,7 @@ int main(int argc, char** argv) {
     fpsz::PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, fpsz::SuitType::k_light);
 
     fpsz::SnapshotBuffer<fpsz::PlayerInputState> input_buffer;
-    fpsz::SnapshotBuffer<fpsz::PlayerState> state_buffer;
+    fpsz::SnapshotBuffer<LocalPlayerView> state_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>> bots_buffer;
     fpsz::SnapshotBuffer<RespawnRequest> respawn_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
@@ -767,7 +878,9 @@ int main(int argc, char** argv) {
     auto fps_window_start = std::chrono::steady_clock::now();
     auto const start_time = std::chrono::steady_clock::now();
 
-    std::vector<fpsz::TrailEntry> trail;
+    // Deques, not vectors: entries expire strictly oldest-first, so pruning is
+    // pop_front -- a vector's erase(begin()) shuffled the whole tail each tick.
+    std::deque<fpsz::TrailEntry> trail;
     std::int64_t last_trail_tick_ns = -1;
     constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
 
@@ -777,7 +890,7 @@ int main(int argc, char** argv) {
     // A trail is only erased once it has no entries left of its own
     // (i.e. it's allowed to fade out for up to kTraillifetime even
     // after its ball has despawned), not the instant the ball is gone.
-    std::map<std::uint64_t, std::vector<fpsz::TrailEntry>> projectile_trails;
+    std::map<std::uint64_t, std::deque<fpsz::TrailEntry>> projectile_trails;
     std::int64_t last_projectile_trail_tick_ns = -1;
 
     fpsz::AppMode app_mode = fpsz::AppMode::k_playing;
@@ -945,49 +1058,34 @@ int main(int argc, char** argv) {
             fpsz::sampleInput(fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon);
         input_buffer.publish(input);
 
-        fpsz::PlayerState const snapshot = state_buffer.read();
-        std::vector<fpsz::PlayerState> const bots = bots_buffer.read();
-        std::vector<fpsz::ProjectileState> const projectiles = projectile_buffer.read();
-        std::vector<fpsz::Explosion> const explosions = explosion_buffer.read();
+        LocalPlayerView const local_view = state_buffer.read();
+        fpsz::PlayerState const& snapshot = local_view.state;
+        // Zero-copy reads for the vector-valued buffers: readShared hands out
+        // the physics thread's immutable snapshot; only the pointer crosses
+        // the lock (the physics thread publishes a fresh one each tick).
+        auto const bots_shared = bots_buffer.readShared();
+        auto const projectiles_shared = projectile_buffer.readShared();
+        auto const explosions_shared = explosion_buffer.readShared();
+        std::vector<fpsz::PlayerState> const& bots = *bots_shared;
+        std::vector<fpsz::ProjectileState> const& projectiles = *projectiles_shared;
+        std::vector<fpsz::Explosion> const& explosions = *explosions_shared;
         fpsz::PhysicsTickTiming const timing = timing_buffer.read();
         // Unwrapped once for the render/trail bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
         std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp);
 
-        // TEMP diagnostic for the reported client projectile/explosion issue:
-        // headless tests prove the netcode delivers projectiles to the client's
-        // world, so this reports what the *render* actually receives (count +
-        // where, in the same slice coords the draw uses). Client mode only, ~1/s.
-        if (net.mode == NetMode::k_client && frame_count % 120 == 0) {
-            double const ego_s = fpsz::sliceCoordinate(
-                active_slice, static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
-                static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));
-            std::fprintf(
-                stderr, "[client] playing=%d proj=%zu expl=%zu ego_s=%.0f ego_z=%lld armor=%d\n",
-                app_mode == fpsz::AppMode::k_playing ? 1 : 0, projectiles.size(), explosions.size(),
-                ego_s, static_cast<long long>(fpsz::toMillimeters(snapshot.position.z)),
-                snapshot.armor);
-            if (!projectiles.empty()) {
-                fpsz::ProjectileState const& p = projectiles.front();
-                double const proj_s = fpsz::sliceCoordinate(
-                    active_slice, static_cast<double>(fpsz::toMillimeters(p.position.x)),
-                    static_cast<double>(fpsz::toMillimeters(p.position.y)));
-                std::fprintf(stderr, "[client]   proj0 owner=%llu s=%.0f z=%lld (ego_s=%.0f)\n",
-                             static_cast<unsigned long long>(p.owner), proj_s,
-                             static_cast<long long>(fpsz::toMillimeters(p.position.z)), ego_s);
-            }
-        }
-
-        // Armor depleted -- "triggers the respawn screen": reuses the
+        // Dead or bodiless -- "triggers the respawn screen": reuses the
         // same bird's-eye picker the K key opens manually, rather than a
         // separate death screen, since the dead ego simply isn't worth
         // rendering until a fresh respawn picks a new spawn point/suit.
+        // "No body" (unspawned client / pruned dead joiner) is explicit via
+        // has_body now, no longer inferred from a forced armor 0.
         // A genuinely-alive snapshot clears the respawn latch; otherwise, if
         // we're playing and dead and not mid-respawn, the ego died -> send
         // it to the same bird's-eye picker. Level check + latch, not a
         // falling edge -- see awaiting_respawn's declaration for why.
-        if (snapshot.armor > 0) {
+        if (local_view.has_body && snapshot.armor > 0) {
             awaiting_respawn = false;
         } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn) {
             app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
@@ -1004,7 +1102,7 @@ int main(int argc, char** argv) {
             last_trail_tick_ns = snapshot_ns;
         }
         while (!trail.empty() && snapshot_ns - trail.front().timestamp_ns >= k_trail_lifetime_ns) {
-            trail.erase(trail.begin());
+            trail.pop_front();
         }
 
         if (snapshot_ns != last_projectile_trail_tick_ns) {
@@ -1015,10 +1113,10 @@ int main(int argc, char** argv) {
             last_projectile_trail_tick_ns = snapshot_ns;
         }
         for (auto it = projectile_trails.begin(); it != projectile_trails.end();) {
-            std::vector<fpsz::TrailEntry>& entries = it->second;
+            std::deque<fpsz::TrailEntry>& entries = it->second;
             while (!entries.empty() &&
                    snapshot_ns - entries.front().timestamp_ns >= k_trail_lifetime_ns) {
-                entries.erase(entries.begin());
+                entries.pop_front();
             }
             if (entries.empty()) {
                 it = projectile_trails.erase(it);
