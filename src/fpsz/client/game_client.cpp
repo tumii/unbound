@@ -29,11 +29,14 @@ void GameClient::predict(PlayerInputState local_input) {
 
 void GameClient::applySnapshot(WorldState const& authoritative) {
     m_world = authoritative;
+    // Reconcile by the snapshot's own tick: replay exactly the inputs for the
+    // ticks after it (M+1 .. now), which advances the world back to `now`. This
+    // is tick-consistent. NOTE: it does NOT fix the ego "wobble" -- that needs a
+    // tick-aligned input server sending world-at-ack snapshots (see
+    // project_netcode_design), which the naive rewind-to-ack can't approximate
+    // here because our listen-server extrapolates the ego with stale input past
+    // the ack, so replaying from ack double-counts the RTT window.
     std::int64_t const snapshot_ns = toNanos(authoritative.tick);
-    // Drop inputs the snapshot already accounts for, then replay the rest
-    // forward from the (corrected) authoritative base. buildInput rebuilds each
-    // tick's WorldInput against the current agent set, so this stays correct
-    // even if the snapshot's agents differ from what the client predicted.
     while (!m_input_log.empty() && toNanos(m_input_log.front().first) <= snapshot_ns) {
         m_input_log.pop_front();
     }

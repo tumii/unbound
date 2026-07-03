@@ -82,6 +82,18 @@ as status quo).
   the whole lossy session is reproducible. A real UDP/WebSocket socket now just implements
   `Channel`; this loop drives it unchanged. **Suite green (16/16).**
 
+- Phase 4 cont: **real UDP `Channel` + simulated-ping local playtest** — `net/udp_channel.{hpp,cpp}`
+  is a non-blocking connected-UDP socket behind the same `Channel` interface (ephemeral bind,
+  `connectTo` peer, drain-on-`receive`, best-effort `send`), with `udp_channel_test` (loopback
+  round-trip, message-boundary preservation, idle non-blocking; `GTEST_SKIP` if the sandbox has no
+  loopback — passes here). `main.cpp` now has a `k_simulated_ping_ms` knob: at 0 the host renders
+  authoritative as before; at > 0 `runPhysicsThread` runs the *remote-client* path in-process — a
+  `GameClient` predicts the ego and reconciles against the `GameServer`'s snapshots across a
+  `LoopbackLink` carrying `ping/2` one-way latency (snapshot cadence `k_snapshot_hz`, default
+  20 Hz), and renders the *predicted* world. Same reconcile loop as `net_session_test` (newest-only
+  snapshot application, monotonic). Rebuilt on respawn. **Corrections currently snap** (no
+  render-side interpolation yet — that's the slerp step). **Suite green (17/17).**
+
 Doctrine locked in this session (see the netcode-design note): **server-authoritative +
 snapshot correction** (not P2P lockstep — the double-based sim is only same-binary
 deterministic, and we don't need cross-machine bit-equality under this model). Input is
@@ -92,12 +104,48 @@ mispredicted peer up to a second → large slerp snaps), **delta-compressed** ag
 client-acked baseline using the existing serialization + history. Slerp/interpolation lives on
 the render edge only, never in `stepWorld`.
 
-Next: Phase 4 cont. — a **real socket** implementation of `Channel` (native UDP is the eventual
-target per `csvs/unbound - netcode.csv`; a WebSocket variant for the browser client) plus the
-async IO to pump it, replacing `LoopbackLink` for remote play. Then Phase 5: **config as data**
-(`GameConfig`: keybindings/resolution/loadout/map read at launch, pulling the hardcoded
-scancodes out of `input_sampler`/`main.cpp`) — the prerequisite for the browser config UI,
-independent of the sim/net work so it can be pulled forward anytime.
+- Phase 4 cont: **two-machine play over UDP done** — a tiny type-tagged wire protocol
+  (`net/messages.{hpp,cpp}`: Hello / Welcome{agent_id, world} / Input / Snapshot, over the
+  serialization payloads) + `net/udp_channel` extended so the **server side auto-accepts** the
+  first sender's address (a listen-server can't know the joiner's ephemeral port up front;
+  `recvfrom` latches + `connect`s to it). `server/game_host.{hpp,cpp}` (`GameHost`) is a headless
+  listen-server that plays locally (ego = `k_ego_agent_id`) *and* serves one joiner: `poll()`
+  handles Hello→`addAgent`+Welcome and routes Input; `tick()` steps + broadcasts a Snapshot on
+  cadence. `main.cpp` gained `--host` / `--connect IP [--port N]` modes (default = local): a host
+  thread renders authoritative (zero self-latency) while serving, a client thread does the
+  Hello→Welcome handshake then predict/reconcile and renders its predicted world (local agent
+  found by server-assigned id, not vector-front, via the generalized `publishWorld`). Tests:
+  `messages_test` (round-trips + rejects), `udp_session_test` (full handshake + a 200-tick
+  session over two real `UdpChannel`s, joiner converges — `requires-network`, GTEST_SKIPs without
+  loopback). **Suite green (19/19).** Known gaps (documented in code): single joiner only;
+  **joiner death/respawn** isn't handled (a joiner is a normal agent, pruned on death — needs a
+  respawn message); the ego-wobble input-ack fix (below) still applies to the client path.
+
+- Phase 4 cont: **server-authoritative spawn + rejoin (from two-machine playtest bugs).**
+  `net/messages` gained `SpawnRequest` (suit + x/y) and an unspawned-agent sentinel. `GameHost`
+  no longer spawns on Hello — it replies Welcome{sentinel, world} so the joiner renders the world
+  in the bird's-eye picker, then spawns/respawns server-side on a `SpawnRequest` via a spawn
+  factory that resolves ground height (`makeSpawnState`); respawns keep the client's id
+  (`GameServer::resetAgent`). `UdpChannel` reworked to `sendto`/`recvfrom` with peer tracking that
+  **re-latches to a new sender** — fixes rejoin (the `connect()`ed socket dropped a reconnecting
+  client's packets). `main.cpp`: the `--connect` client starts in the bird's-eye picker
+  (publishWorld reports armor 0 with no body → the app's death check opens the picker), sends a
+  `SpawnRequest` on pick, adopts (re)spawn Welcomes mid-session; the host respawns its ego in
+  place (keeping the joiner); networked spawns snap to y=0 on one fixed shared slice (temporary).
+  Tests: `SpawnRequest` round-trip, the udp session updated to Hello→Welcome(unspawned)→
+  SpawnRequest→Welcome, and a **rejoin** regression. **Suite green (19/19).** Ack **reverted** —
+  naive rewind-to-ack overshoots the tick count (see netcode-design note); correct fix =
+  tick-aligned input server + world-at-ack snapshots + sim-tick-tagged inputs, done as its own
+  piece. Explosions-not-rendered + ego-self-hit from the playtest are likely downstream of the
+  spawn-in-ground / respawn issues just fixed (a body in the ground detonates its own shot
+  underground: invisible burst + self-damage) — pending re-test before any separate fix.
+
+Next: Phase 4 cont. — verify the spawn/rejoin fixes by playtest, then **input-ack done right**
+(tick-aligned input jitter buffer + world-at-ack snapshots from `StateHistory` + sim-tick input
+tags) with **render-side interpolation (slerp)** to smooth the ego correction. Then a
+**WebSocket `Channel`** for the browser client, and Phase 5 **config as data** (`GameConfig`:
+keybindings/resolution/loadout/map read at launch, pulling the hardcoded scancodes out of
+`input_sampler`/`main.cpp`) — the browser-config-UI prerequisite, independent of the net work.
 
 ---
 

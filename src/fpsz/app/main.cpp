@@ -7,14 +7,24 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
+#include <deque>
 #include <exception>
 #include <map>
+#include <memory>
+#include <optional>
 #include <random>
+#include <string>
 #include <thread>
 #include <vector>
 
+#include "src/fpsz/client/game_client.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
+#include "src/fpsz/net/loopback_link.hpp"
+#include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/udp_channel.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
@@ -25,7 +35,9 @@
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
+#include "src/fpsz/server/game_host.hpp"
 #include "src/fpsz/server/game_server.hpp"
+#include "src/fpsz/sync/serialization.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
@@ -48,6 +60,39 @@ constexpr double k_spawn_height_above_ground_mm = 10000.0;  // 10m
 // Relative to the process's working directory: run from the repo root
 // (e.g. via the ./play symlink), same as the map generator's output path.
 constexpr char k_map_path[] = "maps/rolling_hills_800x800.fpsmap";
+
+// Local playtest with simulated ping. When > 0, the render/input path runs
+// through a GameClient that predicts locally and reconciles against the
+// in-process authoritative GameServer over a LoopbackLink carrying this
+// round-trip latency -- so you feel client-side prediction + snapshot
+// correction on a single machine, no second process needed. 0 renders the
+// server authoritatively (the zero-latency listen-server path). The link is an
+// in-process Channel; UdpChannel is the drop-in for actual remote play.
+//
+// KNOWN ROUGHNESS (two follow-ups, both flagged in the plan): the ego will
+// visibly wobble at this ping because (1) reconciliation drops replayed inputs
+// by the snapshot's *sim tick* rather than by the server's last-acknowledged
+// input, so a ~latency-sized window of ego input is lost on each correction
+// (fix: thread an input-ack through the snapshot), and (2) corrections *snap*
+// with no render-side interpolation yet (fix: slerp on the render edge). Bots
+// are passive (predicted perfectly), so only the ego shows it. Set to 0 for the
+// smooth authoritative feel, or raise it to exaggerate the effect.
+constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
+constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
+
+// Two-machine play (over UdpChannel), selected by argv:
+//   main               -> local single-player (with the simulated ping above)
+//   main --host        -> listen-server: play locally AND serve one joiner
+//   main --connect IP  -> join a host at IP (default port k_net_port)
+// The map is loaded locally on both ends (not sent); only agent state crosses.
+enum class NetMode { k_local, k_host, k_client };
+constexpr std::uint16_t k_net_port = 7777;
+
+struct NetConfig {
+    NetMode mode = NetMode::k_local;
+    std::string host_address = "127.0.0.1";
+    std::uint16_t port = k_net_port;
+};
 
 // Sent from the main thread to the physics thread to reset its state and
 // reorient the playable slice. request_id is bumped on every new request
@@ -175,17 +220,33 @@ fpsz::WorldState makeWorld(fpsz::PlayerState const& ego, fpsz::Slice const& slic
 
 // Splits the unified WorldState back out to the render thread's existing
 // per-kind buffers: agent 0 is the ego, the rest are the bots.
-void publishWorld(fpsz::WorldState const& world,
+// Splits `world` into the locally-controlled agent (published as the "ego" the
+// camera follows) and everyone else. `local_agent_id` is k_ego_agent_id (0) for
+// the local/host player, whose agent is the vector's front; for a joined client
+// the local agent is server-assigned and sits anywhere in the vector, so it's
+// found by id rather than assumed to be front.
+void publishWorld(fpsz::WorldState const& world, std::uint64_t local_agent_id,
                   fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
                   fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
                   fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
                   fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer) {
-    state_buffer->publish(world.agents.empty() ? fpsz::PlayerState{} : world.agents.front());
-    std::vector<fpsz::PlayerState> bots;
-    if (world.agents.size() > 1) {
-        bots.assign(world.agents.begin() + 1, world.agents.end());
+    fpsz::PlayerState local{};
+    bool found = false;
+    std::vector<fpsz::PlayerState> others;
+    for (fpsz::PlayerState const& agent : world.agents) {
+        if (!found && agent.agent_id == local_agent_id) {
+            local = agent;
+            found = true;
+        } else {
+            others.push_back(agent);
+        }
     }
-    bots_buffer->publish(bots);
+    // No local body (a client that is unspawned or dead): report armor 0 so the
+    // app's death check drives the bird's-eye respawn picker, rather than drawing
+    // a default agent at the origin (which reads as "alive, in the ground").
+    if (!found) local.armor = 0;
+    state_buffer->publish(local);
+    bots_buffer->publish(others);
     projectile_buffer->publish(world.projectiles);
     explosion_buffer->publish(world.explosions);
 }
@@ -204,15 +265,45 @@ void runPhysicsThread(std::stop_token stop_token,
     // sim is deterministic); re-drawn on each respawn.
     std::mt19937 bot_rng(0xB0715EEDu);
     // Listen-server: the app hosts the authoritative GameServer (the same
-    // stepWorld kernel a networked server runs) and renders its state. The world
-    // is pre-composed with the host ego (k_ego_agent_id) + bots. Remote clients
-    // will predict against snapshots (GameClient), but the host has zero latency
-    // so it just renders authoritative -- no local prediction needed.
+    // stepWorld kernel a networked server runs). The world is pre-composed with
+    // the host ego (k_ego_agent_id) + bots.
+    //
+    // With k_simulated_ping_ms == 0 the host renders the server's authoritative
+    // state directly (zero latency, no prediction). With it > 0 we instead run
+    // the *remote-client* path locally: a GameClient predicts the ego forward
+    // and reconciles against the server's snapshots, which travel a LoopbackLink
+    // carrying the configured latency -- exactly the code a networked client
+    // runs, so a single machine can playtest prediction + correction.
     constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_latency_ticks =
+        k_simulated_ping_ms / 2 / static_cast<int>(k_tick_ns / 1'000'000);  // one-way, in ticks
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+    constexpr bool k_networked = k_simulated_ping_ms > 0;
+
     fpsz::GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
                             k_history_capacity);
     std::uint64_t last_processed_request_id = 0;
-    publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer, explosion_buffer);
+
+    // Only constructed in networked mode; sit empty otherwise.
+    std::optional<fpsz::LoopbackLink> link;
+    std::optional<fpsz::GameClient> client;
+    std::int64_t last_applied_snapshot_ns = -1;
+    auto rebuild_client = [&] {
+        fpsz::LinkConditions conditions;
+        conditions.latency_ticks = k_latency_ticks;
+        link.emplace(conditions);
+        client.emplace(*map, fpsz::k_ego_agent_id, server.state(), k_history_capacity);
+        last_applied_snapshot_ns = -1;
+    };
+    if (k_networked) rebuild_client();
+
+    // What the render thread sees: the predicted client world when networked,
+    // else the authoritative server world.
+    auto rendered_world = [&]() -> fpsz::WorldState const& {
+        return k_networked ? client->state() : server.state();
+    };
+    publishWorld(rendered_world(), fpsz::k_ego_agent_id, state_buffer, bots_buffer,
+                 projectile_buffer, explosion_buffer);
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -222,20 +313,49 @@ void runPhysicsThread(std::stop_token stop_token,
             last_processed_request_id = respawn.request_id;
             // Fresh authoritative world on respawn (clock, layout, and each
             // agent's own projectile-id counter reset); a new GameServer
-            // replaces the old, dropping its history.
+            // replaces the old, dropping its history. The client + link are
+            // rebuilt from the fresh server state so prediction restarts clean.
             server = fpsz::GameServer(
                 *map, makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng),
                 k_history_capacity);
-            publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer,
-                         explosion_buffer);
+            if (k_networked) rebuild_client();
+            publishWorld(rendered_world(), fpsz::k_ego_agent_id, state_buffer, bots_buffer,
+                         projectile_buffer, explosion_buffer);
         }
 
-        // Feed the host ego's input to the authoritative server and advance one
-        // tick. Bots have no buffered input (they settle and stand); a networked
-        // player's input would arrive via setInput on its own agent id.
-        server.setInput(fpsz::k_ego_agent_id, input_buffer->read());
+        fpsz::PlayerInputState const ego_input = input_buffer->read();
         fpsz::WorldStepTiming step_timing;
-        server.tick(&step_timing);
+        if (k_networked) {
+            link->advance();
+            // (1) Reconcile to any snapshot that has arrived, newest only -- an
+            // older, reordered one must never roll the prediction backwards.
+            for (std::vector<std::byte> const& datagram : link->client().receive()) {
+                fpsz::WorldState snapshot = fpsz::deserializeWorldState(datagram);
+                std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.tick);
+                if (snapshot_ns > last_applied_snapshot_ns) {
+                    client->applySnapshot(snapshot);
+                    last_applied_snapshot_ns = snapshot_ns;
+                }
+            }
+            // (2) Predict the ego locally (instant feel) and ship the input to
+            // the server over the link.
+            client->predict(ego_input);
+            link->client().send(fpsz::serializePlayerInput(ego_input));
+            // (3) Server ingests whatever inputs have arrived (bots stand: no
+            // input), advances, and emits a snapshot on cadence.
+            for (std::vector<std::byte> const& datagram : link->server().receive()) {
+                server.setInput(fpsz::k_ego_agent_id, fpsz::deserializePlayerInput(datagram));
+            }
+            server.tick(&step_timing);
+            std::int64_t const server_tick_index = fpsz::toNanos(server.state().tick) / k_tick_ns;
+            if (server_tick_index % k_snapshot_period_ticks == 0) {
+                link->server().send(server.snapshot());
+            }
+        } else {
+            // Host renders authoritative directly: no channel, no prediction.
+            server.setInput(fpsz::k_ego_agent_id, ego_input);
+            server.tick(&step_timing);
+        }
 
         // Map the physics-layer timing onto the render-layer HUD struct (the
         // "ego step" slot now covers all agents, not just the ego).
@@ -271,7 +391,214 @@ void runPhysicsThread(std::stop_token stop_token,
         // Projectile pruning (despawned/expired) is stepWorld's job, done at the
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
-        publishWorld(server.state(), state_buffer, bots_buffer, projectile_buffer,
+        publishWorld(rendered_world(), fpsz::k_ego_agent_id, state_buffer, bots_buffer,
+                     projectile_buffer, explosion_buffer);
+
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+// Shared HUD-timing publish for the networked physics threads (mirrors the
+// mapping runPhysicsThread does inline).
+void publishTiming(fpsz::WorldStepTiming const& step_timing,
+                   fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming>* timing_buffer) {
+    fpsz::PhysicsTickTiming timing;
+    timing.ego_step_us = step_timing.agents_step_us;
+    timing.projectiles_step_us = step_timing.projectiles_step_us;
+    timing.collision_resolve_us = step_timing.collision_resolve_us;
+    timing.total_us = step_timing.total_us;
+    timing.projectile_count = step_timing.projectile_count;
+    timing_buffer->publish(timing);
+}
+
+// Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
+// over UDP. Renders the authoritative world directly (the host has zero latency
+// to its own server), so -- unlike a remote client -- it needs no prediction.
+// Spawns are server-authoritative (the GameHost spawn factory resolves ground
+// height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
+// it. The host's own respawn resets its ego in place, keeping the world (bots,
+// joiner) intact so the joiner isn't disturbed.
+void runHostThread(std::stop_token stop_token,
+                   fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
+                   fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                   fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
+                   fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
+                   fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer,
+                   fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming>* timing_buffer,
+                   fpsz::GameMap const* map, fpsz::PlayerState initial_state,
+                   fpsz::Slice initial_slice, std::uint16_t port) {
+    fpsz::UdpChannel link(port);
+    std::printf("[net] hosting on udp/%u -- waiting for a joiner to --connect\n", port);
+
+    std::mt19937 bot_rng(0xB0715EEDu);
+    constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+
+    // Server owns spawn placement: resolve the ground height for the requested
+    // suit/position (the same makeSpawnState the local game uses).
+    auto spawn_factory = [map](fpsz::SuitType suit, double x, double y) {
+        return makeSpawnState(*map, x, y, suit);
+    };
+
+    fpsz::GameHost host(*map, makeWorld(initial_state, initial_slice, *map, bot_rng), &link,
+                        spawn_factory, k_history_capacity, k_snapshot_period_ticks);
+    std::uint64_t last_processed_request_id = 0;
+    publishWorld(host.state(), fpsz::k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
+                 explosion_buffer);
+
+    auto next_tick = std::chrono::steady_clock::now();
+    while (!stop_token.stop_requested()) {
+        RespawnRequest const respawn = respawn_buffer->read();
+        if (respawn.request_id != last_processed_request_id) {
+            last_processed_request_id = respawn.request_id;
+            // Reset the host's own ego in place (respawn.initial_state is already
+            // a proper makeSpawnState); the world/bots/joiner stay put.
+            host.respawnLocal(respawn.initial_state);
+        }
+
+        host.setLocalInput(input_buffer->read());
+        host.poll();  // accept a joiner / ingest its spawn + inputs
+        fpsz::WorldStepTiming step_timing;
+        host.tick(&step_timing);
+        publishTiming(step_timing, timing_buffer);
+        publishWorld(host.state(), fpsz::k_ego_agent_id, state_buffer, bots_buffer,
+                     projectile_buffer, explosion_buffer);
+
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+// Remote client: join a host, choose a spawn via the bird's-eye picker (spawns
+// are server-authoritative), then predict locally + reconcile against the host's
+// snapshots. Renders the predicted world; the local agent is the server-assigned
+// id (found by id in publishWorld, since it isn't the vector's front). While
+// unspawned (before the first spawn, or after death) the local id is the
+// unspawned sentinel, so publishWorld reports "no body" and the app shows the
+// bird's-eye picker.
+void runClientThread(std::stop_token stop_token,
+                     fpsz::SnapshotBuffer<fpsz::PlayerInputState>* input_buffer,
+                     fpsz::SnapshotBuffer<fpsz::PlayerState>* state_buffer,
+                     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>>* bots_buffer,
+                     fpsz::SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>>* projectile_buffer,
+                     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>>* explosion_buffer,
+                     fpsz::GameMap const* map, std::string host_address, std::uint16_t port) {
+    fpsz::UdpChannel link;
+    link.connectTo(host_address, port);
+    std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
+
+    constexpr std::size_t k_input_log_capacity = 256;
+
+    // Handshake: Hello until any Welcome arrives (connected). The first Welcome
+    // is the unspawned sentinel -- we still build a client so we can render the
+    // world in the bird's-eye picker while the player chooses a spawn.
+    std::optional<fpsz::GameClient> client;
+    std::uint64_t local_id = fpsz::k_unspawned_agent_id;
+    link.send(fpsz::encodeHello());
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!client && !stop_token.stop_requested() && std::chrono::steady_clock::now() < deadline) {
+        for (std::vector<std::byte> const& datagram : link.receive()) {
+            if (fpsz::messageType(datagram) == fpsz::MessageType::k_welcome) {
+                local_id = fpsz::decodeWelcomeAgentId(datagram);
+                client.emplace(*map, local_id, fpsz::decodeWelcomeWorld(datagram),
+                               k_input_log_capacity);
+            }
+        }
+        if (!client) {
+            link.send(fpsz::encodeHello());
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+    if (!client) {
+        std::printf("[net] no response from %s:%u -- is the --host running?\n",
+                    host_address.c_str(), port);
+        return;
+    }
+    std::printf("[net] connected -- choose a spawn\n");
+    publishWorld(client->state(), local_id, state_buffer, bots_buffer, projectile_buffer,
+                 explosion_buffer);
+
+    std::uint64_t last_processed_request_id = 0;
+    std::int64_t last_applied_snapshot_ns = -1;
+    // Projectiles are REMOTE entities: rendered straight from the authoritative
+    // snapshot, not from the predicted world. The client predicts ~RTT ahead, so
+    // stepping the host's projectiles forward through that window fast-forwards
+    // them into their impact/despawn -- they vanish (while the explosion they
+    // spawn survives, since it's static). Snapshotting them keeps them visible at
+    // their true positions. (Own-shot prediction + interpolation is a later
+    // refinement; for now remote entities update at the snapshot rate.)
+    std::vector<fpsz::ProjectileState> authoritative_projectiles;
+    std::vector<fpsz::Explosion> authoritative_explosions;
+    // Redundant input buffer: we send the last N inputs every packet so the
+    // server can reconstruct every one despite loss/reorder (its jitter buffer
+    // applies them in order). Without this, a single-tick event -- a disc click's
+    // fire edge -- is routinely dropped, while a held signal (chaingun) survives.
+    constexpr std::size_t k_input_redundancy = 8;
+    std::deque<fpsz::PlayerInputState> input_history;
+    auto next_tick = std::chrono::steady_clock::now();
+    while (!stop_token.stop_requested()) {
+        for (std::vector<std::byte> const& datagram : link.receive()) {
+            switch (fpsz::messageType(datagram)) {
+                case fpsz::MessageType::k_welcome: {
+                    // (Re)spawn confirmed: adopt our (possibly new) id + world.
+                    local_id = fpsz::decodeWelcomeAgentId(datagram);
+                    client.emplace(*map, local_id, fpsz::decodeWelcomeWorld(datagram),
+                                   k_input_log_capacity);
+                    last_applied_snapshot_ns = -1;
+                    if (local_id != fpsz::k_unspawned_agent_id) {
+                        std::printf("[net] spawned as agent %llu\n",
+                                    static_cast<unsigned long long>(local_id));
+                    }
+                    break;
+                }
+                case fpsz::MessageType::k_snapshot: {
+                    fpsz::WorldState snapshot = fpsz::decodeSnapshot(datagram);
+                    std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.tick);
+                    if (snapshot_ns > last_applied_snapshot_ns) {
+                        // Remote entities (projectiles + explosions) render from
+                        // the authoritative snapshot, not the predicted world:
+                        // prediction fast-forwards projectiles into despawn, and
+                        // predicted explosions spawn at age~0 (invisible).
+                        authoritative_projectiles = snapshot.projectiles;
+                        authoritative_explosions = snapshot.explosions;
+                        client->applySnapshot(snapshot);
+                        last_applied_snapshot_ns = snapshot_ns;
+                    }
+                    break;
+                }
+                default:
+                    break;  // client never receives hello/input/spawn_request
+            }
+        }
+
+        // A bird's-eye spawn pick (main thread) -> ask the server to spawn us.
+        RespawnRequest const respawn = respawn_buffer->read();
+        if (respawn.request_id != last_processed_request_id) {
+            last_processed_request_id = respawn.request_id;
+            fpsz::SpawnRequestData request;
+            request.suit = respawn.initial_state.suit_type;
+            request.x_mm = fpsz::toMillimeters(respawn.initial_state.position.x);
+            request.y_mm = 0;  // uniform shared plane (temporary: single slice at y=0)
+            link.send(fpsz::encodeSpawnRequest(request));
+        }
+
+        fpsz::PlayerInputState const input = input_buffer->read();
+        client->predict(input);
+        // Ship the last N inputs (redundant) so the server never misses one.
+        input_history.push_back(input);
+        while (input_history.size() > k_input_redundancy) input_history.pop_front();
+        link.send(fpsz::encodeInputs(
+            std::vector<fpsz::PlayerInputState>(input_history.begin(), input_history.end())));
+
+        // Render predicted agents (smooth local ego) but authoritative remote
+        // entities (projectiles + explosions from the snapshot, see above).
+        fpsz::WorldState render_world = client->state();
+        render_world.projectiles = authoritative_projectiles;
+        render_world.explosions = authoritative_explosions;
+        publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
@@ -279,9 +606,30 @@ void runPhysicsThread(std::stop_token stop_token,
     }
 }
 
+NetConfig parseNetConfig(int argc, char** argv) {
+    NetConfig config;
+    for (int i = 1; i < argc; ++i) {
+        std::string const arg = argv[i];
+        if (arg == "--host") {
+            config.mode = NetMode::k_host;
+        } else if (arg == "--connect") {
+            config.mode = NetMode::k_client;
+            if (i + 1 < argc) config.host_address = argv[++i];
+        } else if (arg == "--port") {
+            if (i + 1 < argc) {
+                config.port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+            }
+        } else {
+            std::printf("[net] ignoring unknown argument '%s'\n", arg.c_str());
+        }
+    }
+    return config;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    NetConfig const net = parseNetConfig(argc, argv);
     fpsz::GameMap map;
     try {
         map = fpsz::loadMap(k_map_path);
@@ -330,9 +678,29 @@ int main() {
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>> explosion_buffer;
     fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming> timing_buffer;
-    std::jthread physics_thread(runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                                &respawn_buffer, &projectile_buffer, &explosion_buffer,
-                                &timing_buffer, &map, initial_state, active_slice);
+    // The physics thread depends on the net role: local single-player, listen-
+    // server host, or a client joining a remote host. All three feed the same
+    // render buffers, so the main loop below is identical for every mode.
+    std::jthread physics_thread;
+    switch (net.mode) {
+        case NetMode::k_local:
+            physics_thread =
+                std::jthread(runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
+                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
+                             &map, initial_state, active_slice);
+            break;
+        case NetMode::k_host:
+            physics_thread =
+                std::jthread(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
+                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
+                             &map, initial_state, active_slice, net.port);
+            break;
+        case NetMode::k_client:
+            physics_thread = std::jthread(runClientThread, &input_buffer, &state_buffer,
+                                          &bots_buffer, &respawn_buffer, &projectile_buffer,
+                                          &explosion_buffer, &map, net.host_address, net.port);
+            break;
+    }
 
     int frame_count = 0;
     double fps = 0.0;
@@ -446,6 +814,10 @@ int main() {
                     if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn) {
                         pending_spawn_point = fpsz::birdsEyeScreenToWorld(
                             birds_eye_camera, event.button.x, event.button.y);
+                        // Networked play shares ONE fixed slice so all agents
+                        // interact on the same plane; snap the pick onto it
+                        // (temporary testing simplification -- a single y=0 slice).
+                        if (net.mode != NetMode::k_local) pending_spawn_point.y = 0.0;
                         app_mode = fpsz::AppMode::k_birds_eye_select_direction;
                     } else if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
                         fpsz::Vec3d const second_point = fpsz::birdsEyeScreenToWorld(
@@ -456,7 +828,12 @@ int main() {
                         direction = dir_len > 1e-6 ? direction * (1.0 / dir_len)
                                                    : fpsz::Vec3d{1.0, 0.0, 0.0};
 
-                        active_slice = fpsz::Slice{pending_spawn_point, direction};
+                        // Local play: the slice is player-chosen. Networked: keep
+                        // the shared fixed slice (the host owns the world slice;
+                        // the client inherits it from snapshots).
+                        if (net.mode == NetMode::k_local) {
+                            active_slice = fpsz::Slice{pending_spawn_point, direction};
+                        }
                         min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, k_window_width);
                         camera.pixels_per_mm =
                             std::min(camera.pixels_per_mm, fpsz::k_max_pixels_per_mm);
@@ -517,6 +894,30 @@ int main() {
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
         std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp);
+
+        // TEMP diagnostic for the reported client projectile/explosion issue:
+        // headless tests prove the netcode delivers projectiles to the client's
+        // world, so this reports what the *render* actually receives (count +
+        // where, in the same slice coords the draw uses). Client mode only, ~1/s.
+        if (net.mode == NetMode::k_client && frame_count % 120 == 0) {
+            double const ego_s = fpsz::sliceCoordinate(
+                active_slice, static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
+                static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));
+            std::fprintf(
+                stderr, "[client] playing=%d proj=%zu expl=%zu ego_s=%.0f ego_z=%lld armor=%d\n",
+                app_mode == fpsz::AppMode::k_playing ? 1 : 0, projectiles.size(), explosions.size(),
+                ego_s, static_cast<long long>(fpsz::toMillimeters(snapshot.position.z)),
+                snapshot.armor);
+            if (!projectiles.empty()) {
+                fpsz::ProjectileState const& p = projectiles.front();
+                double const proj_s = fpsz::sliceCoordinate(
+                    active_slice, static_cast<double>(fpsz::toMillimeters(p.position.x)),
+                    static_cast<double>(fpsz::toMillimeters(p.position.y)));
+                std::fprintf(stderr, "[client]   proj0 owner=%llu s=%.0f z=%lld (ego_s=%.0f)\n",
+                             static_cast<unsigned long long>(p.owner), proj_s,
+                             static_cast<long long>(fpsz::toMillimeters(p.position.z)), ego_s);
+            }
+        }
 
         // Armor depleted -- "triggers the respawn screen": reuses the
         // same bird's-eye picker the K key opens manually, rather than a
