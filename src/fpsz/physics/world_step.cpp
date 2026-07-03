@@ -67,6 +67,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
 
     WorldState next;
     next.slice = prev.slice;
+    // The world clock advances by exactly one fixed tick, unconditionally --
+    // never derived from any agent's own timestamp. (It used to copy
+    // agents.front().timestamp, so resetting the front agent for a respawn
+    // dragged the whole world clock backwards, and every client then rejected
+    // all later snapshots as stale -- see netcode_fix_plan.md F2.)
+    next.tick = prev.tick + k_physics_tick_ns * ns;
 
     // Step every agent by its own input (missing input => default/no-keys, the
     // uncontrolled bots). Timed as one phase (unlike the old code, this now
@@ -76,14 +82,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        next.agents.push_back(stepAnySuit(prev.agents[i], in, map, slice));
+        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, slice);
+        // Agent clocks are slaved to the world clock: a freshly (re)spawned
+        // agent whose stamp disagrees is snapped into lockstep on its first
+        // step, so per-agent time can never drift from the world tick again.
+        stepped.timestamp = next.tick;
+        next.agents.push_back(std::move(stepped));
     }
-    // All agents advance by the same fixed dt from the same prev tick, so they
-    // stay in lockstep; the world tick is theirs.
-    next.tick =
-        next.agents.empty()
-            ? prev.tick + static_cast<std::int64_t>(k_physics_tick.numerical_value_in(s) * 1e9) * ns
-            : next.agents.front().timestamp;
     std::int64_t const agents_step_us = microsSince(agents_start);
 
     // Carry projectiles forward, dropping the previous tick's despawned/expired

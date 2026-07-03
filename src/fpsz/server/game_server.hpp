@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -46,8 +47,23 @@ class GameServer {
 
     // Buffers an agent's latest input, consumed on the next tick(). Latest-wins
     // (like the render-side SnapshotBuffer); an agent with no buffered input is
-    // stepped with a default (no-keys) input.
+    // stepped with a default (no-keys) input. This is the zero-latency staging
+    // path (the listen-server host's own ego, scripted bots, tests).
     void setInput(std::uint64_t agent_id, PlayerInputState input);
+
+    // The remote-client path: buffers an input to be applied at EXACTLY the
+    // tick its timestamp names (GameClient::predict stamps each input with the
+    // tick it produces). Applying inputs at their tagged tick -- the same tick
+    // the client predicted with them -- is what makes reconciliation replay
+    // converge; see netcode_fix_plan.md F1. A tag at/before the current tick is
+    // dropped as late (counted below); re-sends of an already-queued tag
+    // overwrite it, so redundant input batches collapse naturally.
+    void queueInput(std::uint64_t agent_id, PlayerInputState input);
+
+    // Tick-tagged inputs that arrived too late to be applied -- a rising count
+    // means the client's lead over the server is too small (or the link
+    // stalled). Diagnostic; also steers the future adaptive-lead work.
+    std::int64_t lateInputsDropped() const { return m_late_inputs_dropped; }
 
     // Advances the authoritative world by one tick (assembling each agent's
     // buffered input) and records the result to history. `timing_out` (optional)
@@ -65,7 +81,13 @@ class GameServer {
     GameMap m_map;
     WorldState m_world;
     StateHistory m_history;
+    // Latest applied/staged input per agent -- what a tick falls back to when
+    // no tick-tagged input is queued for it (coasting on the last known input).
     std::unordered_map<std::uint64_t, PlayerInputState> m_inputs;
+    // Tick-tagged future inputs per agent (tag ns -> input, ascending), fed by
+    // queueInput and consumed by tick() at exactly their tagged tick.
+    std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
+    std::int64_t m_late_inputs_dropped = 0;
     std::uint64_t m_next_agent_id = 1;
 };
 

@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <optional>
 
 #include "src/fpsz/net/channel.hpp"
@@ -60,14 +59,13 @@ class GameHost {
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
     std::optional<std::uint64_t> m_client_id;
-
-    // Input jitter buffer for the client: its inputs arrive as a redundant batch
-    // (net/messages k_inputs), keyed and ordered by input timestamp. Each tick we
-    // apply the NEXT one in order (not latest-wins), so a single-tick event like a
-    // disc-click's fire edge is never collapsed away. Bounded so a burst/backlog
-    // can't grow it without limit (oldest dropped past the cap).
-    std::map<std::int64_t, PlayerInputState> m_input_queue;  // ts_ns -> input, ascending
-    std::int64_t m_last_input_ns = INT64_MIN;                // last applied input's timestamp
+    // Client inputs are tick-tagged (GameClient::predict stamps each with the
+    // tick it produces) and go straight into GameServer::queueInput, which
+    // applies each at exactly its tagged tick -- redundant batch re-sends
+    // collapse on the tag. This replaced a wall-clock-ordered jitter buffer
+    // whose "apply the next one per tick" scheme put inputs on arbitrary ticks
+    // (and whose epoch check locked out reconnecting clients); see
+    // netcode_fix_plan.md F1/F4/F5.
 };
 
 }  // namespace fpsz

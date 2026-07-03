@@ -69,14 +69,12 @@ constexpr char k_map_path[] = "maps/rolling_hills_800x800.fpsmap";
 // server authoritatively (the zero-latency listen-server path). The link is an
 // in-process Channel; UdpChannel is the drop-in for actual remote play.
 //
-// KNOWN ROUGHNESS (two follow-ups, both flagged in the plan): the ego will
-// visibly wobble at this ping because (1) reconciliation drops replayed inputs
-// by the snapshot's *sim tick* rather than by the server's last-acknowledged
-// input, so a ~latency-sized window of ego input is lost on each correction
-// (fix: thread an input-ack through the snapshot), and (2) corrections *snap*
-// with no render-side interpolation yet (fix: slerp on the render edge). Bots
-// are passive (predicted perfectly), so only the ego shows it. Set to 0 for the
-// smooth authoritative feel, or raise it to exaggerate the effect.
+// Inputs are tick-tagged (GameClient::predict stamps each with the tick it
+// produces; GameServer::queueInput applies it at exactly that tick), and the
+// client runs a fixed lead ahead of the server so tags arrive in time -- with
+// that alignment a correct prediction reconciles as a no-op (covered by
+// net_session_test). KNOWN ROUGHNESS: genuinely mispredicted corrections still
+// *snap* -- render-side interpolation (slerp) is the flagged follow-up.
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
 constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
 
@@ -279,6 +277,11 @@ void runPhysicsThread(std::stop_token stop_token,
         k_simulated_ping_ms / 2 / static_cast<int>(k_tick_ns / 1'000'000);  // one-way, in ticks
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
     constexpr bool k_networked = k_simulated_ping_ms > 0;
+    // The client predicts this many ticks ahead of the server, so an input
+    // tagged for tick T is on the server's side before the server produces T
+    // (one-way latency + one tick of margin). Ramped up over the first loops
+    // (bounded predict steps below), not jumped in one burst.
+    constexpr int k_client_lead_ticks = k_latency_ticks + 1;
 
     fpsz::GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
                             k_history_capacity);
@@ -288,12 +291,14 @@ void runPhysicsThread(std::stop_token stop_token,
     std::optional<fpsz::LoopbackLink> link;
     std::optional<fpsz::GameClient> client;
     std::int64_t last_applied_snapshot_ns = -1;
+    std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
     auto rebuild_client = [&] {
         fpsz::LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
         client.emplace(*map, fpsz::k_ego_agent_id, server.state(), k_history_capacity);
         last_applied_snapshot_ns = -1;
+        target_client_ns = fpsz::toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
     };
     if (k_networked) rebuild_client();
 
@@ -337,14 +342,20 @@ void runPhysicsThread(std::stop_token stop_token,
                     last_applied_snapshot_ns = snapshot_ns;
                 }
             }
-            // (2) Predict the ego locally (instant feel) and ship the input to
-            // the server over the link.
-            client->predict(ego_input);
-            link->client().send(fpsz::serializePlayerInput(ego_input));
-            // (3) Server ingests whatever inputs have arrived (bots stand: no
-            // input), advances, and emits a snapshot on cadence.
+            // (2) Predict the ego locally (instant feel), pacing toward the
+            // configured lead over the server (up to two steps per loop while
+            // the lead ramps up, then one), and ship each STAMPED input -- the
+            // tick-tag names the exact tick the server must apply it at.
+            target_client_ns += k_tick_ns;
+            for (int steps = 0; steps < 2 && fpsz::toNanos(client->tick()) < target_client_ns;
+                 ++steps) {
+                fpsz::PlayerInputState const stamped = client->predict(ego_input);
+                link->client().send(fpsz::serializePlayerInput(stamped));
+            }
+            // (3) Server buffers the tick-tagged inputs (bots stand: no input),
+            // advances, and emits a snapshot on cadence.
             for (std::vector<std::byte> const& datagram : link->server().receive()) {
-                server.setInput(fpsz::k_ego_agent_id, fpsz::deserializePlayerInput(datagram));
+                server.queueInput(fpsz::k_ego_agent_id, fpsz::deserializePlayerInput(datagram));
             }
             server.tick(&step_timing);
             std::int64_t const server_tick_index = fpsz::toNanos(server.state().tick) / k_tick_ns;
@@ -501,10 +512,14 @@ void runClientThread(std::stop_token stop_token,
     auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!client && !stop_token.stop_requested() && std::chrono::steady_clock::now() < deadline) {
         for (std::vector<std::byte> const& datagram : link.receive()) {
-            if (fpsz::messageType(datagram) == fpsz::MessageType::k_welcome) {
-                local_id = fpsz::decodeWelcomeAgentId(datagram);
-                client.emplace(*map, local_id, fpsz::decodeWelcomeWorld(datagram),
-                               k_input_log_capacity);
+            try {
+                if (fpsz::messageType(datagram) == fpsz::MessageType::k_welcome) {
+                    local_id = fpsz::decodeWelcomeAgentId(datagram);
+                    client.emplace(*map, local_id, fpsz::decodeWelcomeWorld(datagram),
+                                   k_input_log_capacity);
+                }
+            } catch (std::exception const&) {
+                // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
         if (!client) {
@@ -523,6 +538,16 @@ void runClientThread(std::stop_token stop_token,
 
     std::uint64_t last_processed_request_id = 0;
     std::int64_t last_applied_snapshot_ns = -1;
+    std::int64_t last_welcome_ns = fpsz::toNanos(client->state().tick);
+    // Client lead over the server, in ticks: an input tagged for tick T must be
+    // on the server BEFORE it produces T, so the client predicts ahead by the
+    // assumed one-way latency + jitter margin. Fixed for now (adaptive lead
+    // from a measured RTT is a flagged follow-up); resynced against every
+    // snapshot below, which also bounds clock drift between the two machines.
+    constexpr std::int64_t k_client_lead_ticks = 6;  // 60ms assumed one-way + margin
+    constexpr std::int64_t k_max_lead_ticks = 30;    // runaway clamp (stall/drift)
+    constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
+    std::int64_t target_ns = fpsz::toNanos(client->tick()) + k_client_lead_ticks * k_tick_ns;
     // Projectiles are REMOTE entities: rendered straight from the authoritative
     // snapshot, not from the predicted world. The client predicts ~RTT ahead, so
     // stepping the host's projectiles forward through that window fast-forwards
@@ -532,45 +557,67 @@ void runClientThread(std::stop_token stop_token,
     // refinement; for now remote entities update at the snapshot rate.)
     std::vector<fpsz::ProjectileState> authoritative_projectiles;
     std::vector<fpsz::Explosion> authoritative_explosions;
-    // Redundant input buffer: we send the last N inputs every packet so the
-    // server can reconstruct every one despite loss/reorder (its jitter buffer
-    // applies them in order). Without this, a single-tick event -- a disc click's
-    // fire edge -- is routinely dropped, while a held signal (chaingun) survives.
+    // Redundant input buffer: we send the last N *stamped* inputs every packet
+    // so the server can reconstruct every one despite loss/reorder (tick-tags
+    // dedupe re-sends). Without this, a single-tick event -- a disc click's
+    // fire edge -- is routinely dropped, while a held signal (chaingun)
+    // survives.
     constexpr std::size_t k_input_redundancy = 8;
     std::deque<fpsz::PlayerInputState> input_history;
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
         for (std::vector<std::byte> const& datagram : link.receive()) {
-            switch (fpsz::messageType(datagram)) {
-                case fpsz::MessageType::k_welcome: {
-                    // (Re)spawn confirmed: adopt our (possibly new) id + world.
-                    local_id = fpsz::decodeWelcomeAgentId(datagram);
-                    client.emplace(*map, local_id, fpsz::decodeWelcomeWorld(datagram),
-                                   k_input_log_capacity);
-                    last_applied_snapshot_ns = -1;
-                    if (local_id != fpsz::k_unspawned_agent_id) {
-                        std::printf("[net] spawned as agent %llu\n",
-                                    static_cast<unsigned long long>(local_id));
+            try {
+                switch (fpsz::messageType(datagram)) {
+                    case fpsz::MessageType::k_welcome: {
+                        // (Re)spawn confirmed: adopt our (possibly new) id + world
+                        // -- but only a Welcome NEWER than the last adopted one.
+                        // UDP duplicates/reorders; re-adopting a stale Welcome
+                        // mid-session would reset prediction to an old world.
+                        fpsz::WorldState world = fpsz::decodeWelcomeWorld(datagram);
+                        std::int64_t const world_ns = fpsz::toNanos(world.tick);
+                        if (world_ns <= last_welcome_ns) break;
+                        last_welcome_ns = world_ns;
+                        local_id = fpsz::decodeWelcomeAgentId(datagram);
+                        client.emplace(*map, local_id, std::move(world), k_input_log_capacity);
+                        last_applied_snapshot_ns = -1;
+                        authoritative_projectiles.clear();
+                        authoritative_explosions.clear();
+                        input_history.clear();
+                        target_ns = world_ns + k_client_lead_ticks * k_tick_ns;
+                        if (local_id != fpsz::k_unspawned_agent_id) {
+                            std::printf("[net] spawned as agent %llu\n",
+                                        static_cast<unsigned long long>(local_id));
+                        }
+                        break;
                     }
-                    break;
-                }
-                case fpsz::MessageType::k_snapshot: {
-                    fpsz::WorldState snapshot = fpsz::decodeSnapshot(datagram);
-                    std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.tick);
-                    if (snapshot_ns > last_applied_snapshot_ns) {
-                        // Remote entities (projectiles + explosions) render from
-                        // the authoritative snapshot, not the predicted world:
-                        // prediction fast-forwards projectiles into despawn, and
-                        // predicted explosions spawn at age~0 (invisible).
-                        authoritative_projectiles = snapshot.projectiles;
-                        authoritative_explosions = snapshot.explosions;
-                        client->applySnapshot(snapshot);
-                        last_applied_snapshot_ns = snapshot_ns;
+                    case fpsz::MessageType::k_snapshot: {
+                        fpsz::WorldState snapshot = fpsz::decodeSnapshot(datagram);
+                        std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.tick);
+                        if (snapshot_ns > last_applied_snapshot_ns) {
+                            // Remote entities (projectiles + explosions) render
+                            // from the authoritative snapshot, not the predicted
+                            // world: prediction fast-forwards projectiles into
+                            // despawn, and predicted explosions spawn at age~0
+                            // (invisible).
+                            authoritative_projectiles = snapshot.projectiles;
+                            authoritative_explosions = snapshot.explosions;
+                            client->applySnapshot(snapshot);
+                            last_applied_snapshot_ns = snapshot_ns;
+                            // Lead resync: keep the predicted tick k_client_lead
+                            // ahead of the freshest authoritative tick, clamped
+                            // so a stall or clock drift can't run it away.
+                            target_ns =
+                                std::clamp(target_ns, snapshot_ns + k_client_lead_ticks * k_tick_ns,
+                                           snapshot_ns + k_max_lead_ticks * k_tick_ns);
+                        }
+                        break;
                     }
-                    break;
+                    default:
+                        break;  // client never receives hello/input/spawn_request
                 }
-                default:
-                    break;  // client never receives hello/input/spawn_request
+            } catch (std::exception const&) {
+                // Stray/garbage datagram on an open UDP port: ignore it.
             }
         }
 
@@ -585,13 +632,26 @@ void runClientThread(std::stop_token stop_token,
             link.send(fpsz::encodeSpawnRequest(request));
         }
 
+        // Predict toward the lead target: normally one step per loop, a bounded
+        // burst when catching up (post-Welcome ramp / after a stall), zero when
+        // ahead (server slowed / clock drift) -- the resync above re-anchors the
+        // target to the authoritative tick either way. Each step logs + ships
+        // the STAMPED input; the tick-tag is what the server applies it at.
         fpsz::PlayerInputState const input = input_buffer->read();
-        client->predict(input);
-        // Ship the last N inputs (redundant) so the server never misses one.
-        input_history.push_back(input);
-        while (input_history.size() > k_input_redundancy) input_history.pop_front();
-        link.send(fpsz::encodeInputs(
-            std::vector<fpsz::PlayerInputState>(input_history.begin(), input_history.end())));
+        target_ns += k_tick_ns;
+        for (int steps = 0;
+             steps < k_max_predict_steps_per_loop && fpsz::toNanos(client->tick()) < target_ns;
+             ++steps) {
+            fpsz::PlayerInputState const stamped = client->predict(input);
+            input_history.push_back(stamped);
+            while (input_history.size() > k_input_redundancy) input_history.pop_front();
+        }
+        // Ship the last N stamped inputs (redundant) so the server never misses
+        // one; duplicate tags collapse server-side.
+        if (!input_history.empty()) {
+            link.send(fpsz::encodeInputs(
+                std::vector<fpsz::PlayerInputState>(input_history.begin(), input_history.end())));
+        }
 
         // Render predicted agents (smooth local ego) but authoritative remote
         // entities (projectiles + explosions from the snapshot, see above).
