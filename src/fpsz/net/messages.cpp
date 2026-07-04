@@ -69,7 +69,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_spawn_request)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_pong)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -98,6 +98,43 @@ std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagra
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_snapshot);
     return deserializeWorldState(payloadOf(datagram, 1));
+}
+
+namespace {
+
+// Shared by ping/pong: one type byte + an opaque little-endian i64 stamp.
+std::vector<std::byte> encodeStamped(MessageType type, std::int64_t stamp) {
+    std::vector<std::byte> payload(8);
+    auto const u = static_cast<std::uint64_t>(stamp);
+    for (int i = 0; i < 8; ++i) {
+        payload[static_cast<std::size_t>(i)] = static_cast<std::byte>((u >> (8 * i)) & 0xFFU);
+    }
+    return withType(type, std::move(payload));
+}
+
+std::int64_t decodeStamped(std::vector<std::byte> const& datagram, MessageType want) {
+    requireType(datagram, want);
+    if (datagram.size() < 1 + 8) throw std::runtime_error("net message: truncated ping/pong");
+    std::uint64_t u = 0;
+    for (int i = 0; i < 8; ++i) {
+        u |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(datagram[1 + i])) << (8 * i);
+    }
+    return static_cast<std::int64_t>(u);
+}
+
+}  // namespace
+
+std::vector<std::byte> encodePing(std::int64_t stamp) {
+    return encodeStamped(MessageType::k_ping, stamp);
+}
+std::vector<std::byte> encodePong(std::int64_t stamp) {
+    return encodeStamped(MessageType::k_pong, stamp);
+}
+std::int64_t decodePing(std::vector<std::byte> const& datagram) {
+    return decodeStamped(datagram, MessageType::k_ping);
+}
+std::int64_t decodePong(std::vector<std::byte> const& datagram) {
+    return decodeStamped(datagram, MessageType::k_pong);
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

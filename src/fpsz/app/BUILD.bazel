@@ -1,12 +1,18 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
-cc_binary(
-    name = "main",
-    srcs = ["main.cpp"],
+# The session layer: the three per-net-role simulation thread mains (local /
+# host / joining client) plus the types they exchange with the render loop.
+# SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
+# SDL-free header), so a session could be driven headlessly.
+cc_library(
+    name = "session",
+    srcs = ["session.cpp"],
+    hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         "//src/fpsz/client:game_client",
-        "//src/fpsz/input",
+        "//src/fpsz/client:snapshot_interpolator",
+        "//src/fpsz/core",
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
         "//src/fpsz/physics",
@@ -14,8 +20,23 @@ cc_binary(
         "//src/fpsz/server:game_host",
         "//src/fpsz/server:game_server",
         "//src/fpsz/sync",
+        "//src/fpsz/sync:latched_input_buffer",
         "//src/fpsz/sync:serialization",
-        "//src/fpsz/util",
+        "//src/fpsz/world",
+    ],
+)
+
+# The app shell: SDL/ImGui window, input sampling, and the render loop.
+cc_binary(
+    name = "main",
+    srcs = ["main.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/fpsz/input",
+        "//src/fpsz/physics",
+        "//src/fpsz/render",
+        "//src/fpsz/sync",
         "//src/fpsz/world",
         "//third_party/sdl3",
         "@imgui",

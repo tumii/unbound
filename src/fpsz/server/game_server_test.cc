@@ -116,6 +116,27 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_EQ(server.state().projectiles.size(), 1u);
 }
 
+// Regression for "the host's dead ego lingers as a corpse": stepWorld used to
+// retain the k_ego_agent_id agent through death (the app once detected death
+// via the retained body's armor). Death is signaled by absence now, so the ego
+// is pruned like everyone else -- and respawn re-adds it under the same id.
+TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
+    WorldState initial;
+    PlayerState ego = makeAgent(0.0, 5000.0, k_ego_agent_id);
+    ego.armor = 0;  // already dead: the next tick's prune must remove it
+    initial.agents = {ego};
+    GameServer server(makeFlatMap(), initial, 64);
+
+    server.tick();
+    EXPECT_TRUE(server.state().agents.empty()) << "dead ego was retained as a corpse";
+
+    server.resetAgent(k_ego_agent_id, makeAgent(1000.0, 5000.0, k_ego_agent_id));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents.front().agent_id, k_ego_agent_id);
+    // Respawned on the server clock (see the netcode clock discipline).
+    EXPECT_EQ(toNanos(server.state().agents.front().timestamp), toNanos(server.state().tick));
+}
+
 TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
     GameServer server(makeFlatMap(), Slice{}, 128);
     std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 4000.0));

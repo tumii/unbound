@@ -97,5 +97,18 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
 }
 
+TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
+    std::vector<std::byte> const ping = encodePing(0x1122334455667788LL);
+    EXPECT_EQ(messageType(ping), MessageType::k_ping);
+    EXPECT_EQ(decodePing(ping), 0x1122334455667788LL);
+
+    std::vector<std::byte> const pong = encodePong(-42);
+    EXPECT_EQ(messageType(pong), MessageType::k_pong);
+    EXPECT_EQ(decodePong(pong), -42);
+
+    EXPECT_THROW(decodePong(ping), std::runtime_error);  // a ping is not a pong
+    EXPECT_THROW(decodePing(pong), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace fpsz

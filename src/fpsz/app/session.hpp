@@ -1,0 +1,97 @@
+#pragma once
+
+#include <cstdint>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+#include "src/fpsz/core/types.hpp"
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/render/hud.hpp"  // PhysicsTickTiming (the header is SDL-free)
+#include "src/fpsz/sync/latched_input_buffer.hpp"
+#include "src/fpsz/sync/snapshot_buffer.hpp"
+#include "src/fpsz/world/map_data.hpp"
+
+namespace fpsz {
+
+// The session layer: the three per-net-role simulation thread mains that used
+// to live inline in main.cpp, plus the tiny types they exchange with the
+// render thread. main.cpp keeps only the app shell (SDL/ImGui window, input
+// sampling, the render loop); everything here is SDL-free, so a session can
+// eventually be driven headlessly. Session tuning constants
+// (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live at the top of
+// session.cpp until Phase 5 moves them into GameConfig.
+
+// Sent from the main thread to the physics thread to reset its state and
+// reorient the playable slice. request_id is bumped on every new request
+// so the physics thread can tell "a new respawn happened" apart from
+// "the buffer still holds the last one" (SnapshotBuffer::read() always
+// returns *something*).
+struct RespawnRequest {
+    std::uint64_t request_id = 0;
+    PlayerState initial_state;
+    Slice slice;
+};
+
+// What the render thread sees of the locally-controlled agent. `has_body`
+// makes "no local agent in the world" (unspawned client, dead-and-pruned
+// agent) explicit -- death/respawn UI keys on it, never on a faked armor
+// value (armor is still zeroed without a body, but purely for HUD display).
+struct LocalPlayerView {
+    PlayerState state;
+    bool has_body = false;
+};
+
+// Render/trail boundary: the typed authoritative position (affine point,
+// mm int64) down to the render layer's raw-mm Vec3i, the spatial analogue
+// of toNanos for the trail timestamps. Render-side coords are deliberately
+// untyped (out of the physics-migration's scope), crossed here. Shared by
+// the session threads (correction measuring) and main.cpp (trails).
+inline Vec3i toRenderVec3i(Vec3Point<ExactLength> const& p) {
+    return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
+}
+
+// Builds a fresh spawn PlayerState for the suit at (x, y) mm: ground height
+// resolved from the map, flying-start height above it, full energy/armor.
+// Used by the local respawn flow (main thread), the session threads' world
+// composition, and the host's server-side spawn factory.
+PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type);
+
+// Local single-player (with the simulated-ping client path, see session.cpp):
+// hosts the authoritative GameServer in-process and renders either it (ping 0)
+// or a predicting GameClient reconciling over a LoopbackLink.
+void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                      SnapshotBuffer<LocalPlayerView>* state_buffer,
+                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
+                      PlayerState initial_state, Slice initial_slice);
+
+// Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
+// over UDP; renders the authoritative world directly (zero self-latency).
+void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                   SnapshotBuffer<LocalPlayerView>* state_buffer,
+                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
+                   PlayerState initial_state, Slice initial_slice, std::uint16_t port);
+
+// Remote client: join a host over UDP, spawn via the bird's-eye picker
+// (server-authoritative), then predict locally + reconcile against snapshots.
+void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                     SnapshotBuffer<LocalPlayerView>* state_buffer,
+                     SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                     SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer, GameMap const* map,
+                     std::string host_address, std::uint16_t port);
+
+}  // namespace fpsz

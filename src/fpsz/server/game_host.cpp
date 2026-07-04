@@ -68,8 +68,15 @@ void GameHost::poll() {
                         }
                     }
                     break;
+                case MessageType::k_ping:
+                    // Latency probe: echo the opaque stamp straight back. The
+                    // client measures RTT on the echo and adapts its
+                    // prediction lead from it.
+                    m_link->send(encodePong(decodePing(datagram)));
+                    break;
                 case MessageType::k_welcome:
                 case MessageType::k_snapshot:
+                case MessageType::k_pong:
                     break;  // server-authored messages: a host never receives them
             }
         } catch (std::exception const&) {
