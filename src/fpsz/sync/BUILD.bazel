@@ -6,6 +6,26 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The render->sim input hand-off: like snapshot_buffer but button presses
+# latch until consumed, so a sub-tick click is never lost. Knows about
+# PlayerInputState, hence the physics dep (same reason as state_history).
+cc_library(
+    name = "latched_input_buffer",
+    hdrs = ["latched_input_buffer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/physics"],
+)
+
+cc_test(
+    name = "latched_input_buffer_test",
+    srcs = ["latched_input_buffer_test.cc"],
+    deps = [
+        ":latched_input_buffer",
+        "//src/fpsz/physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Kept separate from the generic (dependency-free) snapshot_buffer: this one
 # knows about WorldState, so it pulls in //src/fpsz/physics.
 cc_library(

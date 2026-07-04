@@ -116,6 +116,31 @@ TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     EXPECT_EQ(toNanos(host.state().agents.front().timestamp), toNanos(host.state().tick));
 }
 
+// The latency probe the adaptive prediction lead is built on: the host echoes
+// a ping's opaque stamp straight back as a pong.
+TEST(GameHostTest, EchoesPingAsPong) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    link.client().send(encodePing(987654321));
+    link.advance();
+    host.poll();
+    host.tick();
+
+    bool pong_seen = false;
+    for (std::vector<std::byte> const& dg : link.client().receive()) {
+        if (messageType(dg) != MessageType::k_pong) continue;  // snapshots interleave
+        EXPECT_EQ(decodePong(dg), 987654321);
+        pong_seen = true;
+    }
+    EXPECT_TRUE(pong_seen) << "the host never echoed the ping";
+}
+
 // Anyone can send UDP to the host's port: a garbage datagram must be dropped,
 // not unwind the host's thread (messageType/decode throw on malformed input).
 TEST(GameHostTest, MalformedDatagramIsIgnored) {

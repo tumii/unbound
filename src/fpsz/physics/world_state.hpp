@@ -20,12 +20,14 @@ namespace fpsz {
 // runPhysicsThread kept as thread-locals now lives here as one value.
 //
 // The ego (local player) has this stable agent id by convention; the app
-// reads it back for the camera/HUD and drives respawn off its death.
+// reads it back for the camera/HUD. Death is signaled by ABSENCE: every dead
+// agent (the ego included) is pruned by stepWorld, and the app's publish layer
+// reports "no body" to drive the respawn picker.
 inline constexpr std::uint64_t k_ego_agent_id = 0;
 
 // Each agent carries its own stable PlayerState::agent_id (the ego is
 // k_ego_agent_id), so identity no longer depends on position in `agents` -- a
-// dead non-ego agent can be removed without invalidating any
+// dead agent can be removed without invalidating any
 // ProjectileState::owner. The ego is kept at index 0 as a convenience for the
 // app, but nothing in the sim relies on that ordering. Projectile ids are
 // minted from each firer's own PlayerState::projectiles_spawned, so there is
@@ -65,7 +67,7 @@ struct WorldStepTiming {
 // Advances the whole world by one 100Hz tick: steps every agent by its own
 // input (each dispatched to its suit), spawns any fired projectiles, steps
 // the projectiles, resolves projectile/agent and agent/agent collisions,
-// spawns+applies explosions, and prunes despawned projectiles / dead non-ego
+// spawns+applies explosions, and prunes despawned projectiles / dead
 // agents / faded explosions. Pure with respect to state: the same
 // (prev, input, map-via-prev.slice) always yields the same result, so a
 // recorded WorldInput stream re-simulates identically (see replay_test).

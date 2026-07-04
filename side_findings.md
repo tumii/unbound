@@ -33,12 +33,15 @@ self-contained so a smaller agent can pick it up cold. Check
    `k_weapon_type_count`, `k_projectile_kind_count` next to their enums).
    Regression: `serialization_test` `OutOfRangeEnumByteThrows`.
 
-5. **OPEN — explosion age vs client clock on the remote client.**
-   `runClientThread` renders authoritative explosions (server ticks) against
-   the *predicted* ego's timestamp (client tick = server + lead), so ages are
-   overstated by the lead (~30-60 ms of the 350 ms fade). Minor visual error;
-   fold into snapshot interpolation when that lands (or re-base ages on
-   receipt time).
+5. **DONE — explosion age skew + choppy remote projectiles (needs playtest).**
+   `client/snapshot_interpolator.{hpp,cpp}`: remote entities play back on a
+   remote clock trailing the newest snapshot by 1.5 periods (75 ms at 20 Hz),
+   projectiles lerp by id between bracketing frames (no extrapolation — they
+   freeze if snapshots stop), and all timestamps are re-based onto the
+   predicted local clock so explosion fades read true remote ages. Wired into
+   `runClientThread`; 6 unit tests. Tune `k_remote_interp_delay_ns` in
+   `app/session.cpp`. Follow-up unchanged: own-shot prediction (your own
+   projectiles still display ~RTT+delay late).
 
 6. **DONE — input-map entries pruned for dead agents.** `GameServer::tick`
    sweeps `m_inputs`/`m_queued` whenever stepWorld shrank the roster;
@@ -73,10 +76,13 @@ self-contained so a smaller agent can pick it up cold. Check
     `worldSignature`, `k_test_tick_ns`) replaces the per-file copies in the
     client/server/host/session suites. Add new shared fixtures there.
 
-13. **OPEN — main.cpp is ~1100 lines and owns three thread mains.** The three
-    net-mode thread functions share most of their structure; extract into
-    `app/session_*.{hpp,cpp}` (also the natural seam for Phase 5
-    config-as-data). Do it as its own mechanical PR — no behavior change.
+13. **DONE — main.cpp split.** The three thread mains + session types/helpers
+    moved to `app/session.{hpp,cpp}` (SDL-free `:session` cc_library; the
+    render dep is only hud.hpp's PhysicsTickTiming header). main.cpp is the
+    app shell (SDL/ImGui window, input sampling, render loop), ~490 lines.
+    NOTE: the hand-edited tuning constants (`k_simulated_ping_ms`,
+    `k_snapshot_hz`, spawn height, tick-budget warn) now live at the TOP of
+    `app/session.cpp`.
 
 14. **DONE — TEMP client diagnostic removed** (playtest confirmed the fix).
 
@@ -86,6 +92,13 @@ self-contained so a smaller agent can pick it up cold. Check
     from a measured RTT (see netcode plan follow-ups).
 
 ## New since the cleanup pass
+
+17. **DONE — host's dead ego no longer lingers as a corpse.** stepWorld used
+    to retain the `k_ego_agent_id` agent through death (pre-`has_body` the app
+    detected death via the retained body's armor); found in the 2026-07-04
+    playtest as "bodyless works for client, not for host's ego". Every dead
+    agent is pruned now; respawn re-adds by stable id. Regression:
+    `game_server_test` `DeadEgoIsPrunedAndRespawnsById`.
 
 16. **NEW (needs playtest) — render-side correction smoothing.**
     `CorrectionSmoother` in `main.cpp`: a reconcile that moves the predicted

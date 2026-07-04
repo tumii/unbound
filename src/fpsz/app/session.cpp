@@ -1,0 +1,749 @@
+#include "src/fpsz/app/session.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <deque>
+#include <exception>
+#include <optional>
+#include <random>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "src/fpsz/client/game_client.hpp"
+#include "src/fpsz/client/snapshot_interpolator.hpp"
+#include "src/fpsz/net/loopback_link.hpp"
+#include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/udp_channel.hpp"
+#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/server/game_host.hpp"
+#include "src/fpsz/server/game_server.hpp"
+#include "src/fpsz/sync/serialization.hpp"
+
+namespace fpsz {
+
+namespace {
+
+// ---- Session tuning (hand-edited between sessions; Phase 5 moves these into
+// GameConfig alongside keybindings/resolution/map) ----
+
+constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
+
+// Local playtest with simulated ping. When > 0, the render/input path runs
+// through a GameClient that predicts locally and reconciles against the
+// in-process authoritative GameServer over a LoopbackLink carrying this
+// round-trip latency -- so you feel client-side prediction + snapshot
+// correction on a single machine, no second process needed. 0 renders the
+// server authoritatively (the zero-latency listen-server path). The link is an
+// in-process Channel; UdpChannel is the drop-in for actual remote play.
+//
+// Inputs are tick-tagged (GameClient::predict stamps each with the tick it
+// produces; GameServer::queueInput applies it at exactly that tick), and the
+// client runs a fixed lead ahead of the server so tags arrive in time -- with
+// that alignment a correct prediction reconciles as a no-op (covered by
+// net_session_test). Genuinely mispredicted corrections are eased out
+// render-side by the CorrectionSmoother below.
+constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
+constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
+
+// How far the remote-entity playback clock trails the newest snapshot
+// (SnapshotInterpolator): 1.5 snapshot periods -- enough that one late/lost
+// snapshot doesn't stall playback, without adding needless display latency.
+constexpr std::int64_t k_remote_interp_delay_ns =
+    3 * (100 / k_snapshot_hz) * k_tick_ns / 2;  // 75ms at 20 Hz
+
+// Flying-start spawn height above whatever the ground is at the chosen
+// point, both at startup and on every respawn.
+constexpr double k_spawn_height_above_ground_mm = 10000.0;  // 10m
+
+// Safety margin below the real 10ms (100Hz) tick period: warn once this
+// much of the budget is used, so there's still headroom for scheduling
+// jitter before a tick actually overruns and the physics thread falls
+// behind.
+constexpr double k_tick_budget_warn_fraction = 0.5;
+constexpr std::int64_t k_tick_budget_warn_us =
+    static_cast<std::int64_t>(k_physics_tick.numerical_value_in(mp_units::si::second) *
+                              1'000'000.0 * k_tick_budget_warn_fraction);
+// Rate-limits the warning print itself -- a sustained overrun should
+// still be visible, just not flooding stderr once per tick (100/s).
+constexpr std::int64_t k_tick_budget_warn_interval_ns = 1'000'000'000;  // 1s
+
+// Bridges a runtime SuitType (all this layer ever has -- a player's suit
+// choice -- the compile-time-templated physics module never carries one
+// across this boundary) to each suit's own static accessors, per the
+// call-site-dispatch convention (renderer.cpp/hud.cpp keep their own copies).
+std::int32_t energyMaxForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::energyMax();
+        case SuitType::k_medium:
+            return MediumSuit::energyMax();
+        case SuitType::k_heavy:
+            return HeavySuit::energyMax();
+    }
+    return LightSuit::energyMax();
+}
+
+std::int32_t armorMaxForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::armorMax();
+        case SuitType::k_medium:
+            return MediumSuit::armorMax();
+        case SuitType::k_heavy:
+            return HeavySuit::armorMax();
+    }
+    return LightSuit::armorMax();
+}
+
+// The local agent's render position in the given world, or nullopt if it has
+// no body there (unspawned/dead) -- used to measure how far a snapshot
+// correction moved the predicted ego.
+std::optional<Vec3i> localAgentPositionMm(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& agent : world.agents) {
+        if (agent.agent_id == id) return toRenderVec3i(agent.position);
+    }
+    return std::nullopt;
+}
+
+// Render-side smoothing of prediction corrections ("slerp on the render edge",
+// the 2D linear stand-in). When applySnapshot moves the predicted ego -- a
+// genuine misprediction; with tick-tagged inputs a correct prediction
+// reconciles as a no-op -- the render keeps showing the pre-correction
+// position and decays the difference exponentially, so the fix lands over
+// ~100ms instead of as a visible snap. The sim state is NEVER touched: this is
+// an offset added to the published (rendered) ego position only, so it can't
+// desync anything.
+class CorrectionSmoother {
+   public:
+    // Feed the ego's render position captured before/after a reconcile.
+    void onCorrection(Vec3i const& before_mm, Vec3i const& after_mm) {
+        double const dx = static_cast<double>(before_mm.x - after_mm.x) + m_x;
+        double const dy = static_cast<double>(before_mm.y - after_mm.y) + m_y;
+        double const dz = static_cast<double>(before_mm.z - after_mm.z) + m_z;
+        // A huge jump is a teleport (respawn/rejoin correction), not a
+        // misprediction -- snap rather than sliding the ego across the map.
+        if (dx * dx + dy * dy + dz * dz > k_snap_mm * k_snap_mm) {
+            reset();
+            return;
+        }
+        m_x = dx;
+        m_y = dy;
+        m_z = dz;
+    }
+
+    // Once per published tick: shrink the remaining offset.
+    void decay() {
+        m_x *= k_decay_per_tick;
+        m_y *= k_decay_per_tick;
+        m_z *= k_decay_per_tick;
+        if (m_x * m_x + m_y * m_y + m_z * m_z < 1.0) reset();  // < 1mm: done
+    }
+
+    void reset() { m_x = m_y = m_z = 0.0; }
+
+    Vec3i offsetMm() const {
+        return Vec3i{static_cast<Millimeters>(std::llround(m_x)),
+                     static_cast<Millimeters>(std::llround(m_y)),
+                     static_cast<Millimeters>(std::llround(m_z))};
+    }
+
+   private:
+    // 0.85/tick at 100 Hz ~= 60ms half-life: fast enough to stay honest to the
+    // authoritative state, slow enough that a few-cm correction reads as a
+    // nudge, not a pop.
+    static constexpr double k_decay_per_tick = 0.85;
+    static constexpr double k_snap_mm = 2000.0;  // 2m: treat as teleport
+    double m_x = 0.0;
+    double m_y = 0.0;
+    double m_z = 0.0;
+};
+
+// One uncontrolled bot capsule of each suit class (light/medium/heavy) at
+// random positions along the ego's slice -- a first step toward a
+// multi-agent field. They run the exact same step() physics as the ego
+// (settling under gravity onto the slice), just with no input, so they land
+// and stand where they fall. Respawned alongside the ego.
+std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::mt19937& rng) {
+    // Random signed distances along the slice from its origin (the ego's own
+    // spawn point), kept modest so they land near the action and stay in-map.
+    std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);  // +-40m along the slice
+    std::array<SuitType, 3> const suit_types = {SuitType::k_light, SuitType::k_medium,
+                                                SuitType::k_heavy};
+    std::vector<PlayerState> bots;
+    bots.reserve(suit_types.size());
+    // Demo-local agent ids: the ego is k_ego_agent_id (0), so the bots
+    // take 1..N. (Real join/leave id assignment becomes the server's job.)
+    std::uint64_t next_bot_id = k_ego_agent_id + 1;
+    for (SuitType const suit_type : suit_types) {
+        double const offset = offset_dist(rng);
+        double const x = slice.origin.x + slice.direction.x * offset;
+        double const y = slice.origin.y + slice.direction.y * offset;
+        PlayerState bot = makeSpawnState(map, x, y, suit_type);
+        bot.agent_id = next_bot_id++;
+        bots.push_back(bot);
+    }
+    return bots;
+}
+
+// Builds a fresh world: the ego is agent 0, the uncontrolled bots follow, all
+// on one shared slice. Used at startup and rebuilt on every respawn.
+WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
+                     std::mt19937& bot_rng) {
+    WorldState world;
+    world.slice = slice;
+    world.tick = ego.timestamp;
+    world.agents.push_back(ego);  // ego keeps its default agent_id == k_ego_agent_id (0)
+    for (PlayerState const& bot : spawnBots(map, slice, bot_rng)) {
+        world.agents.push_back(bot);
+    }
+    return world;
+}
+
+// Splits `world` into the locally-controlled agent (published as the "ego" the
+// camera follows) and everyone else. `local_agent_id` is k_ego_agent_id (0) for
+// the local/host player, whose agent is the vector's front; for a joined client
+// the local agent is server-assigned and sits anywhere in the vector, so it's
+// found by id rather than assumed to be front.
+// `local_render_offset_mm` is the correction smoother's residual (see
+// CorrectionSmoother): added to the local agent's PUBLISHED position only, so
+// the render eases into a reconcile correction while the sim stays exact.
+void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
+                  SnapshotBuffer<LocalPlayerView>* state_buffer,
+                  SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                  SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                  SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                  Vec3i const& local_render_offset_mm = Vec3i{}) {
+    LocalPlayerView local;
+    std::vector<PlayerState> others;
+    for (PlayerState const& agent : world.agents) {
+        if (!local.has_body && agent.agent_id == local_agent_id) {
+            local.state = agent;
+            local.has_body = true;
+        } else {
+            others.push_back(agent);
+        }
+    }
+    if (local.has_body) {
+        local.state.position = Vec3Point<ExactLength>{
+            local.state.position.x + exactLengthFromMm(local_render_offset_mm.x),
+            local.state.position.y + exactLengthFromMm(local_render_offset_mm.y),
+            local.state.position.z + exactLengthFromMm(local_render_offset_mm.z)};
+    }
+    // No local body (a client that is unspawned or dead): has_body=false drives
+    // the app's bird's-eye respawn picker explicitly. The armor zeroing stays
+    // purely for DISPLAY parity -- the HUD bars should read empty, not
+    // default-full, on the picker screen; no logic keys off it anymore.
+    if (!local.has_body) local.state.armor = 0;
+    state_buffer->publish(local);
+    bots_buffer->publish(others);
+    projectile_buffer->publish(world.projectiles);
+    explosion_buffer->publish(world.explosions);
+}
+
+// Shared HUD-timing publish: maps the physics-layer timing onto the render-
+// layer HUD struct (the "ego step" slot covers all agents, not just the ego).
+void publishTiming(WorldStepTiming const& step_timing,
+                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer) {
+    PhysicsTickTiming timing;
+    timing.ego_step_us = step_timing.agents_step_us;
+    timing.projectiles_step_us = step_timing.projectiles_step_us;
+    timing.collision_resolve_us = step_timing.collision_resolve_us;
+    timing.total_us = step_timing.total_us;
+    timing.projectile_count = step_timing.projectile_count;
+    timing_buffer->publish(timing);
+}
+
+}  // namespace
+
+PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type) {
+    GroundSample const ground = sampleGround(map, spawn_x, spawn_y);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{
+        exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
+        exactLengthFromMm(std::llround(ground.height_mm + k_spawn_height_above_ground_mm))};
+    state.suit_type = suit_type;
+    state.energy = energyMaxForSuitType(suit_type);
+    state.armor = armorMaxForSuitType(suit_type);
+    return state;
+}
+
+void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                      SnapshotBuffer<LocalPlayerView>* state_buffer,
+                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
+                      PlayerState initial_state, Slice initial_slice) {
+    // Fixed seed so the bot layout is deterministic per session (the whole
+    // sim is deterministic); re-drawn on each respawn.
+    std::mt19937 bot_rng(0xB0715EEDu);
+    // Listen-server: the app hosts the authoritative GameServer (the same
+    // stepWorld kernel a networked server runs). The world is pre-composed with
+    // the host ego (k_ego_agent_id) + bots.
+    //
+    // With k_simulated_ping_ms == 0 the host renders the server's authoritative
+    // state directly (zero latency, no prediction). With it > 0 we instead run
+    // the *remote-client* path locally: a GameClient predicts the ego forward
+    // and reconciles against the server's snapshots, which travel a LoopbackLink
+    // carrying the configured latency -- exactly the code a networked client
+    // runs, so a single machine can playtest prediction + correction.
+    constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_latency_ticks =
+        k_simulated_ping_ms / 2 / static_cast<int>(k_tick_ns / 1'000'000);  // one-way, in ticks
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+    constexpr bool k_networked = k_simulated_ping_ms > 0;
+    // The client predicts this many ticks ahead of the server, so an input
+    // tagged for tick T is on the server's side before the server produces T
+    // (one-way latency + one tick of margin). Ramped up over the first loops
+    // (bounded predict steps below), not jumped in one burst.
+    constexpr int k_client_lead_ticks = k_latency_ticks + 1;
+
+    GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
+                      k_history_capacity);
+    std::uint64_t last_processed_request_id = 0;
+
+    // Only constructed in networked mode; sit empty otherwise.
+    std::optional<LoopbackLink> link;
+    std::optional<GameClient> client;
+    std::int64_t last_applied_snapshot_ns = -1;
+    std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
+    CorrectionSmoother smoother;
+    auto rebuild_client = [&] {
+        LinkConditions conditions;
+        conditions.latency_ticks = k_latency_ticks;
+        link.emplace(conditions);
+        client.emplace(*map, k_ego_agent_id, server.state(), k_history_capacity);
+        last_applied_snapshot_ns = -1;
+        target_client_ns = toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
+        smoother.reset();
+    };
+    if (k_networked) rebuild_client();
+
+    // What the render thread sees: the predicted client world when networked,
+    // else the authoritative server world.
+    auto rendered_world = [&]() -> WorldState const& {
+        return k_networked ? client->state() : server.state();
+    };
+    publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
+                 explosion_buffer);
+
+    auto next_tick = std::chrono::steady_clock::now();
+    auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
+    while (!stop_token.stop_requested()) {
+        RespawnRequest const respawn = respawn_buffer->read();
+        if (respawn.request_id != last_processed_request_id) {
+            last_processed_request_id = respawn.request_id;
+            // Fresh authoritative world on respawn (clock, layout, and each
+            // agent's own projectile-id counter reset); a new GameServer
+            // replaces the old, dropping its history. The client + link are
+            // rebuilt from the fresh server state so prediction restarts clean.
+            server =
+                GameServer(*map, makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng),
+                           k_history_capacity);
+            if (k_networked) rebuild_client();
+            publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
+                         projectile_buffer, explosion_buffer);
+        }
+
+        PlayerInputState const ego_input = input_buffer->consume();
+        WorldStepTiming step_timing;
+        if (k_networked) {
+            link->advance();
+            // (1) Reconcile to any snapshot that has arrived, newest only -- an
+            // older, reordered one must never roll the prediction backwards.
+            for (std::vector<std::byte> const& datagram : link->client().receive()) {
+                WorldState snapshot = deserializeWorldState(datagram);
+                std::int64_t const snapshot_ns = toNanos(snapshot.tick);
+                if (snapshot_ns > last_applied_snapshot_ns) {
+                    // Measure how far the reconcile moved the predicted ego and
+                    // hand the delta to the render-side smoother.
+                    auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
+                    client->applySnapshot(snapshot);
+                    auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
+                    if (before && after) {
+                        smoother.onCorrection(*before, *after);
+                    } else {
+                        smoother.reset();  // ego (dis)appeared: nothing to ease
+                    }
+                    last_applied_snapshot_ns = snapshot_ns;
+                }
+            }
+            // (2) Predict the ego locally (instant feel), pacing toward the
+            // configured lead over the server (up to two steps per loop while
+            // the lead ramps up, then one), and ship each STAMPED input -- the
+            // tick-tag names the exact tick the server must apply it at.
+            target_client_ns += k_tick_ns;
+            for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
+                PlayerInputState const stamped = client->predict(ego_input);
+                link->client().send(serializePlayerInput(stamped));
+            }
+            // (3) Server buffers the tick-tagged inputs (bots stand: no input),
+            // advances, and emits a snapshot on cadence.
+            for (std::vector<std::byte> const& datagram : link->server().receive()) {
+                server.queueInput(k_ego_agent_id, deserializePlayerInput(datagram));
+            }
+            server.tick(&step_timing);
+            std::int64_t const server_tick_index = toNanos(server.state().tick) / k_tick_ns;
+            if (server_tick_index % k_snapshot_period_ticks == 0) {
+                link->server().send(server.snapshot());
+            }
+        } else {
+            // Host renders authoritative directly: no channel, no prediction.
+            server.setInput(k_ego_agent_id, ego_input);
+            server.tick(&step_timing);
+        }
+
+        publishTiming(step_timing, timing_buffer);
+
+        // Safeguard: if a single tick is already eating more than half its
+        // 10ms budget, that's worth knowing about immediately, rate-limited so
+        // a sustained overrun doesn't flood stderr.
+        auto const now = std::chrono::steady_clock::now();
+        if (step_timing.total_us > k_tick_budget_warn_us &&
+            now - last_warn_time >= std::chrono::nanoseconds(k_tick_budget_warn_interval_ns)) {
+            std::fprintf(stderr,
+                         "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
+                         "with %d projectiles -- step=%lldus projectiles=%lldus "
+                         "collisions=%lldus\n",
+                         static_cast<long long>(step_timing.total_us),
+                         static_cast<long long>(k_tick_budget_warn_us),
+                         static_cast<long long>(
+                             k_physics_tick.numerical_value_in(mp_units::si::second) * 1'000'000.0),
+                         step_timing.projectile_count,
+                         static_cast<long long>(step_timing.agents_step_us),
+                         static_cast<long long>(step_timing.projectiles_step_us),
+                         static_cast<long long>(step_timing.collision_resolve_us));
+            last_warn_time = now;
+        }
+
+        // Projectile pruning (despawned/expired) is stepWorld's job, done at the
+        // *start* of the next tick -- so an impact this tick is still published
+        // (and rendered/trailed) at its true impact point first.
+        smoother.decay();
+        publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
+                     explosion_buffer, smoother.offsetMm());
+
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+// Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
+// over UDP. Renders the authoritative world directly (the host has zero latency
+// to its own server), so -- unlike a remote client -- it needs no prediction.
+// Spawns are server-authoritative (the GameHost spawn factory resolves ground
+// height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
+// it. The host's own respawn resets its ego in place, keeping the world (bots,
+// joiner) intact so the joiner isn't disturbed.
+void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                   SnapshotBuffer<LocalPlayerView>* state_buffer,
+                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
+                   PlayerState initial_state, Slice initial_slice, std::uint16_t port) {
+    UdpChannel link(port);
+    // Open port on all interfaces: only a Hello may (re)latch the served peer;
+    // every other stranger datagram is dropped at the transport.
+    link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    std::printf("[net] hosting on udp/%u -- waiting for a joiner to --connect\n", port);
+
+    std::mt19937 bot_rng(0xB0715EEDu);
+    constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+
+    // Server owns spawn placement: resolve the ground height for the requested
+    // suit/position (the same makeSpawnState the local game uses).
+    auto spawn_factory = [map](SuitType suit, double x, double y) {
+        return makeSpawnState(*map, x, y, suit);
+    };
+
+    GameHost host(*map, makeWorld(initial_state, initial_slice, *map, bot_rng), &link,
+                  spawn_factory, k_history_capacity, k_snapshot_period_ticks);
+    std::uint64_t last_processed_request_id = 0;
+    publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
+                 explosion_buffer);
+
+    auto next_tick = std::chrono::steady_clock::now();
+    while (!stop_token.stop_requested()) {
+        RespawnRequest const respawn = respawn_buffer->read();
+        if (respawn.request_id != last_processed_request_id) {
+            last_processed_request_id = respawn.request_id;
+            // Reset the host's own ego in place (respawn.initial_state is already
+            // a proper makeSpawnState); the world/bots/joiner stay put.
+            host.respawnLocal(respawn.initial_state);
+        }
+
+        host.setLocalInput(input_buffer->consume());
+        host.poll();  // accept a joiner / ingest its spawn + inputs
+        WorldStepTiming step_timing;
+        host.tick(&step_timing);
+        publishTiming(step_timing, timing_buffer);
+        publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
+                     explosion_buffer);
+
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+// Remote client: join a host, choose a spawn via the bird's-eye picker (spawns
+// are server-authoritative), then predict locally + reconcile against the host's
+// snapshots. Renders the predicted world; the local agent is the server-assigned
+// id (found by id in publishWorld, since it isn't the vector's front). While
+// unspawned (before the first spawn, or after death) the local id is the
+// unspawned sentinel, so publishWorld reports "no body" and the app shows the
+// bird's-eye picker.
+void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                     SnapshotBuffer<LocalPlayerView>* state_buffer,
+                     SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                     SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer, GameMap const* map,
+                     std::string host_address, std::uint16_t port) {
+    UdpChannel link;
+    link.connectTo(host_address, port);
+    std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
+
+    constexpr std::size_t k_input_log_capacity = 256;
+
+    // Handshake: Hello until any Welcome arrives (connected). The first Welcome
+    // is the unspawned sentinel -- we still build a client so we can render the
+    // world in the bird's-eye picker while the player chooses a spawn.
+    std::optional<GameClient> client;
+    std::uint64_t local_id = k_unspawned_agent_id;
+    link.send(encodeHello());
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!client && !stop_token.stop_requested() && std::chrono::steady_clock::now() < deadline) {
+        for (std::vector<std::byte> const& datagram : link.receive()) {
+            try {
+                if (messageType(datagram) == MessageType::k_welcome) {
+                    local_id = decodeWelcomeAgentId(datagram);
+                    client.emplace(*map, local_id, decodeWelcomeWorld(datagram),
+                                   k_input_log_capacity);
+                }
+            } catch (std::exception const&) {
+                // Stray/garbage datagram on an open UDP port: ignore it.
+            }
+        }
+        if (!client) {
+            link.send(encodeHello());
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+    if (!client) {
+        std::printf("[net] no response from %s:%u -- is the --host running?\n",
+                    host_address.c_str(), port);
+        return;
+    }
+    std::printf("[net] connected -- choose a spawn\n");
+    publishWorld(client->state(), local_id, state_buffer, bots_buffer, projectile_buffer,
+                 explosion_buffer);
+
+    std::uint64_t last_processed_request_id = 0;
+    std::int64_t last_applied_snapshot_ns = -1;
+    std::int64_t last_welcome_ns = toNanos(client->state().tick);
+    // Client lead over the server, in ticks: an input tagged for tick T must be
+    // on the server BEFORE it produces T, so the client predicts ahead by the
+    // one-way latency + a jitter margin. ADAPTIVE: a lightweight ping/pong
+    // measures the effective RTT (transport + the host's ~one tick of polling)
+    // every ~500ms, EWMA-smoothed, and the lead follows ceil(rtt/2) + margin --
+    // a fixed lead either wastes latency (too big) or drops inputs as late
+    // (too small). Resynced against every snapshot below, which also bounds
+    // clock drift between the two machines.
+    constexpr std::int64_t k_initial_lead_ticks = 6;  // until the first pong lands
+    constexpr std::int64_t k_lead_margin_ticks = 2;   // jitter margin over rtt/2
+    constexpr std::int64_t k_min_lead_ticks = 2;
+    constexpr std::int64_t k_lead_cap_ticks = 20;    // 200ms one-way: something is wrong
+    constexpr std::int64_t k_max_lead_ticks = 30;    // runaway clamp (stall/drift)
+    constexpr int k_max_predict_steps_per_loop = 4;  // catch-up burst bound
+    constexpr std::int64_t k_ping_interval_ns = 500'000'000;
+    std::int64_t lead_ticks = k_initial_lead_ticks;
+    double rtt_ewma_ns = -1.0;
+    auto last_ping_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
+    std::int64_t target_ns = toNanos(client->tick()) + lead_ticks * k_tick_ns;
+    // Projectiles are REMOTE entities: rendered from the authoritative
+    // snapshots, not from the predicted world. The client predicts ~RTT ahead,
+    // so stepping the host's projectiles forward through that window
+    // fast-forwards them into their impact/despawn -- they vanish (while the
+    // explosion they spawn survives, since it's static). The interpolator
+    // plays the snapshots back smoothly on a delayed remote clock (instead of
+    // the raw 20 Hz steps) and re-stamps ages onto the predicted clock so
+    // explosion fades read true remote ages. (Own-shot prediction is a later
+    // refinement.)
+    SnapshotInterpolator remote_entities(k_remote_interp_delay_ns);
+    // Redundant input buffer: we send the last N *stamped* inputs every packet
+    // so the server can reconstruct every one despite loss/reorder (tick-tags
+    // dedupe re-sends). Without this, a single-tick event -- a disc click's
+    // fire edge -- is routinely dropped, while a held signal (chaingun)
+    // survives.
+    constexpr std::size_t k_input_redundancy = 8;
+    std::deque<PlayerInputState> input_history;
+    CorrectionSmoother smoother;
+    auto next_tick = std::chrono::steady_clock::now();
+    while (!stop_token.stop_requested()) {
+        for (std::vector<std::byte> const& datagram : link.receive()) {
+            try {
+                switch (messageType(datagram)) {
+                    case MessageType::k_welcome: {
+                        // (Re)spawn confirmed: adopt our (possibly new) id + world
+                        // -- but only a Welcome NEWER than the last adopted one.
+                        // UDP duplicates/reorders; re-adopting a stale Welcome
+                        // mid-session would reset prediction to an old world.
+                        WorldState world = decodeWelcomeWorld(datagram);
+                        std::int64_t const world_ns = toNanos(world.tick);
+                        if (world_ns <= last_welcome_ns) break;
+                        last_welcome_ns = world_ns;
+                        local_id = decodeWelcomeAgentId(datagram);
+                        client.emplace(*map, local_id, std::move(world), k_input_log_capacity);
+                        last_applied_snapshot_ns = -1;
+                        remote_entities.reset();
+                        input_history.clear();
+                        smoother.reset();  // a (re)spawn is a teleport, not a correction
+                        target_ns = world_ns + lead_ticks * k_tick_ns;
+                        if (local_id != k_unspawned_agent_id) {
+                            std::printf("[net] spawned as agent %llu\n",
+                                        static_cast<unsigned long long>(local_id));
+                        }
+                        break;
+                    }
+                    case MessageType::k_snapshot: {
+                        WorldState snapshot = decodeSnapshot(datagram);
+                        std::int64_t const snapshot_ns = toNanos(snapshot.tick);
+                        if (snapshot_ns > last_applied_snapshot_ns) {
+                            // Remote entities feed the interpolation buffer
+                            // (played back on the delayed remote clock below).
+                            remote_entities.onSnapshot(snapshot_ns, snapshot.projectiles,
+                                                       snapshot.explosions);
+                            // Measure how far the reconcile moved the predicted
+                            // ego; the render-side smoother eases that delta out.
+                            auto const before = localAgentPositionMm(client->state(), local_id);
+                            client->applySnapshot(snapshot);
+                            auto const after = localAgentPositionMm(client->state(), local_id);
+                            if (before && after) {
+                                smoother.onCorrection(*before, *after);
+                            } else {
+                                smoother.reset();  // ego (dis)appeared: nothing to ease
+                            }
+                            last_applied_snapshot_ns = snapshot_ns;
+                            // Lead resync: keep the predicted tick `lead_ticks`
+                            // ahead of the freshest authoritative tick, clamped
+                            // so a stall or clock drift can't run it away.
+                            target_ns = std::clamp(target_ns, snapshot_ns + lead_ticks * k_tick_ns,
+                                                   snapshot_ns + k_max_lead_ticks * k_tick_ns);
+                        }
+                        break;
+                    }
+                    case MessageType::k_pong: {
+                        // RTT sample: our monotonic-clock stamp came back.
+                        auto const now_tp = std::chrono::steady_clock::now();
+                        std::int64_t const now_epoch_ns =
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                now_tp.time_since_epoch())
+                                .count();
+                        std::int64_t const sample_ns = now_epoch_ns - decodePong(datagram);
+                        if (sample_ns >= 0) {
+                            rtt_ewma_ns =
+                                rtt_ewma_ns < 0.0
+                                    ? static_cast<double>(sample_ns)
+                                    : rtt_ewma_ns * 0.875 + static_cast<double>(sample_ns) * 0.125;
+                            std::int64_t const half_rtt_ticks =
+                                (static_cast<std::int64_t>(rtt_ewma_ns) / 2 + k_tick_ns - 1) /
+                                k_tick_ns;
+                            lead_ticks = std::clamp(half_rtt_ticks + k_lead_margin_ticks,
+                                                    k_min_lead_ticks, k_lead_cap_ticks);
+                        }
+                        break;
+                    }
+                    default:
+                        break;  // client never receives hello/input/spawn_request
+                }
+            } catch (std::exception const&) {
+                // Stray/garbage datagram on an open UDP port: ignore it.
+            }
+        }
+
+        // Latency probe on cadence (the host echoes it as a pong, above).
+        auto const ping_now = std::chrono::steady_clock::now();
+        if (ping_now - last_ping_time >= std::chrono::nanoseconds(k_ping_interval_ns)) {
+            link.send(encodePing(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(ping_now.time_since_epoch())
+                    .count()));
+            last_ping_time = ping_now;
+        }
+
+        // A bird's-eye spawn pick (main thread) -> ask the server to spawn us.
+        RespawnRequest const respawn = respawn_buffer->read();
+        if (respawn.request_id != last_processed_request_id) {
+            last_processed_request_id = respawn.request_id;
+            SpawnRequestData request;
+            request.suit = respawn.initial_state.suit_type;
+            request.x_mm = toMillimeters(respawn.initial_state.position.x);
+            request.y_mm = 0;  // uniform shared plane (temporary: single slice at y=0)
+            link.send(encodeSpawnRequest(request));
+        }
+
+        // Predict toward the lead target: normally one step per loop, a bounded
+        // burst when catching up (post-Welcome ramp / after a stall), zero when
+        // ahead (server slowed / clock drift) -- the resync above re-anchors the
+        // target to the authoritative tick either way. Each step logs + ships
+        // the STAMPED input; the tick-tag is what the server applies it at.
+        PlayerInputState const input = input_buffer->consume();
+        target_ns += k_tick_ns;
+        for (int steps = 0;
+             steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns; ++steps) {
+            PlayerInputState const stamped = client->predict(input);
+            input_history.push_back(stamped);
+            while (input_history.size() > k_input_redundancy) input_history.pop_front();
+        }
+        // Ship the last N stamped inputs (redundant) so the server never misses
+        // one; duplicate tags collapse server-side.
+        if (!input_history.empty()) {
+            link.send(encodeInputs(
+                std::vector<PlayerInputState>(input_history.begin(), input_history.end())));
+        }
+
+        // Render predicted agents (smooth local ego) but authoritative remote
+        // entities, interpolated between snapshots on the delayed remote clock
+        // and re-stamped onto the predicted clock (see remote_entities above).
+        //
+        // OWN-SHOT PREDICTION: projectiles owned by the local agent render
+        // from the PREDICTED world -- the sim already simulates them at 100 Hz
+        // from the tick the fire input produced, with the same deterministic
+        // id the server will mint ((agent_id << 32) | counter). Rendering them
+        // from snapshots instead made every own shot first appear ~RTT+delay
+        // late (already far down-range from the muzzle) and dropped own rounds
+        // whose whole life fit between two 20 Hz snapshots. The interpolated
+        // set still contains the snapshot copies of own shots (the same ids on
+        // the delayed remote timeline) -- those are filtered out so each round
+        // renders exactly once, from the predicted timeline.
+        WorldState render_world = client->state();
+        std::vector<ProjectileState> own_shots;
+        for (ProjectileState const& p : render_world.projectiles) {
+            if (p.owner == local_id) own_shots.push_back(p);
+        }
+        remote_entities.sample(toNanos(client->tick()), k_tick_ns, &render_world.projectiles,
+                               &render_world.explosions);
+        std::erase_if(render_world.projectiles,
+                      [&](ProjectileState const& p) { return p.owner == local_id; });
+        render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
+                                        own_shots.end());
+        smoother.decay();
+        publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
+                     explosion_buffer, smoother.offsetMm());
+
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
+}  // namespace fpsz

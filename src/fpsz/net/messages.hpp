@@ -26,6 +26,8 @@ enum class MessageType : std::uint8_t {
     k_inputs = 3,         // client -> server: a redundant batch of recent inputs
     k_snapshot = 4,       // server -> client: authoritative WorldState
     k_spawn_request = 5,  // client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,           // client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,           // server -> client: the ping's stamp echoed verbatim
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -42,6 +44,10 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
 std::vector<std::byte> encodeSnapshot(WorldState const& world);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
+// The stamp is opaque to the server (the client uses its own monotonic clock
+// and measures RTT when the echo returns) -- the server just echoes it.
+std::vector<std::byte> encodePing(std::int64_t stamp);
+std::vector<std::byte> encodePong(std::int64_t stamp);
 
 // The datagram's message type. Throws std::runtime_error on an empty datagram or
 // an unrecognized type byte.
@@ -54,5 +60,7 @@ WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
 WorldState decodeSnapshot(std::vector<std::byte> const& datagram);
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
+std::int64_t decodePing(std::vector<std::byte> const& datagram);
+std::int64_t decodePong(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz

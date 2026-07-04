@@ -132,10 +132,26 @@ quantized to the tick).
    - Existing suites updated to the stamped-input flow.
 
 ### Deferred follow-ups (in order of value)
-- Render-side correction smoothing (slerp) — corrections still snap.
-- Adaptive lead from measured RTT (tiny ping/pong in the protocol) instead of
-  the fixed constant; also expose the server's late-input counter to steer it.
+- ~~Render-side correction smoothing~~ DONE 2026-07-03 (`CorrectionSmoother`,
+  app/session.cpp) — reconcile deltas decay over ~60 ms, >2 m snaps.
+- ~~Remote-entity interpolation at snapshot cadence~~ DONE 2026-07-04
+  (`client/snapshot_interpolator`) — delayed-clock playback + id-lerp +
+  age re-base onto the predicted clock.
+- ~~Own-projectile prediction~~ DONE 2026-07-04 (session.cpp runClientThread):
+  own-owned projectiles render from the PREDICTED world (instant muzzle, full
+  100 Hz density, deterministic ids match the server's); their snapshot copies
+  are filtered from the interpolated set so each round renders once.
+- Remote-shooter round density: a remote round living < one snapshot period
+  can never appear in any snapshot (display-only gap; server physics/damage is
+  complete). Fix later via higher snapshot rate or a fire-event stream.
+- ~~Adaptive lead from measured RTT~~ DONE 2026-07-04: `k_ping`/`k_pong`
+  latency probe (opaque i64 stamp, host echoes; every 500ms, EWMA-smoothed);
+  the client lead follows ceil(rtt/2) + 2 ticks margin, clamped [2, 20].
+  Possible refinement: also steer by the server's late-input counter.
+- ~~Sub-tick click loss~~ DONE 2026-07-04: `sync/latched_input_buffer` -- the
+  render->sim hand-off latches every button press until the sim consumes it,
+  so a <10 ms click can no longer vanish between two 100 Hz reads (all modes).
+  Note: multiple full click cycles inside ONE tick still collapse to one held
+  tick -- that residue is the sub-tick-offsets item below.
 - Delta-compressed snapshots against last acked baseline (bandwidth).
-- Own-projectile prediction + remote-entity interpolation at snapshot cadence
-  (client projectiles currently render at 20 Hz raw).
 - Sub-tick fire offsets inside the input (hit-reg refinement; layout change).
