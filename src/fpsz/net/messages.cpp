@@ -1,5 +1,6 @@
 #include "src/fpsz/net/messages.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -69,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_pong)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_roster)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -135,6 +136,124 @@ std::int64_t decodePing(std::vector<std::byte> const& datagram) {
 }
 std::int64_t decodePong(std::vector<std::byte> const& datagram) {
     return decodeStamped(datagram, MessageType::k_pong);
+}
+
+std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns) {
+    return encodeStamped(MessageType::k_snapshot_ack, tick_ns);
+}
+std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram) {
+    return decodeStamped(datagram, MessageType::k_snapshot_ack);
+}
+
+std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
+                                           std::vector<std::byte> const& delta) {
+    // Same layout family as Welcome: type byte, an i64 header (the base tick),
+    // then the payload (the byte-delta).
+    std::vector<std::byte> payload(8);
+    auto const u = static_cast<std::uint64_t>(base_tick_ns);
+    for (int i = 0; i < 8; ++i) {
+        payload[static_cast<std::size_t>(i)] = static_cast<std::byte>((u >> (8 * i)) & 0xFFU);
+    }
+    payload.insert(payload.end(), delta.begin(), delta.end());
+    return withType(MessageType::k_delta_snapshot, std::move(payload));
+}
+
+std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_delta_snapshot);
+    if (datagram.size() < 1 + 8) throw std::runtime_error("net message: truncated delta snapshot");
+    std::uint64_t u = 0;
+    for (int i = 0; i < 8; ++i) {
+        u |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(datagram[1 + i])) << (8 * i);
+    }
+    return static_cast<std::int64_t>(u);
+}
+
+std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_delta_snapshot);
+    return payloadOf(datagram, 1 + 8);
+}
+
+namespace {
+
+// {r,g,b, u8 name_len, name bytes} -- the shared body of player-info and
+// roster entries. Name capped on encode; over-long lengths rejected on decode.
+void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
+    out.push_back(static_cast<std::byte>(info.color_r));
+    out.push_back(static_cast<std::byte>(info.color_g));
+    out.push_back(static_cast<std::byte>(info.color_b));
+    std::size_t const len = std::min(info.name.size(), k_max_player_name_bytes);
+    out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
+    for (std::size_t i = 0; i < len; ++i) {
+        out.push_back(static_cast<std::byte>(info.name[i]));
+    }
+}
+
+PlayerInfoData getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* pos) {
+    auto const u8 = [&]() -> std::uint8_t {
+        if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated player info");
+        return static_cast<std::uint8_t>(bytes[(*pos)++]);
+    };
+    PlayerInfoData info;
+    info.color_r = u8();
+    info.color_g = u8();
+    info.color_b = u8();
+    std::uint8_t const len = u8();
+    if (len > k_max_player_name_bytes) throw std::runtime_error("net message: name too long");
+    for (std::uint8_t i = 0; i < len; ++i) {
+        info.name.push_back(static_cast<char>(u8()));
+    }
+    return info;
+}
+
+}  // namespace
+
+std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info) {
+    std::vector<std::byte> payload;
+    putPlayerInfo(payload, info);
+    return withType(MessageType::k_player_info, std::move(payload));
+}
+
+PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_player_info);
+    std::size_t pos = 1;
+    return getPlayerInfo(datagram, &pos);
+}
+
+std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(
+        static_cast<std::uint8_t>(std::min<std::size_t>(entries.size(), 255))));
+    std::size_t count = 0;
+    for (RosterEntryData const& entry : entries) {
+        if (count++ == 255) break;
+        auto const id = entry.agent_id;
+        for (int i = 0; i < 8; ++i) {
+            payload.push_back(static_cast<std::byte>((id >> (8 * i)) & 0xFFU));
+        }
+        putPlayerInfo(payload, entry.info);
+    }
+    return withType(MessageType::k_roster, std::move(payload));
+}
+
+std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_roster);
+    std::size_t pos = 1;
+    auto const u8 = [&]() -> std::uint8_t {
+        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated roster");
+        return static_cast<std::uint8_t>(datagram[pos++]);
+    };
+    std::uint8_t const count = u8();
+    std::vector<RosterEntryData> entries;
+    entries.reserve(count);
+    for (std::uint8_t e = 0; e < count; ++e) {
+        RosterEntryData entry;
+        for (int i = 0; i < 8; ++i) {
+            entry.agent_id |= static_cast<std::uint64_t>(u8()) << (8 * i);
+        }
+        entry.info = getPlayerInfo(datagram, &pos);
+        entries.push_back(std::move(entry));
+    }
+    return entries;
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

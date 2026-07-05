@@ -10,12 +10,15 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "src/fpsz/app/session.hpp"
+#include "src/fpsz/config/game_config.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/render/hud.hpp"
@@ -31,39 +34,31 @@
 
 namespace {
 
-constexpr int k_window_width = 1280;
-constexpr int k_window_height = 720;
-
-// Render-rate cap (independent of physics, which stays fixed at 100 Hz):
-// a quality-of-life limit so the render loop doesn't needlessly spin at
-// however many thousand FPS the GPU/CPU allow.
-constexpr double k_max_render_fps = 240.0;
-constexpr std::chrono::duration<double> k_min_frame_duration{1.0 / k_max_render_fps};
-
-// Relative to the process's working directory: run from the repo root
-// (e.g. via the ./play symlink), same as the map generator's output path.
-constexpr char k_map_path[] = "maps/rolling_hills_800x800.fpsmap";
+// User configuration, next to the binary's working directory (run from the
+// repo root, like the map path). Seeded with defaults on first run so the
+// available knobs are discoverable.
+constexpr char k_config_path[] = "fpsz.cfg";
 
 // Two-machine play (over UdpChannel), selected by argv:
 //   main               -> local single-player (with session.cpp's simulated ping)
 //   main --host        -> listen-server: play locally AND serve one joiner
-//   main --connect IP  -> join a host at IP (default port k_net_port)
+//   main --connect IP  -> join a host at IP (default port from fpsz.cfg)
 // The map is loaded locally on both ends (not sent); only agent state crosses.
 enum class NetMode { k_local, k_host, k_client };
-constexpr std::uint16_t k_net_port = 7777;
 
 struct NetConfig {
     NetMode mode = NetMode::k_local;
     std::string host_address = "127.0.0.1";
-    std::uint16_t port = k_net_port;
+    std::uint16_t port = 7777;
 };
 
 // Render color for the uncontrolled bot capsules -- a neutral gray, so they
-// read as "other agents on the field" distinct from the ego's green.
+// read as "other agents on the field" distinct from the player's color.
 constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
 
-NetConfig parseNetConfig(int argc, char** argv) {
+NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
     NetConfig config;
+    config.port = default_port;
     for (int i = 1; i < argc; ++i) {
         std::string const arg = argv[i];
         if (arg == "--host") {
@@ -82,15 +77,120 @@ NetConfig parseNetConfig(int argc, char** argv) {
     return config;
 }
 
+// GameConfig stores scancode NAMES (SDL-free, browser-UI-friendly); the app
+// edge owns SDL, so the resolution to real scancodes happens here. An unknown
+// name warns and leaves the slot unbound rather than failing the launch.
+SDL_Scancode resolveScancode(std::string const& name) {
+    if (name.empty()) return SDL_SCANCODE_UNKNOWN;
+    SDL_Scancode const code = SDL_GetScancodeFromName(name.c_str());
+    if (code == SDL_SCANCODE_UNKNOWN) {
+        std::printf("[config] unknown key name '%s' -- left unbound\n", name.c_str());
+    }
+    return code;
+}
+
+void resolveBinding(fpsz::GameConfig::Binding const& binding, SDL_Scancode (&out)[2]) {
+    out[0] = resolveScancode(binding.primary);
+    out[1] = resolveScancode(binding.secondary);
+}
+
+// "Mouse ..." names bind mouse buttons (movement actions only; weapon slots
+// are key-down-edge driven and stay keyboard-only). Anything else is an SDL
+// scancode name.
+SDL_MouseButtonFlags mouseMaskForName(std::string const& name) {
+    if (name == "Mouse Left") return SDL_BUTTON_LMASK;
+    if (name == "Mouse Middle") return SDL_BUTTON_MMASK;
+    if (name == "Mouse Right") return SDL_BUTTON_RMASK;
+    if (name == "Mouse X1") return SDL_BUTTON_X1MASK;
+    if (name == "Mouse X2") return SDL_BUTTON_X2MASK;
+    return 0;
+}
+
+void resolveAction(fpsz::GameConfig::Binding const& binding, fpsz::InputBindings::Action* out) {
+    out->keys[0] = SDL_SCANCODE_UNKNOWN;
+    out->keys[1] = SDL_SCANCODE_UNKNOWN;
+    out->mouse_mask = 0;
+    int key_slot = 0;
+    for (std::string const* name : {&binding.primary, &binding.secondary}) {
+        if (name->empty()) continue;
+        SDL_MouseButtonFlags const mask = mouseMaskForName(*name);
+        if (mask != 0) {
+            out->mouse_mask |= mask;
+        } else {
+            out->keys[key_slot++] = resolveScancode(*name);
+        }
+    }
+}
+
+// True when this key event matches either slot of a resolved binding (a real
+// key event can carry SDL_SCANCODE_UNKNOWN for exotic keys -- never match an
+// unbound slot on it).
+bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]) {
+    if (pressed == SDL_SCANCODE_UNKNOWN) return false;
+    return pressed == slots[0] || pressed == slots[1];
+}
+
+// Nameplate for an agent with no roster entry -- an uncontrolled bot, named
+// identically on every machine without any transmission.
+char const* botName(fpsz::SuitType suit_type) {
+    switch (suit_type) {
+        case fpsz::SuitType::k_light:
+            return "bot_light";
+        case fpsz::SuitType::k_medium:
+            return "bot_medium";
+        case fpsz::SuitType::k_heavy:
+            return "bot_heavy";
+    }
+    return "bot";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    NetConfig const net = parseNetConfig(argc, argv);
+    // Config first: resolution, map, bindings, identity and the default net
+    // port all flow from it. First run seeds the file with the defaults so
+    // every knob is discoverable; a broken value never blocks the launch
+    // (warn + default, see game_config.hpp).
+    if (!std::filesystem::exists(k_config_path)) {
+        std::ofstream(k_config_path) << fpsz::serializeGameConfig(fpsz::GameConfig{});
+        std::printf("[config] wrote default %s -- edit it to taste\n", k_config_path);
+    }
+    std::vector<std::string> config_warnings;
+    fpsz::GameConfig const config = fpsz::loadGameConfig(k_config_path, &config_warnings);
+    for (std::string const& warning : config_warnings) {
+        std::printf("[config] %s\n", warning.c_str());
+    }
+    std::printf("[config] playing as '%s'\n", config.player_name.c_str());
+    int const window_width = config.window_width;
+    int const window_height = config.window_height;
+    std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
+    // Resolve the config's scancode names into live bindings (movement is
+    // sampled per frame; weapon selects are key-down edges in the event loop).
+    fpsz::InputBindings bindings;
+    resolveAction(config.bind_move_left, &bindings.move_left);
+    resolveAction(config.bind_move_right, &bindings.move_right);
+    resolveAction(config.bind_jump, &bindings.jump);
+    resolveAction(config.bind_ski, &bindings.ski);
+    resolveAction(config.bind_jet, &bindings.jet);
+    SDL_Scancode weapon_keys[5][2];
+    resolveBinding(config.bind_weapon_1, weapon_keys[0]);
+    resolveBinding(config.bind_weapon_2, weapon_keys[1]);
+    resolveBinding(config.bind_weapon_3, weapon_keys[2]);
+    resolveBinding(config.bind_weapon_4, weapon_keys[3]);
+    resolveBinding(config.bind_weapon_5, weapon_keys[4]);
+    constexpr fpsz::WeaponType k_weapon_slots[5] = {
+        fpsz::WeaponType::k_melee, fpsz::WeaponType::k_chaingun, fpsz::WeaponType::k_disc_launcher,
+        fpsz::WeaponType::k_grenade_launcher, fpsz::WeaponType::k_mortar};
+    SDL_FColor const player_color{static_cast<float>(config.player_color_r) / 255.0f,
+                                  static_cast<float>(config.player_color_g) / 255.0f,
+                                  static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
+
+    NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
     fpsz::GameMap map;
     try {
-        map = fpsz::loadMap(k_map_path);
+        map = fpsz::loadMap(config.map_path);
     } catch (std::exception const& e) {
-        std::printf("Failed to load map '%s': %s\n", k_map_path, e.what());
+        std::printf("Failed to load map '%s': %s\n", config.map_path.c_str(), e.what());
         std::printf("Run ./bazel-bin/src/fpsz/world/gen_rolling_hills from the repo root first.\n");
         return 1;
     }
@@ -102,7 +202,7 @@ int main(int argc, char** argv) {
 
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
-    if (!SDL_CreateWindowAndRenderer("fpsz poc", k_window_width, k_window_height, 0, &window,
+    if (!SDL_CreateWindowAndRenderer("fpsz poc", window_width, window_height, 0, &window,
                                      &renderer)) {
         std::printf("SDL_CreateWindowAndRenderer failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -110,9 +210,9 @@ int main(int argc, char** argv) {
     }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);  // needed for the fading trail
 
-    fpsz::Camera camera = fpsz::makeDefaultCamera(k_window_width, k_window_height);
+    fpsz::Camera camera = fpsz::makeDefaultCamera(window_width, window_height);
     fpsz::BirdsEyeCamera const birds_eye_camera =
-        fpsz::makeBirdsEyeCamera(map, k_window_width, k_window_height);
+        fpsz::makeBirdsEyeCamera(map, window_width, window_height);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -124,7 +224,7 @@ int main(int argc, char** argv) {
     // Recomputed on every respawn (below): the zoomed-out-fully scale
     // depends on the slice's actual in-map segment, which changes with
     // the slice's origin/angle.
-    double min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, k_window_width);
+    double min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
     fpsz::PlayerState const initial_state =
         fpsz::makeSpawnState(map, 0.0, 0.0, fpsz::SuitType::k_light);
 
@@ -135,6 +235,11 @@ int main(int argc, char** argv) {
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>> explosion_buffer;
     fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming> timing_buffer;
+    // Who agent ids ARE (name + color): published by the session threads,
+    // rendered as nameplates/capsule tints. Agents without an entry are bots.
+    fpsz::SnapshotBuffer<std::vector<fpsz::PlayerTag>> roster_buffer;
+    fpsz::PlayerIdentity const local_identity{config.player_name, config.player_color_r,
+                                              config.player_color_g, config.player_color_b};
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
@@ -144,18 +249,19 @@ int main(int argc, char** argv) {
             physics_thread =
                 std::jthread(fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
                              &respawn_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
-                             &map, initial_state, active_slice);
+                             &roster_buffer, &map, initial_state, active_slice, local_identity);
             break;
         case NetMode::k_host:
-            physics_thread =
-                std::jthread(fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
-                             &map, initial_state, active_slice, net.port);
+            physics_thread = std::jthread(fpsz::runHostThread, &input_buffer, &state_buffer,
+                                          &bots_buffer, &respawn_buffer, &projectile_buffer,
+                                          &explosion_buffer, &timing_buffer, &roster_buffer, &map,
+                                          initial_state, active_slice, local_identity, net.port);
             break;
         case NetMode::k_client:
-            physics_thread = std::jthread(fpsz::runClientThread, &input_buffer, &state_buffer,
-                                          &bots_buffer, &respawn_buffer, &projectile_buffer,
-                                          &explosion_buffer, &map, net.host_address, net.port);
+            physics_thread =
+                std::jthread(fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
+                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
+                             &map, net.host_address, net.port, local_identity);
             break;
     }
 
@@ -235,28 +341,16 @@ int main(int argc, char** argv) {
             }
             // Gated to k_playing -- the exact opposite condition from
             // the suit picker above, so the two bindings never collide
-            // even though they reuse 1/2/3 (the modes are mutually
-            // exclusive by construction). Slot order (melee/sidearm/
-            // small/medium/large) maps to keys 1-5; Del/End/PgDn/Insert/
-            // Home are wired redundantly alongside, continuing the
-            // existing keypad-cluster pairing. A request for a slot the
-            // equipped suit doesn't have is simply ignored by step().
+            // even though the defaults reuse 1/2/3 (the modes are mutually
+            // exclusive by construction). Weapon slot keys come from
+            // fpsz.cfg (bind_weapon_1..5, two keys per slot); a request
+            // for a slot the equipped suit doesn't have is simply ignored
+            // by step().
             if (event.type == SDL_EVENT_KEY_DOWN && app_mode == fpsz::AppMode::k_playing) {
-                if (event.key.scancode == SDL_SCANCODE_1 ||
-                    event.key.scancode == SDL_SCANCODE_DELETE) {
-                    desired_weapon = fpsz::WeaponType::k_melee;
-                } else if (event.key.scancode == SDL_SCANCODE_2 ||
-                           event.key.scancode == SDL_SCANCODE_END) {
-                    desired_weapon = fpsz::WeaponType::k_chaingun;
-                } else if (event.key.scancode == SDL_SCANCODE_3 ||
-                           event.key.scancode == SDL_SCANCODE_PAGEDOWN) {
-                    desired_weapon = fpsz::WeaponType::k_disc_launcher;
-                } else if (event.key.scancode == SDL_SCANCODE_4 ||
-                           event.key.scancode == SDL_SCANCODE_INSERT) {
-                    desired_weapon = fpsz::WeaponType::k_grenade_launcher;
-                } else if (event.key.scancode == SDL_SCANCODE_5 ||
-                           event.key.scancode == SDL_SCANCODE_HOME) {
-                    desired_weapon = fpsz::WeaponType::k_mortar;
+                for (int slot = 0; slot < 5; ++slot) {
+                    if (matchesBinding(event.key.scancode, weapon_keys[slot])) {
+                        desired_weapon = k_weapon_slots[slot];
+                    }
                 }
             }
             if (event.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -293,7 +387,7 @@ int main(int argc, char** argv) {
                         if (net.mode == NetMode::k_local) {
                             active_slice = fpsz::Slice{pending_spawn_point, direction};
                         }
-                        min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, k_window_width);
+                        min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
                         camera.pixels_per_mm =
                             std::min(camera.pixels_per_mm, fpsz::k_max_pixels_per_mm);
                         camera.pixels_per_mm = std::max(camera.pixels_per_mm, min_pixels_per_mm);
@@ -340,8 +434,8 @@ int main(int argc, char** argv) {
         fpsz::Vec3d const aim_world_position =
             fpsz::screenToWorld(camera, active_slice, mouse_x, mouse_y);
 
-        fpsz::PlayerInputState const input =
-            fpsz::sampleInput(fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon);
+        fpsz::PlayerInputState const input = fpsz::sampleInput(
+            fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon, bindings);
         input_buffer.publish(input);
 
         fpsz::LocalPlayerView const local_view = state_buffer.read();
@@ -381,7 +475,7 @@ int main(int argc, char** argv) {
             static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));
         fpsz::followCamera(&camera, slice_coord,
                            static_cast<double>(fpsz::toMillimeters(snapshot.position.z)), map,
-                           active_slice, k_window_width, k_window_height);
+                           active_slice, window_width, window_height);
 
         if (snapshot_ns != last_trail_tick_ns) {
             trail.push_back(fpsz::TrailEntry{snapshot_ns, fpsz::toRenderVec3i(snapshot.position)});
@@ -432,9 +526,9 @@ int main(int argc, char** argv) {
         hud_state.timing = timing;
         hud_state.projectile_count = static_cast<int>(projectiles.size());
         fpsz::drawPlayerDebugPanel(hud_state);
-        fpsz::drawStatusBars(hud_state, k_window_width, k_window_height);
-        fpsz::drawSpeedGauge(hud_state, k_window_width, k_window_height);
-        fpsz::drawWeaponHud(hud_state, k_window_width, k_window_height);
+        fpsz::drawStatusBars(hud_state, window_width, window_height);
+        fpsz::drawSpeedGauge(hud_state, window_width, window_height);
+        fpsz::drawWeaponHud(hud_state, window_width, window_height);
 
         if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawDebugVectors(camera, active_slice, snapshot);
@@ -446,14 +540,31 @@ int main(int argc, char** argv) {
         SDL_RenderClear(renderer);
 
         if (app_mode == fpsz::AppMode::k_playing) {
-            fpsz::drawGround(renderer, camera, map, active_slice, k_window_width, k_window_height);
+            fpsz::drawGround(renderer, camera, map, active_slice, window_width, window_height);
             fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns, snapshot.suit_type);
-            // Uncontrolled bot agents on the slice, drawn before (under) the
-            // ego so the player's own capsule stays on top where they overlap.
-            for (fpsz::PlayerState const& bot : bots) {
-                fpsz::drawPlayer(renderer, camera, active_slice, bot, k_bot_color);
+            // Other agents on the slice, drawn before (under) the ego so the
+            // player's own capsule stays on top where they overlap. Agents
+            // with a roster entry are real players (their announced name +
+            // color); the rest are bots (derived name, neutral gray).
+            auto const roster_shared = roster_buffer.readShared();
+            for (fpsz::PlayerState const& other : bots) {
+                fpsz::PlayerTag const* tag = nullptr;
+                for (fpsz::PlayerTag const& candidate : *roster_shared) {
+                    if (candidate.agent_id == other.agent_id) {
+                        tag = &candidate;
+                        break;
+                    }
+                }
+                SDL_FColor const color =
+                    tag != nullptr ? SDL_FColor{static_cast<float>(tag->color_r) / 255.0f,
+                                                static_cast<float>(tag->color_g) / 255.0f,
+                                                static_cast<float>(tag->color_b) / 255.0f, 1.0f}
+                                   : k_bot_color;
+                char const* name = tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
+                fpsz::drawPlayer(renderer, camera, active_slice, other, color, name);
             }
-            fpsz::drawPlayer(renderer, camera, active_slice, snapshot);
+            fpsz::drawPlayer(renderer, camera, active_slice, snapshot, player_color,
+                             config.player_name.c_str());
             for (auto const& [id, entries] : projectile_trails) {
                 fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
             }
@@ -470,8 +581,8 @@ int main(int argc, char** argv) {
         SDL_RenderPresent(renderer);
 
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
-        if (frame_elapsed < k_min_frame_duration) {
-            std::this_thread::sleep_for(k_min_frame_duration - frame_elapsed);
+        if (frame_elapsed < min_frame_duration) {
+            std::this_thread::sleep_for(min_frame_duration - frame_elapsed);
         }
     }
 

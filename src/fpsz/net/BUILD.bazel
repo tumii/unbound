@@ -10,11 +10,13 @@ cc_library(
     srcs = [
         "loopback_link.cpp",
         "udp_channel.cpp",
+        "websocket_channel.cpp",
     ],
     hdrs = [
         "channel.hpp",
         "loopback_link.hpp",
         "udp_channel.hpp",
+        "websocket_channel.hpp",
     ],
     visibility = ["//visibility:public"],
 )
@@ -78,6 +80,36 @@ cc_test(
         "//src/fpsz/physics",
         "//src/fpsz/server:game_server",
         "//src/fpsz/sync:serialization",
+        "//src/fpsz/testing:net_test_util",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The RFC 6455 transport (browser-client leg) behind the same Channel
+# interface; loopback TCP, skipped where unavailable.
+cc_test(
+    name = "websocket_channel_test",
+    srcs = ["websocket_channel_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":net",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The drop-in proof: the UDP session's join/spawn/step/snapshot flow, driven
+# over WebSocketChannels unchanged.
+cc_test(
+    name = "ws_session_test",
+    srcs = ["ws_session_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":messages",
+        ":net",
+        "//src/fpsz/client:game_client",
+        "//src/fpsz/physics",
+        "//src/fpsz/server:game_host",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
         "@googletest//:gtest_main",

@@ -243,7 +243,8 @@ constexpr float k_status_bar_gap_px = 7.0f;  // above the capsule's top
 // semi-transparent blue overlay sized to cover the health bar AND its border
 // exactly, filled left-to-right by shield fraction.
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
-                           double capsule_top_z, double radius_mm, PlayerState const& state) {
+                           double capsule_top_z, double radius_mm, PlayerState const& state,
+                           char const* name) {
     double const armor_max = static_cast<double>(armorMaxForSuitType(state.suit_type));
     float const armor_frac =
         armor_max > 0.0 ? static_cast<float>(std::clamp(state.armor / armor_max, 0.0, 1.0)) : 0.0f;
@@ -277,6 +278,18 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
                                 border_rect.h};
     SDL_SetRenderDrawColor(renderer, 70, 140, 255, 130);
     SDL_RenderFillRect(renderer, &shield_fill);
+
+    // Nameplate ABOVE the bar frame: players show their configured name, bots
+    // "bot_<suit>". SDL's built-in 8px debug-text font is plenty for the
+    // prototype (no font asset), centered on the capsule.
+    if (name != nullptr && name[0] != '\0') {
+        float const text_w = static_cast<float>(SDL_strlen(name)) *
+                             static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
+        float const text_y = border_rect.y - k_status_bar_gap_px -
+                             static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        SDL_RenderDebugText(renderer, top.x - text_w * 0.5f, text_y, name);
+    }
 }
 
 }  // namespace
@@ -392,7 +405,7 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, SDL_FColor const& color) {
+                PlayerState const& state, SDL_FColor const& color, char const* name) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const radius_mm = capsule.radiusMm();
     double const height_mm = capsule.heightMm();
@@ -416,7 +429,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
-    drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state);
+    drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,

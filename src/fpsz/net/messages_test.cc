@@ -97,6 +97,53 @@ TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(decodeWelcomeWorld(hello), std::runtime_error);
 }
 
+TEST(MessagesTest, SnapshotAckAndDeltaSnapshotRoundTrip) {
+    std::vector<std::byte> const ack = encodeSnapshotAck(5'550'000'000LL);
+    EXPECT_EQ(messageType(ack), MessageType::k_snapshot_ack);
+    EXPECT_EQ(decodeSnapshotAck(ack), 5'550'000'000LL);
+
+    std::vector<std::byte> const delta_bytes{std::byte{0xDE}, std::byte{0xAD}, std::byte{0xBE}};
+    std::vector<std::byte> const msg = encodeDeltaSnapshot(1'230'000'000LL, delta_bytes);
+    EXPECT_EQ(messageType(msg), MessageType::k_delta_snapshot);
+    EXPECT_EQ(decodeDeltaSnapshotBaseTick(msg), 1'230'000'000LL);
+    EXPECT_EQ(decodeDeltaSnapshotDelta(msg), delta_bytes);
+
+    EXPECT_THROW(decodeSnapshotAck(msg), std::runtime_error);
+    EXPECT_THROW(decodeDeltaSnapshotBaseTick(ack), std::runtime_error);
+}
+
+TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
+    PlayerInfoData info;
+    info.name = "Shazbot Enjoyer";
+    info.color_r = 255;
+    info.color_g = 128;
+    info.color_b = 0;
+    std::vector<std::byte> const msg = encodePlayerInfo(info);
+    EXPECT_EQ(messageType(msg), MessageType::k_player_info);
+    PlayerInfoData const round = decodePlayerInfo(msg);
+    EXPECT_EQ(round.name, info.name);
+    EXPECT_EQ(round.color_r, 255);
+    EXPECT_EQ(round.color_g, 128);
+    EXPECT_EQ(round.color_b, 0);
+
+    // Over-long names are capped on encode, never rejected.
+    PlayerInfoData longname;
+    longname.name = std::string(100, 'x');
+    EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(longname)).name.size(), k_max_player_name_bytes);
+
+    std::vector<RosterEntryData> const entries = {
+        RosterEntryData{0, info}, RosterEntryData{42, PlayerInfoData{"joiner", 1, 2, 3}}};
+    std::vector<RosterEntryData> const roster = decodeRoster(encodeRoster(entries));
+    ASSERT_EQ(roster.size(), 2u);
+    EXPECT_EQ(roster[0].agent_id, 0u);
+    EXPECT_EQ(roster[0].info.name, "Shazbot Enjoyer");
+    EXPECT_EQ(roster[1].agent_id, 42u);
+    EXPECT_EQ(roster[1].info.name, "joiner");
+    EXPECT_EQ(roster[1].info.color_b, 3);
+
+    EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
+}
+
 TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     std::vector<std::byte> const ping = encodePing(0x1122334455667788LL);
     EXPECT_EQ(messageType(ping), MessageType::k_ping);
