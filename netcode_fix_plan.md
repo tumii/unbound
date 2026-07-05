@@ -153,5 +153,12 @@ quantized to the tick).
   so a <10 ms click can no longer vanish between two 100 Hz reads (all modes).
   Note: multiple full click cycles inside ONE tick still collapse to one held
   tick -- that residue is the sub-tick-offsets item below.
-- Delta-compressed snapshots against last acked baseline (bandwidth).
+- ~~Delta-compressed snapshots~~ DONE 2026-07-04: `sync/byte_delta` (generic,
+  schema-agnostic run-based diff, bounds-checked decode) + `k_snapshot_ack` /
+  `k_delta_snapshot` messages. Client acks each applied tick and keeps the
+  canonical serialized bytes as baselines (re-serialization is bit-exact);
+  the host deltas against the acked baseline when cached AND smaller, else
+  sends fulls -- loss-safe by construction (deltas name their base; no acks
+  ⇒ fulls forever). Regression: `game_host_test` `SendsDeltaSnapshotsOnceAcked`
+  (bit-exact reconstruction + actually smaller).
 - Sub-tick fire offsets inside the input (hit-reg refinement; layout change).

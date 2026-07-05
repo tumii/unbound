@@ -2,10 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "src/fpsz/net/channel.hpp"
+#include "src/fpsz/net/messages.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -52,6 +56,15 @@ class GameHost {
     // The joiner's agent id, once it has spawned.
     std::optional<std::uint64_t> clientId() const { return m_client_id; }
 
+    // Join metadata (names/colors -- NOT sim state, never in a snapshot): the
+    // host's own identity comes from its config; the joiner announces its own
+    // via k_player_info. The known set is broadcast as k_roster on change and
+    // on a slow cadence (loss heals itself); bots carry no entry -- every
+    // screen derives "bot_<suit>" locally.
+    void setLocalIdentity(PlayerInfoData identity);
+    // The currently known id -> identity set (host ego + spawned joiner).
+    std::vector<RosterEntryData> roster() const;
+
    private:
     // Map half-extents in mm (grids are centered on world (0,0)), kept for
     // validating client-supplied spawn coordinates (the GameMap itself moves
@@ -65,6 +78,23 @@ class GameHost {
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
     std::optional<std::uint64_t> m_client_id;
+    // Snapshot delta compression: the client acks each applied snapshot's
+    // tick; on cadence the host sends a byte-delta against the acked
+    // baseline's cached serialized bytes when (a) that baseline is still in
+    // the cache and (b) the delta actually comes out smaller -- a full
+    // snapshot otherwise. No ack ever arriving simply means fulls forever, so
+    // the mechanism is loss-safe by construction.
+    std::optional<std::int64_t> m_last_acked_ns;
+    std::deque<std::pair<std::int64_t, std::vector<std::byte>>> m_sent_snapshots;
+    // Client-liveness watchdog: ticks since the last datagram arrived from the
+    // served peer. A healthy client sends inputs every tick; past the timeout
+    // its agent is removed (no ghost body standing on the field) and the slot
+    // reopens -- a returning client Hellos and spawns fresh via the picker.
+    int m_ticks_without_client_traffic = 0;
+    // Join metadata (see setLocalIdentity).
+    PlayerInfoData m_local_identity;
+    std::optional<PlayerInfoData> m_client_identity;
+    bool m_roster_dirty = false;
     // Client inputs are tick-tagged (GameClient::predict stamps each with the
     // tick it produces) and go straight into GameServer::queueInput, which
     // applies each at exactly its tagged tick -- redundant batch re-sends

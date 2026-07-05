@@ -46,6 +46,28 @@ struct LocalPlayerView {
     bool has_body = false;
 };
 
+// The locally-controlled player's display identity, from GameConfig -- join
+// metadata, never sim state. In networked play the client announces it to the
+// host (k_player_info) and the host broadcasts the known set (k_roster), so
+// every screen shows the same names/colors.
+struct PlayerIdentity {
+    std::string name;
+    int color_r = 0;
+    int color_g = 0;
+    int color_b = 0;
+};
+
+// One known player's display identity, published to the render thread (the
+// roster buffer). Agents WITHOUT an entry are bots; the render derives
+// "bot_<suit>" for them locally on every machine.
+struct PlayerTag {
+    std::uint64_t agent_id = 0;
+    std::string name;
+    int color_r = 0;
+    int color_g = 0;
+    int color_b = 0;
+};
+
 // Render/trail boundary: the typed authoritative position (affine point,
 // mm int64) down to the render layer's raw-mm Vec3i, the spatial analogue
 // of toNanos for the trail timestamps. Render-side coords are deliberately
@@ -70,8 +92,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
-                      PlayerState initial_state, Slice initial_slice);
+                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
+                      PlayerState initial_state, Slice initial_slice,
+                      PlayerIdentity local_identity);
 
 // Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
 // over UDP; renders the authoritative world directly (zero self-latency).
@@ -81,8 +105,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer, GameMap const* map,
-                   PlayerState initial_state, Slice initial_slice, std::uint16_t port);
+                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+                   SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
+                   PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
+                   std::uint16_t port);
 
 // Remote client: join a host over UDP, spawn via the bird's-eye picker
 // (server-authoritative), then predict locally + reconcile against snapshots.
@@ -91,7 +117,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer, GameMap const* map,
-                     std::string host_address, std::uint16_t port);
+                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
+                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity);
 
 }  // namespace fpsz

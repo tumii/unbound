@@ -1,0 +1,98 @@
+#include "src/fpsz/config/game_config.hpp"
+
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+
+// Config-as-data: a typo in the file must never take the game down (bad
+// values warn and keep defaults), and the serialized form must parse back to
+// the same config (the browser UI round-trips through exactly this text).
+namespace fpsz {
+namespace {
+
+TEST(GameConfigTest, EmptyTextYieldsDefaults) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("", &warnings);
+    EXPECT_EQ(config.window_width, 1280);
+    EXPECT_EQ(config.window_height, 720);
+    EXPECT_EQ(config.player_name, "player");
+    EXPECT_EQ(config.bind_jump.primary, "Left Ctrl");
+    EXPECT_EQ(config.bind_jump.secondary, "Up");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
+    GameConfig const defaults;
+    std::vector<std::string> warnings;
+    GameConfig const round = parseGameConfig(serializeGameConfig(defaults), &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_EQ(round.window_width, defaults.window_width);
+    EXPECT_EQ(round.window_height, defaults.window_height);
+    EXPECT_EQ(round.max_render_fps, defaults.max_render_fps);
+    EXPECT_EQ(round.player_name, defaults.player_name);
+    EXPECT_EQ(round.player_color_r, defaults.player_color_r);
+    EXPECT_EQ(round.player_color_g, defaults.player_color_g);
+    EXPECT_EQ(round.player_color_b, defaults.player_color_b);
+    EXPECT_EQ(round.map_path, defaults.map_path);
+    EXPECT_EQ(round.net_port, defaults.net_port);
+    EXPECT_EQ(round.bind_move_left.primary, defaults.bind_move_left.primary);
+    EXPECT_EQ(round.bind_move_left.secondary, defaults.bind_move_left.secondary);
+    EXPECT_EQ(round.bind_jet.primary, defaults.bind_jet.primary);
+    EXPECT_EQ(round.bind_jet.secondary, defaults.bind_jet.secondary);
+    EXPECT_EQ(round.bind_weapon_5.secondary, defaults.bind_weapon_5.secondary);
+}
+
+TEST(GameConfigTest, OverridesParse) {
+    std::string const text =
+        "# my setup\n"
+        "window_width = 1920\n"
+        "window_height = 1080\n"
+        "player_name = Shazbot Enjoyer\n"
+        "player_color = #FF8000\n"
+        "bind_jump = Right Ctrl, Keypad 0\n"
+        "bind_jet = \n"  // unbind entirely (mouse still jets)
+        "net_port = 12345\n";
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig(text, &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(config.window_width, 1920);
+    EXPECT_EQ(config.window_height, 1080);
+    EXPECT_EQ(config.player_name, "Shazbot Enjoyer");  // spaces survive
+    EXPECT_EQ(config.player_color_r, 255);
+    EXPECT_EQ(config.player_color_g, 128);
+    EXPECT_EQ(config.player_color_b, 0);
+    EXPECT_EQ(config.bind_jump.primary, "Right Ctrl");
+    EXPECT_EQ(config.bind_jump.secondary, "Keypad 0");
+    EXPECT_TRUE(config.bind_jet.primary.empty());
+    EXPECT_EQ(config.net_port, 12345);
+    // Untouched keys keep their defaults.
+    EXPECT_EQ(config.bind_ski.primary, "Space");
+}
+
+TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
+    std::string const text =
+        "window_width = enormous\n"
+        "player_color = ff8000\n"  // missing '#'
+        "net_port = 99999\n"       // out of range
+        "max_render_fps = -5\n"    // out of range
+        "mystery_knob = 42\n"      // unknown key
+        "just some words\n";       // no '='
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig(text, &warnings);
+    EXPECT_EQ(config.window_width, 1280);
+    EXPECT_EQ(config.player_color_r, 76);
+    EXPECT_EQ(config.net_port, 7777);
+    EXPECT_EQ(config.max_render_fps, 240.0);
+    EXPECT_EQ(warnings.size(), 6u);
+}
+
+TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
+    std::vector<std::string> warnings;
+    GameConfig const config = loadGameConfig("does/not/exist.cfg", &warnings);
+    EXPECT_EQ(config.window_width, 1280);
+    ASSERT_EQ(warnings.size(), 1u);
+}
+
+}  // namespace
+}  // namespace fpsz

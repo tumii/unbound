@@ -1,0 +1,77 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace fpsz {
+
+// User configuration, read at launch ("config as data", plan item 13). This
+// module is deliberately SDL-free and sim-free: key bindings are stored as
+// SDL scancode NAMES (strings like "A", "Left Ctrl") and resolved to real
+// scancodes at the app edge (main.cpp), so the config core stays testable
+// headlessly and the same data can later round-trip through the browser
+// config UI (plan item 14) unchanged.
+//
+// player_name / player_color are join-time METADATA (never 100 Hz sim
+// state): today the color tints the local ego and the name is carried but
+// unused; when the join handshake learns to transmit them (roadmap item 16
+// direction), the wire work is additive -- nothing here changes. Custom
+// loadouts will join this struct the same way.
+struct GameConfig {
+    // -- Video --
+    int window_width = 1280;
+    int window_height = 720;
+    double max_render_fps = 240.0;
+
+    // -- Player identity --
+    std::string player_name = "player";
+    // 0-255 each ("player_color = #RRGGBB" in the file). Defaults to the
+    // prototype's ego green.
+    int player_color_r = 76;
+    int player_color_g = 204;
+    int player_color_b = 127;
+
+    // -- World / net --
+    std::string map_path = "maps/rolling_hills_800x800.fpsmap";
+    int net_port = 7777;
+
+    // -- Key bindings --
+    // Up to two names per action ("bind_x = Name, Name" in the file; names may
+    // contain spaces, hence the comma separator). A name is either an SDL
+    // scancode name or one of the mouse buttons "Mouse Left" / "Mouse Middle" /
+    // "Mouse Right" / "Mouse X1" / "Mouse X2" (movement actions only -- weapon
+    // slots are keyboard-only). An empty name = unbound slot. Fire (left
+    // mouse) and aim stay hardwired to the mouse for now.
+    struct Binding {
+        std::string primary;
+        std::string secondary;
+    };
+    Binding bind_move_left{"A", "Left"};
+    Binding bind_move_right{"D", "Right"};
+    Binding bind_jump{"Left Ctrl", "Up"};
+    Binding bind_ski{"Space", "Down"};
+    Binding bind_jet{"W", "Mouse Right"};
+    Binding bind_weapon_1{"1", "Delete"};
+    Binding bind_weapon_2{"2", "End"};
+    Binding bind_weapon_3{"3", "PageDown"};
+    Binding bind_weapon_4{"4", "Insert"};
+    Binding bind_weapon_5{"5", "Home"};
+};
+
+// Parses `key = value` lines ('#' comments, blank lines ignored). Unknown
+// keys and malformed values leave the default in place and append a
+// human-readable note to `warnings` (if given) -- a config typo must never
+// take the game down.
+GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
+
+// The canonical text form of a config (comments included) -- what a fresh
+// config file is seeded with, and what the browser UI will eventually POST
+// back.
+std::string serializeGameConfig(GameConfig const& config);
+
+// Loads `path`; a missing/unreadable file yields defaults and a note in
+// `warnings`. (Writing the seed file on first run is the app's decision, not
+// this module's.)
+GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
+
+}  // namespace fpsz

@@ -11,6 +11,8 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/sync/byte_delta.hpp"
+#include "src/fpsz/sync/serialization.hpp"
 #include "src/fpsz/testing/net_test_util.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
@@ -139,6 +141,130 @@ TEST(GameHostTest, EchoesPingAsPong) {
         pong_seen = true;
     }
     EXPECT_TRUE(pong_seen) << "the host never echoed the ping";
+}
+
+// Snapshot delta compression, end to end at the host: once the client acks a
+// snapshot tick, later cadence snapshots arrive as byte-deltas against that
+// baseline, reconstruct to EXACTLY the authoritative world, and are smaller
+// than the full snapshot they replace.
+TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    // Grab the first full cadence snapshot as our baseline and ack it.
+    std::vector<std::byte> base_bytes;
+    std::int64_t base_ns = -1;
+    for (int t = 0; t < 20 && base_ns < 0; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_snapshot) continue;
+            WorldState const snap = decodeSnapshot(dg);
+            base_ns = toNanos(snap.tick);
+            base_bytes = serializeWorldState(snap);  // deterministic: server-identical bytes
+        }
+    }
+    ASSERT_GT(base_ns, 0) << "no full snapshot arrived to use as a baseline";
+    link.client().send(encodeSnapshotAck(base_ns));
+
+    // The next cadence snapshots must come as deltas that rebuild the exact
+    // authoritative world (compared right after the sending tick()).
+    bool delta_seen = false;
+    for (int t = 0; t < 20 && !delta_seen; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_delta_snapshot) continue;
+            EXPECT_EQ(decodeDeltaSnapshotBaseTick(dg), base_ns);
+            std::vector<std::byte> const delta = decodeDeltaSnapshotDelta(dg);
+            std::vector<std::byte> const rebuilt = decodeByteDelta(base_bytes, delta);
+            EXPECT_LT(delta.size(), rebuilt.size()) << "delta did not actually compress";
+            WorldState const world = deserializeWorldState(rebuilt);
+            EXPECT_EQ(worldSignature(world), worldSignature(host.state()))
+                << "delta-reconstructed world diverged from the authoritative one";
+            delta_seen = true;
+        }
+    }
+    EXPECT_TRUE(delta_seen) << "host never switched to delta snapshots after the ack";
+}
+
+// Client liveness: a joiner that goes silent past the timeout loses its body
+// (no ghost standing on the field) and the slot reopens -- a returning client
+// handshakes fresh and gets a NEW id.
+TEST(GameHostTest, DropsTimedOutClientAndAcceptsRejoin) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    std::uint64_t const first_id = handshake(host, link);
+    ASSERT_NE(first_id, k_unspawned_agent_id);
+    ASSERT_TRUE(hasAgent(host.state(), first_id));
+
+    // Silence for just over the 5s timeout: the agent must be gone.
+    for (int t = 0; t < 510; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)link.client().receive();  // drain, but send nothing
+    }
+    EXPECT_FALSE(hasAgent(host.state(), first_id)) << "ghost body survived the timeout";
+    EXPECT_FALSE(host.clientId().has_value()) << "slot never reopened";
+
+    // The client comes back: fresh handshake, fresh id.
+    std::uint64_t const second_id = handshake(host, link);
+    ASSERT_NE(second_id, k_unspawned_agent_id);
+    EXPECT_NE(second_id, first_id);
+    EXPECT_TRUE(hasAgent(host.state(), second_id));
+}
+
+// Join metadata: once the joiner announces its identity (k_player_info) and
+// spawns, the host's roster broadcast carries BOTH identities keyed by agent
+// id -- what makes names/colors globally identical on every screen.
+TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+
+    link.client().send(encodePlayerInfo(PlayerInfoData{"joiny", 200, 100, 50}));
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    bool roster_seen = false;
+    // The spawn-triggered broadcast is drained inside handshake(); wait for
+    // the slow re-broadcast (every 200 ticks) that heals exactly this case.
+    for (int t = 0; t < 250 && !roster_seen; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_roster) continue;
+            std::vector<RosterEntryData> const roster = decodeRoster(dg);
+            if (roster.size() != 2) continue;  // pre-spawn broadcasts carry only the host
+            EXPECT_EQ(roster[0].agent_id, k_ego_agent_id);
+            EXPECT_EQ(roster[0].info.name, "hosty");
+            EXPECT_EQ(roster[1].agent_id, my_id);
+            EXPECT_EQ(roster[1].info.name, "joiny");
+            EXPECT_EQ(roster[1].info.color_r, 200);
+            roster_seen = true;
+        }
+    }
+    EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
 }
 
 // Anyone can send UDP to the host's port: a garbage datagram must be dropped,

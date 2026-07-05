@@ -140,12 +140,31 @@ the render edge only, never in `stepWorld`.
   spawn-in-ground / respawn issues just fixed (a body in the ground detonates its own shot
   underground: invisible burst + self-damage) — pending re-test before any separate fix.
 
-Next: Phase 4 cont. — verify the spawn/rejoin fixes by playtest, then **input-ack done right**
-(tick-aligned input jitter buffer + world-at-ack snapshots from `StateHistory` + sim-tick input
-tags) with **render-side interpolation (slerp)** to smooth the ego correction. Then a
-**WebSocket `Channel`** for the browser client, and Phase 5 **config as data** (`GameConfig`:
-keybindings/resolution/loadout/map read at launch, pulling the hardcoded scancodes out of
-`input_sampler`/`main.cpp`) — the browser-config-UI prerequisite, independent of the net work.
+**Status 2026-07-04 — the netcode workstream above is DONE and playtest-confirmed** (see
+`netcode_fix_plan.md` for the full trail): tick-tagged input applied at exactly its tick +
+client lead (adaptive from a ping/pong-measured RTT) replaced the jitter buffer; world clock
+self-advances (respawn desync fixed); death = absence (`LocalPlayerView::has_body`, host ego
+included); render-side correction smoothing; remote-entity snapshot interpolation
+(`client/snapshot_interpolator`) + own-shot prediction; delta-compressed snapshots vs the
+acked baseline (`sync/byte_delta`); latched input hand-off (`sync/latched_input_buffer`, no
+sub-tick click loss); server/client liveness (client reconnects forever incl. host restart,
+host drops timed-out joiners); transport hardening (Hello-only latch, INADDR_ANY, malformed
+datagrams dropped). `main.cpp` split into app shell + `app/session.{hpp,cpp}`.
+
+Phase 5 has STARTED: **item 13 config-as-data is in** — `src/fpsz/config` (`GameConfig`,
+`fpsz.cfg` seeded on first run: key bindings ×2 slots, resolution, render-fps cap, player
+name/color, map path, net port; scancodes pulled out of `input_sampler`/`main.cpp`). Still
+in-code: the session tuning knobs (session.cpp top) and loadout/suit default — fold in as
+they become player-facing. Identity is on the wire (2026-07-04: `k_player_info`/`k_roster`
+join metadata, never snapshots; nameplates render above health bars, bots derive
+"bot_<suit>" locally). Liveness is handled both ways (client reconnects forever incl. host
+restart; host drops timed-out joiners). The **WebSocket `Channel` is DONE** (2026-07-05:
+`net/websocket_channel`, RFC 6455 server+client, fully non-blocking, own SHA-1/base64, junk
+connections rejected; `ws_session_test` drives the complete GameHost↔GameClient
+join/spawn/session flow over it unchanged — the browser leg needs only a JS client now).
+Next: **Phase 5 item 14** (embedded HTTP server + browser config UI — the same listener can
+serve both the static UI and the WebSocket upgrade); the roadmap after that is items 16-19
+below.
 
 ---
 
@@ -256,16 +275,36 @@ right after the state buffers exist so the bench can replay recorded gameplay.
     corrected by server ground-truth" doctrine.
 
 ### Phase 5 — Browser-served config (Option 2.2)
-13. **Config as data.** A serializable `GameConfig` (keybindings, resolution, loadout, map),
-    read at launch — pull the hardcoded scancodes out of `input/input_sampler.cpp` and the
-    inline weapon/suit key handling in `app/main.cpp`; pull `k_window_width/height`,
-    `k_map_path`, the `k_light` default out to config. *(Independent of the sim/net work — may
-    be pulled earlier if convenient, but it lives in the one plan here.)*
+13. **Config as data.** A serializable `GameConfig`, read at launch — pull the hardcoded
+    scancodes out of `input/input_sampler.cpp` and the inline weapon/suit key handling in
+    `app/main.cpp`; pull `k_window_width/height`, `k_map_path`, the `k_light` default out to
+    config. **Item priority (2026-07-04): key bindings, resolution, player name, player
+    color** — then custom loadouts (see the roadmap below). Name/color are join-time METADATA,
+    not 100 Hz sim state: they'll ride the join handshake (a Hello/Welcome extension), never
+    the snapshot; design GameConfig with them from day one so the wire work later is additive.
 14. **Embedded HTTP server + UI.** New `src/fpsz/serve/`: serve a static HTML/JS config UI,
     receive the chosen config back (POST → config file → sim reads it). Binary opens the
     browser; "Start" transitions to the native game window.
 15. **Package** as one self-contained binary for another PC (static-link all but the GPU/
     windowing driver layer).
+
+### Roadmap after Phase 5 (noted 2026-07-04 so current work doesn't hinder it)
+16. **Custom loadouts** (config item once name/color/bindings/resolution exist): per-player
+    suit/weapon presets. Config side is just more `GameConfig` data; the join handshake
+    carries the chosen loadout the same way it will carry name/color.
+17. **Simple sound effects** (just BEFORE HUD customization): fire/impact/explosion/jet.
+    Design note: sounds are EVENTS, not state — the clean source is a fire/impact event
+    stream, which is the SAME mechanism already flagged for the remote-round-density gap
+    (netcode_fix_plan follow-ups). When sounds land, build the event stream once, feed both.
+18. **Parameterizable HUD + web GUI to configure it** (after everything currently planned).
+    Direction to keep in mind now: HUD draw calls should keep flowing through plain data
+    structs (`HudState` today) rather than reaching into app internals, so parameterization
+    is a data change; the config web UI (item 14) is the seam the HUD GUI extends.
+19. **Server stats-keeping** (far down the list): remember per-session events — damage
+    done/received, kills, top speed, etc. Design note: the deterministic sim + `StateHistory`
+    means stats can be DERIVED from a recorded (initial state + WorldInput stream) replay, so
+    nothing needs to be tallied in the hot path now; just keep damage/kill/speed changes
+    flowing through stepWorld (they do) and avoid burying game events in render-only code.
 
 ---
 

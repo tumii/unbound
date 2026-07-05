@@ -29,6 +29,7 @@ cc_library(
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
         "//src/fpsz/physics",
+        "//src/fpsz/sync:byte_delta",
         "//src/fpsz/world",
     ],
 )
@@ -66,6 +67,8 @@ cc_test(
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
         "//src/fpsz/physics",
+        "//src/fpsz/sync:byte_delta",
+        "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
         "@googletest//:gtest_main",

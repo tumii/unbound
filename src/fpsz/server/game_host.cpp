@@ -7,8 +7,22 @@
 
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/sync/byte_delta.hpp"
 
 namespace fpsz {
+
+namespace {
+// How many cadence snapshots' serialized bytes the host retains as potential
+// delta baselines. At 20 Hz this is >3s of history -- an ack older than that
+// (a badly stalled client) just falls back to full snapshots.
+constexpr std::size_t k_max_cached_snapshots = 64;
+// Ticks of client silence before its agent is dropped (5s at 100 Hz) --
+// comfortably above the client's own 3s server-timeout, so a mutual outage
+// resolves as "client reconnects, then respawns via the picker".
+constexpr int k_client_timeout_ticks = 500;
+// Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
+constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
+}  // namespace
 
 GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
                    SpawnFactory spawn_factory, std::size_t history_capacity,
@@ -22,19 +36,39 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
 
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
+void GameHost::setLocalIdentity(PlayerInfoData identity) {
+    m_local_identity = std::move(identity);
+    m_roster_dirty = true;
+}
+
+std::vector<RosterEntryData> GameHost::roster() const {
+    std::vector<RosterEntryData> entries;
+    if (!m_local_identity.name.empty()) {
+        entries.push_back(RosterEntryData{k_ego_agent_id, m_local_identity});
+    }
+    if (m_client_id && m_client_identity) {
+        entries.push_back(RosterEntryData{*m_client_id, *m_client_identity});
+    }
+    return entries;
+}
+
 void GameHost::respawnLocal(PlayerState spawn) {
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
 
 void GameHost::poll() {
     for (std::vector<std::byte> const& datagram : m_link->receive()) {
+        m_ticks_without_client_traffic = 0;  // the peer is alive
         try {
             switch (messageType(datagram)) {
                 case MessageType::k_hello:
                     // Register the connection; do NOT spawn a body -- the client
                     // chooses a spawn via the bird's-eye picker and follows up with
                     // a SpawnRequest. Report its id (or the unspawned sentinel) +
-                    // world.
+                    // world. A Hello also marks a client with NO delta baselines
+                    // (fresh join or reconnect), so acks restart from scratch and
+                    // the next snapshots go out full.
+                    m_last_acked_ns.reset();
                     m_link->send(encodeWelcome(m_client_id.value_or(k_unspawned_agent_id),
                                                m_server.state()));
                     break;
@@ -52,6 +86,7 @@ void GameHost::poll() {
                     PlayerState spawn = m_spawn_factory(request.suit, x_mm, y_mm);
                     if (!m_client_id) {
                         m_client_id = m_server.addAgent(std::move(spawn));  // first spawn: new id
+                        m_roster_dirty = true;  // the joiner's identity now has an id
                     } else {
                         m_server.resetAgent(*m_client_id, std::move(spawn));  // respawn: keep id
                     }
@@ -74,9 +109,24 @@ void GameHost::poll() {
                     // prediction lead from it.
                     m_link->send(encodePong(decodePing(datagram)));
                     break;
+                case MessageType::k_snapshot_ack: {
+                    // The newest tick the client confirmed applying -- the
+                    // delta baseline from here on (never regress on reorder).
+                    std::int64_t const acked = decodeSnapshotAck(datagram);
+                    if (!m_last_acked_ns || acked > *m_last_acked_ns) m_last_acked_ns = acked;
+                    break;
+                }
+                case MessageType::k_player_info:
+                    // The joiner's display identity; broadcast to every screen
+                    // via the roster (the joiner's id attaches once it spawns).
+                    m_client_identity = decodePlayerInfo(datagram);
+                    m_roster_dirty = true;
+                    break;
                 case MessageType::k_welcome:
                 case MessageType::k_snapshot:
                 case MessageType::k_pong:
+                case MessageType::k_delta_snapshot:
+                case MessageType::k_roster:
                     break;  // server-authored messages: a host never receives them
             }
         } catch (std::exception const&) {
@@ -88,13 +138,57 @@ void GameHost::poll() {
 }
 
 void GameHost::tick(WorldStepTiming* timing_out) {
+    // Client-liveness: a healthy client sends input batches every tick, so a
+    // long silence means it's gone -- remove its body and reopen the slot (a
+    // returning client Hellos and spawns fresh with a new id via the picker).
+    if (m_client_id) {
+        ++m_ticks_without_client_traffic;
+        if (m_ticks_without_client_traffic > k_client_timeout_ticks) {
+            m_server.removeAgent(*m_client_id);
+            m_client_id.reset();
+            m_client_identity.reset();
+            m_last_acked_ns.reset();
+            m_ticks_without_client_traffic = 0;
+            m_roster_dirty = true;
+        }
+    }
     m_server.tick(timing_out);
     ++m_ticks_since_start;
     // send() is a no-op until a client is latched, so broadcasting
     // unconditionally on cadence is fine -- and it lets a connected-but-unspawned
     // client render the world in its bird's-eye picker.
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
-        m_link->send(encodeSnapshot(m_server.state()));
+        std::vector<std::byte> const full = m_server.snapshot();
+        // Delta against the acked baseline when it's cached AND smaller (a
+        // heavily-changed world can cost more as ops than as the full bytes).
+        std::vector<std::byte> const* base = nullptr;
+        if (m_last_acked_ns) {
+            for (auto const& [tick_ns, bytes] : m_sent_snapshots) {
+                if (tick_ns == *m_last_acked_ns) {
+                    base = &bytes;
+                    break;
+                }
+            }
+        }
+        bool sent_delta = false;
+        if (base != nullptr) {
+            std::vector<std::byte> const delta = encodeByteDelta(*base, full);
+            if (delta.size() + 9 < full.size()) {  // 9 = delta message header
+                m_link->send(encodeDeltaSnapshot(*m_last_acked_ns, delta));
+                sent_delta = true;
+            }
+        }
+        if (!sent_delta) m_link->send(encodeSnapshot(m_server.state()));
+        // Cache the FULL bytes either way -- any cadence tick the client acks
+        // must be usable as a future baseline.
+        m_sent_snapshots.emplace_back(toNanos(m_server.state().tick), full);
+        while (m_sent_snapshots.size() > k_max_cached_snapshots) m_sent_snapshots.pop_front();
+    }
+    // Roster: on change immediately, plus a slow re-broadcast so a lost
+    // datagram heals (send() is a no-op until a peer is latched).
+    if (m_roster_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
+        m_link->send(encodeRoster(roster()));
+        m_roster_dirty = false;
     }
 }
 

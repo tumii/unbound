@@ -46,6 +46,24 @@ cc_test(
     ],
 )
 
+# Byte-level delta codec for the snapshot channel (schema-agnostic; see the
+# header). Dependency-free like snapshot_buffer.
+cc_library(
+    name = "byte_delta",
+    srcs = ["byte_delta.cpp"],
+    hdrs = ["byte_delta.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "byte_delta_test",
+    srcs = ["byte_delta_test.cc"],
+    deps = [
+        ":byte_delta",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "serialization",
     srcs = ["serialization.cpp"],

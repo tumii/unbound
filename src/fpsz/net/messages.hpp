@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "src/fpsz/physics/state.hpp"
@@ -21,13 +22,17 @@ inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 // sync/serialization) after it. Just enough for a single joiner to connect to a
 // listen-server host, choose a spawn, and exchange inputs/snapshots.
 enum class MessageType : std::uint8_t {
-    k_hello = 1,          // client -> server: request to join (no body yet)
-    k_welcome = 2,        // server -> client: assigned agent id + WorldState
-    k_inputs = 3,         // client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,       // server -> client: authoritative WorldState
-    k_spawn_request = 5,  // client -> server: spawn/respawn me here (server owns spawn)
-    k_ping = 6,           // client -> server: latency probe (opaque i64 stamp)
-    k_pong = 7,           // server -> client: the ping's stamp echoed verbatim
+    k_hello = 1,           // client -> server: request to join (no body yet)
+    k_welcome = 2,         // server -> client: assigned agent id + WorldState
+    k_inputs = 3,          // client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,        // server -> client: authoritative WorldState
+    k_spawn_request = 5,   // client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,            // client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,            // server -> client: the ping's stamp echoed verbatim
+    k_snapshot_ack = 8,    // client -> server: tick of the last snapshot it applied
+    k_delta_snapshot = 9,  // server -> client: byte-delta vs the acked baseline
+    k_player_info = 10,    // client -> server: display name + color (join metadata)
+    k_roster = 11,         // server -> client: agent_id -> name/color for known players
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -39,6 +44,24 @@ struct SpawnRequestData {
     std::int64_t y_mm = 0;
 };
 
+// Join-time display metadata -- deliberately NOT part of the 100 Hz sim state
+// (never rides a snapshot): a client announces it once via k_player_info, and
+// the server broadcasts the known set as a k_roster so every screen shows the
+// same names/colors. Name is capped at k_max_player_name_bytes on the wire.
+inline constexpr std::size_t k_max_player_name_bytes = 32;
+
+struct PlayerInfoData {
+    std::string name;
+    std::uint8_t color_r = 0;
+    std::uint8_t color_g = 0;
+    std::uint8_t color_b = 0;
+};
+
+struct RosterEntryData {
+    std::uint64_t agent_id = 0;
+    PlayerInfoData info;
+};
+
 std::vector<std::byte> encodeHello();
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
@@ -48,6 +71,16 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 // and measures RTT when the echo returns) -- the server just echoes it.
 std::vector<std::byte> encodePing(std::int64_t stamp);
 std::vector<std::byte> encodePong(std::int64_t stamp);
+// Snapshot delta compression: the client acks each applied snapshot's tick;
+// the server may then send later snapshots as a byte-delta (sync/byte_delta)
+// against the acked baseline's serialized bytes instead of the full world.
+// The delta names its base tick explicitly, so loss/reorder of acks can never
+// desync the two ends -- worst case the server falls back to full snapshots.
+std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
+std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
+                                           std::vector<std::byte> const& delta);
+std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
+std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
 
 // The datagram's message type. Throws std::runtime_error on an empty datagram or
 // an unrecognized type byte.
@@ -62,5 +95,10 @@ WorldState decodeSnapshot(std::vector<std::byte> const& datagram);
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);
+std::int64_t decodeSnapshotAck(std::vector<std::byte> const& datagram);
+std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram);
+std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram);
+PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
+std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz

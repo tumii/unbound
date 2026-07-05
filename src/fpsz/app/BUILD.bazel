@@ -20,6 +20,7 @@ cc_library(
         "//src/fpsz/server:game_host",
         "//src/fpsz/server:game_server",
         "//src/fpsz/sync",
+        "//src/fpsz/sync:byte_delta",
         "//src/fpsz/sync:latched_input_buffer",
         "//src/fpsz/sync:serialization",
         "//src/fpsz/world",
@@ -33,6 +34,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":session",
+        "//src/fpsz/config",
         "//src/fpsz/input",
         "//src/fpsz/physics",
         "//src/fpsz/render",
