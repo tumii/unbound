@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace fpsz {
 
@@ -50,7 +51,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_peer_fixed(other.m_peer_fixed),
       m_peer_addr(other.m_peer_addr),
       m_peer_port(other.m_peer_port),
-      m_latch_first_byte(other.m_latch_first_byte) {
+      m_latch_first_byte(other.m_latch_first_byte),
+      m_query_first_byte(other.m_query_first_byte),
+      m_query_responder(std::move(other.m_query_responder)) {
     other.m_fd = -1;
     other.m_has_peer = false;
 }
@@ -64,6 +67,8 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peer_addr = other.m_peer_addr;
         m_peer_port = other.m_peer_port;
         m_latch_first_byte = other.m_latch_first_byte;
+        m_query_first_byte = other.m_query_first_byte;
+        m_query_responder = std::move(other.m_query_responder);
         other.m_fd = -1;
         other.m_has_peer = false;
     }
@@ -114,6 +119,15 @@ std::vector<std::vector<std::byte>> UdpChannel::receive() {
         bool const from_peer =
             m_has_peer && src.sin_addr.s_addr == m_peer_addr && src.sin_port == m_peer_port;
         if (!from_peer) {
+            // Out-of-band query (server browser ping): answer the sender
+            // directly, never latch, never deliver.
+            if (m_query_first_byte && n >= 1 &&
+                std::to_integer<std::uint8_t>(buf[0]) == *m_query_first_byte && m_query_responder) {
+                std::vector<std::byte> const reply = m_query_responder();
+                ::sendto(m_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&src),
+                         src_len);
+                continue;
+            }
             if (m_peer_fixed) continue;  // client side: strangers can't inject
             // Server side: (re)latch onto the sender -- re-latching is what
             // makes a client rejoining on a fresh port work. With a latch

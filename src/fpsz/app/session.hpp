@@ -77,11 +77,25 @@ inline Vec3i toRenderVec3i(Vec3Point<ExactLength> const& p) {
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
+// What a serving session advertises to server browsers (the Play tab's query;
+// answered out-of-band at the transport, see UdpChannel::setQueryResponder).
+struct ServeSettings {
+    std::string server_name;
+    std::string map_name;
+    int max_players = 8;
+};
+
 // Builds a fresh spawn PlayerState for the suit at (x, y) mm: ground height
 // resolved from the map, flying-start height above it, full energy/armor.
 // Used by the local respawn flow (main thread), the session threads' world
 // composition, and the host's server-side spawn factory.
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type);
+
+// The dedicated headless server -- the `--serve` runnable and the config
+// panel's Serve tab: the PURE authoritative side (no ego, no window; bots +
+// one joiner slot served over UDP -- the first step toward full client/server
+// separation). Blocks forever; terminate the process to stop.
+void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port);
 
 // Local single-player (with the simulated-ping client path, see session.cpp):
 // hosts the authoritative GameServer in-process and renders either it (ping 0)
@@ -108,7 +122,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
                    PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                   std::uint16_t port);
+                   ServeSettings serve_settings, std::uint16_t port);
 
 // Remote client: join a host over UDP, spawn via the bird's-eye picker
 // (server-authoritative), then predict locally + reconcile against snapshots.

@@ -264,6 +264,54 @@ void publishTiming(WorldStepTiming const& step_timing,
 
 }  // namespace
 
+void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port) {
+    UdpChannel link(port);
+    link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players (Ctrl-C stops)\n",
+                serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
+                serve_settings.max_players);
+
+    // The PURE server world: no ego -- just the bots, so a joiner has
+    // something on the field. Same fixed shared slice as networked play.
+    std::mt19937 bot_rng(0xB0715EEDu);
+    WorldState world;
+    world.slice = Slice{};
+    for (PlayerState const& bot : spawnBots(*map, world.slice, bot_rng)) {
+        world.agents.push_back(bot);
+    }
+
+    constexpr std::size_t k_history_capacity = 256;
+    constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
+    auto spawn_factory = [map](SuitType suit, double x, double y) {
+        return makeSpawnState(*map, x, y, suit);
+    };
+    GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
+                  k_snapshot_period_ticks);
+    host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
+                             serve_settings.max_players, /*local_player_is_playing=*/false);
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                           [&host] { return encodeServerInfo(host.serverInfo()); });
+
+    bool had_client = false;
+    auto next_tick = std::chrono::steady_clock::now();
+    while (true) {
+        host.poll();
+        host.tick();
+        bool const has_client = host.clientId().has_value();
+        if (has_client != had_client) {
+            if (has_client) {
+                std::printf("[serve] player joined (agent %llu)\n",
+                            static_cast<unsigned long long>(*host.clientId()));
+            } else {
+                std::printf("[serve] player left\n");
+            }
+            had_client = has_client;
+        }
+        next_tick += std::chrono::nanoseconds(k_tick_ns);
+        std::this_thread::sleep_until(next_tick);
+    }
+}
+
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type) {
     GroundSample const ground = sampleGround(map, spawn_x, spawn_y);
     PlayerState state;
@@ -460,7 +508,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
                    PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                   std::uint16_t port) {
+                   ServeSettings serve_settings, std::uint16_t port) {
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may (re)latch the served peer;
     // every other stranger datagram is dropped at the transport.
@@ -483,6 +531,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                          static_cast<std::uint8_t>(local_identity.color_r),
                                          static_cast<std::uint8_t>(local_identity.color_g),
                                          static_cast<std::uint8_t>(local_identity.color_b)});
+    // Server-browser visibility: answered out-of-band at the transport, so a
+    // Play-tab query never touches the served session. The host counts as a
+    // player (listen-server).
+    host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
+                             serve_settings.max_players, /*local_player_is_playing=*/true);
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                           [&host] { return encodeServerInfo(host.serverInfo()); });
     std::uint64_t last_processed_request_id = 0;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                  explosion_buffer);

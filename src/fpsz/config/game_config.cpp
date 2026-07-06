@@ -126,6 +126,10 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             config.map_path = value;
         } else if (key == "net_port") {
             ok = parseInt(value, 1, 65535, &config.net_port);
+        } else if (key == "server_name") {
+            config.server_name = value;
+        } else if (key == "max_players") {
+            ok = parseInt(value, 1, 64, &config.max_players);
         } else if (key == "bind_move_left") {
             config.bind_move_left = parseBinding(value);
         } else if (key == "bind_move_right") {
@@ -175,6 +179,8 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "\n"
         << "map_path = " << config.map_path << "\n"
         << "net_port = " << config.net_port << "\n"
+        << "server_name = " << config.server_name << "\n"
+        << "max_players = " << config.max_players << "\n"
         << "\n"
         << "bind_move_left = " << bindingToText(config.bind_move_left) << "\n"
         << "bind_move_right = " << bindingToText(config.bind_move_right) << "\n"

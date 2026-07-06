@@ -1,3 +1,10 @@
+> **Superseded (2026-07-05).** Canonical docs are in [`docs/`](docs/)
+> ([TARGET](docs/TARGET.md) / [STATUS](docs/STATUS.md) / [ISSUES](docs/ISSUES.md)
+> / [GUIDELINES](docs/GUIDELINES.md)). Kept as historical detail of how we got
+> here. **Next work item: the sim game-event stream → player stats/scoreboard**
+> (see TARGET.md feature horizon; the same stream feeds sounds and fixes the
+> remote-round-density display gap).
+
 # Current plan — deterministic multiplayer prototype (unified)
 
 One ordered plan across all workstreams (sim core, netcode, collision performance, browser
@@ -162,9 +169,30 @@ restart; host drops timed-out joiners). The **WebSocket `Channel` is DONE** (202
 `net/websocket_channel`, RFC 6455 server+client, fully non-blocking, own SHA-1/base64, junk
 connections rejected; `ws_session_test` drives the complete GameHost↔GameClient
 join/spawn/session flow over it unchanged — the browser leg needs only a JS client now).
-Next: **Phase 5 item 14** (embedded HTTP server + browser config UI — the same listener can
-serve both the static UI and the WebSocket upgrade); the roadmap after that is items 16-19
-below.
+**Phase 5 item 14 is IN and has grown into the front door** (2026-07-05): `src/fpsz/serve`
+— loopback-only embedded HTTP panel behind `./play --configure`, now TABBED: player
+(name/color), settings (resolution + everything not claimed elsewhere, so future keys are
+never lost), hud (placeholder describing the coming layout language: top/bottom/left/right/
+center ± px, width/height, horizontal/vertical, per-element on/off; later drag & drop),
+key bindings (click a field, PRESS the real key or mouse button — browser capture maps
+KeyboardEvent.code/mouse buttons to SDL scancode names; Esc cancels, Backspace clears),
+loadouts (placeholder: 10 slots suit+weapon, stats to come from the game's own data tables
+via an API — one source of truth), play (address field + live server query + Play local /
+Host & play / Connect), serve (server_name/net_port/max_players + Run dedicated server).
+The panel's start action drives the binary: local | host | connect ip[:port] | serve.
+
+**Client/server separation step 1 is IN**: `./play --serve` (or the Serve tab) runs the
+DEDICATED headless server — no window, no ego, bots + the joiner slot, Ctrl-C stops. New
+`k_server_info_request`/`k_server_info` protocol answered OUT-OF-BAND at the transport
+(UdpChannel::setQueryResponder: never latches, can't disturb a live session) carries
+server_name/map/player_count/max_players — the Play tab's query and the future server
+browser both ride it. `max_players` is carried but not yet enforced (single-joiner host).
+
+**NEXT: per-player stats** (kills, damage done/received, top speed …) persisted
+server-side, broadcast for a client scoreboard, and summarized in the server browser —
+pulled forward from roadmap item 19; needs damage/kill attribution flowing out of stepWorld
+(events, not render code), which is the same event stream sounds (item 17) will consume.
+Remaining in Phase 5 proper: item 15 (self-contained packaging).
 
 ---
 

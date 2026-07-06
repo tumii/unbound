@@ -1,3 +1,8 @@
+> **Superseded (2026-07-05).** The canonical docs now live in [`docs/`](docs/):
+> [TARGET.md](docs/TARGET.md), [STATUS.md](docs/STATUS.md),
+> [ISSUES.md](docs/ISSUES.md), [GUIDELINES.md](docs/GUIDELINES.md). This file is
+> kept only as historical detail.
+
 # Project summary (for AI agents)
 
 Read this first to get the whole picture without browsing the tree. It is **status + target

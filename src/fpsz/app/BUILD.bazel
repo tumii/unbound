@@ -36,6 +36,7 @@ cc_binary(
         ":session",
         "//src/fpsz/config",
         "//src/fpsz/input",
+        "//src/fpsz/serve",
         "//src/fpsz/physics",
         "//src/fpsz/render",
         "//src/fpsz/sync",

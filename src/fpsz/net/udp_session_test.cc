@@ -171,6 +171,79 @@ TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
         << "host did not re-accept the reconnecting client";
 }
 
+// The server-browser query: a stranger fires k_server_info_request at a
+// serving host and gets name/map/player-count back OUT-OF-BAND -- without
+// latching, and without disturbing the served session.
+TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> client_link;
+    std::optional<UdpChannel> browser_link;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
+        browser_link.emplace(0);
+        browser_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
+        256, 5);
+    host.configureServerInfo("queryable", "flatmap", 8, /*local_player_is_playing=*/true);
+    host_link->setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                                 [&host] { return encodeServerInfo(host.serverInfo()); });
+
+    // Latch the real client first (Hello), so the query provably can't steal
+    // the session.
+    bool welcomed = false;
+    for (int t = 0; t < 400 && !welcomed; ++t) {
+        client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) welcomed = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(welcomed);
+
+    // The "server browser" asks who's there.
+    std::optional<ServerInfoData> info;
+    for (int t = 0; t < 400 && !info; ++t) {
+        browser_link->send(encodeServerInfoRequest());
+        host.poll();  // pumps the transport (the responder answers inside receive())
+        host.tick();
+        for (std::vector<std::byte> const& dg : browser_link->receive()) {
+            if (messageType(dg) == MessageType::k_server_info) info = decodeServerInfo(dg);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(info.has_value()) << "no server info answer arrived";
+    EXPECT_EQ(info->server_name, "queryable");
+    EXPECT_EQ(info->map_name, "flatmap");
+    EXPECT_EQ(info->max_players, 8);
+    EXPECT_EQ(info->player_count, 1);  // the listen-server host itself; joiner not spawned
+
+    // The served client still hears the host (the query didn't re-latch).
+    bool still_served = false;
+    for (int t = 0; t < 400 && !still_served; ++t) {
+        client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) still_served = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(still_served) << "the query disturbed the served session";
+}
+
 // With the Hello latch filter, a stranger's non-Hello datagram must neither
 // steal the served peer (session hijack) nor reach the protocol layer at all:
 // the served client keeps receiving snapshots addressed to ITS port.

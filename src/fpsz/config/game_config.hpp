@@ -35,6 +35,13 @@ struct GameConfig {
     std::string map_path = "maps/rolling_hills_800x800.fpsmap";
     int net_port = 7777;
 
+    // -- Serving (listen-server AND the dedicated `--serve` runnable) --
+    // Shown in the server browser / Play tab via the k_server_info query.
+    std::string server_name = "fpsz server";
+    // Enforced once multi-joiner lands (the host serves ONE joiner today);
+    // carried in server info from day one so browsers can display it.
+    int max_players = 8;
+
     // -- Key bindings --
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
