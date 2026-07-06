@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -58,6 +59,17 @@ class UdpChannel : public Channel {
     // handshake byte (MessageType::k_hello).
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
+    // Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte
+    // equals `request_first_byte` is answered directly to its sender with
+    // `responder()`'s bytes -- it never latches, never reaches the protocol
+    // layer, never disturbs the served session. This is what lets a server
+    // browser ping "who are you / how full" while a game is running.
+    void setQueryResponder(std::uint8_t request_first_byte,
+                           std::function<std::vector<std::byte>()> responder) {
+        m_query_first_byte = request_first_byte;
+        m_query_responder = std::move(responder);
+    }
+
     bool hasPeer() const { return m_has_peer; }
 
     void send(std::vector<std::byte> payload) override;
@@ -70,6 +82,8 @@ class UdpChannel : public Channel {
     std::uint32_t m_peer_addr = 0;                   // network byte order
     std::uint16_t m_peer_port = 0;                   // network byte order
     std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
+    std::optional<std::uint8_t> m_query_first_byte;  // see setQueryResponder
+    std::function<std::vector<std::byte>()> m_query_responder;
 };
 
 }  // namespace fpsz

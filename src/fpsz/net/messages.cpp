@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_roster)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_server_info)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -254,6 +254,56 @@ std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram
         entries.push_back(std::move(entry));
     }
     return entries;
+}
+
+namespace {
+
+// Length-prefixed short string (shared by server info fields).
+void putShortString(std::vector<std::byte>& out, std::string const& s, std::size_t cap) {
+    std::size_t const len = std::min(s.size(), cap);
+    out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
+    for (std::size_t i = 0; i < len; ++i) out.push_back(static_cast<std::byte>(s[i]));
+}
+
+std::string getShortString(std::vector<std::byte> const& bytes, std::size_t* pos, std::size_t cap) {
+    auto const u8 = [&]() -> std::uint8_t {
+        if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated string");
+        return static_cast<std::uint8_t>(bytes[(*pos)++]);
+    };
+    std::uint8_t const len = u8();
+    if (len > cap) throw std::runtime_error("net message: string too long");
+    std::string s;
+    for (std::uint8_t i = 0; i < len; ++i) s.push_back(static_cast<char>(u8()));
+    return s;
+}
+
+constexpr std::size_t k_max_map_name_bytes = 64;
+
+}  // namespace
+
+std::vector<std::byte> encodeServerInfoRequest() {
+    return {static_cast<std::byte>(MessageType::k_server_info_request)};
+}
+
+std::vector<std::byte> encodeServerInfo(ServerInfoData const& info) {
+    std::vector<std::byte> payload;
+    putShortString(payload, info.server_name, k_max_player_name_bytes);
+    putShortString(payload, info.map_name, k_max_map_name_bytes);
+    payload.push_back(static_cast<std::byte>(info.player_count));
+    payload.push_back(static_cast<std::byte>(info.max_players));
+    return withType(MessageType::k_server_info, std::move(payload));
+}
+
+ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_server_info);
+    std::size_t pos = 1;
+    ServerInfoData info;
+    info.server_name = getShortString(datagram, &pos, k_max_player_name_bytes);
+    info.map_name = getShortString(datagram, &pos, k_max_map_name_bytes);
+    if (pos + 2 > datagram.size()) throw std::runtime_error("net message: truncated server info");
+    info.player_count = static_cast<std::uint8_t>(datagram[pos]);
+    info.max_players = static_cast<std::uint8_t>(datagram[pos + 1]);
+    return info;
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

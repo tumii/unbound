@@ -144,6 +144,24 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
 }
 
+TEST(MessagesTest, ServerInfoRoundTrips) {
+    ServerInfoData info;
+    info.server_name = "fpsz test server";
+    info.map_name = "maps/rolling_hills_800x800.fpsmap";
+    info.player_count = 3;
+    info.max_players = 8;
+    std::vector<std::byte> const request = encodeServerInfoRequest();
+    EXPECT_EQ(messageType(request), MessageType::k_server_info_request);
+    std::vector<std::byte> const msg = encodeServerInfo(info);
+    EXPECT_EQ(messageType(msg), MessageType::k_server_info);
+    ServerInfoData const round = decodeServerInfo(msg);
+    EXPECT_EQ(round.server_name, info.server_name);
+    EXPECT_EQ(round.map_name, info.map_name);
+    EXPECT_EQ(round.player_count, 3);
+    EXPECT_EQ(round.max_players, 8);
+    EXPECT_THROW(decodeServerInfo(request), std::runtime_error);
+}
+
 TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     std::vector<std::byte> const ping = encodePing(0x1122334455667788LL);
     EXPECT_EQ(messageType(ping), MessageType::k_ping);

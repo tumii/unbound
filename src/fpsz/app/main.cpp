@@ -2,10 +2,14 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -23,6 +27,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
+#include "src/fpsz/serve/config_server.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
@@ -39,17 +44,20 @@ namespace {
 // available knobs are discoverable.
 constexpr char k_config_path[] = "fpsz.cfg";
 
-// Two-machine play (over UdpChannel), selected by argv:
+// Modes, selected by argv:
 //   main               -> local single-player (with session.cpp's simulated ping)
 //   main --host        -> listen-server: play locally AND serve one joiner
 //   main --connect IP  -> join a host at IP (default port from fpsz.cfg)
+//   main --serve       -> dedicated headless server (no window, no local player)
+//   main --configure   -> browser config panel first; its start action decides
 // The map is loaded locally on both ends (not sent); only agent state crosses.
-enum class NetMode { k_local, k_host, k_client };
+enum class NetMode { k_local, k_host, k_client, k_serve };
 
 struct NetConfig {
     NetMode mode = NetMode::k_local;
     std::string host_address = "127.0.0.1";
     std::uint16_t port = 7777;
+    bool configure_first = false;
 };
 
 // Render color for the uncontrolled bot capsules -- a neutral gray, so they
@@ -70,6 +78,10 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             if (i + 1 < argc) {
                 config.port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
             }
+        } else if (arg == "--serve") {
+            config.mode = NetMode::k_serve;
+        } else if (arg == "--configure") {
+            config.configure_first = true;
         } else {
             std::printf("[net] ignoring unknown argument '%s'\n", arg.c_str());
         }
@@ -130,6 +142,49 @@ bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]) {
     return pressed == slots[0] || pressed == slots[1];
 }
 
+// The panel is a LAUNCHER: each start action spawns an independent game/server
+// process (this same binary with the right flags), so one browser window can
+// run a dedicated server and then join it any number of times. Returns a
+// one-line status for the browser.
+std::string launchGameProcess(std::string const& self_path, fpsz::StartAction const& action) {
+    std::vector<std::string> args{self_path};
+    switch (action.mode) {
+        case fpsz::StartAction::Mode::k_local:
+            break;  // no flags = local single-player
+        case fpsz::StartAction::Mode::k_host:
+            args.push_back("--host");
+            break;
+        case fpsz::StartAction::Mode::k_serve:
+            args.push_back("--serve");
+            break;
+        case fpsz::StartAction::Mode::k_connect: {
+            std::string const& address = action.address;
+            std::size_t const colon = address.rfind(':');
+            args.push_back("--connect");
+            args.push_back(colon == std::string::npos ? address : address.substr(0, colon));
+            if (colon != std::string::npos) {
+                args.push_back("--port");
+                args.push_back(address.substr(colon + 1));
+            }
+            break;
+        }
+    }
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (std::string& arg : args) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+
+    pid_t pid = 0;
+    // SIGCHLD is ignored in main() so finished children are auto-reaped (no
+    // zombies) -- the launcher never waits on them.
+    if (::posix_spawn(&pid, self_path.c_str(), nullptr, nullptr, argv.data(), environ) != 0) {
+        return "launch failed";
+    }
+    std::string label = "launched";
+    for (std::size_t i = 1; i < args.size(); ++i) label += " " + args[i];
+    return label + " (pid " + std::to_string(pid) + ")";
+}
+
 // Nameplate for an agent with no roster entry -- an uncontrolled bot, named
 // identically on every machine without any transmission.
 char const* botName(fpsz::SuitType suit_type) {
@@ -154,6 +209,26 @@ int main(int argc, char** argv) {
     if (!std::filesystem::exists(k_config_path)) {
         std::ofstream(k_config_path) << fpsz::serializeGameConfig(fpsz::GameConfig{});
         std::printf("[config] wrote default %s -- edit it to taste\n", k_config_path);
+    }
+    // --configure: run the browser panel as a LAUNCHER and nothing else. It
+    // edits the same fpsz.cfg text a hand edit would, and each start action
+    // spawns an independent game/server child (this binary with flags), so one
+    // window can run a server and join it repeatedly. Returns when the panel
+    // is quit.
+    if (parseNetConfig(argc, argv, 0).configure_first) {
+        std::signal(SIGCHLD, SIG_IGN);  // auto-reap the launched children
+        std::string self_path(4096, '\0');
+        ssize_t const n = ::readlink("/proc/self/exe", self_path.data(), self_path.size() - 1);
+        self_path.resize(n > 0 ? static_cast<std::size_t>(n) : 0);
+        if (self_path.empty()) self_path = argv[0];
+        fpsz::ConfigServer config_server(0);
+        std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
+        std::printf("[config] launcher at %s\n", url.c_str());
+        (void)std::system(("xdg-open " + url + " >/dev/null 2>&1 &").c_str());
+        config_server.servePanel(k_config_path, [&self_path](fpsz::StartAction const& action) {
+            return launchGameProcess(self_path, action);
+        });
+        return 0;
     }
     std::vector<std::string> config_warnings;
     fpsz::GameConfig const config = fpsz::loadGameConfig(k_config_path, &config_warnings);
@@ -193,6 +268,15 @@ int main(int argc, char** argv) {
         std::printf("Failed to load map '%s': %s\n", config.map_path.c_str(), e.what());
         std::printf("Run ./bazel-bin/src/fpsz/world/gen_rolling_hills from the repo root first.\n");
         return 1;
+    }
+
+    // Dedicated server: headless, no SDL, no window -- the pure authoritative
+    // side. Runs until the process is terminated.
+    if (net.mode == NetMode::k_serve) {
+        fpsz::runDedicatedServer(
+            &map, fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
+            net.port);
+        return 0;  // unreachable
     }
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -252,10 +336,12 @@ int main(int argc, char** argv) {
                              &roster_buffer, &map, initial_state, active_slice, local_identity);
             break;
         case NetMode::k_host:
-            physics_thread = std::jthread(fpsz::runHostThread, &input_buffer, &state_buffer,
-                                          &bots_buffer, &respawn_buffer, &projectile_buffer,
-                                          &explosion_buffer, &timing_buffer, &roster_buffer, &map,
-                                          initial_state, active_slice, local_identity, net.port);
+            physics_thread = std::jthread(
+                fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer, &map,
+                initial_state, active_slice, local_identity,
+                fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
+                net.port);
             break;
         case NetMode::k_client:
             physics_thread =
@@ -263,6 +349,8 @@ int main(int argc, char** argv) {
                              &respawn_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
                              &map, net.host_address, net.port, local_identity);
             break;
+        case NetMode::k_serve:
+            break;  // handled above (headless path never reaches here)
     }
 
     int frame_count = 0;

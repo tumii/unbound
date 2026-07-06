@@ -65,6 +65,14 @@ class GameHost {
     // The currently known id -> identity set (host ego + spawned joiner).
     std::vector<RosterEntryData> roster() const;
 
+    // Server-browser info: name/map/max set once (`local_player_is_playing`
+    // distinguishes a listen-server, whose host counts as a player, from the
+    // dedicated `--serve` runnable, which has no ego); the player count is
+    // computed live -- the transport's out-of-band query responder calls this.
+    void configureServerInfo(std::string server_name, std::string map_name, int max_players,
+                             bool local_player_is_playing);
+    ServerInfoData serverInfo() const;
+
    private:
     // Map half-extents in mm (grids are centered on world (0,0)), kept for
     // validating client-supplied spawn coordinates (the GameMap itself moves
@@ -95,6 +103,9 @@ class GameHost {
     PlayerInfoData m_local_identity;
     std::optional<PlayerInfoData> m_client_identity;
     bool m_roster_dirty = false;
+    // Server-browser info (see configureServerInfo).
+    ServerInfoData m_server_info_base;
+    bool m_local_player_is_playing = false;
     // Client inputs are tick-tagged (GameClient::predict stamps each with the
     // tick it produces) and go straight into GameServer::queueInput, which
     // applies each at exactly its tagged tick -- redundant batch re-sends

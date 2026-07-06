@@ -41,6 +41,22 @@ void GameHost::setLocalIdentity(PlayerInfoData identity) {
     m_roster_dirty = true;
 }
 
+void GameHost::configureServerInfo(std::string server_name, std::string map_name, int max_players,
+                                   bool local_player_is_playing) {
+    m_server_info_base.server_name = std::move(server_name);
+    m_server_info_base.map_name = std::move(map_name);
+    m_server_info_base.max_players =
+        static_cast<std::uint8_t>(max_players < 0 ? 0 : (max_players > 255 ? 255 : max_players));
+    m_local_player_is_playing = local_player_is_playing;
+}
+
+ServerInfoData GameHost::serverInfo() const {
+    ServerInfoData info = m_server_info_base;
+    info.player_count =
+        static_cast<std::uint8_t>((m_local_player_is_playing ? 1 : 0) + (m_client_id ? 1 : 0));
+    return info;
+}
+
 std::vector<RosterEntryData> GameHost::roster() const {
     std::vector<RosterEntryData> entries;
     if (!m_local_identity.name.empty()) {

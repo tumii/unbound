@@ -22,17 +22,19 @@ inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 // sync/serialization) after it. Just enough for a single joiner to connect to a
 // listen-server host, choose a spawn, and exchange inputs/snapshots.
 enum class MessageType : std::uint8_t {
-    k_hello = 1,           // client -> server: request to join (no body yet)
-    k_welcome = 2,         // server -> client: assigned agent id + WorldState
-    k_inputs = 3,          // client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,        // server -> client: authoritative WorldState
-    k_spawn_request = 5,   // client -> server: spawn/respawn me here (server owns spawn)
-    k_ping = 6,            // client -> server: latency probe (opaque i64 stamp)
-    k_pong = 7,            // server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,    // client -> server: tick of the last snapshot it applied
-    k_delta_snapshot = 9,  // server -> client: byte-delta vs the acked baseline
-    k_player_info = 10,    // client -> server: display name + color (join metadata)
-    k_roster = 11,         // server -> client: agent_id -> name/color for known players
+    k_hello = 1,                 // client -> server: request to join (no body yet)
+    k_welcome = 2,               // server -> client: assigned agent id + WorldState
+    k_inputs = 3,                // client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,              // server -> client: authoritative WorldState
+    k_spawn_request = 5,         // client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,                  // client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,                  // server -> client: the ping's stamp echoed verbatim
+    k_snapshot_ack = 8,          // client -> server: tick of the last snapshot it applied
+    k_delta_snapshot = 9,        // server -> client: byte-delta vs the acked baseline
+    k_player_info = 10,          // client -> server: display name + color (join metadata)
+    k_roster = 11,               // server -> client: agent_id -> name/color for known players
+    k_server_info_request = 12,  // anyone -> server: out-of-band browser query
+    k_server_info = 13,          // server -> querier: name/map/players (never latches)
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -62,6 +64,16 @@ struct RosterEntryData {
     PlayerInfoData info;
 };
 
+// What a server browser shows about a running server, answered OUT-OF-BAND
+// at the transport (UdpChannel's query responder) so a stranger's query can
+// never latch/disturb the served session. Strings capped like player names.
+struct ServerInfoData {
+    std::string server_name;
+    std::string map_name;
+    std::uint8_t player_count = 0;
+    std::uint8_t max_players = 0;
+};
+
 std::vector<std::byte> encodeHello();
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
@@ -81,6 +93,8 @@ std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
                                            std::vector<std::byte> const& delta);
 std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
 std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
+std::vector<std::byte> encodeServerInfoRequest();
+std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 
 // The datagram's message type. Throws std::runtime_error on an empty datagram or
 // an unrecognized type byte.
@@ -100,5 +114,6 @@ std::int64_t decodeDeltaSnapshotBaseTick(std::vector<std::byte> const& datagram)
 std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& datagram);
 PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
 std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
+ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz
