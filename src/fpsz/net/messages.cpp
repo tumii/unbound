@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_server_info)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_stats)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -280,6 +280,58 @@ std::string getShortString(std::vector<std::byte> const& bytes, std::size_t* pos
 constexpr std::size_t k_max_map_name_bytes = 64;
 
 }  // namespace
+
+namespace {
+void putU64le(std::vector<std::byte>& out, std::uint64_t v) {
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
+}
+std::uint64_t getU64le(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos + 8 > b.size()) throw std::runtime_error("net message: truncated stats");
+    std::uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) {
+        v |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(b[(*pos)++])) << (8 * i);
+    }
+    return v;
+}
+}  // namespace
+
+std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
+    std::vector<std::byte> payload;
+    // Cap at 255 rows -- one datagram, and far more than a prototype match has.
+    std::uint8_t const count = static_cast<std::uint8_t>(std::min<std::size_t>(scores.size(), 255));
+    payload.push_back(static_cast<std::byte>(count));
+    for (std::uint8_t i = 0; i < count; ++i) {
+        ScoreEntryData const& s = scores[i];
+        putU64le(payload, s.agent_id);
+        putU64le(payload, static_cast<std::uint64_t>(s.kills));
+        putU64le(payload, static_cast<std::uint64_t>(s.deaths));
+        putU64le(payload, static_cast<std::uint64_t>(s.damage_dealt));
+        putU64le(payload, static_cast<std::uint64_t>(s.damage_taken));
+        putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(s.top_speed_mm_s)));
+    }
+    return withType(MessageType::k_stats, std::move(payload));
+}
+
+std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_stats);
+    std::size_t pos = 1;
+    if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
+    std::uint8_t const count = static_cast<std::uint8_t>(datagram[pos++]);
+    std::vector<ScoreEntryData> scores;
+    scores.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        ScoreEntryData s;
+        s.agent_id = getU64le(datagram, &pos);
+        s.kills = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.deaths = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.damage_dealt = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.damage_taken = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.top_speed_mm_s =
+            static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+        scores.push_back(s);
+    }
+    return scores;
+}
 
 std::vector<std::byte> encodeServerInfoRequest() {
     return {static_cast<std::byte>(MessageType::k_server_info_request)};

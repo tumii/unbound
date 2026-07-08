@@ -161,5 +161,48 @@ TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
     EXPECT_EQ(decoded.projectiles.size(), authoritative.projectiles.size());
 }
 
+// The event stream -> stats chain end to end: a projectile owned by 7 kills
+// agent 2, and the server's authoritative stats attribute the damage and kill
+// to 7, the death to 2, and sample a moving agent's top speed. Attacker (7)
+// differs from victim (2), so no owner grace applies to the hit.
+TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);  // origin
+    victim.agent_id = 2;
+    victim.armor = 1;  // one hit kills it
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);  // far away, just moving
+    attacker.agent_id = 7;
+    attacker.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.agents = {victim, attacker};
+    ProjectileState round;  // owned by 7, overlapping the victim at the origin
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+
+    auto const& stats = server.stats();
+    ASSERT_EQ(stats.count(7), 1u);
+    ASSERT_EQ(stats.count(2), 1u);
+    EXPECT_GE(stats.at(7).kills, 1);
+    EXPECT_GT(stats.at(7).damage_dealt, 0);
+    EXPECT_EQ(stats.at(7).damage_taken, 0);
+    EXPECT_GT(stats.at(7).top_speed_mm_s, 0);  // the attacker was moving
+    EXPECT_GE(stats.at(2).deaths, 1);
+    EXPECT_GT(stats.at(2).damage_taken, 0);
+    EXPECT_EQ(stats.at(2).kills, 0);
+
+    bool victim_present = false;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == 2) victim_present = true;
+    }
+    EXPECT_FALSE(victim_present) << "victim should be pruned after death";
+}
+
 }  // namespace
 }  // namespace fpsz

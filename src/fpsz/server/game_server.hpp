@@ -7,12 +7,26 @@
 #include <vector>
 
 #include "src/fpsz/core/types.hpp"
+#include "src/fpsz/physics/events.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/sync/state_history.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
+
+// Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from
+// stepWorld's event stream plus top-speed sampling. Keyed by the stable agent
+// id, so they persist across death/respawn (resetAgent keeps the id). NOT part
+// of WorldState / snapshots -- broadcast separately for the client scoreboard
+// and summarized in the server browser (upcoming).
+struct PlayerStats {
+    std::int64_t kills = 0;
+    std::int64_t deaths = 0;
+    std::int64_t damage_dealt = 0;  // to OTHER agents (self-damage excluded)
+    std::int64_t damage_taken = 0;
+    std::int32_t top_speed_mm_s = 0;
+};
 
 // The authoritative, headless game server: it owns the canonical WorldState and
 // advances it one fixed tick at a time via stepWorld -- the exact same
@@ -73,6 +87,17 @@ class GameServer {
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
 
+    // The events emitted by the most recent tick() (fires/explosions for sound,
+    // damage/deaths already folded into stats above). Authoritative and produced
+    // exactly once per tick -- unlike a predicted client's replayed step, so a
+    // caller can consume these directly without de-duping.
+    WorldStepEvents const& events() const { return m_last_events; }
+
+    // Accumulated per-agent stats (id -> stats). Grows with each new agent id
+    // and is kept even after an agent leaves, so departed players keep their
+    // final numbers on a scoreboard.
+    std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
+
     // Serialized authoritative snapshot of the current state -- the snapshot
     // channel's payload.
     std::vector<std::byte> snapshot() const;
@@ -88,6 +113,8 @@ class GameServer {
     // queueInput and consumed by tick() at exactly their tagged tick.
     std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
     std::int64_t m_late_inputs_dropped = 0;
+    std::unordered_map<std::uint64_t, PlayerStats> m_stats;
+    WorldStepEvents m_last_events;  // events from the most recent tick() (see events())
     std::uint64_t m_next_agent_id = 1;
 };
 

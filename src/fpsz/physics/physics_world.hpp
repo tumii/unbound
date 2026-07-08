@@ -98,7 +98,10 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 // applyExplosionForce's splash damage (both physics-thread-side, never
 // main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in
 // exactly one place.
-void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
+// Returns the hitpoints ACTUALLY removed (shield absorbed + armor lost, after
+// clamping) -- the caller that knows the source records the DamageEvent for
+// attribution stats. 0 for a non-positive or fully-wasted hit.
+std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 // Resolves interpenetration between the agents on the field (ego + bots),
 // pairwise -- each agent's upright capsule (sized/massed at runtime from

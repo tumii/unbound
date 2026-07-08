@@ -287,7 +287,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 }
 
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
-                                 std::vector<ProjectileState>* projectiles) {
+                                 std::vector<ProjectileState>* projectiles,
+                                 std::vector<DamageEvent>* damage_out) {
     std::size_t const count = projectiles->size();
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
@@ -441,7 +442,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
         std::int64_t const direct_hit_damage =
             std::max<std::int64_t>(1, std::llround(k_damage_per_joule * impact_joules));
-        applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
+        std::int32_t const removed =
+            applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
+        if (damage_out != nullptr && removed > 0) {
+            damage_out->push_back(DamageEvent{(*projectiles)[i].owner, agent.agent_id, removed});
+        }
         if (kind == ProjectileKind::k_test_ball) {
             resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
                                  agent_masses[best_agent], best_normal, properties[i].restitution);

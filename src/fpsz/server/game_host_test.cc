@@ -267,6 +267,35 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
 }
 
+// The host broadcasts the scoreboard on its slow cadence: after enough ticks
+// a k_stats datagram arrives carrying a row per known agent (from the
+// underlying GameServer's stats), which the client scoreboard renders.
+TEST(GameHostTest, BroadcastsStats) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    // Latch a peer so broadcasts actually go out.
+    link.client().send(encodeHello());
+
+    bool stats_seen = false;
+    for (int t = 0; t < 260 && !stats_seen; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_stats) continue;
+            std::vector<ScoreEntryData> const scores = decodeStats(dg);
+            EXPECT_FALSE(scores.empty()) << "stats broadcast carried no rows";
+            stats_seen = true;
+        }
+    }
+    EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
+}
+
 // Anyone can send UDP to the host's port: a garbage datagram must be dropped,
 // not unwind the host's thread (messageType/decode throw on malformed input).
 TEST(GameHostTest, MalformedDatagramIsIgnored) {

@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/fpsz/audio:sound",
         "//src/fpsz/client:game_client",
         "//src/fpsz/client:snapshot_interpolator",
         "//src/fpsz/core",
@@ -34,6 +35,8 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":session",
+        "//src/fpsz/audio:sound",
+        "//src/fpsz/audio:sound_player",
         "//src/fpsz/config",
         "//src/fpsz/input",
         "//src/fpsz/serve",

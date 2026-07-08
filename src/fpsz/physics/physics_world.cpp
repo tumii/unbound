@@ -148,13 +148,15 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
 
-void applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
-    if (damage <= 0) return;
+std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
+    if (damage <= 0) return 0;
     std::int32_t const shield_absorbed = std::min(state.shield, damage);
     state.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
+    std::int32_t const armor_before = state.armor;
     state.armor = std::max(0, state.armor - overflow);
     state.last_damage = now;
+    return shield_absorbed + (armor_before - state.armor);
 }
 
 void resolveAgentCollisions(std::vector<PlayerState>* agents) {

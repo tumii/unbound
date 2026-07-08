@@ -1,9 +1,11 @@
 #include "src/fpsz/server/game_server.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
+#include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/sync/serialization.hpp"
 
@@ -116,8 +118,29 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
     }
     std::size_t const agents_before = m_world.agents.size();
-    m_world = stepWorld(m_world, input, m_map, timing_out);
+    WorldStepEvents events;
+    m_world = stepWorld(m_world, input, m_map, timing_out, &events);
     m_history.record(m_world, input);
+
+    // Authoritative stats from the tick's events + a top-speed sample. Keyed by
+    // stable id (persists across respawn); m_stats[...] lazily creates entries.
+    for (DamageEvent const& d : events.damage) {
+        m_stats[d.target_agent].damage_taken += d.amount;
+        if (d.source_owner != d.target_agent) m_stats[d.source_owner].damage_dealt += d.amount;
+    }
+    for (DeathEvent const& e : events.deaths) {
+        m_stats[e.victim].deaths += 1;
+        if (e.killer != e.victim) m_stats[e.killer].kills += 1;
+    }
+    for (PlayerState const& agent : m_world.agents) {
+        std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
+        std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
+        std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
+        auto const speed = static_cast<std::int32_t>(
+            std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
+        PlayerStats& stats = m_stats[agent.agent_id];
+        stats.top_speed_mm_s = std::max(stats.top_speed_mm_s, speed);
+    }
     // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
     // their buffered inputs whenever the roster shrank -- otherwise the maps
     // grow one dead entry per kill. resetAgent re-clears on respawn anyway.
@@ -131,6 +154,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
     }
+    // Retain the tick's events for consumers (sound) after stats folded them in.
+    m_last_events = std::move(events);
     return m_world;
 }
 

@@ -24,7 +24,10 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
 void applyExplosionForceToEgo(Explosion const& explosion, double peak_impulse, double peak_damage,
                               PlayerState& ego, std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
-    applyExplosionForce(explosion, peak_impulse, peak_damage, &agents, &projectiles);
+    // source_owner 0 / no damage_out: these tests assert on the ego's own
+    // velocity+health, not attribution (covered in game_server_test).
+    applyExplosionForce(explosion, peak_impulse, peak_damage, /*source_owner=*/0, &agents,
+                        &projectiles);
     ego = agents[0];
 }
 

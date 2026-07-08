@@ -22,6 +22,12 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - Pure `stepWorld(WorldState, WorldInput, map) -> WorldState` at 100 Hz;
   deterministic and replayable on one binary (`replay_test`). Multi-agent: ego
   + bots + one joiner, all through the same kernel.
+- **Game-event stream** (`physics/events.hpp`): `stepWorld` optionally emits
+  `WorldStepEvents` (damage {source, target, amount} + deaths {killer, victim})
+  — a deterministic side-channel (never in snapshots, nullptr on the client/
+  replay path). `applyDamage` returns health removed; the collision/explosion
+  resolvers report attributed damage; `stepWorld` attributes kills at the
+  prune. The reusable stream sounds and the remote-round-density fix will share.
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
@@ -55,6 +61,24 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `bot_<suit>` locally.
 - **Server browser query**: `k_server_info_request`/`k_server_info` answered
   out-of-band (name/map/player-count/max) without disturbing the session.
+- **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
+  kills/deaths/damage dealt/taken/top-speed authoritatively from the event
+  stream (keyed by stable id, persist across respawn). The host broadcasts them
+  as `k_stats` on the roster cadence; every client renders a **Tab-held
+  scoreboard** overlay (stats joined with the roster for names, bots named
+  locally). Still not folded into the server-browser summary.
+
+**Sound** (`src/fpsz/audio`)
+- Sounds "render" on their own thread (`runSoundThread`, SDL audio), fed a
+  `SoundQueue` the session threads push into — the audio counterpart of the
+  render loop. Tones are synthesized (no asset files); `synthesize()` is a pure
+  kind/origin→ToneSpec map (unit-tested). Events carry an **origin**: your own
+  shots fire an instant **local** sound from prediction, others' shots + all
+  explosions get a **remote** confirmation from the authoritative snapshot (the
+  two variants of a kind differ). Producers derive events by diffing the worlds
+  they already publish (`SoundDiffer`, no sim API change). No device ⇒ silent,
+  still playable. Kinds so far: fire, explosion (kill/death sounds later, from
+  the event stream which has attribution).
 
 **App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);

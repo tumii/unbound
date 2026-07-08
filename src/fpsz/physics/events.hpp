@@ -1,0 +1,68 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
+#include "src/fpsz/physics/projectile_kind.hpp"
+
+namespace fpsz {
+
+// Game events emitted by one stepWorld() call -- a deterministic side-channel
+// (like WorldStepTiming, never part of WorldState and never affecting the next
+// step) surfacing WHO did WHAT to WHOM (damage/deaths) and WHAT HAPPENED WHERE
+// (fires/explosions). The server turns damage/deaths into player stats; sounds
+// and the remote-round-density fix consume fires/explosions. Depends only on
+// neutral DATA headers (core + projectile_kind, never the physics *algorithm*
+// headers), so the deep physics functions that know the events can emit into it
+// without an include cycle -- projectile.hpp includes this, not the reverse.
+
+// One hit landed: `source_owner` (the projectile/explosion owner, i.e. the
+// attacker's stable agent id) removed `amount` hitpoints (shield + armor) from
+// `target_agent`. `source_owner == target_agent` for self-damage (a disc jump
+// catching its own blast).
+struct DamageEvent {
+    std::uint64_t source_owner = 0;
+    std::uint64_t target_agent = 0;
+    std::int32_t amount = 0;
+};
+
+// An agent's armor reached 0 this tick and it was pruned. `killer` is the
+// source of the fatal damage; it equals `victim` for a self-kill (only own or
+// environmental damage that tick).
+struct DeathEvent {
+    std::uint64_t killer = 0;
+    std::uint64_t victim = 0;
+};
+
+// A projectile was spawned this tick. Carries everything needed to
+// deterministically reconstruct the shot on a remote client (Phase 3) and to
+// sound/render it: its stable id + owner, kind, and spawn (muzzle) position and
+// launch velocity, all at `tick` (== the producing stepWorld's tick).
+struct FireEvent {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    Vec3Point<ExactLength> position;  // muzzle, mm
+    Vec3<ExactSpeed> velocity;        // launch velocity, mm/s
+};
+
+// A projectile detonated this tick: `kind` is the source projectile's kind (so
+// the effect can vary by weapon), `position` the blast center.
+struct ExplosionEvent {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    Vec3Point<ExactLength> position;  // blast center, mm
+};
+
+struct WorldStepEvents {
+    std::vector<DamageEvent> damage;
+    std::vector<DeathEvent> deaths;
+    std::vector<FireEvent> fires;
+    std::vector<ExplosionEvent> explosions;
+};
+
+}  // namespace fpsz

@@ -5,6 +5,7 @@
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/events.hpp"
 #include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -73,8 +74,11 @@ struct WorldStepTiming {
 // recorded WorldInput stream re-simulates identically (see replay_test).
 //
 // `timing_out` (optional) receives the per-phase costs; pass nullptr on the
-// hot deterministic path where timing isn't wanted.
+// hot deterministic path where timing isn't wanted. `events_out` (optional)
+// receives the tick's damage + death events for attribution stats -- a
+// deterministic side-channel that never feeds back into the sim; nullptr skips
+// collecting them entirely (client prediction / replay).
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
-                     WorldStepTiming* timing_out = nullptr);
+                     WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
 
 }  // namespace fpsz

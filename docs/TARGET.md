@@ -45,12 +45,16 @@ a real 3D engine is dropped in behind the same simulation.
 1. **Custom loadouts** — 10 slots, suit + weapon per slot; suit/weapon stats
    shown in the UI pulled from the game's *own* data tables (one source of
    truth, no duplicated numbers).
-2. **Sound effects** — driven by a game-**event stream** out of the sim (fire,
-   impact, explosion, kill), not from render code.
+2. **Sound effects** — a separate sound thread plays events with a local
+   (predicted) vs remote (server-confirmed) origin distinction. *(Foundation +
+   fire/explosion sounds are in; kill/death sounds and richer sound design
+   remain; asset-based samples instead of synthesized tones later.)*
 3. **Player stats & scoreboard** — per-player kills, damage done/received, top
    speed, …; persisted server-side, shown on a client scoreboard and
    summarized in the server browser. Derived from sim events (the same stream
-   sounds consume), never tallied in the hot path.
+   sounds consume), never tallied in the hot path. *(Event stream, server-side
+   accumulation, `k_stats` broadcast and the Tab scoreboard overlay are in; only
+   the server-browser summary remains.)*
 4. **Parameterizable HUD + web GUI to configure it** — HUD elements positioned
    by a small layout language (anchor top/bottom/left/right/center ± px,
    width/height, orientation, per-element on/off), later drag-and-drop on a
