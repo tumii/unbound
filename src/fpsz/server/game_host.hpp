@@ -53,6 +53,11 @@ class GameHost {
     void tick(WorldStepTiming* timing_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
+
+    // The authoritative events from the most recent tick() (fires/explosions for
+    // the host's local-origin sounds), forwarded from the underlying server.
+    WorldStepEvents const& events() const { return m_server.events(); }
+
     // The joiner's agent id, once it has spawned.
     std::optional<std::uint64_t> clientId() const { return m_client_id; }
 
@@ -64,6 +69,10 @@ class GameHost {
     void setLocalIdentity(PlayerInfoData identity);
     // The currently known id -> identity set (host ego + spawned joiner).
     std::vector<RosterEntryData> roster() const;
+
+    // Scoreboard rows (per-agent stats) from the underlying GameServer -- what
+    // the k_stats broadcast carries.
+    std::vector<ScoreEntryData> scores() const;
 
     // Server-browser info: name/map/max set once (`local_player_is_playing`
     // distinguishes a listen-server, whose host counts as a player, from the

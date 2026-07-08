@@ -22,6 +22,8 @@
 #include <vector>
 
 #include "src/fpsz/app/session.hpp"
+#include "src/fpsz/audio/sound.hpp"
+#include "src/fpsz/audio/sound_player.hpp"
 #include "src/fpsz/config/game_config.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -199,6 +201,56 @@ char const* botName(fpsz::SuitType suit_type) {
     return "bot";
 }
 
+// Tab-held scoreboard overlay: the authoritative server stats joined with the
+// roster for names (bots named locally). ImGui table, sorted by kills.
+void drawScoreboard(std::vector<fpsz::PlayerScore> const& scores,
+                    std::vector<fpsz::PlayerTag> const& roster,
+                    std::vector<fpsz::PlayerState> const& bots, int window_width,
+                    int window_height) {
+    auto const name_for = [&](std::uint64_t id) -> std::string {
+        for (fpsz::PlayerTag const& t : roster) {
+            if (t.agent_id == id) return t.name;
+        }
+        for (fpsz::PlayerState const& b : bots) {
+            if (b.agent_id == id) return botName(b.suit_type);
+        }
+        return "agent " + std::to_string(id);
+    };
+    std::vector<fpsz::PlayerScore> rows = scores;
+    std::sort(rows.begin(), rows.end(), [](fpsz::PlayerScore const& a, fpsz::PlayerScore const& b) {
+        return a.kills != b.kills ? a.kills > b.kills : a.damage_dealt > b.damage_dealt;
+    });
+
+    ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.0f));
+    ImGui::Begin("Scoreboard", nullptr,
+                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+        for (char const* header : {"player", "K", "D", "dmg", "recv", "top m/s"}) {
+            ImGui::TableSetupColumn(header);
+        }
+        ImGui::TableHeadersRow();
+        for (fpsz::PlayerScore const& s : rows) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(name_for(s.agent_id).c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(s.kills));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(s.deaths));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(s.damage_dealt));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(s.damage_taken));
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f", static_cast<double>(s.top_speed_mm_s) / 1000.0);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::End();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -279,7 +331,7 @@ int main(int argc, char** argv) {
         return 0;  // unreachable
     }
 
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         std::printf("SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
@@ -322,6 +374,12 @@ int main(int argc, char** argv) {
     // Who agent ids ARE (name + color): published by the session threads,
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerTag>> roster_buffer;
+    fpsz::SnapshotBuffer<std::vector<fpsz::PlayerScore>> stats_buffer;
+    // Sounds are "rendered" on their own thread (like visuals): the session
+    // threads push SoundEvents, this thread plays them. Started here, stopped
+    // with the physics thread below.
+    fpsz::SoundQueue sound_queue;
+    std::jthread sound_thread(fpsz::runSoundThread, &sound_queue);
     fpsz::PlayerIdentity const local_identity{config.player_name, config.player_color_r,
                                               config.player_color_g, config.player_color_b};
     // The physics thread depends on the net role: local single-player, listen-
@@ -330,24 +388,24 @@ int main(int argc, char** argv) {
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
-            physics_thread =
-                std::jthread(fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
-                             &roster_buffer, &map, initial_state, active_slice, local_identity);
+            physics_thread = std::jthread(
+                fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer,
+                &stats_buffer, &sound_queue, &map, initial_state, active_slice, local_identity);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer, &map,
-                initial_state, active_slice, local_identity,
+                &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer,
+                &stats_buffer, &sound_queue, &map, initial_state, active_slice, local_identity,
                 fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port);
             break;
         case NetMode::k_client:
-            physics_thread =
-                std::jthread(fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
-                             &map, net.host_address, net.port, local_identity);
+            physics_thread = std::jthread(
+                fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                &projectile_buffer, &explosion_buffer, &roster_buffer, &stats_buffer, &sound_queue,
+                &map, net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -618,6 +676,13 @@ int main(int argc, char** argv) {
         fpsz::drawSpeedGauge(hud_state, window_width, window_height);
         fpsz::drawWeaponHud(hud_state, window_width, window_height);
 
+        // Scoreboard while Tab is held -- authoritative server stats joined
+        // with the roster for names.
+        if (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB]) {
+            drawScoreboard(*stats_buffer.readShared(), *roster_buffer.readShared(), bots,
+                           window_width, window_height);
+        }
+
         if (app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawDebugVectors(camera, active_slice, snapshot);
         }
@@ -676,6 +741,8 @@ int main(int argc, char** argv) {
 
     physics_thread.request_stop();
     physics_thread.join();
+    sound_thread.request_stop();
+    sound_thread.join();
 
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

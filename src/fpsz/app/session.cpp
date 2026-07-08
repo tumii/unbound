@@ -13,6 +13,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -324,6 +325,52 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, S
     return state;
 }
 
+// Turns observed world changes into sound events. A newly-seen projectile id
+// => a fire sound; a newly-seen explosion => an explosion sound; all tagged
+// with the given ORIGIN. The producer picks the origin: the predicted world's
+// own shots are k_local (instant feedback), server snapshots are k_remote
+// (confirmation) -- so your own disc is a crisp local fire, and the blast the
+// server confirms is a remote explosion. Bounded so the seen-sets can't grow
+// forever; reset() on a world reset (respawn/rejoin).
+class SoundDiffer {
+   public:
+    void emit(std::vector<ProjectileState> const& projectiles,
+              std::vector<Explosion> const& explosions, SoundOrigin origin, SoundQueue* queue) {
+        for (ProjectileState const& p : projectiles) {
+            if (m_seen_projectiles.insert(p.id).second) {
+                queue->push(SoundEvent{SoundKind::k_fire, origin});
+            }
+        }
+        for (Explosion const& e : explosions) {
+            std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
+            if (m_seen_explosions.insert(key).second) {
+                queue->push(SoundEvent{SoundKind::k_explosion, origin});
+            }
+        }
+        if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
+        if (m_seen_explosions.size() > 4096) m_seen_explosions.clear();
+    }
+    void reset() {
+        m_seen_projectiles.clear();
+        m_seen_explosions.clear();
+    }
+
+   private:
+    std::unordered_set<std::uint64_t> m_seen_projectiles;
+    std::unordered_set<std::int64_t> m_seen_explosions;
+};
+
+// Render-side scoreboard rows from the authoritative server's stats map.
+static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
+    std::vector<PlayerScore> out;
+    out.reserve(server.stats().size());
+    for (auto const& [id, s] : server.stats()) {
+        out.push_back(
+            PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken, s.top_speed_mm_s});
+    }
+    return out;
+}
+
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
@@ -331,9 +378,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
-                      PlayerState initial_state, Slice initial_slice,
-                      PlayerIdentity local_identity) {
+                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                      SoundQueue* sound_queue, GameMap const* map, PlayerState initial_state,
+                      Slice initial_slice, PlayerIdentity local_identity) {
     // Single-player: the only named player is the ego; bots derive their
     // tags render-side. Published once -- it never changes in this mode.
     roster_buffer->publish({PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
@@ -372,6 +420,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t target_client_ns = 0;  // the predicted tick the client paces toward
     CorrectionSmoother smoother;
+    // Single machine: the rendered world is this machine's own truth, so all
+    // its fire/explosion sounds are local-origin.
+    SoundDiffer sound_differ;
     auto rebuild_client = [&] {
         LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
@@ -380,6 +431,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         last_applied_snapshot_ns = -1;
         target_client_ns = toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
         smoother.reset();
+        sound_differ.reset();
     };
     if (k_networked) rebuild_client();
 
@@ -486,6 +538,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         smoother.decay();
         publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer, smoother.offsetMm());
+        // Scoreboard from the in-process authoritative server (even in the
+        // simulated-ping client path, the server exists locally).
+        stats_buffer->publish(scoresFromServer(server));
+        sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
+                          SoundOrigin::k_local, sound_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -506,9 +563,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                   SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
-                   PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
-                   ServeSettings serve_settings, std::uint16_t port) {
+                   SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer, SoundQueue* sound_queue,
+                   GameMap const* map, PlayerState initial_state, Slice initial_slice,
+                   PlayerIdentity local_identity, ServeSettings serve_settings,
+                   std::uint16_t port) {
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may (re)latch the served peer;
     // every other stranger datagram is dropped at the transport.
@@ -539,6 +598,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     std::uint64_t last_processed_request_id = 0;
+    // The host renders its own authoritative world -> all sounds local-origin.
+    SoundDiffer sound_differ;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                  explosion_buffer);
 
@@ -565,6 +626,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      entry.info.color_g, entry.info.color_b});
         }
         roster_buffer->publish(std::move(tags));
+        std::vector<PlayerScore> scores;
+        for (ScoreEntryData const& e : host.scores()) {
+            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
+                                         e.damage_taken, e.top_speed_mm_s});
+        }
+        stats_buffer->publish(std::move(scores));
+        sound_differ.emit(host.state().projectiles, host.state().explosions, SoundOrigin::k_local,
+                          sound_queue);
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer);
 
@@ -586,8 +655,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer, GameMap const* map,
-                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity) {
+                     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+                     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                     SoundQueue* sound_queue, GameMap const* map, std::string host_address,
+                     std::uint16_t port, PlayerIdentity local_identity) {
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster.
     std::vector<std::byte> const player_info_msg = encodePlayerInfo(
@@ -688,6 +759,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // baseline without shipping it twice.
     std::map<std::int64_t, std::vector<std::byte>> snapshot_baselines;
     constexpr std::size_t k_max_baselines = 64;
+    // Sounds split by origin: your OWN shots are predicted locally and get an
+    // instant k_local fire; everyone else's shots + all explosions come from
+    // the authoritative snapshot and get a k_remote confirmation (so your disc
+    // is a crisp local fire, and its blast the server confirms is a remote
+    // explosion). Reset together on (re)spawn.
+    SoundDiffer local_sound_differ;
+    SoundDiffer remote_sound_differ;
     // Applies an authoritative world -- decoded from a full snapshot OR
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the remote-entity interpolator + correction smoother, re-anchors
@@ -698,6 +776,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Remote entities feed the interpolation buffer (played back on the
         // delayed remote clock at publish time).
         remote_entities.onSnapshot(snapshot_ns, snapshot.projectiles, snapshot.explosions);
+        // Remote sound confirmations: others' shots + all explosions (own
+        // shots are sounded locally from prediction).
+        std::vector<ProjectileState> others;
+        for (ProjectileState const& p : snapshot.projectiles) {
+            if (p.owner != local_id) others.push_back(p);
+        }
+        remote_sound_differ.emit(others, snapshot.explosions, SoundOrigin::k_remote, sound_queue);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
@@ -762,6 +847,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         client.emplace(*map, local_id, std::move(world), k_input_log_capacity);
                         last_applied_snapshot_ns = -1;
                         remote_entities.reset();
+                        local_sound_differ.reset();
+                        remote_sound_differ.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
                         target_ns = world_ns + lead_ticks * k_tick_ns;
@@ -796,6 +883,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                      entry.info.color_b});
                         }
                         roster_buffer->publish(std::move(tags));
+                        break;
+                    }
+                    case MessageType::k_stats: {
+                        // Authoritative scoreboard rows from the host.
+                        std::vector<PlayerScore> scores;
+                        for (ScoreEntryData const& e : decodeStats(datagram)) {
+                            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths,
+                                                         e.damage_dealt, e.damage_taken,
+                                                         e.top_speed_mm_s});
+                        }
+                        stats_buffer->publish(std::move(scores));
                         break;
                     }
                     case MessageType::k_pong: {
@@ -908,6 +1006,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         for (ProjectileState const& p : render_world.projectiles) {
             if (p.owner == local_id) own_shots.push_back(p);
         }
+        // Own shots fire instantly (predicted): a local-origin sound the tick
+        // they spawn, before the server ever confirms them.
+        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, sound_queue);
         remote_entities.sample(toNanos(client->tick()), k_tick_ns, &render_world.projectiles,
                                &render_world.explosions);
         std::erase_if(render_world.projectiles,

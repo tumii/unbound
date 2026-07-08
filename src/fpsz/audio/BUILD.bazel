@@ -1,0 +1,33 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The sound event vocabulary + the producer->sound-thread queue. SDL-free and
+# sim-free so producers (the session threads) can push events without pulling
+# in audio hardware; the pure synthesize() mapping is unit-tested here.
+cc_library(
+    name = "sound",
+    srcs = ["sound.cpp"],
+    hdrs = ["sound.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "sound_test",
+    srcs = ["sound_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The sound "render" thread: SDL audio, drains the queue, plays synthesized
+# tones. Isolated from ":sound" so only the app binary links SDL audio.
+cc_library(
+    name = "sound_player",
+    srcs = ["sound_player.cpp"],
+    hdrs = ["sound_player.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sound",
+        "//third_party/sdl3",
+    ],
+)

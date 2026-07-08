@@ -55,8 +55,12 @@ struct Explosion {
 // agent side of ball-vs-agent resolution). Applied exactly once, on the tick
 // the explosion is created -- not a sustained field; no chained detonations
 // (an explosion inside another's radius doesn't prematurely trigger it).
+// `source_owner` is the stable agent id of whoever fired the projectile that
+// spawned this blast; `damage_out` (optional) receives one DamageEvent per
+// agent the splash actually hurts {source_owner, agent id, hitpoints removed}.
 void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
-                         std::vector<PlayerState>* agents,
-                         std::vector<ProjectileState>* projectiles);
+                         std::uint64_t source_owner, std::vector<PlayerState>* agents,
+                         std::vector<ProjectileState>* projectiles,
+                         std::vector<DamageEvent>* damage_out = nullptr);
 
 }  // namespace fpsz

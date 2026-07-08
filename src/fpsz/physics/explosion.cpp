@@ -87,8 +87,9 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 }  // namespace
 
 void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
-                         std::vector<PlayerState>* agents,
-                         std::vector<ProjectileState>* projectiles) {
+                         std::uint64_t source_owner, std::vector<PlayerState>* agents,
+                         std::vector<ProjectileState>* projectiles,
+                         std::vector<DamageEvent>* damage_out) {
     // Every agent (ego + bots) catches the falloff impulse + damage, scaled
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
     // it, not just the player.
@@ -101,8 +102,11 @@ void applyExplosionForce(Explosion const& explosion, double peak_impulse, double
 
         double const damage =
             explosionDamageAtDistance(explosion, peak_damage, toVec3d(agent.position));
-        applyDamage(agent, static_cast<std::int32_t>(std::llround(damage)),
-                    explosion.spawn_timestamp);
+        std::int32_t const removed = applyDamage(
+            agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
+        if (damage_out != nullptr && removed > 0) {
+            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed});
+        }
     }
 
     for (ProjectileState& p : *projectiles) {

@@ -61,9 +61,12 @@ PlayerInputState const k_default_input{};
 }  // namespace
 
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
-                     WorldStepTiming* timing_out) {
+                     WorldStepTiming* timing_out, WorldStepEvents* events_out) {
     auto const tick_start = std::chrono::steady_clock::now();
     Slice const& slice = prev.slice;
+    // Damage attribution is collected only when the caller wants events (the
+    // authoritative server); nullptr skips it on the client/replay hot path.
+    std::vector<DamageEvent>* damage_out = events_out != nullptr ? &events_out->damage : nullptr;
 
     WorldState next;
     next.slice = prev.slice;
@@ -117,6 +120,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         fired.owner = agent.agent_id;
         fired.id = (agent.agent_id << 32) | agent.projectiles_spawned;
         ++agent.projectiles_spawned;
+        // A fire event carries the muzzle state (before this tick's own
+        // stepProjectile), enough to reconstruct + sound the shot.
+        if (events_out != nullptr) {
+            events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id, fired.kind,
+                                                  fired.position, fired.velocity});
+        }
         next.projectiles.push_back(fired);
     }
     for (ProjectileState& projectile : next.projectiles) {
@@ -127,7 +136,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     auto const collision_start = std::chrono::steady_clock::now();
     // owner is an index into `agents`, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
-    resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles);
+    resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out);
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
@@ -145,8 +154,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.radius_mm = yield_props.explosion_radius_mm;
         explosion.source_projectile_kind = p.kind;
         explosion.spawn_timestamp = next.tick;
+        if (events_out != nullptr) {
+            events_out->explosions.push_back(
+                ExplosionEvent{next.tick, p.owner, p.kind, explosion.position});
+        }
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_peak_damage, &next.agents, &next.projectiles);
+                            yield_props.explosion_peak_damage, p.owner, &next.agents,
+                            &next.projectiles, damage_out);
         next.explosions.push_back(explosion);
     }
     std::erase_if(next.explosions, [&](Explosion const& e) {
@@ -160,6 +174,23 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // and it made the host's dead ego linger as a corpse in every world while
     // a dead joiner vanished. Respawn re-adds by stable id (resetAgent), and
     // owners are stable agent ids, so removal never invalidates a projectile.
+    // Attribute each death before pruning: the killer is the source of the
+    // LAST damage that landed on the victim this tick (== victim for a
+    // self/environment kill). All damage flows through applyDamage's events,
+    // so every armor<=0 death this tick has at least one.
+    if (events_out != nullptr) {
+        for (PlayerState const& agent : next.agents) {
+            if (agent.armor > 0) continue;
+            std::uint64_t killer = agent.agent_id;
+            for (auto it = events_out->damage.rbegin(); it != events_out->damage.rend(); ++it) {
+                if (it->target_agent == agent.agent_id) {
+                    killer = it->source_owner;
+                    break;
+                }
+            }
+            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id});
+        }
+    }
     std::erase_if(next.agents, [](PlayerState const& a) { return a.armor <= 0; });
 
     if (timing_out != nullptr) {

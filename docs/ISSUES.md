@@ -28,6 +28,30 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 - **Steer the client lead by the server's late-input counter** in addition to
   measured RTT.
 
+## Stats / scoreboard (mostly done)
+
+- **Server-browser stats summary** — the last unbuilt piece: fold a
+  top-players / summary line into `k_server_info` so the Play tab shows more
+  than the player count. (Accumulation, `k_stats` broadcast, and the Tab
+  scoreboard overlay are done.)
+- **`GameServer::m_stats` is never pruned** — kept for all ids ever seen. Bound
+  it if a dedicated server runs very long with many reconnects.
+- Bots appear on the scoreboard (they have ids and take/deal damage); filter
+  them out if that's unwanted.
+- **Dead bots show as "agent N" on the scoreboard.** Name resolution scans the
+  live `bots` vector for the suit; once a bot is killed and pruned it's gone, so
+  its stats row loses the `bot_<suit>` name. Fix: remember suit-per-id (or put
+  bot names in the roster). Deferred.
+
+## Sound (foundation in place)
+
+- **Kill/death sounds** not wired yet — add from the sim event stream
+  (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
+- Sounds are **synthesized tones**, not samples; swap for asset-based audio
+  when sound design starts. No spatialization/volume-by-distance yet.
+- Sounds concatenate in one SDL stream (no mixing); rapid bursts drop events
+  past a ~120 ms queue. Fine for now; proper mixing later.
+
 ## Config / features not yet enforced
 
 - **`max_players` is not enforced** — the host accepts a single joiner. Enforce

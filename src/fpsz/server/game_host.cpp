@@ -68,6 +68,16 @@ std::vector<RosterEntryData> GameHost::roster() const {
     return entries;
 }
 
+std::vector<ScoreEntryData> GameHost::scores() const {
+    std::vector<ScoreEntryData> entries;
+    entries.reserve(m_server.stats().size());
+    for (auto const& [id, s] : m_server.stats()) {
+        entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
+                                         s.top_speed_mm_s});
+    }
+    return entries;
+}
+
 void GameHost::respawnLocal(PlayerState spawn) {
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
@@ -205,6 +215,11 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     if (m_roster_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
         m_link->send(encodeRoster(roster()));
         m_roster_dirty = false;
+    }
+    // Stats scoreboard: broadcast on the same slow cadence (they change every
+    // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
+    if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
+        m_link->send(encodeStats(scores()));
     }
 }
 

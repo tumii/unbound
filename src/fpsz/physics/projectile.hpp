@@ -7,6 +7,8 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/entity.hpp"
+#include "src/fpsz/physics/events.hpp"
+#include "src/fpsz/physics/projectile_kind.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/volume.hpp"
 #include "src/fpsz/world/map_data.hpp"
@@ -23,27 +25,8 @@ namespace fpsz {
 struct PlayerState;
 struct PlayerInputState;
 
-// The physical body a fired weapon becomes -- numbers sourced from
-// "csvs/unbound - numbers - weapons.csv" where it gives one (muzzle
-// velocity), and otherwise an invented, clearly-flagged assumption (the
-// CSV gives no projectile mass/radius/drag/restitution/explosion numbers,
-// only qualitative rate-of-fire/splash-size tags), same spirit as the
-// suit refactor's radius-proportional-to-height assumption. Named after
-// the body, not the weapon that fires it -- weapon.hpp's Chaingun/
-// DiscLauncher/GrenadeLauncher reference these, not the other way around,
-// since multiple weapons (e.g. different sizes of the same gun) can fire
-// the same physical projectile.
-enum class ProjectileKind {
-    k_test_ball,
-    k_chaingun_round,
-    k_disc,
-    k_grenade,
-    k_mortar,
-};
-
-// Number of ProjectileKind values -- the wire-decode range check
-// (sync/serialization) rejects any raw byte at/past this.
-inline constexpr std::size_t k_projectile_kind_count = 5;
+// ProjectileKind + k_projectile_kind_count now live in projectile_kind.hpp
+// (data split from algorithm), included above.
 
 // CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile,
 // on top of PhysicsEntity's generic (mass/airDragCoeff/collisionVolume)
@@ -450,8 +433,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 // first few ticks but hits any OTHER agent immediately. `now` drives that
 // grace and the grenade bounce-window gate. Agents are mutated in place
 // (velocity knockback + armor/shield damage via applyDamage).
+// `damage_out` (optional) receives one DamageEvent per direct hit
+// {projectile owner, agent id, hitpoints removed} for attribution stats.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
-                                 std::vector<ProjectileState>* projectiles);
+                                 std::vector<ProjectileState>* projectiles,
+                                 std::vector<DamageEvent>* damage_out = nullptr);
 
 // Builds the ProjectileState a just-fired shot becomes: `state` (the
 // *post*-step PlayerState, already carrying the resolved `current_weapon`

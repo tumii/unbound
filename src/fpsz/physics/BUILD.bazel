@@ -15,6 +15,7 @@ cc_library(
         "collision.hpp",
         "constants.hpp",
         "entity.hpp",
+        "events.hpp",
         "explosion.hpp",
         "movement.hpp",
         "physics_world.hpp",

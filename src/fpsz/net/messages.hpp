@@ -35,6 +35,7 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               // server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  // anyone -> server: out-of-band browser query
     k_server_info = 13,          // server -> querier: name/map/players (never latches)
+    k_stats = 14,                // server -> client: per-agent scoreboard stats
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -62,6 +63,19 @@ struct PlayerInfoData {
 struct RosterEntryData {
     std::uint64_t agent_id = 0;
     PlayerInfoData info;
+};
+
+// One agent's scoreboard line -- accumulated authoritatively server-side
+// (GameServer stats) and broadcast to every client on cadence, like the
+// roster. Never part of the sim/snapshot. Names/colors come from the roster;
+// this carries only the numbers, keyed by agent id.
+struct ScoreEntryData {
+    std::uint64_t agent_id = 0;
+    std::int64_t kills = 0;
+    std::int64_t deaths = 0;
+    std::int64_t damage_dealt = 0;
+    std::int64_t damage_taken = 0;
+    std::int32_t top_speed_mm_s = 0;
 };
 
 // What a server browser shows about a running server, answered OUT-OF-BAND
@@ -95,6 +109,7 @@ std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
 std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
+std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 
 // The datagram's message type. Throws std::runtime_error on an empty datagram or
 // an unrecognized type byte.
@@ -115,5 +130,6 @@ std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& da
 PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
 std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
+std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz

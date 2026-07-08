@@ -144,6 +144,23 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
 }
 
+TEST(MessagesTest, StatsRoundTrip) {
+    std::vector<ScoreEntryData> const scores = {ScoreEntryData{7, 3, 1, 450, 120, 42000},
+                                                ScoreEntryData{2, 0, 2, 10, 500, 8500}};
+    std::vector<std::byte> const msg = encodeStats(scores);
+    EXPECT_EQ(messageType(msg), MessageType::k_stats);
+    std::vector<ScoreEntryData> const round = decodeStats(msg);
+    ASSERT_EQ(round.size(), 2u);
+    EXPECT_EQ(round[0].agent_id, 7u);
+    EXPECT_EQ(round[0].kills, 3);
+    EXPECT_EQ(round[0].damage_dealt, 450);
+    EXPECT_EQ(round[0].top_speed_mm_s, 42000);
+    EXPECT_EQ(round[1].agent_id, 2u);
+    EXPECT_EQ(round[1].deaths, 2);
+    EXPECT_EQ(round[1].damage_taken, 500);
+    EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
+}
+
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "fpsz test server";

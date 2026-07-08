@@ -423,6 +423,36 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     EXPECT_EQ(ego.last_damage, now);
 }
 
+// A direct hit reports a DamageEvent {projectile owner, agent id, hitpoints
+// removed} into the optional out-vector -- the attribution the server turns
+// into stats. Owner (7) differs from the target (2), so no owner grace applies.
+TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(suit.radiusMm() + round.collisionVolume().radius_mm - 10.0) * mm,
+        0 * mm, static_cast<Millimeters>(suit.heightMm() / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].source_owner, 7u);
+    EXPECT_EQ(damage[0].target_agent, 2u);
+    EXPECT_GT(damage[0].amount, 0);
+    EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
+}
+
 // Regression: a projectile fired from the ego and overlapping the ego's
 // own capsule must NOT detonate/despawn on the owner within the first few
 // ticks (k_owner_collision_grace) -- the "disc fired downward while jetting
