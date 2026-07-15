@@ -1,0 +1,250 @@
+#include "src/fpsz/render3d/terrain_renderer.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
+#include "src/fpsz/render3d/terrain_frag.spv.h"
+#include "src/fpsz/render3d/terrain_mesh.hpp"
+#include "src/fpsz/render3d/terrain_vert.spv.h"
+
+namespace fpsz::render3d {
+
+namespace {
+
+// std140 uniform blocks. Kept as trivially-aligned float arrays so the layout
+// matches the GLSL declarations (mat4 for the vertex block; two vec4s for the
+// fragment block -- no vec3-straddling scalars, so no padding surprises).
+struct VertUniforms {
+    float mvp[16];  // column-major, upload-ready (camera3d.hpp)
+};
+struct FragUniforms {
+    float camera_pos_mm[4];    // xyz used; w padding
+    float height_range_mm[4];  // x: min, y: max; zw padding
+};
+
+[[noreturn]] void fail(char const* what) {
+    throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
+}
+
+SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
+                            unsigned char const* code, std::size_t code_len) {
+    SDL_GPUShaderCreateInfo info = {};
+    info.code = code;
+    info.code_size = code_len;
+    info.entrypoint = "main";
+    info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+    info.stage = stage;
+    // One uniform buffer per stage: vertex set = 1 (MVP), fragment set = 3
+    // (fog/palette params). SDL infers the set from the stage; num_uniform_
+    // buffers is the count within that stage's uniform set.
+    info.num_uniform_buffers = 1;
+    SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
+    if (shader == nullptr) fail("SDL_CreateGPUShader failed");
+    return shader;
+}
+
+}  // namespace
+
+TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
+                                 SDL_GPUTextureFormat depth_format, GameMap const& map)
+    : m_device(device) {
+    // --- Terrain height range (fragment palette), from the map directly ---
+    // (matches drawBirdsEyeView, which normalizes against the map's own
+    // min/max height). Heights are stored in metres; convert to millimetres.
+    float min_h_m = 1e18f;
+    float max_h_m = -1e18f;
+    if (!map.layers.empty()) {
+        for (float h : map.layers[0].heights_m) {
+            min_h_m = std::min(min_h_m, h);
+            max_h_m = std::max(max_h_m, h);
+        }
+    }
+    if (min_h_m > max_h_m) {  // no samples: degenerate but safe
+        min_h_m = 0.0f;
+        max_h_m = 0.0f;
+    }
+    m_min_height_mm = min_h_m * 1000.0f;
+    m_max_height_mm = max_h_m * 1000.0f;
+
+    // --- Build + flatten the mesh into one vertex + one index buffer ---
+    // Chunk indices are chunk-local; each chunk draws with a base vertex
+    // offset so a single pair of buffers holds the whole terrain.
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map);
+    std::vector<TerrainVertex> vertices;
+    std::vector<std::uint32_t> indices;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.indices.empty()) continue;
+        ChunkDraw draw;
+        draw.first_index = static_cast<std::uint32_t>(indices.size());
+        draw.num_indices = static_cast<std::uint32_t>(chunk.indices.size());
+        draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        m_chunks.push_back(draw);
+        vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
+        indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
+    }
+
+    std::uint32_t const vertex_bytes =
+        static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
+    std::uint32_t const index_bytes =
+        static_cast<std::uint32_t>(indices.size() * sizeof(std::uint32_t));
+
+    if (vertex_bytes > 0 && index_bytes > 0) {
+        SDL_GPUBufferCreateInfo vbuf_info = {};
+        vbuf_info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+        vbuf_info.size = vertex_bytes;
+        m_vertex_buffer = SDL_CreateGPUBuffer(device, &vbuf_info);
+        if (m_vertex_buffer == nullptr) fail("SDL_CreateGPUBuffer (vertex) failed");
+
+        SDL_GPUBufferCreateInfo ibuf_info = {};
+        ibuf_info.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+        ibuf_info.size = index_bytes;
+        m_index_buffer = SDL_CreateGPUBuffer(device, &ibuf_info);
+        if (m_index_buffer == nullptr) fail("SDL_CreateGPUBuffer (index) failed");
+
+        // One transfer buffer holds vertices then indices, uploaded to both
+        // GPU buffers in a single copy pass.
+        SDL_GPUTransferBufferCreateInfo tbuf_info = {};
+        tbuf_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        tbuf_info.size = vertex_bytes + index_bytes;
+        SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device, &tbuf_info);
+        if (transfer == nullptr) fail("SDL_CreateGPUTransferBuffer failed");
+
+        void* mapped = SDL_MapGPUTransferBuffer(device, transfer, /*cycle=*/false);
+        if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer failed");
+        std::memcpy(mapped, vertices.data(), vertex_bytes);
+        std::memcpy(static_cast<unsigned char*>(mapped) + vertex_bytes, indices.data(),
+                    index_bytes);
+        SDL_UnmapGPUTransferBuffer(device, transfer);
+
+        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+        if (cmd == nullptr) fail("SDL_AcquireGPUCommandBuffer (upload) failed");
+        SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+
+        SDL_GPUTransferBufferLocation v_src = {};
+        v_src.transfer_buffer = transfer;
+        v_src.offset = 0;
+        SDL_GPUBufferRegion v_dst = {};
+        v_dst.buffer = m_vertex_buffer;
+        v_dst.offset = 0;
+        v_dst.size = vertex_bytes;
+        SDL_UploadToGPUBuffer(copy, &v_src, &v_dst, /*cycle=*/false);
+
+        SDL_GPUTransferBufferLocation i_src = {};
+        i_src.transfer_buffer = transfer;
+        i_src.offset = vertex_bytes;
+        SDL_GPUBufferRegion i_dst = {};
+        i_dst.buffer = m_index_buffer;
+        i_dst.offset = 0;
+        i_dst.size = index_bytes;
+        SDL_UploadToGPUBuffer(copy, &i_src, &i_dst, /*cycle=*/false);
+
+        SDL_EndGPUCopyPass(copy);
+        SDL_SubmitGPUCommandBuffer(cmd);
+        SDL_ReleaseGPUTransferBuffer(device, transfer);
+    }
+
+    // --- Graphics pipeline ---
+    SDL_GPUShader* vert =
+        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_terrain_vert_spv, k_terrain_vert_spv_len);
+    SDL_GPUShader* frag =
+        createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_terrain_frag_spv, k_terrain_frag_spv_len);
+
+    SDL_GPUVertexBufferDescription vbuf_desc = {};
+    vbuf_desc.slot = 0;
+    vbuf_desc.pitch = sizeof(TerrainVertex);
+    vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    vbuf_desc.instance_step_rate = 0;
+
+    SDL_GPUVertexAttribute attrs[2] = {};
+    attrs[0].location = 0;  // in_position
+    attrs[0].buffer_slot = 0;
+    attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attrs[0].offset = offsetof(TerrainVertex, position);
+    attrs[1].location = 1;  // in_normal
+    attrs[1].buffer_slot = 0;
+    attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attrs[1].offset = offsetof(TerrainVertex, normal);
+
+    SDL_GPUColorTargetDescription color_target = {};
+    color_target.format = color_format;
+
+    SDL_GPUGraphicsPipelineCreateInfo pipe = {};
+    pipe.vertex_shader = vert;
+    pipe.fragment_shader = frag;
+    pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
+    pipe.vertex_input_state.num_vertex_buffers = 1;
+    pipe.vertex_input_state.vertex_attributes = attrs;
+    pipe.vertex_input_state.num_vertex_attributes = 2;
+    pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    // Cull NONE for this milestone: terrain is the only geometry, so culling
+    // buys nothing yet and a wrongly-configured cull would silently blank the
+    // frame. (No winding inversion to worry about -- SDL_GPU NDC is y-up and
+    // the projection bakes no flip, so world-space CCW stays CCW on screen.)
+    // Back-face culling can arrive with the entity pass (item 2b).
+    pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    // Depth: near->0, far->1 (Vulkan RH zero-to-one, camera3d.hpp), so nearer
+    // fragments have smaller depth -> compare LESS, clear to 1.0 (in
+    // GpuContext).
+    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    pipe.depth_stencil_state.enable_depth_test = true;
+    pipe.depth_stencil_state.enable_depth_write = true;
+    pipe.target_info.color_target_descriptions = &color_target;
+    pipe.target_info.num_color_targets = 1;
+    pipe.target_info.depth_stencil_format = depth_format;
+    pipe.target_info.has_depth_stencil_target = true;
+
+    m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
+    // Shaders are baked into the pipeline; release the standalone handles.
+    SDL_ReleaseGPUShader(device, vert);
+    SDL_ReleaseGPUShader(device, frag);
+    if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
+}
+
+TerrainRenderer::~TerrainRenderer() {
+    if (m_device == nullptr) return;
+    if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
+    if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
+}
+
+void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
+                             float const mvp[16], float camera_x_mm, float camera_y_mm,
+                             float camera_z_mm) {
+    if (m_pipeline == nullptr || m_chunks.empty()) return;
+
+    VertUniforms vert_uniforms;
+    std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
+    FragUniforms frag_uniforms = {};
+    frag_uniforms.camera_pos_mm[0] = camera_x_mm;
+    frag_uniforms.camera_pos_mm[1] = camera_y_mm;
+    frag_uniforms.camera_pos_mm[2] = camera_z_mm;
+    frag_uniforms.height_range_mm[0] = m_min_height_mm;
+    frag_uniforms.height_range_mm[1] = m_max_height_mm;
+
+    SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    SDL_GPUBufferBinding vbind = {};
+    vbind.buffer = m_vertex_buffer;
+    vbind.offset = 0;
+    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+    SDL_GPUBufferBinding ibind = {};
+    ibind.buffer = m_index_buffer;
+    ibind.offset = 0;
+    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
+    // No culling yet -- draw every chunk (item 1a's per-chunk bounds are the
+    // hook for frustum/distance culling in a later item).
+    for (ChunkDraw const& chunk : m_chunks) {
+        SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
+                                     chunk.vertex_offset, 0);
+    }
+}
+
+}  // namespace fpsz::render3d

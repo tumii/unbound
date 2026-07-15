@@ -1,0 +1,148 @@
+#include "src/fpsz/render3d/camera3d.hpp"
+
+#include <cmath>
+
+namespace fpsz::render3d {
+
+double length(Vec3 const& v) { return std::sqrt(dot(v, v)); }
+
+Vec3 normalized(Vec3 const& v) {
+    double const len = length(v);
+    constexpr double k_min_length = 1e-12;
+    if (len < k_min_length) {
+        return v;
+    }
+    return v * (1.0 / len);
+}
+
+Mat4 Mat4::identity() {
+    Mat4 m{};
+    m.at(0, 0) = 1.0;
+    m.at(1, 1) = 1.0;
+    m.at(2, 2) = 1.0;
+    m.at(3, 3) = 1.0;
+    return m;
+}
+
+Vec4 operator*(Mat4 const& m, Vec4 const& v) {
+    return {
+        m.at(0, 0) * v.x + m.at(0, 1) * v.y + m.at(0, 2) * v.z + m.at(0, 3) * v.w,
+        m.at(1, 0) * v.x + m.at(1, 1) * v.y + m.at(1, 2) * v.z + m.at(1, 3) * v.w,
+        m.at(2, 0) * v.x + m.at(2, 1) * v.y + m.at(2, 2) * v.z + m.at(2, 3) * v.w,
+        m.at(3, 0) * v.x + m.at(3, 1) * v.y + m.at(3, 2) * v.z + m.at(3, 3) * v.w,
+    };
+}
+
+Mat4 operator*(Mat4 const& a, Mat4 const& b) {
+    Mat4 r{};
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            double sum = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                sum += a.at(row, k) * b.at(k, col);
+            }
+            r.at(row, col) = sum;
+        }
+    }
+    return r;
+}
+
+CameraBasis cameraBasis(Camera3D const& camera) {
+    double const cp = std::cos(camera.pitch);
+    double const sp = std::sin(camera.pitch);
+    double const cy = std::cos(camera.yaw);
+    double const sy = std::sin(camera.yaw);
+
+    Vec3 const forward = normalized({cp * cy, cp * sy, sp});
+    // right = normalize(forward x world_up), which reduces to (sin y, -cos y, 0)
+    // -- well defined even when looking straight up/down (cos(pitch) == 0).
+    Vec3 const right = normalized({sy, -cy, 0.0});
+    Vec3 const up = cross(right, forward);  // gluLookAt u = s x f
+    return {forward, right, up};
+}
+
+Mat4 viewMatrix(Camera3D const& camera) {
+    CameraBasis const b = cameraBasis(camera);
+    Vec3 const eye = camera.position;
+
+    Mat4 m = Mat4::identity();
+    // Rows are the view basis; translation column is -basis . eye.
+    m.at(0, 0) = b.right.x;
+    m.at(0, 1) = b.right.y;
+    m.at(0, 2) = b.right.z;
+    m.at(0, 3) = -dot(b.right, eye);
+
+    m.at(1, 0) = b.up.x;
+    m.at(1, 1) = b.up.y;
+    m.at(1, 2) = b.up.z;
+    m.at(1, 3) = -dot(b.up, eye);
+
+    m.at(2, 0) = -b.forward.x;
+    m.at(2, 1) = -b.forward.y;
+    m.at(2, 2) = -b.forward.z;
+    m.at(2, 3) = dot(b.forward, eye);
+
+    return m;
+}
+
+Mat4 projectionMatrix(Camera3D const& camera, double aspect) {
+    double const tan_half = std::tan(camera.vertical_fov * 0.5);
+    double const n = camera.near_mm;
+    double const f = camera.far_mm;
+
+    Mat4 m{};  // all zeros
+    m.at(0, 0) = 1.0 / (aspect * tan_half);
+    // No y-flip: SDL_GPU NDC is y-up on every backend (it converts for Vulkan
+    // internally -- see SDL_gpu.h "Coordinate System" and the header comment).
+    m.at(1, 1) = 1.0 / tan_half;
+    m.at(2, 2) = f / (n - f);
+    m.at(2, 3) = -(f * n) / (f - n);
+    m.at(3, 2) = -1.0;
+    return m;
+}
+
+Ray screenRay(Camera3D const& camera, double px, double py, double viewport_w, double viewport_h) {
+    CameraBasis const b = cameraBasis(camera);
+    double const aspect = viewport_w / viewport_h;
+    double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
+    double const tan_half_h = tan_half_v * aspect;
+
+    // Normalized screen coords: sx in [-1,1] (+1 right), sy in [-1,1] (+1 top;
+    // py is measured downward, hence the flip).
+    double const sx = (2.0 * px / viewport_w) - 1.0;
+    double const sy = 1.0 - (2.0 * py / viewport_h);
+
+    Vec3 const dir =
+        normalized((b.right * (sx * tan_half_h)) + (b.up * (sy * tan_half_v)) + b.forward);
+    return {camera.position, dir};
+}
+
+ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w, double viewport_h,
+                          Vec3 const& world_point) {
+    CameraBasis const b = cameraBasis(camera);
+    double const aspect = viewport_w / viewport_h;
+    double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
+    double const tan_half_h = tan_half_v * aspect;
+
+    Vec3 const d = world_point - camera.position;
+    double const depth = dot(b.forward, d);  // view-space forward distance
+    double const vx = dot(b.right, d);
+    double const vy = dot(b.up, d);
+
+    ScreenPoint out{};
+    out.depth = depth;
+    constexpr double k_min_depth = 1e-9;
+    if (depth <= k_min_depth) {
+        out.behind = true;
+        return out;
+    }
+
+    // OpenGL-style NDC (y-up); the pixel mapping applies the y-down flip.
+    double const ndc_x = vx / (tan_half_h * depth);
+    double const ndc_y = vy / (tan_half_v * depth);
+    out.x = (ndc_x + 1.0) * 0.5 * viewport_w;
+    out.y = (1.0 - ndc_y) * 0.5 * viewport_h;
+    return out;
+}
+
+}  // namespace fpsz::render3d

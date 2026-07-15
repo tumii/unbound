@@ -22,6 +22,10 @@ struct GameConfig {
     int window_width = 1280;
     int window_height = 720;
     double max_render_fps = 240.0;
+    // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
+    // path). Default "2d" until the 3D renderer reaches parity
+    // (docs/PLAN-3d-render.md). Any other value warns and keeps the default.
+    std::string render_mode = "2d";
 
     // -- Player identity --
     std::string player_name = "player";

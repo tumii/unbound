@@ -30,6 +30,7 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.window_width, defaults.window_width);
     EXPECT_EQ(round.window_height, defaults.window_height);
     EXPECT_EQ(round.max_render_fps, defaults.max_render_fps);
+    EXPECT_EQ(round.render_mode, defaults.render_mode);
     EXPECT_EQ(round.player_name, defaults.player_name);
     EXPECT_EQ(round.player_color_r, defaults.player_color_r);
     EXPECT_EQ(round.player_color_g, defaults.player_color_g);
@@ -68,6 +69,20 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.net_port, 12345);
     // Untouched keys keep their defaults.
     EXPECT_EQ(config.bind_ski.primary, "Space");
+}
+
+TEST(GameConfigTest, RenderModeParsesAndDefaults) {
+    std::vector<std::string> warnings;
+    // Default is the 2D slice view.
+    EXPECT_EQ(parseGameConfig("", &warnings).render_mode, "2d");
+    // Both accepted values parse cleanly.
+    EXPECT_EQ(parseGameConfig("render_mode = 3d\n", &warnings).render_mode, "3d");
+    EXPECT_EQ(parseGameConfig("render_mode = 2d\n", &warnings).render_mode, "2d");
+    EXPECT_TRUE(warnings.empty());
+    // Anything else warns and keeps the default.
+    GameConfig const config = parseGameConfig("render_mode = wireframe\n", &warnings);
+    EXPECT_EQ(config.render_mode, "2d");
+    EXPECT_EQ(warnings.size(), 1u);
 }
 
 TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
