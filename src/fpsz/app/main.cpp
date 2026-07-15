@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,6 +30,9 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
+#include "src/fpsz/render3d/camera3d.hpp"
+#include "src/fpsz/render3d/gpu_context.hpp"
+#include "src/fpsz/render3d/terrain_renderer.hpp"
 #include "src/fpsz/serve/config_server.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"
@@ -65,6 +69,14 @@ struct NetConfig {
 // Render color for the uncontrolled bot capsules -- a neutral gray, so they
 // read as "other agents on the field" distinct from the player's color.
 constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
+
+// Debug fly-camera tuning (docs/PLAN-3d-render.md, item 1c). Hand-edited knobs
+// for the free-fly debug camera in the 3D path -- not gameplay balance. World
+// units are millimetres; the rolling-hills map is ~800 m across.
+constexpr double k_fly_speed_mm_per_s = 120'000.0;  // 120 m/s base glide
+constexpr double k_fly_boost = 4.0;                 // Left Shift multiplier
+constexpr double k_fly_mouse_sensitivity = 0.0025;  // radians per pixel of look
+constexpr double k_fly_pitch_limit = 1.5533;        // ~89 deg, avoids gimbal flip
 
 NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
     NetConfig config;
@@ -312,6 +324,7 @@ int main(int argc, char** argv) {
                                   static_cast<float>(config.player_color_g) / 255.0f,
                                   static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
 
+    bool const render3d = config.render_mode == "3d";
     NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
     fpsz::GameMap map;
     try {
@@ -336,15 +349,28 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // The 3D path (render_mode = 3d) opens a plain window and drives it with
+    // the SDL_GPU device; the 2D path keeps the SDL_Renderer slice view. Only
+    // the window/backend setup and the present differ -- input, sim stepping,
+    // sound and the HUD are shared below.
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
-    if (!SDL_CreateWindowAndRenderer("fpsz poc", window_width, window_height, 0, &window,
-                                     &renderer)) {
-        std::printf("SDL_CreateWindowAndRenderer failed: %s\n", SDL_GetError());
-        SDL_Quit();
-        return 1;
+    if (render3d) {
+        window = SDL_CreateWindow("fpsz poc", window_width, window_height, 0);
+        if (window == nullptr) {
+            std::printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
+            SDL_Quit();
+            return 1;
+        }
+    } else {
+        if (!SDL_CreateWindowAndRenderer("fpsz poc", window_width, window_height, 0, &window,
+                                         &renderer)) {
+            std::printf("SDL_CreateWindowAndRenderer failed: %s\n", SDL_GetError());
+            SDL_Quit();
+            return 1;
+        }
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);  // needed for the fading trail
     }
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);  // needed for the fading trail
 
     fpsz::Camera camera = fpsz::makeDefaultCamera(window_width, window_height);
     fpsz::BirdsEyeCamera const birds_eye_camera =
@@ -353,8 +379,29 @@ int main(int argc, char** argv) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
-    ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-    ImGui_ImplSDLRenderer3_Init(renderer);
+    // The GPU context (3D path) owns its ImGui SDLGPU3 backend init/shutdown.
+    // The 2D path keeps the SDL_Renderer ImGui backend, unchanged.
+    std::optional<fpsz::render3d::GpuContext> gpu;
+    // The terrain draw pass (item 1c): built once from the map after the GPU
+    // device exists, matching the swapchain color format + the context's depth
+    // format. 3D path only.
+    std::optional<fpsz::render3d::TerrainRenderer> terrain_renderer;
+    if (render3d) {
+        try {
+            gpu.emplace(window);
+            terrain_renderer.emplace(gpu->device(), gpu->colorTargetFormat(),
+                                     fpsz::render3d::k_depth_format, map);
+        } catch (std::exception const& e) {
+            std::printf("GPU init failed: %s\n", e.what());
+            ImGui::DestroyContext();
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            return 1;
+        }
+    } else {
+        ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
+        ImGui_ImplSDLRenderer3_Init(renderer);
+    }
 
     fpsz::Slice active_slice;  // origin (0,0), direction +x: the original default
     // Recomputed on every respawn (below): the zoomed-out-fully scale
@@ -458,6 +505,23 @@ int main(int argc, char** argv) {
     // stale window is skipped without ever masking a real death.
     bool awaiting_respawn = false;
 
+    // Debug free-fly camera (item 1c), 3D path only. Controls (while active):
+    //   F5           toggle fly mode (grabs the mouse via relative mode)
+    //   mouse        look (yaw/pitch)
+    //   W/A/S/D      forward / left / back / right, relative to yaw
+    //   Space / E    up;  C / Q  down
+    //   Left Shift   speed boost
+    // Item 3a replaces this with the gameplay chase camera. NOTE: the sim still
+    // samples WASD every tick, so the ego keeps moving while you fly -- accepted
+    // for this debug stage.
+    fpsz::render3d::Camera3D fly_camera;
+    fly_camera.position = {0.0, -200'000.0, 300'000.0};  // south of + above center
+    fly_camera.yaw = 1.5707963267948966;                 // +pi/2: face +y (map center)
+    fly_camera.pitch = -0.6;                             // tilt down so terrain fills view
+    fly_camera.far_mm = 3'000'000.0;  // 3 km: see across the 800 m map through the fog
+    bool fly_active = false;
+    std::int64_t last_fly_ns = -1;
+
     bool running = true;
     while (running) {
         auto const frame_start = std::chrono::steady_clock::now();
@@ -475,6 +539,16 @@ int main(int argc, char** argv) {
             }
             if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_K) {
                 app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
+            }
+            // F5 toggles the debug fly camera (3D path only); relative mouse
+            // mode grabs the cursor for look while active.
+            if (render3d && event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_F5) {
+                fly_active = !fly_active;
+                SDL_SetWindowRelativeMouseMode(window, fly_active);
+                // Drain any accumulated relative motion so entering fly mode
+                // doesn't snap the view by the delta built up while inactive.
+                SDL_GetRelativeMouseState(nullptr, nullptr);
             }
             if (event.type == SDL_EVENT_KEY_DOWN && app_mode != fpsz::AppMode::k_playing) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
@@ -660,7 +734,43 @@ int main(int argc, char** argv) {
             fps_window_start = now;
         }
 
-        ImGui_ImplSDLRenderer3_NewFrame();
+        // Debug fly-camera integration (3D path). Pure presentation: it never
+        // touches the sim -- see the control comment at fly_camera's declaration.
+        if (render3d && fly_active) {
+            double dt = 0.0;
+            if (last_fly_ns >= 0)
+                dt = std::min(0.1, static_cast<double>(now_ns - last_fly_ns) / 1e9);
+            last_fly_ns = now_ns;
+
+            float rel_dx = 0.0f;
+            float rel_dy = 0.0f;
+            SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
+            fly_camera.yaw -= rel_dx * k_fly_mouse_sensitivity;    // drag right -> look right
+            fly_camera.pitch -= rel_dy * k_fly_mouse_sensitivity;  // drag up -> look up
+            fly_camera.pitch = std::clamp(fly_camera.pitch, -k_fly_pitch_limit, k_fly_pitch_limit);
+
+            bool const* keys = SDL_GetKeyboardState(nullptr);
+            bool const boost = keys[SDL_SCANCODE_LSHIFT];
+            double const speed = k_fly_speed_mm_per_s * dt * (boost ? k_fly_boost : 1.0);
+            double const cy = std::cos(fly_camera.yaw);
+            double const sy = std::sin(fly_camera.yaw);
+            fpsz::render3d::Vec3 const fwd{cy, sy, 0.0};     // horizontal forward
+            fpsz::render3d::Vec3 const right{sy, -cy, 0.0};  // matches camera right basis
+            if (keys[SDL_SCANCODE_W]) fly_camera.position = fly_camera.position + fwd * speed;
+            if (keys[SDL_SCANCODE_S]) fly_camera.position = fly_camera.position - fwd * speed;
+            if (keys[SDL_SCANCODE_D]) fly_camera.position = fly_camera.position + right * speed;
+            if (keys[SDL_SCANCODE_A]) fly_camera.position = fly_camera.position - right * speed;
+            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) fly_camera.position.z += speed;
+            if (keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) fly_camera.position.z -= speed;
+        } else {
+            last_fly_ns = now_ns;
+        }
+
+        if (render3d) {
+            gpu->newFrame();
+        } else {
+            ImGui_ImplSDLRenderer3_NewFrame();
+        }
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
@@ -683,55 +793,81 @@ int main(int argc, char** argv) {
                            window_width, window_height);
         }
 
-        if (app_mode == fpsz::AppMode::k_playing) {
+        // Debug force arrows use the 2D camera projection; the 3D path renders
+        // only the HUD for now (ported in a later plan item, 3c).
+        if (!render3d && app_mode == fpsz::AppMode::k_playing) {
             fpsz::drawDebugVectors(camera, active_slice, snapshot);
         }
 
         ImGui::Render();
 
-        SDL_SetRenderDrawColor(renderer, 20, 20, 30, 255);
-        SDL_RenderClear(renderer);
-
-        if (app_mode == fpsz::AppMode::k_playing) {
-            fpsz::drawGround(renderer, camera, map, active_slice, window_width, window_height);
-            fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns, snapshot.suit_type);
-            // Other agents on the slice, drawn before (under) the ego so the
-            // player's own capsule stays on top where they overlap. Agents
-            // with a roster entry are real players (their announced name +
-            // color); the rest are bots (derived name, neutral gray).
-            auto const roster_shared = roster_buffer.readShared();
-            for (fpsz::PlayerState const& other : bots) {
-                fpsz::PlayerTag const* tag = nullptr;
-                for (fpsz::PlayerTag const& candidate : *roster_shared) {
-                    if (candidate.agent_id == other.agent_id) {
-                        tag = &candidate;
-                        break;
-                    }
-                }
-                SDL_FColor const color =
-                    tag != nullptr ? SDL_FColor{static_cast<float>(tag->color_r) / 255.0f,
-                                                static_cast<float>(tag->color_g) / 255.0f,
-                                                static_cast<float>(tag->color_b) / 255.0f, 1.0f}
-                                   : k_bot_color;
-                char const* name = tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
-                fpsz::drawPlayer(renderer, camera, active_slice, other, color, name);
-            }
-            fpsz::drawPlayer(renderer, camera, active_slice, snapshot, player_color,
-                             config.player_name.c_str());
-            for (auto const& [id, entries] : projectile_trails) {
-                fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
-            }
-            fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
-            fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
+        if (render3d) {
+            // Terrain under the HUD, over the fog/clear color (20,20,30). MVP is
+            // projection * view (model = identity: terrain verts are already in
+            // world millimetres); narrow the double math to float32 at upload,
+            // column-major order preserved (camera3d.hpp).
+            double const aspect =
+                static_cast<double>(window_width) / static_cast<double>(window_height);
+            fpsz::render3d::Mat4 const view = fpsz::render3d::viewMatrix(fly_camera);
+            fpsz::render3d::Mat4 const proj = fpsz::render3d::projectionMatrix(fly_camera, aspect);
+            fpsz::render3d::Mat4 const mvp = proj * view;
+            float mvp_f[16];
+            for (int i = 0; i < 16; ++i) mvp_f[i] = static_cast<float>(mvp.data[i]);
+            float const cam_x = static_cast<float>(fly_camera.position.x);
+            float const cam_y = static_cast<float>(fly_camera.position.y);
+            float const cam_z = static_cast<float>(fly_camera.position.z);
+            gpu->renderFrame(SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
+                             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+                                 terrain_renderer->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
+                             });
         } else {
-            fpsz::Vec3d const* spawn_marker =
-                app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
-                                                                        : nullptr;
-            fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker, mouse_x, mouse_y);
-        }
+            SDL_SetRenderDrawColor(renderer, 20, 20, 30, 255);
+            SDL_RenderClear(renderer);
 
-        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        SDL_RenderPresent(renderer);
+            if (app_mode == fpsz::AppMode::k_playing) {
+                fpsz::drawGround(renderer, camera, map, active_slice, window_width, window_height);
+                fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns,
+                                snapshot.suit_type);
+                // Other agents on the slice, drawn before (under) the ego so the
+                // player's own capsule stays on top where they overlap. Agents
+                // with a roster entry are real players (their announced name +
+                // color); the rest are bots (derived name, neutral gray).
+                auto const roster_shared = roster_buffer.readShared();
+                for (fpsz::PlayerState const& other : bots) {
+                    fpsz::PlayerTag const* tag = nullptr;
+                    for (fpsz::PlayerTag const& candidate : *roster_shared) {
+                        if (candidate.agent_id == other.agent_id) {
+                            tag = &candidate;
+                            break;
+                        }
+                    }
+                    SDL_FColor const color =
+                        tag != nullptr ? SDL_FColor{static_cast<float>(tag->color_r) / 255.0f,
+                                                    static_cast<float>(tag->color_g) / 255.0f,
+                                                    static_cast<float>(tag->color_b) / 255.0f, 1.0f}
+                                       : k_bot_color;
+                    char const* name =
+                        tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
+                    fpsz::drawPlayer(renderer, camera, active_slice, other, color, name);
+                }
+                fpsz::drawPlayer(renderer, camera, active_slice, snapshot, player_color,
+                                 config.player_name.c_str());
+                for (auto const& [id, entries] : projectile_trails) {
+                    fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
+                }
+                fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
+                fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
+            } else {
+                fpsz::Vec3d const* spawn_marker =
+                    app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
+                                                                            : nullptr;
+                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker, mouse_x,
+                                       mouse_y);
+            }
+
+            ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+            SDL_RenderPresent(renderer);
+        }
 
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
         if (frame_elapsed < min_frame_duration) {
@@ -744,11 +880,18 @@ int main(int argc, char** argv) {
     sound_thread.request_stop();
     sound_thread.join();
 
-    ImGui_ImplSDLRenderer3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    // The GPU context (3D path) shuts down its own ImGui backends and releases
+    // the device in its destructor; the 2D path shuts down the SDL_Renderer
+    // backend explicitly. Either way the ImGui context is destroyed last.
+    if (render3d) {
+        gpu.reset();
+    } else {
+        ImGui_ImplSDLRenderer3_Shutdown();
+        ImGui_ImplSDL3_Shutdown();
+    }
     ImGui::DestroyContext();
 
-    SDL_DestroyRenderer(renderer);
+    if (renderer != nullptr) SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;

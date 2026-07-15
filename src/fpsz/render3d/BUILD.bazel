@@ -1,0 +1,139 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//tools/shaders:shader.bzl", "glsl_shader")
+
+# The 3D render path's GPU backend (docs/PLAN-3d-render.md, item 0c): owns the
+# SDL_GPUDevice, claims the window, and drives the ImGui SDLGPU3 backend for a
+# clear-color-plus-HUD frame. Real geometry pipelines land in later items.
+cc_library(
+    name = "render3d",
+    srcs = ["gpu_context.cpp"],
+    hdrs = ["gpu_context.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+        "@imgui//:imgui_sdlgpu3",
+    ],
+)
+
+# Terrain shaders (docs/PLAN-3d-render.md, item 1c): MVP transform + height/
+# slope palette with distance fog, matching the 2D birds-eye view.
+glsl_shader(
+    name = "terrain_vert",
+    src = "shaders/terrain.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "terrain_frag",
+    src = "shaders/terrain.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Terrain draw pass (docs/PLAN-3d-render.md, item 1c): uploads the mesh once,
+# owns the graphics pipeline, and records per-chunk indexed draws.
+cc_library(
+    name = "terrain_renderer",
+    srcs = ["terrain_renderer.cpp"],
+    hdrs = ["terrain_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_frag",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/fpsz/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure camera math (docs/PLAN-3d-render.md, item 1b): view/projection matrices,
+# picking rays, and screen projection. Standard-library only -- no SDL, no
+# mp-units, no I/O -- so it is exercised entirely by gtest.
+cc_library(
+    name = "camera3d",
+    srcs = ["camera3d.cpp"],
+    hdrs = ["camera3d.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "camera3d_test",
+    srcs = ["camera3d_test.cc"],
+    deps = [
+        ":camera3d",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure terrain mesh builder (docs/PLAN-3d-render.md, item 1a): turns layer 0
+# of a GameMap heightfield into per-chunk vertex/index buffers. Standard-
+# library only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "terrain_mesh",
+    srcs = ["terrain_mesh.cpp"],
+    hdrs = ["terrain_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "terrain_mesh_test",
+    srcs = ["terrain_mesh_test.cc"],
+    deps = [
+        ":terrain_mesh",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure primitive mesh generators (docs/PLAN-3d-render.md, item 2a): capsule,
+# UV sphere, and unit billboard quad, in the same TerrainVertex layout as the
+# terrain mesh. Standard-library only -- no SDL, no mp-units, no I/O --
+# exercised entirely by gtest.
+cc_library(
+    name = "primitives",
+    srcs = ["primitives.cpp"],
+    hdrs = ["primitives.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+    ],
+)
+
+cc_test(
+    name = "primitives_test",
+    srcs = ["primitives_test.cc"],
+    deps = [
+        ":primitives",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
+# vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
+# Real render3d geometry/pipelines land in later plan items.
+
+glsl_shader(
+    name = "basic_vert",
+    src = "shaders/basic.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "basic_frag",
+    src = "shaders/basic.frag",
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "shader_embed_test",
+    srcs = ["shader_embed_test.cc"],
+    deps = [
+        ":basic_frag",
+        ":basic_vert",
+        "@googletest//:gtest_main",
+    ],
+)

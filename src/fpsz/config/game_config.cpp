@@ -117,6 +117,12 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             ok = parseInt(value, 240, 16384, &config.window_height);
         } else if (key == "max_render_fps") {
             ok = parseDouble(value, 10.0, 1000.0, &config.max_render_fps);
+        } else if (key == "render_mode") {
+            if (value == "2d" || value == "3d") {
+                config.render_mode = value;
+            } else {
+                ok = false;
+            }
         } else if (key == "player_name") {
             config.player_name = value;
         } else if (key == "player_color") {
@@ -173,6 +179,7 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "window_width = " << config.window_width << "\n"
         << "window_height = " << config.window_height << "\n"
         << "max_render_fps = " << config.max_render_fps << "\n"
+        << "render_mode = " << config.render_mode << "\n"
         << "\n"
         << "player_name = " << config.player_name << "\n"
         << "player_color = " << color << "\n"

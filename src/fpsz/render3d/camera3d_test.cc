@@ -1,0 +1,220 @@
+#include "src/fpsz/render3d/camera3d.hpp"
+
+#include <cmath>
+
+#include "gtest/gtest.h"
+
+namespace fpsz::render3d {
+namespace {
+
+constexpr double k_eps = 1e-9;
+
+Vec4 toHomogeneous(Vec3 const& v) { return {v.x, v.y, v.z, 1.0}; }
+
+// --- Mat4 basics -----------------------------------------------------------
+
+TEST(Mat4Test, IdentityMapsVectorToItself) {
+    Vec4 const v{3.0, -4.0, 5.0, 1.0};
+    Vec4 const r = Mat4::identity() * v;
+    EXPECT_NEAR(r.x, 3.0, k_eps);
+    EXPECT_NEAR(r.y, -4.0, k_eps);
+    EXPECT_NEAR(r.z, 5.0, k_eps);
+    EXPECT_NEAR(r.w, 1.0, k_eps);
+}
+
+TEST(Mat4Test, MultiplyComposesTransforms) {
+    // (A * B) * v == A * (B * v) for arbitrary A, B, v.
+    Mat4 a{};
+    Mat4 b{};
+    for (int i = 0; i < 16; ++i) {
+        a.data[i] = static_cast<double>(i + 1);
+        b.data[i] = static_cast<double>((i * 7) % 13) - 6.0;
+    }
+    Vec4 const v{1.5, -2.0, 0.25, 1.0};
+    Vec4 const lhs = (a * b) * v;
+    Vec4 const rhs = a * (b * v);
+    EXPECT_NEAR(lhs.x, rhs.x, 1e-9);
+    EXPECT_NEAR(lhs.y, rhs.y, 1e-9);
+    EXPECT_NEAR(lhs.z, rhs.z, 1e-9);
+    EXPECT_NEAR(lhs.w, rhs.w, 1e-9);
+}
+
+// --- View matrix -----------------------------------------------------------
+
+// Camera at (1000,2000,500), yaw=pitch=0 => forward=+x, right=-y, up=+z.
+// For P = eye + (dx,dy,dz), view = (right.d, up.d, -forward.d) = (-dy, dz, -dx).
+TEST(ViewMatrixTest, ZeroYawPitchMapsHandPickedPoints) {
+    Camera3D cam;
+    cam.position = {1000.0, 2000.0, 500.0};
+    cam.yaw = 0.0;
+    cam.pitch = 0.0;
+    Mat4 const view = viewMatrix(cam);
+
+    // Point 10mm ahead(+x), 20mm to +y, 30mm up(+z) from the eye.
+    Vec3 const p{1010.0, 2020.0, 530.0};
+    Vec4 const vv = view * toHomogeneous(p);
+    EXPECT_NEAR(vv.x, -20.0, 1e-6);  // right = -y  => -(+20)
+    EXPECT_NEAR(vv.y, 30.0, 1e-6);   // up = +z
+    EXPECT_NEAR(vv.z, -10.0, 1e-6);  // forward = +x, view z = -forward.d
+    EXPECT_NEAR(vv.w, 1.0, k_eps);
+
+    // The eye itself maps to the view-space origin.
+    Vec4 const at_eye = view * toHomogeneous(cam.position);
+    EXPECT_NEAR(at_eye.x, 0.0, 1e-6);
+    EXPECT_NEAR(at_eye.y, 0.0, 1e-6);
+    EXPECT_NEAR(at_eye.z, 0.0, 1e-6);
+}
+
+TEST(ViewMatrixTest, PointDirectlyAheadHasNegativeViewZ) {
+    Camera3D cam;
+    cam.position = {0.0, 0.0, 0.0};
+    Mat4 const view = viewMatrix(cam);
+    Vec4 const vv = view * toHomogeneous({100.0, 0.0, 0.0});  // straight ahead
+    EXPECT_NEAR(vv.x, 0.0, 1e-6);
+    EXPECT_NEAR(vv.y, 0.0, 1e-6);
+    EXPECT_NEAR(vv.z, -100.0, 1e-6);  // in front => negative view z
+}
+
+// --- Projection matrix -----------------------------------------------------
+
+TEST(ProjectionMatrixTest, NearCenterMapsToDepthZeroFarToOne) {
+    Camera3D cam;
+    cam.vertical_fov = 1.2;
+    cam.near_mm = 250.0;
+    cam.far_mm = 500000.0;
+    Mat4 const proj = projectionMatrix(cam, 16.0 / 9.0);
+
+    // View-space centre points on the near and far planes (camera looks -z).
+    Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
+    ASSERT_GT(std::abs(near_clip.w), k_eps);
+    EXPECT_NEAR(near_clip.z / near_clip.w, 0.0, 1e-9);
+
+    Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
+    ASSERT_GT(std::abs(far_clip.w), k_eps);
+    EXPECT_NEAR(far_clip.z / far_clip.w, 1.0, 1e-9);
+}
+
+TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
+    Camera3D cam;
+    Mat4 const proj = projectionMatrix(cam, 1.0);
+    // A point above the centre (view +y) must land at POSITIVE ndc y: SDL_GPU
+    // NDC is y-up on all backends (it flips internally for Vulkan), so no
+    // y-flip may be baked into the projection.
+    Vec4 const clip = proj * Vec4{0.0, 10.0, -1000.0, 1.0};
+    EXPECT_GT(clip.y / clip.w, 0.0);
+}
+
+// --- screenRay -------------------------------------------------------------
+
+TEST(ScreenRayTest, CenterRayEqualsCameraForward) {
+    Camera3D cam;
+    cam.position = {500.0, -300.0, 1200.0};
+    cam.yaw = 0.7;
+    cam.pitch = 0.3;
+    double const w = 1920.0;
+    double const h = 1080.0;
+
+    Ray const r = screenRay(cam, w / 2.0, h / 2.0, w, h);
+    CameraBasis const b = cameraBasis(cam);
+
+    EXPECT_NEAR(r.origin.x, cam.position.x, k_eps);
+    EXPECT_NEAR(r.origin.y, cam.position.y, k_eps);
+    EXPECT_NEAR(r.origin.z, cam.position.z, k_eps);
+
+    EXPECT_NEAR(r.direction.x, b.forward.x, 1e-9);
+    EXPECT_NEAR(r.direction.y, b.forward.y, 1e-9);
+    EXPECT_NEAR(r.direction.z, b.forward.z, 1e-9);
+    EXPECT_NEAR(length(r.direction), 1.0, 1e-12);
+}
+
+TEST(ScreenRayTest, HorizontalEdgeRaysAreSymmetric) {
+    Camera3D cam;
+    cam.yaw = 0.4;
+    cam.pitch = -0.2;
+    double const w = 800.0;
+    double const h = 600.0;
+    CameraBasis const b = cameraBasis(cam);
+
+    Ray const left = screenRay(cam, 0.0, h / 2.0, w, h);
+    Ray const right = screenRay(cam, w, h / 2.0, w, h);
+
+    // Equal forward and up components, opposite (mirrored) right component.
+    EXPECT_NEAR(dot(left.direction, b.forward), dot(right.direction, b.forward), 1e-12);
+    EXPECT_NEAR(dot(left.direction, b.up), 0.0, 1e-12);
+    EXPECT_NEAR(dot(right.direction, b.up), 0.0, 1e-12);
+    EXPECT_NEAR(dot(left.direction, b.right), -dot(right.direction, b.right), 1e-12);
+}
+
+TEST(ScreenRayTest, VerticalEdgeRaysAreSymmetric) {
+    Camera3D cam;
+    cam.yaw = -0.9;
+    cam.pitch = 0.15;
+    double const w = 1024.0;
+    double const h = 768.0;
+    CameraBasis const b = cameraBasis(cam);
+
+    Ray const top = screenRay(cam, w / 2.0, 0.0, w, h);
+    Ray const bottom = screenRay(cam, w / 2.0, h, w, h);
+
+    EXPECT_NEAR(dot(top.direction, b.forward), dot(bottom.direction, b.forward), 1e-12);
+    EXPECT_NEAR(dot(top.direction, b.right), 0.0, 1e-12);
+    EXPECT_NEAR(dot(bottom.direction, b.right), 0.0, 1e-12);
+    // Top pixel (py=0) is above centre => +up; bottom is -up.
+    EXPECT_GT(dot(top.direction, b.up), 0.0);
+    EXPECT_NEAR(dot(top.direction, b.up), -dot(bottom.direction, b.up), 1e-12);
+}
+
+// --- worldToScreen round-trip ---------------------------------------------
+
+TEST(WorldToScreenTest, RoundTripsWithScreenRay) {
+    Camera3D cam;
+    cam.position = {-1234.0, 5678.0, 900.0};
+    cam.yaw = 1.1;
+    cam.pitch = -0.35;
+    cam.vertical_fov = 1.0;
+    double const w = 1280.0;
+    double const h = 720.0;
+
+    double const pixels[][2] = {
+        {w / 2.0, h / 2.0}, {10.0, 10.0}, {w - 5.0, 30.0}, {200.0, h - 40.0}, {900.0, 400.0}};
+    double const distances[] = {500.0, 5000.0, 100000.0};
+
+    CameraBasis const b = cameraBasis(cam);
+    for (auto const& px : pixels) {
+        Ray const r = screenRay(cam, px[0], px[1], w, h);
+        // Reported depth is the view-space forward distance: t projected onto
+        // the camera forward axis (< t for off-centre rays).
+        double const fwd_component = dot(b.forward, r.direction);
+        for (double t : distances) {
+            Vec3 const world = r.origin + r.direction * t;
+            ScreenPoint const sp = worldToScreen(cam, w, h, world);
+            EXPECT_FALSE(sp.behind);
+            EXPECT_NEAR(sp.x, px[0], 1e-6) << "px=" << px[0] << " t=" << t;
+            EXPECT_NEAR(sp.y, px[1], 1e-6) << "py=" << px[1] << " t=" << t;
+            EXPECT_NEAR(sp.depth, t * fwd_component, 1e-6);
+        }
+    }
+}
+
+TEST(WorldToScreenTest, FlagsPointsBehindCamera) {
+    Camera3D cam;
+    cam.position = {0.0, 0.0, 0.0};
+    cam.yaw = 0.5;
+    cam.pitch = 0.2;
+    CameraBasis const b = cameraBasis(cam);
+    double const w = 640.0;
+    double const h = 480.0;
+
+    Vec3 const behind = cam.position - b.forward * 1000.0;
+    ScreenPoint const sp = worldToScreen(cam, w, h, behind);
+    EXPECT_TRUE(sp.behind);
+
+    Vec3 const front = cam.position + b.forward * 1000.0;
+    ScreenPoint const sp_front = worldToScreen(cam, w, h, front);
+    EXPECT_FALSE(sp_front.behind);
+    EXPECT_NEAR(sp_front.x, w / 2.0, 1e-6);
+    EXPECT_NEAR(sp_front.y, h / 2.0, 1e-6);
+}
+
+}  // namespace
+}  // namespace fpsz::render3d

@@ -43,3 +43,18 @@ cc_library(
         "@@//third_party/sdl3",
     ],
 )
+
+cc_library(
+    name = "imgui_sdlgpu3",
+    srcs = [
+        "backends/imgui_impl_sdlgpu3.cpp",
+        "backends/imgui_impl_sdlgpu3_shaders.h",
+    ],
+    hdrs = ["backends/imgui_impl_sdlgpu3.h"],
+    includes = ["backends"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":imgui",
+        "@@//third_party/sdl3",
+    ],
+)
