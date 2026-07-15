@@ -325,26 +325,39 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, S
     return state;
 }
 
-// Turns observed world changes into sound events. A newly-seen projectile id
-// => a fire sound; a newly-seen explosion => an explosion sound; all tagged
-// with the given ORIGIN. The producer picks the origin: the predicted world's
-// own shots are k_local (instant feedback), server snapshots are k_remote
-// (confirmation) -- so your own disc is a crisp local fire, and the blast the
-// server confirms is a remote explosion. Bounded so the seen-sets can't grow
-// forever; reset() on a world reset (respawn/rejoin).
+// Now-ns on the process-monotonic steady_clock -- the wall-clock a sound event
+// is stamped with (shared with the sound thread, which schedules against the
+// same clock).
+std::int64_t nowNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+// The PREDICTED-path sound producer: turns observed world changes into sound
+// events by DIFFING (a newly-seen projectile id => a fire; a newly-seen
+// explosion => an explosion). This idempotent seen-set is what a predicted
+// client needs -- reconciliation replays stepWorld many times, so consuming its
+// events directly would re-fire a sound per replay; the seen-set collapses
+// those. (Authoritative, once-per-tick paths consume GameServer/GameHost
+// events() directly instead -- see pushEventSounds.) `origin` tags local
+// (predicted own action) vs remote (server-confirmed); `play_at_ns` is when the
+// tone should play. Bounded so the seen-sets can't grow forever; reset() on a
+// world reset (respawn/rejoin).
 class SoundDiffer {
    public:
     void emit(std::vector<ProjectileState> const& projectiles,
-              std::vector<Explosion> const& explosions, SoundOrigin origin, SoundQueue* queue) {
+              std::vector<Explosion> const& explosions, SoundOrigin origin, std::int64_t play_at_ns,
+              SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin});
+                queue->push(SoundEvent{SoundKind::k_fire, origin, play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {
             std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
             if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{SoundKind::k_explosion, origin});
+                queue->push(SoundEvent{SoundKind::k_explosion, origin, play_at_ns});
             }
         }
         if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
@@ -359,6 +372,22 @@ class SoundDiffer {
     std::unordered_set<std::uint64_t> m_seen_projectiles;
     std::unordered_set<std::int64_t> m_seen_explosions;
 };
+
+// The AUTHORITATIVE-path sound producer: pushes one sound per fire/explosion
+// event straight from a stepWorld event stream (GameServer/GameHost events()),
+// which is produced exactly once per tick -- no diffing or dedup needed. Used
+// by the host and the local non-networked path (their world is truth). For now
+// every event sounds at `play_at_ns` (the tick it happened == now); the
+// look-ahead will pass a per-event future time so impacts sound exactly on time.
+void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
+                     SoundQueue* queue) {
+    for (std::size_t i = 0; i < events.fires.size(); ++i) {
+        queue->push(SoundEvent{SoundKind::k_fire, origin, play_at_ns});
+    }
+    for (std::size_t i = 0; i < events.explosions.size(); ++i) {
+        queue->push(SoundEvent{SoundKind::k_explosion, origin, play_at_ns});
+    }
+}
 
 // Render-side scoreboard rows from the authoritative server's stats map.
 static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
@@ -541,8 +570,17 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
         stats_buffer->publish(scoresFromServer(server));
-        sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
-                          SoundOrigin::k_local, sound_queue);
+        // Sounds are this machine's own -> local origin, played asap. Networked:
+        // the rendered world is the PREDICTED client (replayed on reconcile), so
+        // the idempotent diff produces them. Non-networked: the rendered world is
+        // the authoritative server, so consume its once-per-tick events directly.
+        std::int64_t const sound_now_ns = nowNs();
+        if (k_networked) {
+            sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
+                              SoundOrigin::k_local, sound_now_ns, sound_queue);
+        } else {
+            pushEventSounds(server.events(), SoundOrigin::k_local, sound_now_ns, sound_queue);
+        }
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -598,8 +636,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     std::uint64_t last_processed_request_id = 0;
-    // The host renders its own authoritative world -> all sounds local-origin.
-    SoundDiffer sound_differ;
+    // The host renders its own authoritative world -> all sounds local-origin,
+    // consumed straight from the once-per-tick event stream (no diffing).
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                  explosion_buffer);
 
@@ -632,8 +670,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                          e.damage_taken, e.top_speed_mm_s});
         }
         stats_buffer->publish(std::move(scores));
-        sound_differ.emit(host.state().projectiles, host.state().explosions, SoundOrigin::k_local,
-                          sound_queue);
+        pushEventSounds(host.events(), SoundOrigin::k_local, nowNs(), sound_queue);
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer);
 
@@ -782,7 +819,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         for (ProjectileState const& p : snapshot.projectiles) {
             if (p.owner != local_id) others.push_back(p);
         }
-        remote_sound_differ.emit(others, snapshot.explosions, SoundOrigin::k_remote, sound_queue);
+        remote_sound_differ.emit(others, snapshot.explosions, SoundOrigin::k_remote, nowNs(),
+                                 sound_queue);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
@@ -1008,7 +1046,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
-        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, sound_queue);
+        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(), sound_queue);
         remote_entities.sample(toNanos(client->tick()), k_tick_ns, &render_world.projectiles,
                                &render_world.explosions);
         std::erase_if(render_world.projectiles,

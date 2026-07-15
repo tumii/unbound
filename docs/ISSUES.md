@@ -49,8 +49,11 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
 - Sounds are **synthesized tones**, not samples; swap for asset-based audio
   when sound design starts. No spatialization/volume-by-distance yet.
-- Sounds concatenate in one SDL stream (no mixing); rapid bursts drop events
-  past a ~120 ms queue. Fine for now; proper mixing later.
+- **Look-ahead lead not wired** — every sound plays at `play_at_ns = now`, so
+  impacts still sound as they land, not queued a few ticks early. The `SoundMixer`
+  + `play_at_ns` scheduling are in (overlap mixing + no burst-drop done); the
+  `m`-ahead producer (Phase 1b) fills the lead, after the small–small collision
+  cut. See [PLAN-prediction-buffer.md](PLAN-prediction-buffer.md).
 
 ## Config / features not yet enforced
 

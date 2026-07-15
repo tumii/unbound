@@ -72,13 +72,19 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - Sounds "render" on their own thread (`runSoundThread`, SDL audio), fed a
   `SoundQueue` the session threads push into — the audio counterpart of the
   render loop. Tones are synthesized (no asset files); `synthesize()` is a pure
-  kind/origin→ToneSpec map (unit-tested). Events carry an **origin**: your own
-  shots fire an instant **local** sound from prediction, others' shots + all
-  explosions get a **remote** confirmation from the authoritative snapshot (the
-  two variants of a kind differ). Producers derive events by diffing the worlds
-  they already publish (`SoundDiffer`, no sim API change). No device ⇒ silent,
-  still playable. Kinds so far: fire, explosion (kill/death sounds later, from
-  the event stream which has attribution).
+  kind/origin→ToneSpec map (unit-tested). Events carry an **origin** (your own
+  predicted shots sound **local** and instant; others' shots + explosions get a
+  **remote** confirmation) and a **`play_at_ns`** target on the shared
+  steady_clock.
+- A pure, unit-tested **`SoundMixer`** schedules each tone at its `play_at_ns`
+  and **mixes** overlapping ones into one stream (a hit and its remote
+  confirmation sound at once) — replacing the old concatenate-and-drop-bursts.
+- Producers split by authority: the host and local non-networked path push
+  straight from the once-per-tick `stepWorld` **event stream** (`events()` /
+  `pushEventSounds`, typed `FireEvent`/`ExplosionEvent`); the predicted client /
+  local-networked path keeps the idempotent `SoundDiffer` (replay-safe). No
+  device ⇒ silent, still playable. Kinds: fire, explosion. Not yet: the
+  look-ahead lead (schedule impacts a few ticks early), kill/death sounds.
 
 **App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
