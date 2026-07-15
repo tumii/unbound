@@ -52,16 +52,34 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue) {
     }
     SDL_ResumeAudioStreamDevice(stream);
 
-    // Sounds are queued (concatenated) into one stream, not mixed; drop new
-    // ones once ~120ms is already pending so rapid fire can't build unbounded
-    // latency. A dropped blip in a burst is imperceptible.
-    int const max_queued_bytes = k_sample_rate * static_cast<int>(sizeof(float)) * 120 / 1000;
+    // Each drained event is rendered to PCM and scheduled onto the SoundMixer at
+    // its play time; the mixer MIXES overlapping tones (a hit and its remote
+    // confirmation sound together) instead of the old serialize-into-one-stream
+    // (which dropped bursts past a latency cap). We keep a couple of 10ms chunks
+    // queued at the device so the ~5ms poll can't underrun -- small enough that
+    // a tone scheduled a few ticks early (the look-ahead) still lands in a
+    // not-yet-produced chunk rather than the fixed buffer latency.
+    SoundMixer mixer(k_sample_rate);
+    constexpr int k_chunk_frames = k_sample_rate / 100;  // 10ms, exact at 44100
+    constexpr int k_chunk_bytes = k_chunk_frames * static_cast<int>(sizeof(float));
+    constexpr int k_target_buffered_chunks = 2;  // ~20ms of headroom
+    auto const now_ns = [] {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    };
     while (!stop_token.stop_requested()) {
         for (SoundEvent const& event : queue->drain()) {
-            if (SDL_GetAudioStreamQueued(stream) > max_queued_bytes) continue;
-            std::vector<float> const pcm = renderTone(synthesize(event));
-            SDL_PutAudioStreamData(stream, pcm.data(),
-                                   static_cast<int>(pcm.size() * sizeof(float)));
+            mixer.schedule(event.play_at_ns, renderTone(synthesize(event)));
+        }
+        // Top the device queue back up to the target buffered chunks (bounded so
+        // a failed PutAudioStreamData can't spin).
+        for (int i = 0; i <= k_target_buffered_chunks &&
+                        SDL_GetAudioStreamQueued(stream) < k_target_buffered_chunks * k_chunk_bytes;
+             ++i) {
+            std::vector<float> const chunk = mixer.renderChunk(now_ns(), k_chunk_frames);
+            SDL_PutAudioStreamData(stream, chunk.data(),
+                                   static_cast<int>(chunk.size() * sizeof(float)));
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

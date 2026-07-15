@@ -169,5 +169,60 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
     EXPECT_LT(toMillimeters(a.agents.front().position.z), 5000);
 }
 
+// stepWorld surfaces its fire/explosion events (the authoritative, typed source
+// sounds consume -- no world-diffing guesswork). The ego holds the chaingun
+// trigger on a duty cycle, and the falling grenade fuses/detonates within the
+// window, so both kinds must appear, owner-tagged and kind-typed, each stamped
+// with the tick that produced it.
+TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
+    GameMap const map = makeFlatMap();
+    WorldState world = makeInitialWorld();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, world.agents.size());
+
+    int fire_count = 0;
+    int ego_chaingun_fires = 0;
+    int explosion_count = 0;
+    bool grenade_exploded = false;
+    for (int t = 0; t < ticks; ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, inputs[t], map, /*timing_out=*/nullptr, &events);
+        for (FireEvent const& f : events.fires) {
+            ++fire_count;
+            EXPECT_EQ(toNanos(f.tick), toNanos(world.tick));  // stamped with its tick
+            if (f.owner == 0 && f.kind == ProjectileKind::k_chaingun_round) ++ego_chaingun_fires;
+        }
+        for (ExplosionEvent const& e : events.explosions) {
+            ++explosion_count;
+            EXPECT_EQ(toNanos(e.tick), toNanos(world.tick));
+            if (e.kind == ProjectileKind::k_grenade) grenade_exploded = true;
+        }
+    }
+    EXPECT_GT(fire_count, 0);
+    EXPECT_GT(ego_chaingun_fires, 0);
+    EXPECT_GT(explosion_count, 0);
+    EXPECT_TRUE(grenade_exploded);
+}
+
+// The event stream is a pure side-channel: whether or not the caller collects
+// events, the authoritative trajectory is bit-identical (nullptr is the
+// client/replay hot path). If this fails, emitting events changed the sim.
+TEST(ReplayTest, EventsOutDoesNotPerturbTheSim) {
+    GameMap const map = makeFlatMap();
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 150;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    WorldState with_events = initial;
+    WorldState without_events = initial;
+    for (int t = 0; t < ticks; ++t) {
+        WorldStepEvents events;
+        with_events = stepWorld(with_events, inputs[t], map, nullptr, &events);
+        without_events = stepWorld(without_events, inputs[t], map, nullptr, nullptr);
+        ASSERT_EQ(signature(with_events), signature(without_events))
+            << "events_out perturbed the sim at tick " << t;
+    }
+}
+
 }  // namespace
 }  // namespace fpsz
