@@ -5,10 +5,9 @@
 
 namespace fpsz {
 
-// A simple wall-clock stopwatch: start() (also done by the constructor)
-// marks the beginning, elapsedMicros() reads time since then without
-// stopping anything. Not thread-safe -- each thread doing its own
-// timing should own its own instance.
+// Wall-clock stopwatch; elapsedMicros() reads without resetting. Not
+// thread-safe -- each thread doing its own timing should own its own
+// instance.
 class Stopwatch {
    public:
     Stopwatch() { start(); }

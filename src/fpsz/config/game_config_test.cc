@@ -39,8 +39,15 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.net_port, defaults.net_port);
     EXPECT_EQ(round.bind_move_left.primary, defaults.bind_move_left.primary);
     EXPECT_EQ(round.bind_move_left.secondary, defaults.bind_move_left.secondary);
+    EXPECT_EQ(round.bind_move_forward.primary, defaults.bind_move_forward.primary);
+    EXPECT_EQ(round.bind_move_forward.secondary, defaults.bind_move_forward.secondary);
+    EXPECT_EQ(round.bind_move_back.primary, defaults.bind_move_back.primary);
+    EXPECT_EQ(round.bind_move_back.secondary, defaults.bind_move_back.secondary);
     EXPECT_EQ(round.bind_jet.primary, defaults.bind_jet.primary);
     EXPECT_EQ(round.bind_jet.secondary, defaults.bind_jet.secondary);
+    EXPECT_EQ(round.view_mode, defaults.view_mode);
+    EXPECT_EQ(round.bind_toggle_view.primary, defaults.bind_toggle_view.primary);
+    EXPECT_EQ(round.bind_toggle_view.secondary, defaults.bind_toggle_view.secondary);
     EXPECT_EQ(round.bind_weapon_5.secondary, defaults.bind_weapon_5.secondary);
 }
 
@@ -53,6 +60,8 @@ TEST(GameConfigTest, OverridesParse) {
         "player_color = #FF8000\n"
         "bind_jump = Right Ctrl, Keypad 0\n"
         "bind_jet = \n"  // unbind entirely (mouse still jets)
+        "bind_move_forward = Up\n"
+        "bind_move_back = Down\n"
         "net_port = 12345\n";
     std::vector<std::string> warnings;
     GameConfig const config = parseGameConfig(text, &warnings);
@@ -66,6 +75,8 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_jump.primary, "Right Ctrl");
     EXPECT_EQ(config.bind_jump.secondary, "Keypad 0");
     EXPECT_TRUE(config.bind_jet.primary.empty());
+    EXPECT_EQ(config.bind_move_forward.primary, "Up");
+    EXPECT_EQ(config.bind_move_back.primary, "Down");
     EXPECT_EQ(config.net_port, 12345);
     // Untouched keys keep their defaults.
     EXPECT_EQ(config.bind_ski.primary, "Space");
@@ -83,6 +94,32 @@ TEST(GameConfigTest, RenderModeParsesAndDefaults) {
     GameConfig const config = parseGameConfig("render_mode = wireframe\n", &warnings);
     EXPECT_EQ(config.render_mode, "2d");
     EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, ViewModeParsesAndDefaults) {
+    std::vector<std::string> warnings;
+    // Default is the classic side view.
+    EXPECT_EQ(parseGameConfig("", &warnings).view_mode, "side");
+    // Both Phase 2 values parse cleanly ("first" joins in Phase 3).
+    EXPECT_EQ(parseGameConfig("view_mode = third\n", &warnings).view_mode, "third");
+    EXPECT_EQ(parseGameConfig("view_mode = side\n", &warnings).view_mode, "side");
+    EXPECT_TRUE(warnings.empty());
+    // Anything else (including the not-yet-shipped "first") warns and keeps
+    // the default.
+    GameConfig const config = parseGameConfig("view_mode = first\n", &warnings);
+    EXPECT_EQ(config.view_mode, "side");
+    EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_view.secondary.empty());
+    // Key-down-edge driven like the weapon slots, so keyboard names only.
+    GameConfig const config = parseGameConfig("bind_toggle_view = V, Keypad 5\n", &warnings);
+    EXPECT_EQ(config.bind_toggle_view.primary, "V");
+    EXPECT_EQ(config.bind_toggle_view.secondary, "Keypad 5");
+    EXPECT_TRUE(warnings.empty());
 }
 
 TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {

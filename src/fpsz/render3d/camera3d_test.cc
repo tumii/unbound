@@ -39,6 +39,40 @@ TEST(Mat4Test, MultiplyComposesTransforms) {
     EXPECT_NEAR(lhs.w, rhs.w, 1e-9);
 }
 
+TEST(Mat4Test, TranslationMovesPoint) {
+    Mat4 const m = translation({10.0, -20.0, 30.0});
+    Vec4 const r = m * Vec4{1.0, 2.0, 3.0, 1.0};
+    EXPECT_NEAR(r.x, 11.0, k_eps);
+    EXPECT_NEAR(r.y, -18.0, k_eps);
+    EXPECT_NEAR(r.z, 33.0, k_eps);
+    EXPECT_NEAR(r.w, 1.0, k_eps);
+    // Directions (w = 0) are unaffected by translation.
+    Vec4 const d = m * Vec4{1.0, 2.0, 3.0, 0.0};
+    EXPECT_NEAR(d.x, 1.0, k_eps);
+    EXPECT_NEAR(d.y, 2.0, k_eps);
+    EXPECT_NEAR(d.z, 3.0, k_eps);
+    EXPECT_NEAR(d.w, 0.0, k_eps);
+}
+
+TEST(Mat4Test, UniformScaleScalesAboutOrigin) {
+    Vec4 const r = uniformScale(2.5) * Vec4{1.0, -2.0, 4.0, 1.0};
+    EXPECT_NEAR(r.x, 2.5, k_eps);
+    EXPECT_NEAR(r.y, -5.0, k_eps);
+    EXPECT_NEAR(r.z, 10.0, k_eps);
+    EXPECT_NEAR(r.w, 1.0, k_eps);
+}
+
+TEST(Mat4Test, TranslationTimesScaleScalesThenTranslates) {
+    // Right-to-left composition: p -> s*p + t (the model-matrix shape the
+    // entity pass builds per draw).
+    Mat4 const m = translation({100.0, 200.0, 300.0}) * uniformScale(3.0);
+    Vec4 const r = m * Vec4{1.0, 2.0, 3.0, 1.0};
+    EXPECT_NEAR(r.x, 103.0, k_eps);
+    EXPECT_NEAR(r.y, 206.0, k_eps);
+    EXPECT_NEAR(r.z, 309.0, k_eps);
+    EXPECT_NEAR(r.w, 1.0, k_eps);
+}
+
 // --- View matrix -----------------------------------------------------------
 
 // Camera at (1000,2000,500), yaw=pitch=0 => forward=+x, right=-y, up=+z.
@@ -214,6 +248,70 @@ TEST(WorldToScreenTest, FlagsPointsBehindCamera) {
     EXPECT_FALSE(sp_front.behind);
     EXPECT_NEAR(sp_front.x, w / 2.0, 1e-6);
     EXPECT_NEAR(sp_front.y, h / 2.0, 1e-6);
+}
+
+// --- Slice-plane ray intersection (item 3a) --------------------------------
+
+TEST(IntersectRayWithVerticalPlaneTest, StraightOnHit) {
+    // Vertical x-z plane through the world origin (span +x); ray flies at it
+    // head-on from -y.
+    Ray const ray{{0.0, -10.0, 0.0}, {0.0, 1.0, 0.0}};
+    PlaneHit const h = intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
+    ASSERT_TRUE(h.hit);
+    EXPECT_NEAR(h.point.x, 0.0, k_eps);
+    EXPECT_NEAR(h.point.y, 0.0, k_eps);
+    EXPECT_NEAR(h.point.z, 0.0, k_eps);
+}
+
+TEST(IntersectRayWithVerticalPlaneTest, ObliqueHitHandComputed) {
+    // Same x-z plane (y = 0). Ray origin (7,-8,2), direction normalize(0,4,3) =
+    // (0, 0.8, 0.6). y reaches 0 at t = 10, so the hit is (7, 0, 8).
+    Ray const ray{{7.0, -8.0, 2.0}, {0.0, 0.8, 0.6}};
+    PlaneHit const h = intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
+    ASSERT_TRUE(h.hit);
+    EXPECT_NEAR(h.point.x, 7.0, 1e-6);
+    EXPECT_NEAR(h.point.y, 0.0, 1e-6);
+    EXPECT_NEAR(h.point.z, 8.0, 1e-6);
+}
+
+TEST(IntersectRayWithVerticalPlaneTest, OffsetPlaneHandComputed) {
+    // Plane at y = 20 (origin lifted off world zero); span +x. Ray drops from
+    // (13,30,40) straight along -y, hitting y = 20 at t = 10 -> (13, 20, 40).
+    Ray const ray{{13.0, 30.0, 40.0}, {0.0, -1.0, 0.0}};
+    PlaneHit const h = intersectRayWithVerticalPlane(ray, {10.0, 20.0, 5.0}, {1.0, 0.0, 0.0});
+    ASSERT_TRUE(h.hit);
+    EXPECT_NEAR(h.point.x, 13.0, 1e-6);
+    EXPECT_NEAR(h.point.y, 20.0, 1e-6);
+    EXPECT_NEAR(h.point.z, 40.0, 1e-6);
+}
+
+TEST(IntersectRayWithVerticalPlaneTest, DiagonalSliceHit) {
+    // Non-axis-aligned slice: span normalize(1,1,0), so the plane through the
+    // origin is x = y. A ray from (5,-5,3) along +y reaches x = y when
+    // -5 + t = 5, i.e. t = 10 -> hit (5, 5, 3).
+    double const inv_sqrt2 = 1.0 / std::sqrt(2.0);
+    Ray const ray{{5.0, -5.0, 3.0}, {0.0, 1.0, 0.0}};
+    PlaneHit const h =
+        intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {inv_sqrt2, inv_sqrt2, 0.0});
+    ASSERT_TRUE(h.hit);
+    EXPECT_NEAR(h.point.x, 5.0, 1e-6);
+    EXPECT_NEAR(h.point.y, 5.0, 1e-6);
+    EXPECT_NEAR(h.point.z, 3.0, 1e-6);
+}
+
+TEST(IntersectRayWithVerticalPlaneTest, ParallelRayMisses) {
+    // Ray direction lies in the x-z plane (along +x): never crosses it.
+    Ray const ray{{0.0, -4.0, 0.0}, {1.0, 0.0, 0.0}};
+    PlaneHit const h = intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
+    EXPECT_FALSE(h.hit);
+}
+
+TEST(IntersectRayWithVerticalPlaneTest, HitBehindOriginFlagged) {
+    // Ray points away from the plane (+y, plane at y=0 with origin already at
+    // +y): the only intersection is behind the origin -> rejected.
+    Ray const ray{{0.0, 5.0, 0.0}, {0.0, 1.0, 0.0}};
+    PlaneHit const h = intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
+    EXPECT_FALSE(h.hit);
 }
 
 }  // namespace

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "src/fpsz/core/angle.hpp"
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/entity.hpp"
@@ -114,13 +115,12 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
     Vec3<double> const tangential_dir = normalized(tangential_velocity);
 
     // Redistribute *energy* (v^2), not raw speed: bounce_speed is a
-    // direct velocity (a literal restitution-coefficient-style "5% of
-    // impact speed bounces back"), but the leftover budget for transfer
-    // vs. dissipation must be tracked in energy terms. Summing speed
-    // deltas directly across what were orthogonal components -- as an
-    // earlier version of this function did -- can produce a resultant
-    // speed *larger* than the incoming speed, which is the bug that
-    // motivated the unit tests in physics_world_test.cc.
+    // direct velocity (a restitution-coefficient-style "5% of impact
+    // speed bounces back"), but the leftover budget for transfer vs.
+    // dissipation must be tracked in energy terms. Summing speed deltas
+    // directly across what were orthogonal components can produce a
+    // resultant speed *larger* than the incoming speed -- see the unit
+    // tests in physics_world_test.cc.
     Speed const bounce_speed = bounce_fraction * impact_sin * inward_speed;
     auto const inward_energy = inward_speed * inward_speed;
     auto const remaining_energy =
@@ -216,11 +216,10 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
 
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 Suit const& suit, Slice const& slice) {
+                 Suit const& suit, MovementConstraint const& constraint) {
     // Unwrapped once here, used throughout: velocity/position/energy
-    // aren't quantity-typed yet themselves (mass was Stage 1's first
-    // conversion; this is its second), so the rest of this function
-    // stays in plain double space.
+    // aren't quantity-typed yet, so the rest of this function stays in
+    // plain double space.
     double const dt_seconds = k_physics_tick.numerical_value_in(s);
     GroundSample const ground0 =
         sampleGround(map, static_cast<double>(prev.position.x.numerical_value_in(mm)),
@@ -243,12 +242,42 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double dir_z = 0.0;
     if (input.jump_key_held && !input.ski_key_held) dir_z = 1.0;
     if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
-    // "Left/right" is along slice.direction, not always world x, so the
-    // playable slice can be reoriented without changing any of the below.
-    // slice.direction is the render-layer's legacy Vec3d direction; lift it
-    // into a typed dimensionless Vec3<double> for the typed accel math.
-    Vec3<double> const slice_dir{slice.direction.x, slice.direction.y, slice.direction.z};
-    Vec3<double> const walk_direction = slice_dir * dir_x;
+
+    // The horizontal accel direction ("walk direction") depends on the session
+    // movement constraint (see MovementConstraint).
+    //
+    //  * CLAMPED: "left/right" runs along slice.direction (not always world x),
+    //    so the playable slice can be reoriented; move_forward/move_back and
+    //    view_yaw are ignored -- the heading IS the slice direction.
+    //
+    //  * UNCLAMPED (free heading): the horizontal heading comes from the input's
+    //    quantized view_yaw. Forward/back (W/S) accelerate along (cos h, sin h);
+    //    strafe (A/D) is that heading rotated to ego's left/right. view_pitch is
+    //    NOT consumed -- pitch is aim/camera only, it never tilts thrust (jets
+    //    are the vertical channel). Momentum is left world-space: only this
+    //    accel direction follows the heading, the velocity is never rotated.
+    // `slice_dir` (clamped only) is also reused by the directional ski branch.
+    Vec3<double> slice_dir{};
+    Vec3<double> walk_direction{};
+    if (constraint.clamped()) {
+        Slice const& slice = constraint.slice();
+        // slice.direction is the render-layer's legacy Vec3d direction; lift it
+        // into a typed dimensionless Vec3<double> for the typed accel math.
+        slice_dir = Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
+        walk_direction = slice_dir * dir_x;
+    } else {
+        double dir_f = 0.0;
+        if (input.move_forward && !input.move_back) dir_f = 1.0;
+        if (input.move_back && !input.move_forward) dir_f = -1.0;
+        double const heading = yawFromQuantum(input.view_yaw);
+        double const cos_h = std::cos(heading);
+        double const sin_h = std::sin(heading);
+        Vec3<double> const forward_dir{cos_h, sin_h, 0.0};  // (cos h, sin h)
+        Vec3<double> const right_dir{sin_h, -cos_h, 0.0};   // heading rotated -90deg = ego's right
+        // dir_x is +1 for move_right, -1 for move_left, so right_dir*dir_x sends
+        // move_left to ego's left; dir_f is +1/-1 for forward/back.
+        walk_direction = forward_dir * dir_f + right_dir * dir_x;
+    }
 
     // Dash: hold a direction and double-tap jet within the window for an
     // instant impulse in that direction -- dashing with the jets, since
@@ -328,12 +357,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             input.ski_key_held && (!walking || tangential_speed >= suit.skiMinSpeed());
 
         if (effective_skiing) {
-            // Directional: the 2D test view always constrains skiing to
-            // the slice (otherwise the real 3D slope, generally not
-            // symmetric about an arbitrarily chosen line, would slide
-            // the player out of frame); full 3D gameplay would pass no
-            // direction and call SkiOmnidirectionalAccel instead.
-            movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
+            // Clamped (the 2D test view) constrains skiing to the slice
+            // (otherwise the real 3D slope, generally not symmetric about an
+            // arbitrarily chosen line, would slide the player out of frame);
+            // unclamped free-heading gameplay skis omnidirectionally, sliding
+            // wherever the slope's tangent carries it (movement.hpp).
+            movement_accel = constraint.clamped()
+                                 ? skiDirectionalAccel(suit, prev_v, normal0, slice_dir)
+                                 : skiOmnidirectionalAccel(suit, prev_v, normal0);
         } else {
             movement_accel =
                 groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_key_held);
@@ -404,8 +435,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // than after every individual step: the drift from a single tick is
     // far too small (sub-mm) to matter for sampling a terrain that only
     // varies over meters, so it's not worth re-sampling ground1 against
-    // a "corrected" position just for this tick.
-    projectOntoSlice(slice, &new_pos, &new_v);
+    // a "corrected" position just for this tick. Skipped entirely when
+    // unclamped -- free heading has no line to hold the player to.
+    if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
     // Hard-zero near-stationary velocity so floating-point residue can't
     // linger indefinitely.
@@ -523,10 +555,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 }
 
 template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     LightSuit const&, Slice const&);
+                                     LightSuit const&, MovementConstraint const&);
 template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                      MediumSuit const&, Slice const&);
+                                      MediumSuit const&, MovementConstraint const&);
 template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
-                                     HeavySuit const&, Slice const&);
+                                     HeavySuit const&, MovementConstraint const&);
 
 }  // namespace fpsz

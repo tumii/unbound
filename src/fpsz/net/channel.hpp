@@ -7,11 +7,9 @@ namespace fpsz {
 
 // Datagram-oriented transport seam (UDP-like: unreliable, unordered,
 // message-framed) between one server and one client. Both directions carry
-// nothing but byte blobs -- exactly what sync/serialization produces (a
-// serialized WorldState is the snapshot channel, a serialized PlayerInputState
-// the input channel) -- so any Channel implementation (the in-process
-// LoopbackLink here, a real UDP/WebSocket socket later) is a drop-in behind the
-// same interface. The netcode above never knows which it is talking to.
+// nothing but byte blobs -- exactly what sync/serialization produces -- so any
+// implementation (LoopbackLink, UdpChannel, WebSocketChannel) is a drop-in;
+// the netcode above never knows which it is talking to.
 class Channel {
    public:
     virtual ~Channel() = default;

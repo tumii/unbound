@@ -9,6 +9,7 @@ cc_library(
     hdrs = [
         "hud.hpp",
         "renderer.hpp",
+        "visuals.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [

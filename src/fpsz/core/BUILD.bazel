@@ -1,12 +1,22 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
     name = "core",
     hdrs = [
+        "angle.hpp",
         "types.hpp",
         "units.hpp",
         "vec3.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = ["@mp-units"],
+)
+
+cc_test(
+    name = "angle_test",
+    srcs = ["angle_test.cc"],
+    deps = [
+        ":core",
+        "@googletest//:gtest_main",
+    ],
 )

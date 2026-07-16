@@ -8,16 +8,14 @@ namespace {
 
 constexpr double k_pi = 3.14159265358979323846;
 
-// Bumps the overall hill height (and, since it's a uniform scale of the
-// whole height function, the gradient too) up from the original PoC
-// terrain without changing its shape.
+// Uniform scale of the whole height function -- scales the gradient
+// identically, so the terrain shape is unchanged.
 constexpr double k_amplitude_scale = 1.5;
 
-// All y-dependence here is via cos(y / L) terms, which have zero
-// derivative at y=0 by construction. That keeps the y=0 slice (the only
-// one this PoC's 2D rendering/controls ever visits) self-consistent:
-// the ground normal's y-component is exactly 0 along it, so nothing ever
-// pushes the player off that slice.
+// All y-dependence is via cos(y / L) terms, whose derivative is zero at
+// y=0 by construction: along the y=0 slice (the only one 2D rendering/
+// controls visit) the ground normal's y-component is exactly 0, so
+// nothing ever pushes the player off that slice.
 double heightM(double x, double y) {
     return k_amplitude_scale *
            (6.0 * std::sin(2.0 * k_pi * x / 220.0) * std::cos(2.0 * k_pi * y / 300.0) +

@@ -47,6 +47,65 @@ cc_library(
     ],
 )
 
+# Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
+# transform, flat RGBA color lit by the same directional key light as the
+# terrain (alpha feeds the translucent pass).
+glsl_shader(
+    name = "entity_vert",
+    src = "shaders/entity.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "entity_frag",
+    src = "shaders/entity.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Entity draw pass (docs/PLAN-3d-render.md, item 2b): uploads the shared
+# per-suit capsule + unit sphere meshes once, owns the opaque/translucent
+# pipelines, and records per-entity draws (translucents depth-sorted).
+cc_library(
+    name = "entity_renderer",
+    srcs = ["entity_renderer.cpp"],
+    hdrs = ["entity_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_frag",
+        ":entity_vert",
+        ":primitives",
+        ":terrain_mesh",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure ray/heightfield picking (docs/PLAN-3d-render.md, item 3b): raymarches a
+# screen ray against the map heightfield so the 3D respawn view can turn a mouse
+# pixel into a spawn point on the terrain. Standard-library + world only -- no
+# SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "heightfield_pick",
+    srcs = ["heightfield_pick.cpp"],
+    hdrs = ["heightfield_pick.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "heightfield_pick_test",
+    srcs = ["heightfield_pick_test.cc"],
+    deps = [
+        ":camera3d",
+        ":heightfield_pick",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure camera math (docs/PLAN-3d-render.md, item 1b): view/projection matrices,
 # picking rays, and screen projection. Standard-library only -- no SDL, no
 # mp-units, no I/O -- so it is exercised entirely by gtest.

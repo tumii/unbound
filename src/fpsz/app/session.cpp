@@ -404,6 +404,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
@@ -442,6 +443,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
                       k_history_capacity);
     std::uint64_t last_processed_request_id = 0;
+    // The session's current movement mode (docs/PLAN-first-person.md, Phase 2),
+    // driven by the constraint_buffer channel below and preserved across
+    // respawn rebuilds. Starts clamped to the initial slice -- byte-identical
+    // to the pre-plan behavior until the app requests otherwise.
+    MovementConstraint session_constraint = clampedTo(initial_slice);
+    std::uint64_t last_constraint_request_id = 0;
 
     // Only constructed in networked mode; sit empty otherwise.
     std::optional<LoopbackLink> link;
@@ -457,6 +464,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
         client.emplace(*map, k_ego_agent_id, server.state(), k_history_capacity);
+        // The fresh predicted client inherits the session's movement mode --
+        // snapshots can't carry it (the Phase 4 landmine), so the sticky
+        // override is how it survives every reconcile.
+        client->setConstraintOverride(session_constraint);
         last_applied_snapshot_ns = -1;
         target_client_ns = toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
         smoother.reset();
@@ -478,16 +489,35 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         RespawnRequest const respawn = respawn_buffer->read();
         if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
+            // The respawn rebuild preserves the session's movement mode:
+            // clamped re-points at the freshly picked slice (the plane a
+            // MovementConstraint stores is never its own source of truth --
+            // world.slice is, see world_state.hpp), unclamped stays unclamped
+            // so a third-person player respawns still free-heading.
+            session_constraint =
+                session_constraint.clamped() ? clampedTo(respawn.slice) : freeHeading();
             // Fresh authoritative world on respawn (clock, layout, and each
             // agent's own projectile-id counter reset); a new GameServer
             // replaces the old, dropping its history. The client + link are
             // rebuilt from the fresh server state so prediction restarts clean.
-            server =
-                GameServer(*map, makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng),
-                           k_history_capacity);
+            WorldState world = makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng);
+            world.constraint = session_constraint;
+            server = GameServer(*map, std::move(world), k_history_capacity);
             if (k_networked) rebuild_client();
             publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
                          projectile_buffer, explosion_buffer);
+        }
+
+        // Movement-mode switch (the view toggle's sim-side half), applied here
+        // at the loop top -- between ticks, never mid-step -- exactly like the
+        // respawn request above. Latest-wins: intermediate flips inside one
+        // physics period collapse to the final one.
+        ConstraintRequest const constraint_request = constraint_buffer->read();
+        if (constraint_request.request_id != last_constraint_request_id) {
+            last_constraint_request_id = constraint_request.request_id;
+            session_constraint = constraint_request.constraint;
+            server.setConstraint(session_constraint);
+            if (k_networked) client->setConstraintOverride(session_constraint);
         }
 
         PlayerInputState const ego_input = input_buffer->consume();

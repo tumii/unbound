@@ -4,6 +4,7 @@
 #include <SDL3/SDL_scancode.h>
 
 #include <cstdint>
+#include <optional>
 
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/weapon.hpp"
@@ -32,6 +33,11 @@ struct InputBindings {
     };
     Action move_left{{SDL_SCANCODE_A, SDL_SCANCODE_LEFT}, 0};
     Action move_right{{SDL_SCANCODE_D, SDL_SCANCODE_RIGHT}, 0};
+    // Free-heading second axis (unclamped sim mode); ignored by the clamped
+    // slice sim. W/S by default -- overlapping `jet`'s W is harmless: the sim
+    // ignores move_forward while clamped, and free heading is Phase 2+.
+    Action move_forward{{SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN}, 0};
+    Action move_back{{SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, 0};
     Action jump{{SDL_SCANCODE_LCTRL, SDL_SCANCODE_UP}, 0};
     Action ski{{SDL_SCANCODE_SPACE, SDL_SCANCODE_DOWN}, 0};
     Action jet{{SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN}, SDL_BUTTON_RMASK};
@@ -47,7 +53,25 @@ struct InputBindings {
 // alongside the device state it reads directly. `aim_world_target` comes in as
 // the raw Vec3d cursor-world point; it's rounded here into the input's
 // fixed-point `aim_target`.
+//
+// Mouselook view angles, radians -- the app's third-person heading + camera
+// pitch (docs/PLAN-first-person.md, Phase 2), quantized here at the input
+// boundary like everything else on the wire.
+struct MouseLookAngles {
+    double yaw_radians = 0.0;
+    double pitch_radians = 0.0;
+};
+
+// `active_slice` supplies view_yaw's placeholder when `mouselook` is absent
+// (side/2D modes): the ego is clamped to the slice, so its heading IS the
+// slice direction -- yaw is quantized from atan2(slice.direction.y,
+// slice.direction.x) and pitch is 0, byte-identical to the pre-mouselook
+// input. When `mouselook` is present (third-person mode), view_yaw/view_pitch
+// come from it instead -- the unclamped sim steers by the quantized yaw
+// (movement never consumes pitch; that stays view/aim-only by design).
 PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
-                             WeaponType desired_weapon, InputBindings const& bindings);
+                             WeaponType desired_weapon, InputBindings const& bindings,
+                             Slice const& active_slice,
+                             std::optional<MouseLookAngles> mouselook = std::nullopt);
 
 }  // namespace fpsz

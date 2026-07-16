@@ -13,13 +13,10 @@ namespace fpsz {
 // A 3-vector whose three components share a single component type `Q` --
 // either an mp-units quantity (e.g. Vec3<Length>, Vec3<Speed>,
 // Vec3<ExactLength>) or a plain arithmetic type (Vec3<double> for
-// dimensionless directions / surface normals). This is the Part-B
-// replacement for the old hand-rolled Vec3d/Vec3i/Vec3iVel: it keeps the
-// exact .x/.y/.z + free-function dot()/normalized() ergonomics those had,
-// but parameterized so the *unit* is part of the type. Operators are
-// heterogeneous in the component type so mixed-unit math composes the way
-// mp-units scalars do (e.g. Vec3<Speed> * Duration -> Vec3<Length>), with
-// the result component type deduced from the underlying scalar op.
+// dimensionless directions / surface normals). Operators are heterogeneous
+// in the component type so mixed-unit math composes the way mp-units
+// scalars do (e.g. Vec3<Speed> * Duration -> Vec3<Length>), with the
+// result component type deduced from the underlying scalar op.
 //
 // Affine positions are NOT a Vec3 -- they're a Vec3Point (below), so the
 // type system forbids position+position while allowing position-position
@@ -129,10 +126,9 @@ Vec3<double> normalized(Vec3<Q> const& v) {
 // An affine position: a point in space, deliberately distinct from a
 // displacement Vec3. `point - point` yields a displacement Vec3, `point +
 // displacement` yields a point, and `point + point` is intentionally not
-// defined -- the Location != Distance guarantee Part B is for. The
-// coordinates are exposed as .x/.y/.z (offsets from the world origin),
-// same ergonomics as Vec3, so `state.position.x` keeps reading naturally;
-// it's only the *operators* that enforce the affine point/vector split.
+// defined. Coordinates are exposed as .x/.y/.z (offsets from the world
+// origin), same ergonomics as Vec3 -- only the *operators* enforce the
+// affine point/vector split.
 template <typename Q>
 struct Vec3Point {
     Q x{};

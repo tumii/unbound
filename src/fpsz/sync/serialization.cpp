@@ -24,17 +24,24 @@ constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
 constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
-constexpr std::uint8_t k_format_version = 1;
+// v2 (unshipped dev format) added PlayerInputState::view_yaw/view_pitch
+// (quantized view angles) and move_forward/move_back (the free-heading second
+// movement axis).
+constexpr std::uint8_t k_format_version = 2;
 
 // --- Little-endian fixed-width primitives ---
 
 void putU8(Bytes& b, std::uint8_t v) { b.push_back(std::byte{v}); }
+void putU16(Bytes& b, std::uint16_t v) {
+    for (int i = 0; i < 2; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
+}
 void putU32(Bytes& b, std::uint32_t v) {
     for (int i = 0; i < 4; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
 }
 void putU64(Bytes& b, std::uint64_t v) {
     for (int i = 0; i < 8; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
 }
+void putI16(Bytes& b, std::int16_t v) { putU16(b, std::bit_cast<std::uint16_t>(v)); }
 void putI32(Bytes& b, std::int32_t v) { putU32(b, std::bit_cast<std::uint32_t>(v)); }
 void putI64(Bytes& b, std::int64_t v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
 void putF64(Bytes& b, double v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
@@ -48,6 +55,11 @@ class Reader {
         if (m_pos + 1 > m_bytes.size()) throw std::runtime_error("deserialize: buffer underflow");
         return std::to_integer<std::uint8_t>(m_bytes[m_pos++]);
     }
+    std::uint16_t u16() {
+        std::uint16_t v = 0;
+        for (int i = 0; i < 2; ++i) v |= static_cast<std::uint16_t>(u8()) << (8 * i);
+        return v;
+    }
     std::uint32_t u32() {
         std::uint32_t v = 0;
         for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(u8()) << (8 * i);
@@ -58,6 +70,7 @@ class Reader {
         for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(u8()) << (8 * i);
         return v;
     }
+    std::int16_t i16() { return std::bit_cast<std::int16_t>(u16()); }
     std::int32_t i32() { return std::bit_cast<std::int32_t>(u32()); }
     std::int64_t i64() { return std::bit_cast<std::int64_t>(u64()); }
     double f64() { return std::bit_cast<double>(u64()); }
@@ -174,6 +187,8 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putTick(b, in.timestamp);
     putBool(b, in.move_left);
     putBool(b, in.move_right);
+    putBool(b, in.move_forward);
+    putBool(b, in.move_back);
     putBool(b, in.jump_key_held);
     putBool(b, in.ski_key_held);
     putBool(b, in.jet_modifier_held);
@@ -181,12 +196,16 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putBool(b, in.fire_held);
     putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
     putNanos(b, in.dash_double_tap_window);
+    putU16(b, in.view_yaw);
+    putI16(b, in.view_pitch);
 }
 PlayerInputState getInput(Reader& r) {
     PlayerInputState in;
     in.timestamp = getTick(r);
     in.move_left = r.boolean();
     in.move_right = r.boolean();
+    in.move_forward = r.boolean();
+    in.move_back = r.boolean();
     in.jump_key_held = r.boolean();
     in.ski_key_held = r.boolean();
     in.jet_modifier_held = r.boolean();
@@ -194,6 +213,8 @@ PlayerInputState getInput(Reader& r) {
     in.fire_held = r.boolean();
     in.desired_weapon = checkedWeapon(r);
     in.dash_double_tap_window = getNanos(r);
+    in.view_yaw = r.u16();
+    in.view_pitch = r.i16();
     return in;
 }
 

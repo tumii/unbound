@@ -59,8 +59,7 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
     double const falloff = 1.0 - distance / explosion.radius_mm;
     double const impulse_magnitude = peak_impulse * falloff;
     Vec3d const direction = distance > 1e-6 ? offset * (1.0 / distance) : Vec3d{0.0, 0.0, 1.0};
-    // Unwrapped to a raw double: impulse/velocity aren't quantity-typed
-    // yet themselves (this pass converts mass first).
+    // Unwrapped to a raw double: impulse/velocity aren't quantity-typed yet.
     double const mass_value = target_mass.numerical_value_in(kg);
     return direction * (impulse_magnitude / mass_value);
 }

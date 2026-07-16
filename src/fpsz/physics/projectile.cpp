@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "src/fpsz/core/angle.hpp"
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
@@ -19,9 +20,8 @@ Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v
 
 // Read the stored authoritative state (mm-int64 affine point / mm-int64
 // velocity) as the integrator/collision kernel's typed length/speed
-// vectors (metres, m·s⁻¹, doubles), and round typed results back to those
-// stored forms. The whole projectile integrator is dimensioned end to end
-// now, so these are the only state<->math boundary conversions left.
+// vectors, and round typed results back to those stored forms -- the only
+// state<->math boundary conversions.
 Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
 Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
@@ -173,7 +173,7 @@ ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
 }
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               Slice const& slice) {
+                               MovementConstraint const& constraint) {
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
     Length const radius = physics.radius_mm * mm;
 
@@ -260,7 +260,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    projectOntoSlice(slice, &new_pos, &new_v);
+    // Clamped sessions keep projectiles on the playable plane; unclamped
+    // (free-heading) rounds fly their true 3D trajectory.
+    if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
     if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
         new_v = Vec3<Speed>{};
@@ -506,7 +508,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 // not something this otherwise-pure function should mint itself.
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, Slice const& slice) {
+                                     Suit const& suit, MovementConstraint const& constraint) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     double const ego_height_mm = ego_volume.heightMm();
@@ -525,9 +527,18 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     Vec3<Length> const aim = toLengthVec(input.aim_target);
     Vec3<Length> const to_aim = aim - ego_capsule_center;
     Length const dir_len = magnitude(to_aim);
-    Vec3<double> const direction =
-        dir_len > 1e-6 * mm ? normalized(to_aim)
-                            : Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
+    // Degenerate aim (target exactly on the capsule center) falls back to the
+    // session's horizontal heading: the clamped plane's direction, or the
+    // input's view_yaw heading when unclamped.
+    auto const fallback_direction = [&]() -> Vec3<double> {
+        if (constraint.clamped()) {
+            Slice const& plane = constraint.slice();
+            return {plane.direction.x, plane.direction.y, plane.direction.z};
+        }
+        double const heading = yawFromQuantum(input.view_yaw);
+        return {std::cos(heading), std::sin(heading), 0.0};
+    };
+    Vec3<double> const direction = dir_len > 1e-6 * mm ? normalized(to_aim) : fallback_direction();
 
     WeaponFiringProperties const firing = firingPropertiesForWeapon(state.current_weapon);
     ProjectileKind const kind = projectileKindForWeapon(state.current_weapon);
@@ -556,12 +567,13 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
                                                          PlayerInputState const&, LightSuit const&,
-                                                         Slice const&);
+                                                         MovementConstraint const&);
 template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
                                                           PlayerInputState const&,
-                                                          MediumSuit const&, Slice const&);
+                                                          MediumSuit const&,
+                                                          MovementConstraint const&);
 template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
                                                          PlayerInputState const&, HeavySuit const&,
-                                                         Slice const&);
+                                                         MovementConstraint const&);
 
 }  // namespace fpsz

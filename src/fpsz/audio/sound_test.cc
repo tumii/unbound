@@ -88,10 +88,9 @@ TEST(SoundMixerTest, LateToneStartsAtCursorFromItsBeginning) {
 }
 
 // Regression: a tone spanning multiple chunks must play through ONCE, not
-// restart on every chunk. The old code re-clamped play_at to the advancing
-// cursor each chunk, replaying sample 0 forever -- an endless hum that also grew
-// m_pending without bound. Here a 3-sample tone is pulled in 2-sample chunks: it
-// must advance (not repeat) and then be dropped.
+// restart on every chunk (re-clamping play_at to the advancing cursor replays
+// sample 0 forever and grows m_pending without bound). A 3-sample tone pulled
+// in 2-sample chunks must advance, then be dropped.
 TEST(SoundMixerTest, MultiChunkToneDoesNotLoop) {
     SoundMixer mixer(1000);
     mixer.schedule(/*play_at_ns=*/0, {0.5F, 0.5F, 0.5F});                       // 3ms tone

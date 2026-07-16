@@ -25,29 +25,29 @@ constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 // convention -- the same call-site switch other physics TUs keep their own
 // copies of (collisionVolumeForSuitType, etc.).
 PlayerState stepAnySuit(PlayerState const& state, PlayerInputState const& input, GameMap const& map,
-                        Slice const& slice) {
+                        MovementConstraint const& constraint) {
     switch (state.suit_type) {
         case SuitType::k_light:
-            return step(state, input, map, LightSuit{}, slice);
+            return step(state, input, map, LightSuit{}, constraint);
         case SuitType::k_medium:
-            return step(state, input, map, MediumSuit{}, slice);
+            return step(state, input, map, MediumSuit{}, constraint);
         case SuitType::k_heavy:
-            return step(state, input, map, HeavySuit{}, slice);
+            return step(state, input, map, HeavySuit{}, constraint);
     }
-    return step(state, input, map, LightSuit{}, slice);
+    return step(state, input, map, LightSuit{}, constraint);
 }
 
 ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState const& input,
-                                  Slice const& slice) {
+                                  MovementConstraint const& constraint) {
     switch (state.suit_type) {
         case SuitType::k_light:
-            return spawnFiredProjectile(state, input, LightSuit{}, slice);
+            return spawnFiredProjectile(state, input, LightSuit{}, constraint);
         case SuitType::k_medium:
-            return spawnFiredProjectile(state, input, MediumSuit{}, slice);
+            return spawnFiredProjectile(state, input, MediumSuit{}, constraint);
         case SuitType::k_heavy:
-            return spawnFiredProjectile(state, input, HeavySuit{}, slice);
+            return spawnFiredProjectile(state, input, HeavySuit{}, constraint);
     }
-    return spawnFiredProjectile(state, input, LightSuit{}, slice);
+    return spawnFiredProjectile(state, input, LightSuit{}, constraint);
 }
 
 std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
@@ -64,12 +64,20 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                      WorldStepTiming* timing_out, WorldStepEvents* events_out) {
     auto const tick_start = std::chrono::steady_clock::now();
     Slice const& slice = prev.slice;
+    // The movement constraint threaded into each agent's step(). `slice` stays
+    // the single source of truth for the clamped plane (projectiles + render
+    // read it too), so a clamped session rebinds the constraint to it here; an
+    // unclamped (free-heading) session drops the plane entirely. Default
+    // sessions are clamped => byte-identical to the pre-plan sim.
+    MovementConstraint const constraint =
+        prev.constraint.clamped() ? clampedTo(slice) : freeHeading();
     // Damage attribution is collected only when the caller wants events (the
     // authoritative server); nullptr skips it on the client/replay hot path.
     std::vector<DamageEvent>* damage_out = events_out != nullptr ? &events_out->damage : nullptr;
 
     WorldState next;
     next.slice = prev.slice;
+    next.constraint = prev.constraint;  // session movement mode is carried forward unchanged
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp. (It used to copy
     // agents.front().timestamp, so resetting the front agent for a respawn
@@ -85,7 +93,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, slice);
+        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, constraint);
         // Agent clocks are slaved to the world clock: a freshly (re)spawned
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
@@ -113,7 +121,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!agent.fire_requested_this_tick) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        ProjectileState fired = spawnFiredAnySuit(agent, in, slice);
+        ProjectileState fired = spawnFiredAnySuit(agent, in, constraint);
         // Deterministic, owner-scoped id: high half is the firer's stable
         // agent id, low half its own spawn counter -- unique across owners and
         // reproducible from the input stream.
@@ -129,7 +137,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(fired);
     }
     for (ProjectileState& projectile : next.projectiles) {
-        projectile = stepProjectile(projectile, map, next.tick, slice);
+        projectile = stepProjectile(projectile, map, next.tick, constraint);
     }
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 

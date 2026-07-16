@@ -16,15 +16,12 @@
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
-// with latency, jitter, and loss. This is the loopback stage of the transport
-// plan -- once a real UDP/WebSocket socket implements Channel, this same loop
-// drives it unchanged. Everything is deterministic (fixed sim + seeded link), so
+// with latency, jitter, and loss. Any real Channel (UDP/WebSocket) drives this
+// same loop unchanged. Everything is deterministic (fixed sim + seeded link), so
 // a whole lossy session is bit-for-bit reproducible.
 namespace fpsz {
 namespace {
 
-// Fixtures (flat map, agents, input patterns, worldSignature) come from
-// testing/net_test_util.hpp, shared across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
 struct SessionResult {
@@ -83,9 +80,8 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
     return r;
 }
 
-// Diagnostic for the two-machine "client projectiles don't render" report: with
-// a delayed link, does the client's world actually hold projectiles while its
-// agent is firing? (The render just draws client.state().projectiles.)
+// With a delayed link, the client's world must actually hold projectiles while
+// its agent is firing -- the render just draws client.state().projectiles.
 TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
@@ -126,10 +122,9 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
     EXPECT_GT(max_client_projectiles, 0) << "client never held a projectile to render";
 }
 
-// The important case for "host projectiles/explosions don't show on the client":
-// a projectile fired by an agent the client does NOT control (so it can't
-// predict it -- it must come from snapshots). The bot fires; the ego (client's
-// agent) doesn't. Does the client's world end up holding the bot's projectile?
+// A projectile fired by an agent the client does NOT control can't be
+// predicted -- it must come from snapshots. The bot fires; the ego (client's
+// agent) doesn't; the client's world must end up holding the bot's projectile.
 TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);
@@ -243,7 +238,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
     EXPECT_GT(max_joiner_projectiles, 0) << "mid-game joiner's own projectiles never appear";
     // The client should hold its own projectiles on at least as many ticks as
     // the server does (it predicts them immediately, so typically MORE) -- i.e.
-    // no flicker/gap that would make them invisible. (Measured ~40 vs 33.)
+    // no flicker/gap that would make them invisible.
     EXPECT_GE(client_ticks_with_proj, server_ticks_with_proj)
         << "client " << client_ticks_with_proj << " vs server " << server_ticks_with_proj;
 }
@@ -277,14 +272,13 @@ TEST(NetSessionTest, ClientSurvivesLossyJitteryLink) {
     EXPECT_EQ(r.client_final.front(), static_cast<std::int64_t>(600) * k_tick_ns);
 }
 
-// THE convergence property of tick-tagged input + client lead (the fix for the
-// ego rubber-band, netcode_fix_plan.md F1): with a passive world (no agent the
-// client can't predict), a lossless latency-only link, and the client leading
-// by latency+1 so every tagged input reaches the server before its tick,
-// prediction is exact -- so every snapshot reconciliation must leave the
-// client's world bit-identical (a no-op). Before the fix this failed on every
-// snapshot: the server applied inputs at arrival ticks, not their predicted
-// ticks, so even a perfect client lost ~latency of input per correction.
+// THE convergence property of tick-tagged input + client lead: with a passive
+// world (no agent the client can't predict), a lossless latency-only link, and
+// the client leading by latency+1 so every tagged input reaches the server
+// before its tick, prediction is exact -- so every snapshot reconciliation
+// must leave the client's world bit-identical (a no-op). Guards that the
+// server applies inputs at their tagged ticks, not their arrival ticks (which
+// would lose ~latency of input per correction and rubber-band the ego).
 TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     GameMap const map = makeFlatMap();
     GameServer server(map, Slice{}, 512);

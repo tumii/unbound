@@ -24,10 +24,10 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
 }
 
 PlayerInputState GameClient::predict(PlayerInputState local_input) {
-    // Tick-tag: the tick this input produces. Whatever timestamp the caller
-    // sampled (render-thread wall clock) is irrelevant to the sim and would
-    // desync the server's application tick from ours -- overwrite it here, at
-    // the one place the produced tick is known.
+    // Tick-tag: whatever timestamp the caller sampled (render-thread wall
+    // clock) is irrelevant to the sim and would desync the server's
+    // application tick from ours -- overwrite it with the tick this input
+    // actually produces.
     local_input.timestamp = m_world.tick + k_physics_tick_ns * ns;
     m_world = stepWorld(m_world, buildInput(local_input), m_map);
     m_input_log.emplace_back(m_world.tick, local_input);
@@ -35,15 +35,36 @@ PlayerInputState GameClient::predict(PlayerInputState local_input) {
     return local_input;
 }
 
+void GameClient::setConstraintOverride(MovementConstraint const& constraint) {
+    m_constraint_override = constraint;
+    // Takes effect immediately: the next predict() must already run in the
+    // new movement mode, not wait for a snapshot to bounce it back.
+    applyConstraintOverride();
+}
+
+void GameClient::applyConstraintOverride() {
+    if (!m_constraint_override.has_value()) return;
+    m_world.constraint = *m_constraint_override;
+    // Mirror GameServer::setConstraint: a carried plane IS the clamped plane
+    // (world.slice is its source of truth -- see world_state.hpp).
+    if (m_constraint_override->clamped()) m_world.slice = m_constraint_override->slice();
+}
+
 void GameClient::applySnapshot(WorldState const& authoritative) {
     m_world = authoritative;
+    // Re-assert the session's movement mode before replaying: a deserialized
+    // snapshot's constraint always reads clamped (deliberately not
+    // serialized), so without this the replay would run against the wrong
+    // movement mode and silently re-clamp the predicted world.
+    applyConstraintOverride();
     // Reconcile by the snapshot's own tick: replay exactly the logged inputs
     // tagged after it (s+1 .. now), which advances the world back to `now`.
-    // Because the server applies each input at its tagged tick (queueInput), a
-    // snapshot at tick s has consumed exactly the inputs tagged <= s -- so this
-    // replay re-applies the not-yet-consumed ones at the very ticks the server
-    // will use, and a correct prediction reconciles as a bit-identical no-op
-    // (see net_session_test's CorrectionsAreNoOps...).
+    // The server applies each input at its tagged tick (queueInput), so a
+    // snapshot at tick s has consumed exactly the inputs tagged <= s -- this
+    // replay re-applies the not-yet-consumed ones at the very ticks the
+    // server will use, and a correct prediction reconciles as a
+    // bit-identical no-op (see NetSessionTest,
+    // CorrectionsAreNoOpsWhenPredictionIsPerfect).
     std::int64_t const snapshot_ns = toNanos(authoritative.tick);
     while (!m_input_log.empty() && toNanos(m_input_log.front().first) <= snapshot_ns) {
         m_input_log.pop_front();

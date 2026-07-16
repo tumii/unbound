@@ -8,6 +8,7 @@
 #include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/entity.hpp"
 #include "src/fpsz/physics/events.hpp"
+#include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/projectile_kind.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/volume.hpp"
@@ -24,9 +25,6 @@ namespace fpsz {
 // access.
 struct PlayerState;
 struct PlayerInputState;
-
-// ProjectileKind + k_projectile_kind_count now live in projectile_kind.hpp
-// (data split from algorithm), included above.
 
 // CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile,
 // on top of PhysicsEntity's generic (mass/airDragCoeff/collisionVolume)
@@ -98,9 +96,7 @@ struct ProjectileState {
                                   // spawn an Explosion at its last position
 };
 
-// A thrown/fired ball -- the first non-suit dynamic body in the
-// simulation, and the first entity to implement PhysicsEntity besides the
-// player suits (see suit.hpp). Not part of the default 1/2/3 playable
+// A thrown/fired test ball. Not part of the default 1/2/3 playable
 // loadout (nothing in weapon.hpp wields it) -- kept as a real,
 // constructible kind since existing tests depend on it directly.
 class TestBall : public ProjectileEntity<TestBall> {
@@ -131,12 +127,11 @@ class TestBall : public ProjectileEntity<TestBall> {
 };
 
 // Hold-to-fire, very fast, dies silently on any impact (no bounce, no
-// explosion) -- "yellow tracer" rounds. Mass/radius revised up from an
-// initial smaller guess: the CSV tags this payload "large projectile"
-// (same size class as pistol/shotgun rounds, not a tiny bullet), and a
-// much smaller/lighter round would both render as a near-invisible dot
-// and imply a physically absurd density relative to TestBall's existing
-// 150mm/5kg scale.
+// explosion) -- "yellow tracer" rounds. Sized per the CSV's "large
+// projectile" tag (same size class as pistol/shotgun rounds, not a tiny
+// bullet): a much smaller/lighter round would both render as a
+// near-invisible dot and imply a physically absurd density relative to
+// TestBall's 150mm/5kg scale.
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
@@ -146,16 +141,12 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
 
    private:
-    // Lowered from an initial 1.0kg per a momentum-correctness tuning
-    // pass: at this round's 833 m/s ("3000 kph") muzzle velocity, even
-    // 1kg carries more momentum than a 10kg mortar shell's own
-    // (much-slower) flight speed -- so a ball-vs-ball hit could fling
-    // the mortar around far more than its mass alone would suggest.
-    // resolveBodyCollision (collision.cpp) conserves momentum correctly;
-    // the fix belongs in this number, not the formula -- restitution
-    // can't reduce the effect (it scales the impulse up, not down). 0.25kg
-    // is closer to a real tracer round's mass-to-velocity ratio while
-    // staying the lightest of the 5 projectile kinds.
+    // Kept very light: at this round's 833 m/s ("3000 kph") muzzle
+    // velocity, even 1kg carries more momentum than a 10kg mortar shell's
+    // (much-slower) flight speed, flinging targets far more than its mass
+    // suggests. resolveBodyCollision conserves momentum correctly; the
+    // fix belongs in this number, not the formula -- restitution can't
+    // reduce the effect (it scales the impulse up, not down).
     static constexpr KilogramF64 k_mass = 0.25 * kg;
     static constexpr double k_radius_mm = 60.0;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
@@ -216,12 +207,11 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool bouncesOnImpact() { return true; }
     // Derived from fuse() (plus a safety margin), not a separately
-    // tracked constant -- the fuse is always what's actually *meant* to
-    // detonate this, so isProjectileExpired must never fire first (it
-    // did, silently and explosion-lessly, when MortarShell's fuse was
-    // tuned past its own then-independent lifetime constant; see that
-    // class's history). Deriving it here makes that class of bug
-    // impossible to reintroduce by retuning fuse() alone.
+    // tracked constant -- the fuse is what's actually *meant* to detonate
+    // this, so isProjectileExpired must never fire first; an independent
+    // lifetime constant can silently fall behind a fuse() retune and
+    // despawn the projectile with no explosion at all. Deriving it makes
+    // retuning fuse() alone always safe.
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
@@ -265,10 +255,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr double restitution() { return k_restitution; }
     static constexpr bool bouncesOnImpact() { return true; }
     // Derived from fuse(), same reasoning as GrenadeProjectile's own
-    // lifetime() -- this is exactly the bug that motivated that: an
-    // independently-tracked lifetime constant silently fell behind after
-    // a manual fuse() retune (40s), so isProjectileExpired removed the
-    // shell with no explosion at all, well before its fuse ever fired.
+    // lifetime(): isProjectileExpired must never fire before the fuse.
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
@@ -283,7 +270,6 @@ class MortarShell : public ProjectileEntity<MortarShell> {
    private:
     static constexpr KilogramF64 k_mass =
         10.0 * kg;  // a real artillery shell, heavier than a grenade
-                    // (bumped further per a later tuning pass)
     static constexpr double k_radius_mm = 150.0;
     static constexpr double k_restitution = 0.2;  // duller bounce than the grenade's 0.5
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
@@ -295,7 +281,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window =
         500'000'000 * ns;                                         // 0.5s -- heavier, less bouncy
-    static constexpr NanosecondI64 k_fuse = 20'000'000'000 * ns;  // 20s, per a manual tuning pass
+    static constexpr NanosecondI64 k_fuse = 20'000'000'000 * ns;  // 20s, hand-tuned
     static constexpr double k_proximity_radius_mm = 900.0;        // matches the huge blast
 };
 
@@ -381,7 +367,7 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
 // detonation and the despawn-on-ego-contact decision for the other kinds
 // live, since only that function has the ego available).
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               Slice const& slice = Slice{});
+                               MovementConstraint const& constraint = MovementConstraint{});
 
 // True once a projectile has outlived its kind's lifetime() -- the
 // pure lifetime-based backstop. Every kind's *primary* removal path is
@@ -417,10 +403,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 // it early.
 //
 // `agents` is every dynamic capsule on the field -- the player ego at index
-// 0, then the uncontrolled bots (a step toward multiplayer). Each is a
-// projectile target; its suit shape/mass is dispatched at runtime from
-// `PlayerState::suit_type` (the vector is genuinely mixed-suit, so this is
-// no longer templated on one Suit). Each agent sweeps its own capsule from
+// 0, then the uncontrolled bots. Each is a projectile target; its suit
+// shape/mass is dispatched at runtime from `PlayerState::suit_type` (the
+// vector is genuinely mixed-suit). Each agent sweeps its own capsule from
 // `prev_position` to `position` (both set by step() this tick), and each
 // projectile likewise carries its own `prev_position` -- both are needed so
 // a fast body isn't missed by an end-of-tick-only check (tunneling). NOT
@@ -447,15 +432,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 // this needs; it derives the aim *direction* itself from
 // `aim_target - ego_capsule_center` (the {base, target} pair), so the physics
 // thread never touches camera/screen state directly, only this one plain
-// world-space point. `slice` is only a degenerate-aim fallback direction (mouse
-// exactly on the capsule center), same as step()'s own use of it
-// elsewhere. Ports main.cpp's old fire_projectile spawn-position/velocity
-// math verbatim (capsule-surface spawn clearance via
-// capsuleSurfacePointFromCenter, launch velocity added on top of the
-// ego's own). Called by runPhysicsThread exactly when
-// PlayerState::fire_requested_this_tick is set by step().
+// world-space point. `constraint` is only a degenerate-aim fallback direction
+// (mouse exactly on the capsule center): the clamped plane's direction, or the
+// input's view_yaw heading when unclamped.
+// Spawn clearance comes from capsuleSurfacePointFromCenter; launch
+// velocity is added on top of the ego's own. Called by runPhysicsThread
+// exactly when PlayerState::fire_requested_this_tick is set by step().
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, Slice const& slice);
+                                     Suit const& suit, MovementConstraint const& constraint);
 
 }  // namespace fpsz

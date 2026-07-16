@@ -55,6 +55,57 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   `m`-ahead producer (Phase 1b) fills the lead, after the small–small collision
   cut. See [PLAN-prediction-buffer.md](PLAN-prediction-buffer.md).
 
+## Backlog — user-requested, unscheduled (2026-07-17)
+
+- **Re-clamping drags all agents onto the ego's new plane** (observed
+  2026-07-18: Z-toggle third→side teleports bots sideways onto the new
+  slice). Partially by design — a clamped session has ONE plane for every
+  agent (the networked model), and respawn always rebuilt bots onto the
+  picked slice — but the live mid-round drag reads wrong. Candidate fix:
+  **per-agent clamp planes** (session stores clamped-or-not; each agent
+  clamps to its own plane), which also generalizes Phase 4's server clamp.
+  Needs a design decision before implementing (interacts with
+  PLAN-first-person Phase 4).
+
+- **Projectile/trail rendering rework (needs its own review/plan).** Trails
+  today are fading per-snapshot dots; the goal is real traces that start at
+  the firing position and track the actual trajectory (line/ribbon along the
+  path). Natural fit with the prediction-buffer plan's Phase 2/3: fire events
+  + re-simulated trajectories yield exact paths instead of sampled positions
+  — plan the two together rather than polishing the dot renderer.
+- **Skiing/jet "effect color".** New per-player setting (alongside
+  `player_color`; must propagate through the roster like the name/color do):
+  when skiing is enabled, the capsule's bottom round part glows in the
+  effect color; the jet trail uses the effect color too.
+- **Map representation review — structures.** The heightmap can't express
+  building-like structures, half-pipes, caves/indoors (multi-layer) or
+  vertical surfaces (which must be skiable). `map_data.hpp` already models a
+  *list* of layers but everything samples layer 0 only. Before adding
+  geometry: clarify the representation (normals, collision sampling,
+  multi-layer semantics, vertical faces). **Sequencing: after the
+  first-person plan, the next plan adds a few very primitive structures to
+  experience in 1st person**, driven by this review.
+
+## 3D render path (deferred, non-blocking)
+
+- **Default `render_mode` is still `2d`** — flipping the default to `3d` was
+  the last item of the (completed, since removed) 3D-render plan and awaits an
+  explicit user go; possibly moot once runtime `2d ↔ side` switching exists.
+- **Runtime `2d ↔ 3d` backend switching** — wanted ("should", user
+  2026-07-17): toggling the render backend on a live window needs
+  SDL_Renderer ↔ SDL_GPU teardown/re-init; its own item, not load-bearing.
+- **Chase camera can clip through terrain** — the side/chase camera doesn't
+  collide with the heightfield, so a hill between camera and ego cuts the
+  view. Deliberately deferred (user, 2026-07-17): the side view is a stepping
+  stone to first/third-person, which will need proper camera-terrain handling
+  anyway (spring arm / heightfield clamp).
+- **Terrain LOD** (clipmaps/CDLOD) — needed when maps outgrow brute-force
+  chunk drawing; the chunked terrain mesh (per-chunk bounds) is the hook.
+- **Lighting beyond one directional light** (shadows, materials) — if it ever
+  exceeds a couple weeks of work, evaluate swapping the backend for Filament
+  behind the same render3d interface instead of hand-rolling.
+- **Asset meshes / skeletal animation** — capsules suffice until then.
+
 ## Config / features not yet enforced
 
 - **`max_players` is not enforced** — the host accepts a single joiner. Enforce

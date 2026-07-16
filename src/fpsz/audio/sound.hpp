@@ -6,12 +6,9 @@
 
 namespace fpsz {
 
-// The sound subsystem's event vocabulary. Sounds are "rendered" on their own
-// thread (like visuals), triggered by game events. An event carries its
-// ORIGIN: a locally-predicted event (your own action, felt instantly) vs a
-// server-confirmed remote event -- the SAME underlying thing (e.g. you firing
-// a disc) can play a crisp LOCAL blip when you predict it and a duller REMOTE
-// confirmation when its authoritative result (the explosion) comes back.
+// The sound subsystem's event vocabulary, rendered on the sound thread. An
+// event's origin distinguishes locally-predicted from server-confirmed: the
+// same action plays a crisp local variant and a duller remote confirmation.
 enum class SoundKind : std::uint8_t {
     k_fire,       // a projectile was spawned
     k_explosion,  // a projectile detonated
@@ -25,18 +22,15 @@ enum class SoundOrigin : std::uint8_t {
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
-    // When the sound should START playing, as a steady_clock timestamp in ns
-    // (the producer converts the event's sim tick to wall-clock; both threads
-    // share the process-monotonic steady_clock). The sound thread plays it then
-    // -- or as soon as possible if that moment is already past. Predicting an
-    // event a few ticks ahead (the look-ahead) lets its sound be queued to fire
-    // exactly on time rather than late. 0 (default) means "as soon as possible".
+    // When the sound should start, as steady_clock ns (producers convert the
+    // sim tick to wall-clock). A past time -- or 0 -- plays as soon as possible;
+    // events predicted a few ticks ahead thus fire exactly on time, not late.
     std::int64_t play_at_ns = 0;
 };
 
-// The synthesized tone for a sound -- a PURE mapping (no audio device), so the
+// The synthesized tone for a sound -- a pure mapping (no audio device), so the
 // kind/origin -> sound decision is unit-testable. Local and remote variants of
-// a kind deliberately differ. Rendered to PCM by the sound thread.
+// a kind deliberately differ.
 struct ToneSpec {
     double freq_hz = 440.0;
     int duration_ms = 50;
@@ -44,9 +38,8 @@ struct ToneSpec {
 };
 ToneSpec synthesize(SoundEvent event);
 
-// Thread-safe producer->sound-thread hand-off: the audio analogue of
-// SnapshotBuffer, but a QUEUE (every event must play, not latest-wins). The
-// producers (sim/session threads) push; the sound thread drains.
+// Thread-safe producer->sound-thread hand-off. A queue, not latest-wins:
+// every event must play. Producers push; the sound thread drains.
 class SoundQueue {
    public:
     void push(SoundEvent event) {
@@ -65,14 +58,11 @@ class SoundQueue {
     std::vector<SoundEvent> m_events;
 };
 
-// Schedules rendered tones onto a timeline and MIXES overlapping ones into one
-// PCM stream -- so a hit and its remote confirmation can sound at once (the old
-// path concatenated tones into a single SDL stream, serializing them and
-// dropping bursts). PURE: no SDL and no clock of its own -- the caller supplies
-// the steady_clock `now_ns` and pulls fixed-size chunks -- so it is
-// unit-testable. Tones arrive pre-rendered to float PCM (the caller's
-// renderTone); the mixer only places and sums them. Not thread-safe: owned by
-// the single sound thread.
+// Schedules pre-rendered float-PCM tones onto a timeline and mixes overlapping
+// ones into one stream, so simultaneous sounds play together instead of
+// serializing. Pure -- no SDL, no clock of its own (the caller supplies
+// `now_ns` and pulls fixed-size chunks) -- so it is unit-testable. Not
+// thread-safe: owned by the single sound thread.
 class SoundMixer {
    public:
     explicit SoundMixer(int sample_rate) : m_sample_rate(sample_rate) {}

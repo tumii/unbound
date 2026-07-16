@@ -6,9 +6,15 @@ user confirmation** — it is the north star, not a running log.
 ## The game
 
 `fpsz` — a **jetpack shooter in the Starsiege: Tribes lineage** (fast skiing +
-jetting movement, projectile combat, suits). A 2D prototype today; the 2D
-renderer is a scaffold to prove out movement, gunplay, and netcode feel before
-a real 3D engine is dropped in behind the same simulation.
+jetting movement, projectile combat, suits). Two render paths share one
+unchanged simulation: the original **2D slice view** (permanent — the
+movement/gunplay/netcode test bench, not a scaffold to delete) and a
+**custom 3D renderer on SDL_GPU** (terrain, entities, chase/fly cameras;
+engine decision resolved 2026-07: no external engine). Movement is
+slice-constrained today; **free-heading first/third-person play** is the
+active plan ([PLAN-first-person.md](PLAN-first-person.md)) — the clamp
+becomes session state (server-decided in networked play), the view a client
+choice.
 
 - **Deterministic simulation.** From an initial state + timestamped inputs the
   sim forward-computes to an identical result on one binary. Authoritative
@@ -23,9 +29,9 @@ a real 3D engine is dropped in behind the same simulation.
 
 ## Deployment shape
 
-- **Native multithreaded client.** Needs real threads, native GPU, a real 3D
-  engine later, and real UDP — none of which a browser sandbox offers. Stays a
-  native binary.
+- **Native multithreaded client.** Needs real threads, native GPU (SDL_GPU /
+  Vulkan today), and real UDP — none of which a browser sandbox offers. Stays
+  a native binary.
 - **Browser-served front end.** The binary embeds a local HTTP server and
   serves its own config/lobby UI; the browser is the control panel and
   launcher (a web page cannot launch a native process, so the relationship is
@@ -59,8 +65,11 @@ a real 3D engine is dropped in behind the same simulation.
    by a small layout language (anchor top/bottom/left/right/center ± px,
    width/height, orientation, per-element on/off), later drag-and-drop on a
    live preview.
-5. **Real 3D engine** behind the unchanged simulation; the 2D slice is the 1D
-   reduction of skiing along a chosen direction.
+5. **3D renderer** — *done* (custom SDL_GPU path, feature-parity with the 2D
+   view; both permanent). Successors on the horizon: **first/third-person
+   free-heading play** (active plan), then **primitive structures beyond the
+   heightmap** (buildings/half-pipes/caves; needs the map-representation
+   review — see ISSUES backlog) to experience in first person.
 6. **More weapons / suits** — explicitly last; the current set suffices for
    testing until then.
 

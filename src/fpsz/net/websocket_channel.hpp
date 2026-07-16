@@ -10,9 +10,9 @@
 namespace fpsz {
 
 // A WebSocket (RFC 6455) transport behind the same datagram-flavored Channel
-// interface as UdpChannel -- the browser-client leg of the plan: a browser
-// cannot speak UDP, but its native WebSocket API delivers exactly what
-// Channel promises (message-framed binary, boundaries preserved). Riding TCP
+// interface as UdpChannel -- the browser-client leg: a browser cannot speak
+// UDP, but its native WebSocket API delivers exactly what Channel promises
+// (message-framed binary, boundaries preserved). Riding TCP
 // it is reliable/ordered, which the snapshot-correction netcode tolerates
 // trivially (it survives loss; it certainly survives no-loss).
 //

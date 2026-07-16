@@ -26,6 +26,14 @@ struct GameConfig {
     // path). Default "2d" until the 3D renderer reaches parity
     // (docs/PLAN-3d-render.md). Any other value warns and keeps the default.
     std::string render_mode = "2d";
+    // View mode at launch (docs/PLAN-first-person.md, Phase 2): "side" (the
+    // classic slice chase view) or "third" (third-person mouselook, free
+    // heading); "first" arrives in Phase 3. Any other value warns and keeps
+    // the default. CLIENT presentation, toggled live via bind_toggle_view
+    // below. "third" additionally requires render_mode = 3d AND local
+    // (non-networked) play -- otherwise the app ignores it with a printed
+    // reason (Phase 4 lifts the networked restriction).
+    std::string view_mode = "side";
 
     // -- Player identity --
     std::string player_name = "player";
@@ -59,9 +67,19 @@ struct GameConfig {
     };
     Binding bind_move_left{"A", "Left"};
     Binding bind_move_right{"D", "Right"};
+    // Free-heading second movement axis (unclamped sim mode; ignored by the 2D
+    // slice sim). Defaults W/S; W deliberately overlaps bind_jet -- harmless
+    // while the sim ignores forward/back in clamped mode.
+    Binding bind_move_forward{"W", ""};
+    Binding bind_move_back{"S", ""};
     Binding bind_jump{"Left Ctrl", "Up"};
     Binding bind_ski{"Space", "Down"};
     Binding bind_jet{"W", "Mouse Right"};
+    // Toggles the view mode live, mid-life (no respawn). NOTE: per
+    // docs/PLAN-first-person.md, Z's FINAL semantics are `first <-> third`
+    // (Phase 3); this interim Phase 2 use -- `side <-> third` -- gets
+    // re-scoped then, and the user decides the final side-switch bind.
+    Binding bind_toggle_view{"Z", ""};
     Binding bind_weapon_1{"1", "Delete"};
     Binding bind_weapon_2{"2", "End"};
     Binding bind_weapon_3{"3", "PageDown"};

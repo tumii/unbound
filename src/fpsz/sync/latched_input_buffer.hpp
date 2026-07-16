@@ -6,24 +6,21 @@
 
 namespace fpsz {
 
-// The input hand-off from the render thread (samples at frame rate, up to
-// ~240 fps) to the sim thread (consumes at the fixed 100 Hz tick). A plain
-// latest-wins SnapshotBuffer LOSES sub-tick button presses: a click shorter
-// than one tick can be published and then overwritten between two sim reads,
-// so the sim never sees the rising edge -- a fast disc click that fires
-// nothing, in every mode (not a netcode problem). Here every boolean button
-// LATCHES once pressed and stays reported-held until the next consume(), so
-// no press is ever lost; everything else (aim target, weapon choice,
-// timestamp) stays latest-wins.
+// The input hand-off from the render thread (samples at frame rate) to the
+// sim thread (consumes at the fixed sim tick). A plain latest-wins
+// SnapshotBuffer LOSES sub-tick button presses: a click shorter than one tick
+// can be published and then overwritten between two sim reads, so the sim
+// never sees the rising edge. Here every boolean button LATCHES once pressed
+// and stays reported-held until the next consume(), so no press is ever lost;
+// everything else (aim target, weapon choice, timestamp) stays latest-wins.
 //
 // publish() is the render thread's side; consume() is the sim thread's side
 // and clears the latches -- call it exactly once per sim tick (calling it
 // more often would split a latched press across reads).
 //
-// Granularity note: multiple full click-release-click cycles inside ONE tick
-// still collapse to a single held tick -- the sim is only defined at tick
-// boundaries by design; sub-tick fire *timing* is the separate flagged
-// follow-up (sub-tick offsets inside the input).
+// Granularity: multiple full click-release-click cycles inside ONE tick still
+// collapse to a single held tick -- the sim is only defined at tick boundaries
+// by design (ISSUES.md, "sub-tick fire offsets").
 class LatchedInputBuffer {
    public:
     void publish(PlayerInputState const& sampled) {

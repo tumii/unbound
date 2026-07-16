@@ -18,8 +18,7 @@ namespace fpsz {
 // carries default (zeroed) debug info.
 //
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
-// assigned-id remap is a caller concern at this boundary, not baked in here
-// (see project_current_plan.md / the netcode-identity note).
+// assigned-id remap is a caller concern at this boundary, not baked in here.
 std::vector<std::byte> serializeWorldState(WorldState const& state);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 

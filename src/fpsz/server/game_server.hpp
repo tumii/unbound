@@ -18,8 +18,7 @@ namespace fpsz {
 // Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from
 // stepWorld's event stream plus top-speed sampling. Keyed by the stable agent
 // id, so they persist across death/respawn (resetAgent keeps the id). NOT part
-// of WorldState / snapshots -- broadcast separately for the client scoreboard
-// and summarized in the server browser (upcoming).
+// of WorldState / snapshots -- broadcast separately for the client scoreboard.
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
@@ -28,16 +27,15 @@ struct PlayerStats {
     std::int32_t top_speed_mm_s = 0;
 };
 
-// The authoritative, headless game server: it owns the canonical WorldState and
+// The authoritative, headless game server: owns the canonical WorldState and
 // advances it one fixed tick at a time via stepWorld -- the exact same
-// deterministic kernel the client runs, but with NO SDL/render dependency, so
-// the same simulation runs server-side. Clients feed per-agent inputs
-// (latest-wins) and read serialized snapshots + the retained history the
-// snapshot-correction path (Phase 4 cont.) replays from.
+// deterministic kernel the client runs, with no SDL/render dependency.
+// Clients feed per-agent inputs (latest-wins) and read serialized snapshots;
+// the retained history is for a future rewind/correction consumer (unbuilt).
 //
 // Agent ids are server-assigned starting at 1 (0 is reserved for a client's
-// local ego -- see the netcode-identity note), so unlike the local prototype
-// there is no never-removed "ego": every agent is removed on death.
+// local ego). Unlike the local prototype there is no never-removed "ego":
+// every agent is removed on death.
 class GameServer {
    public:
     // Empty world (just the slice); populate it with addAgent -- the dedicated-
@@ -69,15 +67,27 @@ class GameServer {
     // tick its timestamp names (GameClient::predict stamps each input with the
     // tick it produces). Applying inputs at their tagged tick -- the same tick
     // the client predicted with them -- is what makes reconciliation replay
-    // converge; see netcode_fix_plan.md F1. A tag at/before the current tick is
-    // dropped as late (counted below); re-sends of an already-queued tag
-    // overwrite it, so redundant input batches collapse naturally.
+    // converge. A tag at/before the current tick is dropped as late (counted
+    // below); re-sends of an already-queued tag overwrite it, so redundant
+    // input batches collapse naturally.
     void queueInput(std::uint64_t agent_id, PlayerInputState input);
 
     // Tick-tagged inputs that arrived too late to be applied -- a rising count
     // means the client's lead over the server is too small (or the link
     // stalled). Diagnostic; also steers the future adaptive-lead work.
     std::int64_t lateInputsDropped() const { return m_late_inputs_dropped; }
+
+    // Session movement-mode switch: flips the authoritative world between
+    // clamped and free-heading. Call between ticks only (the session
+    // thread's loop top) -- the constraint must never change mid-step. When
+    // the incoming constraint carries a plane, the world's `slice` (the
+    // single source of truth for the clamped plane, see world_state.hpp) is
+    // re-pointed at it -- how the app's "re-clamp to the plane through the
+    // ego's current position" reaches the sim.
+    void setConstraint(MovementConstraint const& constraint) {
+        m_world.constraint = constraint;
+        if (constraint.clamped()) m_world.slice = constraint.slice();
+    }
 
     // Advances the authoritative world by one tick (assembling each agent's
     // buffered input) and records the result to history. `timing_out` (optional)

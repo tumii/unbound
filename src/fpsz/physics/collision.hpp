@@ -11,19 +11,16 @@
 namespace fpsz {
 
 // Generic, body-shape-agnostic two-body and shape-overlap primitives --
-// no knowledge of PlayerState/ProjectileState here, so these are
-// reusable for any future dynamic body (vehicles, debris, ...), not just
-// the current player-vs-projectile case. The orchestration that knows
-// *which* bodies to check against each other each tick lives in
-// projectile.hpp instead.
+// no knowledge of PlayerState/ProjectileState here, so these are reusable
+// for any dynamic body. The orchestration that knows *which* bodies to
+// check against each other each tick lives in projectile.hpp instead.
 //
-// Coordinates here are typed length vectors (Vec3<Length>), radii/
-// penetration are Length, normals are dimensionless Vec3<double>, and the
-// body solver's velocities are Vec3<Speed>. Positions are plain length
-// vectors rather than affine Vec3Point: this is a pure geometry kernel
-// (midpoints, lerps, centroids) where the point/vector distinction that
-// matters at the state/API level would just fight the math -- the caller
-// holds the affine Vec3Point state and hands displacements in here.
+// Coordinates are typed length vectors (Vec3<Length>), radii/penetration
+// are Length, normals are dimensionless Vec3<double>, velocities are
+// Vec3<Speed>. Positions are plain length vectors rather than affine
+// Vec3Point: this is a pure geometry kernel where the point/vector
+// distinction would just fight the math -- the caller holds the affine
+// state and hands displacements in here.
 
 // True if two spheres overlap; only fills `normal` (pointing from b
 // toward a) and `penetration` (how far apart they need to move to just
@@ -42,55 +39,45 @@ void capsuleAxisEndpoints(Vec3<Length> const& center, Capsule const& capsule, Ve
                           Vec3<Length>& top);
 
 // The point on the capsule's surface reached by casting a ray from the
-// midpoint of its axis in `direction` (a unit vector). Unlike a sphere,
-// a capsule's surface isn't at a fixed radius from its center -- this
-// accounts for the cylindrical body vs. the rounded end caps, so e.g.
-// spawning something just outside a character's capsule along an
-// arbitrary aim direction (including steep up/down angles toward the
-// caps) lands exactly on the surface instead of still inside it.
+// midpoint of its axis in `direction` (a unit vector). Accounts for the
+// cylindrical body vs. the rounded end caps, so e.g. spawning something
+// just outside a character's capsule along an arbitrary aim direction
+// lands exactly on the surface instead of still inside it.
 Vec3<Length> capsuleSurfacePointFromCenter(Vec3<Length> const& capsule_bottom,
                                            Vec3<Length> const& capsule_top, Length capsule_radius,
                                            Vec3<double> const& direction);
 
 // True if a sphere overlaps a capsule (a line segment with a radius,
-// e.g. the player's body -- see kEgoHeightMm/kEgoRadiusMm in
-// constants.hpp for where that shape is defined). `capsule_bottom` and
-// `capsule_top` are the segment's two end points (the *central axis*
-// endpoints, not the capsule's overall top/bottom -- i.e. already
-// inset from the visual extremes by capsule_radius, the same way the
-// rendered capsule's hemispherical caps are centered there). `normal`
-// (pointing from the capsule axis toward the sphere center) and
-// `penetration` are only filled in when this returns true.
+// e.g. the player's body). `capsule_bottom`/`capsule_top` are the
+// segment's *central axis* endpoints, not the capsule's overall
+// top/bottom -- already inset from the visual extremes by
+// capsule_radius. `normal` (pointing from the capsule axis toward the
+// sphere center) and `penetration` are only filled in when this returns
+// true.
 bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radius,
                           Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                           Length capsule_radius, Vec3<double>* normal, Length* penetration);
 
 // True if two capsules overlap. Each capsule is its central-axis segment
-// (the same `bottom`/`top` endpoints capsuleAxisEndpoints produces --
-// already inset from the visual extremes by the radius) plus a radius.
-// Works for arbitrarily-oriented segments (finds the closest points
-// between the two axes, then treats each as a sphere of its radius), so
-// it isn't limited to the upright, parallel case the current agents
-// happen to be -- future non-upright bodies reuse it unchanged. `normal`
-// (pointing from b's axis toward a's) and `penetration` are only filled
-// in when this returns true.
+// (the same `bottom`/`top` endpoints capsuleAxisEndpoints produces) plus
+// a radius. Works for arbitrarily-oriented segments (finds the closest
+// points between the two axes, then treats each as a sphere of its
+// radius), not just the upright, parallel case current agents use.
+// `normal` (pointing from b's axis toward a's) and `penetration` are
+// only filled in when this returns true.
 bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
                            Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
                            Vec3<double>* normal, Length* penetration);
 
 // --- Swept (continuous) variants: a body moving fast enough can cover
-// more than its own radius in a single tick, so checking overlap only
-// at the tick's *end* position can miss it entirely -- it was never
-// caught at any sampled instant, even though its path passed straight
-// through the target (tunneling). These instead sample several
-// linearly-interpolated positions across the tick (both bodies can be
-// moving; capsule endpoints translate but don't rotate, which holds for
-// the ego since it's always upright) and report the first one that
-// overlaps. This is a deliberately simple technique -- not an exact
-// analytic time-of-impact -- but it's shape-agnostic (reuses the
-// instantaneous overlap tests above unchanged) and catches tunneling as
-// long as chooseSweepSubstepCount's sample count is high enough that no
-// single substep's relative displacement exceeds the combined radius.
+// more than its own radius in one tick, so checking overlap only at the
+// tick's end position can miss it (tunneling). These instead sample
+// several linearly-interpolated positions across the tick (capsule
+// endpoints translate but don't rotate) and report the first overlap.
+// A deliberately simple technique -- not an exact analytic
+// time-of-impact -- that catches tunneling as long as
+// chooseSweepSubstepCount's sample count is high enough that no single
+// substep's relative displacement exceeds the combined radius.
 
 // How many linear substeps a sweep needs so no single substep's
 // relative displacement exceeds half the combined radius (a safety
@@ -123,18 +110,15 @@ bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> co
 
 // Resolves a collision between two *dynamic* bodies along `normal`
 // (pointing from b toward a): the standard momentum-conserving,
-// restitution-scaled impulse exchange (a coefficient-of-restitution
-// model -- restitution=1 conserves all normal-direction kinetic energy,
-// restitution=0 leaves both bodies with the same velocity along the
-// normal). No-op if the bodies are already separating along the normal.
-// Only ever touches the normal component of each velocity -- tangential
-// motion (sliding contact, spin, friction) isn't modeled here. This is
-// deliberately a different, simpler formula than ResolveImpactVelocity
-// (physics_world.hpp): that one models the ego's specific "barely
-// bounce, redirect leftover energy into existing sliding" feel against
-// *static* terrain (infinite effective mass on one side); this one is
-// the general two-finite-mass exchange, for when both sides actually
-// move.
+// restitution-scaled impulse exchange (restitution=1 conserves all
+// normal-direction kinetic energy, restitution=0 leaves both bodies with
+// the same velocity along the normal). No-op if already separating.
+// Only touches the normal component -- tangential motion (sliding
+// contact, spin, friction) isn't modeled. Deliberately simpler than
+// ResolveImpactVelocity (physics_world.hpp), which models the ego's
+// specific bounce/slide feel against *static* terrain (infinite
+// effective mass on one side); this is the general two-finite-mass
+// exchange.
 void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
                           KilogramF64 mass_b, Vec3<double> const& normal, double restitution);
 
@@ -148,18 +132,16 @@ struct Aabb {
     Vec3<Length> max;
 };
 
-// The AABB of a sphere of `radius` swept linearly from `start` to `end` -- it
+// The AABB of a sphere of `radius` swept linearly from `start` to `end` --
 // bounds the body's whole tick of motion, so two swept spheres whose boxes
 // don't overlap cannot possibly collide this tick.
 Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length radius);
 
-// The index pairs (i < j) whose AABBs overlap, returned in ascending (i, then
-// j) order -- the only pairs a narrow-phase sweep can report a hit for. A
-// caller iterates these exactly as it would a brute-force i<j double loop, just
-// skipping the non-overlapping majority: identical results, no O(n^2) scan.
-// Conservative -- never omits a truly-overlapping pair (it may include extra
-// ones the narrow phase then rejects). Sort-and-sweep on x: O(n log n + k) for
-// k reported pairs, versus O(n^2) brute force.
+// The index pairs (i < j) whose AABBs overlap, in ascending (i, then j)
+// order -- a caller iterates these exactly as it would a brute-force i<j
+// double loop, just skipping the non-overlapping majority. Conservative --
+// never omits a truly-overlapping pair. Sort-and-sweep on x: O(n log n + k)
+// for k reported pairs, versus O(n^2) brute force.
 std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes);
 
 }  // namespace fpsz

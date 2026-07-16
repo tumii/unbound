@@ -21,22 +21,17 @@ using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
 // used through one of these, never spelled out as `mp_units::quantity<...>`
 // at the point of use. Naming convention: `UnitNameRepType`, e.g.
 // `MilliMeterI32` for `quantity<si::milli<si::metre>, std::int32_t>`,
-// `MilliMeterF64` for the same unit with a `double` representation. The
-// unit being part of the *type* (not a variable-name suffix like the
-// legacy `_mm`/`_kg` convention in core/types.hpp) is the whole point of
-// the migration; spelling the template out inline everywhere would just
-// trade one kind of verbosity for another. Add a new alias here the
-// first time a new unit/representation combination is actually needed,
-// following the same pattern -- not speculatively ahead of need.
+// `MilliMeterF64` for the same unit with a `double` representation. Add a
+// new alias here the first time a unit/representation combination is
+// actually needed -- not speculatively ahead of need.
 using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, double>;
 using SecondF64 = mp_units::quantity<mp_units::si::second, double>;
-// A *duration* / time delta -- fuse & bounce windows, cooldowns, the
-// dash double-tap window, the shield-regen delay, and any difference of
-// two timestamps. NOT an absolute timestamp: that's `TickPoint` below,
-// an affine *point*, so the type system forbids meaningless operations
-// like timestamp+timestamp while still allowing timestamp-timestamp (=
-// this duration) and timestamp+duration. The int64 nanosecond rep
-// preserves exact deterministic tick counting.
+// A *duration* / time delta -- fuse & bounce windows, cooldowns, and any
+// difference of two timestamps. NOT an absolute timestamp: that's
+// `TickPoint` below, an affine *point*, so the type system forbids
+// timestamp+timestamp while allowing timestamp-timestamp (= this duration)
+// and timestamp+duration. The int64 nanosecond rep preserves exact
+// deterministic tick counting.
 using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, std::int64_t>;
 
 // Affine origin for simulation time: "tick 0" (sim start). There is no
@@ -87,9 +82,8 @@ using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 
 // Boundary helpers for code crossing between typed physics time and raw
-// int64 nanosecond counts -- chrono interop and the render/trail layer
-// (deliberately left untyped, render-side timing being out of the
-// physics-migration's scope). Usable from outside `namespace fpsz` as
+// int64 nanosecond counts -- chrono interop and the (deliberately untyped)
+// render/trail layer. Usable from outside `namespace fpsz` as
 // `fpsz::toNanos(...)` / `fpsz::fromNanos(...)` without needing the bare
 // `ns` unit symbol in scope there (the `using namespace` above only
 // injects it within fpsz).

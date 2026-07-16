@@ -7,6 +7,7 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/events.hpp"
 #include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/world/map_data.hpp"
@@ -39,6 +40,16 @@ struct WorldState {
     // multiplayer demo is a single fixed slice as the level; per-player slice
     // selection stays only in the single-player prototype's respawn flow).
     Slice slice;
+    // Session movement mode (see MovementConstraint / docs/PLAN-first-person.md).
+    // The default is CLAMPED, reproducing today's fixed-slice 1D movement
+    // exactly, so every existing world is byte-identical. `slice` above stays
+    // the single source of truth for the clamped plane -- stepWorld rebinds the
+    // threaded constraint to it each tick -- so only this field's clamped/
+    // unclamped choice is consulted here (a stored plane, if any, is ignored).
+    // Deliberately NOT serialized: a deserialized snapshot defaults to clamped,
+    // matching every current (clamped) session; Phase 4 adds the networked
+    // clamp announcement. Phase 1 exposes UNCLAMPED to tests only.
+    MovementConstraint constraint;
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;

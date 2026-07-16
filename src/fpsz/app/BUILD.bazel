@@ -44,6 +44,8 @@ cc_binary(
         "//src/fpsz/render",
         "//src/fpsz/render3d",
         "//src/fpsz/render3d:camera3d",
+        "//src/fpsz/render3d:entity_renderer",
+        "//src/fpsz/render3d:heightfield_pick",
         "//src/fpsz/render3d:terrain_renderer",
         "//src/fpsz/sync",
         "//src/fpsz/world",

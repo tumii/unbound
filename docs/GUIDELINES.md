@@ -38,9 +38,26 @@ and hard rules that matter to the maintainer.
 - Authoritative state is **fixed-point** (int mm / mm-s). Rounding happens at
   the boundary; render/camera code is untyped and crosses via the explicit
   helpers in `core/units.hpp` — do not push mp-units types into render code.
+- **render3d conventions are canonical in `render3d/camera3d.hpp`'s header
+  comment** — read it before touching 3D code. The one that bites: SDL_GPU
+  NDC is **y-up on every backend** (SDL flips internally for Vulkan); never
+  bake a y-flip into a projection matrix or shader.
 - **mp-units:** wrap every quantity in a named `UnitNameRepType` alias (e.g.
   `MilliMeterF64`), never spell `mp_units::quantity<...>` inline. Add the alias
   in `core/units.hpp` the first time a unit/rep combo is needed.
+
+## Comments
+
+- Keep comments short: one or two lines.
+- A comment may only say what the code cannot: a contract, an invariant, a
+  warning, a why. Never restate what the code does. Never narrate history
+  ("moved from…", "this used to…", "added in phase…").
+- Never reference plan documents (`docs/PLAN-*`) in code. For future work,
+  reference an ISSUES.md entry instead — if none exists, add one first.
+  A todo that is not tracked in ISSUES.md is forbidden.
+- If code needs a long comment to be understood, make the code speak instead:
+  better names, smaller functions. Truth lives in the code; comments rot and
+  flood the context of both developers and bots.
 
 ## Conventions
 
@@ -55,3 +72,9 @@ and hard rules that matter to the maintainer.
   must read from the game's own tables, never be duplicated.
 - Keep game **events** flowing through the sim, not buried in render code — the
   event stream is what stats and sounds will consume.
+- **Living plans.** `docs/PLAN-*.md` hold only the forward path: as phases
+  complete, delete their detail — landed capability moves to STATUS.md,
+  deferred/off-path items to ISSUES.md, and a fully finished plan is removed
+  entirely. Cold-starting readers get state from TARGET/STATUS/ISSUES/
+  GUIDELINES, never from archaeology in mostly-done plans. (TARGET.md still
+  changes only with explicit user confirmation.)
