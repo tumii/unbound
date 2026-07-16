@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include "src/fpsz/core/angle.hpp"
+
 namespace fpsz {
 
 namespace {
@@ -18,7 +20,8 @@ bool held(bool const* keys, SDL_MouseButtonFlags mouse_buttons,
 }  // namespace
 
 PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
-                             WeaponType desired_weapon, InputBindings const& bindings) {
+                             WeaponType desired_weapon, InputBindings const& bindings,
+                             Slice const& active_slice, std::optional<MouseLookAngles> mouselook) {
     bool const* keys = SDL_GetKeyboardState(nullptr);
     SDL_MouseButtonFlags const mouse_buttons = SDL_GetMouseState(nullptr, nullptr);
 
@@ -26,6 +29,10 @@ PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
     input.timestamp = now;
     input.move_left = held(keys, mouse_buttons, bindings.move_left);
     input.move_right = held(keys, mouse_buttons, bindings.move_right);
+    // Free-heading second axis; the clamped slice sim ignores these, so filling
+    // them from W/S is behavior-neutral today (see MovementConstraint).
+    input.move_forward = held(keys, mouse_buttons, bindings.move_forward);
+    input.move_back = held(keys, mouse_buttons, bindings.move_back);
     input.jump_key_held = held(keys, mouse_buttons, bindings.jump);
     input.ski_key_held = held(keys, mouse_buttons, bindings.ski);
     input.jet_modifier_held = held(keys, mouse_buttons, bindings.jet);
@@ -37,6 +44,21 @@ PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
     input.fire_held = (mouse_buttons & SDL_BUTTON_LMASK) != 0;
     input.desired_weapon = desired_weapon;
     input.dash_double_tap_window = k_dash_double_tap_window;
+    if (mouselook.has_value()) {
+        // Third-person mouselook (Phase 2): the app's heading/camera pitch,
+        // quantized at this boundary like every wire-borne input. The
+        // unclamped sim steers by view_yaw; view_pitch stays view/aim-only.
+        input.view_yaw = yawToQuantum(mouselook->yaw_radians);
+        input.view_pitch = pitchToQuantum(mouselook->pitch_radians);
+    } else {
+        // Placeholder heading (side/2D modes): the ego is clamped to the
+        // slice, so its heading IS the slice direction; pitch has no source
+        // (0). Byte-identical to the pre-mouselook fill -- the clamped sim
+        // ignores both fields.
+        input.view_yaw =
+            yawToQuantum(std::atan2(active_slice.direction.y, active_slice.direction.x));
+        input.view_pitch = 0;
+    }
     return input;
 }
 

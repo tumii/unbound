@@ -91,5 +91,54 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
+// The sticky constraint override: WorldState::constraint is deliberately not
+// serialized, so a deserialized snapshot always reads clamped; the override
+// must survive every applySnapshot so an unclamped (free-heading) session's
+// prediction never silently re-clamps.
+TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(makeFlatMap(), ego, server.state(), 512);
+
+    server.setConstraint(freeHeading());
+    client.setConstraintOverride(freeHeading());
+    EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
+
+    for (int t = 1; t <= 20; ++t) {
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        server.queueInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
+        server.tick();
+    }
+    // Without the override, this reconcile would re-clamp (documented
+    // landmine); with it, the movement mode survives the round trip.
+    client.applySnapshot(deserializeWorldState(server.snapshot()));
+    EXPECT_FALSE(client.state().constraint.clamped());
+    EXPECT_EQ(worldSignature(client.state()), worldSignature(server.state()));
+
+    // A clamped override carrying a plane re-points the world slice (the
+    // clamped plane's source of truth) exactly like GameServer::setConstraint
+    // -- the app's third -> side re-clamp through the ego's position.
+    Slice const reclamp{Vec3d{1000.0, 2000.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    server.setConstraint(clampedTo(reclamp));
+    client.setConstraintOverride(clampedTo(reclamp));
+    EXPECT_TRUE(client.state().constraint.clamped());
+    EXPECT_EQ(client.state().slice.direction.x, reclamp.direction.x);
+    EXPECT_EQ(client.state().slice.direction.y, reclamp.direction.y);
+}
+
+// The un-overridden default documents the landmine itself: a snapshot round
+// trip silently resets an unclamped world to clamped.
+TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(makeFlatMap(), ego, server.state(), 512);
+    server.setConstraint(freeHeading());
+    EXPECT_FALSE(server.state().constraint.clamped());
+
+    server.tick();
+    client.applySnapshot(deserializeWorldState(server.snapshot()));
+    EXPECT_TRUE(client.state().constraint.clamped());
+}
+
 }  // namespace
 }  // namespace fpsz

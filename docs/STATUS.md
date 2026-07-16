@@ -8,8 +8,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 - **C++20, Bazel (bzlmod), clang-21** pinned in `.bazelrc` (clang-22 has an open
   mp-units regression — do not unpin without checking upstream).
-- SDL3 (system `-lSDL3`) + Dear ImGui (`SDL_Renderer` backend); mp-units
-  (http_archive) for typed physics.
+- SDL3 (system `-lSDL3`) + Dear ImGui (`SDL_Renderer` backend for the 2D
+  path, `SDLGPU3` backend for the 3D path); mp-units (http_archive) for typed
+  physics. Shaders: GLSL → SPIR-V via system `glslc`, embedded as C++ arrays
+  (`tools/shaders/shader.bzl` `glsl_shader` macro → `k_<name>_spv[]`).
 - `bazel build //...`, `bazel test //...`. Run the client via `./play` from the
   repo root (map paths are relative). Lint/format run via the pre-commit hook —
   do not run clang-format/clang-tidy by hand.
@@ -31,6 +33,14 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Movement constraint** (`physics/movement_constraint.hpp`): the session is
+  either **clamped** to a vertical plane (the slice — default, the classic
+  behavior) or **unclamped** (free heading: accel follows the input's
+  quantized `view_yaw`, W/S forward/back + A/D strafe, omnidirectional ski,
+  momentum world-space; pitch never tilts thrust). Input carries quantized
+  `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
+  back` — wire format v2. Unclamped is replay-tested but not yet reachable
+  from gameplay (first-person plan Phase 2 wires it).
 - Fixed-point authoritative state (int mm / mm-s), affine `TickPoint` time.
   Collision has a sweep-and-prune broad-phase for ball-vs-ball.
 - `StateHistory` ring (rollback), versioned little-endian serialization with
@@ -86,6 +96,31 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   device ⇒ silent, still playable. Kinds: fire, explosion. Not yet: the
   look-ahead lead (schedule impacts a few ticks early), kill/death sounds.
 
+**3D renderer** (`src/fpsz/render3d`, selected by `render_mode = 3d` in
+`fpsz.cfg`; `2d` is the default and permanent)
+- Custom renderer on **SDL_GPU** (Vulkan on Linux); one render pass per frame
+  (color + D32 depth) with scene draws before the ImGui HUD (`GpuContext`).
+  Feature parity with the 2D view, playtest-verified.
+- **Binding conventions live in `render3d/camera3d.hpp`'s header comment**
+  (read before touching render3d): double math, world mm, RH z-up,
+  column-major `Mat4`, depth 0..1, and **no y-flip anywhere — SDL_GPU NDC is
+  y-up on all backends** (baking the classic Vulkan flip mirrors the image).
+- Terrain: chunked mesh straight from the heightmap layer (positions mm +
+  stored normals), height/slope-shaded + distance fog; entities: per-suit
+  capsules, projectile/explosion/trail spheres (opaque + depth-sorted
+  translucent passes); shield shell + bar overlay; nameplates/health bars via
+  `worldToScreen` + ImGui foreground list.
+- Cameras: gameplay **chase camera** with slice-plane mouse aiming (the aim
+  world point is identical to the 2D `screenToWorld` result — the sim can't
+  tell the views apart), **F5 fly camera** (debug), tilted top-down
+  **map-select camera** with ray-heightfield spawn picking
+  (`heightfield_pick`), **F3** debug force widget (top-right, view-rotated,
+  fixed scale) + at-ego ground normal.
+- **Shared visual data** (projectile palette, fade curves, shield colors, bar
+  geometry, debug styles) has one source: `render/visuals.hpp`; both render
+  paths consume it. (hud.cpp's weapon colors are a deliberate separate
+  retune.)
+
 **App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
   the three per-role sim thread mains + the dedicated server live in
@@ -113,3 +148,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   it is proven by tests and ready for one.
 - mp-units migration: time/mass/durations are typed; **the Vec3 space-affine
   pass (positions/velocities) is still ahead**.
+- `WorldState::constraint` is **not serialized** — deserialized snapshots
+  default to clamped. Local play runs the predicted-client path, so any
+  live unclamp must be re-applied after `applySnapshot` (see
+  PLAN-first-person.md Phase 2 note / Phase 4 landmine).

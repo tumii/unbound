@@ -13,8 +13,8 @@
 
 // Shared fixtures for the netcode test suites (client, server, host, session):
 // one flat map, agent/input factories, and a compact world signature for
-// bit-equality assertions. These were copy-pasted per test file before; keep
-// additions here so all suites stay comparable. Test-only (see BUILD).
+// bit-equality assertions. Keep additions here so all suites stay
+// comparable. Test-only (see BUILD).
 namespace fpsz {
 
 constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim

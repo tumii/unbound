@@ -24,9 +24,6 @@
 namespace fpsz {
 namespace {
 
-// Fixtures (flat map, agents, hasAgent) come from testing/net_test_util.hpp,
-// shared across the netcode suites.
-
 TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     std::optional<UdpChannel> host_link;
     std::optional<UdpChannel> client_link;
@@ -122,9 +119,9 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     EXPECT_TRUE(hasAgent(client->state(), k_ego_agent_id));
 }
 
-// Regression: a client that reconnects on a FRESH ephemeral port must be heard
-// by the host. The old connect()ed host socket silently dropped datagrams from
-// any address but the first; the recvfrom/re-latch design accepts the new peer.
+// A client that reconnects on a FRESH ephemeral port must be heard by the
+// host: a connect()ed socket would silently drop datagrams from any address
+// but the first; the recvfrom/re-latch design accepts the new peer.
 TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
     std::optional<UdpChannel> host_link;
     std::optional<UdpChannel> first_link;
@@ -283,7 +280,8 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     ASSERT_TRUE(welcomed) << "legit client never got a Welcome";
 
     // The attacker spams non-Hello traffic (a spawn request + raw garbage) --
-    // datagrams that used to re-latch the peer and steal the snapshot stream.
+    // datagrams that, without the latch filter, would re-latch the peer and
+    // steal the snapshot stream.
     int snapshots_after_attack = 0;
     for (int t = 0; t < 200; ++t) {
         attacker_link->send(encodeSpawnRequest(SpawnRequestData{SuitType::k_heavy, 0, 0}));

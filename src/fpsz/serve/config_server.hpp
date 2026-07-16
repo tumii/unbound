@@ -7,22 +7,21 @@
 
 namespace fpsz {
 
-// A start action chosen in the panel -- the panel is the game's front door
-// (plan item 14 growing toward the lobby): play locally, host a listen-server,
-// connect to an address, or run the dedicated server.
+// A start action chosen in the panel -- the game's front door: play locally,
+// host a listen-server, connect to an address, or run the dedicated server.
 struct StartAction {
     enum class Mode { k_local, k_host, k_connect, k_serve };
     Mode mode = Mode::k_local;
     std::string address;  // k_connect only: "ip" or "ip:port"
 };
 
-// The browser-served config UI (plan item 14, "Option 2.2"): the binary
-// embeds this tiny HTTP server, the browser edits the SAME `key = value` text
-// that fpsz.cfg holds, and a start action hands control back to the native
-// binary. The page is TABBED (player / settings / hud / bindings / loadouts /
-// play / serve); bindings capture real key/mouse presses in the browser and
-// store SDL scancode names; the Play tab can query a running server's
-// name/map/player-count (the out-of-band k_server_info protocol).
+// The browser-served config UI: the binary embeds this tiny HTTP server, the
+// browser edits the SAME `key = value` text that fpsz.cfg holds, and a start
+// action hands control back to the native binary. The page is tabbed (player /
+// settings / hud / bindings / loadouts / play / serve); bindings capture real
+// key/mouse presses in the browser and store SDL scancode names; the Play tab
+// can query a running server's name/map/player-count (the out-of-band
+// k_server_info protocol).
 //
 // Endpoints:
 //   GET  /        the config UI page (embedded HTML/JS, no files served)

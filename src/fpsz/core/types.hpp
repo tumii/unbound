@@ -49,13 +49,11 @@ inline Vec3d normalized(Vec3d const& a) {
 
 // The playable 2D cut through the (genuinely 3D) map: a line through
 // world (x,y) defined by an origin and a unit direction (z must be 0 on
-// both). "Left/right" input moves along `direction`; physics also uses
-// this to *constrain* the player to the line every tick (see step()) --
-// without that, slope/normal effects from the real 3D terrain (which
-// generally isn't symmetric about an arbitrarily chosen line) would
-// drift the player off it, and the 2D renderer -- which only ever draws
-// the ground along the ideal line -- would silently go out of sync with
-// where the player actually is.
+// both). "Left/right" input moves along `direction`; physics also
+// re-constrains the player to the line every tick (see step()) -- without
+// that, slope/normal effects from the asymmetric 3D terrain would drift
+// the player off the ideal line the 2D renderer draws along, silently
+// desyncing render from state.
 struct Slice {
     Vec3d origin{0.0, 0.0, 0.0};
     Vec3d direction{1.0, 0.0, 0.0};

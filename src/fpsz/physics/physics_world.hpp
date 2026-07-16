@@ -3,15 +3,16 @@
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
 
-// Pure function: the same (prev, input, map, suit, slice) quintuple
+// Pure function: the same (prev, input, map, suit, constraint) quintuple
 // always produces the same output state. This is what makes the
 // simulation deterministically re-computable from a recorded input
-// stream (the map and slice are both static for a given session, and
+// stream (the map and constraint are both static for a given session, and
 // `suit` is a stateless, all-constexpr value type, so neither breaks
 // that property).
 //
@@ -22,19 +23,22 @@ namespace fpsz {
 // switch at the call site, choosing which already-compiled monomorphic
 // instantiation to call -- see main.cpp's RunPhysicsThread.
 //
-// slice.direction sets which way "left/right" move in world space.
-// Every tick, the resulting position and horizontal velocity are also
-// *projected back onto the slice line* -- not just given a preferred
-// direction -- because the real 3D terrain's normal generally isn't
-// symmetric about an arbitrarily chosen line, so slope/gravity
-// interactions would otherwise drift the player off it, silently
-// desyncing from the 2D renderer (which only ever draws the ground along
-// the ideal line). This is what lets the playable 2D slice through the
-// (genuinely 3D) map be reoriented to any angle while staying internally
-// consistent. Defaults to the original line: through the origin, along x.
+// `constraint` selects the movement mode (see MovementConstraint).
+// CLAMPED (the default -- implicitly built from a
+// Slice) is the 2D behavior: `slice.direction` sets which way "left/right"
+// move, and every tick the resulting position and horizontal velocity are
+// *projected back onto the slice line* -- not just given a preferred direction
+// -- because the real 3D terrain's normal generally isn't symmetric about an
+// arbitrarily chosen line, so slope/gravity interactions would otherwise drift
+// the player off it, silently desyncing from the 2D renderer (which only ever
+// draws the ground along the ideal line). This is what lets the playable 2D
+// slice be reoriented to any angle while staying internally consistent.
+// Defaults to the original line: through the origin, along x. UNCLAMPED (free
+// heading) instead drives movement from the input's quantized view_yaw and
+// skips the slice projection -- see step()'s body.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
-                 Suit const& suit, Slice const& slice = Slice{});
+                 Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
 
 // Resolves a collision with a surface of the given unit normal: splits
 // the velocity component pointing into the surface into a small
@@ -77,16 +81,13 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel);
 // Shield regen rate (hitpoints/second) `seconds_since_gate_opened` after
 // the no-damage gate (k_shield_regen_delay, constants.hpp) has already
 // elapsed -- an exponential ramp, same *shape* as "csvs/unbound - numbers
-// - armors.csv"'s "after 3[s] no dmg: e^(1+4.5 t)", but retuned slower
-// per a manual tuning pass: the CSV's literal 4.5 slope filled an empty
-// shield in ~1.5s after the gate opened, which read as too fast; this
-// exponent instead takes ~3.5s (about 2s longer). Not `constexpr`:
-// std::exp isn't (same reasoning as entity.cpp's airDragAccel and its
-// std::sqrt). Exposed as its own function (rather than inlined into
-// step()) so the curve shape itself is independently testable. Still
-// grows steeply enough that callers must clamp the integrated result in
-// `double` *before* narrowing to PlayerState's `int32_t shield` -- see
-// step()'s own use of it.
+// - armors.csv"'s "after 3[s] no dmg: e^(1+4.5 t)", but tuned slower: the
+// CSV's literal slope refills an empty shield in ~1.5s, which read as too
+// fast; this exponent takes ~3.5s. Not `constexpr`: std::exp isn't.
+// Exposed as its own function (not inlined into step()) so the curve
+// shape is independently testable. Grows steeply enough that callers must
+// clamp the integrated result in `double` *before* narrowing to
+// PlayerState's `int32_t shield` -- see step()'s own use of it.
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 
 // Applies `damage` hitpoints to `state`: shield absorbs first, any

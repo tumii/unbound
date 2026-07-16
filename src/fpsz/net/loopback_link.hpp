@@ -9,13 +9,12 @@
 
 namespace fpsz {
 
-// Tunable conditions for the in-process link, all expressed in whole sim ticks
-// (the link's clock IS the fixed 100Hz tick, advanced explicitly via advance()
-// -- there is no wall clock, so a whole session over the link is deterministic
-// and reproducible from `seed`). This is the dev/test stand-in for a real
-// socket: it models the three things that actually break netcode -- latency,
-// jitter (which causes reordering), and loss -- so the rollback/reconcile path
-// gets exercised under adversity long before any OS socket exists.
+// Tunable conditions for the in-process link, all in whole sim ticks: the
+// link's clock IS the fixed sim tick, advanced explicitly via advance() -- no
+// wall clock, so a whole session is deterministic and reproducible from
+// `seed`. Models the three things that actually break netcode -- latency,
+// jitter (which causes reordering), and loss -- so the rollback/reconcile
+// path gets exercised under adversity.
 struct LinkConditions {
     int latency_ticks = 0;          // base one-way delay, in ticks
     int jitter_ticks = 0;           // extra delay, uniform in [0, jitter_ticks]

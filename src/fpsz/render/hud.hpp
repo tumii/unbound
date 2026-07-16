@@ -15,15 +15,10 @@ enum class AppMode {
     k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click
 };
 
-// Per-tick wall-clock cost of each phase of the physics tick, published
-// by the physics thread for the HUD's Timing tab. The current
-// ball-vs-ball/ball-vs-ego collision check is a brute-force O(n^2)-ish
-// sweep over every pair (see collision.hpp's doc comment on the lack of
-// a broad phase yet) -- fine at the handful of projectiles this PoC has
-// been tested with, but watch collision_resolve_us specifically as that
-// count grows; see also CollisionPerformanceTest
-// (collision_performance_test.cc) for a direct measurement at a stated
-// future scale (64 capsules, 1024 projectiles).
+// Per-tick wall-clock cost of each phase of the physics tick, published by
+// the physics thread for the HUD's Timing tab. Watch collision_resolve_us
+// as projectile/capsule counts grow -- collision.hpp's sweep is still
+// O(n^2), no broad phase yet.
 struct PhysicsTickTiming {
     std::int64_t ego_step_us = 0;
     std::int64_t projectiles_step_us = 0;

@@ -118,10 +118,7 @@ class GameHost {
     // Client inputs are tick-tagged (GameClient::predict stamps each with the
     // tick it produces) and go straight into GameServer::queueInput, which
     // applies each at exactly its tagged tick -- redundant batch re-sends
-    // collapse on the tag. This replaced a wall-clock-ordered jitter buffer
-    // whose "apply the next one per tick" scheme put inputs on arbitrary ticks
-    // (and whose epoch check locked out reconnecting clients); see
-    // netcode_fix_plan.md F1/F4/F5.
+    // collapse on the tag.
 };
 
 }  // namespace fpsz

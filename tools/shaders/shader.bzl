@@ -1,14 +1,12 @@
 """Bazel macro compiling a GLSL shader to an embedded SPIR-V C++ header.
 
-Part of the shader toolchain for the 3D renderer (docs/PLAN-3d-render.md,
-item 0a). Shaders are embedded in the binary rather than loaded from disk at
-runtime (self-contained packaging doctrine), so the pipeline is:
+Shaders are embedded in the binary rather than loaded from disk at runtime
+(self-contained packaging doctrine), so the pipeline is:
 
     <src>.vert/.frag --[system glslc]--> <name>.spv --[embed.py]--> <name>.spv.h
 
 `embed.py` needs a working `python3` on PATH; `glslc` needs to be on PATH
-too (present at /usr/bin/glslc via the system shaderc install -- no
-hermetic toolchain is wired up yet).
+too (system shaderc install -- no hermetic toolchain is wired up yet).
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
@@ -19,8 +17,8 @@ def glsl_shader(name, src, visibility = None):
     Args:
         name: target name for the generated cc_library, and the C++ symbol
             stem for the embedded array -- e.g. `name = "basic_vert"`
-            produces `constexpr unsigned char basic_vert_spv[]` and
-            `constexpr size_t basic_vert_spv_len` in the generated header
+            produces `constexpr unsigned char k_basic_vert_spv[]` and
+            `constexpr size_t k_basic_vert_spv_len` in the generated header
             `<name>.spv.h`, which callers `#include` by its full repo path
             (e.g. "src/fpsz/render3d/basic_vert.spv.h").
         src: label of the GLSL source file (e.g. "shaders/basic.vert").

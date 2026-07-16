@@ -9,26 +9,23 @@
 
 namespace fpsz {
 
-// Renders REMOTE entities (projectiles + explosions from server snapshots)
-// smoothly between snapshots. Snapshots arrive at 10-20 Hz while the client
-// renders at 100 Hz; drawing them raw makes remote projectiles jump in
-// snapshot-sized steps. Instead this keeps a short buffer of recent snapshot
-// frames and plays them back on a REMOTE RENDER CLOCK that runs a fixed
-// interpolation delay behind the newest snapshot -- so there is (almost)
-// always a pair of frames bracketing the render time to lerp between: the
-// classic interpolation buffer (never extrapolates; if snapshots stop, the
-// playback clock parks at the newest frame and the entities freeze).
+// Plays back REMOTE entities (projectiles + explosions from server
+// snapshots) smoothly: snapshots arrive at 10-20 Hz while the client renders
+// at 100 Hz, so drawing them raw would jump in snapshot-sized steps. Keeps a
+// short buffer of recent frames and plays them on a REMOTE RENDER CLOCK
+// trailing the newest snapshot by a fixed delay, so there is (almost)
+// always a bracketing pair to lerp between. Never extrapolates: if
+// snapshots stop, the clock parks at the newest frame and entities freeze.
 //
-// Time-rebase: the caller's render loop measures entity age against the
-// PREDICTED local tick (which runs ~lead ahead of the server). sample()
-// therefore re-stamps outgoing timestamps by (local_now - remote_now), so an
-// explosion's rendered age equals its true age on the remote timeline --
-// fixing the "explosion fades are overstated by the prediction lead" skew.
-// (An explosion the remote clock hasn't reached yet rebases to the future;
-// the renderer skips negative ages, so it appears exactly on time.)
+// Time-rebase: the render loop measures entity age against the PREDICTED
+// local tick (which runs ahead of the server), so sample() re-stamps
+// outgoing timestamps by (local_now - remote_now) -- an explosion's
+// rendered age then equals its true remote age. An explosion the remote
+// clock hasn't reached yet rebases to the future; the renderer skips
+// negative ages, so it appears exactly on time.
 //
-// Sim-free: this is a render-side view of authoritative data. It never
-// touches prediction/reconciliation state.
+// Sim-free: a render-side view of authoritative data; never touches
+// prediction/reconciliation state.
 class SnapshotInterpolator {
    public:
     // `interp_delay_ns` is how far the playback clock trails the newest

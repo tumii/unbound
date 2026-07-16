@@ -182,11 +182,14 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     PlayerInputState ego;
     ego.timestamp = tickFromNanos(990'000'000);
     ego.move_right = true;
+    ego.move_forward = true;  // free-heading second axis
     ego.jet_modifier_held = true;
     ego.fire_held = true;
     ego.desired_weapon = WeaponType::k_mortar;
     ego.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
     ego.dash_double_tap_window = 250'000'000 * ns;
+    ego.view_yaw = 40000;    // arbitrary heading past the half circle
+    ego.view_pitch = -5000;  // arbitrary negative (downward) pitch
     original.agent_inputs.push_back(ego);
     original.agent_inputs.push_back(PlayerInputState{});  // a default (bot) input
 
@@ -200,6 +203,8 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(toNanos(a.timestamp), toNanos(b.timestamp));
         EXPECT_EQ(a.move_left, b.move_left);
         EXPECT_EQ(a.move_right, b.move_right);
+        EXPECT_EQ(a.move_forward, b.move_forward);
+        EXPECT_EQ(a.move_back, b.move_back);
         EXPECT_EQ(a.jump_key_held, b.jump_key_held);
         EXPECT_EQ(a.ski_key_held, b.ski_key_held);
         EXPECT_EQ(a.jet_modifier_held, b.jet_modifier_held);
@@ -209,6 +214,8 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(toMillimeters(a.aim_target.y), toMillimeters(b.aim_target.y));
         EXPECT_EQ(toMillimeters(a.aim_target.z), toMillimeters(b.aim_target.z));
         EXPECT_EQ(toNanos(a.dash_double_tap_window), toNanos(b.dash_double_tap_window));
+        EXPECT_EQ(a.view_yaw, b.view_yaw);
+        EXPECT_EQ(a.view_pitch, b.view_pitch);
     }
 }
 
@@ -238,14 +245,15 @@ TEST(SerializationTest, ImplausibleElementCountThrowsInsteadOfAllocating) {
 
 // Enum bytes off the wire index arrays downstream (weapon cooldown table, suit
 // dispatch); an out-of-range value must throw, not flow into UB. The input
-// layout ends with the weapon byte followed by the 8-byte dash window, so the
-// weapon byte sits 9 bytes from the end -- layout-robust patching.
+// layout ends with the weapon byte, then the 8-byte dash window, then the
+// 2-byte view_yaw and 2-byte view_pitch, so the weapon byte sits 13 bytes from
+// the end -- layout-robust patching.
 TEST(SerializationTest, OutOfRangeEnumByteThrows) {
     PlayerInputState in;
     in.desired_weapon = WeaponType::k_chaingun;
     std::vector<std::byte> bytes = serializePlayerInput(in);
-    ASSERT_GE(bytes.size(), 9u);
-    bytes[bytes.size() - 9] = std::byte{0xEE};  // desired_weapon -> garbage
+    ASSERT_GE(bytes.size(), 13u);
+    bytes[bytes.size() - 13] = std::byte{0xEE};  // desired_weapon -> garbage
     EXPECT_THROW(deserializePlayerInput(bytes), std::runtime_error);
 }
 

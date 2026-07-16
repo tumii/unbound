@@ -116,6 +116,14 @@ struct PlayerInputState {
     TickPoint timestamp = tickFromNanos(0);
     bool move_left = false;
     bool move_right = false;
+    // Second movement axis, consumed only in the unclamped (free-heading) sim
+    // mode (see MovementConstraint / docs/PLAN-first-person.md): accelerate
+    // forward/back along the input's view_yaw heading. In clamped (slice) mode
+    // the sim ignores both -- the heading is the slice direction, and movement
+    // is the 1D left/right pair above -- so sampling them is behavior-neutral
+    // today.
+    bool move_forward = false;
+    bool move_back = false;
     bool jump_key_held = false;  // "up": jump if grounded+not jetting, else jets up
     bool ski_key_held = false;   // "down": ski if grounded+not jetting, else jets down
     bool jet_modifier_held = false;
@@ -138,6 +146,20 @@ struct PlayerInputState {
     // input_sampler.hpp's k_dash_double_tap_window, which sampleInput
     // sets this from); input handling owns it, not the suit.
     NanosecondI64 dash_double_tap_window = 0 * ns;
+
+    // Quantized look/heading angles, sampled at the tick boundary like the
+    // rest of input (plain integers -- no mp-units on the wire). Convention
+    // (see core/angle.hpp): a full circle == 65536 units, so a quarter turn
+    // (90 deg) is 16384 units.
+    //
+    // view_yaw: uint16 "turns", 1/65536 of a full circle. Unsigned so
+    // wraparound at 0/2*pi is free (modular uint16 overflow) -- no clamping,
+    // every bit pattern is a valid heading.
+    std::uint16_t view_yaw = 0;
+    // view_pitch: int16 "turns", same unit as yaw but signed and CLAMPED to
+    // [-16384, +16384] (i.e. +/-90 deg / +/-quarter turn) -- looking straight
+    // down/up is the limit; values never wrap.
+    std::int16_t view_pitch = 0;
 };
 
 }  // namespace fpsz

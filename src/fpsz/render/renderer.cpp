@@ -11,6 +11,7 @@
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/render/visuals.hpp"
 
 namespace fpsz {
 
@@ -19,29 +20,11 @@ namespace {
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_arc_segments = 16;
 
-SDL_FColor colorForProjectileKind(ProjectileKind kind) {
-    switch (kind) {
-        case ProjectileKind::k_chaingun_round:
-            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};  // yellow tracer
-        case ProjectileKind::k_disc:
-            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};  // blue
-        case ProjectileKind::k_grenade:
-            return SDL_FColor{1.0f, 0.55f, 0.1f, 1.0f};  // orange
-        case ProjectileKind::k_mortar:
-            return SDL_FColor{0.25f, 0.8f, 0.35f, 1.0f};  // green
-        case ProjectileKind::k_test_ball:
-            return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};  // original red
-    }
-    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
-}
-
-// Bridges a runtime SuitType (all the renderer ever has -- a PlayerState
-// snapshot's suit_type field, never a compile-time-known suit) to each
-// suit's own static shape. Kept here rather than in suit.hpp: that header
-// only needs to support code already templated on a concrete suit type
-// (movement.hpp, physics_world.hpp); this dispatch is purely a rendering
-// concern (main.cpp has the identical need and its own, separate copy of
-// this same small switch).
+// Bridges a runtime SuitType (all the renderer ever has) to each suit's own
+// static shape. Kept here rather than in suit.hpp: that header only needs
+// to support code already templated on a concrete suit type (movement.hpp,
+// physics_world.hpp); this dispatch is purely a rendering concern (main.cpp
+// has its own separate copy of this same small switch).
 Capsule capsuleForSuitType(SuitType suit_type) {
     switch (suit_type) {
         case SuitType::k_light:
@@ -116,11 +99,12 @@ void drawArrow(ImDrawList* draw_list, ImVec2 from, ImVec2 to, ImU32 color, char 
     if (len > 1.0f) {
         ImVec2 const unit{delta.x / len, delta.y / len};
         ImVec2 const perp{-unit.y, unit.x};
-        constexpr float k_head_len = 9.0f;
-        constexpr float k_head_width = 4.5f;
-        ImVec2 const base{to.x - unit.x * k_head_len, to.y - unit.y * k_head_len};
-        ImVec2 const left{base.x + perp.x * k_head_width, base.y + perp.y * k_head_width};
-        ImVec2 const right{base.x - perp.x * k_head_width, base.y - perp.y * k_head_width};
+        ImVec2 const base{to.x - unit.x * k_debug_arrow_head_length_px,
+                          to.y - unit.y * k_debug_arrow_head_length_px};
+        ImVec2 const left{base.x + perp.x * k_debug_arrow_head_width_px,
+                          base.y + perp.y * k_debug_arrow_head_width_px};
+        ImVec2 const right{base.x - perp.x * k_debug_arrow_head_width_px,
+                           base.y - perp.y * k_debug_arrow_head_width_px};
         draw_list->AddTriangleFilled(to, left, right, color);
     }
     if (label != nullptr) {
@@ -168,15 +152,13 @@ void drawCapsule(SDL_Renderer* renderer, Camera const& camera, double center_x, 
     SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
 }
 
-// Draws a capsule (two semicircular caps + a connecting rectangle)
-// between two arbitrary points in the slice+z render plane, oriented
-// along the line between them -- unlike drawCapsule (always vertical,
-// for the upright ego), this can point any direction, e.g. a
-// projectile's actual swept path over one tick (so a fast ball reads as
-// a continuous shape from where it was to where it is, instead of a
-// dot that visibly jumps tick to tick). Falls back to a plain circle at
-// from_s/from_z if the two points coincide (e.g. just spawned, or
-// resting and not moving this tick).
+// Draws a capsule (two semicircular caps + a connecting rectangle) between
+// two arbitrary points in the slice+z render plane, oriented along the line
+// between them -- unlike drawCapsule (always vertical, for the upright
+// ego), this can point any direction, e.g. a projectile's swept path over
+// one tick, so a fast ball reads as continuous instead of jumping tick to
+// tick. Falls back to a plain circle at from_s/from_z if the two points
+// coincide (e.g. just spawned, or resting).
 void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_s, double from_z,
                       double to_s, double to_z, double radius, SDL_FColor const& color) {
     double const ds = to_s - from_s;
@@ -227,17 +209,15 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
 // --- Per-capsule health/shield readout (drawn above each agent) ---
 
 // Blue capsule border: a slightly larger capsule drawn behind the body. Solid
-// while a shield remains; blinks while it regenerates.
-constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
+// while a shield remains; blinks while it regenerates. Color and blink
+// period are shared with the 3D shield shell (render/visuals.hpp).
 constexpr double k_capsule_border_px = 3.0;
-constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
 // Health + shield bars, in screen pixels. Width follows the capsule's on-screen
 // size but is clamped to a minimum so the readout stays legible when zoomed out.
-constexpr float k_health_bar_height_px = 10.0f;
-constexpr float k_status_bar_border_px = 2.0f;  // white frame thickness (outset)
+// Height/border/gap are shared with the 3D nameplate (render/visuals.hpp); the
+// width formula itself is 2D-only (3D scales width by perspective depth instead).
 constexpr float k_status_bar_min_width_px = 44.0f;
-constexpr float k_status_bar_gap_px = 7.0f;  // above the capsule's top
 
 // Green health bar with a white border frame, and the shield bar as a
 // semi-transparent blue overlay sized to cover the health bar AND its border
@@ -257,26 +237,30 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
     float const b = k_status_bar_border_px;
     float const inner_left = top.x - bar_w * 0.5f;
     // Stack upward from `gap` above the capsule: border (b) + bar (H) + border (b).
-    float const inner_top = top.y - k_status_bar_gap_px - b - k_health_bar_height_px;
+    float const inner_top = top.y - k_status_bar_gap_px - b - k_status_bar_height_px;
 
     SDL_FRect const border_rect{inner_left - b, inner_top - b, bar_w + 2.0f * b,
-                                k_health_bar_height_px + 2.0f * b};
-    SDL_FRect const inner_rect{inner_left, inner_top, bar_w, k_health_bar_height_px};
+                                k_status_bar_height_px + 2.0f * b};
+    SDL_FRect const inner_rect{inner_left, inner_top, bar_w, k_status_bar_height_px};
 
     // White border frame (filled outset), then dark backing, then green fill.
-    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    SDL_SetRenderDrawColor(renderer, k_status_bar_border_color.r, k_status_bar_border_color.g,
+                           k_status_bar_border_color.b, k_status_bar_border_color.a);
     SDL_RenderFillRect(renderer, &border_rect);
-    SDL_SetRenderDrawColor(renderer, 20, 20, 24, 230);
+    SDL_SetRenderDrawColor(renderer, k_status_bar_backing_color.r, k_status_bar_backing_color.g,
+                           k_status_bar_backing_color.b, k_status_bar_backing_color.a);
     SDL_RenderFillRect(renderer, &inner_rect);
-    SDL_FRect const health_fill{inner_left, inner_top, bar_w * armor_frac, k_health_bar_height_px};
-    SDL_SetRenderDrawColor(renderer, 60, 200, 80, 255);
+    SDL_FRect const health_fill{inner_left, inner_top, bar_w * armor_frac, k_status_bar_height_px};
+    SDL_SetRenderDrawColor(renderer, k_health_fill_color.r, k_health_fill_color.g,
+                           k_health_fill_color.b, k_health_fill_color.a);
     SDL_RenderFillRect(renderer, &health_fill);
 
     // Shield: semi-transparent blue overlay covering the health bar + border
     // exactly (same rect as border_rect), filled left-to-right by shield frac.
     SDL_FRect const shield_fill{border_rect.x, border_rect.y, border_rect.w * shield_frac,
                                 border_rect.h};
-    SDL_SetRenderDrawColor(renderer, 70, 140, 255, 130);
+    SDL_SetRenderDrawColor(renderer, k_shield_bar_color.r, k_shield_bar_color.g,
+                           k_shield_bar_color.b, k_shield_bar_color.a);
     SDL_RenderFillRect(renderer, &shield_fill);
 
     // Nameplate ABOVE the bar frame: players show their configured name, bots
@@ -434,9 +418,6 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type) {
-    constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
-    constexpr float k_start_alpha = 0.5f;
-
     Capsule const capsule = capsuleForSuitType(suit_type);
 
     for (TrailEntry const& entry : trail) {
@@ -445,12 +426,14 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 
         float const age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_trail_lifetime_ns);
-        float const alpha = k_start_alpha * (1.0f - age_fraction);
+        float const alpha = k_trail_start_alpha * (1.0f - age_fraction);
 
         double const s = sliceCoordinate(slice, static_cast<double>(entry.position.x),
                                          static_cast<double>(entry.position.y));
+        SDL_FColor color = k_ego_trail_color;
+        color.a = alpha;
         drawCapsule(renderer, camera, s, static_cast<double>(entry.position.z), capsule.radiusMm(),
-                    capsule.heightMm(), SDL_FColor{0.3f, 0.8f, 0.5f, alpha});
+                    capsule.heightMm(), color);
     }
 }
 
@@ -464,9 +447,6 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // tail to head.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                          std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
-    constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
-    constexpr float k_start_alpha = 0.5f;
-
     for (std::size_t i = 0; i + 1 < trail.size(); ++i) {
         TrailEntry const& from_entry = trail[i];
         TrailEntry const& to_entry = trail[i + 1];
@@ -475,7 +455,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 
         float const age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_trail_lifetime_ns);
-        float const alpha = k_start_alpha * (1.0f - age_fraction);
+        float const alpha = k_trail_start_alpha * (1.0f - age_fraction);
 
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
                                               static_cast<double>(from_entry.position.y));
@@ -506,7 +486,6 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     // overlay stays legible at any zoom level: gravity always draws at
     // ~70px.
     constexpr double k_accel_pixels_per_unit = 70.0 / k_gravity.numerical_value_in(mm / (s * s));
-    constexpr double k_min_accel_to_draw = 50.0;  // mm/s^2, skip near-zero arrows
 
     // Projects a world-space (x,y,z) vector onto the slice's horizontal
     // axis (for screen x) and keeps z as screen y, so an arrow lying
@@ -517,33 +496,34 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
         return ImVec2(origin.x + static_cast<float>(horizontal * k_accel_pixels_per_unit),
                       origin.y - static_cast<float>(a.z * k_accel_pixels_per_unit));
     };
+    // Colors/labels/threshold are shared with the 3D corner force widget
+    // (render/visuals.hpp).
+    auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
 
-    drawArrow(draw_list, origin, accel_point(state.debug.gravity_accel), IM_COL32(255, 80, 80, 255),
-              "gravity");
+    drawArrow(draw_list, origin, accel_point(state.debug.gravity_accel),
+              im_color(k_debug_gravity_style.color), k_debug_gravity_style.label);
     if (dot(state.debug.movement_accel, state.debug.movement_accel) >
-        k_min_accel_to_draw * k_min_accel_to_draw) {
+        k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
         drawArrow(draw_list, origin, accel_point(state.debug.movement_accel),
-                  IM_COL32(255, 180, 60, 255), "movement");
+                  im_color(k_debug_movement_style.color), k_debug_movement_style.label);
     }
     if (dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
-        k_min_accel_to_draw * k_min_accel_to_draw) {
+        k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
         drawArrow(draw_list, origin, accel_point(state.debug.air_drag_accel),
-                  IM_COL32(100, 160, 255, 255), "air drag");
+                  im_color(k_debug_air_drag_style.color), k_debug_air_drag_style.label);
     }
     if (state.jetting) {
         drawArrow(draw_list, origin, accel_point(state.debug.thrust_accel),
-                  IM_COL32(80, 255, 120, 255), "thrust");
+                  im_color(k_debug_thrust_style.color), k_debug_thrust_style.label);
     }
-    drawArrow(draw_list, origin, accel_point(state.debug.net_accel), IM_COL32(255, 255, 255, 255),
-              "net");
+    drawArrow(draw_list, origin, accel_point(state.debug.net_accel),
+              im_color(k_debug_net_style.color), k_debug_net_style.label);
 
     // Ground perpendicular: only relevant near the ground (the closer to
     // a real contact, the more it matters), and drawn at true world
     // scale -- from the ground itself, through the ego's full height,
     // and 1m further -- rather than a fixed-length debug arrow, so it
     // reads as "this is the surface's actual tilt here", not a force.
-    constexpr double k_ground_normal_show_distance_mm = 2000.0;        // 2m
-    constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
     double const height_above_ground_mm =
         static_cast<double>(state.position.z.numerical_value_in(mm)) - state.debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
@@ -556,8 +536,8 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
             camera, center_s + normal_horizontal * line_length_mm,
             state.debug.ground_height_mm + state.debug.ground_normal.z * line_length_mm);
         draw_list->AddLine(ImVec2(ground_point_sdl.x, ground_point_sdl.y),
-                           ImVec2(line_end_sdl.x, line_end_sdl.y), IM_COL32(160, 160, 160, 255),
-                           1.0f);
+                           ImVec2(line_end_sdl.x, line_end_sdl.y),
+                           im_color(k_debug_ground_normal_color), 1.0f);
     }
 }
 
@@ -583,9 +563,8 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 
 void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     std::vector<Explosion> const& explosions, std::int64_t now_ns) {
-    constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms -- fast/punchy,
-                                                                          // distinct from the 1s
-                                                                          // projectile-trail fade
+    // k_explosion_visual_lifetime_ns (render/visuals.hpp): fast/punchy, distinct
+    // from the 1s projectile-trail fade.
     for (Explosion const& explosion : explosions) {
         std::int64_t const age_ns = now_ns - toNanos(explosion.spawn_timestamp);
         if (age_ns < 0 || age_ns >= k_explosion_visual_lifetime_ns) continue;

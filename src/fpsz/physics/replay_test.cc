@@ -207,6 +207,64 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
 // The event stream is a pure side-channel: whether or not the caller collects
 // events, the authoritative trajectory is bit-identical (nullptr is the
 // client/replay hot path). If this fails, emitting events changed the sim.
+// The free-heading (unclamped) sim mode re-simulates just as deterministically
+// as the clamped default: cos/sin of the quantized view_yaw are pure functions
+// of the input, rounded into fixed-point at the tick boundary like everything
+// else, so the same input stream yields a bit-identical trajectory twice. This
+// is the Phase-1 acceptance for the mode that OPENS the sim.
+std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_count) {
+    std::vector<WorldInput> out;
+    out.reserve(ticks);
+    for (int t = 0; t < ticks; ++t) {
+        PlayerInputState ego;
+        ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        // Hold forward, strafe on a duty cycle, and sweep the heading around the
+        // full circle so accel is genuinely off any single line every tick.
+        ego.move_forward = true;
+        ego.move_back = (t % 40) >= 30;
+        ego.move_right = (t / 15) % 2 == 0;
+        ego.move_left = (t / 15) % 2 == 1;
+        ego.view_yaw = static_cast<std::uint16_t>((t * 907) & 0xFFFF);  // wraps modularly
+        ego.view_pitch = static_cast<std::int16_t>((t % 5) * 1000);     // must not affect movement
+        ego.jump_key_held = (t % 50) == 0;
+        ego.jet_modifier_held = (t % 3) != 0;
+        ego.ski_key_held = (t / 30) % 2 == 0;
+        ego.dash_double_tap_window = 250'000'000 * ns;
+
+        WorldInput wi;
+        wi.agent_inputs.push_back(ego);
+        for (std::size_t a = 1; a < agent_count; ++a) wi.agent_inputs.push_back(PlayerInputState{});
+        out.push_back(std::move(wi));
+    }
+    return out;
+}
+
+TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState initial = makeInitialWorld();
+    initial.constraint = freeHeading();  // the one place Phase 1 opens the sim
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "unclamped replay diverged at tick " << t;
+    }
+
+    // Not vacuous: free heading must have driven the ego OFF the +x slice line
+    // (nonzero y), which the clamped sim can never do.
+    EXPECT_NE(toMillimeters(a.agents.front().position.y), 0);
+}
+
 TEST(ReplayTest, EventsOutDoesNotPerturbTheSim) {
     GameMap const map = makeFlatMap();
     WorldState const initial = makeInitialWorld();

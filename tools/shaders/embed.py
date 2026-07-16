@@ -4,8 +4,8 @@
 Usage: embed.py <input> <output_header> <symbol_stem>
 
 Emits, into <output_header>:
-    constexpr unsigned char <symbol_stem>_spv[] = { ... };
-    constexpr size_t <symbol_stem>_spv_len = sizeof(<symbol_stem>_spv);
+    constexpr unsigned char k_<symbol_stem>_spv[] = { ... };
+    constexpr size_t k_<symbol_stem>_spv_len = sizeof(k_<symbol_stem>_spv);
 
 Stdlib-only by design: this runs inside a Bazel genrule via the system
 `python3`, with no third-party dependencies to fetch.
@@ -23,7 +23,7 @@ def render_header(data: bytes, stem: str) -> str:
         "",
         "#include <cstddef>",
         "",
-        "constexpr unsigned char %s_spv[] = {" % stem,
+        "constexpr unsigned char k_%s_spv[] = {" % stem,
     ]
 
     for i in range(0, len(data), _BYTES_PER_LINE):
@@ -32,7 +32,7 @@ def render_header(data: bytes, stem: str) -> str:
 
     lines.append("};")
     lines.append("")
-    lines.append("constexpr size_t %s_spv_len = sizeof(%s_spv);" % (stem, stem))
+    lines.append("constexpr size_t k_%s_spv_len = sizeof(k_%s_spv);" % (stem, stem))
     lines.append("")
     return "\n".join(lines)
 

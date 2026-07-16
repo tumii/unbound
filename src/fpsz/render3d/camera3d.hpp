@@ -2,7 +2,7 @@
 
 #include <array>
 
-// Pure camera math for the 3D render path (docs/PLAN-3d-render.md, item 1b).
+// Pure camera math for the 3D render path.
 //
 // This is a self-contained, dependency-free math kernel: no SDL, no ImGui, no
 // mp-units, no I/O. It speaks the game's world convention in plain numbers so
@@ -46,8 +46,8 @@
 //   Vulkan ("you don't need to perform any coordinate flipping logic in your
 //   shaders", SDL_gpu.h "Coordinate System"). So projectionMatrix emits y-up
 //   NDC: a world point above the view centre has POSITIVE ndc y and lands in
-//   the upper half of the frame. (A previous revision baked a Vulkan y-flip
-//   here; on top of SDL_GPU's internal conversion that mirrored the image.)
+//   the upper half of the frame. Baking a Vulkan y-flip in here would double
+//   up with SDL_GPU's internal per-backend conversion and mirror the image.
 //
 // * Pixel convention (screenRay / worldToScreen): origin top-left, x to the
 //   right, y downward; pixel (0,0) is the top-left corner, (w/2,h/2) the
@@ -105,6 +105,17 @@ struct Mat4 {
 // (a * b) applied to v equals a applied to (b applied to v).
 [[nodiscard]] Mat4 operator*(Mat4 const& a, Mat4 const& b);
 
+// Model-matrix builders for the entity draw pass (EntityRenderer). Column-vector
+// convention like everything above: translation(t) maps p to p + t (the
+// offset lives in the fourth column); uniformScale(s) maps p to s * p.
+// Compose right-to-left: translation(t) * uniformScale(s) scales about the
+// origin first, then translates. Deliberately uniform-scale only -- the
+// entity shaders rotate normals with the model's upper 3x3, which is valid
+// for rigid + uniform-scale transforms but NOT for non-uniform scale (that
+// would need the inverse-transpose; see shaders/entity.vert).
+[[nodiscard]] Mat4 translation(Vec3 const& t);
+[[nodiscard]] Mat4 uniformScale(double s);
+
 // Camera state. Pure data (position in world millimetres; angles in radians;
 // planes in millimetres). Defaults are reasonable placeholders, not tuning.
 struct Camera3D {
@@ -129,14 +140,33 @@ struct CameraBasis {
 // +y up, camera looks down -z).
 [[nodiscard]] Mat4 viewMatrix(Camera3D const& camera);
 
-// View -> clip. Right-handed perspective, depth [0,1], Vulkan y-flip baked in.
-// `aspect` is viewport width / height.
+// View -> clip. Right-handed perspective, depth [0,1], y-up NDC (no flip --
+// SDL_GPU converts per backend; see the header note). `aspect` is viewport
+// width / height.
 [[nodiscard]] Mat4 projectionMatrix(Camera3D const& camera, double aspect);
 
 struct Ray {
     Vec3 origin;     // world millimetres (the camera position)
     Vec3 direction;  // unit vector, world space
 };
+
+// Result of intersecting a ray with the (vertical) slice plane. When `hit`
+// is false the intersection is undefined -- either the ray runs parallel to
+// the plane (no unique point) or the only intersection lies at/behind the ray
+// origin. Callers keep their previous aim point in that case.
+struct PlaneHit {
+    Vec3 point;        // world millimetres, meaningful only when hit == true
+    bool hit = false;  // false => parallel to the plane, or hit behind origin
+};
+
+// Intersect `ray` with the vertical plane through `plane_origin` spanned by
+// `plane_direction` (a horizontal unit vector) and world +z -- i.e. the slice
+// plane the ego is constrained to. This is the 3D aiming counterpart to the
+// 2D renderer's screenToWorld: a picking ray from the chase camera resolves to
+// the same world point on the slice plane the mouse cursor sits over. Rejects
+// parallel rays and intersections at/behind the origin (returns hit == false).
+[[nodiscard]] PlaneHit intersectRayWithVerticalPlane(Ray const& ray, Vec3 const& plane_origin,
+                                                     Vec3 const& plane_direction);
 
 // World-space ray through pixel (px, py) of a viewport_w x viewport_h screen
 // (top-left origin, y-down). The ray through the exact centre equals the

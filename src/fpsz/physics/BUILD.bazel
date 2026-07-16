@@ -18,6 +18,7 @@ cc_library(
         "events.hpp",
         "explosion.hpp",
         "movement.hpp",
+        "movement_constraint.hpp",
         "physics_world.hpp",
         "projectile.hpp",
         "projectile_kind.hpp",
@@ -51,6 +52,15 @@ cc_test(
     deps = [
         ":physics",
         "//src/fpsz/testing:quantity_matchers",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "heading_movement_test",
+    srcs = ["heading_movement_test.cc"],
+    deps = [
+        ":physics",
         "@googletest//:gtest_main",
     ],
 )

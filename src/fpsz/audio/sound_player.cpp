@@ -52,13 +52,10 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue) {
     }
     SDL_ResumeAudioStreamDevice(stream);
 
-    // Each drained event is rendered to PCM and scheduled onto the SoundMixer at
-    // its play time; the mixer MIXES overlapping tones (a hit and its remote
-    // confirmation sound together) instead of the old serialize-into-one-stream
-    // (which dropped bursts past a latency cap). We keep a couple of 10ms chunks
-    // queued at the device so the ~5ms poll can't underrun -- small enough that
-    // a tone scheduled a few ticks early (the look-ahead) still lands in a
-    // not-yet-produced chunk rather than the fixed buffer latency.
+    // Keep a couple of 10ms chunks queued at the device so the ~5ms poll can't
+    // underrun -- yet small enough that a tone scheduled a few ticks early (the
+    // look-ahead) still lands in a not-yet-produced chunk instead of adding to
+    // a fixed buffer latency.
     SoundMixer mixer(k_sample_rate);
     constexpr int k_chunk_frames = k_sample_rate / 100;  // 10ms, exact at 44100
     constexpr int k_chunk_bytes = k_chunk_frames * static_cast<int>(sizeof(float));

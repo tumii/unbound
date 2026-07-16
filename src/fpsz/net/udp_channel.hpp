@@ -30,13 +30,13 @@ namespace fpsz {
 //     re-latch, and every other stranger datagram is dropped -- so a stray
 //     packet can neither steal the session nor reach the protocol layer.
 //     (Full hijack protection still needs a session token: a forged Hello can
-//     displace the peer. Flagged in side_findings.md.)
+//     displace the peer -- tracked in ISSUES.md, "Forged-Hello session
+//     hijack".)
 // send() before a peer exists is a silent no-op.
 class UdpChannel : public Channel {
    public:
-    // Binds a non-blocking UDP socket on the loopback interface (server side may
-    // want a fixed port) to `local_port` (0 = OS-assigned ephemeral). Throws
-    // std::runtime_error on failure.
+    // Binds a non-blocking UDP socket on all interfaces to `local_port`
+    // (0 = OS-assigned ephemeral). Throws std::runtime_error on failure.
     explicit UdpChannel(std::uint16_t local_port = 0);
     ~UdpChannel() override;
 

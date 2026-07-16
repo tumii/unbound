@@ -47,6 +47,23 @@ Mat4 operator*(Mat4 const& a, Mat4 const& b) {
     return r;
 }
 
+Mat4 translation(Vec3 const& t) {
+    Mat4 m = Mat4::identity();
+    m.at(0, 3) = t.x;
+    m.at(1, 3) = t.y;
+    m.at(2, 3) = t.z;
+    return m;
+}
+
+Mat4 uniformScale(double s) {
+    Mat4 m{};  // all zeros
+    m.at(0, 0) = s;
+    m.at(1, 1) = s;
+    m.at(2, 2) = s;
+    m.at(3, 3) = 1.0;
+    return m;
+}
+
 CameraBasis cameraBasis(Camera3D const& camera) {
     double const cp = std::cos(camera.pitch);
     double const sp = std::sin(camera.pitch);
@@ -115,6 +132,25 @@ Ray screenRay(Camera3D const& camera, double px, double py, double viewport_w, d
     Vec3 const dir =
         normalized((b.right * (sx * tan_half_h)) + (b.up * (sy * tan_half_v)) + b.forward);
     return {camera.position, dir};
+}
+
+PlaneHit intersectRayWithVerticalPlane(Ray const& ray, Vec3 const& plane_origin,
+                                       Vec3 const& plane_direction) {
+    // Plane normal: horizontal, perpendicular to the (horizontal) span
+    // direction. cross(dir, +z) = (dir.y, -dir.x, 0) for a horizontal dir.
+    constexpr Vec3 k_world_up{0.0, 0.0, 1.0};
+    Vec3 const normal = normalized(cross(plane_direction, k_world_up));
+
+    double const denom = dot(normal, ray.direction);
+    constexpr double k_parallel_eps = 1e-9;
+    if (std::abs(denom) < k_parallel_eps) {
+        return {};  // ray parallel to the plane -- no unique intersection
+    }
+    double const t = dot(normal, plane_origin - ray.origin) / denom;
+    if (t <= 0.0) {
+        return {};  // intersection at or behind the ray origin
+    }
+    return {ray.origin + ray.direction * t, true};
 }
 
 ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w, double viewport_h,

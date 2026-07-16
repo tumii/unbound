@@ -9,6 +9,7 @@
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
@@ -36,6 +37,22 @@ struct RespawnRequest {
     std::uint64_t request_id = 0;
     PlayerState initial_state;
     Slice slice;
+};
+
+// Sent from the main thread to the physics thread to switch the session's
+// movement mode -- clamped (fixed slice) <-> free heading -- live, mid-life
+// (docs/PLAN-first-person.md, Phase 2: the view toggle's sim-side half).
+// Same request_id pattern as RespawnRequest (SnapshotBuffer::read() always
+// returns *something*; the id tells "a new switch" apart from "the buffer
+// still holds the last one"; 0 = never requested). Applied at the physics
+// loop's top, so the constraint only ever changes at a tick boundary. When
+// the constraint carries a plane, that plane becomes the world's slice (the
+// app's re-clamp through the ego's current position). LOCAL play only this
+// phase -- the host/client threads don't take this channel; networked
+// sessions stay clamped until Phase 4's server-announced clamp.
+struct ConstraintRequest {
+    std::uint64_t request_id = 0;
+    MovementConstraint constraint;
 };
 
 // What the render thread sees of the locally-controlled agent. `has_body`
@@ -113,10 +130,13 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 // Local single-player (with the simulated-ping client path, see session.cpp):
 // hosts the authoritative GameServer in-process and renders either it (ping 0)
 // or a predicting GameClient reconciling over a LoopbackLink.
+// `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
+// above) -- local play only; the host/client threads don't have one.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,

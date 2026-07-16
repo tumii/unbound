@@ -12,10 +12,9 @@ namespace {
 
 // Calls `test_at(t)` for t = 0, 1/n, 2/n, ..., 1 (n = substep_count),
 // stopping and returning true at the first t where it does -- filling
-// `hit_t` with that t. `test_at` does its own interpolation/overlap
-// test internally (and writes any overlap-specific outputs, e.g.
-// normal/penetration, via its own captured out-parameters), so this
-// stays agnostic to how many bodies/shapes are involved.
+// `hit_t` with that t. `test_at` does its own interpolation/overlap test
+// and writes any overlap-specific outputs via its own captured
+// out-parameters, so this stays agnostic to the bodies/shapes involved.
 template <typename TestAtT>
 bool sweepLinear(int substep_count, double* hit_t, TestAtT&& test_at) {
     for (int i = 0; i <= substep_count; ++i) {

@@ -24,7 +24,7 @@ struct Camera {
     double origin_screen_y = 0.0;
 };
 
-// Closest-zoom bound (the original fixed-scale default).
+// Closest-zoom bound.
 inline constexpr double k_max_pixels_per_mm = 0.15;
 
 Camera makeDefaultCamera(int window_width, int window_height);

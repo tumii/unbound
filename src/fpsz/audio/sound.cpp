@@ -10,13 +10,10 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
         m_cursor_ns = now_ns;  // first chunk, or catch up after an underrun
         m_started = true;
     }
-    // Anchor each tone's start to the cursor EXACTLY ONCE: a tone whose start is
-    // already behind the cursor (arrived late, or scheduled for the past) begins
-    // at the cursor, from its first sample. Doing this only once -- not every
-    // chunk -- is essential: re-clamping to the ever-advancing cursor would reset
-    // the tone to sample 0 on every chunk, replaying it forever (a constant hum)
-    // and never dropping it (unbounded m_pending). Once anchored, play_at is
-    // fixed, so `off` grows 0,+chunk,+2*chunk... and the tone plays through once.
+    // Anchor a late tone's start to the cursor EXACTLY ONCE, so it plays from
+    // its first sample. Re-clamping to the advancing cursor every chunk would
+    // restart the tone at sample 0 each chunk (an endless hum) and never let
+    // it finish, growing m_pending without bound.
     for (Scheduled& s : m_pending) {
         if (!s.anchored) {
             if (s.play_at_ns < m_cursor_ns) s.play_at_ns = m_cursor_ns;
@@ -25,9 +22,8 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
     }
     std::vector<float> out(static_cast<std::size_t>(samples), 0.0F);
     for (Scheduled const& s : m_pending) {
-        // Sample index of `s` aligned to the cursor: negative => `s` starts
-        // later within this chunk; 0 => at the cursor; positive => it began in
-        // an earlier chunk and we resume mid-tone.
+        // Sample index of `s` at the cursor: negative => starts later in this
+        // chunk; positive => began in an earlier chunk, resume mid-tone.
         std::int64_t const off = (m_cursor_ns - s.play_at_ns) * m_sample_rate / 1'000'000'000;
         for (int c = 0; c < samples; ++c) {
             std::int64_t const si = off + c;
@@ -51,11 +47,10 @@ ToneSpec synthesize(SoundEvent event) {
     bool const local = event.origin == SoundOrigin::k_local;
     switch (event.kind) {
         case SoundKind::k_fire:
-            // A short blip; the local (predicted) shot is higher/crisper than
-            // the remote confirmation.
+            // Short blip; the local (predicted) shot is crisper than remote.
             return local ? ToneSpec{880.0, 55, 0.25} : ToneSpec{620.0, 55, 0.18};
         case SoundKind::k_explosion:
-            // A low, longer thud; local is a touch brighter/louder than remote.
+            // Low, longer thud; local is a touch brighter/louder than remote.
             return local ? ToneSpec{150.0, 260, 0.35} : ToneSpec{110.0, 300, 0.28};
     }
     return ToneSpec{440.0, 50, 0.2};

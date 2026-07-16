@@ -14,10 +14,9 @@ namespace fpsz {
 //
 // Internally the slot is an immutable shared_ptr, so the critical section
 // is only ever a pointer swap/copy: publish() builds the new value outside
-// the lock, and readShared() hands out the snapshot without copying it —
-// the old "deep-copy whole vectors under the lock, on both sides, at
-// 100-240 Hz" cost is gone. A reader's snapshot stays valid (and unchanged)
-// however many publishes happen after it.
+// the lock, and readShared() hands out the snapshot without copying it.
+// A reader's snapshot stays valid (and unchanged) however many publishes
+// happen after it.
 template <typename T>
 class SnapshotBuffer {
    public:
@@ -40,8 +39,8 @@ class SnapshotBuffer {
 
    private:
     mutable std::mutex m_mutex;
-    // Never null: starts as a default-constructed T, same "read() always
-    // returns something" contract as the original single-slot design.
+    // Never null: starts as a default-constructed T, so read() always
+    // returns something.
     std::shared_ptr<T const> m_value = std::make_shared<T const>();
 };
 

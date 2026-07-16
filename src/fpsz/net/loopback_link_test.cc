@@ -82,8 +82,8 @@ TEST(LoopbackLinkTest, FullDropDeliversNothing) {
 
 // A lossy, jittery link is a pure function of its seed + the send/advance
 // schedule: the same run twice delivers exactly the same payloads in the same
-// order. This determinism is what lets the whole networked session test below
-// assert bit-identical outcomes.
+// order. This determinism is what lets the networked session tests assert
+// bit-identical outcomes.
 TEST(LoopbackLinkTest, DeterministicUnderFixedSeed) {
     auto run = [] {
         LinkConditions cond;

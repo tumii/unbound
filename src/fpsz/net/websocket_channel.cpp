@@ -282,7 +282,7 @@ void WebSocketChannel::pumpAccept() {
     // exit, crash RST) frees the slot first; a silently vanished peer is
     // eventually cleared by TCP itself. A stalled never-handshaking
     // connection parking the slot is an accepted prototype limit, same class
-    // as the session-token gap (side_findings #2).
+    // as the forged-Hello session-token gap.
     if (m_peer_fd >= 0) return;
     int const fd = ::accept(m_listen_fd, nullptr, nullptr);
     if (fd < 0) return;  // nothing pending

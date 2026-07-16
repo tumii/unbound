@@ -49,11 +49,10 @@ void SnapshotInterpolator::sample(std::int64_t local_now_ns, std::int64_t dt_ns,
     out_explosions->clear();
     if (m_frames.empty()) return;
 
-    // Advance the playback clock, trailing the newest frame by the interp
-    // delay. Clamped into the buffered window: never past the newest frame
-    // (no extrapolation -- entities freeze if snapshots stop), never before
-    // the oldest, and snapped back onto the target after a long stall so
-    // playback doesn't spend seconds fast-forwarding.
+    // Advance the clock, trailing the newest frame by the interp delay,
+    // clamped into the buffered window (never past newest: no extrapolation;
+    // never before oldest). After a long stall, snap onto the target instead
+    // of fast-forwarding across it.
     std::int64_t const newest_ns = m_frames.back().tick_ns;
     std::int64_t const oldest_ns = m_frames.front().tick_ns;
     std::int64_t const target_ns = newest_ns - m_delay_ns;

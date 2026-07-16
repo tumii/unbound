@@ -123,6 +123,13 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             } else {
                 ok = false;
             }
+        } else if (key == "view_mode") {
+            // "first" joins in Phase 3 (docs/PLAN-first-person.md).
+            if (value == "side" || value == "third") {
+                config.view_mode = value;
+            } else {
+                ok = false;
+            }
         } else if (key == "player_name") {
             config.player_name = value;
         } else if (key == "player_color") {
@@ -140,12 +147,18 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             config.bind_move_left = parseBinding(value);
         } else if (key == "bind_move_right") {
             config.bind_move_right = parseBinding(value);
+        } else if (key == "bind_move_forward") {
+            config.bind_move_forward = parseBinding(value);
+        } else if (key == "bind_move_back") {
+            config.bind_move_back = parseBinding(value);
         } else if (key == "bind_jump") {
             config.bind_jump = parseBinding(value);
         } else if (key == "bind_ski") {
             config.bind_ski = parseBinding(value);
         } else if (key == "bind_jet") {
             config.bind_jet = parseBinding(value);
+        } else if (key == "bind_toggle_view") {
+            config.bind_toggle_view = parseBinding(value);
         } else if (key == "bind_weapon_1") {
             config.bind_weapon_1 = parseBinding(value);
         } else if (key == "bind_weapon_2") {
@@ -180,6 +193,7 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "window_height = " << config.window_height << "\n"
         << "max_render_fps = " << config.max_render_fps << "\n"
         << "render_mode = " << config.render_mode << "\n"
+        << "view_mode = " << config.view_mode << "\n"
         << "\n"
         << "player_name = " << config.player_name << "\n"
         << "player_color = " << color << "\n"
@@ -191,9 +205,12 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "\n"
         << "bind_move_left = " << bindingToText(config.bind_move_left) << "\n"
         << "bind_move_right = " << bindingToText(config.bind_move_right) << "\n"
+        << "bind_move_forward = " << bindingToText(config.bind_move_forward) << "\n"
+        << "bind_move_back = " << bindingToText(config.bind_move_back) << "\n"
         << "bind_jump = " << bindingToText(config.bind_jump) << "\n"
         << "bind_ski = " << bindingToText(config.bind_ski) << "\n"
         << "bind_jet = " << bindingToText(config.bind_jet) << "\n"
+        << "bind_toggle_view = " << bindingToText(config.bind_toggle_view) << "\n"
         << "bind_weapon_1 = " << bindingToText(config.bind_weapon_1) << "\n"
         << "bind_weapon_2 = " << bindingToText(config.bind_weapon_2) << "\n"
         << "bind_weapon_3 = " << bindingToText(config.bind_weapon_3) << "\n"

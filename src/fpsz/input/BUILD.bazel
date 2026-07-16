@@ -6,6 +6,7 @@ cc_library(
     hdrs = ["input_sampler.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/fpsz/core",
         "//src/fpsz/physics",
         "//third_party/sdl3",
     ],

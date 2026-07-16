@@ -37,7 +37,7 @@ struct DeathEvent {
 };
 
 // A projectile was spawned this tick. Carries everything needed to
-// deterministically reconstruct the shot on a remote client (Phase 3) and to
+// deterministically reconstruct the shot on a remote client and to
 // sound/render it: its stable id + owner, kind, and spawn (muzzle) position and
 // launch velocity, all at `tick` (== the producing stepWorld's tick).
 struct FireEvent {

@@ -24,12 +24,11 @@ constexpr std::array<WeaponType, k_weapon_type_count> k_all_weapons = {
     WeaponType::k_melee, WeaponType::k_chaingun, WeaponType::k_disc_launcher,
     WeaponType::k_grenade_launcher, WeaponType::k_mortar};
 
-// Bridges a runtime SuitType (all the HUD ever has -- a PlayerState
-// snapshot's suit_type field) to weapon.hpp's weaponAvailableForSuit,
-// which is templated on the concrete suit type. Local to this file, same
-// "dispatch at call sites" precedent as main.cpp/renderer.cpp's own
-// runtime-SuitType bridges -- this is purely a rendering concern, not
-// something weapon.hpp/suit.hpp need to know about.
+// Bridges a runtime SuitType (all the HUD ever has) to weapon.hpp's
+// weaponAvailableForSuit, which is templated on the concrete suit type.
+// Same call-site-dispatch pattern as main.cpp/renderer.cpp's own
+// runtime-SuitType bridges -- purely a rendering concern, not something
+// weapon.hpp/suit.hpp need to know about.
 bool weaponAvailableForSuitType(WeaponType weapon_type, SuitType suit_type) {
     switch (suit_type) {
         case SuitType::k_light:
@@ -42,10 +41,9 @@ bool weaponAvailableForSuitType(WeaponType weapon_type, SuitType suit_type) {
     return weaponAvailableForSuit<LightSuit>(weapon_type);
 }
 
-// Runtime-SuitType bridges, same precedent as main.cpp/renderer.cpp's own
-// (suit.hpp deliberately doesn't export these -- see suit.hpp's history):
-// each app-layer file that needs a runtime SuitType bridged to a
-// concrete suit's static accessors gets its own small local copy.
+// Runtime-SuitType bridges, same call-site-dispatch pattern as
+// main.cpp/renderer.cpp: suit.hpp deliberately doesn't export these, so
+// each app-layer file keeps its own small local copy.
 std::int32_t armorMaxForSuitType(SuitType suit_type) {
     switch (suit_type) {
         case SuitType::k_light:
@@ -82,15 +80,16 @@ std::string_view nameForSuitType(SuitType suit_type) {
     return LightSuit::name();
 }
 
-// HUD-only color per weapon, matching colorForProjectileKind's
-// tracer/explosion colors (renderer.cpp) so a weapon's reload bar reads
-// as the same "color" as its projectile -- duplicated rather than
-// shared, since that helper returns an SDL_FColor (renderer.cpp's SDL
-// drawing primitives) where this needs an ImGui IM_COL32.
+// HUD-only color per weapon, evoking (not reusing) colorForProjectileKind's
+// tracer/explosion colors (render/visuals.hpp) so a weapon's reload bar reads
+// as roughly the same "color" as its projectile. Deliberately not moved to
+// the shared visuals header: checked byte-for-byte against
+// colorForProjectileKind and these are a HUD-legibility retune, not the same
+// data -- e.g. mortar green is (60,200,80) here vs (64,204,89) there.
 ImU32 weaponHudColor(WeaponType weapon_type) {
     switch (weapon_type) {
         case WeaponType::k_melee:
-            return IM_COL32(220, 40, 40, 255);  // red, matches the original TestBall tracer
+            return IM_COL32(220, 40, 40, 255);  // red, matches the TestBall tracer
         case WeaponType::k_chaingun:
             return IM_COL32(255, 230, 50, 255);  // yellow
         case WeaponType::k_disc_launcher:
@@ -190,15 +189,10 @@ void drawStatusBars(HudState const& hud_state, int window_width, int window_heig
     (void)window_width;
     PlayerState const& snapshot = hud_state.snapshot;
 
-    // Non-floating overlay (same approach as the Speed gauge): pinned to
-    // the bottom-left corner via a pivot rather than a hand-computed
-    // content height -- see drawWeaponHud's comment for why that
-    // estimate-the-height approach is fragile (it doesn't account for
-    // ImGui's per-item trailing spacing, so it silently drifts as rows
-    // are added). Three stacked horizontal bars: shield above health
-    // (armor) above energy, each filling left-to-right; each bar's own
-    // title sits above it, with the numeric value drawn right-aligned
-    // *inside* the bar itself.
+    // Bottom-left pivot overlay (same approach as the Speed gauge), not a
+    // hand-computed content height -- see drawWeaponHud's comment for why
+    // that estimate is fragile. Three stacked bars (shield/armor/energy),
+    // each with its value right-aligned *inside* the bar.
     constexpr float k_status_bar_width = 220.0f;
     constexpr float k_status_bar_height = 18.0f;
     constexpr float k_status_bar_spacing = 6.0f;
@@ -259,14 +253,11 @@ void drawSpeedGauge(HudState const& hud_state, int window_width, int window_heig
     double const vz = static_cast<double>(snapshot.velocity.z.numerical_value_in(mm / s));
     double const speed_m_s = std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0;
 
-    // A fixed-position overlay gauge (not a free-floating debug window):
-    // pinned to the right edge via a pivot, vertically centered, no title
-    // bar/border/resize/move, so it reads as part of the HUD rather than
-    // another draggable panel. The "Speed" label is wider than the
-    // (narrow, 28px) bar, so the window auto-sizes to the label's width
-    // and both the label and the bar are right-aligned within it --
-    // their right edges coincide, with the label hanging off to the left
-    // of the bar.
+    // Fixed-position overlay (not a free-floating debug window): pinned to
+    // the right edge via a pivot, vertically centered, no title bar/border/
+    // resize/move, so it reads as part of the HUD. The "Speed" label is
+    // wider than the (narrow, 28px) bar, so both are right-aligned within
+    // the auto-sized window -- their right edges coincide.
     constexpr float k_speed_bar_width = 28.0f;
     constexpr float k_speed_bar_height = 200.0f;
     constexpr float k_speed_bar_margin_right = 24.0f;
@@ -330,28 +321,19 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         }
     }
 
-    // Non-floating overlay, bottom-right: one row per weapon available
-    // on the equipped suit, each showing its name (right-aligned) above
-    // a horizontal reload bar that fills from empty (just fired) to full
-    // (ready) -- visualizing step()'s per-tick cooldown decay. The
-    // currently active weapon's row gets a highlighted border; its name
-    // is also drawn brighter than the others.
+    // Bottom-right overlay: one row per weapon available on the equipped
+    // suit, each showing its name (right-aligned) above a horizontal
+    // reload bar that fills from empty (just fired) to full (ready). The
+    // active weapon's row gets a highlighted border and a brighter name.
     constexpr float k_weapon_hud_width = 200.0f;
     constexpr float k_weapon_hud_bar_height = 12.0f;
-    constexpr float k_weapon_hud_row_spacing = 6.0f;  // tightened from 10.0f
+    constexpr float k_weapon_hud_row_spacing = 6.0f;
     constexpr float k_weapon_hud_margin = 24.0f;
-    // Anchored from the screen's bottom-right corner via a pivot, the
-    // analogous anchor to the Status window's bottom-left pivot above --
-    // *not* a hand-computed top-left position from an estimated content
-    // height. That estimate (weapon_hud_row_height * count + spacing)
-    // didn't account for ImGui's own per-item trailing ItemSpacing the
-    // way the real auto-resized window does, so it quietly underestimated
-    // total height by a small amount per row; the error only became
-    // large enough to visibly clip past the screen's bottom edge once 5
-    // rows (Heavy suit) accumulated it. AlwaysAutoResize (below) still
-    // matters on top of the pivot -- the row count varies with the
-    // equipped suit (3/4/5) -- but the pivot means the window's *size*
-    // can vary freely without ever needing to be predicted in advance.
+    // Anchored via a pivot from the bottom-right corner (like Status's
+    // bottom-left pivot), not a hand-computed content height -- a height
+    // estimate would need to replicate ImGui's own per-item trailing
+    // spacing exactly. AlwaysAutoResize handles the row count varying with
+    // the equipped suit (3/4/5).
     ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_weapon_hud_margin,
                                    static_cast<float>(window_height) - k_weapon_hud_margin),
                             ImGuiCond_Always, ImVec2(1.0f, 1.0f));  // pivot: bottom-right corner
