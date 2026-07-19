@@ -17,8 +17,8 @@ TEST(GameConfigTest, EmptyTextYieldsDefaults) {
     EXPECT_EQ(config.window_width, 1280);
     EXPECT_EQ(config.window_height, 720);
     EXPECT_EQ(config.player_name, "player");
-    EXPECT_EQ(config.bind_jump.primary, "Left Ctrl");
-    EXPECT_EQ(config.bind_jump.secondary, "Up");
+    EXPECT_EQ(config.bind_jump.primary, "Up");
+    EXPECT_EQ(config.bind_jump.secondary, "Left Ctrl");
     EXPECT_TRUE(warnings.empty());
 }
 
@@ -35,8 +35,12 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.player_color_r, defaults.player_color_r);
     EXPECT_EQ(round.player_color_g, defaults.player_color_g);
     EXPECT_EQ(round.player_color_b, defaults.player_color_b);
+    EXPECT_EQ(round.effect_color_r, defaults.effect_color_r);
+    EXPECT_EQ(round.effect_color_g, defaults.effect_color_g);
+    EXPECT_EQ(round.effect_color_b, defaults.effect_color_b);
     EXPECT_EQ(round.map_path, defaults.map_path);
     EXPECT_EQ(round.net_port, defaults.net_port);
+    EXPECT_EQ(round.server_clamp, defaults.server_clamp);
     EXPECT_EQ(round.bind_move_left.primary, defaults.bind_move_left.primary);
     EXPECT_EQ(round.bind_move_left.secondary, defaults.bind_move_left.secondary);
     EXPECT_EQ(round.bind_move_forward.primary, defaults.bind_move_forward.primary);
@@ -48,6 +52,8 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.view_mode, defaults.view_mode);
     EXPECT_EQ(round.bind_toggle_view.primary, defaults.bind_toggle_view.primary);
     EXPECT_EQ(round.bind_toggle_view.secondary, defaults.bind_toggle_view.secondary);
+    EXPECT_EQ(round.bind_toggle_slice_view.primary, defaults.bind_toggle_slice_view.primary);
+    EXPECT_EQ(round.bind_toggle_slice_view.secondary, defaults.bind_toggle_slice_view.secondary);
     EXPECT_EQ(round.bind_weapon_5.secondary, defaults.bind_weapon_5.secondary);
 }
 
@@ -58,6 +64,7 @@ TEST(GameConfigTest, OverridesParse) {
         "window_height = 1080\n"
         "player_name = Shazbot Enjoyer\n"
         "player_color = #FF8000\n"
+        "effect_color = #00E0FF\n"
         "bind_jump = Right Ctrl, Keypad 0\n"
         "bind_jet = \n"  // unbind entirely (mouse still jets)
         "bind_move_forward = Up\n"
@@ -72,6 +79,9 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.player_color_r, 255);
     EXPECT_EQ(config.player_color_g, 128);
     EXPECT_EQ(config.player_color_b, 0);
+    EXPECT_EQ(config.effect_color_r, 0);
+    EXPECT_EQ(config.effect_color_g, 224);
+    EXPECT_EQ(config.effect_color_b, 255);
     EXPECT_EQ(config.bind_jump.primary, "Right Ctrl");
     EXPECT_EQ(config.bind_jump.secondary, "Keypad 0");
     EXPECT_TRUE(config.bind_jet.primary.empty());
@@ -79,7 +89,27 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_move_back.primary, "Down");
     EXPECT_EQ(config.net_port, 12345);
     // Untouched keys keep their defaults.
-    EXPECT_EQ(config.bind_ski.primary, "Space");
+    EXPECT_EQ(config.bind_ski.primary, "Down");
+}
+
+TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {
+    std::vector<std::string> warnings;
+    // Default is unclamped ("none").
+    EXPECT_EQ(parseGameConfig("", &warnings).server_clamp, "none");
+    // Both accepted values parse cleanly.
+    EXPECT_EQ(parseGameConfig("server_clamp = y0\n", &warnings).server_clamp, "y0");
+    EXPECT_EQ(parseGameConfig("server_clamp = none\n", &warnings).server_clamp, "none");
+    EXPECT_TRUE(warnings.empty());
+    // Anything else warns and keeps the default.
+    GameConfig const bad = parseGameConfig("server_clamp = sometimes\n", &warnings);
+    EXPECT_EQ(bad.server_clamp, "none");
+    EXPECT_EQ(warnings.size(), 1u);
+    // Survives a serialize -> parse round-trip.
+    GameConfig y0;
+    y0.server_clamp = "y0";
+    std::vector<std::string> round_warnings;
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(y0), &round_warnings).server_clamp, "y0");
+    EXPECT_TRUE(round_warnings.empty());
 }
 
 TEST(GameConfigTest, RenderModeParsesAndDefaults) {
@@ -100,13 +130,13 @@ TEST(GameConfigTest, ViewModeParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Default is the classic side view.
     EXPECT_EQ(parseGameConfig("", &warnings).view_mode, "side");
-    // Both Phase 2 values parse cleanly ("first" joins in Phase 3).
+    // All three presentation modes parse cleanly.
     EXPECT_EQ(parseGameConfig("view_mode = third\n", &warnings).view_mode, "third");
     EXPECT_EQ(parseGameConfig("view_mode = side\n", &warnings).view_mode, "side");
+    EXPECT_EQ(parseGameConfig("view_mode = first\n", &warnings).view_mode, "first");
     EXPECT_TRUE(warnings.empty());
-    // Anything else (including the not-yet-shipped "first") warns and keeps
-    // the default.
-    GameConfig const config = parseGameConfig("view_mode = first\n", &warnings);
+    // Anything else warns and keeps the default.
+    GameConfig const config = parseGameConfig("view_mode = orbit\n", &warnings);
     EXPECT_EQ(config.view_mode, "side");
     EXPECT_EQ(warnings.size(), 1u);
 }
@@ -116,9 +146,20 @@ TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");
     EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_view.secondary.empty());
     // Key-down-edge driven like the weapon slots, so keyboard names only.
-    GameConfig const config = parseGameConfig("bind_toggle_view = V, Keypad 5\n", &warnings);
-    EXPECT_EQ(config.bind_toggle_view.primary, "V");
+    GameConfig const config = parseGameConfig("bind_toggle_view = X, Keypad 5\n", &warnings);
+    EXPECT_EQ(config.bind_toggle_view.primary, "X");
     EXPECT_EQ(config.bind_toggle_view.secondary, "Keypad 5");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
+    std::vector<std::string> warnings;
+    // Provisional default V (the user picks the final side-switch bind).
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_slice_view.primary, "X");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_slice_view.secondary.empty());
+    GameConfig const config = parseGameConfig("bind_toggle_slice_view = B, Keypad 6\n", &warnings);
+    EXPECT_EQ(config.bind_toggle_slice_view.primary, "B");
+    EXPECT_EQ(config.bind_toggle_slice_view.secondary, "Keypad 6");
     EXPECT_TRUE(warnings.empty());
 }
 

@@ -326,6 +326,82 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     EXPECT_LE(server.lateInputsDropped(), k_lead + k_latency);
 }
 
+// An UNCLAMPED (free-heading) networked session must reconcile exactly like a
+// clamped one. The server runs unclamped; the joiner adopts the announced
+// constraint via setConstraintOverride (a snapshot never carries it, so without
+// the sticky override every reconcile would silently re-clamp). With tick-tagged
+// input + client lead, prediction is exact, so every reconcile is a full no-op
+// AND the client stays unclamped -- the guard that a free-heading joiner doesn't
+// desync.
+TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    server.setConstraint(freeHeading());
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.addAgent(makeAgent(6000.0, 5000.0));  // passive bot: never any input
+    GameClient client(map, ego, server.state(), 512);
+    client.setConstraintOverride(freeHeading());  // the server's announcement
+    ASSERT_FALSE(client.state().constraint.clamped());
+
+    constexpr int k_latency = 3;
+    constexpr int k_lead = k_latency + 1;
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    LoopbackLink link(cond);
+
+    // A genuinely free-heading pattern: turning yaw + forward accel + strafe, so
+    // the ego moves off the old y=0 slice (which a re-clamp would snap back).
+    auto free_input = [](int t) {
+        PlayerInputState in;
+        in.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
+        in.move_forward = (t % 4) < 2;
+        in.move_right = (t / 10) % 2 == 0;
+        in.jet_modifier_held = (t % 3) != 0;
+        in.desired_weapon = WeaponType::k_chaingun;
+        in.dash_double_tap_window = 250'000'000 * ns;
+        return in;
+    };
+
+    int corrections_checked = 0;
+    std::int64_t last_applied = -1;
+    bool moved_off_slice = false;
+    for (int t = 1; t <= 300; ++t) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) <= last_applied) continue;
+            last_applied = toNanos(snap.tick);
+            // Full serialized bytes (all axes, not just the slice plane) so a
+            // y-drift from a stray re-clamp would show up too.
+            std::vector<std::byte> const before = serializeWorldState(client.state());
+            client.applySnapshot(snap);
+            EXPECT_EQ(before, serializeWorldState(client.state()))
+                << "unclamped reconciliation was not a no-op at loop " << t;
+            EXPECT_FALSE(client.state().constraint.clamped())
+                << "the snapshot silently re-clamped the session at loop " << t;
+            ++corrections_checked;
+        }
+        std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
+        while (toNanos(client.tick()) < target) {
+            PlayerInputState const raw =
+                t <= k_lead + k_latency ? PlayerInputState{} : free_input(t);
+            PlayerInputState const stamped = client.predict(raw);
+            link.client().send(serializePlayerInput(stamped));
+        }
+        for (std::vector<std::byte> const& dg : link.server().receive()) {
+            server.queueInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+        for (PlayerState const& a : server.state().agents) {
+            std::int64_t const y_mm = toMillimeters(a.position.y);
+            if (a.agent_id == ego && (y_mm > 100 || y_mm < -100)) moved_off_slice = true;
+        }
+    }
+    EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
+    EXPECT_TRUE(moved_off_slice) << "free heading never left y=0 -- test didn't exercise unclamp";
+}
+
 // The entire networked session -- deterministic sim + seeded link -- reproduces
 // exactly. Same conditions run twice yield an identical client end state and
 // identical transport counters.

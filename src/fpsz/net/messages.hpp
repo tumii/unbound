@@ -36,6 +36,8 @@ enum class MessageType : std::uint8_t {
     k_server_info_request = 12,  // anyone -> server: out-of-band browser query
     k_server_info = 13,          // server -> querier: name/map/players (never latches)
     k_stats = 14,                // server -> client: per-agent scoreboard stats
+    k_session_info = 15,         // server -> client: the session's movement clamp
+    k_hit_confirm = 16,          // server -> client: your shot damaged another agent
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -58,6 +60,11 @@ struct PlayerInfoData {
     std::uint8_t color_r = 0;
     std::uint8_t color_g = 0;
     std::uint8_t color_b = 0;
+    // Skiing-glow / jet-trail tint, carried through the roster like the body
+    // color above.
+    std::uint8_t effect_r = 0;
+    std::uint8_t effect_g = 0;
+    std::uint8_t effect_b = 0;
 };
 
 struct RosterEntryData {
@@ -110,6 +117,16 @@ std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries)
 std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
+// The session clamp the server announces to every client (present plane =>
+// clamped; absent => free heading). Sent at join and re-broadcast on cadence,
+// so late joiners and reconnects converge; the client feeds it to
+// GameClient::setConstraintOverride (a snapshot never carries the constraint).
+std::vector<std::byte> encodeSessionInfo(MovementConstraint const& constraint);
+// A cosmetic one-shot: the host tells a joiner one of ITS shots landed on
+// another agent this tick, so the joiner can flash its hit marker (a pure
+// client has no per-hit damage events of its own). Carries the target agent's
+// id; loss-tolerant (no ack/resend -- a dropped one just misses one flash).
+std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent);
 
 // The datagram's message type. Throws std::runtime_error on an empty datagram or
 // an unrecognized type byte.
@@ -131,5 +148,7 @@ PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
 std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
+MovementConstraint decodeSessionInfo(std::vector<std::byte> const& datagram);
+std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz

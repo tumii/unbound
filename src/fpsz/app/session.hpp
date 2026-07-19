@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <stop_token>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "src/fpsz/audio/sound.hpp"
@@ -13,6 +14,7 @@
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/render/hud.hpp"  // PhysicsTickTiming (the header is SDL-free)
 #include "src/fpsz/sync/latched_input_buffer.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
@@ -20,13 +22,13 @@
 
 namespace fpsz {
 
-// The session layer: the three per-net-role simulation thread mains that used
-// to live inline in main.cpp, plus the tiny types they exchange with the
-// render thread. main.cpp keeps only the app shell (SDL/ImGui window, input
-// sampling, the render loop); everything here is SDL-free, so a session can
-// eventually be driven headlessly. Session tuning constants
-// (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live at the top of
-// session.cpp until Phase 5 moves them into GameConfig.
+// The session layer: the three per-net-role simulation thread mains, plus the
+// tiny types they exchange with the render thread. main.cpp keeps only the
+// app shell (SDL/ImGui window, input sampling, the render loop); everything
+// here is SDL-free, so a session can eventually be driven headlessly. Session
+// tuning constants (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live
+// at the top of session.cpp; folding them into GameConfig is tracked in
+// ISSUES.md.
 
 // Sent from the main thread to the physics thread to reset its state and
 // reorient the playable slice. request_id is bumped on every new request
@@ -40,19 +42,28 @@ struct RespawnRequest {
 };
 
 // Sent from the main thread to the physics thread to switch the session's
-// movement mode -- clamped (fixed slice) <-> free heading -- live, mid-life
-// (docs/PLAN-first-person.md, Phase 2: the view toggle's sim-side half).
-// Same request_id pattern as RespawnRequest (SnapshotBuffer::read() always
-// returns *something*; the id tells "a new switch" apart from "the buffer
-// still holds the last one"; 0 = never requested). Applied at the physics
-// loop's top, so the constraint only ever changes at a tick boundary. When
-// the constraint carries a plane, that plane becomes the world's slice (the
-// app's re-clamp through the ego's current position). LOCAL play only this
-// phase -- the host/client threads don't take this channel; networked
-// sessions stay clamped until Phase 4's server-announced clamp.
+// movement mode -- clamped (fixed slice) <-> free heading -- live, mid-life:
+// the view toggle's sim-side half. Same request_id pattern as RespawnRequest
+// (SnapshotBuffer::read() always returns *something*; the id tells "a new
+// switch" apart from "the buffer still holds the last one"; 0 = never
+// requested). Applied at the physics loop's top, so the constraint only ever
+// changes at a tick boundary. When the constraint carries a plane, that plane
+// becomes the world's slice (the app's re-clamp through the ego's current
+// position). LOCAL play and the listen-HOST both own their clamp through this
+// channel (the host announces the change to its joiner via SessionInfo); a
+// pure CLIENT does not -- its clamp is fixed by the server's announcement.
 struct ConstraintRequest {
     std::uint64_t request_id = 0;
     MovementConstraint constraint;
+};
+
+// What a networked client learns about the session's movement mode, published
+// from the session thread to the app so it can gate the view toggles: an
+// unclamped session lets the client's view drive a free heading (third/first),
+// a clamped one locks the heading regardless of view. The server announces
+// this (k_session_info); local play never uses it (the app owns its clamp).
+struct SessionInfo {
+    bool unclamped = false;
 };
 
 // What the render thread sees of the locally-controlled agent. `has_body`
@@ -73,6 +84,9 @@ struct PlayerIdentity {
     int color_r = 0;
     int color_g = 0;
     int color_b = 0;
+    int effect_r = 0;
+    int effect_g = 0;
+    int effect_b = 0;
 };
 
 // One known player's display identity, published to the render thread (the
@@ -84,6 +98,9 @@ struct PlayerTag {
     int color_r = 0;
     int color_g = 0;
     int color_b = 0;
+    int effect_r = 0;
+    int effect_g = 0;
+    int effect_b = 0;
 };
 
 // One agent's scoreboard row, published to the render thread. Server-
@@ -115,6 +132,44 @@ struct ServeSettings {
     int max_players = 8;
 };
 
+// The local player's last CONFIRMED hit -- their own shot damaged another
+// agent, per a tick's WorldStepEvents.damage -- published by the
+// authoritative session paths (local play, listen host) for the render
+// thread's hit-marker overlay. `hit_at_ns` follows nowNs()'s steady_clock
+// convention (session.cpp); `available` distinguishes "never yet" from an
+// honest 0ns sample, same as NetworkPing. A networked CLIENT has no per-hit
+// damage events (not sent over the wire) so this buffer never publishes there.
+struct HitConfirmation {
+    bool available = false;
+    std::int64_t hit_at_ns = 0;
+};
+
+// Whether `event` confirms the LOCAL player's own shot landed on someone else
+// -- source is `local_agent_id` and it isn't self-damage (source_owner ==
+// target_agent, e.g. a disc jump catching its own blast). Pure; the session
+// loops call it once per tick's damage events to decide whether to publish a
+// HitConfirmation.
+bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id);
+
+// One explosion the look-ahead sound lead predicts within its window: the
+// detonating projectile's stable id and how many ticks past "now" it lands, so
+// the caller can stamp the sound at the true future wall-clock time.
+struct PredictedExplosion {
+    std::uint64_t projectile_id = 0;
+    int ticks_ahead = 0;
+};
+
+// Steps a COPY of an authoritative world forward `lookahead_ticks` with held
+// input and returns the explosions it predicts, each tagged with the detonating
+// projectile and how far ahead it lands. `already_scheduled` dedups across ticks
+// and against the authoritative play: an id already present is skipped, a newly
+// predicted one is inserted. The copy is discarded -- authoritative state is
+// never mutated. Empty when no projectiles are aloft. Pure (no clock/IO); the
+// session wiring turns each ticks_ahead into a play_at_ns and queues the sound.
+std::vector<PredictedExplosion> lookAheadExplosions(
+    WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
+    std::unordered_set<std::uint64_t>* already_scheduled);
+
 // Builds a fresh spawn PlayerState for the suit at (x, y) mm: ground height
 // resolved from the map, flying-start height above it, full energy/armor.
 // Used by the local respawn flow (main thread), the session threads' world
@@ -124,14 +179,18 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, S
 // The dedicated headless server -- the `--serve` runnable and the config
 // panel's Serve tab: the PURE authoritative side (no ego, no window; bots +
 // one joiner slot served over UDP -- the first step toward full client/server
-// separation). Blocks forever; terminate the process to stop.
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port);
+// separation). `session_constraint` is the served session's clamp (default
+// free heading), applied to the world and announced to joiners. Blocks
+// forever; terminate the process to stop.
+void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
+                        MovementConstraint session_constraint);
 
 // Local single-player (with the simulated-ping client path, see session.cpp):
 // hosts the authoritative GameServer in-process and renders either it (ping 0)
 // or a predicting GameClient reconciling over a LoopbackLink.
 // `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
 // above) -- local play only; the host/client threads don't have one.
+// `hit_buffer` is the hit-marker seam (HitConfirmation above).
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
@@ -142,25 +201,36 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                       SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                       SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SoundQueue* sound_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity);
+                      SnapshotBuffer<NetworkPing>* ping_buffer,
+                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                      GameMap const* map, PlayerState initial_state, Slice initial_slice,
+                      PlayerIdentity local_identity);
 
 // Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
 // over UDP; renders the authoritative world directly (zero self-latency).
+// `constraint_buffer` is the live movement-mode switch (the host owns its
+// clamp, exactly like local play); the change is announced to the joiner.
+// `hit_buffer` is the hit-marker seam (HitConfirmation above).
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<LocalPlayerView>* state_buffer,
                    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer, SoundQueue* sound_queue,
+                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                   SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                   PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port);
+                   PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
+                   MovementConstraint session_constraint);
 
 // Remote client: join a host over UDP, spawn via the bird's-eye picker
 // (server-authoritative), then predict locally + reconcile against snapshots.
+// `hit_buffer` is the hit-marker seam: a client has no per-hit damage events of
+// its own, so the host sends a k_hit_confirm one-shot when the client's shot
+// lands (published as a HitConfirmation on receipt).
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
@@ -169,7 +239,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SoundQueue* sound_queue, GameMap const* map, std::string host_address,
-                     std::uint16_t port, PlayerIdentity local_identity);
+                     SnapshotBuffer<SessionInfo>* session_info_buffer,
+                     SnapshotBuffer<NetworkPing>* ping_buffer,
+                     SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                     GameMap const* map, std::string host_address, std::uint16_t port,
+                     PlayerIdentity local_identity);
 
 }  // namespace fpsz

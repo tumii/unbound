@@ -6,16 +6,15 @@
 
 #include "src/fpsz/world/map_data.hpp"
 
-// Pure terrain mesh builder for the 3D render path (docs/PLAN-3d-render.md,
-// item 1a).
+// Pure terrain mesh builder for the 3D render path.
 //
 // This is a self-contained, dependency-free geometry kernel: no SDL, no
 // ImGui, no mp-units, no I/O. It turns layer 0 of a GameMap heightfield into
-// per-chunk vertex/index buffers ready for GPU upload by a later item.
+// per-chunk vertex/index buffers ready for GPU upload.
 //
 // ---------------------------------------------------------------------------
-// Vertex layout (the pipeline item 1c uploads this verbatim -- do not change
-// without updating that item):
+// Vertex layout (TerrainRenderer uploads this verbatim -- do not change
+// without updating it):
 //
 //   position float3 (world millimetres, x/y/z)
 //   normal   float3 (unit vector, passed through from the map data)

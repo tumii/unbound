@@ -5,12 +5,11 @@
 #include <cstdint>
 #include <functional>
 
-// The 3D render path's GPU backend (docs/PLAN-3d-render.md, items 0c + 1c).
-// Owns an SDL_GPUDevice (Vulkan/SPIR-V on Linux), claims the app window, a
-// window-sized depth texture, and drives the ImGui SDLGPU3 backend. Each frame
-// runs one render pass that clears the color + depth targets, invokes an
-// optional scene-draw callback (terrain and, later, entities), then draws the
-// ImGui HUD on top.
+// The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
+// Linux), claims the app window, a window-sized depth texture, and drives the
+// ImGui SDLGPU3 backend. Each frame runs one render pass that clears the
+// color + depth targets, invokes an optional scene-draw callback (terrain and
+// entities), then draws the ImGui HUD on top.
 //
 // Render-layer code is deliberately untyped -- no mp-units types cross into
 // render3d (GUIDELINES.md); this file speaks only SDL/ImGui and plain numbers.

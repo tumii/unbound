@@ -45,16 +45,17 @@ PlayerInputState sampleInput(TickPoint now, Vec3d const& aim_world_target,
     input.desired_weapon = desired_weapon;
     input.dash_double_tap_window = k_dash_double_tap_window;
     if (mouselook.has_value()) {
-        // Third-person mouselook (Phase 2): the app's heading/camera pitch,
+        // Mouselook (third/first person): the app's heading/camera pitch,
         // quantized at this boundary like every wire-borne input. The
         // unclamped sim steers by view_yaw; view_pitch stays view/aim-only.
         input.view_yaw = yawToQuantum(mouselook->yaw_radians);
         input.view_pitch = pitchToQuantum(mouselook->pitch_radians);
     } else {
-        // Placeholder heading (side/2D modes): the ego is clamped to the
-        // slice, so its heading IS the slice direction; pitch has no source
-        // (0). Byte-identical to the pre-mouselook fill -- the clamped sim
-        // ignores both fields.
+        // Placeholder heading (side/2D modes): the heading IS the slice
+        // direction; pitch has no source (0). A clamped session ignores both
+        // fields. On an UNCLAMPED session a side/2D client steers by this same
+        // slice-direction heading but has no hard plane clamp -- an explosion
+        // can shove it off-plane and nothing snaps it back; that is accepted.
         input.view_yaw =
             yawToQuantum(std::atan2(active_slice.direction.y, active_slice.direction.x));
         input.view_pitch = 0;

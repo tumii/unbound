@@ -24,9 +24,15 @@ constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
 constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
+constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
 // v2 (unshipped dev format) added PlayerInputState::view_yaw/view_pitch
 // (quantized view angles) and move_forward/move_back (the free-heading second
-// movement axis).
+// movement axis), the MovementConstraint clamp announcement (its own message,
+// carrying the session's plane or its absence), and PlayerState::skiing (the
+// "ski friction engaged this tick" presentation flag the renderer glows for).
+// The roster/player-info messages (net/messages) likewise carry the per-player
+// effect color folded into this dev format, and net/messages adds the
+// k_hit_confirm one-shot the host sends a joiner when its shot lands.
 constexpr std::uint8_t k_format_version = 2;
 
 // --- Little-endian fixed-width primitives ---
@@ -232,6 +238,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putBool(b, p.grounded);
     putBool(b, p.jetting);
+    putBool(b, p.skiing);
     putBool(b, p.prev_jump_held);
     putBool(b, p.prev_jet_held);
     putOptTick(b, p.last_jet_press);
@@ -257,6 +264,7 @@ PlayerState getPlayer(Reader& r) {
     p.suit_type = checkedSuit(r);
     p.grounded = r.boolean();
     p.jetting = r.boolean();
+    p.skiing = r.boolean();
     p.prev_jump_held = r.boolean();
     p.prev_jet_held = r.boolean();
     p.last_jet_press = getOptTick(r);
@@ -404,6 +412,24 @@ std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> con
     inputs.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) inputs.push_back(getInput(r));
     return inputs;
+}
+
+std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint) {
+    Bytes b;
+    putU32(b, k_constraint_magic);
+    putU8(b, k_format_version);
+    putBool(b, constraint.clamped());
+    if (constraint.clamped()) putSlice(b, constraint.slice());
+    return b;
+}
+
+MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& bytes) {
+    Reader r(bytes);
+    if (r.u32() != k_constraint_magic)
+        throw std::runtime_error("deserialize: bad MovementConstraint magic");
+    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (!r.boolean()) return freeHeading();
+    return clampedTo(getSlice(r));
 }
 
 }  // namespace fpsz

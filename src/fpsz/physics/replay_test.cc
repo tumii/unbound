@@ -195,7 +195,11 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
         for (ExplosionEvent const& e : events.explosions) {
             ++explosion_count;
             EXPECT_EQ(toNanos(e.tick), toNanos(world.tick));
-            if (e.kind == ProjectileKind::k_grenade) grenade_exploded = true;
+            EXPECT_NE(e.projectile_id, 0u);  // the detonating projectile's stable id, populated
+            if (e.kind == ProjectileKind::k_grenade) {
+                grenade_exploded = true;
+                EXPECT_EQ(e.projectile_id, 1'000'001u);  // the grenade from makeInitialWorld
+            }
         }
     }
     EXPECT_GT(fire_count, 0);
@@ -242,7 +246,7 @@ std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_co
 TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial = makeInitialWorld();
-    initial.constraint = freeHeading();  // the one place Phase 1 opens the sim
+    initial.constraint = freeHeading();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
 

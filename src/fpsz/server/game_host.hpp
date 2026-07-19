@@ -45,6 +45,11 @@ class GameHost {
     // world (bots, joiner) intact -- so the host dying doesn't disturb the joiner.
     void respawnLocal(PlayerState spawn);
 
+    // Re-clamp/unclamp the served session live (the host owns its clamp). Call
+    // between ticks; the next k_session_info broadcast announces the new mode to
+    // the joiner, whose view gates react.
+    void setConstraint(MovementConstraint const& constraint) { m_server.setConstraint(constraint); }
+
     // Handle everything queued on the client link (join / spawn / inputs).
     void poll();
 

@@ -171,6 +171,45 @@ cc_test(
     ],
 )
 
+# Star field shaders: a fixed point-list sky the vertex shader positions at
+# camera_position + direction * k_star_distance_mm each frame (see
+# shaders/star.vert) -- a relative-speed cue against the terrain/entities.
+glsl_shader(
+    name = "star_vert",
+    src = "shaders/star.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "star_frag",
+    src = "shaders/star.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Star field draw pass: uploads ~400 fixed pseudo-random directions once and
+# records one SDL_GPU_PRIMITIVETYPE_POINTLIST draw per frame.
+cc_library(
+    name = "star_renderer",
+    srcs = ["star_renderer.cpp"],
+    hdrs = ["star_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":star_frag",
+        ":star_vert",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "star_renderer_test",
+    srcs = ["star_renderer_test.cc"],
+    deps = [
+        ":star_renderer",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
 # vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
 # Real render3d geometry/pipelines land in later plan items.

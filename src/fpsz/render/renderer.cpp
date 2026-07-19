@@ -388,8 +388,25 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
     SDL_RenderLines(renderer, curve_points.data(), static_cast<int>(curve_points.size()));
 }
 
+// Skiing "effect color" glow: a filled overlay on the capsule's bottom cap,
+// drawn over the body at partial opacity (k_effect_glow_alpha) so the base
+// color still reads through. `base_z` is the ground-contact point, matching
+// drawCapsule.
+void drawBottomCapGlow(SDL_Renderer* renderer, Camera const& camera, double center_x, double base_z,
+                       double radius_mm, SDL_FColor effect_color) {
+    effect_color.a = k_effect_glow_alpha;
+    double const bottom_cap_z = base_z + radius_mm;
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    appendArcFan(&vertices, &indices, camera, center_x, bottom_cap_z, radius_mm, k_pi, 2.0 * k_pi,
+                 effect_color);
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, SDL_FColor const& color, char const* name) {
+                PlayerState const& state, SDL_FColor const& color, char const* name,
+                SDL_FColor const& effect_color) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const radius_mm = capsule.radiusMm();
     double const height_mm = capsule.heightMm();
@@ -413,60 +430,68 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
 
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
+    if (state.skiing) {
+        drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
+    }
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 
-void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type) {
-    Capsule const capsule = capsuleForSuitType(suit_type);
-
-    for (TrailEntry const& entry : trail) {
-        std::int64_t const age_ns = now_ns - entry.timestamp_ns;
-        if (age_ns < 0 || age_ns >= k_trail_lifetime_ns) continue;
-
-        float const age_fraction =
-            static_cast<float>(age_ns) / static_cast<float>(k_trail_lifetime_ns);
-        float const alpha = k_trail_start_alpha * (1.0f - age_fraction);
-
-        double const s = sliceCoordinate(slice, static_cast<double>(entry.position.x),
-                                         static_cast<double>(entry.position.y));
-        SDL_FColor color = k_ego_trail_color;
-        color.a = alpha;
-        drawCapsule(renderer, camera, s, static_cast<double>(entry.position.z), capsule.radiusMm(),
-                    capsule.heightMm(), color);
-    }
-}
-
-// Draws one projectile's fading trail (one historical position per
-// physics tick, same fade curve as DrawTrail) as a chain of capsules
-// connecting consecutive ticks' positions -- a continuous swept path,
-// like DrawProjectiles' own prev-to-current capsule, instead of
-// isolated per-tick dots that could visibly gap apart at high speed.
-// `trail` is chronological (oldest first); each segment is colored by
-// its older (trailing) endpoint's age, so the path fades smoothly from
-// tail to head.
-void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                         std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
+// Draws a chain of swept capsules connecting `trail`'s consecutive entries
+// into one continuous fading tube -- the shared logic behind both the ego and
+// projectile 2D trails (and matching the 3D streaks). `trail` is chronological
+// (oldest first); each segment is colored/faded by its older (trailing)
+// endpoint's age, so the path fades from head (newest, k_trail_start_alpha) to
+// the window's oldest edge (0). `radius_of`/`color_of` derive the swept-capsule
+// width and tint per segment; `z_offset_mm` lifts the tube off the entry's
+// stored point (the ego anchors at the capsule center, projectiles at 0).
+// `window_of` gives the per-entry time window (per projectile kind, or a fixed
+// ego window).
+template <typename RadiusOf, typename ColorOf, typename WindowOf>
+void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                   std::deque<TrailEntry> const& trail, std::int64_t now_ns, double z_offset_mm,
+                   RadiusOf radius_of, ColorOf color_of, WindowOf window_of) {
     for (std::size_t i = 0; i + 1 < trail.size(); ++i) {
         TrailEntry const& from_entry = trail[i];
         TrailEntry const& to_entry = trail[i + 1];
+        std::int64_t const window_ns = window_of(from_entry);
         std::int64_t const age_ns = now_ns - from_entry.timestamp_ns;
-        if (age_ns < 0 || age_ns >= k_trail_lifetime_ns) continue;
+        if (age_ns < 0 || age_ns >= window_ns) continue;
 
-        float const age_fraction =
-            static_cast<float>(age_ns) / static_cast<float>(k_trail_lifetime_ns);
-        float const alpha = k_trail_start_alpha * (1.0f - age_fraction);
-
+        float const alpha = k_trail_start_alpha *
+                            (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
                                               static_cast<double>(from_entry.position.y));
         double const to_s = sliceCoordinate(slice, static_cast<double>(to_entry.position.x),
                                             static_cast<double>(to_entry.position.y));
-        SDL_FColor color = colorForProjectileKind(from_entry.kind);
+        SDL_FColor color = color_of(from_entry);
         color.a = alpha;
-        drawSweptCapsule(renderer, camera, from_s, static_cast<double>(from_entry.position.z), to_s,
-                         static_cast<double>(to_entry.position.z),
-                         physicsPropertiesForProjectile(from_entry.kind).radius_mm, color);
+        drawSweptCapsule(renderer, camera, from_s,
+                         static_cast<double>(from_entry.position.z) + z_offset_mm, to_s,
+                         static_cast<double>(to_entry.position.z) + z_offset_mm,
+                         radius_of(from_entry), color);
     }
+}
+
+void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type,
+               SDL_FColor const& color) {
+    Capsule const capsule = capsuleForSuitType(suit_type);
+    // Center-anchored suit-radius tube (matching the 3D ego streak), one fixed
+    // ego window for the whole trail.
+    drawTrailTube(
+        renderer, camera, slice, trail, now_ns, capsule.heightMm() * 0.5,
+        [&](TrailEntry const&) { return capsule.radiusMm(); },
+        [&](TrailEntry const&) { return color; },
+        [](TrailEntry const&) { return k_ego_trail_window_ns; });
+}
+
+void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                         std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
+    drawTrailTube(
+        renderer, camera, slice, trail, now_ns, 0.0,
+        [](TrailEntry const& e) { return physicsPropertiesForProjectile(e.kind).radius_mm; },
+        [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
+        [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); });
 }
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
@@ -564,7 +589,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     std::vector<Explosion> const& explosions, std::int64_t now_ns) {
     // k_explosion_visual_lifetime_ns (render/visuals.hpp): fast/punchy, distinct
-    // from the 1s projectile-trail fade.
+    // from the per-kind projectile-trail windows.
     for (Explosion const& explosion : explosions) {
         std::int64_t const age_ns = now_ns - toNanos(explosion.spawn_timestamp);
         if (age_ns < 0 || age_ns >= k_explosion_visual_lifetime_ns) continue;

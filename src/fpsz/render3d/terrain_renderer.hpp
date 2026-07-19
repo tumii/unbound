@@ -7,7 +7,7 @@
 
 #include "src/fpsz/world/map_data.hpp"
 
-// Terrain draw pass for the 3D render path (docs/PLAN-3d-render.md, item 1c).
+// Terrain draw pass for the 3D render path.
 //
 // Owns the terrain graphics pipeline plus one vertex + one index GPU buffer
 // holding every chunk from buildTerrainChunks(map), uploaded once at

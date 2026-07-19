@@ -88,8 +88,8 @@ TEST(StepProjectileTest, PreservesIdAcrossTicks) {
 }
 
 // Regression: owner (the firer's stable agent id) must survive stepping too --
-// the owner self-collision grace depends on it. Was dropped historically,
-// masked only because the sole firer was the ego (id 0).
+// the owner self-collision grace depends on it, and a dropped owner is
+// masked whenever the sole firer is the ego (id 0).
 TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
@@ -215,6 +215,24 @@ TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
     ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
 
     EXPECT_TRUE(next.should_despawn);
+}
+
+// Discs are self-propelled: gravity never bends their trajectory (unique to
+// the disc), while every ballistic kind still drops.
+TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState disc;
+    disc.kind = ProjectileKind::k_disc;
+    disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 10'000 * mm};
+    disc.velocity = Vec3<ExactSpeed>{30'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState const disc_next = stepProjectile(disc, map, tickFromNanos(0));
+    EXPECT_EQ(disc_next.velocity.z, 0 * mm / s);
+    EXPECT_EQ(toMillimeters(disc_next.position.z), 10'000);
+
+    ProjectileState grenade = disc;
+    grenade.kind = ProjectileKind::k_grenade;
+    ProjectileState const grenade_next = stepProjectile(grenade, map, tickFromNanos(0));
+    EXPECT_LT(grenade_next.velocity.z, 0 * mm / s);
 }
 
 // --- stepProjectile: grenade fuse/bounce-window ---
@@ -362,6 +380,62 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     EXPECT_GT(round_velocity_change, grenade_velocity_change);
 }
 
+// Two small rounds (chaingun) on a head-on collision course pass straight
+// through each other -- the small-small cut (see isSmall / the pair loop):
+// velocities and positions come out exactly as they went in, no deflection.
+TEST(ResolveProjectileCollisionsTest, TwoSmallRoundsPassThroughEachOther) {
+    ChaingunRound const round;
+    double const combined = 2.0 * round.collisionVolume().radius_mm;
+
+    std::vector<ProjectileState> rounds(2);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    rounds[0].prev_position = rounds[0].position;  // already overlapping, zero-length sweep
+    rounds[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    rounds[1].kind = ProjectileKind::k_chaingun_round;
+    rounds[1].position = Vec3Point<ExactLength>{static_cast<Millimeters>(combined / 2.0 - 5.0) * mm,
+                                                0 * mm, 1000 * mm};
+    rounds[1].prev_position = rounds[1].position;
+    rounds[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    resolveEgoCollisions(ego, tickFromNanos(0), rounds);
+
+    EXPECT_EQ(rounds[0].velocity.x, 2000 * mm / s);  // untouched -- passed through
+    EXPECT_EQ(rounds[1].velocity.x, -2000 * mm / s);
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_FALSE(rounds[1].should_despawn);
+}
+
+// The cut is small-small ONLY: a small round overlapping a large ball still
+// deflects (its velocity changes), so chaingun fire still ricochets off discs/
+// test balls.
+TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
+    ChaingunRound const round;
+    TestBall const ball;
+    double const combined = round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm;
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    EXPECT_LT(projectiles[0].velocity.x, 2000 * mm / s);  // the light round was knocked back
+}
+
 TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     LightSuit const suit;
     TestBall const ball;
@@ -384,8 +458,8 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
               speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
     EXPECT_GT(speed(ego.velocity), 0.0);
     EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
-    // Direct-hit damage applies on the bounce path too, not just despawn. It's
-    // now kinetic-energy based: this 5kg ball at only 10 m/s carries
+    // Direct-hit damage applies on the bounce path too, not just despawn.
+    // Kinetic-energy based: this 5kg ball at only 10 m/s carries
     // ½·5·10² = 250 J -> well under 1 hitpoint, so it floors to the minimum 1.
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
 }
@@ -544,10 +618,9 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
 
 // A fast non-bouncing round that sweeps through a NEAR capsule and a FARTHER
 // one in the same tick must resolve against the near one -- even when the far
-// agent sits earlier in the (arbitrarily ordered) agents vector. Regression
-// for the old agent-outer/projectile-inner loop, which resolved against the
-// first overlapping agent by vector index and let a fast round "hit the
-// capsule behind" a nearer one.
+// agent sits earlier in the (arbitrarily ordered) agents vector. Regression:
+// resolving against the first overlapping agent by vector index lets a fast
+// round "hit the capsule behind" a nearer one.
 TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstInVector) {
     LightSuit const suit;
     Millimeters const mid_height = static_cast<Millimeters>(suit.heightMm() / 2.0);
@@ -873,6 +946,14 @@ TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
         physicsPropertiesForProjectile(ProjectileKind::k_mortar);
     EXPECT_EQ(mortar_props.radius_mm, MortarShell::collisionVolume().radius_mm);
     EXPECT_EQ(mortar_props.mass, MortarShell::mass());
+}
+
+TEST(IsSmallTest, OnlyChaingunRoundIsSmall) {
+    EXPECT_TRUE(isSmall(ProjectileKind::k_chaingun_round));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_test_ball));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_disc));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_grenade));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_mortar));
 }
 
 TEST(YieldPropertiesForProjectileTest, NonExplodingKindsReportNoExplosion) {

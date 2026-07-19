@@ -90,11 +90,11 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     EXPECT_GE(max_owned_projectiles, 1) << "the single-tick fire click never produced a shot";
 }
 
-// Regression for the respawn desync (netcode_fix_plan.md F2): respawnLocal
-// injects a spawn state whose timestamp is a fresh epoch (makeSpawnState leaves
-// it at 0) at the FRONT of the agents vector -- and stepWorld used to derive
-// the world tick from that agent, so the world clock jumped backwards and the
-// joiner's monotonic snapshot guard rejected every later snapshot forever.
+// Regression for the respawn desync: respawnLocal injects a spawn state whose
+// timestamp is a fresh epoch (makeSpawnState leaves it at 0) at the FRONT of
+// the agents vector -- and stepWorld used to derive the world tick from that
+// agent, so the world clock jumped backwards and the joiner's monotonic
+// snapshot guard rejected every later snapshot forever.
 TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -294,6 +294,88 @@ TEST(GameHostTest, BroadcastsStats) {
         }
     }
     EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
+}
+
+// The session clamp the joiner needs (snapshots omit it): the host announces
+// its world's constraint via k_session_info -- an unclamped session broadcasts
+// "free heading", a y0-clamped one broadcasts the plane. Reaches the joiner at
+// join (Hello) and on the slow re-broadcast.
+TEST(GameHostTest, AnnouncesTheSessionClampToJoiners) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](SuitType, double x, double y) { return makeAgent(x, y, 0); };
+
+    auto announced_unclamped = [&](MovementConstraint session) -> bool {
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        initial.constraint = session;
+        LoopbackLink link;
+        GameHost host(map, initial, &link.server(), spawn, 256, 5);
+        link.client().send(encodeHello());
+        for (int t = 0; t < 20; ++t) {
+            link.advance();
+            host.poll();
+            host.tick();
+            for (std::vector<std::byte> const& dg : link.client().receive()) {
+                if (messageType(dg) == MessageType::k_session_info) {
+                    return !decodeSessionInfo(dg).clamped();
+                }
+            }
+        }
+        ADD_FAILURE() << "host never announced the session clamp";
+        return false;
+    };
+
+    EXPECT_TRUE(announced_unclamped(freeHeading())) << "unclamped session announced as clamped";
+    EXPECT_FALSE(announced_unclamped(clampedTo(Slice{}))) << "clamped session announced as free";
+}
+
+// The joiner's own hits confirm across the wire: a pure client has no per-hit
+// damage events, so the host sends it a k_hit_confirm whenever ITS shot damages
+// another agent. A round owned by the (future) joiner id overlaps the host ego;
+// once the joiner has spawned (claiming that id, WITHOUT a tick that would run
+// the round off first), the tick that lands the hit queues a k_hit_confirm to
+// the peer -- targeting the ego, and owner grace spares the joiner's own body.
+TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
+    ego.shield = 0;
+    ego.armor = 100;  // survives the hit, so it stays on the field to be hit
+    initial.agents = {ego};
+    ProjectileState round;  // owned by the first server-assigned id (the joiner)
+    round.owner = 1;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    // Spawn the joiner via poll() alone (no tick), so the seeded round is still
+    // aloft when the first tick runs it into the ego.
+    link.client().send(encodeHello());
+    link.advance();
+    host.poll();
+    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+    link.advance();
+    host.poll();
+    ASSERT_TRUE(host.clientId().has_value());
+    ASSERT_EQ(*host.clientId(), 1u);
+    (void)link.client().receive();  // drain the welcomes
+
+    bool hit_confirm_seen = false;
+    for (int t = 0; t < 10 && !hit_confirm_seen; ++t) {
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_hit_confirm) continue;
+            EXPECT_EQ(decodeHitConfirm(dg), k_ego_agent_id);  // the target the joiner hit
+            hit_confirm_seen = true;
+        }
+    }
+    EXPECT_TRUE(hit_confirm_seen) << "the host never confirmed the joiner's hit to the peer";
 }
 
 // Anyone can send UDP to the host's port: a garbage datagram must be dropped,

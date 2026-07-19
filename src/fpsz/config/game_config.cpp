@@ -124,8 +124,7 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
                 ok = false;
             }
         } else if (key == "view_mode") {
-            // "first" joins in Phase 3 (docs/PLAN-first-person.md).
-            if (value == "side" || value == "third") {
+            if (value == "side" || value == "third" || value == "first") {
                 config.view_mode = value;
             } else {
                 ok = false;
@@ -135,6 +134,9 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
         } else if (key == "player_color") {
             ok = parseColor(value, &config.player_color_r, &config.player_color_g,
                             &config.player_color_b);
+        } else if (key == "effect_color") {
+            ok = parseColor(value, &config.effect_color_r, &config.effect_color_g,
+                            &config.effect_color_b);
         } else if (key == "map_path") {
             config.map_path = value;
         } else if (key == "net_port") {
@@ -143,6 +145,12 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             config.server_name = value;
         } else if (key == "max_players") {
             ok = parseInt(value, 1, 64, &config.max_players);
+        } else if (key == "server_clamp") {
+            if (value == "none" || value == "y0") {
+                config.server_clamp = value;
+            } else {
+                ok = false;
+            }
         } else if (key == "bind_move_left") {
             config.bind_move_left = parseBinding(value);
         } else if (key == "bind_move_right") {
@@ -159,6 +167,8 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
             config.bind_jet = parseBinding(value);
         } else if (key == "bind_toggle_view") {
             config.bind_toggle_view = parseBinding(value);
+        } else if (key == "bind_toggle_slice_view") {
+            config.bind_toggle_slice_view = parseBinding(value);
         } else if (key == "bind_weapon_1") {
             config.bind_weapon_1 = parseBinding(value);
         } else if (key == "bind_weapon_2") {
@@ -186,6 +196,9 @@ std::string serializeGameConfig(GameConfig const& config) {
     char color[8];
     std::snprintf(color, sizeof(color), "#%02X%02X%02X", config.player_color_r,
                   config.player_color_g, config.player_color_b);
+    char effect_color[8];
+    std::snprintf(effect_color, sizeof(effect_color), "#%02X%02X%02X", config.effect_color_r,
+                  config.effect_color_g, config.effect_color_b);
     out << "# fpsz configuration -- edited by hand or (later) via the browser config UI.\n"
         << "# Key bindings are SDL scancode names; two per action, comma-separated.\n"
         << "\n"
@@ -197,11 +210,13 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "\n"
         << "player_name = " << config.player_name << "\n"
         << "player_color = " << color << "\n"
+        << "effect_color = " << effect_color << "\n"
         << "\n"
         << "map_path = " << config.map_path << "\n"
         << "net_port = " << config.net_port << "\n"
         << "server_name = " << config.server_name << "\n"
         << "max_players = " << config.max_players << "\n"
+        << "server_clamp = " << config.server_clamp << "\n"
         << "\n"
         << "bind_move_left = " << bindingToText(config.bind_move_left) << "\n"
         << "bind_move_right = " << bindingToText(config.bind_move_right) << "\n"
@@ -211,6 +226,7 @@ std::string serializeGameConfig(GameConfig const& config) {
         << "bind_ski = " << bindingToText(config.bind_ski) << "\n"
         << "bind_jet = " << bindingToText(config.bind_jet) << "\n"
         << "bind_toggle_view = " << bindingToText(config.bind_toggle_view) << "\n"
+        << "bind_toggle_slice_view = " << bindingToText(config.bind_toggle_slice_view) << "\n"
         << "bind_weapon_1 = " << bindingToText(config.bind_weapon_1) << "\n"
         << "bind_weapon_2 = " << bindingToText(config.bind_weapon_2) << "\n"
         << "bind_weapon_3 = " << bindingToText(config.bind_weapon_3) << "\n"

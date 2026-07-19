@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The session layer: the three per-net-role simulation thread mains (local /
 # host / joining client) plus the types they exchange with the render loop.
@@ -28,12 +28,44 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "session_test",
+    srcs = ["session_test.cc"],
+    deps = [
+        ":session",
+        "//src/fpsz/physics",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure geometry for the 3D projectile tracer streak (renderer-free, unit-tested).
+cc_library(
+    name = "projectile_tracer",
+    srcs = ["projectile_tracer.cpp"],
+    hdrs = ["projectile_tracer.hpp"],
+    deps = [
+        "//src/fpsz/render3d:camera3d",
+    ],
+)
+
+cc_test(
+    name = "projectile_tracer_test",
+    srcs = ["projectile_tracer_test.cc"],
+    deps = [
+        ":projectile_tracer",
+        "//src/fpsz/render3d:camera3d",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, and the render loop.
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":projectile_tracer",
         ":session",
         "//src/fpsz/audio:sound",
         "//src/fpsz/audio:sound_player",
@@ -46,6 +78,7 @@ cc_binary(
         "//src/fpsz/render3d:camera3d",
         "//src/fpsz/render3d:entity_renderer",
         "//src/fpsz/render3d:heightfield_pick",
+        "//src/fpsz/render3d:star_renderer",
         "//src/fpsz/render3d:terrain_renderer",
         "//src/fpsz/sync",
         "//src/fpsz/world",

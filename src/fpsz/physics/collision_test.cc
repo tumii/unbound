@@ -236,8 +236,8 @@ TEST(CapsuleSurfacePointFromCenterTest, SteepDiagonalLandsExactlyOnTheCapSurface
     Vec3<Length> const capsule_bottom = pos(0, 0, 300);
     Vec3<Length> const capsule_top = pos(0, 0, 1500);
     // Steep but not purely vertical: mostly up, a little sideways --
-    // exactly the case that broke the old "treat it like a sphere"
-    // approximation (it would land short, still inside the body).
+    // exactly the case a naive "treat it like a sphere" approximation
+    // gets wrong (landing short, still inside the body).
     Vec3<double> const direction = normalized(dir(0.2, 0, 0.98));
 
     Vec3<Length> const point =
@@ -245,8 +245,8 @@ TEST(CapsuleSurfacePointFromCenterTest, SteepDiagonalLandsExactlyOnTheCapSurface
 
     EXPECT_NEAR(asMm(distanceToAxisSegment(point, capsule_bottom, capsule_top)), 300.0, 1e-6);
     // Must be further from center than the radius alone (the wrong,
-    // sphere-shaped answer this replaces) since it's heading toward the
-    // cap, not the cylinder's equator.
+    // sphere-shaped answer) since it's heading toward the cap, not the
+    // cylinder's equator.
     Vec3<Length> const center = (capsule_bottom + capsule_top) * 0.5;
     EXPECT_GT(magnitude(point - center), 300.0 * mm);
 }

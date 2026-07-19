@@ -18,8 +18,7 @@ namespace fpsz {
 // the netcode snapshots and the replay/rollback machinery rewinds to. Every
 // per-tick input plus one of these fully determines the next one via
 // stepWorld(), which is what makes the sim deterministically re-computable
-// (see stepWorld's own contract). Everything the old single-ego
-// runPhysicsThread kept as thread-locals now lives here as one value.
+// (see stepWorld's own contract).
 //
 // The ego (local player) has this stable agent id by convention; the app
 // reads it back for the camera/HUD. Death is signaled by ABSENCE: every dead
@@ -28,7 +27,7 @@ namespace fpsz {
 inline constexpr std::uint64_t k_ego_agent_id = 0;
 
 // Each agent carries its own stable PlayerState::agent_id (the ego is
-// k_ego_agent_id), so identity no longer depends on position in `agents` -- a
+// k_ego_agent_id), so identity does not depend on position in `agents` -- a
 // dead agent can be removed without invalidating any
 // ProjectileState::owner. The ego is kept at index 0 as a convenience for the
 // app, but nothing in the sim relies on that ordering. Projectile ids are
@@ -40,15 +39,15 @@ struct WorldState {
     // multiplayer demo is a single fixed slice as the level; per-player slice
     // selection stays only in the single-player prototype's respawn flow).
     Slice slice;
-    // Session movement mode (see MovementConstraint / docs/PLAN-first-person.md).
-    // The default is CLAMPED, reproducing today's fixed-slice 1D movement
-    // exactly, so every existing world is byte-identical. `slice` above stays
+    // Session movement mode (see MovementConstraint). The default is CLAMPED,
+    // the fixed-slice 1D movement. `slice` above stays
     // the single source of truth for the clamped plane -- stepWorld rebinds the
     // threaded constraint to it each tick -- so only this field's clamped/
     // unclamped choice is consulted here (a stored plane, if any, is ignored).
-    // Deliberately NOT serialized: a deserialized snapshot defaults to clamped,
-    // matching every current (clamped) session; Phase 4 adds the networked
-    // clamp announcement. Phase 1 exposes UNCLAMPED to tests only.
+    // Deliberately NOT serialized: a deserialized snapshot defaults to
+    // clamped. The session's real mode travels via the k_session_info
+    // announcement, and GameClient re-applies its sticky override after every
+    // applySnapshot -- without that re-apply a snapshot silently re-clamps.
     MovementConstraint constraint;
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;

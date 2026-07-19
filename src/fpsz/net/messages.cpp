@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_stats)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_hit_confirm)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -175,12 +175,16 @@ std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& da
 
 namespace {
 
-// {r,g,b, u8 name_len, name bytes} -- the shared body of player-info and
-// roster entries. Name capped on encode; over-long lengths rejected on decode.
+// {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes} -- the shared
+// body of player-info and roster entries. Name capped on encode; over-long
+// lengths rejected on decode.
 void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
     out.push_back(static_cast<std::byte>(info.color_r));
     out.push_back(static_cast<std::byte>(info.color_g));
     out.push_back(static_cast<std::byte>(info.color_b));
+    out.push_back(static_cast<std::byte>(info.effect_r));
+    out.push_back(static_cast<std::byte>(info.effect_g));
+    out.push_back(static_cast<std::byte>(info.effect_b));
     std::size_t const len = std::min(info.name.size(), k_max_player_name_bytes);
     out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
     for (std::size_t i = 0; i < len; ++i) {
@@ -197,6 +201,9 @@ PlayerInfoData getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* p
     info.color_r = u8();
     info.color_g = u8();
     info.color_b = u8();
+    info.effect_r = u8();
+    info.effect_g = u8();
+    info.effect_b = u8();
     std::uint8_t const len = u8();
     if (len > k_max_player_name_bytes) throw std::runtime_error("net message: name too long");
     for (std::uint8_t i = 0; i < len; ++i) {
@@ -356,6 +363,23 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
     info.player_count = static_cast<std::uint8_t>(datagram[pos]);
     info.max_players = static_cast<std::uint8_t>(datagram[pos + 1]);
     return info;
+}
+
+std::vector<std::byte> encodeSessionInfo(MovementConstraint const& constraint) {
+    return withType(MessageType::k_session_info, serializeMovementConstraint(constraint));
+}
+
+MovementConstraint decodeSessionInfo(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_session_info);
+    return deserializeMovementConstraint(payloadOf(datagram, 1));
+}
+
+std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent) {
+    return encodeStamped(MessageType::k_hit_confirm, static_cast<std::int64_t>(target_agent));
+}
+
+std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
+    return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

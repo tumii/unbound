@@ -11,7 +11,7 @@
 namespace fpsz {
 namespace {
 
-// The movement helpers are fully dimensioned now (velocity -> Vec3<Speed>,
+// The movement helpers are fully dimensioned (velocity -> Vec3<Speed>,
 // normals/directions -> Vec3<double>, accelerations -> Vec3<Acceleration>),
 // so these tiny builders/unwrappers keep the assertions readable: construct
 // typed inputs from raw mm-based numbers, and read typed results back out in
@@ -28,9 +28,8 @@ double speedLen(Vec3<Speed> const& v) { return magnitude(v).numerical_value_in(m
 
 }  // namespace
 
-// All tests here exercise LightSuit -- its numbers are exactly this
-// prototype's original (pre-suit-refactor) ego constants, so the
-// expected values below are unchanged from before suits existed.
+// All tests here exercise LightSuit -- the expected values below are
+// pinned to its constants (suit.hpp).
 
 // --- groundModeAccel: walking, standing, stiction ---
 

@@ -323,6 +323,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // contained, independently-tested function (movement.hpp). Jump and
     // dash are layered on afterward, as impulses additive to whichever
     // mode produced the base velocity -- see step()'s own doc comment.
+    bool effective_skiing = false;
+    // Unclamped carve: set when skiing with a movement key held, so the
+    // speed-preserving steering term is applied after integration below.
+    bool steering_ski = false;
+    Vec3<double> steer_axis{};
     if (jetting) {
         if (dir_x == 0.0 && dir_z == 0.0) {
             // Only-jet, no direction held: cancel gravity exactly (hover).
@@ -353,18 +358,24 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         Vec3<Speed> const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
         Speed const tangential_speed = magnitude(v_tangential);
         bool const walking = dot(walk_direction, walk_direction) > 1e-9;
-        bool const effective_skiing =
+        effective_skiing =
             input.ski_key_held && (!walking || tangential_speed >= suit.skiMinSpeed());
 
         if (effective_skiing) {
-            // Clamped (the 2D test view) constrains skiing to the slice
-            // (otherwise the real 3D slope, generally not symmetric about an
-            // arbitrarily chosen line, would slide the player out of frame);
-            // unclamped free-heading gameplay skis omnidirectionally, sliding
-            // wherever the slope's tangent carries it (movement.hpp).
-            movement_accel = constraint.clamped()
-                                 ? skiDirectionalAccel(suit, prev_v, normal0, slice_dir)
-                                 : skiOmnidirectionalAccel(suit, prev_v, normal0);
+            // Clamped (the 2D test view) skis along the fixed slice. Unclamped:
+            // steering (any movement key) skis directionally along the held
+            // heading axis, as if on a virtual slice down that axis; with no
+            // key held it free-slides wherever the slope's tangent carries it
+            // (movement.hpp).
+            if (constraint.clamped()) {
+                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
+            } else if (walking) {
+                steer_axis = normalized(walk_direction);
+                steering_ski = true;
+                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, steer_axis);
+            } else {
+                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+            }
         } else {
             movement_accel =
                 groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_key_held);
@@ -384,6 +395,20 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Euler integration, now dimensionally checked: Speed + Acceleration *
     // Duration is a Speed (the compiler rejects any unit slip here).
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
+
+    // Carve steering: rotate the ski line toward the held axis without adding
+    // speed. Perpendicular to velocity by construction (skiSteerAccel), so the
+    // rescale below only trims the second-order speed residue -- it never
+    // slows a carve, only prevents it from gaining speed across the tick.
+    if (steering_ski) {
+        Vec3<Acceleration> const steer_accel = skiSteerAccel(suit, prev_v, normal0, steer_axis);
+        Speed const speed_before = magnitude(new_v);
+        new_v = new_v + steer_accel * k_physics_tick;
+        Speed const speed_after = magnitude(new_v);
+        if (speed_after > speed_before && speed_after > k_zero_velocity_threshold) {
+            new_v = new_v * (speed_before / speed_after).numerical_value_in(mp_units::one);
+        }
+    }
 
     if (jump_rising_edge) {
         new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
@@ -536,6 +561,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.suit_type = Suit::suitType();
     out.grounded = new_pos.z.numerical_value_in(mm) <= ground1.height_mm + k_ground_epsilon_mm;
     out.jetting = jetting;
+    out.skiing = effective_skiing;
     out.prev_jump_held = input.jump_key_held;
     out.prev_jet_held = input.jet_modifier_held;
     out.last_jet_press = new_last_jet_press;

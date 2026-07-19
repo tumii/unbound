@@ -184,7 +184,7 @@ struct ScreenPoint {
 // Project a world point to pixel coordinates (top-left origin, y-down). The
 // inverse of screenRay: worldToScreen(camera, w, h, ray.origin + t*ray.dir)
 // round-trips to (px, py) for any t > 0. When `behind` is true the pixel
-// coordinates are meaningless (item 2c uses the flag to cull overlays).
+// coordinates are meaningless (callers use the flag to cull overlays).
 [[nodiscard]] ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w,
                                         double viewport_h, Vec3 const& world_point);
 

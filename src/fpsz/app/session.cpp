@@ -33,8 +33,8 @@ namespace fpsz {
 
 namespace {
 
-// ---- Session tuning (hand-edited between sessions; Phase 5 moves these into
-// GameConfig alongside keybindings/resolution/map) ----
+// ---- Session tuning (hand-edited between sessions; folding these into
+// GameConfig is tracked in ISSUES.md) ----
 
 constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 
@@ -54,6 +54,12 @@ constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 // render-side by the CorrectionSmoother below.
 constexpr int k_simulated_ping_ms = 60;  // round-trip; 0 disables the client path
 constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
+
+// How many ticks ahead the throwaway look-ahead sim runs to lead explosion
+// sounds (see lookAheadExplosions): ~30ms of audio lead at 100Hz. Kept short --
+// only far enough to cover the sound thread's own latency, since the further it
+// reaches the more often held-input drift mispredicts.
+constexpr int k_lookahead_ticks = 3;
 
 // How far the remote-entity playback clock trails the newest snapshot
 // (SnapshotInterpolator): 1.5 snapshot periods -- enough that one late/lost
@@ -265,18 +271,22 @@ void publishTiming(WorldStepTiming const& step_timing,
 
 }  // namespace
 
-void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port) {
+void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
+                        MovementConstraint session_constraint) {
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
-    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players (Ctrl-C stops)\n",
+    std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
-                serve_settings.max_players);
+                serve_settings.max_players,
+                session_constraint.clamped() ? "clamped (y0)" : "unclamped");
 
     // The PURE server world: no ego -- just the bots, so a joiner has
-    // something on the field. Same fixed shared slice as networked play.
+    // something on the field. The session constraint (announced to joiners)
+    // decides whether that world clamps to the shared slice or runs free.
     std::mt19937 bot_rng(0xB0715EEDu);
     WorldState world;
     world.slice = Slice{};
+    world.constraint = session_constraint;
     for (PlayerState const& bot : spawnBots(*map, world.slice, bot_rng)) {
         world.agents.push_back(bot);
     }
@@ -373,19 +383,90 @@ class SoundDiffer {
     std::unordered_set<std::int64_t> m_seen_explosions;
 };
 
+std::vector<PredictedExplosion> lookAheadExplosions(
+    WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
+    std::unordered_set<std::uint64_t>* already_scheduled) {
+    std::vector<PredictedExplosion> out;
+    if (world.projectiles.empty()) return out;  // nothing aloft: skip the whole sim
+    for (int offset = 1; offset <= lookahead_ticks; ++offset) {
+        WorldStepEvents events;
+        world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
+        for (ExplosionEvent const& e : events.explosions) {
+            if (already_scheduled->insert(e.projectile_id).second) {
+                out.push_back(PredictedExplosion{e.projectile_id, offset});
+            }
+        }
+    }
+    return out;
+}
+
 // The AUTHORITATIVE-path sound producer: pushes one sound per fire/explosion
 // event straight from a stepWorld event stream (GameServer/GameHost events()),
-// which is produced exactly once per tick -- no diffing or dedup needed. Used
-// by the host and the local non-networked path (their world is truth). For now
-// every event sounds at `play_at_ns` (the tick it happened == now); the
-// look-ahead will pass a per-event future time so impacts sound exactly on time.
+// which is produced exactly once per tick -- no diffing needed. Used by the host
+// and the local non-networked path (their world is truth). Fires play at
+// `play_at_ns` (the tick it happened == now). An explosion whose id the
+// look-ahead already scheduled (in `scheduled_explosions`) is consumed from that
+// set and NOT played again -- its sound was queued earlier at its true future
+// time; everything else plays now.
 void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
-                     SoundQueue* queue) {
+                     std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
     for (std::size_t i = 0; i < events.fires.size(); ++i) {
         queue->push(SoundEvent{SoundKind::k_fire, origin, play_at_ns});
     }
-    for (std::size_t i = 0; i < events.explosions.size(); ++i) {
+    for (ExplosionEvent const& e : events.explosions) {
+        if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {
+            continue;
+        }
         queue->push(SoundEvent{SoundKind::k_explosion, origin, play_at_ns});
+    }
+}
+
+bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id) {
+    return event.source_owner == local_agent_id && event.target_agent != event.source_owner;
+}
+
+// Scans this tick's damage events for one confirming the local player's own
+// shot landed, and publishes it as the hit-marker timestamp. A no-op tick
+// simply leaves the buffer holding its last value (SnapshotBuffer::read()
+// always returns *something*; the render thread ages it out by hit_at_ns).
+void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
+                            std::int64_t now_ns, SnapshotBuffer<HitConfirmation>* hit_buffer) {
+    for (DamageEvent const& e : events.damage) {
+        if (isLocalConfirmedHit(e, local_agent_id)) {
+            hit_buffer->publish(HitConfirmation{true, now_ns});
+            return;
+        }
+    }
+}
+
+// The authoritative-path sound step: the look-ahead explosion lead, this tick's
+// own events, and a prune of the dedup set -- shared by the local non-networked
+// and host loops (their world is truth, sounds local-origin). `held_ego_input`
+// is coasted forward for the ego (other agents get default input) during the
+// look-ahead copy.
+void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& events,
+                                PlayerInputState const& held_ego_input, GameMap const& map,
+                                std::int64_t now_ns,
+                                std::unordered_set<std::uint64_t>* scheduled_explosions,
+                                SoundQueue* queue) {
+    WorldInput held;
+    held.agent_inputs.push_back(held_ego_input);
+    for (PredictedExplosion const& pe :
+         lookAheadExplosions(world, held, map, k_lookahead_ticks, scheduled_explosions)) {
+        // A mispredicted lead (the projectile is later deflected and never
+        // detonates) still plays its pre-scheduled sound -- an accepted rare
+        // mistimed blip, never a sim effect.
+        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local,
+                               now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
+    }
+    pushEventSounds(events, SoundOrigin::k_local, now_ns, scheduled_explosions, queue);
+    // Prune the dedup set to ids still aloft, so a mispredicted (deflected,
+    // never-detonating) projectile's marker eventually clears.
+    if (!scheduled_explosions->empty()) {
+        std::unordered_set<std::uint64_t> aloft;
+        for (ProjectileState const& p : world.projectiles) aloft.insert(p.id);
+        std::erase_if(*scheduled_explosions,
+                      [&](std::uint64_t id) { return aloft.count(id) == 0; });
     }
 }
 
@@ -410,12 +491,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                       SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                       SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SoundQueue* sound_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity) {
+                      SnapshotBuffer<NetworkPing>* ping_buffer,
+                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                      GameMap const* map, PlayerState initial_state, Slice initial_slice,
+                      PlayerIdentity local_identity) {
     // Single-player: the only named player is the ego; bots derive their
     // tags render-side. Published once -- it never changes in this mode.
-    roster_buffer->publish({PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
-                                      local_identity.color_g, local_identity.color_b}});
+    roster_buffer->publish(
+        {PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
+                   local_identity.color_g, local_identity.color_b, local_identity.effect_r,
+                   local_identity.effect_g, local_identity.effect_b}});
     // Fixed seed so the bot layout is deterministic per session (the whole
     // sim is deterministic); re-drawn on each respawn.
     std::mt19937 bot_rng(0xB0715EEDu);
@@ -439,14 +524,17 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // (one-way latency + one tick of margin). Ramped up over the first loops
     // (bounded predict steps below), not jumped in one burst.
     constexpr int k_client_lead_ticks = k_latency_ticks + 1;
+    // The simulated path's round-trip is a known constant, not something to
+    // measure -- publish it once for the HUD; unavailable when not networked
+    // (renders as "local").
+    ping_buffer->publish(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
 
     GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng),
                       k_history_capacity);
     std::uint64_t last_processed_request_id = 0;
-    // The session's current movement mode (docs/PLAN-first-person.md, Phase 2),
-    // driven by the constraint_buffer channel below and preserved across
-    // respawn rebuilds. Starts clamped to the initial slice -- byte-identical
-    // to the pre-plan behavior until the app requests otherwise.
+    // The session's current movement mode, driven by the constraint_buffer
+    // channel below and preserved across respawn rebuilds. Starts clamped to
+    // the initial slice until the app requests otherwise.
     MovementConstraint session_constraint = clampedTo(initial_slice);
     std::uint64_t last_constraint_request_id = 0;
 
@@ -459,14 +547,18 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Single machine: the rendered world is this machine's own truth, so all
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
+    // Projectile ids whose explosion sound the look-ahead already scheduled --
+    // dedups it against the authoritative detonation (non-networked path only).
+    std::unordered_set<std::uint64_t> scheduled_explosions;
     auto rebuild_client = [&] {
         LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
         client.emplace(*map, k_ego_agent_id, server.state(), k_history_capacity);
         // The fresh predicted client inherits the session's movement mode --
-        // snapshots can't carry it (the Phase 4 landmine), so the sticky
-        // override is how it survives every reconcile.
+        // snapshots can't carry it (see GameClient's constraint-override
+        // landmine), so the sticky override is how it survives every
+        // reconcile.
         client->setConstraintOverride(session_constraint);
         last_applied_snapshot_ns = -1;
         target_client_ns = toNanos(server.state().tick) + k_client_lead_ticks * k_tick_ns;
@@ -503,6 +595,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             WorldState world = makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng);
             world.constraint = session_constraint;
             server = GameServer(*map, std::move(world), k_history_capacity);
+            scheduled_explosions.clear();  // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
             publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
                          projectile_buffer, explosion_buffer);
@@ -600,16 +693,21 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
         stats_buffer->publish(scoresFromServer(server));
+        std::int64_t const sound_now_ns = nowNs();
+        // The server itself is always authoritative truth for this thread (even
+        // the simulated-ping path's rendered world is only a prediction) --
+        // hit confirmation reads its events directly, regardless of k_networked.
+        publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, hit_buffer);
         // Sounds are this machine's own -> local origin, played asap. Networked:
         // the rendered world is the PREDICTED client (replayed on reconcile), so
         // the idempotent diff produces them. Non-networked: the rendered world is
         // the authoritative server, so consume its once-per-tick events directly.
-        std::int64_t const sound_now_ns = nowNs();
         if (k_networked) {
             sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
                               SoundOrigin::k_local, sound_now_ns, sound_queue);
         } else {
-            pushEventSounds(server.events(), SoundOrigin::k_local, sound_now_ns, sound_queue);
+            produceAuthoritativeSounds(server.state(), server.events(), ego_input, *map,
+                                       sound_now_ns, &scheduled_explosions, sound_queue);
         }
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
@@ -628,14 +726,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<LocalPlayerView>* state_buffer,
                    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer, SoundQueue* sound_queue,
+                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                   SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                   PlayerIdentity local_identity, ServeSettings serve_settings,
-                   std::uint16_t port) {
+                   PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
+                   MovementConstraint session_constraint) {
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may (re)latch the served peer;
     // every other stranger datagram is dropped at the transport.
@@ -652,12 +752,20 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         return makeSpawnState(*map, x, y, suit);
     };
 
-    GameHost host(*map, makeWorld(initial_state, initial_slice, *map, bot_rng), &link,
-                  spawn_factory, k_history_capacity, k_snapshot_period_ticks);
+    // The listen-host runs (and announces) the config-chosen session mode:
+    // unclamped by default, so the host's own ego and the joiner both get free
+    // heading; y0 reproduces the old shared-slice networked play.
+    WorldState host_world = makeWorld(initial_state, initial_slice, *map, bot_rng);
+    host_world.constraint = session_constraint;
+    GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
+                  k_snapshot_period_ticks);
     host.setLocalIdentity(PlayerInfoData{local_identity.name,
                                          static_cast<std::uint8_t>(local_identity.color_r),
                                          static_cast<std::uint8_t>(local_identity.color_g),
-                                         static_cast<std::uint8_t>(local_identity.color_b)});
+                                         static_cast<std::uint8_t>(local_identity.color_b),
+                                         static_cast<std::uint8_t>(local_identity.effect_r),
+                                         static_cast<std::uint8_t>(local_identity.effect_g),
+                                         static_cast<std::uint8_t>(local_identity.effect_b)});
     // Server-browser visibility: answered out-of-band at the transport, so a
     // Play-tab query never touches the served session. The host counts as a
     // player (listen-server).
@@ -666,8 +774,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     std::uint64_t last_processed_request_id = 0;
+    std::uint64_t last_constraint_request_id = 0;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
+    // Projectile ids whose explosion sound the look-ahead already scheduled.
+    std::unordered_set<std::uint64_t> scheduled_explosions;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                  explosion_buffer);
 
@@ -681,7 +792,17 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.respawnLocal(respawn.initial_state);
         }
 
-        host.setLocalInput(input_buffer->consume());
+        // Live movement-mode switch (the host owns its clamp). Applied at the
+        // loop top, between ticks -- latest-wins, like the respawn above. The
+        // next k_session_info broadcast announces it to the joiner.
+        ConstraintRequest const constraint_request = constraint_buffer->read();
+        if (constraint_request.request_id != last_constraint_request_id) {
+            last_constraint_request_id = constraint_request.request_id;
+            host.setConstraint(constraint_request.constraint);
+        }
+
+        PlayerInputState const local_input = input_buffer->consume();
+        host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         WorldStepTiming step_timing;
         host.tick(&step_timing);
@@ -691,7 +812,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         std::vector<PlayerTag> tags;
         for (RosterEntryData const& entry : host.roster()) {
             tags.push_back(PlayerTag{entry.agent_id, entry.info.name, entry.info.color_r,
-                                     entry.info.color_g, entry.info.color_b});
+                                     entry.info.color_g, entry.info.color_b, entry.info.effect_r,
+                                     entry.info.effect_g, entry.info.effect_b});
         }
         roster_buffer->publish(std::move(tags));
         std::vector<PlayerScore> scores;
@@ -700,7 +822,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                          e.damage_taken, e.top_speed_mm_s});
         }
         stats_buffer->publish(std::move(scores));
-        pushEventSounds(host.events(), SoundOrigin::k_local, nowNs(), sound_queue);
+        std::int64_t const host_now_ns = nowNs();
+        // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
+        publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
+        produceAuthoritativeSounds(host.state(), host.events(), local_input, *map, host_now_ns,
+                                   &scheduled_explosions, sound_queue);
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer);
 
@@ -724,14 +850,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SoundQueue* sound_queue, GameMap const* map, std::string host_address,
-                     std::uint16_t port, PlayerIdentity local_identity) {
+                     SnapshotBuffer<SessionInfo>* session_info_buffer,
+                     SnapshotBuffer<NetworkPing>* ping_buffer,
+                     SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                     GameMap const* map, std::string host_address, std::uint16_t port,
+                     PlayerIdentity local_identity) {
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster.
     std::vector<std::byte> const player_info_msg = encodePlayerInfo(
         PlayerInfoData{local_identity.name, static_cast<std::uint8_t>(local_identity.color_r),
                        static_cast<std::uint8_t>(local_identity.color_g),
-                       static_cast<std::uint8_t>(local_identity.color_b)});
+                       static_cast<std::uint8_t>(local_identity.color_b),
+                       static_cast<std::uint8_t>(local_identity.effect_r),
+                       static_cast<std::uint8_t>(local_identity.effect_g),
+                       static_cast<std::uint8_t>(local_identity.effect_b)});
     UdpChannel link;
     link.connectTo(host_address, port);
     std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
@@ -745,6 +877,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // waits for the host to appear, same as a reconnect after an outage.
     std::optional<GameClient> client;
     std::uint64_t local_id = k_unspawned_agent_id;
+    // The server-announced session clamp (k_session_info). Snapshots never
+    // carry the constraint, so this sticky value re-applies to the predicted
+    // client after every (re)build and reconcile -- otherwise a deserialized
+    // snapshot would silently re-clamp an unclamped session. nullopt until the
+    // first announcement (assume clamped, the default) arrives.
+    std::optional<MovementConstraint> announced_constraint;
+    auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
+        MovementConstraint const c = decodeSessionInfo(datagram);
+        announced_constraint = c;
+        session_info_buffer->publish(SessionInfo{!c.clamped()});
+        if (client) client->setConstraintOverride(c);
+    };
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     while (!client && !stop_token.stop_requested()) {
@@ -754,6 +898,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity);
+                    if (announced_constraint) client->setConstraintOverride(*announced_constraint);
+                } else if (messageType(datagram) == MessageType::k_session_info) {
+                    adopt_session_info(datagram);
                 }
             } catch (std::exception const&) {
                 // Stray/garbage datagram on an open UDP port: ignore it.
@@ -913,6 +1060,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         last_welcome_ns = world_ns;
                         local_id = decodeWelcomeAgentId(datagram);
                         client.emplace(*map, local_id, std::move(world), k_input_log_capacity);
+                        // Re-arm the sticky clamp on the rebuilt client (the
+                        // fresh world defaults to clamped until this re-applies).
+                        if (announced_constraint)
+                            client->setConstraintOverride(*announced_constraint);
                         last_applied_snapshot_ns = -1;
                         remote_entities.reset();
                         local_sound_differ.reset();
@@ -948,7 +1099,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         for (RosterEntryData const& entry : decodeRoster(datagram)) {
                             tags.push_back(PlayerTag{entry.agent_id, entry.info.name,
                                                      entry.info.color_r, entry.info.color_g,
-                                                     entry.info.color_b});
+                                                     entry.info.color_b, entry.info.effect_r,
+                                                     entry.info.effect_g, entry.info.effect_b});
                         }
                         roster_buffer->publish(std::move(tags));
                         break;
@@ -964,6 +1116,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         stats_buffer->publish(std::move(scores));
                         break;
                     }
+                    case MessageType::k_session_info:
+                        // The session clamp: feed the sticky override + tell the
+                        // app which view toggles the session allows.
+                        adopt_session_info(datagram);
+                        break;
+                    case MessageType::k_hit_confirm:
+                        // Our shot landed on someone (the host confirms it -- a
+                        // client has no damage events of its own): flash the marker.
+                        hit_buffer->publish(HitConfirmation{true, nowNs()});
+                        break;
                     case MessageType::k_pong: {
                         // RTT sample: our monotonic-clock stamp came back.
                         auto const now_tp = std::chrono::steady_clock::now();
@@ -982,6 +1144,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 k_tick_ns;
                             lead_ticks = std::clamp(half_rtt_ticks + k_lead_margin_ticks,
                                                     k_min_lead_ticks, k_lead_cap_ticks);
+                            ping_buffer->publish(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
                         }
                         break;
                     }
@@ -1028,7 +1191,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 SpawnRequestData request;
                 request.suit = respawn.initial_state.suit_type;
                 request.x_mm = toMillimeters(respawn.initial_state.position.x);
-                request.y_mm = 0;  // uniform shared plane (temporary: single slice at y=0)
+                // Clamped session: everyone shares the y=0 slice, so snap y.
+                // Unclamped: the pick's own y is the real spawn point.
+                bool const clamped = !announced_constraint || announced_constraint->clamped();
+                request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
                 link.send(encodeSpawnRequest(request));
             }
 

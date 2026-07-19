@@ -66,18 +66,12 @@ Vec3Point<ExactLength> toPoint(Vec3<Length> const& v) {
 
 }  // namespace
 
-// These are safeguard probes, not correctness tests: the current
-// ball-vs-ball/ball-vs-capsule checks are a brute-force sweep over
-// every pair (no broad phase yet -- see collision.hpp's doc comment),
-// which is fine at the handful of projectiles this PoC has been tested
-// with, but won't necessarily hold up at a stated future scale (e.g. a
-// 64-player match with up to 1024 simultaneous projectiles). Each test
-// exercises the real sweptSphere*Overlap primitives at that scale and
-// compares the result against the real per-tick time budget
-// (kPhysicsTickSeconds, 100Hz) with a soft EXPECT (not a fatal ASSERT),
-// so a failure here is the literal "warning" this is meant to give --
-// it means the broad phase mentioned in collision.hpp needs to happen
-// before this scale is real, not a crash in the test runner.
+// Safeguard probes, not correctness tests: exercise the collision
+// resolution at a stated future scale (e.g. a 64-player match with up to
+// 1024 simultaneous projectiles) and compare against the real per-tick
+// time budget (k_physics_tick, 100Hz) with a soft EXPECT (not a fatal
+// ASSERT) -- a failure here is a "this scale needs more collision-perf
+// work" warning, not a crash in the test runner.
 TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectiles) {
     constexpr int k_projectile_count = 1024;
     std::vector<Vec3<Length>> const starts =

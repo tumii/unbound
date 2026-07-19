@@ -36,11 +36,16 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **Movement constraint** (`physics/movement_constraint.hpp`): the session is
   either **clamped** to a vertical plane (the slice — default, the classic
   behavior) or **unclamped** (free heading: accel follows the input's
-  quantized `view_yaw`, W/S forward/back + A/D strafe, omnidirectional ski,
-  momentum world-space; pitch never tilts thrust). Input carries quantized
+  quantized `view_yaw`, W/S forward/back + A/D strafe, momentum world-space;
+  pitch never tilts thrust). Unclamped skiing is **directional along the
+  held-key axis relative to the heading** (forward = yaw, diagonals = yaw±45°,
+  side = yaw±90° — as if on a virtual slice along that axis); with no keys
+  held it free-slides omnidirectionally. Discs uniquely ignore gravity
+  (per-kind `affectedByGravity`). Input carries quantized
   `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
-  back` — wire format v2. Unclamped is replay-tested but not yet reachable
-  from gameplay (first-person plan Phase 2 wires it).
+  back` — wire format v2. Reachable from gameplay in local play (side/third/
+  first views, live Z/V toggles) and in networked play when the server-announced
+  session is unclamped.
 - Fixed-point authoritative state (int mm / mm-s), affine `TickPoint` time.
   Collision has a sweep-and-prune broad-phase for ball-vs-ball.
 - `StateHistory` ring (rollback), versioned little-endian serialization with
@@ -71,6 +76,13 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `bot_<suit>` locally.
 - **Server browser query**: `k_server_info_request`/`k_server_info` answered
   out-of-band (name/map/player-count/max) without disturbing the session.
+- **Session clamp announcement** (`k_session_info`): the server owns whether the
+  session is clamped (`server_clamp = none | y0`, default `none`/unclamped) and
+  announces it — at join and on the roster cadence, so late joiners and
+  reconnects converge. The client feeds it to `GameClient::setConstraintOverride`
+  (snapshots omit the constraint) and gates its third/first view toggles on it:
+  an unclamped session lets each client's view drive a free heading, a clamped
+  one locks the heading and keeps the old shared y=0 slice.
 - **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
   kills/deaths/damage dealt/taken/top-speed authoritatively from the event
   stream (keyed by stable id, persist across respawn). The host broadcasts them
@@ -121,6 +133,28 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   paths consume it. (hud.cpp's weapon colors are a deliberate separate
   retune.)
 
+**Views, toggles & speed-perception aids** (both render paths)
+- **Z** = first ↔ third person (from 2D it swaps the backend to 3D and enters
+  mouselook, session permitting); **X** = side view, cycling mouselook →
+  side-3D → side-2D → side-3D (**runtime SDL_Renderer ↔ SDL_GPU backend
+  swap** on the live window, executed at frame-top; `render_mode` is only the
+  launch default). A 2D-rendering listen-host always clamps its served
+  session (unclamped + 2D view = agents drift off the visual plane).
+- **Trails are time-windowed continuous streaks in BOTH paths** (single
+  source: `render/visuals.hpp` "Trails" section): per-kind projectile windows
+  (chaingun 100 ms … grenade/mortar 500 ms), ego/jet trail 500 ms in the
+  effect color, sub-tick interpolated projectile head in 3D — no discrete
+  fading dots anywhere.
+- 3D terrain: 5 m bright grid + subtle topo contour lines (constants atop
+  `terrain.frag`); fixed star field (deterministic directions, point-list
+  pipeline) for relative-speed feel; opaque bottom-cap ski glow in the
+  effect color (no shield-shell blend conflict).
+- **Hit-confirm marker**: red X overlay for 500 ms on confirmed damage to
+  another agent, at the crosshair in mouselook views, at the cursor in side/2D.
+  Authoritative paths read it from the tick's damage events directly; a networked
+  client (no damage events of its own) gets a `k_hit_confirm` one-shot from the
+  host. Ping readout in the Timing tab.
+
 **App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
   the three per-role sim thread mains + the dedicated server live in
@@ -140,8 +174,11 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## Known non-obvious constraints
 
-- Networked play currently uses **one fixed shared slice at y=0** (the 2D
-  reduction of a 3D plane); per-player slice selection stays in single-player.
+- A **clamped** networked session (`server_clamp = y0`) uses one fixed shared
+  slice at y=0 (the 2D reduction of a 3D plane). An **unclamped** session (the
+  default) lets each client's view pick its heading; a side/2D client on an
+  unclamped server keeps its local slice-direction heading but has no hard
+  plane clamp (an explosion can push it off-plane and nothing snaps it back).
 - `max_players` is carried in server info but **not yet enforced** — the host
   serves a **single joiner** today.
 - The **WebSocket transport has no app consumer yet** (no browser JS client);
@@ -149,6 +186,6 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - mp-units migration: time/mass/durations are typed; **the Vec3 space-affine
   pass (positions/velocities) is still ahead**.
 - `WorldState::constraint` is **not serialized** — deserialized snapshots
-  default to clamped. Local play runs the predicted-client path, so any
-  live unclamp must be re-applied after `applySnapshot` (see
-  PLAN-first-person.md Phase 2 note / Phase 4 landmine).
+  default to clamped, so both the local predicted-client path and a networked
+  joiner re-apply the session clamp after every `applySnapshot` via
+  `GameClient::setConstraintOverride` (fed from `k_session_info` on the wire).

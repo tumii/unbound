@@ -118,6 +118,9 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     info.color_r = 255;
     info.color_g = 128;
     info.color_b = 0;
+    info.effect_r = 0;
+    info.effect_g = 224;
+    info.effect_b = 255;
     std::vector<std::byte> const msg = encodePlayerInfo(info);
     EXPECT_EQ(messageType(msg), MessageType::k_player_info);
     PlayerInfoData const round = decodePlayerInfo(msg);
@@ -125,6 +128,9 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_EQ(round.color_r, 255);
     EXPECT_EQ(round.color_g, 128);
     EXPECT_EQ(round.color_b, 0);
+    EXPECT_EQ(round.effect_r, 0);
+    EXPECT_EQ(round.effect_g, 224);
+    EXPECT_EQ(round.effect_b, 255);
 
     // Over-long names are capped on encode, never rejected.
     PlayerInfoData longname;
@@ -137,6 +143,7 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     ASSERT_EQ(roster.size(), 2u);
     EXPECT_EQ(roster[0].agent_id, 0u);
     EXPECT_EQ(roster[0].info.name, "Shazbot Enjoyer");
+    EXPECT_EQ(roster[0].info.effect_g, 224);
     EXPECT_EQ(roster[1].agent_id, 42u);
     EXPECT_EQ(roster[1].info.name, "joiner");
     EXPECT_EQ(roster[1].info.color_b, 3);
@@ -190,6 +197,26 @@ TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
 
     EXPECT_THROW(decodePong(ping), std::runtime_error);  // a ping is not a pong
     EXPECT_THROW(decodePing(pong), std::runtime_error);
+}
+
+TEST(MessagesTest, SessionInfoCarriesTheSessionClamp) {
+    std::vector<std::byte> const free_dg = encodeSessionInfo(freeHeading());
+    EXPECT_EQ(messageType(free_dg), MessageType::k_session_info);
+    EXPECT_FALSE(decodeSessionInfo(free_dg).clamped());
+
+    std::vector<std::byte> const clamped_dg = encodeSessionInfo(clampedTo(Slice{}));
+    EXPECT_EQ(messageType(clamped_dg), MessageType::k_session_info);
+    EXPECT_TRUE(decodeSessionInfo(clamped_dg).clamped());
+
+    EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
+}
+
+TEST(MessagesTest, HitConfirmCarriesTheTargetAgent) {
+    std::vector<std::byte> const dg = encodeHitConfirm(0x00FF00FF00FF00FFULL);
+    EXPECT_EQ(messageType(dg), MessageType::k_hit_confirm);
+    EXPECT_EQ(decodeHitConfirm(dg), 0x00FF00FF00FF00FFULL);
+
+    EXPECT_THROW(decodeHitConfirm(encodeHello()), std::runtime_error);  // wrong type
 }
 
 }  // namespace

@@ -56,6 +56,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
     sig.push_back(p.grounded ? 1 : 0);
     sig.push_back(p.jetting ? 1 : 0);
+    sig.push_back(p.skiing ? 1 : 0);
     sig.push_back(p.prev_jump_held ? 1 : 0);
     sig.push_back(p.prev_jet_held ? 1 : 0);
     appendOptTick(sig, p.last_jet_press);
@@ -109,6 +110,7 @@ PlayerState makeAgentAlpha() {
     p.suit_type = SuitType::k_heavy;
     p.grounded = true;
     p.jetting = false;
+    p.skiing = true;
     p.prev_jump_held = true;
     p.prev_jet_held = true;
     p.last_jet_press = tickFromNanos(1'050'000'000);  // present branch
@@ -255,6 +257,31 @@ TEST(SerializationTest, OutOfRangeEnumByteThrows) {
     ASSERT_GE(bytes.size(), 13u);
     bytes[bytes.size() - 13] = std::byte{0xEE};  // desired_weapon -> garbage
     EXPECT_THROW(deserializePlayerInput(bytes), std::runtime_error);
+}
+
+// The session-clamp announcement round-trips both branches: a present plane
+// (origin + direction reproduced exactly) and its absence (free heading).
+TEST(SerializationTest, MovementConstraintRoundTripsClamped) {
+    Slice plane;
+    plane.origin = Vec3d{1234.0, -567.0, 0.0};
+    plane.direction = Vec3d{0.6, 0.8, 0.0};
+    MovementConstraint const got =
+        deserializeMovementConstraint(serializeMovementConstraint(clampedTo(plane)));
+    ASSERT_TRUE(got.clamped());
+    EXPECT_EQ(std::bit_cast<std::int64_t>(got.slice().origin.x),
+              std::bit_cast<std::int64_t>(plane.origin.x));
+    EXPECT_EQ(std::bit_cast<std::int64_t>(got.slice().origin.y),
+              std::bit_cast<std::int64_t>(plane.origin.y));
+    EXPECT_EQ(std::bit_cast<std::int64_t>(got.slice().direction.x),
+              std::bit_cast<std::int64_t>(plane.direction.x));
+    EXPECT_EQ(std::bit_cast<std::int64_t>(got.slice().direction.y),
+              std::bit_cast<std::int64_t>(plane.direction.y));
+}
+
+TEST(SerializationTest, MovementConstraintRoundTripsFreeHeading) {
+    MovementConstraint const got =
+        deserializeMovementConstraint(serializeMovementConstraint(freeHeading()));
+    EXPECT_FALSE(got.clamped());
 }
 
 }  // namespace

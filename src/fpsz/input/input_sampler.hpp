@@ -12,11 +12,9 @@
 namespace fpsz {
 
 // How large a window between two jet-key presses still counts as a
-// double-tap (triggering a dash) -- not a suit property (every suit used
-// to report the same shared value; see suit.hpp's history), and not yet
-// a real user-adjustable setting either -- but this is exactly where one
-// would plug into GameConfig later, since input handling (not the suit)
-// owns "how quickly does a double-tap have to happen".
+// double-tap (triggering a dash) -- not a suit property, and not yet a real
+// user-adjustable setting either, but this is where input handling (not the
+// suit) owns "how quickly does a double-tap have to happen".
 inline constexpr NanosecondI64 k_dash_double_tap_window = 300'000'000 * ns;  // 0.3s
 
 // Resolved key bindings, built at startup from GameConfig's binding NAMES
@@ -35,7 +33,7 @@ struct InputBindings {
     Action move_right{{SDL_SCANCODE_D, SDL_SCANCODE_RIGHT}, 0};
     // Free-heading second axis (unclamped sim mode); ignored by the clamped
     // slice sim. W/S by default -- overlapping `jet`'s W is harmless: the sim
-    // ignores move_forward while clamped, and free heading is Phase 2+.
+    // ignores move_forward while clamped.
     Action move_forward{{SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN}, 0};
     Action move_back{{SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, 0};
     Action jump{{SDL_SCANCODE_LCTRL, SDL_SCANCODE_UP}, 0};
@@ -54,9 +52,9 @@ struct InputBindings {
 // the raw Vec3d cursor-world point; it's rounded here into the input's
 // fixed-point `aim_target`.
 //
-// Mouselook view angles, radians -- the app's third-person heading + camera
-// pitch (docs/PLAN-first-person.md, Phase 2), quantized here at the input
-// boundary like everything else on the wire.
+// Mouselook view angles, radians -- the app's mouselook heading + camera
+// pitch, quantized here at the input boundary like everything else on the
+// wire.
 struct MouseLookAngles {
     double yaw_radians = 0.0;
     double pitch_radians = 0.0;

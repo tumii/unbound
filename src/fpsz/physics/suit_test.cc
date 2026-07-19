@@ -19,9 +19,8 @@ static_assert(SuitEntityType<LightSuit>);
 static_assert(SuitEntityType<MediumSuit>);
 static_assert(SuitEntityType<HeavySuit>);
 
-// --- LightSuit: a regression pin against this prototype's original
-// (pre-refactor) ego constants. If any of these ever drift, Light no
-// longer matches what shipped before suits existed. ---
+// --- LightSuit: a regression pin against the original ego constants --
+// any drift here silently changes the baseline movement feel. ---
 
 TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     LightSuit const suit;
@@ -90,8 +89,8 @@ TEST(HeavySuitTest, MatchesArmorsCsv) {
 }
 
 // Heavier suits get *less* acceleration per kg despite more thrusters,
-// since mass grows faster (7x) than thruster count (4x) -- the
-// confirmed, intentional design choice this refactor was built around.
+// since mass grows faster (7x) than thruster count (4x) -- a confirmed,
+// intentional design choice.
 TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
     EXPECT_GT(LightSuit{}.thrustAccel(), MediumSuit{}.thrustAccel());
     EXPECT_GT(MediumSuit{}.thrustAccel(), HeavySuit{}.thrustAccel());
@@ -99,9 +98,9 @@ TEST(SuitTest, ThrustAccelDecreasesWithSuitWeight) {
 
 // Despite differing drag, the derived ground friction should still let
 // every suit cap out around the same ~10 m/s run top speed (drag's
-// contribution at that speed is deliberately small) -- this is the
-// "generalizable pattern found" payoff of deriving groundFrictionCoeff()
-// per-suit instead of copying one suit's number to the others.
+// contribution at that speed is deliberately small) -- the payoff of
+// deriving groundFrictionCoeff() per-suit instead of copying one suit's
+// number to the others.
 TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     PerSecondF64 const light = LightSuit{}.groundFrictionCoeff();
     PerSecondF64 const medium = MediumSuit{}.groundFrictionCoeff();

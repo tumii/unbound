@@ -83,8 +83,8 @@ class EntityRenderer {
     void addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color);
 
     // TRANSLUCENT capsule shell (shield visuals): same feet anchor and
-    // per-suit mesh as addCapsule, but
-    // uniform-scaled by `inflate_scale` (e.g. 1.08 for ~8% larger) about the
+    // per-suit mesh as addCapsule, but uniform-scaled by `inflate_scale`
+    // (e.g. 1.08 for ~8% larger) about the
     // capsule's own center rather than drawn at scale 1 -- the mesh is
     // origin-centered in model space, so translation(feet + half_height) *
     // uniformScale(inflate_scale) (addDraw's composition) already scales
