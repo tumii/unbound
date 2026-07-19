@@ -40,9 +40,8 @@ std::uint64_t GameServer::addAgent(PlayerState initial) {
     initial.agent_id = id;
     // Join on the server clock: an agent stamped with its own epoch (e.g. a
     // spawn state built with timestamp 0 mid-session) must not carry that
-    // foreign clock into the world (netcode_fix_plan.md F2), and its first
-    // collision sweep must not start from wherever the stamp-less default
-    // prev_position points.
+    // foreign clock into the world, and its first collision sweep must not
+    // start from wherever the stamp-less default prev_position points.
     initial.timestamp = m_world.tick;
     initial.prev_position = initial.position;
     m_world.agents.push_back(std::move(initial));

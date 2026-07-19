@@ -1,9 +1,8 @@
 #version 450
 
-// Terrain vertex shader (docs/PLAN-3d-render.md, item 1c). Transforms a
-// world-space vertex (position in millimetres + passthrough normal) by the
-// MVP and forwards world position + normal to the fragment stage for
-// height/slope shading and distance fog.
+// Terrain vertex shader. Transforms a world-space vertex (position in
+// millimetres + passthrough normal) by the MVP and forwards world position +
+// normal to the fragment stage for height/slope shading and distance fog.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
 // uniform buffers live in set = 1. The MVP is pushed per-frame via

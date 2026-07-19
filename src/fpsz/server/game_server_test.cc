@@ -78,9 +78,9 @@ TEST(GameServerTest, AssignsStableIdsFromOneAndRoutesInputByAgent) {
     }
 }
 
-// The tick-tag contract (netcode_fix_plan.md F1): a queued input applies at
-// EXACTLY the tick its timestamp names -- not on arrival, not in arrival order
-// -- and a tag at/before the current tick is dropped as late, never misapplied.
+// The tick-tag contract: a queued input applies at EXACTLY the tick its
+// timestamp names -- not on arrival, not in arrival order -- and a tag
+// at/before the current tick is dropped as late, never misapplied.
 TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     GameServer server(makeFlatMap(), Slice{}, 128);
     std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 3000.0));

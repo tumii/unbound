@@ -13,6 +13,14 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 - **Zero-armor invincibility.** Exactly 0 armor reads as alive-but-unkillable (a
   `<= 0` vs `< 0` threshold error). Deferred until after the mp-units Vec3
   migration to avoid churn; low player impact.
+- **WebSocket peer-slot parking.** A stalled, never-handshaking TCP
+  connection can park `WebSocketChannel`'s single peer slot indefinitely:
+  accept only happens while peerless and nothing times out a pending
+  handshake. Fix: a handshake deadline that drops the pending fd. Same class
+  as the forged-Hello token gap.
+- **Hit-confirm delivery is loss-tolerant one-shot** (`k_hit_confirm`, host →
+  joiner): a dropped datagram silently loses that marker (cosmetic, accepted).
+  The Phase 3 event stream can subsume it later.
 - **Remote-shooter round density (display only).** A *remote* projectile whose
   whole life fits between two 20 Hz snapshots never appears on screen. Server
   physics/damage are complete; this is a sampling artifact. Fix later via a
@@ -27,6 +35,13 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   tick collapse to one.)
 - **Steer the client lead by the server's late-input counter** in addition to
   measured RTT.
+- **`GameServer` retains an unread `StateHistory`** (`history()`): recorded
+  every tick, never consumed — no lag-compensated hit-rewind exists yet.
+  Build that consumer or stop retaining the history.
+- **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
+  fits one datagram (≤64 KiB, realistically path MTU). A serialized snapshot
+  that outgrows this is silently undeliverable — add chunking/fragmentation
+  (or bound snapshot size) when worlds grow.
 
 ## Stats / scoreboard (mostly done)
 
@@ -49,23 +64,56 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
 - Sounds are **synthesized tones**, not samples; swap for asset-based audio
   when sound design starts. No spatialization/volume-by-distance yet.
-- **Look-ahead lead not wired** — every sound plays at `play_at_ns = now`, so
-  impacts still sound as they land, not queued a few ticks early. The `SoundMixer`
-  + `play_at_ns` scheduling are in (overlap mixing + no burst-drop done); the
-  `m`-ahead producer (Phase 1b) fills the lead, after the small–small collision
-  cut. See [PLAN-prediction-buffer.md](PLAN-prediction-buffer.md).
+- **Look-ahead lead is authoritative-paths only** — the ~3-tick explosion
+  sound lead (`lookAheadExplosions`) runs where `events()` exists (local,
+  host); the predicted networked client keeps `play_at_ns = now` until the
+  fire/impact event stream travels the wire
+  ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase 3).
+
+## Sequenced BEFORE PLAN-structures Phase 0 (user, 2026-07-18)
+
+- **main.cpp cleanup.** `app/main.cpp` shall hold ONLY main-loop
+  orchestration. Tuning constants (trail sizes, tracer/camera/crosshair
+  knobs, …) move to dedicated tuning headers shared by the 2D and 3D render
+  pipelines; the accumulated helpers (nameplates, tracers, view state
+  machine, hit marker, …) move to focused app-layer modules.
+- **Bazel target-cut review.** Aim: a clean dependency graph — standalone
+  physics, input, render, net — so parts can be replaced without affecting
+  the others; common constants separated; data separated from algorithm so
+  multiple targets can share the same data leafs.
+- **mp-units expansion estimate.** The user is considering moving further
+  targets to strong-unit (mp-units) representation, casting down to raw
+  floats/ints only at true boundaries (e.g. render-library calls) — estimate
+  the overhead/gain before committing (analysis in progress).
 
 ## Backlog — user-requested, unscheduled (2026-07-17)
 
-- **Re-clamping drags all agents onto the ego's new plane** (observed
-  2026-07-18: Z-toggle third→side teleports bots sideways onto the new
-  slice). Partially by design — a clamped session has ONE plane for every
-  agent (the networked model), and respawn always rebuilt bots onto the
-  picked slice — but the live mid-round drag reads wrong. Candidate fix:
-  **per-agent clamp planes** (session stores clamped-or-not; each agent
-  clamps to its own plane), which also generalizes Phase 4's server clamp.
-  Needs a design decision before implementing (interacts with
-  PLAN-first-person Phase 4).
+- **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
+  yet): holding a button (e.g. Shift) draws a translucent predicted flight
+  path + landing point for the current weapon — a pure client-side visual
+  forward simulation, nothing sent to the server. Implementation sketch:
+  build the would-be projectile via the `spawnFiredProjectile` math (current
+  aim + inherited ego velocity), forward-integrate with the pure
+  `stepProjectile` against the map for N ticks, render the polyline like a
+  trail. Helps players judge inherited velocity.
+- **Chaingun tracer look** (low-low priority, user 2026-07-18): the 100 ms
+  time-window tracer is workable but not good yet; revisit with the full
+  trajectory-trace rework below.
+- **Thruster plume v2 + smoke trail** (low priority, user 2026-07-19): replace
+  the sphere-chain plume with a better approximation (real cone mesh, or a
+  much denser sphere cloud), and add a "smoke trail" — glowing particles that
+  hover in place where a jetting player passed, so far-off trajectories stay
+  readable. (Particle lifetime/density as k_ tuning.)
+- **Ski-state bowl indicator** (consider, user 2026-07-19): replace/augment
+  the bottom-cap ski glow with a shallow bowl under the model — round for
+  omnidirectional sliding, ellipsoid stretched along the steering axis for
+  directional skiing — visual clarity of ski mode + direction for observer
+  and self. Note: EntityRenderer is uniform-scale only (normals), so an
+  ellipsoid needs a new mesh or shader path.
+- **2D ego trail → thruster effect** (low priority, user 2026-07-18): the 3D
+  path now shows a thrust-direction exhaust plume while jetting (no motion
+  trail); the 2D path still draws the old motion-history trail — align it
+  with the 3D thruster visualization.
 
 - **Projectile/trail rendering rework (needs its own review/plan).** Trails
   today are fading per-snapshot dots; the goal is real traces that start at
@@ -73,10 +121,6 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   path). Natural fit with the prediction-buffer plan's Phase 2/3: fire events
   + re-simulated trajectories yield exact paths instead of sampled positions
   — plan the two together rather than polishing the dot renderer.
-- **Skiing/jet "effect color".** New per-player setting (alongside
-  `player_color`; must propagate through the roster like the name/color do):
-  when skiing is enabled, the capsule's bottom round part glows in the
-  effect color; the jet trail uses the effect color too.
 - **Map representation review — structures.** The heightmap can't express
   building-like structures, half-pipes, caves/indoors (multi-layer) or
   vertical surfaces (which must be skiable). `map_data.hpp` already models a
@@ -88,19 +132,21 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
 ## 3D render path (deferred, non-blocking)
 
-- **Default `render_mode` is still `2d`** — flipping the default to `3d` was
-  the last item of the (completed, since removed) 3D-render plan and awaits an
-  explicit user go; possibly moot once runtime `2d ↔ side` switching exists.
-- **Runtime `2d ↔ 3d` backend switching** — wanted ("should", user
-  2026-07-17): toggling the render backend on a live window needs
-  SDL_Renderer ↔ SDL_GPU teardown/re-init; its own item, not load-bearing.
+- **Runtime `2d ↔ 3d` backend switching** — committed (user 2026-07-18; the
+  default-flip question is dropped in its favor): pressing the side-view
+  toggle (X) again shall flip the side view between the 2D and 3D render
+  backends, which needs SDL_Renderer ↔ SDL_GPU teardown/re-init on the live
+  window. Scheduled next.
 - **Chase camera can clip through terrain** — the side/chase camera doesn't
   collide with the heightfield, so a hill between camera and ego cuts the
   view. Deliberately deferred (user, 2026-07-17): the side view is a stepping
   stone to first/third-person, which will need proper camera-terrain handling
   anyway (spring arm / heightfield clamp).
-- **Terrain LOD** (clipmaps/CDLOD) — needed when maps outgrow brute-force
-  chunk drawing; the chunked terrain mesh (per-chunk bounds) is the hook.
+- **Terrain LOD + chunk culling** (clipmaps/CDLOD) — needed when maps outgrow
+  brute-force drawing: `TerrainRenderer::render()` currently draws every
+  chunk unconditionally each frame. `TerrainChunk` already carries per-chunk
+  horizontal bounds exactly for frustum/distance culling — wire that first;
+  LOD when maps grow further.
 - **Lighting beyond one directional light** (shadows, materials) — if it ever
   exceeds a couple weeks of work, evaluate swapping the backend for Filament
   behind the same render3d interface instead of hand-rolling.
@@ -113,9 +159,22 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 - **Session tuning constants** (`k_simulated_ping_ms`, `k_snapshot_hz`, interp
   delay, correction-smoother knobs) live at the top of `app/session.cpp`; fold
   into `GameConfig` as they become player-facing.
+- **Dash double-tap window is hardcoded** (`k_dash_double_tap_window`,
+  input/input_sampler.hpp) — should become a user-adjustable GameConfig
+  setting like the bindings.
 
 ## Hygiene
 
+- **`buildBillboardQuad` has no consumer**: implemented and tested
+  (render3d/primitives) but nothing in the app calls it — wire it up for its
+  intended camera-facing sprite use (particles/effects) or drop it.
+- **Weapon tuning pass**: cooldown/launch-speed numbers beyond the CSV's
+  qualitative rate-of-fire tags are invented placeholders (e.g. the Mortar
+  cooldown) — schedule a balance pass when tuning starts in earnest.
+
+- **Hermetic shader toolchain**: `glsl_shader` genrules invoke system `glslc`
+  and `python3` from PATH (tools/shaders/shader.bzl); wire up a hermetic Bazel
+  toolchain for shaderc/python so shader builds don't depend on host installs.
 - **`replay_test` / `state_history_test`** still have local copies of the flat-
   map / agent fixtures; fold into `testing/net_test_util.hpp` when touched.
 - **Loadouts / HUD tabs** in the browser panel are placeholders (documented in
@@ -124,6 +183,9 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 ## Playtest-confirm backlog
 
 Changes that landed but the user may not have re-verified since:
+- Per-player **effect color** (`effect_color`): skiing glows the capsule's
+  bottom cap and tints the jet trail, in both render paths; roster-propagated,
+  so a remote machine sees your chosen color. Confirm local + networked.
 - Remote-entity interpolation + own-shot prediction feel.
 - Correction smoothing feel on a jittery link.
 - Two-machine LAN play generally (the transport only became LAN-capable after

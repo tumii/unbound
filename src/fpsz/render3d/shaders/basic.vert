@@ -1,8 +1,7 @@
 #version 450
 
-// Trivial passthrough vertex shader for the shader-toolchain proof (plan
-// item 0a). Hardcoded triangle, no vertex attributes -- real geometry
-// arrives in a later plan item.
+// Trivial passthrough vertex shader for the shader-toolchain proof.
+// Hardcoded triangle, no vertex attributes.
 
 layout(location = 0) out vec3 v_color;
 

@@ -11,6 +11,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/render/visuals.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
@@ -73,11 +74,12 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 // `color` defaults to the ego's green; uncontrolled bot agents pass a
 // distinct color so they read as "other players" on the same slice.
 // `name` (optional) is drawn as a nameplate ABOVE the health bar -- players
-// show their configured name, bots "bot_<suit>".
+// show their configured name, bots "bot_<suit>". `effect_color` tints the
+// capsule's bottom-cap glow while the agent is skiing (PlayerState::skiing).
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
-                char const* name = nullptr);
+                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
 // One historical ego or projectile position, used to render a fading
 // trail. `kind` is only meaningful for a projectile's own trail (see
@@ -92,18 +94,23 @@ struct TrailEntry {
     ProjectileKind kind = ProjectileKind::k_test_ball;
 };
 
-// Draws each trail entry as a capsule fading from 50% opacity (fresh) to
-// fully transparent over the 1 second following its timestamp.
-// `suit_type` sizes the capsule -- a single value for the whole trail,
-// not per-entry, since `trail` is always cleared on respawn (the only
-// point a suit change can happen), so every entry in it already shares
-// one suit.
+// Draws the ego's jet trail as one continuous suit-radius tube (swept
+// capsules between consecutive entries), anchored at the capsule center,
+// fading from k_trail_start_alpha at the head to 0 at k_ego_trail_window_ns
+// old -- the same logic and windows as the 3D streaks (render/visuals.hpp).
+// `suit_type` sizes the tube -- a single value for the whole trail, not
+// per-entry, since `trail` is always cleared on respawn (the only point a
+// suit change can happen), so every entry in it already shares one suit.
+// `color` defaults to k_ego_trail_color (the fallback tint); the ego passes its
+// configured effect color so the trail matches the skiing glow.
 void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type);
+               std::deque<TrailEntry> const& trail, std::int64_t now_ns, SuitType suit_type,
+               SDL_FColor const& color = k_ego_trail_color);
 
-// Same fade curve as DrawTrail, but as a small circle per entry, colored
-// and sized per `entry.kind` -- one projectile's trail; call once per
-// active (or recently-despawned) projectile trail.
+// One projectile's trail as the same continuous tube, but colored/sized per
+// `entry.kind` and faded over that kind's own window
+// (trailWindowNsForProjectile) -- call once per active (or recently-gone)
+// projectile trail.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                          std::deque<TrailEntry> const& trail, std::int64_t now_ns);
 

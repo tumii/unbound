@@ -57,14 +57,46 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 
 // --- Trails (ego + projectile) --------------------------------------------
-// Both trail kinds fade from k_trail_start_alpha to 0 linearly over this
-// lifetime, keyed on each entry's own timestamp.
-inline constexpr std::int64_t k_trail_lifetime_ns = 1'000'000'000;  // 1 second
+// Every trail shows the last N ms of its subject's path as one continuous
+// streak, fading from the head (newest, k_trail_start_alpha) to the window's
+// oldest edge (0) by age. The window is per projectile kind -- rapid small
+// rounds get a short one, slow heavy projectiles a long one -- so both render
+// paths must read THIS table, never a re-hardcoded duration.
+inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
+            return 100'000'000;  // 100ms: dense, short
+        case ProjectileKind::k_disc:
+            return 250'000'000;  // 250ms
+        case ProjectileKind::k_test_ball:
+            return 300'000'000;  // 300ms
+        case ProjectileKind::k_grenade:
+            return 500'000'000;  // 500ms: long arc
+        case ProjectileKind::k_mortar:
+            return 500'000'000;  // 500ms: long arc
+    }
+    return 300'000'000;
+}
+// Jet/ego motion trail window.
+inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
+// History deques must retain at least the longest window above so a trail can
+// always fade smoothly to its oldest edge; entries beyond this are pruned.
+inline constexpr std::int64_t k_trail_history_retention_ns = 500'000'000;  // 500ms
 inline constexpr float k_trail_start_alpha = 0.5f;
-// The ego's own trail is always this green, regardless of the ego's body
-// color (which can be player-configured) -- matches drawPlayer's default
-// body color.
+// Fallback trail color when no per-player effect color is supplied (drawTrail's
+// default). The ego's trail is normally drawn in the player's configured effect
+// color; this green matches drawPlayer's default body color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
+
+// --- Skiing / jet "effect color" glow -------------------------------------
+// When an agent is skiing, its capsule's bottom cap glows in the player's
+// configured effect color (the jet trail uses the same color) -- drawn as a
+// filled bottom-cap arc (2D) or a translucent sphere at the bottom cap (3D) at
+// this opacity, over the body so the base color still reads through.
+inline constexpr float k_effect_glow_alpha = 0.7f;
+// Effect color for bots (agents with no roster entry) -- a neutral light gray,
+// the effect-color analogue of main.cpp's k_bot_color body tint.
+inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 
 // --- Shield visuals --------------------------------------------------------
 // k_shield_max_hitpoints/k_shield_regen_delay (the sim's own shield

@@ -97,6 +97,20 @@ Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velo
                                        Vec3<double> const& ground_normal,
                                        Vec3<double> const& ski_direction);
 
+// Carve steering: a lateral acceleration that rotates the tangential
+// velocity toward `steer_axis` (a world-space unit vector, the held
+// heading axis) WITHOUT adding speed. Perpendicular to the current
+// tangential velocity, in the ground plane, pointing toward the axis; its
+// magnitude is suit.skiSteerAccel() * sin(angle-to-axis), so it eases out
+// to zero as the velocity aligns with the axis AND at the exactly-opposed
+// (180 deg) pose -- there's no preferred side to carve when head-on, so no
+// force; every non-degenerate angle turns the shorter way on its own. This
+// composes on top of skiDirectionalAccel (which only filters the slope
+// force onto the axis); the caller integrates it speed-preserving.
+template <SuitEntityType Suit>
+Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                 Vec3<double> const& ground_normal, Vec3<double> const& steer_axis);
+
 // --- Jump: an instantaneous impulse, additive on top of whichever mode
 // produced the velocity it's added to. ---
 

@@ -97,6 +97,10 @@ void GameHost::poll() {
                     m_last_acked_ns.reset();
                     m_link->send(encodeWelcome(m_client_id.value_or(k_unspawned_agent_id),
                                                m_server.state()));
+                    // The session clamp rides its own message (a snapshot omits
+                    // it): announce it right at join, so the joiner predicts in
+                    // the right mode before its first snapshot.
+                    m_link->send(encodeSessionInfo(m_server.state().constraint));
                     break;
                 case MessageType::k_spawn_request: {
                     SpawnRequestData const request = decodeSpawnRequest(datagram);
@@ -153,7 +157,11 @@ void GameHost::poll() {
                 case MessageType::k_pong:
                 case MessageType::k_delta_snapshot:
                 case MessageType::k_roster:
-                    break;  // server-authored messages: a host never receives them
+                case MessageType::k_server_info_request:
+                case MessageType::k_server_info:
+                case MessageType::k_stats:
+                case MessageType::k_session_info:
+                    break;  // server-authored / out-of-band: a host never receives them here
             }
         } catch (std::exception const&) {
             // Anyone can send UDP to this port: a malformed/stray datagram
@@ -180,6 +188,18 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     }
     m_server.tick(timing_out);
     ++m_ticks_since_start;
+    // Tell the joiner when ITS shot damaged another agent this tick, so it can
+    // flash its hit marker -- a pure client has no per-hit damage events of its
+    // own (the host reads its own straight from events()). One marker per tick
+    // is enough; loss-tolerant (no resend).
+    if (m_client_id) {
+        for (DamageEvent const& d : m_server.events().damage) {
+            if (d.source_owner == *m_client_id && d.target_agent != d.source_owner) {
+                m_link->send(encodeHitConfirm(d.target_agent));
+                break;
+            }
+        }
+    }
     // send() is a no-op until a client is latched, so broadcasting
     // unconditionally on cadence is fine -- and it lets a connected-but-unspawned
     // client render the world in its bird's-eye picker.
@@ -220,6 +240,9 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).
     if (m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
         m_link->send(encodeStats(scores()));
+        // Session clamp on the same cadence: heals a lost join-time announce
+        // (the constraint is fixed for the session, so re-sending is cheap).
+        m_link->send(encodeSessionInfo(m_server.state().constraint));
     }
 }
 

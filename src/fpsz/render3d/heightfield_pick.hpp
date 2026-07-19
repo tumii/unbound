@@ -2,10 +2,10 @@
 
 #include "src/fpsz/render3d/camera3d.hpp"
 
-// Ray/heightfield picking for the 3D render path (docs/PLAN-3d-render.md,
-// item 3b). The respawn "map select" view casts a screen ray (camera3d's
-// screenRay) at the terrain to turn a mouse pixel into a world point on the
-// ground -- the 3D counterpart of the 2D birdsEyeScreenToWorld.
+// Ray/heightfield picking for the 3D render path. The respawn "map select"
+// view casts a screen ray (camera3d's screenRay) at the terrain to turn a
+// mouse pixel into a world point on the ground -- the 3D counterpart of the
+// 2D birdsEyeScreenToWorld.
 //
 // Pure math over the GameMap heightfield (via world/sampleGround); no SDL, no
 // GPU, no mp-units -- exercised entirely by gtest. Render-layer untyped

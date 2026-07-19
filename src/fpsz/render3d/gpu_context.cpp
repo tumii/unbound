@@ -10,8 +10,8 @@
 namespace fpsz::render3d {
 
 GpuContext::GpuContext(SDL_Window* window) : m_window(window) {
-    // SPIR-V only: the shader toolchain (item 0a) emits SPIR-V, and Vulkan is
-    // the SDL_GPU backend on Linux. debug_mode = true is best-effort -- SDL
+    // SPIR-V only: the shader toolchain emits SPIR-V, and Vulkan is the
+    // SDL_GPU backend on Linux. debug_mode = true is best-effort -- SDL
     // silently drops it if no validation layers are installed.
     m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, /*debug_mode=*/true, nullptr);
     if (m_device == nullptr) {

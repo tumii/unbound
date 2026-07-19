@@ -94,18 +94,18 @@ mode, verify shot origin vs eye so projectiles don't visibly spawn offset.
 **Z** (default bind, via the config bindings system) toggles `first ↔ third`
 mid-life. Playtest gate.
 
-**Phase 4 — networked unclamped sessions.** Server announces the **clamp**
-(present: plane parameters; absent: free) instead of assuming the shared
-fixed slice. **Landmine (from Phase 1's implementation):**
-`WorldState::constraint` is deliberately NOT serialized — a deserialized
-snapshot defaults to *clamped*, so a predicted client replaying from
-snapshots would silently re-clamp; Phase 4 must carry the clamp in the
-session handshake (or snapshot header) and re-apply it on every
-`applySnapshot`/replay path; clamped clients lock heading regardless of view (camera free,
-movement on the slice); unclamped sessions drop the "networked play shares
-ONE fixed slice" simplification (main.cpp respawn flow) and respawn picks
-position + initial heading (direction click = initial yaw). Two-machine
-playtest.
+**Phase 4 — networked unclamped sessions. DONE.** The server owns the session
+clamp (`server_clamp = none | y0`, default `none`/unclamped) and announces it
+via `k_session_info` (its own message — a snapshot still omits
+`WorldState::constraint`), at join and on the roster cadence so late joiners and
+reconnects converge. The client feeds it to `GameClient::setConstraintOverride`
+(re-applied after every `applySnapshot`, so a snapshot can't silently re-clamp)
+and gates its third/first toggles on it: a clamped session locks the heading
+(toggles blocked with a printed reason), an unclamped one lets each client's view
+decide. Unclamped networked respawn keeps the picked point (direction click =
+initial heading); a side/2D client on an unclamped server keeps its
+slice-direction heading with no hard plane clamp. Bots keep their default
+no-input step in either mode. Two-machine playtest gate remains for the user.
 
 **Later / out of scope:** camera-terrain collision (ISSUES.md entry —
 becomes acute in third person), weapon viewmodels/arms, per-agent mixed

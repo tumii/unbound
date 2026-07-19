@@ -11,12 +11,10 @@
 namespace fpsz {
 
 // The 5 equippable weapons -- numbers sourced from "csvs/unbound -
-// numbers - weapons.csv"'s "small" (s-slot) variants where available
-// (matches using Light as the starting point for the suit refactor too).
+// numbers - weapons.csv"'s "small" (s-slot) variants where available.
 // The CSV gives no cooldown/launch-speed numbers beyond qualitative
-// rate-of-fire tags -- every value below is an invented, clearly-flagged
-// assumption, tune later, same spirit as the suit refactor's
-// radius-proportional-to-height assumption.
+// rate-of-fire tags -- every such value below is an invented,
+// clearly-flagged assumption, tune later.
 //
 // Each weapon fires a common projectile (see projectile.hpp's
 // ProjectileEntity/ProjectileKind) -- a weapon owns *how often* and *how
@@ -45,11 +43,8 @@ concept WeaponEntityType = std::derived_from<T, WeaponEntity<T>>;
 
 // Placeholder melee weapon -- "all kinds of the usual (sword, axe,
 // mace,...) ... all identical stats" per the design doc, i.e. mechanically
-// it doesn't matter which skin is equipped. Fires the original TestBall,
-// now exclusively as *this* weapon's projectile rather than a standalone
-// test fixture -- reuses TestBall's historical firing numbers (unlimited
-// cooldown, 130 m/s) since they were always really this weapon's, not the
-// projectile's.
+// it doesn't matter which skin is equipped. Fires TestBall (unlimited
+// cooldown, 130 m/s).
 class Melee : public WeaponEntity<Melee> {
    public:
     static constexpr WeaponType weaponType() { return WeaponType::k_melee; }
@@ -61,8 +56,7 @@ class Melee : public WeaponEntity<Melee> {
 
    private:
     static constexpr double k_launch_speed_mm_per_second = 130'000.0;  // 130 m/s
-    static constexpr NanosecondI64 k_fire_cooldown = 0 * ns;  // unlimited -- the original test
-                                                              // weapon, predates rate limiting
+    static constexpr NanosecondI64 k_fire_cooldown = 0 * ns;           // unlimited
 };
 
 // Hold-to-fire, very fast, small spinup-free chaingun -- fires
@@ -119,9 +113,9 @@ class GrenadeLauncher : public WeaponEntity<GrenadeLauncher> {
 
 // Heavy-armor-only, large-slot artillery piece -- fires MortarShell
 // (projectile.hpp), a heavier/slower/huger cousin of GrenadeProjectile.
-// Same 250 kph muzzle velocity as GrenadeLauncher per the CSV; cooldown
-// invented as slower than grenade's ("slow-" rof vs "medium") since
-// nothing more specific is given -- tune later.
+// Muzzle velocity hand-tuned below GrenadeLauncher's; cooldown invented
+// as slower than grenade's ("slow-" rof vs "medium") since nothing more
+// specific is given -- tune later.
 class Mortar : public WeaponEntity<Mortar> {
    public:
     static constexpr WeaponType weaponType() { return WeaponType::k_mortar; }
@@ -132,8 +126,8 @@ class Mortar : public WeaponEntity<Mortar> {
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
 
    private:
-    // Slower than GrenadeLauncher's 250 kph, per a later tuning pass --
-    // a heavier shell lobbed less briskly.
+    // Slower than GrenadeLauncher's 250 kph -- a heavier shell lobbed
+    // less briskly.
     static constexpr double k_launch_speed_mm_per_second = 55'555.56;  // 200 kph
     static constexpr NanosecondI64 k_fire_cooldown =
         1'500'000'000 * ns;  // ~0.67 shots/s ("slow-" rof)
@@ -142,8 +136,7 @@ class Mortar : public WeaponEntity<Mortar> {
 // HUD/debug text and the loadout/firing-control runtime lookups -- a
 // switch over WeaponType rather than a template parameter, mirroring
 // projectile.hpp's ProjectileKind lookups, since both the physics thread
-// (firing/weapon-switch validation in step()) and the HUD now need these,
-// not just one app-layer call site.
+// (firing/weapon-switch validation in step()) and the HUD need these.
 inline std::string_view weaponName(WeaponType weapon_type) {
     switch (weapon_type) {
         case WeaponType::k_melee:

@@ -1,9 +1,9 @@
 #version 450
 
-// Terrain fragment shader (docs/PLAN-3d-render.md, item 1c). Shades by height
-// (reproducing the 2D birds-eye palette in render/renderer.cpp's
-// drawBirdsEyeView) plus a slope/relief key light for 3D form the flat
-// top-down view lacks, then blends toward the clear color with distance fog.
+// Terrain fragment shader. Shades by height (reproducing the 2D birds-eye
+// palette in render/renderer.cpp's drawBirdsEyeView) plus a slope/relief key
+// light for 3D form the flat top-down view lacks, then blends toward the
+// clear color with distance fog.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
@@ -42,7 +42,31 @@ const float k_diffuse = 0.35;
 // 800 m map wash out gently: ~40% fog at 400 m, ~62% at 800 m, ~83% at 1.5 km.
 const vec3 k_fog_color = vec3(20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0);
 const float k_fog_density_per_mm = 1.2e-6;
+
+// Speed-perception aids (no textures yet): a bright x/y ground grid plus
+// subtle topographic contour lines, both faded by fog like any other detail.
+const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
+const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
+const vec3 k_grid_line_color = vec3(0.9, 0.95, 1.0);  // bright, faint blue-white
+const float k_grid_intensity = 0.24;         // mix toward line color at a line
+
+const float k_contour_spacing_mm = 5000.0;   // contour every 5 m of world z
+const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
+const vec3 k_contour_color = vec3(0.12, 0.12, 0.12);  // dark gray, topo-map style
+const float k_contour_intensity = 0.30;      // topo height lines, a touch more visible
+
+const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
 // ---------------------------------------------------------------------------
+
+// 1.0 exactly on a `coord` multiple of `spacing`, falling off over
+// `width_px` screen pixels via fwidth()-based AA so the line neither
+// shimmers at a distance nor grows fatter than intended up close.
+float lineMask(float coord, float spacing, float width_px) {
+    float half_spacing = spacing * 0.5;
+    float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
+    float width = max(fwidth(coord) * width_px, k_min_line_width_mm);
+    return 1.0 - smoothstep(0.0, width, dist_to_line);
+}
 
 void main() {
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
@@ -53,6 +77,15 @@ void main() {
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
     vec3 lit = base * (k_ambient + k_diffuse * lambert);
+
+    float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_mask = max(grid_x, grid_y);
+    lit = mix(lit, k_grid_line_color, grid_mask * k_grid_intensity);
+
+    float contour_mask =
+        lineMask(v_world_pos.z, k_contour_spacing_mm, k_contour_line_width_px);
+    lit = mix(lit, k_contour_color, contour_mask * k_contour_intensity);
 
     float dist = length(v_world_pos - u.camera_pos_mm.xyz);
     float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);

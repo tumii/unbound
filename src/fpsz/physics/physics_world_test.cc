@@ -175,11 +175,10 @@ std::vector<Surface> testSurfaces() {
 
 }  // namespace
 
-// The bug this guards against: an earlier version of resolveImpactVelocity
-// summed speed deltas directly across what were orthogonal velocity
-// components, which could produce a resultant speed *larger* than the
-// incoming speed at intermediate impact angles -- i.e. landing could make
-// you faster. This sweeps angles, speeds, and surface orientations
+// The bug this guards against: summing speed deltas directly across
+// orthogonal velocity components can produce a resultant speed *larger*
+// than the incoming speed at intermediate impact angles -- i.e. landing
+// could make you faster. This sweeps angles, speeds, and surface orientations
 // (including non-axis-aligned 3D normals, which can't be checked visually
 // in this 2D-rendered PoC) to verify that never happens.
 TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
@@ -391,8 +390,8 @@ TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
     EXPECT_NE(state.position.x, 0 * mm);
 }
 
-// Regression test for the refactor's "forces primary, gravity always
-// applies, making it harder to go up than down" goal: running uphill
+// "Forces primary, gravity always applies, making it harder to go up
+// than down": running uphill
 // (same leg-drive accel as running downhill) must cover less ground in
 // the same time, since gravity's tangential component continuously
 // opposes it, while the same component assists running downhill.
@@ -447,15 +446,12 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
     EXPECT_GT(speed, 100.0) << "stiction held the skiing player at rest";
 }
 
-// Regression test for the omnidirectional-skiing-friction fix: skiing
-// with no direction held -- just gravity -- through a half-pipe should
-// be nearly energy-conserving, like a real frictionless slide, not
-// nearly stalled by full ground friction the moment speed drops below
-// kskiMinSpeed (which is what happened before this fix, and
-// is exactly the bug report this reproduces: "omni skiing downhill never
-// gets above 0.x m/s" and "dead stop going uphill under 8m/s"). Drop
-// from one side and check (a) speed near the bottom is clearly
-// non-trivial, well above the old ~0.x m/s symptom, and (b) the climb up
+// Regression: skiing with no direction held -- just gravity -- through a
+// half-pipe should be nearly energy-conserving, like a real frictionless
+// slide, not stalled by full ground friction the moment speed drops
+// below skiMinSpeed ("omni skiing downhill never gets above 0.x m/s",
+// "dead stop going uphill under 8m/s"). Drop from one side and check
+// (a) speed near the bottom is clearly non-trivial and (b) the climb up
 // the far side nearly reaches the starting height (some loss to air
 // drag/the small ski friction coefficient is expected, but it shouldn't
 // be dramatic).
@@ -500,10 +496,9 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
 }
 
-// --- Dash double-tap window: lives on PlayerInputState now (input
-// handling owns it), not as a suit accessor -- step() must actually
-// consult input.dash_double_tap_window, not a hardcoded/suit-derived
-// value. ---
+// --- Dash double-tap window: lives on PlayerInputState (input handling
+// owns it), not as a suit accessor -- step() must actually consult
+// input.dash_double_tap_window, not a hardcoded/suit-derived value. ---
 
 TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
     GameMap const map = makeFlatTestMap();
@@ -545,7 +540,7 @@ TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
     EXPECT_LT(next.velocity.x, LightSuit::dashImpulse() * 0.5);
 }
 
-// --- Weapon switching/cooldown/firing: step() owns all of this now (not
+// --- Weapon switching/cooldown/firing: step() owns all of this (not
 // main.cpp's render loop), so render frame rate can never affect it --
 // see suit.hpp's weaponAvailableForSuit and PlayerState's
 // current_weapon/weapon_cooldown_remaining/prev_fire_held/

@@ -90,6 +90,27 @@ Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velo
 }
 
 template <SuitEntityType Suit>
+Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
+                                 Vec3<double> const& ground_normal,
+                                 Vec3<double> const& steer_axis) {
+    Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
+    if (magnitude(tangential) < k_zero_velocity_threshold) return Vec3<Acceleration>{};
+    Vec3<double> const vel_dir = normalized(tangential);
+
+    // Held axis dropped into the ground plane; degenerate (no carve) if it's
+    // parallel to the surface normal.
+    Vec3<double> const axis_on_slope = steer_axis - ground_normal * dot(steer_axis, ground_normal);
+    if (dot(axis_on_slope, axis_on_slope) < 1e-9) return Vec3<Acceleration>{};
+    Vec3<double> const axis_dir = normalized(axis_on_slope);
+
+    // Component of the axis perpendicular to the current velocity: points from
+    // the velocity toward the axis, with magnitude sin(angle). Zero both when
+    // aligned and when exactly opposed -- see skiSteerAccel's doc comment.
+    Vec3<double> const perpendicular = axis_dir - vel_dir * dot(axis_dir, vel_dir);
+    return perpendicular * suit.skiSteerAccel();
+}
+
+template <SuitEntityType Suit>
 Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
                         Vec3<double> const& horizontal_direction) {
     Vec3<Speed> impulse = ground_normal * suit.jumpImpulse();
@@ -133,6 +154,13 @@ template Vec3<Acceleration> skiDirectionalAccel<MediumSuit>(MediumSuit const&, V
 template Vec3<Acceleration> skiDirectionalAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
                                                            Vec3<double> const&,
                                                            Vec3<double> const&);
+
+template Vec3<Acceleration> skiSteerAccel<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                                     Vec3<double> const&, Vec3<double> const&);
+template Vec3<Acceleration> skiSteerAccel<MediumSuit>(MediumSuit const&, Vec3<Speed> const&,
+                                                      Vec3<double> const&, Vec3<double> const&);
+template Vec3<Acceleration> skiSteerAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                                     Vec3<double> const&, Vec3<double> const&);
 
 template Vec3<Speed> jumpImpulse<LightSuit>(LightSuit const&, Vec3<double> const&,
                                             Vec3<double> const&);

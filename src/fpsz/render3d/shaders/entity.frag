@@ -1,13 +1,13 @@
 #version 450
 
-// Entity fragment shader (docs/PLAN-3d-render.md, item 2b): one flat RGBA
-// color per draw, lit by the SAME fixed directional key light as
-// terrain.frag (identical k_light_dir / k_ambient / k_diffuse) so entities
-// sit in the same light as the ground under them. Alpha passes through from
-// the pushed color -- the translucent pipeline blends it, the opaque
-// pipeline ignores it. Deliberately no distance fog: entities are gameplay
-// signals and must stay readable at range (the terrain behind them still
-// fogs, which reads as depth all the same).
+// Entity fragment shader: one flat RGBA color per draw, lit by the SAME
+// fixed directional key light as terrain.frag (identical k_light_dir /
+// k_ambient / k_diffuse) so entities sit in the same light as the ground
+// under them. Alpha passes through from the pushed color -- the translucent
+// pipeline blends it, the opaque pipeline ignores it. Deliberately no
+// distance fog: entities are gameplay signals and must stay readable at
+// range (the terrain behind them still fogs, which reads as depth all the
+// same).
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via

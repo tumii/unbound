@@ -147,10 +147,10 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     }
 
     // --- Graphics pipeline ---
-    SDL_GPUShader* vert =
-        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_terrain_vert_spv, k_terrain_vert_spv_len);
-    SDL_GPUShader* frag =
-        createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_terrain_frag_spv, k_terrain_frag_spv_len);
+    SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_terrain_vert_spv,
+                                       k_terrain_vert_spv_len);
+    SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_terrain_frag_spv,
+                                       k_terrain_frag_spv_len);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
@@ -180,11 +180,11 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe.vertex_input_state.num_vertex_attributes = 2;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    // Cull NONE for this milestone: terrain is the only geometry, so culling
-    // buys nothing yet and a wrongly-configured cull would silently blank the
-    // frame. (No winding inversion to worry about -- SDL_GPU NDC is y-up and
-    // the projection bakes no flip, so world-space CCW stays CCW on screen.)
-    // Back-face culling can arrive with the entity pass (item 2b).
+    // Cull NONE: a wrongly-configured cull would silently blank the frame,
+    // and this single terrain mesh doesn't need it. (No winding inversion to
+    // worry about -- SDL_GPU NDC is y-up and the projection bakes no flip,
+    // so world-space CCW stays CCW on screen; EntityRenderer's closed solids
+    // do enable back-face culling.)
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     // Depth: near->0, far->1 (Vulkan RH zero-to-one, camera3d.hpp), so nearer
@@ -239,8 +239,8 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-    // No culling yet -- draw every chunk (item 1a's per-chunk bounds are the
-    // hook for frustum/distance culling in a later item).
+    // No culling yet -- draws every chunk (TerrainChunk's per-chunk bounds
+    // are the hook for future frustum/distance culling).
     for (ChunkDraw const& chunk : m_chunks) {
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);

@@ -101,27 +101,27 @@ ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind) 
         case ProjectileKind::k_test_ball: {
             TestBall const ball;
             return {ball.collisionVolume().radius_mm, ball.mass(), ball.restitution(),
-                    ball.airDragCoeff()};
+                    ball.airDragCoeff(), ball.affectedByGravity()};
         }
         case ProjectileKind::k_chaingun_round: {
             ChaingunRound const round;
             return {round.collisionVolume().radius_mm, round.mass(), round.restitution(),
-                    round.airDragCoeff()};
+                    round.airDragCoeff(), round.affectedByGravity()};
         }
         case ProjectileKind::k_disc: {
             DiscProjectile const disc;
             return {disc.collisionVolume().radius_mm, disc.mass(), disc.restitution(),
-                    disc.airDragCoeff()};
+                    disc.airDragCoeff(), disc.affectedByGravity()};
         }
         case ProjectileKind::k_grenade: {
             GrenadeProjectile const grenade;
             return {grenade.collisionVolume().radius_mm, grenade.mass(), grenade.restitution(),
-                    grenade.airDragCoeff()};
+                    grenade.airDragCoeff(), grenade.affectedByGravity()};
         }
         case ProjectileKind::k_mortar: {
             MortarShell const mortar;
             return {mortar.collisionVolume().radius_mm, mortar.mass(), mortar.restitution(),
-                    mortar.airDragCoeff()};
+                    mortar.airDragCoeff(), mortar.affectedByGravity()};
         }
     }
     return physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
@@ -187,7 +187,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
                                                         -k_gravity};
     Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
-    Vec3<Acceleration> const accel = k_gravity_accel + air_drag_accel;
+    Vec3<Acceleration> const accel =
+        physics.affected_by_gravity ? k_gravity_accel + air_drag_accel : air_drag_accel;
 
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
@@ -271,8 +272,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     ProjectileState out;
     out.id = prev.id;
     // Owner must survive stepping (the owner self-collision grace depends on
-    // it) -- previously masked because only the ego (id 0) fired, so a dropped
-    // owner still read as 0; a server assigns ids from 1, which exposes it.
+    // it): a dropped owner silently reads as the ego's id 0 and only shows up
+    // once a server assigns real ids from 1.
     out.owner = prev.owner;
     out.spawn_timestamp = prev.spawn_timestamp;
     out.kind = prev.kind;
@@ -478,6 +479,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
+        // Two small rounds pass through each other -- see isSmall. Small-vs-large
+        // still deflects; large-vs-large is unchanged.
+        if (isSmall((*projectiles)[i].kind) && isSmall((*projectiles)[j].kind)) continue;
         Vec3<double> normal{};
         Length penetration{};
         double hit_t = 0.0;

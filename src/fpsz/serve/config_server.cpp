@@ -116,7 +116,7 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 
 <script>
 const tabKeys = {
-  player: ['player_name', 'player_color'],
+  player: ['player_name', 'player_color', 'effect_color'],
   serve: ['server_name', 'net_port', 'max_players'],
 };
 const bindPrefix = 'bind_';
@@ -148,7 +148,7 @@ function makeRow(parent, key, value) {
   row.append(label);
   const input = document.createElement('input');
   input.id = 'k_' + key;
-  if (key === 'player_color') input.type = 'color';
+  if (key === 'player_color' || key === 'effect_color') input.type = 'color';
   input.value = value;
   input.oninput = () => { values[key] = input.value; };
   row.append(input);

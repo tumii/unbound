@@ -14,8 +14,7 @@ namespace fpsz {
 // Light/medium/heavy armor classes -- numbers sourced from
 // "csvs/unbound - numbers - armors.csv" where the design doc gives one
 // (mass, height, energy pool/regen, dash energy cost, #thrusters,
-// relative air drag), and otherwise noted per-constant below. Light's
-// numbers are exactly this prototype's original (pre-refactor) ego.
+// relative air drag), and otherwise noted per-constant below.
 enum class SuitType {
     k_light,
     k_medium,
@@ -26,9 +25,9 @@ enum class SuitType {
 // (sync/serialization) rejects any raw byte at/past this.
 inline constexpr std::size_t k_suit_type_count = 3;
 
-// Per-thruster force, derived once from the original ego: 2 thrusters
-// produced a combined 1950N (1500N * 1.3 thrust bonus). Applied
-// uniformly below since the CSV gives thruster *count*, not force.
+// Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3
+// thrust bonus). Applied uniformly below since the CSV gives thruster
+// *count*, not force.
 inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 
 // Movement-feel constants the armors CSV doesn't (yet) differentiate by
@@ -42,6 +41,11 @@ inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m
 inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
 inline constexpr double k_shared_ski_friction_coeff = 0.01;
 inline constexpr Speed k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
+// Carve while skiing with a movement key held: a lateral accel that turns
+// the ski line toward the held axis without adding speed (see
+// skiSteerAccel). ~Tenth of run accel -- a noticeable but unsnappy carve;
+// hand-tune here.
+inline constexpr double k_shared_ski_steer_accel_mm_per_second2 = 6400.0;
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 inline constexpr double k_shared_dash_impulse_mm_per_second = 4500.0;
@@ -82,7 +86,7 @@ class SuitEntity : public PhysicsEntity<Derived> {
         return k_shared_run_accel_mm_per_second2 * mm / (s * s);
     }
     static constexpr PerSecondF64 groundFrictionCoeff() {
-        // Dimensionally honest now: accel minus (per-mm drag * speed^2) is
+        // Dimensionally honest: accel minus (per-mm drag * speed^2) is
         // an accel; divided by a speed it's a rate (1/s) -- exactly what a
         // friction coefficient that multiplies a speed to give a decel is.
         return (runAccel() - Derived::airDragCoeff() * runTopSpeed() * runTopSpeed()) /
@@ -90,6 +94,9 @@ class SuitEntity : public PhysicsEntity<Derived> {
     }
     static constexpr PerSecondF64 skiFrictionCoeff() { return k_shared_ski_friction_coeff / s; }
     static constexpr Speed skiMinSpeed() { return k_shared_ski_min_speed; }
+    static constexpr Acceleration skiSteerAccel() {
+        return k_shared_ski_steer_accel_mm_per_second2 * mm / (s * s);
+    }
     static constexpr Speed jumpImpulse() { return k_shared_jump_impulse_mm_per_second * mm / s; }
     static constexpr Speed jumpDirectionalBoost() {
         return k_shared_jump_directional_boost_mm_per_second * mm / s;

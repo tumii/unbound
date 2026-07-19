@@ -19,8 +19,8 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
                  static_cast<double>(v.z.numerical_value_in(mm / s))};
 }
 
-// Single-ego convenience wrapping the multi-agent applyExplosionForce (these
-// tests predate the bots; they only assert on the one ego).
+// Single-ego convenience wrapping the multi-agent applyExplosionForce
+// (these tests only assert on the one ego).
 void applyExplosionForceToEgo(Explosion const& explosion, double peak_impulse, double peak_damage,
                               PlayerState& ego, std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
@@ -33,7 +33,7 @@ void applyExplosionForceToEgo(Explosion const& explosion, double peak_impulse, d
 
 }  // namespace
 
-// Regression test for the tuning request this constant was raised for:
+// Regression pin for the disc's high peak impulse:
 // a self-inflicted "rocket jump" ground shot (which in practice lands
 // some real distance away, not exactly at the explosion's center) must
 // still clearly out-launch a dash -- otherwise there's no reason to

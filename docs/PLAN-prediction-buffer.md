@@ -3,8 +3,13 @@
 Proposed, phased; **remaining phases only** (done work lives in
 [STATUS.md](STATUS.md)). The through-line for precise sound scheduling,
 sub-tick render smoothing, and correct remote reconstruction. Already landed:
-typed timestamped `FireEvent`/`ExplosionEvent` from `stepWorld`
-(`events()`), and scheduled mixed audio (`SoundMixer`, `play_at_ns`).
+typed timestamped `FireEvent`/`ExplosionEvent` (with `projectile_id`) from
+`stepWorld` (`events()`); scheduled mixed audio (`SoundMixer`, `play_at_ns`);
+the Phase 1b look-ahead lead (small–small projectile collision cut +
+`lookAheadExplosions` scheduling explosion sounds ~3 ticks early on the
+authoritative paths, id-deduped); and sub-tick **projectile** head
+interpolation in the 3D render path (part of the tracer rework — agents and
+the 2D path still render snapped tick positions).
 
 ## The idea
 
@@ -41,25 +46,14 @@ snapshot-derived until the server sends fire/impact events (Phase 3).
 
 ## Remaining phases
 
-**Phase 1b — the look-ahead lead (next).**
-- Remove small–small projectile collisions: `if (isSmall(kind[i]) &&
-  isSmall(kind[j])) continue;` at the ball-vs-ball pair loop
-  (projectile.cpp), `isSmall` a constexpr per-kind predicate (chaingun =
-  small). Cuts the O(n²) many fast bullets dominate and removes the least
-  predictable interactions from the look-ahead.
-- Throwaway `m`-ahead producer on the authoritative paths: step a copy
-  forward with held input, schedule explosion sounds at their *future*
-  `play_at_ns` (the ~20 ms lead). Dedup against the authoritative play via
-  the exploding projectile's id (add `projectile_id` to `ExplosionEvent`).
-  Skipped when no projectiles are aloft.
-
-**Phase 2 — sub-tick render interpolation; retire the trail crutch.**
-- Render each entity at the sub-tick point between its two most recent ticks
-  (projectiles carry `prev_position`; extend to agents). The trail smear
-  becomes optional eye-candy. Unify the local path with
-  `SnapshotInterpolator` so remote + local share one interpolation model.
+**Phase 2 — sub-tick render interpolation for agents; unify interpolation.**
+- Projectiles already interpolate sub-tick in 3D; extend the same
+  wall-clock-fraction interpolation to AGENTS (ego + bots) and to the 2D
+  path, so all rendered motion glides between ticks. Unify the local path
+  with `SnapshotInterpolator` so remote + local share one interpolation
+  model.
 - Coordinates with the ISSUES backlog item "projectile/trail rendering
-  rework" (trajectory traces) — plan the two together.
+  rework" (full trajectory traces from fire events) — plan the two together.
 
 **Phase 3 — full symmetric buffer + remote reconstruction.**
 - Promote history + future into one buffer; insert server fire/impact events
@@ -79,7 +73,7 @@ snapshot-derived until the server sends fire/impact events (Phase 3).
 
 ## Touch list (remaining)
 
-`physics/projectile.{hpp,cpp}` (isSmall + pair skip), `physics/events.hpp`
-(`projectile_id` on `ExplosionEvent`), `app/session.{hpp,cpp}` (look-ahead
-producer); Phase 2/3: `client/snapshot_interpolator.*`, `client/game_client.*`,
-`app/main.cpp`.
+Phase 2: `app/main.cpp` (agent sub-tick interpolation, both render paths),
+`client/snapshot_interpolator.*`. Phase 3: `client/game_client.*`,
+`sync/serialization.*` + `net/messages.*` (fire/impact events on the wire),
+`app/session.{hpp,cpp}`.

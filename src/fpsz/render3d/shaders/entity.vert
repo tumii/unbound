@@ -1,8 +1,8 @@
 #version 450
 
-// Entity vertex shader (docs/PLAN-3d-render.md, item 2b). Transforms a
-// model-space vertex by the per-draw MVP and rotates its normal into world
-// space for the fragment stage's lambert shading.
+// Entity vertex shader. Transforms a model-space vertex by the per-draw MVP
+// and rotates its normal into world space for the fragment stage's lambert
+// shading.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
 // uniform buffers live in set = 1. Pushed per-draw via

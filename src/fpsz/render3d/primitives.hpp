@@ -5,13 +5,13 @@
 
 #include "src/fpsz/render3d/terrain_mesh.hpp"
 
-// Pure primitive mesh generators for the 3D render path (docs/PLAN-3d-render.md,
-// item 2a).
+// Pure primitive mesh generators for the 3D render path.
 //
 // Self-contained, dependency-free geometry kernels: no SDL, no ImGui, no
-// mp-units, no I/O. Item 2b uploads these meshes with the exact same vertex
-// layout the terrain uses (TerrainVertex, see terrain_mesh.hpp) -- position
-// float3 (world millimetres) + normal float3, interleaved, tightly packed.
+// mp-units, no I/O. EntityRenderer uploads these meshes with the exact same
+// vertex layout the terrain uses (TerrainVertex, see terrain_mesh.hpp) --
+// position float3 (world millimetres) + normal float3, interleaved, tightly
+// packed.
 //
 // ---------------------------------------------------------------------------
 // World convention matches camera3d.hpp: right-handed, z-up, x/y horizontal.
@@ -45,16 +45,15 @@
 // Billboard quad (buildBillboardQuad): a unit quad (edge length 1) in the
 //   LOCAL XZ PLANE, centered at the origin (x, z in [-0.5, 0.5], y = 0),
 //   with a constant normal (0, 1, 0) on all 4 vertices. This is a documented
-//   choice, not a requirement of the layout -- item 2b supplies a model
+//   choice, not a requirement of the layout -- the caller supplies a model
 //   matrix that scales it to world size and rotates it to face the camera;
 //   this generator does no camera-facing math itself. 4 vertices, 6 indices
 //   (2 triangles).
 //
 // Winding: counter-clockwise as seen from OUTSIDE the solid (matching
 // terrain_mesh.hpp's CCW-from-above convention for its up-facing patches --
-// "outside" here means from the side the vertex normal points toward). The
-// render pipeline currently culls no faces; item 2b may enable back-face
-// culling once this winding is load-bearing.
+// "outside" here means from the side the vertex normal points toward). This
+// winding is load-bearing: EntityRenderer's pipelines cull back faces.
 // ---------------------------------------------------------------------------
 
 namespace fpsz::render3d {

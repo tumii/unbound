@@ -142,6 +142,11 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
         }
         if (ImGui::BeginTabItem("Timing")) {
             ImGui::Text("render fps: %.1f (physics fixed at 100 Hz)", hud_state.fps);
+            if (hud_state.ping.available) {
+                ImGui::Text("ping: %.0f ms", hud_state.ping.rtt_ms);
+            } else {
+                ImGui::Text("ping: local");
+            }
             ImGui::Text("projectiles: %d", hud_state.projectile_count);
             // Fixed-width label + fixed-width right-justified value: the
             // "us" suffix stays at the same column regardless of how many
@@ -183,6 +188,24 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
         ImGui::EndTabBar();
     }
     ImGui::End();
+}
+
+// Corner offset for the always-visible ping readout below.
+constexpr float k_ping_overlay_margin_x = 12.0f;
+constexpr float k_ping_overlay_margin_y = 12.0f;
+
+void drawPingOverlay(HudState const& hud_state) {
+    char text[16];
+    if (hud_state.ping.available) {
+        // Fixed 3-digit width, clamped, so the corner text never reflows.
+        double const clamped_ms = std::clamp(hud_state.ping.rtt_ms, 0.0, 999.0);
+        std::snprintf(text, sizeof(text), "%3.0f ms", clamped_ms);
+    } else {
+        std::snprintf(text, sizeof(text), "--- ms");
+    }
+    ImGui::GetForegroundDrawList()->AddText(
+        ImVec2(k_ping_overlay_margin_x, k_ping_overlay_margin_y), IM_COL32(255, 255, 255, 255),
+        text);
 }
 
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {
@@ -270,12 +293,15 @@ void drawSpeedGauge(HudState const& hud_state, int window_width, int window_heig
                                    static_cast<float>(window_height) * 0.5f),
                             ImGuiCond_Always,
                             ImVec2(1.0f, 0.5f));  // pivot: right edge, vertically centered
-    ImGui::SetNextWindowBgAlpha(0.35f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    // NoBackground: the gauge draws its own bar background via the draw
+    // list below, so the window itself needs no fill -- just the label +
+    // bar readable straight over the 3D view.
     ImGui::Begin("Speed", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoBackground);
     float const content_start_x = ImGui::GetCursorPosX();
 
     ImGui::SetCursorPosX(content_start_x + content_width - label_size.x);

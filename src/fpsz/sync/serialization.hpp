@@ -32,6 +32,13 @@ std::vector<std::byte> serializePlayerInput(PlayerInputState const& input);
 // fire edge) aren't dropped the way a latest-wins single input is.
 std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs);
 
+// The session's movement constraint -- the server's clamp announcement (its
+// own message on the wire, never part of a snapshot; a snapshot deliberately
+// omits it, see WorldState::constraint). Present plane => clamped to it;
+// absent => unclamped / free heading.
+std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint);
+MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& bytes);
+
 // Decode. Throws std::runtime_error on a bad magic/version or a truncated
 // buffer (any read past the end).
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes);

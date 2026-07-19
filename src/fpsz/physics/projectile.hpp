@@ -40,6 +40,7 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
    public:
     static constexpr double restitution() { return 0.0; }
     static constexpr bool bouncesOnImpact() { return false; }
+    static constexpr bool affectedByGravity() { return true; }
     static constexpr bool hasExplosion() { return false; }
     static constexpr double explosionRadiusMm() { return 0.0; }
     static constexpr double explosionPeakImpulse() { return 0.0; }
@@ -160,6 +161,8 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
     static constexpr KilogramF64 mass() { return k_mass; }
+    // Self-propelled: flies flat, the only kind gravity ignores.
+    static constexpr bool affectedByGravity() { return false; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
@@ -193,11 +196,10 @@ inline constexpr NanosecondI64 k_fuse_lifetime_margin = 1'000'000'000 * ns;  // 
 // Slow, high-arcing, bouncy spheres. Bounces normally off ground/walls
 // for the first bounceWindow; after that, the *next* ground/wall
 // impact detonates instead of bouncing. A hard fuse timer detonates
-// regardless even with no impact at all. Proximity to the ego detonates
-// early too, *independent* of bounceWindow (see
+// regardless even with no impact at all. Past the bounce window,
+// proximity to an agent detonates it early too (see
 // resolveProjectileCollisions's doc comment for why this naturally
-// covers "direct hit on the ego" as well, at any age, without a
-// separate code path).
+// covers "direct hit on an agent" without a separate code path).
 class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
@@ -299,6 +301,9 @@ struct ProjectilePhysicsProperties {
     KilogramF64 mass = 0.0 * kg;
     double restitution = 0.0;
     PerMilliMeterF64 air_drag_coeff = 0.0 / mm;
+    // Discs self-propel on a flat trajectory (the one kind that ignores
+    // gravity); everything else drops ballistically.
+    bool affected_by_gravity = true;
 };
 ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind);
 
@@ -315,6 +320,16 @@ struct ProjectileYieldProperties {
     double explosion_peak_damage = 0.0;   // hitpoints, see ProjectileEntity::explosionPeakDamage()
 };
 ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind);
+
+// A "small" projectile is a fast, low-mass round (the chaingun's) whose
+// ball-vs-ball collisions against another small round are cut entirely (see
+// resolveProjectileCollisions): two smalls pass through each other, while
+// small-vs-large still deflects and large-vs-large is unchanged. Trims the
+// O(n^2) pair work fast bullet swarms dominate and drops the least predictable
+// interaction from the look-ahead sound lead.
+inline constexpr bool isSmall(ProjectileKind kind) {
+    return kind == ProjectileKind::k_chaingun_round;
+}
 
 // "Time to prime"/impact-behavior timing -- shared only by grenade and
 // mortar (every other kind has no use for it at all), so this isn't
@@ -343,7 +358,7 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
 
 // Advances one projectile by one physics tick: gravity, air drag, and
 // bouncing/despawning off terrain/map edges. Pure function of (prev,
-// map, now, slice), like step() for the player -- but unlike step(),
+// map, now, constraint), like step() for the player -- but unlike step(),
 // NOT templated on a compile-time entity type: prev.kind selects which
 // entity's properties apply, via a runtime switch
 // (physicsPropertiesForProjectile et al.), because a std::vector<
@@ -376,31 +391,30 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 // anything.
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now);
 
-// Resolves this tick's ball-vs-ball and ball-vs-ego overlaps: checks
-// every pair of projectiles, and every projectile against the ego's
-// capsule (suit.collisionVolume()), adjusting velocities
+// Resolves this tick's ball-vs-ball and ball-vs-agent overlaps: checks
+// every pair of projectiles (except small-vs-small, see isSmall), and
+// every projectile against each agent's capsule, adjusting velocities
 // (ResolveBodyCollision, collision.hpp) and nudging ball positions apart
 // wherever they currently overlap -- or, for a non-bouncing kind hitting
-// the ego, setting should_despawn instead of bouncing (mirrors
-// stepProjectile's terrain-impact handling, but this is the only place
-// the ego is available, so it has to happen here for ego contact
-// specifically). A grenade past its bounce window additionally detonates
-// via a proximity check (distance to the ego capsule <=
-// proximityRadiusMm) -- since that radius is comfortably larger than any
-// actual ego-contact distance, this naturally covers "the grenade
-// directly hit the ego" too, without a separate code path for that case.
+// an agent, setting should_despawn instead of bouncing (mirrors
+// stepProjectile's terrain-impact handling, but only this function has
+// the agents available, so agent contact has to happen here). A grenade
+// past its bounce window additionally detonates via a proximity check
+// (distance to an agent capsule <= proximityRadiusMm) -- since that
+// radius is comfortably larger than any actual contact distance, this
+// naturally covers "the grenade directly hit an agent" too, without a
+// separate code path for that case.
 //
 // The proximity check is gated by the *same* bounceWindow as
 // stepProjectile's ground/wall bounce-vs-despawn decision -- not active
 // from spawn. A grenade necessarily spawns close to whoever just fired
 // it (within the spawn-clearance margin, a few hundred mm), which is
-// itself well inside the ~800mm proximity radius (ego radius +
-// proximityRadiusMm) -- an ungated check detonated every grenade on its
-// very first tick, before it could ever leave the firer's vicinity (the
-// bug this is guarding against). Gating it the same way ground/wall
-// impacts already are gives the grenade the same grace period to
-// actually travel before anything (terrain *or* the ego) can detonate
-// it early.
+// itself well inside the proximity radius (agent radius +
+// proximityRadiusMm) -- an ungated check would detonate every grenade on
+// its very first tick, before it could ever leave the firer's vicinity.
+// Gating it the same way ground/wall impacts already are gives the
+// grenade the same grace period to actually travel before anything
+// (terrain *or* an agent) can detonate it early.
 //
 // `agents` is every dynamic capsule on the field -- the player ego at index
 // 0, then the uncontrolled bots. Each is a projectile target; its suit

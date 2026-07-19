@@ -27,6 +27,15 @@ struct PhysicsTickTiming {
     int projectile_count = 0;
 };
 
+// The client's measured round-trip time to the server, published by the
+// session thread's ping/pong probe (see session.cpp) for the HUD readout.
+// available=false means "no sample yet" or "not networked" -- distinct
+// from an honest 0ms sample -- so the HUD can show "local" instead.
+struct NetworkPing {
+    bool available = false;
+    double rtt_ms = 0.0;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/current_weapon/
@@ -40,6 +49,7 @@ struct HudState {
     double fps = 0.0;
     PhysicsTickTiming timing;
     int projectile_count = 0;
+    NetworkPing ping;
 };
 
 // The free-floating "Player Debug" window (Player/Timing/Controls tabs):
@@ -47,6 +57,10 @@ struct HudState {
 // prompts, render fps and per-phase tick timing, and the static controls
 // reference text.
 void drawPlayerDebugPanel(HudState const& hud_state);
+
+// Always-visible top-left ping readout (fixed 3-digit width so the corner
+// never shifts), independent of the Player Debug window's Timing tab.
+void drawPingOverlay(HudState const& hud_state);
 
 // The bottom-left pinned health/energy bar overlay.
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height);

@@ -13,7 +13,7 @@ namespace fpsz {
 // (like WorldStepTiming, never part of WorldState and never affecting the next
 // step) surfacing WHO did WHAT to WHOM (damage/deaths) and WHAT HAPPENED WHERE
 // (fires/explosions). The server turns damage/deaths into player stats; sounds
-// and the remote-round-density fix consume fires/explosions. Depends only on
+// and remote shot reconstruction consume fires/explosions. Depends only on
 // neutral DATA headers (core + projectile_kind, never the physics *algorithm*
 // headers), so the deep physics functions that know the events can emit into it
 // without an include cycle -- projectile.hpp includes this, not the reverse.
@@ -50,10 +50,14 @@ struct FireEvent {
 };
 
 // A projectile detonated this tick: `kind` is the source projectile's kind (so
-// the effect can vary by weapon), `position` the blast center.
+// the effect can vary by weapon), `position` the blast center. `projectile_id`
+// is the detonating projectile's stable id -- the key the look-ahead sound lead
+// dedups on, so a pre-scheduled explosion sound isn't played again when the
+// authoritative detonation lands.
 struct ExplosionEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
     ProjectileKind kind = ProjectileKind::k_test_ball;
     Vec3Point<ExactLength> position;  // blast center, mm
 };

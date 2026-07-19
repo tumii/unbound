@@ -24,8 +24,8 @@ namespace fpsz {
 //     Horizontal accel follows the agent input's quantized view_yaw (W/S along
 //     the heading, A/D strafing perpendicular to it); momentum stays
 //     world-space (turning re-aims thrust, it does not rotate velocity). Ski
-//     is omnidirectional. Currently reachable from tests only; the client
-//     toggle and the networked (server-announced) clamp are still to come.
+//     is omnidirectional. Selected by the client's view toggles in local
+//     play, and by the server-announced session clamp in networked play.
 //
 // The default is CLAMPED to the origin/+x slice, matching Slice{}'s own
 // default, so a default-constructed constraint keeps the established clamped

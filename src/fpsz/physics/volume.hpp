@@ -7,10 +7,9 @@ namespace fpsz {
 // data plus the one formula every shape shares.
 //
 // CRTP, not virtual dispatch (this project's static-polymorphism
-// convention, entity.hpp): each concrete shape (Capsule today; Sphere joins
-// once weapons/projectiles get the same treatment) owns its own radius/
-// segment fields, while heightMm()'s formula is written once here instead
-// of being re-derived in every consumer. Unlike PhysicsEntity/SuitEntity,
+// convention, entity.hpp): each concrete shape (Capsule, Sphere) owns its
+// own radius/segment fields, while heightMm()'s formula is written once
+// here instead of being re-derived in every consumer. Unlike PhysicsEntity/SuitEntity,
 // these are regular (non-static) member functions, not static constexpr:
 // a Volume is a runtime *value* (each suit instance has its own numbers),
 // not a compile-time type-level fact.

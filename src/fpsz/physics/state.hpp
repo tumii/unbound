@@ -67,14 +67,18 @@ struct PlayerState {
     // last_jet_press gates the dash double-tap window.
     std::optional<TickPoint> last_damage;
     // Which suit's tunables/dimensions this state belongs to -- the one
-    // piece of "which entity is this" carried in the state itself (since
-    // step() is now templated on the suit, but this state object alone
-    // still flows on to rendering and collision, which need to know how
-    // big this player's capsule is). Defaults to the suit this prototype
-    // started with, pre-refactor.
+    // piece of "which entity is this" carried in the state itself: step()
+    // is templated on the suit, but this state object alone flows on to
+    // rendering and collision, which need to know how big this player's
+    // capsule is.
     SuitType suit_type = SuitType::k_light;
     bool grounded = false;
     bool jetting = false;
+    // Presentation flag: true when this tick's step() had ski friction actually
+    // engaged (grounded, ski held, past the leg-drive gate) -- the "skiing
+    // active" signal the renderer glows the capsule's bottom cap for. Set
+    // deterministically from values step() already computes; never an input.
+    bool skiing = false;
     bool prev_jump_held =
         false;  // for rising-edge jump detection, kept in state so step() stays pure
 
@@ -117,7 +121,7 @@ struct PlayerInputState {
     bool move_left = false;
     bool move_right = false;
     // Second movement axis, consumed only in the unclamped (free-heading) sim
-    // mode (see MovementConstraint / docs/PLAN-first-person.md): accelerate
+    // mode (see MovementConstraint): accelerate
     // forward/back along the input's view_yaw heading. In clamped (slice) mode
     // the sim ignores both -- the heading is the slice direction, and movement
     // is the 1D left/right pair above -- so sampling them is behavior-neutral

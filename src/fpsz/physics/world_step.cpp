@@ -67,8 +67,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // The movement constraint threaded into each agent's step(). `slice` stays
     // the single source of truth for the clamped plane (projectiles + render
     // read it too), so a clamped session rebinds the constraint to it here; an
-    // unclamped (free-heading) session drops the plane entirely. Default
-    // sessions are clamped => byte-identical to the pre-plan sim.
+    // unclamped (free-heading) session drops the plane entirely.
     MovementConstraint const constraint =
         prev.constraint.clamped() ? clampedTo(slice) : freeHeading();
     // Damage attribution is collected only when the caller wants events (the
@@ -79,15 +78,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     next.slice = prev.slice;
     next.constraint = prev.constraint;  // session movement mode is carried forward unchanged
     // The world clock advances by exactly one fixed tick, unconditionally --
-    // never derived from any agent's own timestamp. (It used to copy
-    // agents.front().timestamp, so resetting the front agent for a respawn
-    // dragged the whole world clock backwards, and every client then rejected
-    // all later snapshots as stale -- see netcode_fix_plan.md F2.)
+    // never derived from any agent's own timestamp: an agent-derived clock
+    // lets a respawn reset drag the world clock backwards, making clients
+    // reject all later snapshots as stale.
     next.tick = prev.tick + k_physics_tick_ns * ns;
 
     // Step every agent by its own input (missing input => default/no-keys, the
-    // uncontrolled bots). Timed as one phase (unlike the old code, this now
-    // also covers the bots, not just the ego).
+    // uncontrolled bots).
     auto const agents_start = std::chrono::steady_clock::now();
     next.agents.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
@@ -103,10 +100,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const agents_step_us = microsSince(agents_start);
 
     // Carry projectiles forward, dropping the previous tick's despawned/expired
-    // ones now (the old loop erased them at end-of-tick after publishing, so a
-    // freshly-impacted round is still rendered for its impact frame -- the same
-    // effect here, since this tick's newly-flagged despawns stay in the output
-    // below and are only dropped on the *next* stepWorld).
+    // ones now. This tick's newly-flagged despawns stay in the output below and
+    // are only dropped on the *next* stepWorld, so a freshly-impacted round is
+    // still rendered for its impact frame.
     for (ProjectileState const& p : prev.projectiles) {
         if (p.should_despawn || isProjectileExpired(p, prev.tick)) continue;
         next.projectiles.push_back(p);
@@ -114,8 +110,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
 
     auto const projectiles_start = std::chrono::steady_clock::now();
     // Spawn any fired projectiles before stepping, so a just-fired round takes
-    // its own first stepProjectile on the tick it was created. owner is the
-    // firer's index into `agents` (Phase 1 replaces this with a stable id).
+    // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         if (!agent.fire_requested_this_tick) continue;
@@ -142,7 +137,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
     auto const collision_start = std::chrono::steady_clock::now();
-    // owner is an index into `agents`, so the self-collision grace applies to
+    // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out);
     resolveAgentCollisions(&next.agents);
@@ -164,7 +159,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.spawn_timestamp = next.tick;
         if (events_out != nullptr) {
             events_out->explosions.push_back(
-                ExplosionEvent{next.tick, p.owner, p.kind, explosion.position});
+                ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
         }
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_peak_damage, p.owner, &next.agents,
@@ -176,12 +171,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     });
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
-    // INCLUDED. "I have no body" is the app's death signal now (the published
-    // LocalPlayerView::has_body drives the respawn picker), so the old
-    // keep-the-dead-ego-so-the-app-can-see-armor-0 special case is obsolete --
-    // and it made the host's dead ego linger as a corpse in every world while
-    // a dead joiner vanished. Respawn re-adds by stable id (resetAgent), and
-    // owners are stable agent ids, so removal never invalidates a projectile.
+    // INCLUDED: "I have no body" is the app's death signal (the published
+    // LocalPlayerView::has_body drives the respawn picker). Respawn re-adds by
+    // stable id (resetAgent), and owners are stable agent ids, so removal never
+    // invalidates a projectile.
     // Attribute each death before pruning: the killer is the source of the
     // LAST damage that landed on the victim this tick (== victim for a
     // self/environment kill). All damage flows through applyDamage's events,

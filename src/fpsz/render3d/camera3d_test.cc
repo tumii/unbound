@@ -250,7 +250,7 @@ TEST(WorldToScreenTest, FlagsPointsBehindCamera) {
     EXPECT_NEAR(sp_front.y, h / 2.0, 1e-6);
 }
 
-// --- Slice-plane ray intersection (item 3a) --------------------------------
+// --- Slice-plane ray intersection ------------------------------------------
 
 TEST(IntersectRayWithVerticalPlaneTest, StraightOnHit) {
     // Vertical x-z plane through the world origin (span +x); ray flies at it
