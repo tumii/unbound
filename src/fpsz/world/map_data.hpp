@@ -4,14 +4,18 @@
 #include <string>
 #include <vector>
 
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/world/structure_primitive.hpp"
+
 namespace fpsz {
 
 // Ground height + the unit vector perpendicular to the ground at a
 // sample point. Baked into the map file ahead of time so actors (ego,
 // vehicles, bouncing objects) never need to search for or compute their
-// nearest surface at runtime.
+// nearest surface at runtime. Height is typed (the physics interface);
+// the normal stays a plain unit vector.
 struct GroundSample {
-    double height_mm = 0.0;
+    MilliMeterF64 height_mm = 0.0 * mm;
     double normal_x = 0.0;
     double normal_y = 0.0;
     double normal_z = 1.0;
@@ -29,12 +33,14 @@ struct MapLayer {
     std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
 };
 
-// An entire map: physical extent + one or more height layers.
+// An entire map: physical extent + one or more height layers + the structure
+// primitives (verticals/overhangs the single-valued heightfield cannot hold).
 struct GameMap {
     double width_m = 0.0;
     double depth_m = 0.0;
     double cell_size_m = 0.0;
     std::vector<MapLayer> layers;
+    std::vector<StructurePrimitive> structures;
 };
 
 // Loads a .fpsmap file written by SaveMap(). Throws std::runtime_error on
@@ -48,6 +54,6 @@ void saveMap(GameMap const& map, std::string const& path);
 // Bilinear-samples layer 0's height and normal at world (x, y), given in
 // millimeters. World (0, 0) is the map's horizontal center; out-of-range
 // coordinates clamp to the map edge.
-GroundSample sampleGround(GameMap const& map, double x_mm, double y_mm);
+GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace fpsz

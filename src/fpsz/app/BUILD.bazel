@@ -59,14 +59,140 @@ cc_test(
     ],
 )
 
+# Tuning-constant leaves: plain constexpr data shared by the render loop and the
+# app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
+cc_library(
+    name = "view_tuning",
+    hdrs = ["view_tuning.hpp"],
+    deps = ["//third_party/sdl3"],
+)
+
+cc_library(
+    name = "hud_overlay_tuning",
+    hdrs = ["hud_overlay_tuning.hpp"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/physics",
+        "@imgui",
+    ],
+)
+
+cc_library(
+    name = "entity_visual_tuning",
+    hdrs = ["entity_visual_tuning.hpp"],
+    deps = [
+        "//src/fpsz/render",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
+cc_library(
+    name = "suit_render",
+    srcs = ["suit_render.cpp"],
+    hdrs = ["suit_render.hpp"],
+    deps = [
+        ":session",
+        "//src/fpsz/core",
+        "//src/fpsz/physics",
+        "//src/fpsz/render",
+        "//src/fpsz/render3d:camera3d",
+        "//src/fpsz/render3d:entity_renderer",
+    ],
+)
+
+# Per-frame 3D camera placement + map-select terrain pick.
+cc_library(
+    name = "view_cameras",
+    srcs = ["view_cameras.cpp"],
+    hdrs = ["view_cameras.hpp"],
+    deps = [
+        ":suit_render",
+        ":view_tuning",
+        "//src/fpsz/core",
+        "//src/fpsz/physics",
+        "//src/fpsz/render3d:camera3d",
+        "//src/fpsz/render3d:entity_renderer",
+        "//src/fpsz/render3d:heightfield_pick",
+        "//src/fpsz/world",
+    ],
+)
+
+# 3D entity-pass per-agent effects (skiing glow, thruster plume).
+cc_library(
+    name = "entity_effects",
+    srcs = ["entity_effects.cpp"],
+    hdrs = ["entity_effects.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        ":suit_render",
+        "//src/fpsz/physics",
+        "//src/fpsz/render3d:camera3d",
+        "//src/fpsz/render3d:entity_renderer",
+        "//third_party/sdl3",
+    ],
+)
+
+# 3D ImGui HUD overlays (crosshair, hit marker, nameplate, attach arrow, debug
+# force widget, scoreboard).
+cc_library(
+    name = "hud_overlays",
+    srcs = ["hud_overlays.cpp"],
+    hdrs = ["hud_overlays.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        ":hud_overlay_tuning",
+        ":session",
+        ":suit_render",
+        "//src/fpsz/physics",
+        "//src/fpsz/render",
+        "//src/fpsz/render3d:camera3d",
+        "//src/fpsz/render3d:entity_renderer",
+        "//src/fpsz/world",
+        "@imgui",
+    ],
+)
+
+# Net-role argv parsing + config-panel process launcher.
+cc_library(
+    name = "net_launch",
+    srcs = ["net_launch.cpp"],
+    hdrs = ["net_launch.hpp"],
+    deps = [
+        "//src/fpsz/serve",
+    ],
+)
+
+# GameConfig binding names -> live SDL scancodes / mouse masks.
+cc_library(
+    name = "binding_resolve",
+    srcs = ["binding_resolve.cpp"],
+    hdrs = ["binding_resolve.hpp"],
+    deps = [
+        "//src/fpsz/config",
+        "//src/fpsz/input",
+        "//third_party/sdl3",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, and the render loop.
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":binding_resolve",
+        ":entity_effects",
+        ":entity_visual_tuning",
+        ":hud_overlay_tuning",
+        ":hud_overlays",
+        ":net_launch",
         ":projectile_tracer",
         ":session",
+        ":suit_render",
+        ":view_cameras",
+        ":view_tuning",
         "//src/fpsz/audio:sound",
         "//src/fpsz/audio:sound_player",
         "//src/fpsz/config",
@@ -79,6 +205,7 @@ cc_binary(
         "//src/fpsz/render3d:entity_renderer",
         "//src/fpsz/render3d:heightfield_pick",
         "//src/fpsz/render3d:star_renderer",
+        "//src/fpsz/render3d:structure_renderer",
         "//src/fpsz/render3d:terrain_renderer",
         "//src/fpsz/sync",
         "//src/fpsz/world",

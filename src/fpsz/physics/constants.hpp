@@ -42,6 +42,52 @@ inline constexpr double k_impact_bounce_fraction = 0.05;
 
 inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact tolerance
 
+// A structure contact whose outward normal is this close to horizontal
+// (|normal.z| below this) is treated as a vertical wall -- resolved with
+// resolveWallImpact, which never bleeds horizontal impact energy into fall
+// speed. Steeper faces (a ramp, a box top/underside) resolve like ground via
+// resolveImpactVelocity. Support classification (standing/skiing on a face) is
+// a later phase; this only splits the push-out response.
+inline constexpr double k_structure_wall_max_normal_z = 0.5;
+
+// Skiable-support classification (structures only -- terrain support is
+// unchanged). A structure face becomes SUPPORT (stand/ski surface: cancels
+// gravity's into-face component, feeds the walk/ski accel normal) rather than a
+// mere push-out obstacle per these thresholds. Loose seeds, hand-tuned by
+// playtest.
+//
+// Walking (not actively skiing): a face supports only if its outward normal is
+// within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 =
+// up to vertical). A steeper face is a wall you slide off.
+inline constexpr double k_walk_support_cos = 0.5;  // ~60 deg off flat still walkable
+// Actively skiing drops the angle cap entirely (any face is ridable) once
+// tangential speed reaches k_ski_min_speed; a ride stays attached until speed
+// falls below the lower k_ski_detach_speed (the hysteresis gap, detach < min),
+// then gravity peels the body off the face.
+inline constexpr Speed k_ski_min_speed = 8000.0 * mm / s;     // 8 m/s: attach at speed
+inline constexpr Speed k_ski_detach_speed = 5000.0 * mm / s;  // 5 m/s: fall off below this
+// Contact-distance hysteresis band: a fresh attach needs the capsule within
+// k_support_attach_mm of the face; once attached it stays until past the wider
+// k_support_detach_mm, so a face doesn't flicker support<->obstacle at the edge.
+inline constexpr double k_support_attach_mm = 30.0;
+inline constexpr double k_support_detach_mm = 100.0;
+
+// Attachment angle gating. A FRESH ski attach (agent not already attached) only
+// grips a face whose outward normal is within 90 deg of vertical plus this slack
+// (normal.z >= -k_attach_overhang_slack): flat ground through a plumb wall grip,
+// an overhang/ceiling does not. A body already attached MAY ride past vertical
+// (a pipe's inside curve) only if the new normal stays within
+// k_attach_continue_cos of the previous attachment normal (a smooth curve, not a
+// wall->ceiling right-angle snap) AND the face's curvature supplies enough
+// centripetal accel to cover gravity pulling it off (v_perp^2 / r >=
+// -normal.z * g). Flat faces have no curvature, so they never hold past vertical.
+inline constexpr double k_attach_overhang_slack = 0.035;  // ~2 deg past vertical
+inline constexpr double k_attach_continue_cos = 0.8;      // max normal jump to keep riding
+// The stored attachment normal is quantized to this many fixed-point units per
+// unit length before it enters authoritative state / the wire (int16 per axis),
+// so a locally-simulated agent and one reconstructed from a snapshot agree.
+inline constexpr double k_attach_normal_scale = 10000.0;
+
 // Stiction: below this speed, with no run/ski input, an *extra*
 // deceleration is added on top of normal ground friction -- 0 extra at
 // k_stiction_speed, growing linearly as speed drops, maxing out at v=0.

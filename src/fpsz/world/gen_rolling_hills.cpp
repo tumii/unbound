@@ -7,39 +7,304 @@
 namespace {
 
 constexpr double k_pi = 3.14159265358979323846;
+constexpr double k_pi_half = k_pi / 2.0;
+constexpr double k_mm = 1000.0;  // metres -> millimetres
 
-// Uniform scale of the whole height function -- scales the gradient
-// identically, so the terrain shape is unchanged.
-constexpr double k_amplitude_scale = 1.5;
+// --- Terrain height ---------------------------------------------------------
+// The map is a large radial bowl (lowest at the centre, rim ~k_bowl_depth_m
+// higher) with the rolling-hills field layered on top. EVERY term is even in
+// y: the bowl via y^2 and the hills via cos(y/L), so h(x,y) == h(x,-y) and
+// dh/dy is exactly 0 along the y=0 slice -- the load-bearing invariant for the
+// 2D/clamped slice mode and for north/south gameplay symmetry.
 
-// All y-dependence is via cos(y / L) terms, whose derivative is zero at
-// y=0 by construction: along the y=0 slice (the only one 2D rendering/
-// controls visit) the ground normal's y-component is exactly 0, so
-// nothing ever pushes the player off that slice.
-double heightM(double x, double y) {
-    return k_amplitude_scale *
+// Uniform scale of the hills field only -- scales its gradient identically, so
+// the hill shape is unchanged.
+constexpr double k_hills_amplitude_scale = 1.5;
+
+// Radial bowl: 0 at the centre, rising to k_bowl_depth_m at a distance of
+// k_bowl_radius_m along an axis (the half-extent), so the rim sits ~10 m above
+// the centre. Purely x^2/y^2 -- a clean analytic gradient, no sqrt, even in y.
+constexpr double k_bowl_depth_m = 100.0;
+constexpr double k_bowl_radius_m = 800.0;
+
+double hillsM(double x, double y) {
+    return k_hills_amplitude_scale *
            (6.0 * std::sin(2.0 * k_pi * x / 220.0) * std::cos(2.0 * k_pi * y / 300.0) +
             3.0 * std::sin(2.0 * k_pi * x / 90.0) * std::cos(2.0 * k_pi * y / 150.0) +
             2.0 * std::cos(2.0 * k_pi * y / 400.0));
 }
 
+double bowlM(double x, double y) {
+    return k_bowl_depth_m * (x * x + y * y) / (k_bowl_radius_m * k_bowl_radius_m);
+}
+
+double heightM(double x, double y) { return bowlM(x, y) + hillsM(x, y); }
+
 void heightGradient(double x, double y, double* dhdx, double* dhdy) {
-    *dhdx = k_amplitude_scale * (6.0 * (2.0 * k_pi / 220.0) * std::cos(2.0 * k_pi * x / 220.0) *
-                                     std::cos(2.0 * k_pi * y / 300.0) +
-                                 3.0 * (2.0 * k_pi / 90.0) * std::cos(2.0 * k_pi * x / 90.0) *
-                                     std::cos(2.0 * k_pi * y / 150.0));
-    *dhdy = k_amplitude_scale * (-6.0 * std::sin(2.0 * k_pi * x / 220.0) * (2.0 * k_pi / 300.0) *
-                                     std::sin(2.0 * k_pi * y / 300.0) -
-                                 3.0 * std::sin(2.0 * k_pi * x / 90.0) * (2.0 * k_pi / 150.0) *
-                                     std::sin(2.0 * k_pi * y / 150.0) -
-                                 2.0 * (2.0 * k_pi / 400.0) * std::sin(2.0 * k_pi * y / 400.0));
+    double const bowl_dx = k_bowl_depth_m * 2.0 * x / (k_bowl_radius_m * k_bowl_radius_m);
+    double const bowl_dy = k_bowl_depth_m * 2.0 * y / (k_bowl_radius_m * k_bowl_radius_m);
+    *dhdx = bowl_dx + k_hills_amplitude_scale *
+                          (6.0 * (2.0 * k_pi / 220.0) * std::cos(2.0 * k_pi * x / 220.0) *
+                               std::cos(2.0 * k_pi * y / 300.0) +
+                           3.0 * (2.0 * k_pi / 90.0) * std::cos(2.0 * k_pi * x / 90.0) *
+                               std::cos(2.0 * k_pi * y / 150.0));
+    *dhdy = bowl_dy + k_hills_amplitude_scale *
+                          (-6.0 * std::sin(2.0 * k_pi * x / 220.0) * (2.0 * k_pi / 300.0) *
+                               std::sin(2.0 * k_pi * y / 300.0) -
+                           3.0 * std::sin(2.0 * k_pi * x / 90.0) * (2.0 * k_pi / 150.0) *
+                               std::sin(2.0 * k_pi * y / 150.0) -
+                           2.0 * (2.0 * k_pi / 400.0) * std::sin(2.0 * k_pi * y / 400.0));
+}
+
+// A box at an explicit world height (not grounded) -- used by the elevated
+// bridge, whose deck is a level slab regardless of the terrain below it.
+fpsz::StructurePrimitive levelBox(double x_m, double y_m, double z_m, double half_x_m,
+                                  double half_y_m, double half_h_m) {
+    fpsz::StructurePrimitive s;
+    s.kind = fpsz::StructureKind::k_box;
+    s.center_x_mm = x_m * k_mm;
+    s.center_y_mm = y_m * k_mm;
+    s.center_z_mm = z_m * k_mm;
+    s.half_x_mm = half_x_m * k_mm;
+    s.half_y_mm = half_y_m * k_mm;
+    s.half_z_mm = half_h_m * k_mm;
+    return s;
+}
+
+// ============================================================================
+// House complex -- a modest two-floor, multi-room building. OrientedBox walls/
+// floors/roof; an exterior Wedge ramp on one side face rises from ground to roof
+// (the interior is reached by jetting up one floor). Built in a local frame
+// centered on (cx, cy) and grounded on the terrain under that center, then placed
+// as mirrored north/south pairs: y_sign flips only the local y, so the south
+// house is the exact y=0 mirror of the north one (the ramp runs along local +x,
+// unaffected by the flip -> a true reflection onto the same side face).
+// ============================================================================
+constexpr double k_house_bridge_gap_m = 20.0;  // clearance from the bridge's y-end to each house
+constexpr double k_house_half_fp_m = 7.0;      // 14 m square footprint
+constexpr double k_house_wall_t_m = 0.15;      // half wall/slab thickness
+constexpr double k_house_floor_h_m = 3.5;      // floor-to-floor height
+constexpr double k_house_door_half_m = 1.5;    // doorway half-width
+constexpr double k_house_wall_half_h_m = k_house_floor_h_m / 2.0;
+
+// Exterior roof ramp (local frame): a Wedge on the -x wall, high edge flush with
+// that wall at roof height, low edge on the ground beyond it.
+constexpr double k_house_ramp_run_m = 9.0;     // horizontal run of the roof ramp
+constexpr double k_house_ramp_half_w_m = 1.5;  // half width of the roof ramp
+
+struct HouseFrame {
+    double cx_m = 0.0;
+    double cy_m = 0.0;
+    double y_sign = 1.0;
+    double ground_z_m = 0.0;
+
+    // Local (lx, ly, lz) -> a grounded box at world coordinates.
+    fpsz::StructurePrimitive box(double lx, double ly, double lz, double hx, double hy,
+                                 double hz) const {
+        return levelBox(cx_m + lx, cy_m + y_sign * ly, ground_z_m + lz, hx, hy, hz);
+    }
+};
+
+// One floor's perimeter: back/left/right solid walls + a front (-y) wall split
+// by a central doorway, at local height `cz` (wall center), all half-height wh.
+void appendPerimeter(fpsz::GameMap& map, HouseFrame const& f, double cz, double wh) {
+    double const fp = k_house_half_fp_m;
+    double const t = k_house_wall_t_m;
+    double const d = k_house_door_half_m;
+    map.structures.push_back(f.box(0.0, fp - t, cz, fp, t, wh));     // back (+y)
+    map.structures.push_back(f.box(-(fp - t), 0.0, cz, t, fp, wh));  // left (-x)
+    map.structures.push_back(f.box(fp - t, 0.0, cz, t, fp, wh));     // right (+x)
+    double const seg_half = (fp - d) / 2.0;                          // front (-y), split
+    double const seg_cx = (fp + d) / 2.0;
+    map.structures.push_back(f.box(-seg_cx, -(fp - t), cz, seg_half, t, wh));
+    map.structures.push_back(f.box(seg_cx, -(fp - t), cz, seg_half, t, wh));
+    // Interior divider along y=0 with a central doorway -> two rooms per floor.
+    double const int_half = (fp - 1.0) / 2.0;
+    map.structures.push_back(f.box(-(1.0 + int_half), 0.0, cz, int_half, t, wh));
+    map.structures.push_back(f.box(1.0 + int_half, 0.0, cz, int_half, t, wh));
+}
+
+void appendHouse(fpsz::GameMap& map, double cx_m, double cy_m, double y_sign) {
+    HouseFrame const f{cx_m, cy_m, y_sign, heightM(cx_m, cy_m)};
+    double const fp = k_house_half_fp_m;
+    double const t = k_house_wall_t_m;
+    double const wh = k_house_wall_half_h_m;
+    double const fh = k_house_floor_h_m;
+
+    // Slabs: ground (top flush with terrain), a solid second floor (top at fh),
+    // roof (standable, top just above the walls).
+    map.structures.push_back(f.box(0.0, 0.0, -t, fp, fp, t));            // ground slab
+    map.structures.push_back(f.box(0.0, 0.0, fh - t, fp, fp, t));        // second-floor slab
+    map.structures.push_back(f.box(0.0, 0.0, 2.0 * fh + t, fp, fp, t));  // roof slab
+
+    appendPerimeter(map, f, wh, wh);       // ground floor walls (z in [0, fh])
+    appendPerimeter(map, f, fh + wh, wh);  // second floor walls (z in [fh, 2fh])
+
+    // Exterior roof ramp: a Wedge whose slope rises along local +x, its high edge
+    // flush against the -x wall (x = -fp) at the roof top, its low edge on the
+    // ground beyond it. Placed on the -x face so the y_sign flip mirrors it to
+    // the same side on the south house.
+    double const roof_top = 2.0 * fh + 2.0 * t;  // top surface of the roof slab
+    double const ramp_hx = k_house_ramp_run_m / 2.0;
+    fpsz::StructurePrimitive ramp =
+        f.box(-fp - ramp_hx, 0.0, roof_top / 2.0, ramp_hx, k_house_ramp_half_w_m, roof_top / 2.0);
+    ramp.kind = fpsz::StructureKind::k_wedge;
+    map.structures.push_back(ramp);
+}
+
+// ============================================================================
+// Bridge -- an elevated level deck spanning the low centre of the bowl along the
+// y (north-south) axis, self-mirror-symmetric about y=0. Built as
+// k_bridge_unit_count identical units chained contiguously along y (odd count ->
+// the middle unit straddles y=0, the rest mirror in pairs), each keeping its own
+// gap. Cross-section (along x):
+//   vertical wall | quarter-pipe | flat 10 m deck | quarter-pipe | vertical wall
+// The quarter-pipes are skiable transitions from the flat up to 3 m walls. In
+// the middle third of each unit the deck slab and its pipes are removed (from-
+// below access), leaving the two side walls free-standing (wall-grinding) plus a
+// thin central divider spanning the gap. The level deck stays below the bowl's
+// rising rim only near the centre, so the chain length is bounded to keep it
+// elevated end to end.
+// ============================================================================
+constexpr double k_bridge_deck_z_m = 14.0;           // world height of the deck top
+constexpr double k_bridge_half_len_m = 50.0;         // half length of one unit along y
+constexpr int k_bridge_unit_count = 5;               // odd -> middle unit straddles y=0
+constexpr double k_bridge_gap_fraction = 1.0 / 3.0;  // middle third of each unit is the gap
+constexpr double k_bridge_half_width_m = 5.0;        // 10 m flat deck
+constexpr double k_bridge_slab_half_h_m = 0.3;
+constexpr double k_bridge_qpipe_radius_m = 2.0;
+constexpr double k_bridge_wall_half_t_m = 0.2;
+constexpr double k_bridge_wall_half_h_m = 1.5;  // 3 m tall vertical walls
+constexpr double k_bridge_center_wall_half_t_m = 0.15;
+constexpr double k_bridge_center_wall_half_h_m = 2.0;
+// Outer wall x-offset from the deck centre.
+constexpr double k_bridge_wall_x_m =
+    k_bridge_half_width_m + k_bridge_qpipe_radius_m + k_bridge_wall_half_t_m;
+
+// One deck end-section (a flat slab + its two quarter-pipes) centered at
+// section_cy with the given half-length along y.
+void appendBridgeSection(fpsz::GameMap& map, double section_cy, double section_half_len) {
+    double const zt = k_bridge_deck_z_m;
+    double const hw = k_bridge_half_width_m;
+    double const r = k_bridge_qpipe_radius_m;
+    // Flat deck slab (top at zt).
+    map.structures.push_back(levelBox(0.0, section_cy, zt - k_bridge_slab_half_h_m, hw,
+                                      section_half_len, k_bridge_slab_half_h_m));
+    // Quarter-pipes: axis a radius above the deck at each flat edge, sweeping up
+    // to a vertical face at the wall. +x pipe yaw 0, -x pipe yaw pi (mirrored).
+    for (double side : {1.0, -1.0}) {
+        fpsz::StructurePrimitive pipe;
+        pipe.kind = fpsz::StructureKind::k_arc;
+        pipe.center_x_mm = side * hw * k_mm;
+        pipe.center_y_mm = section_cy * k_mm;
+        pipe.center_z_mm = (zt + r) * k_mm;
+        pipe.yaw_rad = side > 0.0 ? 0.0 : k_pi;
+        pipe.radius_mm = r * k_mm;
+        pipe.sweep_rad = k_pi_half;
+        pipe.length_mm = 2.0 * section_half_len * k_mm;
+        pipe.arc_concave = true;
+        map.structures.push_back(pipe);
+    }
+}
+
+// One bridge unit centered at unit_cy along y: two solid end-sections flanking a
+// central gap, two full-length side walls (free-standing across the gap), and a
+// divider spanning the gap. Internally symmetric about unit_cy.
+void appendBridgeUnit(fpsz::GameMap& map, double unit_cy) {
+    double const half_len = k_bridge_half_len_m;
+    double const gap_half = half_len * k_bridge_gap_fraction;
+    double const sec_half = (half_len - gap_half) / 2.0;
+    double const sec_cy = gap_half + sec_half;
+    appendBridgeSection(map, unit_cy + sec_cy, sec_half);
+    appendBridgeSection(map, unit_cy - sec_cy, sec_half);
+
+    // Side walls: continuous full length, so they stand free across the gap.
+    double const wall_z = k_bridge_deck_z_m + k_bridge_wall_half_h_m;
+    for (double side : {1.0, -1.0}) {
+        map.structures.push_back(levelBox(side * k_bridge_wall_x_m, unit_cy, wall_z,
+                                          k_bridge_wall_half_t_m, half_len,
+                                          k_bridge_wall_half_h_m));
+    }
+    // Central divider spanning the gap along y (wall to grind in open air).
+    map.structures.push_back(levelBox(0.0, unit_cy, k_bridge_deck_z_m,
+                                      k_bridge_center_wall_half_t_m, gap_half,
+                                      k_bridge_center_wall_half_h_m));
+}
+
+// Chain the units contiguously (pitch = one unit's full length) about y=0.
+void appendBridge(fpsz::GameMap& map) {
+    double const unit_span = 2.0 * k_bridge_half_len_m;
+    int const half = k_bridge_unit_count / 2;
+    for (int k = -half; k <= half; ++k) {
+        appendBridgeUnit(map, static_cast<double>(k) * unit_span);
+    }
+}
+
+// ============================================================================
+// Circular track -- a ring of alternating half-pipe / three-quarter-pipe arcs,
+// centred in x/y on the bowl's low point but held at a fixed world height well
+// above the bridge -- a "flying" park reachable only by jetting up to it, not
+// grounded on the terrain below. Placed parametrically around a circle; an even
+// segment count with type-by-parity and yaw == angle makes the whole ring
+// exactly mirror-symmetric about y=0.
+// ============================================================================
+// Ring radius: doubled so each element's along-track length (seg_len below)
+// doubles at the same segment count and gap fraction -- segments still fill 65%
+// of their slot, so they cannot overlap.
+constexpr double k_track_radius_m = 80.0;
+constexpr double k_track_pipe_radius_m = 3.0;
+constexpr int k_track_segment_count = 8;       // even -> y=0 symmetric
+constexpr double k_track_gap_fraction = 0.35;  // fraction of each slot left open
+// Ridge = top of the bridge's 3 m walls, the highest point of the bridge structure.
+constexpr double k_bridge_ridge_z_m = k_bridge_deck_z_m + 2.0 * k_bridge_wall_half_h_m;
+constexpr double k_track_clearance_above_ridge_m = 2.0;  // gap between the ridge and the track
+// Fixed world height of the track's ride surface (not terrain-following).
+constexpr double k_track_elevation_z_m = k_bridge_ridge_z_m + k_track_clearance_above_ridge_m;
+
+void appendTrack(fpsz::GameMap& map) {
+    double const slot_arc = 2.0 * k_pi * k_track_radius_m / k_track_segment_count;
+    double const seg_len = (1.0 - k_track_gap_fraction) * slot_arc;
+    for (int i = 0; i < k_track_segment_count; ++i) {
+        double const theta = 2.0 * k_pi * i / k_track_segment_count;
+        double const x = k_track_radius_m * std::cos(theta);
+        double const y = k_track_radius_m * std::sin(theta);
+        fpsz::StructurePrimitive seg;
+        seg.kind = fpsz::StructureKind::k_arc;
+        seg.center_x_mm = x * k_mm;
+        seg.center_y_mm = y * k_mm;
+        seg.center_z_mm = (k_track_elevation_z_m + k_track_pipe_radius_m) * k_mm;
+        seg.yaw_rad = theta;  // extrusion runs tangent to the ring
+        seg.radius_mm = k_track_pipe_radius_m * k_mm;
+        seg.sweep_rad = (i % 2 == 0) ? k_pi : 3.0 * k_pi_half;  // half / three-quarter
+        seg.length_mm = seg_len * k_mm;
+        seg.arc_concave = true;
+        map.structures.push_back(seg);
+    }
+}
+
+// Total y half-span of the chained bridge (its north/south end position).
+constexpr double k_bridge_chain_half_span_m =
+    (k_bridge_unit_count / 2) * (2.0 * k_bridge_half_len_m) + k_bridge_half_len_m;
+// North/south house center: just past each bridge end, along y. Houses are 14 m
+// wide (> the ~14.8 m bridge footprint), so a left/right split at each end has no
+// room -- one house per end instead of the two side-by-side pairs used before.
+constexpr double k_house_offset_y_m =
+    k_bridge_chain_half_span_m + k_house_bridge_gap_m + k_house_half_fp_m;
+
+void appendStructures(fpsz::GameMap& map) {
+    appendBridge(map);
+    appendTrack(map);
+    // A mirrored north/south house pair, straddling the deck's x=0 centerline so
+    // exiting either end of the bridge leads straight into a house.
+    appendHouse(map, 0.0, k_house_offset_y_m, 1.0);    // north
+    appendHouse(map, 0.0, -k_house_offset_y_m, -1.0);  // south
 }
 
 }  // namespace
 
 int main() {
-    constexpr double k_width_m = 800.0;
-    constexpr double k_depth_m = 800.0;
+    constexpr double k_width_m = 1600.0;
+    constexpr double k_depth_m = 1600.0;
     constexpr double k_cell_size_m = 4.0;
 
     fpsz::MapLayer layer;
@@ -72,9 +337,11 @@ int main() {
     map.cell_size_m = k_cell_size_m;
     map.layers.push_back(std::move(layer));
 
-    std::string const out_path = "maps/rolling_hills_800x800.fpsmap";
+    appendStructures(map);
+
+    std::string const out_path = "maps/rolling_hills_1600x1600.fpsmap";
     fpsz::saveMap(map, out_path);
-    std::printf("wrote %s (%u x %u grid)\n", out_path.c_str(), map.layers[0].grid_width,
-                map.layers[0].grid_height);
+    std::printf("wrote %s (%u x %u grid, %zu structures)\n", out_path.c_str(),
+                map.layers[0].grid_width, map.layers[0].grid_height, map.structures.size());
     return 0;
 }

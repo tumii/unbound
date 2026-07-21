@@ -70,23 +70,76 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
   fire/impact event stream travels the wire
   ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase 3).
 
-## Sequenced BEFORE PLAN-structures Phase 0 (user, 2026-07-18)
+## Refactor gates (2026-07-19/21)
 
-- **main.cpp cleanup.** `app/main.cpp` shall hold ONLY main-loop
-  orchestration. Tuning constants (trail sizes, tracer/camera/crosshair
-  knobs, …) move to dedicated tuning headers shared by the 2D and 3D render
-  pipelines; the accumulated helpers (nameplates, tracers, view state
-  machine, hit marker, …) move to focused app-layer modules.
-- **Bazel target-cut review.** Aim: a clean dependency graph — standalone
-  physics, input, render, net — so parts can be replaced without affecting
-  the others; common constants separated; data separated from algorithm so
-  multiple targets can share the same data leafs.
-- **mp-units expansion estimate.** The user is considering moving further
-  targets to strong-unit (mp-units) representation, casting down to raw
-  floats/ints only at true boundaries (e.g. render-library calls) — estimate
-  the overhead/gain before committing (analysis in progress).
+Originally sequenced before PLAN-structures; the user started structures
+first, then greenlit these to run concurrently with hands-on physics
+tuning (2026-07-21), reasoning the moves are orthogonal to constant values.
+
+- **main.cpp cleanup — DONE.** `app/main.cpp` cut from 2446 to 1487 lines,
+  now holds only setup/init and the frame loop. Tuning constants split into
+  `app/view_tuning.hpp`, `app/hud_overlay_tuning.hpp`,
+  `app/entity_visual_tuning.hpp`; helpers into `app/suit_render.*`,
+  `app/view_cameras.*`, `app/entity_effects.*`, `app/hud_overlays.*`,
+  `app/net_launch.*`, `app/binding_resolve.*` (each a `cc_library`). Verbatim
+  relocation, verified byte-identical constant values and full suite green.
+  The mouselook/view-mode state machine deliberately stays in `main()` (it
+  closes over ~10 pieces of loop-owned mutable state — genuine orchestration,
+  not a leftover helper).
+- **Bazel target-cut review — analysis done, not yet implemented.**
+  `docs/ANALYSIS-bazel-targets.md` — primary finding is `physics` bundling
+  data headers with algorithm `.cpp`s, forcing render/input/net/sync to link
+  the whole sim kernel just to name `WorldState`/`PlayerState`; recommends
+  extracting a `physics:data` leaf target first (~0.5-1 day), then repointing
+  the five data-only consumers at it (~0.5 day). Awaits a greenlight to
+  execute.
+- **mp-units expansion — DONE.** Both moves from
+  `docs/ANALYSIS-mpunits-expansion.md` landed: the physics dimension
+  sub-island (`volume.hpp`, suit/projectile/explosion radii) and
+  `world/map_data`'s interface (`sampleGround`, `GroundSample::height_mm`)
+  are now `MilliMeterF64`-typed (see STATUS.md). Compile-time-only —
+  `replay_test`/`serialization_test` force-run and confirmed byte-identical,
+  proving no constant value changed, only its type.
+
+## To-be-planned (queued behind the current plans; user 2026-07-19)
+
+Drafts-as-basis only — detailed plans come after PLAN-structures and the
+pre-structures gates are done. Interdependencies noted.
+
+- **Config single source of truth → generated schema + menus.** Config
+  parameters are declared once in a .hpp (field, type, constraint — e.g.
+  "color must be a hex code", "keybind"); a json/yaml schema is GENERATED
+  from it, and both the web panel and the future in-game menu render
+  themselves from that schema. Adding a configurable field = one .hpp edit,
+  everything else follows.
+- **In-game menu reusing the web interface's code.** The in-game menu (key
+  binds etc.) shall share the web UI's implementation with minimal effort —
+  investigate embedding/rendering the same generated-schema UI in-game
+  rather than a parallel ImGui implementation.
+- **Config restructuring: per-domain named configs.** Split into graphics /
+  key binds / loadouts / player options / HUD configs; a checked-in default
+  for each; config screens (web or in-game) can LOAD a named config and SAVE
+  the current one under a name (shareable), enforced naming like
+  `default.hud.cfg`, `myname.keys.cfg`, `someoneelses.loadouts.cfg`.
+- **Map overview functionality** (prerequisite for spawn flow below): from
+  the game state, generate a simple 2D overview — map with symbols for
+  agents, simplified projectiles — used as (a) a minimap, (b) a full map
+  overlay for tactical reading and respawn-location setting, (c) a
+  low-fidelity live "watch" view on the web interface.
+- **Spawn flow rework** (depends on map overview): spawn position+direction
+  is REMEMBERED and settable any time from the map screen (M overlays the
+  map in-game); dying (or pressing K) shows the map with a 3 s respawn
+  countdown — keeping the old position spawns after 3 s, picking a new one
+  resets the countdown.
 
 ## Backlog — user-requested, unscheduled (2026-07-17)
+
+- **Attached-capsule visual tilt** (user 2026-07-20): when a player is
+  attached to a structure surface (wall/pipe wall-ride), tilt the rendered
+  capsule to HALF the attachment angle from vertical (e.g. 45° model tilt on
+  a 90° wall) — visual clarity for observer and self, mirroring the ski-bowl
+  indicator idea. Purely presentational (both render paths); do not touch
+  the sim's actual capsule collision volume.
 
 - **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
   yet): holding a button (e.g. Shift) draws a translucent predicted flight
@@ -132,11 +185,14 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
 ## 3D render path (deferred, non-blocking)
 
-- **Runtime `2d ↔ 3d` backend switching** — committed (user 2026-07-18; the
-  default-flip question is dropped in its favor): pressing the side-view
-  toggle (X) again shall flip the side view between the 2D and 3D render
-  backends, which needs SDL_Renderer ↔ SDL_GPU teardown/re-init on the live
-  window. Scheduled next.
+- **Runtime `2d ↔ 3d` backend switching — implemented, then PARKED with a
+  narrowed design** (user 2026-07-19): the swap works (X cycles side-3D ↔
+  side-2D; hosts re-clamp their session on X), but the intended availability
+  is narrower — only in SOLO play, or when the SERVER was started in 2D/
+  clamped mode (forcing every client onto that slice; clients may still
+  *render* 3D there). Do not invest further until picked back up; when
+  resumed, add that gating (the current host-side X-re-clamps-the-session
+  behavior is superseded by it).
 - **Chase camera can clip through terrain** — the side/chase camera doesn't
   collide with the heightfield, so a hill between camera and ego cuts the
   view. Deliberately deferred (user, 2026-07-17): the side view is a stepping

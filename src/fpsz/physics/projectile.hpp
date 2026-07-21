@@ -42,7 +42,7 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     static constexpr bool bouncesOnImpact() { return false; }
     static constexpr bool affectedByGravity() { return true; }
     static constexpr bool hasExplosion() { return false; }
-    static constexpr double explosionRadiusMm() { return 0.0; }
+    static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
     static constexpr double explosionPeakImpulse() { return 0.0; }
     // Peak splash-damage hitpoints at the blast center, falling off with
     // distance (see explosion.hpp) -- separate from, and in addition to,
@@ -118,7 +118,7 @@ class TestBall : public ProjectileEntity<TestBall> {
 
    private:
     static constexpr KilogramF64 k_mass = 5.0 * kg;
-    static constexpr double k_radius_mm = 150.0;  // 30cm diameter
+    static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;  // 30cm diameter
     static constexpr double k_restitution = 0.9;
     static constexpr NanosecondI64 k_lifetime = 3'000'000'000 * ns;  // 3s
     // Smaller, denser, and far less aerodynamically draggy per kg than
@@ -149,7 +149,7 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // fix belongs in this number, not the formula -- restitution can't
     // reduce the effect (it scales the impulse up, not down).
     static constexpr KilogramF64 k_mass = 0.25 * kg;
-    static constexpr double k_radius_mm = 60.0;
+    static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
                                                                      // impact-despawn is primary
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 5e-8 / mm;
@@ -167,13 +167,13 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
     static constexpr bool hasExplosion() { return true; }
-    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 6.0 * kg;
-    static constexpr double k_radius_mm = 130.0;
+    static constexpr MilliMeterF64 k_radius_mm = 130.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 5'000'000'000 * ns;  // fallback backstop only
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 1e-8 / mm;  // "perfect aerodynamic"
     // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off
@@ -184,9 +184,9 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // (k_shared_dash_impulse_mm_per_second, suit.hpp, ~4.5 m/s) --
     // that's the whole point of the maneuver. See
     // GroundShotKnockbackClearlyExceedsDashImpulse in explosion_test.cc.
-    static constexpr double k_explosion_radius_mm = 3000.0;          // "medium" splash
-    static constexpr double k_explosion_peak_impulse = 4'000'000.0;  // engine units: kg*mm/s
-    static constexpr double k_explosion_peak_damage = 500.0;         // per the user's tuning pass
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 3000.0 * mm;  // "medium" splash
+    static constexpr double k_explosion_peak_impulse = 4'000'000.0;      // engine units: kg*mm/s
+    static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
 };
 
 // Safety margin past a fused kind's own fuse() for its lifetime()
@@ -216,7 +216,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     // retuning fuse() alone always safe.
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
-    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
     // "Time to prime"/impact-behavior timing -- grenade-only, not part of
@@ -226,22 +226,22 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     // resolveProjectileCollisions instead of folded into a switch.
     static constexpr NanosecondI64 bounceWindow() { return k_bounce_window; }
     static constexpr NanosecondI64 fuse() { return k_fuse; }
-    static constexpr double proximityRadiusMm() { return k_proximity_radius_mm; }
+    static constexpr MilliMeterF64 proximityRadiusMm() { return k_proximity_radius_mm; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
-    static constexpr double k_radius_mm = 70.0;
+    static constexpr MilliMeterF64 k_radius_mm = 70.0 * mm;
     static constexpr double k_restitution = 0.5;  // duller bounce than TestBall's 0.9
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1e-6 / mm;  // "non-aerodynamic", higher than TestBall
     // "large" splash -- wider but softer than the disc's: ~8 m/s at
     // distance 0 on a Light suit, reaching twice as far outward.
-    static constexpr double k_explosion_radius_mm = 4000.0;
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 4000.0 * mm;
     static constexpr double k_explosion_peak_impulse = 800'000.0;
     static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window = 1'000'000'000 * ns;  // 1s
     static constexpr NanosecondI64 k_fuse = 2'000'000'000 * ns;           // 2s
-    static constexpr double k_proximity_radius_mm = 500.0;
+    static constexpr MilliMeterF64 k_proximity_radius_mm = 500.0 * mm;
 };
 
 // Heavy-armor-only artillery shell -- modeled directly on
@@ -260,31 +260,31 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     // lifetime(): isProjectileExpired must never fire before the fuse.
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
-    static constexpr double explosionRadiusMm() { return k_explosion_radius_mm; }
+    static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
     // Same "time to prime"/impact-behavior special-casing as
     // GrenadeProjectile -- see its own comment above.
     static constexpr NanosecondI64 bounceWindow() { return k_bounce_window; }
     static constexpr NanosecondI64 fuse() { return k_fuse; }
-    static constexpr double proximityRadiusMm() { return k_proximity_radius_mm; }
+    static constexpr MilliMeterF64 proximityRadiusMm() { return k_proximity_radius_mm; }
 
    private:
     static constexpr KilogramF64 k_mass =
         10.0 * kg;  // a real artillery shell, heavier than a grenade
-    static constexpr double k_radius_mm = 150.0;
+    static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;
     static constexpr double k_restitution = 0.2;  // duller bounce than the grenade's 0.5
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than
     // both DiscProjectile's and GrenadeProjectile's.
-    static constexpr double k_explosion_radius_mm = 6000.0;
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
     static constexpr double k_explosion_peak_impulse = 10'000'000.0;
     static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window =
         500'000'000 * ns;                                         // 0.5s -- heavier, less bouncy
     static constexpr NanosecondI64 k_fuse = 20'000'000'000 * ns;  // 20s, hand-tuned
-    static constexpr double k_proximity_radius_mm = 900.0;        // matches the huge blast
+    static constexpr MilliMeterF64 k_proximity_radius_mm = 900.0 * mm;  // matches the huge blast
 };
 
 // What stepProjectile/resolveProjectileCollisions need for every element
@@ -297,7 +297,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 // the heterogeneous-vector-ness goes away: the physics engine itself
 // needs this lookup, not just the application layer.
 struct ProjectilePhysicsProperties {
-    double radius_mm = 0.0;
+    MilliMeterF64 radius_mm = 0.0 * mm;
     KilogramF64 mass = 0.0 * kg;
     double restitution = 0.0;
     PerMilliMeterF64 air_drag_coeff = 0.0 / mm;
@@ -315,7 +315,7 @@ struct ProjectileYieldProperties {
     NanosecondI64 lifetime = 0 * ns;
     bool bounces_on_impact = false;
     bool has_explosion = false;
-    double explosion_radius_mm = 0.0;
+    MilliMeterF64 explosion_radius_mm = 0.0 * mm;
     double explosion_peak_impulse = 0.0;  // engine units: kg*mm/s, see explosion.hpp
     double explosion_peak_damage = 0.0;   // hitpoints, see ProjectileEntity::explosionPeakDamage()
 };
@@ -339,7 +339,7 @@ inline constexpr bool isSmall(ProjectileKind kind) {
 struct FuseProperties {
     NanosecondI64 bounce_window = 0 * ns;
     NanosecondI64 fuse = 0 * ns;
-    double proximity_radius_mm = 0.0;
+    MilliMeterF64 proximity_radius_mm = 0.0 * mm;
 };
 inline FuseProperties fuseProperties(ProjectileKind kind) {
     switch (kind) {

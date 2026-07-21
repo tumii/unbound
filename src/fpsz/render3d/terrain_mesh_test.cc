@@ -143,8 +143,9 @@ TEST(TerrainMeshTest, SampledVertexHeightMatchesSampleGround) {
     EXPECT_NEAR(v.position[0], expected_x_mm, 1e-3);
     EXPECT_NEAR(v.position[1], expected_y_mm, 1e-3);
 
-    GroundSample const sample = sampleGround(map, expected_x_mm, expected_y_mm);
-    EXPECT_NEAR(v.position[2], sample.height_mm, 0.05);
+    GroundSample const sample =
+        sampleGround(map, milliMetersF64(expected_x_mm), milliMetersF64(expected_y_mm));
+    EXPECT_NEAR(v.position[2], toMillimetersF64(sample.height_mm), 0.05);
 }
 
 // --- Normals -----------------------------------------------------------------

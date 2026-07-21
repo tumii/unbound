@@ -171,7 +171,7 @@ TEST(MessagesTest, StatsRoundTrip) {
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "fpsz test server";
-    info.map_name = "maps/rolling_hills_800x800.fpsmap";
+    info.map_name = "maps/rolling_hills_1600x1600.fpsmap";
     info.player_count = 3;
     info.max_players = 8;
     std::vector<std::byte> const request = encodeServerInfoRequest();

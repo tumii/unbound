@@ -277,10 +277,10 @@ TEST(CapsuleSurfacePointFromCenterTest, SpawnClearanceSurvivesIntegerRoundingFor
     TestBall const ball;
     constexpr double k_spawn_clearance_mm = 20.0;
 
-    Vec3<Length> const capsule_bottom = pos(0, 0, suit.radiusMm());
-    Vec3<Length> const capsule_top = pos(0, 0, suit.heightMm() - suit.radiusMm());
+    Vec3<Length> const capsule_bottom = pos(0, 0, asMm(suit.radiusMm()));
+    Vec3<Length> const capsule_top = pos(0, 0, asMm(suit.heightMm() - suit.radiusMm()));
     Length const combined_radius =
-        (suit.radiusMm() + ball.collisionVolume().radius_mm + k_spawn_clearance_mm) * mm;
+        suit.radiusMm() + ball.collisionVolume().radius_mm + k_spawn_clearance_mm * mm;
 
     constexpr int k_polar_steps = 18;    // 0..pi in ~10 degree steps
     constexpr int k_azimuth_steps = 12;  // 0..2pi in 30 degree steps
@@ -298,9 +298,9 @@ TEST(CapsuleSurfacePointFromCenterTest, SpawnClearanceSurvivesIntegerRoundingFor
 
             Vec3<double> normal{};
             Length penetration{};
-            EXPECT_FALSE(sphereCapsuleOverlap(rounded, ball.collisionVolume().radius_mm * mm,
-                                              capsule_bottom, capsule_top, suit.radiusMm() * mm,
-                                              &normal, &penetration))
+            EXPECT_FALSE(sphereCapsuleOverlap(rounded, ball.collisionVolume().radius_mm,
+                                              capsule_bottom, capsule_top, suit.radiusMm(), &normal,
+                                              &penetration))
                 << "polar=" << polar << " azimuth=" << azimuth;
         }
     }
@@ -553,6 +553,174 @@ TEST(SweptAabbOverlapPairsTest, SweptBoxCatchesATargetInItsPath) {
     };
     std::vector<std::pair<int, int>> const expected = {{0, 1}};
     EXPECT_EQ(sweptAabbOverlapPairs(boxes), expected);
+}
+
+// --- Structure primitives (capsule/sphere vs box/wedge/arc) ---
+//
+// A "sphere" is the degenerate capsule bottom == top; the hand-computed cases
+// below use that form except where a real capsule segment is under test.
+
+namespace {
+
+StructurePrimitive box(double cx, double cy, double cz, double hx, double hy, double hz,
+                       double yaw = 0.0) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.yaw_rad = yaw;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+
+StructurePrimitive wedge(double cx, double cy, double cz, double hx, double hy, double hz,
+                         double yaw = 0.0) {
+    StructurePrimitive s = box(cx, cy, cz, hx, hy, hz, yaw);
+    s.kind = StructureKind::k_wedge;
+    return s;
+}
+
+StructurePrimitive arc(double cx, double cy, double cz, double radius, double sweep,
+                       double length) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_arc;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.radius_mm = radius;
+    s.sweep_rad = sweep;
+    s.length_mm = length;
+    return s;
+}
+
+}  // namespace
+
+TEST(CapsuleBoxOverlapTest, SphereBesideFaceGetsHorizontalNormal) {
+    // 300mm sphere at x=1200 vs a 1m half-box: 200mm from the +x face at x=1000.
+    Vec3<Length> const c = pos(1200, 0, 0);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, box(0, 0, 0, 1000, 1000, 1000), &normal,
+                                  &penetration, &contact));
+    EXPECT_NEAR(normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(normal.y, 0.0, 1e-9);
+    EXPECT_NEAR(normal.z, 0.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+    EXPECT_NEAR(asMm(contact.x), 1000.0, 1e-6);
+}
+
+TEST(CapsuleBoxOverlapTest, SphereAboveTopGetsUpwardNormal) {
+    Vec3<Length> const c = pos(0, 0, 1200);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, box(0, 0, 0, 1000, 1000, 1000), &normal,
+                                  &penetration, &contact));
+    EXPECT_NEAR(normal.z, 1.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+    EXPECT_NEAR(asMm(contact.z), 1000.0, 1e-6);
+}
+
+TEST(CapsuleBoxOverlapTest, YawRotatedBoxRotatesTheContactFace) {
+    // A box long in local x (1500), thin in local y (500), yawed 90deg: its
+    // world footprint is now 500 in x, 1500 in y, so a sphere at world x=700 hits
+    // the (world-x-facing) short face at world x=500 -- a naive axis-aligned test
+    // would use the 1500 half-extent and miss entirely.
+    Vec3<Length> const c = pos(700, 0, 0);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleBoxOverlap(c, c, 300.0 * mm, box(0, 0, 0, 1500, 500, 1000, k_pi / 2.0),
+                                  &normal, &penetration, &contact));
+    EXPECT_NEAR(normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(normal.y, 0.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+    EXPECT_NEAR(asMm(contact.x), 500.0, 1e-6);
+}
+
+TEST(CapsuleBoxOverlapTest, NoContactWhenClearlyOutside) {
+    Vec3<Length> const c = pos(2000, 0, 0);
+    Vec3<double> normal{};
+    Length penetration{};
+    EXPECT_FALSE(capsuleBoxOverlap(c, c, 300.0 * mm, box(0, 0, 0, 1000, 1000, 1000), &normal,
+                                   &penetration, nullptr));
+}
+
+TEST(CapsuleBoxOverlapTest, UprightCapsuleBesideWall) {
+    // A real capsule segment (z from -500 to 500) beside the +x face.
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleBoxOverlap(pos(1200, 0, -500), pos(1200, 0, 500), 300.0 * mm,
+                                  box(0, 0, 0, 1000, 1000, 1000), &normal, &penetration, nullptr));
+    EXPECT_NEAR(normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+}
+
+TEST(CapsuleWedgeOverlapTest, BackFaceIsVertical) {
+    // The wedge's +x face is a vertical wall like a box's.
+    Vec3<Length> const c = pos(1200, 0, 0);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleWedgeOverlap(c, c, 300.0 * mm, wedge(0, 0, 0, 1000, 1000, 1000), &normal,
+                                    &penetration, nullptr));
+    EXPECT_NEAR(normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(normal.z, 0.0, 1e-9);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+}
+
+TEST(CapsuleWedgeOverlapTest, SlopeFaceGivesTiltedNormal) {
+    // Ramp rising along +x with hx == hz: the slope's outward normal is
+    // (-1, 0, 1)/sqrt(2). A sphere 200mm off the slope midpoint (origin) along
+    // that normal penetrates 100mm of its 300mm radius.
+    double const s = 1.0 / std::sqrt(2.0);
+    Vec3<Length> const c = pos(-200 * s, 0, 200 * s);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleWedgeOverlap(c, c, 300.0 * mm, wedge(0, 0, 0, 1000, 1000, 1000), &normal,
+                                    &penetration, nullptr));
+    EXPECT_NEAR(normal.x, -s, 1e-6);
+    EXPECT_NEAR(normal.z, s, 1e-6);
+    EXPECT_NEAR(asMm(penetration), 100.0, 1e-6);
+}
+
+TEST(CapsuleArcOverlapTest, ConcaveSideNormalPointsTowardAxis) {
+    // A 4m half-pipe centered at the origin (axis along y). A sphere just inside
+    // the bottom of the pipe (r = 3750 < R = 4000) is pushed toward the axis: +z.
+    Vec3<Length> const c = pos(0, 0, -3750);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi, 10000), &normal,
+                                  &penetration, nullptr));
+    EXPECT_NEAR(normal.z, 1.0, 1e-6);
+    EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);
+}
+
+TEST(CapsuleArcOverlapTest, ConvexSideNormalPointsAwayFromAxis) {
+    // Same pipe, a sphere just outside the shell (r = 4250 > R = 4000): pushed
+    // away from the axis, -z.
+    Vec3<Length> const c = pos(0, 0, -4250);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi, 10000), &normal,
+                                  &penetration, nullptr));
+    EXPECT_NEAR(normal.z, -1.0, 1e-6);
+    EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);
+}
+
+TEST(CapsuleArcOverlapTest, SweepAngleExcludesUnsweptRegion) {
+    // A point near the pipe top (angle == pi) contacts a HALF pipe (sweep pi)
+    // but not a QUARTER pipe (sweep pi/2), which doesn't extend that far around.
+    Vec3<Length> const c = pos(0, 0, 3750);
+    Vec3<double> normal{};
+    Length penetration{};
+    EXPECT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi, 10000), &normal,
+                                  &penetration, nullptr));
+    EXPECT_FALSE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi / 2.0, 10000), &normal,
+                                   &penetration, nullptr));
 }
 
 }  // namespace fpsz

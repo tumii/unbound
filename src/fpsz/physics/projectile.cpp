@@ -10,6 +10,7 @@
 #include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/physics/surface_contact.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
@@ -175,7 +176,7 @@ ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
-    Length const radius = physics.radius_mm * mm;
+    Length const radius = physics.radius_mm;
 
     Vec3<Length> const prev_pos = toLengthVec(prev.position);
     Vec3<Speed> const prev_v = prev.velocity;
@@ -238,15 +239,61 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    // sampleGround is the terrain-heightfield boundary (raw mm doubles).
-    GroundSample const ground =
-        sampleGround(map, new_pos.x.numerical_value_in(mm), new_pos.y.numerical_value_in(mm));
-    if (new_pos.z < ground.height_mm * mm + radius) {
-        new_pos.z = ground.height_mm * mm + radius;
+    // sampleGround takes/returns typed lengths; the heightfield file-format
+    // seam is handled inside it, so new_pos and the sampled height stay typed.
+    GroundSample const ground = sampleGround(map, new_pos.x, new_pos.y);
+    if (new_pos.z < ground.height_mm + radius) {
+        new_pos.z = ground.height_mm + radius;
         hit_something = true;
         if (should_bounce) {
             Vec3<double> const normal{ground.normal_x, ground.normal_y, ground.normal_z};
             new_v = resolveImpactVelocity(new_v, normal, physics.restitution);
+        }
+    }
+
+    // Solid structures collide like terrain: sweep the sphere (bottom == top)
+    // from its pre-step center to new_pos and stop at the first face it hits.
+    // Swept so a fast round (a chaingun tracer covers metres per tick) can't
+    // tunnel a thin wall. Bounces (with the kind's restitution) or despawns
+    // exactly as a ground/wall hit does -- an exploding kind's despawn flag is
+    // what later spawns its blast. No structures => the sweep never runs.
+    if (!map.structures.empty()) {
+        // A bouncing kind reflects only the into-face velocity component (both
+        // helpers no-op when moving along/away), so a ball come to rest on a
+        // top/edge can still be rolled or blasted off. Non-bouncing kinds carry
+        // no velocity response -- their `hit_something` flag despawns them.
+        auto const resolve_against_face = [&](Vec3<double> const& n) {
+            if (!should_bounce) return;
+            if (std::abs(n.z) < k_structure_wall_max_normal_z) {
+                new_v = resolveWallImpact(new_v, n, physics.restitution);
+            } else {
+                new_v = resolveImpactVelocity(new_v, n, physics.restitution);
+            }
+        };
+
+        double hit_t = 0.0;
+        std::vector<SurfaceContact> const contacts = sweptStructureContacts(
+            map.structures, prev_pos, prev_pos, new_pos, new_pos, radius, &hit_t);
+        if (!contacts.empty() && hit_t > 0.0) {
+            // Genuine mid-sweep hit: stop at first contact (no tunnelling), push
+            // out, and bounce/despawn exactly as a wall/ground hit does.
+            new_pos = prev_pos + (new_pos - prev_pos) * hit_t;
+            hit_something = true;
+            for (SurfaceContact const& c : contacts) {
+                new_pos = new_pos + c.normal * c.penetration;
+                resolve_against_face(c.normal);
+            }
+        } else if (!contacts.empty()) {
+            // Already overlapping at tick start (a bouncing ball resting on a
+            // top/edge): don't snap back -- let the motion proceed, de-penetrate
+            // at the END pose, and reflect only into-face velocity so a +z or
+            // lateral kick sends it off. One-tick approximation, as in step().
+            hit_something = true;
+            for (SurfaceContact const& c :
+                 queryStructureContacts(map.structures, new_pos, new_pos, radius)) {
+                new_pos = new_pos + c.normal * c.penetration;
+                resolve_against_face(c.normal);
+            }
         }
     }
 
@@ -343,8 +390,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
         agent_volumes[a] = volume;
         agent_masses[a] = massForSuitType(agent.suit_type);
-        agent_radii[a] = volume.radius_mm * mm;
-        Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5 * mm};
+        agent_radii[a] = volume.radius_mm;
+        Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
         capsuleAxisEndpoints(toLengthVec(agent.prev_position) + center_offset, volume,
                              capsule_bottom_prev[a], capsule_top_prev[a]);
         capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume,
@@ -379,7 +426,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     detonated = sweptSphereCapsuleOverlap(
                         prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev[a],
                         capsule_bottom_now[a], capsule_top_prev[a], capsule_top_now[a],
-                        agent_radii[a] + fuse.proximity_radius_mm * mm, &proximity_hit_t,
+                        agent_radii[a] + fuse.proximity_radius_mm, &proximity_hit_t,
                         &proximity_normal, &proximity_penetration);
                 }
                 if (detonated) {
@@ -402,10 +449,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             Vec3<double> normal{};
             Length penetration{};
             double hit_t = 0.0;
-            if (!sweptSphereCapsuleOverlap(
-                    prev_positions[i], positions[i], properties[i].radius_mm * mm,
-                    capsule_bottom_prev[a], capsule_bottom_now[a], capsule_top_prev[a],
-                    capsule_top_now[a], agent_radii[a], &hit_t, &normal, &penetration)) {
+            if (!sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
+                                           capsule_bottom_prev[a], capsule_bottom_now[a],
+                                           capsule_top_prev[a], capsule_top_now[a], agent_radii[a],
+                                           &hit_t, &normal, &penetration)) {
                 continue;
             }
             // Owner self-collision grace: a freshly-fired projectile ignores
@@ -475,7 +522,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // scan (see collision.hpp's sweptAabbOverlapPairs).
     std::vector<Aabb> boxes(count);
     for (std::size_t i = 0; i < count; ++i) {
-        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius_mm * mm);
+        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius_mm);
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
@@ -485,8 +532,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         Vec3<double> normal{};
         Length penetration{};
         double hit_t = 0.0;
-        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius_mm * mm,
-                                     prev_positions[j], positions[j], properties[j].radius_mm * mm,
+        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
+                                     prev_positions[j], positions[j], properties[j].radius_mm,
                                      &hit_t, &normal, &penetration)) {
             positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
             positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
@@ -515,9 +562,9 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      Suit const& suit, MovementConstraint const& constraint) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
-    double const ego_height_mm = ego_volume.heightMm();
+    MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
     Vec3<Length> const ego_capsule_center =
-        ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5 * mm};
+        ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5};
     // The capsule's central axis endpoints (inset from the visual
     // top/bottom by the radius -- matches DrawCapsule's geometry).
     Vec3<Length> ego_capsule_bottom{};
@@ -557,7 +604,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     // rather than applied afterward.
     Vec3<Length> const spawn_position = capsuleSurfacePointFromCenter(
         ego_capsule_bottom, ego_capsule_top,
-        (ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm) * mm,
+        ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
         direction);
 
     ProjectileState out;

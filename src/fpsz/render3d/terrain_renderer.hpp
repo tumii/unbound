@@ -41,9 +41,10 @@ class TerrainRenderer {
     // laid out by camera3d.hpp -- upload-ready). `camera_pos_mm` is the camera
     // world position in millimetres (x, y, z), used for distance fog. Pushes
     // the vertex + fragment uniforms on `cmd`, binds the pipeline/buffers, and
-    // issues one indexed draw per chunk.
+    // issues one indexed draw per chunk. `overview` selects the shadeless
+    // grayscale-by-height, fog-free look for the map-select camera.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                float camera_x_mm, float camera_y_mm, float camera_z_mm);
+                float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base

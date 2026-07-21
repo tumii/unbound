@@ -121,8 +121,8 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr std::string_view name() { return "Light"; }
     static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr double heightMm() { return k_height_mm; }
-    static constexpr double radiusMm() { return k_radius_mm; }
+    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
+    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
     static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
     static constexpr std::int32_t energyMax() { return k_energy_max; }
@@ -136,8 +136,8 @@ class LightSuit : public SuitEntity<LightSuit> {
 
    private:
     static constexpr KilogramF64 k_mass = 100.0 * kg;
-    static constexpr double k_height_mm = 1800.0;
-    static constexpr double k_radius_mm = 300.0;
+    static constexpr MilliMeterF64 k_height_mm = 1800.0 * mm;
+    static constexpr MilliMeterF64 k_radius_mm = 300.0 * mm;
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 2e-6 / mm;  // CSV relative air drag: 1x
     static constexpr int k_thruster_count = 2;
     static constexpr std::int32_t k_dash_energy_cost = 300;         // CSV energy/dash
@@ -152,8 +152,8 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr std::string_view name() { return "Medium"; }
     static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr double heightMm() { return k_height_mm; }
-    static constexpr double radiusMm() { return k_radius_mm; }
+    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
+    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
     static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
     static constexpr std::int32_t energyMax() { return k_energy_max; }
@@ -167,10 +167,10 @@ class MediumSuit : public SuitEntity<MediumSuit> {
 
    private:
     static constexpr KilogramF64 k_mass = 300.0 * kg;
-    static constexpr double k_height_mm = 2000.0;
+    static constexpr MilliMeterF64 k_height_mm = 2000.0 * mm;
     // Radius isn't in the CSV -- assumed proportional to height at
     // Light's ratio (300/1800), rounded to a clean 10mm.
-    static constexpr double k_radius_mm = 330.0;
+    static constexpr MilliMeterF64 k_radius_mm = 330.0 * mm;
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 4e-6 / mm;  // CSV relative air drag: 2x
     static constexpr int k_thruster_count = 4;
     static constexpr std::int32_t k_dash_energy_cost = 800;         // CSV energy/dash
@@ -185,8 +185,8 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr std::string_view name() { return "Heavy"; }
     static constexpr KilogramF64 mass() { return k_mass; }
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
-    static constexpr double heightMm() { return k_height_mm; }
-    static constexpr double radiusMm() { return k_radius_mm; }
+    static constexpr MilliMeterF64 heightMm() { return k_height_mm; }
+    static constexpr MilliMeterF64 radiusMm() { return k_radius_mm; }
     static constexpr int thrusterCount() { return k_thruster_count; }
     static constexpr std::int32_t dashEnergyCost() { return k_dash_energy_cost; }
     static constexpr std::int32_t energyMax() { return k_energy_max; }
@@ -200,8 +200,8 @@ class HeavySuit : public SuitEntity<HeavySuit> {
 
    private:
     static constexpr KilogramF64 k_mass = 700.0 * kg;
-    static constexpr double k_height_mm = 2200.0;
-    static constexpr double k_radius_mm = 370.0;                     // see MediumSuit's comment
+    static constexpr MilliMeterF64 k_height_mm = 2200.0 * mm;
+    static constexpr MilliMeterF64 k_radius_mm = 370.0 * mm;         // see MediumSuit's comment
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 8e-6 / mm;  // CSV relative air drag: 4x
     static constexpr int k_thruster_count = 8;
     static constexpr std::int32_t k_dash_energy_cost = 3200;         // CSV energy/dash

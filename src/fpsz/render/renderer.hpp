@@ -71,6 +71,14 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
 
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
+
+// Draws each map structure's intersection with the vertical slice plane as a
+// filled, outlined cross-section (2D is a horizontal cut, so this is all it can
+// honestly show of a structure). Box cuts are exact rectangles, wedges exact
+// trapezoids; arcs are approximated by their bounding cross-section. Call after
+// drawGround so the silhouettes sit over the terrain curtain.
+void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
+                         Slice const& slice);
 // `color` defaults to the ego's green; uncontrolled bot agents pass a
 // distinct color so they read as "other players" on the same slice.
 // `name` (optional) is drawn as a nameplate ABOVE the health bar -- players

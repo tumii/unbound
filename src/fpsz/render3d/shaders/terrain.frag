@@ -15,7 +15,7 @@ layout(location = 1) in vec3 v_normal;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;    // xyz: camera world position (mm); w unused
+    vec4 camera_pos_mm;    // xyz: camera world position (mm); w: overview flag (>0.5 on)
     vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
 } u;
 
@@ -47,15 +47,22 @@ const float k_fog_density_per_mm = 1.2e-6;
 // subtle topographic contour lines, both faded by fog like any other detail.
 const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
 const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
-const vec3 k_grid_line_color = vec3(0.9, 0.95, 1.0);  // bright, faint blue-white
-const float k_grid_intensity = 0.24;         // mix toward line color at a line
+const vec3 k_grid_line_color = vec3(0.5, 0.5, 0.6);  // bright, faint blue-white
+const float k_grid_intensity = 0.20;         // mix toward line color at a line
 
-const float k_contour_spacing_mm = 5000.0;   // contour every 5 m of world z
+const float k_contour_spacing_mm = 2000.0;   // contour every 2 m of world z
 const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
-const vec3 k_contour_color = vec3(0.12, 0.12, 0.12);  // dark gray, topo-map style
+const vec3 k_contour_color = vec3(0.3, 0.3, 0.3);  // dark gray, topo-map style
 const float k_contour_intensity = 0.30;      // topo height lines, a touch more visible
 
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
+
+// Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
+// from directly above where slope light gives no cue. g in [gray_min, gray_max]
+// over the map's height span, blended into the lit color by gray_strength.
+const float k_overview_gray_min = 0.1;      // darkest overview gray (lowest z)
+const float k_overview_gray_max = 1.0;       // brightest overview gray (highest z)
+const float k_overview_gray_strength = 0.9;  // 0=palette only, 1=pure grayscale
 // ---------------------------------------------------------------------------
 
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over
@@ -69,14 +76,25 @@ float lineMask(float coord, float spacing, float width_px) {
 }
 
 void main() {
+    bool overview = u.camera_pos_mm.w > 0.5;
+
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
     vec3 base = vec3(shade, shade, shade * k_blue_attenuation);
 
+    // Overview is shadeless (full ambient) so nothing reads dark from a steep
+    // top-down angle; gameplay keeps the directional key light for 3D relief.
+    float ambient = overview ? 1.0 : k_ambient;
+    float diffuse = overview ? 0.0 : k_diffuse;
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
-    vec3 lit = base * (k_ambient + k_diffuse * lambert);
+    vec3 lit = base * (ambient + diffuse * lambert);
+
+    if (overview) {
+        float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
+        lit = mix(lit, vec3(g), k_overview_gray_strength);
+    }
 
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
@@ -87,9 +105,14 @@ void main() {
         lineMask(v_world_pos.z, k_contour_spacing_mm, k_contour_line_width_px);
     lit = mix(lit, k_contour_color, contour_mask * k_contour_intensity);
 
-    float dist = length(v_world_pos - u.camera_pos_mm.xyz);
-    float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);
-    vec3 color = mix(k_fog_color, lit, fog);
+    // Fog is skipped in overview so the whole map stays visible, not faded to
+    // the clear color.
+    vec3 color = lit;
+    if (!overview) {
+        float dist = length(v_world_pos - u.camera_pos_mm.xyz);
+        float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);
+        color = mix(k_fog_color, lit, fog);
+    }
 
     out_color = vec4(color, 1.0);
 }

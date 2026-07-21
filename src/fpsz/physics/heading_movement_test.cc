@@ -297,7 +297,10 @@ TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
     PlayerState const out = stepN(start, in, map, 20);
 
     ASSERT_TRUE(out.skiing);
-    EXPECT_GT(vy(out), 2000.0);          // velocity direction curved toward +y
+    // Bound derived from the hand-tuned steer constant (not a literal pin):
+    // near-perpendicular carve accumulates ~k*dt per tick; require half.
+    double const min_carve = 0.5 * k_shared_ski_steer_accel_mm_per_second2 * dtSeconds() * 20;
+    EXPECT_GT(vy(out), min_carve);       // velocity direction curved toward +y
     EXPECT_GT(vx(out), 0.0);             // still mostly along the original heading
     EXPECT_LT(speed(out), speed_start);  // carve never adds speed (only friction removes it)
     EXPECT_GT(speed(out), speed_start - 1500.0);  // ...and removes little: ~constant magnitude
