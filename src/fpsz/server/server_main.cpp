@@ -16,7 +16,7 @@
 // from the repo root (same map path as the app).
 namespace {
 
-constexpr char k_map_path[] = "maps/rolling_hills_800x800.fpsmap";
+constexpr char k_map_path[] = "maps/rolling_hills_1600x1600.fpsmap";
 constexpr int k_ticks = 1000;
 
 }  // namespace

@@ -9,6 +9,7 @@ cc_library(
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
+        "surface_contact.cpp",
         "world_step.cpp",
     ],
     hdrs = [
@@ -25,6 +26,7 @@ cc_library(
         "slot.hpp",
         "state.hpp",
         "suit.hpp",
+        "surface_contact.hpp",
         "volume.hpp",
         "weapon.hpp",
         "world_state.hpp",
@@ -68,6 +70,15 @@ cc_test(
 cc_test(
     name = "collision_test",
     srcs = ["collision_test.cc"],
+    deps = [
+        ":physics",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "surface_contact_test",
+    srcs = ["surface_contact_test.cc"],
     deps = [
         ":physics",
         "@googletest//:gtest_main",

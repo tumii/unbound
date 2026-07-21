@@ -7,6 +7,7 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/core/vec3.hpp"
 #include "src/fpsz/physics/volume.hpp"
+#include "src/fpsz/world/structure_primitive.hpp"
 
 namespace fpsz {
 
@@ -143,5 +144,46 @@ Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length 
 // never omits a truly-overlapping pair. Sort-and-sweep on x: O(n log n + k)
 // for k reported pairs, versus O(n^2) brute force.
 std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes);
+
+// --- Structure primitives: an UPRIGHT capsule (or a sphere: the degenerate
+// bottom == top) vs the map's yaw-only oriented structure shapes. Pure
+// geometry, body-shape-agnostic -- `querySurface` (surface_contact.hpp)
+// orchestrates which structures to test each tick.
+//
+// Frame convention: each primitive is centered at its `center_*_mm` with a
+// single yaw rotation about world +z. A yaw about +z leaves the upright
+// (z-aligned) capsule axis upright, so each test transforms the axis into
+// the primitive's yaw-local frame (translate by -center, rotate by -yaw),
+// solves against the now axis-aligned primitive, and rotates the outward
+// normal / contact point back to world. `capsule_bottom`/`capsule_top` are
+// the axis endpoints (as capsuleAxisEndpoints produces); they must share x
+// and y (upright). `normal` (unit, pointing out of the surface toward the
+// capsule), `penetration`, and `*contact_point` (nullable) are filled only
+// on a true return.
+//
+// Arc faces are treated as a two-sided thin shell this phase: the capsule
+// is pushed to whichever side it is already on, so it can neither fall
+// through the ride surface nor pass through the material from behind
+// (arc_concave only selects the ride face for Phase 2 support, unused here).
+
+bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                       Length radius, StructurePrimitive const& box, Vec3<double>* normal,
+                       Length* penetration, Vec3<Length>* contact_point);
+
+bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                         Length radius, StructurePrimitive const& wedge, Vec3<double>* normal,
+                         Length* penetration, Vec3<Length>* contact_point);
+
+bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                       Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
+                       Length* penetration, Vec3<Length>* contact_point);
+
+// Dispatches to the right per-kind test above from a primitive's own kind
+// tag -- the one call surface_contact.hpp needs over a heterogeneous
+// structure list.
+bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                             Length radius, StructurePrimitive const& structure,
+                             Vec3<double>* normal, Length* penetration,
+                             Vec3<Length>* contact_point);
 
 }  // namespace fpsz

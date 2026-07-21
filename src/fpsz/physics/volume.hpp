@@ -1,5 +1,7 @@
 #pragma once
 
+#include "src/fpsz/core/units.hpp"
+
 namespace fpsz {
 
 // A body's collision shape, factored out from the collision *algorithms*
@@ -15,9 +17,9 @@ namespace fpsz {
 // not a compile-time type-level fact.
 template <typename Derived>
 struct Volume {
-    constexpr double radiusMm() const { return self().radius_mm; }
-    constexpr double segmentLengthMm() const { return self().segment_length_mm; }
-    constexpr double heightMm() const { return segmentLengthMm() + 2.0 * radiusMm(); }
+    constexpr MilliMeterF64 radiusMm() const { return self().radius_mm; }
+    constexpr MilliMeterF64 segmentLengthMm() const { return self().segment_length_mm; }
+    constexpr MilliMeterF64 heightMm() const { return segmentLengthMm() + 2.0 * radiusMm(); }
 
    private:
     constexpr Derived const& self() const { return static_cast<Derived const&>(*this); }
@@ -26,8 +28,8 @@ struct Volume {
 // A line segment of segment_length_mm plus the radius -- every suit's
 // shape.
 struct Capsule : Volume<Capsule> {
-    double radius_mm = 0.0;
-    double segment_length_mm = 0.0;
+    MilliMeterF64 radius_mm = 0.0 * mm;
+    MilliMeterF64 segment_length_mm = 0.0 * mm;
 
     constexpr Capsule() = default;
     // Explicit constructor (rather than relying on aggregate init): with
@@ -35,7 +37,7 @@ struct Capsule : Volume<Capsule> {
     // aggregate-init's braced list would otherwise need to spell out a
     // placeholder `{}` for that base subobject before the two real
     // members, which every call site would need to remember.
-    constexpr Capsule(double radius_mm, double segment_length_mm)
+    constexpr Capsule(MilliMeterF64 radius_mm, MilliMeterF64 segment_length_mm)
         : radius_mm(radius_mm), segment_length_mm(segment_length_mm) {}
 };
 
@@ -43,17 +45,17 @@ struct Capsule : Volume<Capsule> {
 // (always zero), not per-instance data the way Capsule's is, since a
 // sphere never has a segment to begin with.
 struct Sphere : Volume<Sphere> {
-    double radius_mm = 0.0;
+    MilliMeterF64 radius_mm = 0.0 * mm;
     // Deliberately named to match Capsule's instance member so the
     // Volume<Derived> CRTP can read `self().segment_length_mm` uniformly
     // for both shapes -- NOT k_-prefixed despite being static constexpr,
     // since the structural CRTP contract dictates the name here.
     // NOLINTNEXTLINE(readability-identifier-naming)
-    static constexpr double segment_length_mm = 0.0;
+    static constexpr MilliMeterF64 segment_length_mm = 0.0 * mm;
 
     constexpr Sphere() = default;
     // Same empty-CRTP-base aggregate-init fix as Capsule's constructor.
-    constexpr Sphere(double radius_mm) : radius_mm(radius_mm) {}
+    constexpr Sphere(MilliMeterF64 radius_mm) : radius_mm(radius_mm) {}
 };
 
 }  // namespace fpsz

@@ -59,6 +59,12 @@ using TickPoint =
 // mismatch (mm vs m) is handled by the type system, not by hand.
 using ExactLength = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, std::int64_t>;
 using Length = mp_units::quantity<mp_units::si::metre, double>;
+// Floating millimetres: the natural form for fixed *dimension* data (suit/
+// projectile/volume radii, blast radii, sampled ground height) authored as
+// mm magnitudes. Distinct from ExactLength (integer mm, authoritative
+// stored state) and Length (double metres, derived math); mp-units converts
+// it to either automatically where they meet.
+using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, double>;
 // Speed mirrors the Length pair: `ExactSpeed` is the precise authoritative
 // form (integer mm/s, for stored velocity state) and `Speed` the
 // convenient floating form (double m/s). mp-units converts between them
@@ -102,5 +108,10 @@ constexpr TickPoint tickFromNanos(std::int64_t n) { return k_tick_origin + n * n
 // Construct an ExactLength from raw mm, and extract one back to raw mm.
 constexpr ExactLength exactLengthFromMm(std::int64_t v) { return v * mm; }
 constexpr std::int64_t toMillimeters(ExactLength q) { return q.numerical_value_in(mm); }
+// Floating-mm analogues, for the untyped render/app/world-tool boundaries
+// that hold raw double millimetres and need the bare `mm` symbol they lack
+// in scope: build a MilliMeterF64 from raw mm, and extract one back to raw mm.
+constexpr MilliMeterF64 milliMetersF64(double v) { return v * mm; }
+constexpr double toMillimetersF64(MilliMeterF64 q) { return q.numerical_value_in(mm); }
 
 }  // namespace fpsz

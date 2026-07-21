@@ -3,9 +3,12 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <limits>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "src/fpsz/physics/constants.hpp"
@@ -373,8 +376,8 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
         double const s = center_s - half_width_mm + (2.0 * half_width_mm) * i / k_samples;
         double const world_x = slice.origin.x + slice.direction.x * s;
         double const world_y = slice.origin.y + slice.direction.y * s;
-        GroundSample const ground = sampleGround(map, world_x, world_y);
-        curve_points.push_back(worldToScreen(camera, s, ground.height_mm));
+        GroundSample const ground = sampleGround(map, world_x * mm, world_y * mm);
+        curve_points.push_back(worldToScreen(camera, s, ground.height_mm.numerical_value_in(mm)));
     }
 
     // Solid-looking fill: a vertical curtain from the curve down to the
@@ -386,6 +389,143 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
     SDL_SetRenderDrawColor(renderer, 150, 140, 130, 255);
     SDL_RenderLines(renderer, curve_points.data(), static_cast<int>(curve_points.size()));
+}
+
+namespace {
+
+// Structure slice cross-section (2D). The 2D view is a vertical cut through the
+// world along the slice line; a primitive shows where it crosses that plane.
+// Steel-gray, semi-transparent so ground/agents read through, with a brighter
+// outline. Tune here (k_...): hand-edited between sessions.
+constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
+constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
+
+// Where the slice line crosses a yaw-oriented footprint rectangle centered at
+// world (cx, cy) with half-extents (hx, hy): the slice-coordinate span
+// [s_lo, s_hi], or nullopt if the line misses the rectangle. Same slab-clip as
+// sliceVisibleRange, done in the rectangle's local (un-yawed) frame.
+std::optional<std::pair<double, double>> sliceRectSpan(Slice const& slice, double cx, double cy,
+                                                       double yaw, double hx, double hy) {
+    double const ex_x = std::cos(yaw), ex_y = std::sin(yaw);   // local +x axis in world
+    double const ey_x = -std::sin(yaw), ey_y = std::cos(yaw);  // local +y axis in world
+    double const rel_x = slice.origin.x - cx, rel_y = slice.origin.y - cy;
+    double const o_lx = rel_x * ex_x + rel_y * ex_y;
+    double const o_ly = rel_x * ey_x + rel_y * ey_y;
+    double const d_lx = slice.direction.x * ex_x + slice.direction.y * ex_y;
+    double const d_ly = slice.direction.x * ey_x + slice.direction.y * ey_y;
+
+    double lo = -std::numeric_limits<double>::max();
+    double hi = std::numeric_limits<double>::max();
+    auto const clip = [&](double origin, double dir, double half) {
+        if (std::abs(dir) < 1e-12) {
+            if (std::abs(origin) > half) hi = -std::numeric_limits<double>::max();  // never inside
+            return;
+        }
+        double t0 = (-half - origin) / dir;
+        double t1 = (half - origin) / dir;
+        if (t0 > t1) std::swap(t0, t1);
+        lo = std::max(lo, t0);
+        hi = std::min(hi, t1);
+    };
+    clip(o_lx, d_lx, hx);
+    clip(o_ly, d_ly, hy);
+    if (lo >= hi) return std::nullopt;
+    return std::make_pair(lo, hi);
+}
+
+// Fills a convex quad given as four (slice-coord, world-z) corners in order,
+// then strokes its outline.
+void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<double, 4> const& s,
+                   std::array<double, 4> const& z) {
+    SDL_FPoint p[4];
+    for (int i = 0; i < 4; ++i) p[i] = worldToScreen(camera, s[i], z[i]);
+    SDL_Vertex const verts[4] = {
+        {p[0], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
+        {p[1], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
+        {p[2], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
+        {p[3], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
+    };
+    int const idx[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, verts, 4, idx, 6);
+
+    SDL_SetRenderDrawColorFloat(renderer, k_structure_slice_outline.r, k_structure_slice_outline.g,
+                                k_structure_slice_outline.b, k_structure_slice_outline.a);
+    SDL_FPoint const loop[5] = {p[0], p[1], p[2], p[3], p[0]};
+    SDL_RenderLines(renderer, loop, 5);
+}
+
+}  // namespace
+
+void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
+                         Slice const& slice) {
+    for (StructurePrimitive const& sp : map.structures) {
+        double const cz = sp.center_z_mm;
+        switch (sp.kind) {
+            case StructureKind::k_box: {
+                // Vertical sides + horizontal top/bottom (yaw only) -> the cut
+                // is an exact rectangle: z spans the box, s spans the footprint.
+                auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
+                                                sp.half_x_mm, sp.half_y_mm);
+                if (!span) break;
+                double const z0 = cz - sp.half_z_mm, z1 = cz + sp.half_z_mm;
+                fillSliceQuad(renderer, camera,
+                              {span->first, span->second, span->second, span->first},
+                              {z0, z0, z1, z1});
+                break;
+            }
+            case StructureKind::k_wedge: {
+                // Footprint is the box's; the top slopes linearly in local x
+                // (z = cz + hz*local_x/hx), and local_x is affine in s, so the
+                // cross-section is an exact trapezoid.
+                auto const span = sliceRectSpan(slice, sp.center_x_mm, sp.center_y_mm, sp.yaw_rad,
+                                                sp.half_x_mm, sp.half_y_mm);
+                if (!span) break;
+                double const ex_x = std::cos(sp.yaw_rad), ex_y = std::sin(sp.yaw_rad);
+                auto const local_x = [&](double s) {
+                    double const wx = slice.origin.x + slice.direction.x * s - sp.center_x_mm;
+                    double const wy = slice.origin.y + slice.direction.y * s - sp.center_y_mm;
+                    return wx * ex_x + wy * ex_y;
+                };
+                double const z_bot = cz - sp.half_z_mm;
+                double const hx = std::max(sp.half_x_mm, 1e-9);
+                double const top_lo = cz + sp.half_z_mm * local_x(span->first) / hx;
+                double const top_hi = cz + sp.half_z_mm * local_x(span->second) / hx;
+                fillSliceQuad(renderer, camera,
+                              {span->first, span->second, span->second, span->first},
+                              {z_bot, z_bot, top_hi, top_lo});
+                break;
+            }
+            case StructureKind::k_arc: {
+                // Approximated by its bounding cross-section: sample the arc
+                // curve for its local x/z extent, treat that footprint like a
+                // box. (A zero-thickness shell can't show a true 2D outline;
+                // the silhouette is honest about "something is here".)
+                int const k_samples = 32;
+                double x_min = 1e18, x_max = -1e18, z_min = 1e18, z_max = -1e18;
+                for (int i = 0; i <= k_samples; ++i) {
+                    double const a = sp.sweep_rad * static_cast<double>(i) / k_samples;
+                    double const lx = sp.radius_mm * std::sin(a);
+                    double const lz = -sp.radius_mm * std::cos(a);
+                    x_min = std::min(x_min, lx);
+                    x_max = std::max(x_max, lx);
+                    z_min = std::min(z_min, lz);
+                    z_max = std::max(z_max, lz);
+                }
+                double const off_x = (x_min + x_max) * 0.5;
+                double const hx = (x_max - x_min) * 0.5;
+                double const hl = sp.length_mm * 0.5;
+                double const fc_x = sp.center_x_mm + std::cos(sp.yaw_rad) * off_x;
+                double const fc_y = sp.center_y_mm + std::sin(sp.yaw_rad) * off_x;
+                auto const span = sliceRectSpan(slice, fc_x, fc_y, sp.yaw_rad, hx, hl);
+                if (!span) break;
+                double const z0 = cz + z_min, z1 = cz + z_max;
+                fillSliceQuad(renderer, camera,
+                              {span->first, span->second, span->second, span->first},
+                              {z0, z0, z1, z1});
+                break;
+            }
+        }
+    }
 }
 
 // Skiing "effect color" glow: a filled overlay on the capsule's bottom cap,
@@ -408,8 +548,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 PlayerState const& state, SDL_FColor const& color, char const* name,
                 SDL_FColor const& effect_color) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
-    double const radius_mm = capsule.radiusMm();
-    double const height_mm = capsule.heightMm();
+    double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
+    double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const s =
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
                         static_cast<double>(state.position.y.numerical_value_in(mm)));
@@ -479,8 +619,8 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     // Center-anchored suit-radius tube (matching the 3D ego streak), one fixed
     // ego window for the whole trail.
     drawTrailTube(
-        renderer, camera, slice, trail, now_ns, capsule.heightMm() * 0.5,
-        [&](TrailEntry const&) { return capsule.radiusMm(); },
+        renderer, camera, slice, trail, now_ns, capsule.heightMm().numerical_value_in(mm) * 0.5,
+        [&](TrailEntry const&) { return capsule.radiusMm().numerical_value_in(mm); },
         [&](TrailEntry const&) { return color; },
         [](TrailEntry const&) { return k_ego_trail_window_ns; });
 }
@@ -489,7 +629,9 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
                          std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
-        [](TrailEntry const& e) { return physicsPropertiesForProjectile(e.kind).radius_mm; },
+        [](TrailEntry const& e) {
+            return physicsPropertiesForProjectile(e.kind).radius_mm.numerical_value_in(mm);
+        },
         [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
         [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); });
 }
@@ -498,7 +640,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
     Capsule const capsule = capsuleForSuitType(state.suit_type);
-    double const height_mm = capsule.heightMm();
+    double const height_mm = capsule.heightMm().numerical_value_in(mm);
     double const center_s =
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
                         static_cast<double>(state.position.y.numerical_value_in(mm)));
@@ -579,10 +721,11 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const s =
             sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
                             static_cast<double>(p.position.y.numerical_value_in(mm)));
-        drawSweptCapsule(
-            renderer, camera, prev_s, static_cast<double>(p.prev_position.z.numerical_value_in(mm)),
-            s, static_cast<double>(p.position.z.numerical_value_in(mm)),
-            physicsPropertiesForProjectile(p.kind).radius_mm, colorForProjectileKind(p.kind));
+        drawSweptCapsule(renderer, camera, prev_s,
+                         static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
+                         static_cast<double>(p.position.z.numerical_value_in(mm)),
+                         physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm),
+                         colorForProjectileKind(p.kind));
     }
 }
 
@@ -596,7 +739,8 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 
         float const age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
-        double const radius_mm = explosion.radius_mm * static_cast<double>(age_fraction);
+        double const radius_mm =
+            explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction);
         SDL_FColor color = colorForProjectileKind(explosion.source_projectile_kind);
         color.a = 1.0f - age_fraction;
 
@@ -649,7 +793,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, Game
         double const world_y = -half_depth_mm + (iy + 0.5) * cell_h;
         for (int ix = 0; ix < k_grid_samples; ++ix) {
             double const world_x = -half_width_mm + (ix + 0.5) * cell_w;
-            double const h = sampleGround(map, world_x, world_y).height_mm;
+            double const h =
+                sampleGround(map, world_x * mm, world_y * mm).height_mm.numerical_value_in(mm);
             heights[static_cast<std::size_t>(iy) * k_grid_samples + ix] = h;
             min_height = std::min(min_height, h);
             max_height = std::max(max_height, h);

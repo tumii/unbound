@@ -50,13 +50,16 @@ KilogramF64 massForSuitType(SuitType suit_type) {
 // explosion's exact center.
 Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
                              Vec3d const& target_position, KilogramF64 target_mass) {
-    if (explosion.radius_mm <= 0.0) return Vec3d{};
+    // Blast falloff is worked in the raw mm-double space toVec3d already uses
+    // for positions/impulse; unwrap the typed radius once at this boundary.
+    double const radius_mm = explosion.radius_mm.numerical_value_in(mm);
+    if (radius_mm <= 0.0) return Vec3d{};
     Vec3d const center = toVec3d(explosion.position);
     Vec3d const offset = target_position - center;
     double const distance = std::sqrt(dot(offset, offset));
-    if (distance >= explosion.radius_mm) return Vec3d{};
+    if (distance >= radius_mm) return Vec3d{};
 
-    double const falloff = 1.0 - distance / explosion.radius_mm;
+    double const falloff = 1.0 - distance / radius_mm;
     double const impulse_magnitude = peak_impulse * falloff;
     Vec3d const direction = distance > 1e-6 ? offset * (1.0 / distance) : Vec3d{0.0, 0.0, 1.0};
     // Unwrapped to a raw double: impulse/velocity aren't quantity-typed yet.
@@ -70,16 +73,16 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
 // to exactly 0 at the full radius.
 double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
                                  Vec3d const& target_position) {
-    if (explosion.radius_mm <= 0.0) return 0.0;
+    double const radius_mm = explosion.radius_mm.numerical_value_in(mm);
+    if (radius_mm <= 0.0) return 0.0;
     Vec3d const center = toVec3d(explosion.position);
     Vec3d const offset = target_position - center;
     double const distance = std::sqrt(dot(offset, offset));
-    if (distance >= explosion.radius_mm) return 0.0;
+    if (distance >= radius_mm) return 0.0;
 
-    double const half_radius_mm = explosion.radius_mm * 0.5;
+    double const half_radius_mm = radius_mm * 0.5;
     if (distance <= half_radius_mm) return peak_damage;
-    double const falloff =
-        (explosion.radius_mm - distance) / (explosion.radius_mm - half_radius_mm);
+    double const falloff = (radius_mm - distance) / (radius_mm - half_radius_mm);
     return peak_damage * falloff;
 }
 

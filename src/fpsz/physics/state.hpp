@@ -73,6 +73,22 @@ struct PlayerState {
     // capsule is.
     SuitType suit_type = SuitType::k_light;
     bool grounded = false;
+    // Skiable-structure attachment latch: true when last tick's step()
+    // classified a structure face as support (a roof stood on, a pipe wall
+    // carved). Feeds the support hysteresis (surface_contact.hpp) so a face
+    // doesn't flicker at the classification boundary. Authoritative movement
+    // state -- a predicted client that dropped it on applySnapshot would
+    // mispredict the reconcile, so it rides the wire (unlike WorldState::
+    // constraint, which is session-constant). See serialization.cpp.
+    bool structure_supported = false;
+    // The outward normal of the structure face this agent was attached to last
+    // tick -- meaningful only when `structure_supported`. Lets a body already
+    // riding a curved pipe extend past vertical (bounded normal delta + a real
+    // centripetal check, surface_contact.hpp) while a fresh grab still refuses an
+    // overhang. Quantized (k_attach_normal_scale) so it is authoritative fixed-
+    // point state and rides the wire; a client that dropped it would mispredict
+    // the reconcile just as it would for `structure_supported`.
+    Vec3<double> attach_normal{};
     bool jetting = false;
     // Presentation flag: true when this tick's step() had ski friction actually
     // engaged (grounded, ski held, past the leg-drive gate) -- the "skiing

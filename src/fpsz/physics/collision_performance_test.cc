@@ -50,7 +50,7 @@ std::vector<Vec3<Length>> displacedBy(std::vector<Vec3<Length>> const& starts, d
     return ends;
 }
 
-constexpr double k_arena_spread_mm = 800'000.0;  // matches the existing 800x800m map
+constexpr double k_arena_spread_mm = 800'000.0;  // a representative play-arena spread
 // The ego's launch speed is the fastest thing currently in the
 // simulation (~130 m/s); at 100Hz that's ~1300mm/tick -- a realistic
 // upper bound for how far any one body moves in a single tick.
@@ -109,9 +109,9 @@ TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectil
 TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd1024Projectiles) {
     constexpr int k_projectile_count = 1024;
     constexpr int k_capsule_count = 64;
-    double const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
+    MilliMeterF64 const ball_radius_mm = TestBall{}.collisionVolume().radius_mm;
     LightSuit const suit;
-    double const capsule_segment_length_mm = suit.collisionVolume().segment_length_mm;
+    MilliMeterF64 const capsule_segment_length_mm = suit.collisionVolume().segment_length_mm;
 
     std::vector<Vec3<Length>> const ball_starts =
         scatteredPositions(k_projectile_count, k_arena_spread_mm, 3);
@@ -128,15 +128,15 @@ TEST(CollisionPerformanceTest, BallVsCapsuleSweepFitsTickBudgetAt64CapsulesAnd10
     int hits = 0;
     for (int i = 0; i < k_projectile_count; ++i) {
         for (int c = 0; c < k_capsule_count; ++c) {
-            Vec3<Length> const cap_offset{0.0 * mm, 0.0 * mm, capsule_segment_length_mm * mm};
+            Vec3<Length> const cap_offset{0.0 * mm, 0.0 * mm, capsule_segment_length_mm};
             Vec3<Length> const top_start = capsule_bottom_starts[c] + cap_offset;
             Vec3<Length> const top_end = capsule_bottom_ends[c] + cap_offset;
             Vec3<double> normal{};
             Length penetration{};
             double hit_t = 0.0;
-            if (sweptSphereCapsuleOverlap(ball_starts[i], ball_ends[i], ball_radius_mm * mm,
+            if (sweptSphereCapsuleOverlap(ball_starts[i], ball_ends[i], ball_radius_mm,
                                           capsule_bottom_starts[c], capsule_bottom_ends[c],
-                                          top_start, top_end, suit.radiusMm() * mm, &hit_t, &normal,
+                                          top_start, top_end, suit.radiusMm(), &hit_t, &normal,
                                           &penetration)) {
                 ++hits;
             }

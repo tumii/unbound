@@ -48,7 +48,7 @@ struct GameConfig {
     int effect_color_b = 255;
 
     // -- World / net --
-    std::string map_path = "maps/rolling_hills_800x800.fpsmap";
+    std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
     int net_port = 7777;
 
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --

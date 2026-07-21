@@ -183,8 +183,15 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   serves a **single joiner** today.
 - The **WebSocket transport has no app consumer yet** (no browser JS client);
   it is proven by tests and ready for one.
-- mp-units migration: time/mass/durations are typed; **the Vec3 space-affine
-  pass (positions/velocities) is still ahead**.
+- **mp-units**: authoritative state (positions/velocities/time/mass/durations)
+  is fully typed. The physics dimension sub-island (`volume.hpp` `Capsule`/
+  `Sphere`, suit/projectile radii and heights, explosion blast/proximity radii)
+  and `world/map_data`'s interface (`sampleGround`, `GroundSample::height_mm`)
+  are typed `MilliMeterF64` (`core/units.hpp`, + `milliMetersF64`/
+  `toMillimetersF64` boundary helpers). Render/app/wire stay untyped by design,
+  crossing via those helpers; the `.fpsmap` stored format is unaffected. See
+  `docs/ANALYSIS-mpunits-expansion.md` for the scoping rationale and what's
+  deliberately NOT typed (render, wire structs).
 - `WorldState::constraint` is **not serialized** — deserialized snapshots
   default to clamped, so both the local predicted-client path and a networked
   joiner re-apply the session clamp after every `applySnapshot` via

@@ -25,10 +25,10 @@ static_assert(SuitEntityType<HeavySuit>);
 TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     LightSuit const suit;
     EXPECT_QUANTITY_EQ(100.0 * kg, suit.mass());
-    EXPECT_EQ(suit.heightMm(), 1800.0);
-    EXPECT_EQ(suit.radiusMm(), 300.0);
-    EXPECT_EQ(suit.collisionVolume().radius_mm, 300.0);
-    EXPECT_EQ(suit.collisionVolume().segment_length_mm, 1200.0);
+    EXPECT_QUANTITY_EQ(1800.0 * mm, suit.heightMm());
+    EXPECT_QUANTITY_EQ(300.0 * mm, suit.radiusMm());
+    EXPECT_QUANTITY_EQ(300.0 * mm, suit.collisionVolume().radius_mm);
+    EXPECT_QUANTITY_EQ(1200.0 * mm, suit.collisionVolume().segment_length_mm);
     EXPECT_QUANTITY_EQ(2e-6 / mm, suit.airDragCoeff());
     EXPECT_QUANTITY_EQ(19500.0 * mm / (s * s), suit.thrustAccel());
     EXPECT_QUANTITY_EQ(10000.0 * mm / s, suit.runTopSpeed());
@@ -62,8 +62,8 @@ TEST(StictionConstantsTest, MatchOriginalEgoConstantsExactly) {
 TEST(MediumSuitTest, MatchesArmorsCsv) {
     MediumSuit const suit;
     EXPECT_QUANTITY_EQ(300.0 * kg, suit.mass());
-    EXPECT_EQ(suit.heightMm(), 2000.0);
-    EXPECT_EQ(suit.radiusMm(), 330.0);
+    EXPECT_QUANTITY_EQ(2000.0 * mm, suit.heightMm());
+    EXPECT_QUANTITY_EQ(330.0 * mm, suit.radiusMm());
     EXPECT_QUANTITY_EQ(4e-6 / mm, suit.airDragCoeff());  // relative air drag: 2x
     EXPECT_QUANTITY_EQ(13000.0 * mm / (s * s), suit.thrustAccel());
     EXPECT_EQ(suit.dashEnergyCost(), 800);
@@ -76,8 +76,8 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
 TEST(HeavySuitTest, MatchesArmorsCsv) {
     HeavySuit const suit;
     EXPECT_QUANTITY_EQ(700.0 * kg, suit.mass());
-    EXPECT_EQ(suit.heightMm(), 2200.0);
-    EXPECT_EQ(suit.radiusMm(), 370.0);
+    EXPECT_QUANTITY_EQ(2200.0 * mm, suit.heightMm());
+    EXPECT_QUANTITY_EQ(370.0 * mm, suit.radiusMm());
     EXPECT_QUANTITY_EQ(8e-6 / mm, suit.airDragCoeff());  // relative air drag: 4x
     EXPECT_QUANTITY_NEAR(11142.857142857143 * mm / (s * s), suit.thrustAccel(),
                          1e-6 * mm / (s * s));

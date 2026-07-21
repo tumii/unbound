@@ -1,0 +1,96 @@
+#ifndef FPSZ_APP_VIEW_TUNING_HPP
+#define FPSZ_APP_VIEW_TUNING_HPP
+
+#include <SDL3/SDL.h>
+
+// Camera/view tuning for the 3D path: the debug fly camera, the gameplay chase
+// camera, the third/first-person mouselook cameras, and the top-down map-select
+// (respawn) camera plus its spawn-pick raymarch and preview markers. All numbers
+// are plain millimetres/radians -- render3d is untyped. Hand-edited knobs, not
+// gameplay balance. Data leaf: no algorithm, so both the camera helpers and the
+// main loop can name it without a cycle.
+namespace fpsz::app {
+
+// Debug fly-camera tuning: hand-edited knobs for the free-fly debug camera in
+// the 3D path -- not gameplay balance. World units are millimetres; the
+// rolling-hills map is ~800 m across.
+constexpr double k_fly_speed_mm_per_s = 120'000.0;  // 120 m/s base glide
+constexpr double k_fly_boost = 4.0;                 // Left Shift multiplier
+constexpr double k_fly_mouse_sensitivity = 0.0025;  // radians per pixel of look
+constexpr double k_fly_pitch_limit = 1.5533;        // ~89 deg, avoids gimbal flip
+
+// Gameplay chase-camera tuning: the camera sits OFF the slice plane,
+// perpendicular to slice.direction, and looks back at the ego -- turning the
+// 2D side view into a real 3D angle while keeping movement/aiming semantically
+// identical. Hand-tuned knobs (world millimetres/radians), not gameplay
+// balance. The rolling-hills players are ~1.8 m tall.
+//   * Placed on the (slice.direction.y, -slice.direction.x) side so world
+//     +slice.direction runs LEFT-TO-RIGHT on screen, matching the 2D view;
+//     the other side would mirror the A/D mental map.
+//   * Perpendicular distance is the mouse-wheel dolly (replacing 2D applyZoom),
+//     clamped to [min, max].
+constexpr double k_chase_distance_default_mm = 6'000.0;  // 6 m off the slice
+constexpr double k_chase_distance_min_mm = 2'000.0;      // 2 m (closest dolly)
+constexpr double k_chase_distance_max_mm = 20'000.0;     // 20 m (furthest dolly)
+constexpr double k_chase_dolly_step = 1.15;              // per wheel notch (matches 2D zoom step)
+constexpr double k_chase_height_mm = 1'800.0;     // camera height above the ego's feet anchor
+constexpr double k_chase_look_height_mm = 900.0;  // look-at height above the ego's feet (mid-body)
+constexpr double k_chase_vertical_fov = 1.0;      // radians (~57 deg), matches the fly cam default
+constexpr double k_chase_near_mm = 100.0;         // 0.1 m
+constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m map through fog
+
+// Third-person mouselook camera. The mouse-wheel dolly shares the chase
+// camera's step/clamps (k_chase_dolly_step, k_chase_distance_min/max) so the
+// wheel feels identical in both views.
+constexpr double k_third_mouse_sensitivity = k_fly_mouse_sensitivity;  // radians per pixel of look
+constexpr double k_third_pitch_limit = 1.2;              // rad (~69 deg): camera tilt clamp
+constexpr double k_third_distance_default_mm = 5'000.0;  // 5 m behind the ego
+constexpr double k_third_height_mm = 1'400.0;  // camera height above the ego's feet anchor
+
+// Third-person aim: the CENTER crosshair ray -> first terrain hit (same
+// coarse raymarch step as the map picker -- terrain features are ~90 m wide,
+// so 0.5 m cannot tunnel); a miss (sky) falls back to a far point along the
+// ray at the max distance, which matches the 3 km far plane.
+constexpr double k_third_aim_max_distance_mm = 3'000'000.0;
+constexpr double k_third_aim_step_mm = 500.0;
+
+// First-person eye height: the eye rides the suit capsule height less this
+// inset, so it sits just below the head top.
+constexpr double k_first_eye_offset_mm = 150.0;  // eye inset below the head top
+
+// Respawn "map select" camera: a static, steeply-tilted top-down look at the
+// whole terrain; the mouse raymarches against the heightfield to place a spawn
+// point and slice direction.
+constexpr double k_map_cam_pitch = -1.2;  // rad: steep down-tilt, ~21 deg off nadir -- keeps
+                                          // depth cues and a well-defined yaw (unlike -pi/2)
+constexpr double k_map_cam_yaw = 1.5707963267948966;  // +pi/2: look toward +y, so world +x runs
+                                                      // left->right on screen (matches the 2D view)
+constexpr double k_map_cam_vertical_fov = 1.0;        // rad (~57 deg)
+// Frame the map's full diagonal into the vertical FOV with slack -- the
+// diagonal is the largest on-ground span, so fitting it guarantees the whole
+// (tilted, foreshortened) map clears the viewport. Playtest-tunable.
+constexpr double k_map_cam_fit_margin = 1.2;
+constexpr double k_map_cam_near_mm = 100.0;       // 0.1 m
+constexpr double k_map_cam_far_mm = 3'000'000.0;  // 3 km: covers the far corner from the high eye
+
+// Spawn-pick raymarch. gen_rolling_hills features vary on a ~90 m horizontal /
+// ~16 m vertical scale, so a 0.5 m coarse step cannot tunnel through a hill;
+// the library then bisection-refines the hit. Max distance spans the full
+// elevated-eye-to-far-corner diagonal (~2.3 km on the 1600 m map) with margin.
+constexpr double k_map_pick_step_mm = 500.0;
+constexpr double k_map_pick_max_distance_mm = 3'000'000.0;
+
+// Preview marker sizes at map scale (the map is ~800 m across, so a few-metre
+// marker reads without dominating the view).
+constexpr double k_map_marker_radius_mm = 4'000.0;     // spawn point dot (~4 m)
+constexpr double k_map_dir_dot_radius_mm = 1'500.0;    // slice-direction polyline dots (~1.5 m)
+constexpr int k_map_dir_dot_count = 32;                // dots along the spawn->cursor preview line
+constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so they aren't buried
+// Yellow, matching the 2D birds-eye crosshair (255,220,60); the direction line
+// is translucent like its 2D counterpart (alpha 160/255).
+constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
+constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
+
+}  // namespace fpsz::app
+
+#endif  // FPSZ_APP_VIEW_TUNING_HPP

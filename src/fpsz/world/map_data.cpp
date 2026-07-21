@@ -10,7 +10,7 @@ namespace fpsz {
 namespace {
 
 // .fpsmap binary layout (little-endian, native float/double widths):
-//   char[8]   magic "FPSZMAP1"
+//   char[8]   magic "FPSZMAP1" (v1) or "FPSZMAP2" (v2)
 //   double    width_m
 //   double    depth_m
 //   double    cell_size_m
@@ -20,9 +20,17 @@ namespace {
 //     uint32  grid_height
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
-// No endianness/architecture portability is attempted; this is a local
-// dev asset, not a distributed format.
-constexpr char k_magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '1'};
+//   -- v2 only, trailing structure section --
+//   uint32    structure_count
+//   per structure:
+//     uint8   kind
+//     10x double  center_x/y/z, yaw, half_x/y/z, radius, sweep, length (all mm)
+//     uint8   arc_concave
+// A v1 file loads with zero structures. No endianness/architecture
+// portability is attempted; this is a local dev asset, not a distributed
+// format.
+constexpr char k_magic_v1[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '1'};
+constexpr char k_magic_v2[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '2'};
 
 template <typename T>
 void writeRaw(std::ofstream& out, T const& value) {
@@ -56,7 +64,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     std::ofstream out(path, std::ios::binary);
     if (!out) throw std::runtime_error("SaveMap: cannot open " + path);
 
-    out.write(k_magic, sizeof(k_magic));
+    out.write(k_magic_v2, sizeof(k_magic_v2));
     writeRaw(out, map.width_m);
     writeRaw(out, map.depth_m);
     writeRaw(out, map.cell_size_m);
@@ -74,6 +82,22 @@ void saveMap(GameMap const& map, std::string const& path) {
             writeRaw(out, layer.normals_xyz_m[i * 3 + 2]);
         }
     }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.structures.size()));
+    for (StructurePrimitive const& s : map.structures) {
+        writeRaw(out, static_cast<std::uint8_t>(s.kind));
+        writeRaw(out, s.center_x_mm);
+        writeRaw(out, s.center_y_mm);
+        writeRaw(out, s.center_z_mm);
+        writeRaw(out, s.yaw_rad);
+        writeRaw(out, s.half_x_mm);
+        writeRaw(out, s.half_y_mm);
+        writeRaw(out, s.half_z_mm);
+        writeRaw(out, s.radius_mm);
+        writeRaw(out, s.sweep_rad);
+        writeRaw(out, s.length_mm);
+        writeRaw(out, static_cast<std::uint8_t>(s.arc_concave ? 1 : 0));
+    }
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
 
@@ -83,7 +107,9 @@ GameMap loadMap(std::string const& path) {
 
     char magic[8];
     in.read(magic, sizeof(magic));
-    if (std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
+    bool const is_v2 = std::memcmp(magic, k_magic_v2, sizeof(k_magic_v2)) == 0;
+    bool const is_v1 = std::memcmp(magic, k_magic_v1, sizeof(k_magic_v1)) == 0;
+    if (!is_v1 && !is_v2) {
         throw std::runtime_error("LoadMap: bad magic in " + path);
     }
 
@@ -110,17 +136,48 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, layer.normals_xyz_m[i * 3 + 2]);
         }
     }
+
+    // v1 files predate the structure section: they carry none.
+    if (is_v2) {
+        std::uint32_t structure_count = 0;
+        readRaw(in, structure_count);
+        map.structures.resize(structure_count);
+        for (StructurePrimitive& s : map.structures) {
+            std::uint8_t kind = 0;
+            readRaw(in, kind);
+            s.kind = static_cast<StructureKind>(kind);
+            readRaw(in, s.center_x_mm);
+            readRaw(in, s.center_y_mm);
+            readRaw(in, s.center_z_mm);
+            readRaw(in, s.yaw_rad);
+            readRaw(in, s.half_x_mm);
+            readRaw(in, s.half_y_mm);
+            readRaw(in, s.half_z_mm);
+            readRaw(in, s.radius_mm);
+            readRaw(in, s.sweep_rad);
+            readRaw(in, s.length_mm);
+            std::uint8_t concave = 0;
+            readRaw(in, concave);
+            s.arc_concave = concave != 0;
+        }
+    }
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;
 }
 
-GroundSample sampleGround(GameMap const& map, double x_mm, double y_mm) {
+GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
     MapLayer const& layer = map.layers.at(0);
+
+    // The stored heightfield/normal arrays are the raw-float file format
+    // (see MapLayer); unwrap the typed query point to plain mm here, at that
+    // format boundary, and re-type the sampled height on the way out.
+    double const x = x_mm.numerical_value_in(mm);
+    double const y = y_mm.numerical_value_in(mm);
 
     // Map grids are centered on world (0, 0): grid index 0 sits at
     // -width/2 (or -depth/2), not at world 0.
-    double const x_grid_mm = x_mm + map.width_m * 1000.0 / 2.0;
-    double const y_grid_mm = y_mm + map.depth_m * 1000.0 / 2.0;
+    double const x_grid_mm = x + map.width_m * 1000.0 / 2.0;
+    double const y_grid_mm = y + map.depth_m * 1000.0 / 2.0;
 
     int ix0 = 0, ix1 = 0, iy0 = 0, iy1 = 0;
     double fx = 0.0, fy = 0.0;
@@ -150,7 +207,7 @@ GroundSample sampleGround(GameMap const& map, double x_mm, double y_mm) {
         std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
 
     GroundSample sample;
-    sample.height_mm = height_m * 1000.0;
+    sample.height_mm = height_m * 1000.0 * mm;
     if (len > 1e-9) {
         sample.normal_x = normal[0] / len;
         sample.normal_y = normal[1] / len;

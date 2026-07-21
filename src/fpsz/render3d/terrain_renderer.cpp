@@ -214,7 +214,7 @@ TerrainRenderer::~TerrainRenderer() {
 
 void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float const mvp[16], float camera_x_mm, float camera_y_mm,
-                             float camera_z_mm) {
+                             float camera_z_mm, bool overview) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -223,6 +223,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     frag_uniforms.camera_pos_mm[0] = camera_x_mm;
     frag_uniforms.camera_pos_mm[1] = camera_y_mm;
     frag_uniforms.camera_pos_mm[2] = camera_z_mm;
+    frag_uniforms.camera_pos_mm[3] = overview ? 1.0f : 0.0f;  // shader overview flag
     frag_uniforms.height_range_mm[0] = m_min_height_mm;
     frag_uniforms.height_range_mm[1] = m_max_height_mm;
 

@@ -1,4 +1,4 @@
-# Plan: map structures beyond the heightfield
+;# Plan: map structures beyond the heightfield
 
 Proposed, phased. The successor to [PLAN-first-person.md](PLAN-first-person.md):
 once free-heading play lands, the first thing worth *experiencing* in first
@@ -195,9 +195,17 @@ deliberately:
 
 ## Phases — each ships alone, gated
 
-**Phase 0 — data + visibility.** `structure_primitive.hpp`; `GameMap.structures`;
-`.fpsmap` v2 save/load with the v1-compatible loader; `gen_rolling_hills`
-places one test **box + ramp + half-pipe**; a minimal 3D structure mesh so the
+**Phase 0 — data + visibility.** *(All six open design questions were answered
+YES by the user 2026-07-19; this plan's decisions are binding. Amendment:
+spawning on buildings/roofs SHOULD eventually work — acceptable to defer since
+spawns already drop in from above ground.)*
+`structure_primitive.hpp`; `GameMap.structures`;
+`.fpsmap` v2 save/load with the v1-compatible loader; `ArcSegment` carries a
+**sweep angle** so quarter/half/three-quarter pipes are one primitive;
+`gen_rolling_hills` places the user-specified test set: a simple **house**
+(two boxes as vertical walls + one box as a roof spanning them, so an agent
+can pass UNDER and later stand ON it), one **wedge**, and **three pipes**
+(quarter, half, three-quarter sweeps); a minimal 3D structure mesh so the
 things are *visible* (reuse the `TerrainVertex` layout and a terrain-like
 pipeline — flat/height-shaded, no grid yet). Sim is untouched: structures are
 inert, you pass through them. *This front-loads a bare render deliberately —
@@ -247,6 +255,12 @@ milestone, not a committed build.** Feeds back into TARGET/ISSUES.
 structures (the query assumes static map data — dynamic would touch snapshots);
 3-axis primitive orientation; textured/material structure surfaces; spawning on
 roofs.
+
+## Backlog (post-plan, kept in mind — user 2026-07-20)
+
+- **Full 3-axis orientation** (yaw+pitch+roll) for primitives — today yaw-only.
+- **Wall thickness on pipe/arc primitives** — today a zero-thickness shell.
+- **"Pipe corner" primitives** connecting pipes of different orientations.
 
 ## Risks
 

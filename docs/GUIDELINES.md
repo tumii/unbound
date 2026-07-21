@@ -72,6 +72,15 @@ and hard rules that matter to the maintainer.
   must read from the game's own tables, never be duplicated.
 - Keep game **events** flowing through the sim, not buried in render code — the
   event stream is what stats and sounds will consume.
+- **Session budget protocol (AI orchestration).** At ~90% of the session's
+  token/credit budget: (1) **compact the current status** — write the
+  session's state into STATUS/ISSUES (and a short handover note if work is
+  mid-flight) so any orchestrator can cold-start from the docs alone;
+  (2) drive running subagents to a **cleanly continuable checkpoint** (tests
+  green, report filed) rather than starting them on new ground; (3) be ready
+  to **hand orchestration from Fable to Opus** — briefs and docs must not
+  assume the orchestrator's private context; (4) **no new efforts past 90%
+  without the user's explicit greenlight** — finish and consolidate only.
 - **Living plans.** `docs/PLAN-*.md` hold only the forward path: as phases
   complete, delete their detail — landed capability moves to STATUS.md,
   deferred/off-path items to ISSUES.md, and a fully finished plan is removed

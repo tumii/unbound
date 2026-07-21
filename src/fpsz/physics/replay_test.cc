@@ -269,6 +269,69 @@ TEST(ReplayTest, UnclampedWorldReSimulatesIdentically) {
     EXPECT_NE(toMillimeters(a.agents.front().position.y), 0);
 }
 
+StructurePrimitive boxStructure(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+
+// A structured map (a box in the agents'/projectiles' path) re-simulates just
+// as deterministically as the terrain-only one: the structure query is pure
+// and rounds to fixed-point at the mm boundary like sampleGround, so a
+// recorded input stream reproduces the same trajectory twice. This is the
+// Phase-1 tripwire against any wall-clock/RNG/float-state creep in the query.
+TEST(ReplayTest, StructuresWorldReSimulatesIdentically) {
+    GameMap map = makeFlatMap();
+    map.structures.push_back(boxStructure(2000.0, 0.0, 1000.0, 1000.0, 3000.0, 2000.0));
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "structured replay diverged at tick " << t;
+    }
+}
+
+// Terrain-only behavior is preserved byte-for-byte: a structure the agents and
+// projectiles never reach must not perturb the trajectory at all. Running the
+// exact same script on the terrain-only map and on a copy carrying a distant,
+// untouched box must yield an identical trajectory every tick -- the guard that
+// Phase 1 changed the sim only where a body actually contacts a structure.
+TEST(ReplayTest, DistantStructureLeavesTrajectoryByteIdentical) {
+    GameMap const terrain_only = makeFlatMap();
+    GameMap with_distant = makeFlatMap();
+    with_distant.structures.push_back(
+        boxStructure(500000.0, 500000.0, 1000.0, 1000.0, 1000.0, 1000.0));
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 200;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    WorldState plain = initial;
+    WorldState structured = initial;
+    for (int t = 0; t < ticks; ++t) {
+        plain = stepWorld(plain, inputs[t], terrain_only);
+        structured = stepWorld(structured, inputs[t], with_distant);
+        ASSERT_EQ(signature(structured), signature(plain))
+            << "a distant structure perturbed the terrain-only sim at tick " << t;
+    }
+}
+
 TEST(ReplayTest, EventsOutDoesNotPerturbTheSim) {
     GameMap const map = makeFlatMap();
     WorldState const initial = makeInitialWorld();

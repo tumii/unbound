@@ -47,6 +47,55 @@ cc_library(
     ],
 )
 
+# Structure fragment shader: terrain-like height palette + key light + fog,
+# but no grid/contour lines. Reuses the terrain vertex shader.
+glsl_shader(
+    name = "structure_frag",
+    src = "shaders/structure.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Pure structure mesh builder: turns a GameMap's structure primitives into one
+# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
+# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "structure_mesh",
+    srcs = ["structure_mesh.cpp"],
+    hdrs = ["structure_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "structure_mesh_test",
+    srcs = ["structure_mesh_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Structure draw pass: uploads the structure mesh once, owns the pipeline
+# (terrain vertex shader + structure fragment shader), records one indexed draw.
+cc_library(
+    name = "structure_renderer",
+    srcs = ["structure_renderer.cpp"],
+    hdrs = ["structure_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_frag",
+        ":structure_mesh",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/fpsz/world",
+        "//third_party/sdl3",
+    ],
+)
+
 # Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
 # transform, flat RGBA color lit by the same directional key light as the
 # terrain (alpha feeds the translucent pass).

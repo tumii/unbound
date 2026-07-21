@@ -1,11 +1,13 @@
 #include "src/fpsz/sync/serialization.hpp"
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
 
+#include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -28,8 +30,13 @@ constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session
 // v2 (unshipped dev format) added PlayerInputState::view_yaw/view_pitch
 // (quantized view angles) and move_forward/move_back (the free-heading second
 // movement axis), the MovementConstraint clamp announcement (its own message,
-// carrying the session's plane or its absence), and PlayerState::skiing (the
-// "ski friction engaged this tick" presentation flag the renderer glows for).
+// carrying the session's plane or its absence), PlayerState::skiing (the
+// "ski friction engaged this tick" presentation flag the renderer glows for),
+// PlayerState::structure_supported (the skiable-structure attachment latch
+// -- authoritative movement state the support hysteresis needs across a
+// predict/reconcile, so unlike the constraint it must ride the snapshot), and
+// PlayerState::attach_normal (that latch's face normal, three fixed-point int16
+// axes, needed the same way so a reconstructed body keeps riding a curved face).
 // The roster/player-info messages (net/messages) likewise carry the per-player
 // effect color folded into this dev format, and net/messages adds the
 // k_hit_confirm one-shot the host sends a joiner when its shot lands.
@@ -155,6 +162,24 @@ Vec3<ExactSpeed> getVel(Reader& r) {
     return Vec3<ExactSpeed>{x, y, z};
 }
 
+// A (near-)unit normal as three fixed-point int16 axes (scaled by
+// k_attach_normal_scale) -- integer wire, no raw-float escape hatch, matching
+// how step() quantizes the same field into authoritative state.
+void putNormal(Bytes& b, Vec3<double> const& n) {
+    auto q = [](double v) {
+        return static_cast<std::int16_t>(std::llround(v * k_attach_normal_scale));
+    };
+    putI16(b, q(n.x));
+    putI16(b, q(n.y));
+    putI16(b, q(n.z));
+}
+Vec3<double> getNormal(Reader& r) {
+    double const x = r.i16() / k_attach_normal_scale;
+    double const y = r.i16() / k_attach_normal_scale;
+    double const z = r.i16() / k_attach_normal_scale;
+    return Vec3<double>{x, y, z};
+}
+
 void putVec3d(Bytes& b, Vec3d const& v) {
     putF64(b, v.x);
     putF64(b, v.y);
@@ -237,6 +262,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putOptTick(b, p.last_damage);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putBool(b, p.grounded);
+    putBool(b, p.structure_supported);
+    putNormal(b, p.attach_normal);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
     putBool(b, p.prev_jump_held);
@@ -263,6 +290,8 @@ PlayerState getPlayer(Reader& r) {
     p.last_damage = getOptTick(r);
     p.suit_type = checkedSuit(r);
     p.grounded = r.boolean();
+    p.structure_supported = r.boolean();
+    p.attach_normal = getNormal(r);
     p.jetting = r.boolean();
     p.skiing = r.boolean();
     p.prev_jump_held = r.boolean();
@@ -301,14 +330,14 @@ ProjectileState getProjectile(Reader& r) {
 
 void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
-    putF64(b, e.radius_mm);
+    putF64(b, e.radius_mm.numerical_value_in(mm));
     putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
     putTick(b, e.spawn_timestamp);
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
     e.position = getPoint(r);
-    e.radius_mm = r.f64();
+    e.radius_mm = r.f64() * mm;
     e.source_projectile_kind = checkedKind(r);
     e.spawn_timestamp = getTick(r);
     return e;

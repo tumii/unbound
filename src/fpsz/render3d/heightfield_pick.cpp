@@ -11,7 +11,8 @@ HeightfieldHit intersectRayWithHeightfield(Ray const& ray, GameMap const& map,
     // Signed height of the ray above the ground at a world point (>0 above the
     // terrain, <=0 at/below it).
     auto const above_ground = [&](Vec3 const& p) {
-        return p.z - sampleGround(map, p.x, p.y).height_mm;
+        return p.z - toMillimetersF64(
+                         sampleGround(map, milliMetersF64(p.x), milliMetersF64(p.y)).height_mm);
     };
 
     Vec3 const dir = normalized(ray.direction);

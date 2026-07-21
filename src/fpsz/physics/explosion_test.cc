@@ -49,7 +49,7 @@ TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
     explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     PlayerState ego;
-    double const shot_distance_mm = disc.explosionRadiusMm() * 0.5;
+    double const shot_distance_mm = disc.explosionRadiusMm().numerical_value_in(mm) * 0.5;
     ego.position =
         Vec3Point<ExactLength>{static_cast<Millimeters>(shot_distance_mm) * mm, 0 * mm, 0 * mm};
     std::vector<ProjectileState> projectiles;
@@ -64,7 +64,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     constexpr double k_peak_impulse = 800'000.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = k_radius_mm;
+    explosion.radius_mm = k_radius_mm * mm;
     explosion.source_projectile_kind = ProjectileKind::k_grenade;
 
     auto const delta_v_at = [&](double distance_mm) {
@@ -92,7 +92,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     constexpr double k_peak_impulse = 1'000'000.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = k_radius_mm;
+    explosion.radius_mm = k_radius_mm * mm;
     explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     std::vector<Vec3d> const directions = {
@@ -122,7 +122,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     constexpr double k_peak_impulse = 1'000'000.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = k_radius_mm;
+    explosion.radius_mm = k_radius_mm * mm;
     explosion.source_projectile_kind = ProjectileKind::k_disc;
 
     PlayerState ego;
@@ -155,7 +155,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     constexpr double k_peak_damage = 300.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = k_radius_mm;
+    explosion.radius_mm = k_radius_mm * mm;
     explosion.source_projectile_kind = ProjectileKind::k_grenade;
 
     auto const armor_lost_at = [&](double distance_mm) {
@@ -183,7 +183,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
 TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = 4000.0;
+    explosion.radius_mm = 4000.0 * mm;
     explosion.source_projectile_kind = ProjectileKind::k_mortar;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 

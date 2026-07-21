@@ -1,10 +1,23 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
     name = "world",
     srcs = ["map_data.cpp"],
-    hdrs = ["map_data.hpp"],
+    hdrs = [
+        "map_data.hpp",
+        "structure_primitive.hpp",
+    ],
     visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/core"],
+)
+
+cc_test(
+    name = "map_data_test",
+    srcs = ["map_data_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_binary(

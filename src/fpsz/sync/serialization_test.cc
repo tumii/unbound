@@ -1,6 +1,7 @@
 #include "src/fpsz/sync/serialization.hpp"
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -55,6 +56,10 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     appendOptTick(sig, p.last_damage);
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
     sig.push_back(p.grounded ? 1 : 0);
+    sig.push_back(p.structure_supported ? 1 : 0);
+    sig.push_back(std::llround(p.attach_normal.x * k_attach_normal_scale));
+    sig.push_back(std::llround(p.attach_normal.y * k_attach_normal_scale));
+    sig.push_back(std::llround(p.attach_normal.z * k_attach_normal_scale));
     sig.push_back(p.jetting ? 1 : 0);
     sig.push_back(p.skiing ? 1 : 0);
     sig.push_back(p.prev_jump_held ? 1 : 0);
@@ -88,7 +93,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     for (Explosion const& e : w.explosions) {
         sig.push_back(toMillimeters(e.position.x));
-        sig.push_back(std::bit_cast<std::int64_t>(e.radius_mm));
+        sig.push_back(std::bit_cast<std::int64_t>(e.radius_mm.numerical_value_in(mm)));
         sig.push_back(static_cast<std::int64_t>(e.source_projectile_kind));
         sig.push_back(toNanos(e.spawn_timestamp));
     }
@@ -109,6 +114,8 @@ PlayerState makeAgentAlpha() {
     p.last_damage = tickFromNanos(1'100'000'000);  // present branch
     p.suit_type = SuitType::k_heavy;
     p.grounded = true;
+    p.structure_supported = true;
+    p.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
     p.jetting = false;
     p.skiing = true;
     p.prev_jump_held = true;
@@ -165,7 +172,7 @@ WorldState makeVariedWorld() {
 
     Explosion boom;
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
-    boom.radius_mm = 4000.0;
+    boom.radius_mm = 4000.0 * mm;
     boom.source_projectile_kind = ProjectileKind::k_grenade;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
     w.explosions = {boom};
