@@ -176,6 +176,30 @@ cc_library(
     ],
 )
 
+# Schema-driven ImGui config menu: walks the game_config_fields.hpp
+# descriptor table into widgets, the two-slot keybind capture (fed raw SDL
+# key/mouse-button events), and per-domain load/save-as controls.
+cc_library(
+    name = "config_menu",
+    srcs = ["config_menu.cpp"],
+    hdrs = ["config_menu.hpp"],
+    deps = [
+        "//src/fpsz/config",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+cc_test(
+    name = "config_menu_test",
+    srcs = ["config_menu_test.cc"],
+    deps = [
+        ":config_menu",
+        "//src/fpsz/config",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, and the render loop.
 cc_binary(
     name = "main",
@@ -183,6 +207,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":binding_resolve",
+        ":config_menu",
         ":entity_effects",
         ":entity_visual_tuning",
         ":hud_overlay_tuning",

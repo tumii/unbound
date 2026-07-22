@@ -6,8 +6,15 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # (plan item 14) round-trips through the same text form.
 cc_library(
     name = "config",
-    srcs = ["game_config.cpp"],
-    hdrs = ["game_config.hpp"],
+    srcs = [
+        "game_config.cpp",
+        "game_config_fields.cpp",
+    ],
+    hdrs = [
+        "config_section.hpp",
+        "game_config.hpp",
+        "game_config_fields.hpp",
+    ],
     visibility = ["//visibility:public"],
 )
 

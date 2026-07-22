@@ -1,7 +1,12 @@
 #pragma once
 
+#include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "src/fpsz/config/config_section.hpp"
 
 namespace fpsz {
 
@@ -13,8 +18,10 @@ namespace fpsz {
 //
 // player_name / player_color / effect_color are join-time METADATA (never
 // 100 Hz sim state): announced at join and broadcast via the host's roster,
-// so every screen shows the same names/colors. Custom loadouts will join
-// this struct the same way.
+// so every screen shows the same names/colors. A config-menu edit re-announces
+// it live, mid-session (main.cpp's identity_buffer -> session.hpp's
+// IdentityRequest) -- no restart or reconnect needed. Custom loadouts will
+// join this struct the same way.
 struct GameConfig {
     // -- Video --
     int window_width = 1280;
@@ -99,6 +106,9 @@ struct GameConfig {
     Binding bind_weapon_3{"3", "PageDown"};
     Binding bind_weapon_4{"4", "Insert"};
     Binding bind_weapon_5{"5", "Home"};
+    // Opens/closes the in-game settings menu (app/config_menu.hpp). While
+    // open, gameplay input and mouselook capture are suppressed.
+    Binding bind_open_menu{"Escape", ""};
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown
@@ -112,9 +122,89 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
 // back.
 std::string serializeGameConfig(GameConfig const& config);
 
+// A machine-readable description of every field (key/section/kind/
+// constraints/default) as JSON, generated from the same descriptor table
+// parseGameConfig and serializeGameConfig use. Served at GET /schema so the
+// browser UI can render itself instead of hardcoding field lists.
+std::string configSchemaJson();
+
 // Loads `path`; a missing/unreadable file yields defaults and a note in
 // `warnings`. (Writing the seed file on first run is the app's decision, not
 // this module's.)
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
+
+// -- Per-domain named configs (configs/<name>.<domain>.cfg) -----------------
+
+// The domain token ("graphics", "keys", "player", "server", "hud",
+// "loadouts") a section serializes as in the schema, file suffixes and
+// active.cfg keys.
+std::string_view configSectionName(ConfigSection section);
+std::optional<ConfigSection> configSectionFromName(std::string_view name);
+
+// All six sections, in table order (graphics, keys, player, server, hud,
+// loadouts) -- what a full six-domain load/migration/seed iterates over.
+std::vector<ConfigSection> const& allConfigSections();
+
+struct DomainParseResult {
+    GameConfig config;
+    std::vector<std::string> warnings;  // unknown key / bad value: kept the default
+    std::vector<std::string> errors;    // a field that belongs to a DIFFERENT domain
+    bool ok() const { return errors.empty(); }
+};
+
+// Parses `text` for `section`'s fields only, applied onto `base` (fields
+// outside `section` are left untouched, so six of these calls chained
+// together assemble one full GameConfig). A key naming a field in a
+// DIFFERENT domain is a hard error (not warn-and-default) -- a `.keys.cfg`
+// must reject a stray `window_width`. A key naming no field at all, or a
+// malformed value, still warns and keeps the default, same as
+// parseGameConfig.
+DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
+                                        GameConfig const& base = GameConfig{});
+
+// Serializes only `section`'s fields, same `key = value` text form as
+// serializeGameConfig.
+std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& config);
+
+// `[a-z0-9][a-z0-9_-]{0,31}` -- the saved-config name grammar (matches
+// maps/*.fpsmap's convention).
+bool isValidConfigName(std::string const& name);
+
+// "<name>.<domain>.cfg".
+std::string domainFileName(std::string const& name, ConfigSection domain);
+
+// Names discovered in `dir` for `domain`: files matching
+// `*.{domain}.cfg` with a grammar-valid `<name>`, plus "default" always
+// included even if configs/default.<domain>.cfg hasn't been written yet.
+// Malformed filenames are skipped, never an error. Sorted, de-duplicated.
+std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSection domain);
+
+// One-time setup for `dir`. If `dir` doesn't exist yet and `legacy_cfg_path`
+// does: parses the legacy single-file config, re-serializes it through the
+// six domain serializers into `dir`/migrated.<domain>.cfg, writes
+// `dir`/active.cfg selecting "migrated" for every domain, and renames
+// `legacy_cfg_path` to "<legacy_cfg_path>.migrated-backup" (kept, never
+// deleted). If neither `dir` nor the legacy file exists: seeds
+// `dir`/default.<domain>.cfg from schema defaults. No-op if `dir` already
+// exists. Returns a one-line human-readable note, or empty if nothing
+// happened.
+std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
+
+// `dir`/active.cfg: domain -> saved-config name. A missing file, or a domain
+// missing from it, resolves to "default".
+std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir);
+
+// Writes `dir`/active.cfg from a full domain -> name selection.
+void writeActiveSelection(std::string const& dir,
+                          std::map<ConfigSection, std::string> const& selection);
+
+// Loads all six domains from `dir` into one merged GameConfig. Each domain
+// resolves its file via `dir`/active.cfg, unless `config_set_override` names
+// one config for all six domains at once (the `--config-set` CLI flag).
+// Missing/malformed per-domain files warn and keep that domain's defaults,
+// same spirit as loadGameConfig.
+GameConfig loadGameConfigFromDomains(std::string const& dir,
+                                     std::optional<std::string> const& config_set_override,
+                                     std::vector<std::string>* warnings = nullptr);
 
 }  // namespace fpsz

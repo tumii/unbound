@@ -88,6 +88,16 @@ inline constexpr double k_attach_continue_cos = 0.8;      // max normal jump to 
 // so a locally-simulated agent and one reconstructed from a snapshot agree.
 inline constexpr double k_attach_normal_scale = 10000.0;
 
+// Surface-relative wall-ride steering. While attached to a structure face, a
+// left/right key rotates the ride line this far off the view-forward tangent
+// toward up-the-face (left) / down-the-face (right): an up-angled line
+// decelerates under the along-face gravity, a down-angled one accelerates, and
+// no left/right key rides straight forward with that gravity fully cancelled.
+// Loose seed, hand-tuned by playtest. Stored as a cos/sin pair so the in-plane
+// rotation needs no runtime trig.
+inline constexpr double k_wall_steer_cos = 0.70710678118654752;  // cos 45 deg
+inline constexpr double k_wall_steer_sin = 0.70710678118654752;  // sin 45 deg
+
 // Stiction: below this speed, with no run/ski input, an *extra*
 // deceleration is added on top of normal ground friction -- 0 extra at
 // k_stiction_speed, growing linearly as speed drops, maxing out at v=0.

@@ -89,6 +89,15 @@ struct PlayerIdentity {
     int effect_b = 0;
 };
 
+// Sent from the main thread to the session thread when the player edits their
+// name/color/effect_color in the config menu -- lets identity apply live
+// instead of waiting for a restart. Same request_id pattern as RespawnRequest/
+// ConstraintRequest above (0 = never requested).
+struct IdentityRequest {
+    std::uint64_t request_id = 0;
+    PlayerIdentity identity;
+};
+
 // One known player's display identity, published to the render thread (the
 // roster buffer). Agents WITHOUT an entry are bots; the render derives
 // "bot_<suit>" for them locally on every machine.
@@ -190,11 +199,13 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 // or a predicting GameClient reconciling over a LoopbackLink.
 // `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
 // above) -- local play only; the host/client threads don't have one.
-// `hit_buffer` is the hit-marker seam (HitConfirmation above).
+// `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer`
+// is the live name/color update channel (IdentityRequest above).
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                       SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
@@ -210,11 +221,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 // over UDP; renders the authoritative world directly (zero self-latency).
 // `constraint_buffer` is the live movement-mode switch (the host owns its
 // clamp, exactly like local play); the change is announced to the joiner.
-// `hit_buffer` is the hit-marker seam (HitConfirmation above).
+// `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer`
+// is the live name/color update channel (IdentityRequest above): re-applied via
+// GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<LocalPlayerView>* state_buffer,
                    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<IdentityRequest>* identity_buffer,
                    SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
@@ -230,11 +244,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 // (server-authoritative), then predict locally + reconcile against snapshots.
 // `hit_buffer` is the hit-marker seam: a client has no per-hit damage events of
 // its own, so the host sends a k_hit_confirm one-shot when the client's shot
-// lands (published as a HitConfirmation on receipt).
+// lands (published as a HitConfirmation on receipt). `identity_buffer` is the
+// live name/color update channel (IdentityRequest above): a change re-sends
+// k_player_info to the host, which re-broadcasts the roster.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                     SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,

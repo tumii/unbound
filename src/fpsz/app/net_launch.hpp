@@ -2,6 +2,7 @@
 #define FPSZ_APP_NET_LAUNCH_HPP
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "src/fpsz/serve/config_server.hpp"
@@ -25,6 +26,11 @@ struct NetConfig {
     std::string host_address = "127.0.0.1";
     std::uint16_t port = 7777;
     bool configure_first = false;
+    // --config-dir override; empty means "unset" (caller falls back to
+    // FPSZ_CONFIG_DIR, then the "configs" default).
+    std::string config_dir;
+    // --config-set override: one saved-config name for all six domains.
+    std::optional<std::string> config_set;
 };
 
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);

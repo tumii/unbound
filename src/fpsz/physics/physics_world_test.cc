@@ -841,4 +841,99 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
     EXPECT_EQ(agents[1].position.x, 5000 * mm);
 }
 
+// --- Surface-relative wall-ride steering (step(), unclamped, attached to a
+// vertical structure face). Pins the SIGN of the along-ride speed change the
+// three steering inputs produce -- no-key cancels the along-face gravity
+// (steady), right angles the line down the face (accelerates), left angles it up
+// (decelerates) -- never a literal magnitude (the 45 deg line is hand-tuned). ---
+
+namespace {
+
+constexpr std::uint16_t k_yaw_plus_y_wall = 16384;  // quarter turn: heading +y
+
+StructurePrimitive wallBox() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = 2500.0;  // -x face at x=1900
+    s.center_y_mm = 0.0;
+    s.center_z_mm = 5000.0;
+    s.half_x_mm = 600.0;
+    s.half_y_mm = 50000.0;  // long along the ride axis
+    s.half_z_mm = 5000.0;   // tall
+    return s;
+}
+
+GameMap makeWallMap() {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 2000.0;  // wide enough to hold the far-out wall box
+    map.depth_m = 2000.0;
+    map.structures.push_back(wallBox());
+    return map;
+}
+
+// A light agent pressed on the wall's -x face (x=1650, face at 1900), already
+// attached and skiing along +y at `vy` mm/s -- the same fixture the wall-ride
+// tests in surface_contact_test.cc use.
+PlayerState attachedWallRider(double vy) {
+    PlayerState rider;
+    rider.suit_type = SuitType::k_light;
+    rider.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 2000 * mm};
+    rider.prev_position = rider.position;
+    rider.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+    rider.energy = 0;  // skiing needs none; keeps jets out of it
+    rider.structure_supported = true;
+    rider.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    return rider;
+}
+
+// Speed along the ride surface: the velocity with the face-normal (-x)
+// component removed -- what the attach hysteresis and the gravity filter act on.
+double rideSpeedMmS(PlayerState const& a) {
+    Vec3<Speed> const v{a.velocity};
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const tangential = v - n * dot(v, n);
+    return magnitude(tangential).numerical_value_in(mm / s);
+}
+
+// Rides a few ticks holding the given left/right input and returns the change in
+// ride-surface speed, asserting the body never let go of the wall mid-run.
+double rideSpeedDelta(bool move_left, bool move_right) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_left = move_left;
+    in.move_right = move_right;
+    in.view_yaw = k_yaw_plus_y_wall;
+    double const speed0 = rideSpeedMmS(a);
+    for (int t = 0; t < 12; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        EXPECT_TRUE(a.structure_supported) << "detached mid-ride at tick " << t;
+    }
+    return rideSpeedMmS(a) - speed0;
+}
+
+}  // namespace
+
+TEST(WallRideSteeringTest, NoDirectionCancelsAlongFaceGravitySoSpeedHoldsSteady) {
+    double const delta_none = rideSpeedDelta(false, false);
+    double const delta_down = rideSpeedDelta(false, true);
+    double const delta_up = rideSpeedDelta(true, false);
+    // With gravity cancelled the only bleed is drag, so the no-key change is far
+    // smaller than either gravity-driven case -- and genuinely near zero.
+    EXPECT_LT(std::abs(delta_none), std::abs(delta_down));
+    EXPECT_LT(std::abs(delta_none), std::abs(delta_up));
+    EXPECT_LT(std::abs(delta_none), 200.0);  // ~steady across the run (mm/s)
+}
+
+TEST(WallRideSteeringTest, RightKeyAnglesDownTheFaceAndGravityAccelerates) {
+    EXPECT_GT(rideSpeedDelta(false, true), 0.0);  // down-angled line gains speed
+}
+
+TEST(WallRideSteeringTest, LeftKeyAnglesUpTheFaceAndGravityDecelerates) {
+    EXPECT_LT(rideSpeedDelta(true, false), 0.0);  // up-angled line loses speed
+}
+
 }  // namespace fpsz

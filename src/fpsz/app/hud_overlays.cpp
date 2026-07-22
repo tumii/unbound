@@ -255,7 +255,8 @@ void drawAttachIndicator3d(fpsz::render3d::Camera3D const& camera, int viewport_
     } else {
         // Nearest surface a fresh ski grab could take: angle-gated like the sim's
         // fresh attach (within 90 deg of vertical), so walls and floors qualify
-        // but a ceiling/overhang does not.
+        // but a ceiling/overhang does not; also needs ski speed, since that's
+        // what a fresh attach requires.
         fpsz::render3d::EntityRenderer::CapsuleDims const dims =
             capsuleDimsForSuit(state.suit_type);
         double const half_h = 0.5 * (static_cast<double>(dims.cylinder_height_mm) +
@@ -267,11 +268,11 @@ void drawAttachIndicator3d(fpsz::render3d::Camera3D const& camera, int viewport_
             map.structures, center, k_attach_indicator_range_mm * fpsz::mm);
         if (!near.found) return;
         if (near.normal.z < -fpsz::k_attach_overhang_slack) return;  // overhang: no fresh grab
+        if (speed < ski_min) return;                                 // too slow to attach
         dir = {near.point.x.numerical_value_in(fpsz::mm) - feet.x,
                near.point.y.numerical_value_in(fpsz::mm) - feet.y,
                near.point.z.numerical_value_in(fpsz::mm) - cz};
-        // Dark until fast enough to actually grab it; bright once at ski speed.
-        color = speed >= ski_min ? k_attach_gray_bright : k_attach_gray_dark;
+        color = k_attach_gray_dark;  // possible attachment
     }
 
     // Project the world direction onto the active camera's right/up basis; its

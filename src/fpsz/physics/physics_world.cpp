@@ -54,6 +54,33 @@ Vec3d toVec3d(Vec3<Acceleration> const& a) {
 }
 Vec3d toVec3d(Vec3<double> const& v) { return {v.x, v.y, v.z}; }
 
+// Cross product of two plain-direction vectors -- Vec3 exposes no cross operator
+// (dot/magnitude cover the physics elsewhere); the only use is building the
+// wall-ride tangent frame below.
+Vec3<double> cross(Vec3<double> const& a, Vec3<double> const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+// World +z projected onto a face's tangent plane (its `outward_normal`),
+// normalized: "up the face". Well-defined for any non-horizontal (steep) face,
+// which is the only place the wall ride runs.
+Vec3<double> faceUpDir(Vec3<double> const& outward_normal) {
+    return normalized(Vec3<double>{0.0, 0.0, 1.0} - outward_normal * outward_normal.z);
+}
+
+// The face-tangent "forward" for a surface-relative wall ride: the view heading
+// dropped onto the face's tangent plane, normalized. Falls back to the current
+// tangential-velocity direction when the heading is ~along the normal (looking
+// straight into the face), then to up-the-face if even that is degenerate.
+Vec3<double> faceForwardDir(Vec3<double> const& heading_dir, Vec3<Speed> const& tangential_velocity,
+                            Vec3<double> const& outward_normal) {
+    Vec3<double> const on_face = heading_dir - outward_normal * dot(heading_dir, outward_normal);
+    if (dot(on_face, on_face) > 1e-9) return normalized(on_face);
+    Vec3<double> const vel_dir = normalized(tangential_velocity);
+    if (dot(vel_dir, vel_dir) > 1e-9) return vel_dir;
+    return faceUpDir(outward_normal);
+}
+
 // Runtime SuitType -> collision shape / mass, so an agent's capsule and
 // mass can be resolved from the one `suit_type` its PlayerState carries
 // (ego + bots are a mix of suits). Local per-call-site dispatch, per this
@@ -420,17 +447,50 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         Vec3<Speed> const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
         Speed const tangential_speed = magnitude(v_tangential);
         bool const walking = dot(walk_direction, walk_direction) > 1e-9;
-        effective_skiing =
-            input.ski_key_held && (!walking || tangential_speed >= suit.skiMinSpeed());
+        // A steep structure face the body has already attached to (unclamped
+        // only): the fresh grab enforced the min-speed + angle gate at attach
+        // time (classifyStructureSupport), so from here it stays a ride --
+        // steering surface-relative even slowly and with no direction key --
+        // until the ski key is released or speed bleeds past the detach band.
+        // Terrain keeps its leg-drive speed gate; only a held structure face
+        // bypasses it.
+        bool const attached_face = steep_structure_support && !constraint.clamped();
+        effective_skiing = input.ski_key_held &&
+                           (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
 
         if (effective_skiing) {
-            // Clamped (the 2D test view) skis along the fixed slice. Unclamped:
+            // Clamped (the 2D test view) skis along the fixed slice. Attached to
+            // a structure face: surface-relative steering. Otherwise unclamped --
             // steering (any movement key) skis directionally along the held
-            // heading axis, as if on a virtual slice down that axis; with no
-            // key held it free-slides wherever the slope's tangent carries it
-            // (movement.hpp).
+            // heading axis, with no key held it free-slides wherever the slope's
+            // tangent carries it (movement.hpp).
             if (constraint.clamped()) {
                 movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
+            } else if (attached_face) {
+                // Surface-relative wall ride. Build the face's tangent frame from
+                // its outward normal: `forward` is the view heading dropped onto
+                // the face, up/down-the-face is world +z on the face. A left/right
+                // key rotates `forward` k_wall_steer off the tangent toward up
+                // (left) / down (right) the face to pick the ski line; with no
+                // left/right key the line IS `forward`. skiDirectionalAccel gives
+                // the near-frictionless ride along it, the gravity filter below
+                // supplies the along-line accel/decel.
+                double const heading = yawFromQuantum(input.view_yaw);
+                Vec3<double> const heading_dir{std::cos(heading), std::sin(heading), 0.0};
+                Vec3<double> const forward = faceForwardDir(heading_dir, v_tangential, normal0);
+                Vec3<double> line = forward;
+                if (dir_x != 0.0) {
+                    // In-plane vector perpendicular to forward, oriented up the
+                    // face; rotate forward toward it (left) or away (right).
+                    Vec3<double> up_perp = cross(normal0, forward);
+                    if (dot(up_perp, faceUpDir(normal0)) < 0.0) up_perp = -up_perp;
+                    double const toward_up = dir_x < 0.0 ? 1.0 : -1.0;  // left up, right down
+                    line = normalized(forward * k_wall_steer_cos +
+                                      up_perp * (toward_up * k_wall_steer_sin));
+                }
+                steer_axis = line;
+                steering_ski = true;
+                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, line);
             } else if (walking) {
                 steer_axis = normalized(walk_direction);
                 steering_ski = true;
@@ -438,22 +498,21 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             } else {
                 movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
             }
-            if (steep_structure_support && steering_ski) {
-                // Wall/pipe grind, no free ride: keep only the part of the
-                // along-face gravity that lies along the held ski line, so
-                // holding a horizontal line against a vertical wall costs no
-                // downward speed while aiming down the face still descends.
-                // Omni (no key held) keeps full gravity -- "not going down"
-                // implies picking a line. Decay comes from the same air drag
-                // and near-zero ski friction as any other ski surface -- no
-                // extra artificial bleed here.
-                Vec3<double> const axis_on_face = steer_axis - normal0 * dot(steer_axis, normal0);
-                if (dot(axis_on_face, axis_on_face) > 1e-9) {
-                    Vec3<double> const line = normalized(axis_on_face);
-                    Vec3<Acceleration> const off_line =
-                        gravity_accel_for_mode - line * dot(gravity_accel_for_mode, line);
-                    movement_accel = movement_accel - off_line;
+            if (attached_face) {
+                // Along-face gravity drives the ride. With a left/right line keep
+                // ONLY its along-line part -- a down-angled line accelerates, an
+                // up-angled one decelerates ("up and down have accel/decel by
+                // gravity"). With no left/right key cancel the WHOLE along-face
+                // component for a steady, gravity-cancelled glide straight ahead.
+                // The speed-preserving carve rescale below never undoes this: it
+                // compares speed only across the steer term, after gravity is
+                // already integrated.
+                Vec3<Acceleration> off_line = gravity_accel_for_mode;
+                if (dir_x != 0.0) {
+                    off_line = gravity_accel_for_mode -
+                               steer_axis * dot(gravity_accel_for_mode, steer_axis);
                 }
+                movement_accel = movement_accel - off_line;
             }
         } else {
             movement_accel =

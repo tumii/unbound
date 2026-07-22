@@ -2,11 +2,52 @@
 
 #include <cctype>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <map>
+#include <optional>
+#include <set>
 #include <sstream>
 #include <string>
+#include <type_traits>
+#include <variant>
+
+#include "src/fpsz/config/game_config_fields.hpp"
 
 namespace fpsz {
+
+std::string_view configSectionName(ConfigSection section) {
+    switch (section) {
+        case ConfigSection::k_graphics:
+            return "graphics";
+        case ConfigSection::k_keys:
+            return "keys";
+        case ConfigSection::k_player:
+            return "player";
+        case ConfigSection::k_server:
+            return "server";
+        case ConfigSection::k_hud:
+            return "hud";
+        case ConfigSection::k_loadouts:
+            return "loadouts";
+    }
+    return "";
+}
+
+std::optional<ConfigSection> configSectionFromName(std::string_view name) {
+    for (ConfigSection const section : allConfigSections()) {
+        if (configSectionName(section) == name) return section;
+    }
+    return std::nullopt;
+}
+
+std::vector<ConfigSection> const& allConfigSections() {
+    static std::vector<ConfigSection> const k_sections = {
+        ConfigSection::k_graphics, ConfigSection::k_keys, ConfigSection::k_player,
+        ConfigSection::k_server,   ConfigSection::k_hud,  ConfigSection::k_loadouts,
+    };
+    return k_sections;
+}
 
 namespace {
 
@@ -74,6 +115,12 @@ bool parseColor(std::string const& value, int* r, int* g, int* b) {
     return true;
 }
 
+std::string colorToText(int r, int g, int b) {
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+    return buf;
+}
+
 // "Name" or "Name, Name" (scancode names may contain spaces, hence commas).
 GameConfig::Binding parseBinding(std::string const& value) {
     GameConfig::Binding binding;
@@ -90,6 +137,157 @@ GameConfig::Binding parseBinding(std::string const& value) {
 std::string bindingToText(GameConfig::Binding const& binding) {
     if (binding.secondary.empty()) return binding.primary;
     return binding.primary + ", " + binding.secondary;
+}
+
+// Applies one `key = value` line to the field it names. Returns false on a
+// malformed value (the caller keeps the pre-existing default).
+bool applyField(FieldSpec const& spec, std::string const& value, GameConfig* config) {
+    return std::visit(
+        [&](auto const& field) -> bool {
+            using Field = std::decay_t<decltype(field)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                return parseInt(value, field.min, field.max, &(config->*field.member));
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                return parseDouble(value, field.min, field.max, &(config->*field.member));
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                config->*field.member = value;
+                return true;
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                for (std::string_view choice : field.choices) {
+                    if (value == choice) {
+                        config->*field.member = value;
+                        return true;
+                    }
+                }
+                return false;
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                return parseColor(value, &(config->*field.r), &(config->*field.g),
+                                  &(config->*field.b));
+            } else {  // BindingField
+                config->*field.member = parseBinding(value);
+                return true;
+            }
+        },
+        spec);
+}
+
+std::string formatField(FieldSpec const& spec, GameConfig const& config) {
+    return std::visit(
+        [&](auto const& field) -> std::string {
+            using Field = std::decay_t<decltype(field)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                return std::to_string(config.*field.member);
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                std::ostringstream out;
+                out << config.*field.member;
+                return out.str();
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                return config.*field.member;
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                return config.*field.member;
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                return colorToText(config.*field.r, config.*field.g, config.*field.b);
+            } else {  // BindingField
+                return bindingToText(config.*field.member);
+            }
+        },
+        spec);
+}
+
+char const* sectionComment(ConfigSection section) {
+    switch (section) {
+        case ConfigSection::k_graphics:
+            return "-- Graphics --";
+        case ConfigSection::k_player:
+            return "-- Player identity --";
+        case ConfigSection::k_server:
+            return "-- Server --";
+        case ConfigSection::k_keys:
+            return "-- Key bindings --";
+        case ConfigSection::k_hud:
+            return "-- HUD --";
+        case ConfigSection::k_loadouts:
+            return "-- Loadouts --";
+    }
+    return "";
+}
+
+char const* kindName(FieldSpec const& spec) {
+    return std::visit(
+        [](auto const& field) -> char const* {
+            using Field = std::decay_t<decltype(field)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                return "int";
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                return "double";
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                return "string";
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                return "enum";
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                return "color";
+            } else {  // BindingField
+                return "keybind";
+            }
+        },
+        spec);
+}
+
+std::string jsonString(std::string const& s) {
+    std::string out = "\"";
+    for (char c : s) {
+        switch (c) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            default:
+                out += c;
+        }
+    }
+    out += "\"";
+    return out;
+}
+
+std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defaults) {
+    std::ostringstream out;
+    out << "{\"key\":" << jsonString(std::string(field.key))
+        << ",\"section\":" << jsonString(std::string(configSectionName(field.section)))
+        << ",\"kind\":" << jsonString(kindName(field.spec));
+    std::visit(
+        [&](auto const& spec) {
+            using Field = std::decay_t<decltype(spec)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                out << ",\"min\":" << spec.min << ",\"max\":" << spec.max
+                    << ",\"default\":" << (defaults.*spec.member);
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                out << ",\"min\":" << spec.min << ",\"max\":" << spec.max
+                    << ",\"default\":" << (defaults.*spec.member);
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                out << ",\"default\":" << jsonString(defaults.*spec.member);
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                out << ",\"choices\":[";
+                for (std::size_t i = 0; i < spec.choices.size(); ++i) {
+                    if (i != 0) out << ",";
+                    out << jsonString(std::string(spec.choices[i]));
+                }
+                out << "],\"default\":" << jsonString(defaults.*spec.member);
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                out << ",\"default\":"
+                    << jsonString(
+                           colorToText(defaults.*spec.r, defaults.*spec.g, defaults.*spec.b));
+            } else {  // BindingField
+                out << ",\"default\":" << jsonString(bindingToText(defaults.*spec.member));
+            }
+        },
+        field.spec);
+    out << "}";
+    return out.str();
 }
 
 }  // namespace
@@ -110,80 +308,19 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
         }
         std::string const key = trim(stripped.substr(0, eq));
         std::string const value = trim(stripped.substr(eq + 1));
-        bool ok = true;
-        if (key == "window_width") {
-            ok = parseInt(value, 320, 16384, &config.window_width);
-        } else if (key == "window_height") {
-            ok = parseInt(value, 240, 16384, &config.window_height);
-        } else if (key == "max_render_fps") {
-            ok = parseDouble(value, 10.0, 1000.0, &config.max_render_fps);
-        } else if (key == "render_mode") {
-            if (value == "2d" || value == "3d") {
-                config.render_mode = value;
-            } else {
-                ok = false;
+
+        FieldDescriptor const* field = nullptr;
+        for (FieldDescriptor const& candidate : fieldDescriptors()) {
+            if (candidate.key == key) {
+                field = &candidate;
+                break;
             }
-        } else if (key == "view_mode") {
-            if (value == "side" || value == "third" || value == "first") {
-                config.view_mode = value;
-            } else {
-                ok = false;
-            }
-        } else if (key == "player_name") {
-            config.player_name = value;
-        } else if (key == "player_color") {
-            ok = parseColor(value, &config.player_color_r, &config.player_color_g,
-                            &config.player_color_b);
-        } else if (key == "effect_color") {
-            ok = parseColor(value, &config.effect_color_r, &config.effect_color_g,
-                            &config.effect_color_b);
-        } else if (key == "map_path") {
-            config.map_path = value;
-        } else if (key == "net_port") {
-            ok = parseInt(value, 1, 65535, &config.net_port);
-        } else if (key == "server_name") {
-            config.server_name = value;
-        } else if (key == "max_players") {
-            ok = parseInt(value, 1, 64, &config.max_players);
-        } else if (key == "server_clamp") {
-            if (value == "none" || value == "y0") {
-                config.server_clamp = value;
-            } else {
-                ok = false;
-            }
-        } else if (key == "bind_move_left") {
-            config.bind_move_left = parseBinding(value);
-        } else if (key == "bind_move_right") {
-            config.bind_move_right = parseBinding(value);
-        } else if (key == "bind_move_forward") {
-            config.bind_move_forward = parseBinding(value);
-        } else if (key == "bind_move_back") {
-            config.bind_move_back = parseBinding(value);
-        } else if (key == "bind_jump") {
-            config.bind_jump = parseBinding(value);
-        } else if (key == "bind_ski") {
-            config.bind_ski = parseBinding(value);
-        } else if (key == "bind_jet") {
-            config.bind_jet = parseBinding(value);
-        } else if (key == "bind_toggle_view") {
-            config.bind_toggle_view = parseBinding(value);
-        } else if (key == "bind_toggle_slice_view") {
-            config.bind_toggle_slice_view = parseBinding(value);
-        } else if (key == "bind_weapon_1") {
-            config.bind_weapon_1 = parseBinding(value);
-        } else if (key == "bind_weapon_2") {
-            config.bind_weapon_2 = parseBinding(value);
-        } else if (key == "bind_weapon_3") {
-            config.bind_weapon_3 = parseBinding(value);
-        } else if (key == "bind_weapon_4") {
-            config.bind_weapon_4 = parseBinding(value);
-        } else if (key == "bind_weapon_5") {
-            config.bind_weapon_5 = parseBinding(value);
-        } else {
+        }
+        if (field == nullptr) {
             warn(warnings, "config: unknown key '" + key + "' -- ignored");
             continue;
         }
-        if (!ok) {
+        if (!applyField(field->spec, value, &config)) {
             warn(warnings,
                  "config: bad value for '" + key + "' ('" + value + "') -- keeping the default");
         }
@@ -193,45 +330,32 @@ GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* wa
 
 std::string serializeGameConfig(GameConfig const& config) {
     std::ostringstream out;
-    char color[8];
-    std::snprintf(color, sizeof(color), "#%02X%02X%02X", config.player_color_r,
-                  config.player_color_g, config.player_color_b);
-    char effect_color[8];
-    std::snprintf(effect_color, sizeof(effect_color), "#%02X%02X%02X", config.effect_color_r,
-                  config.effect_color_g, config.effect_color_b);
     out << "# fpsz configuration -- edited by hand or (later) via the browser config UI.\n"
-        << "# Key bindings are SDL scancode names; two per action, comma-separated.\n"
-        << "\n"
-        << "window_width = " << config.window_width << "\n"
-        << "window_height = " << config.window_height << "\n"
-        << "max_render_fps = " << config.max_render_fps << "\n"
-        << "render_mode = " << config.render_mode << "\n"
-        << "view_mode = " << config.view_mode << "\n"
-        << "\n"
-        << "player_name = " << config.player_name << "\n"
-        << "player_color = " << color << "\n"
-        << "effect_color = " << effect_color << "\n"
-        << "\n"
-        << "map_path = " << config.map_path << "\n"
-        << "net_port = " << config.net_port << "\n"
-        << "server_name = " << config.server_name << "\n"
-        << "max_players = " << config.max_players << "\n"
-        << "server_clamp = " << config.server_clamp << "\n"
-        << "\n"
-        << "bind_move_left = " << bindingToText(config.bind_move_left) << "\n"
-        << "bind_move_right = " << bindingToText(config.bind_move_right) << "\n"
-        << "bind_move_forward = " << bindingToText(config.bind_move_forward) << "\n"
-        << "bind_move_back = " << bindingToText(config.bind_move_back) << "\n"
-        << "bind_jump = " << bindingToText(config.bind_jump) << "\n"
-        << "bind_ski = " << bindingToText(config.bind_ski) << "\n"
-        << "bind_jet = " << bindingToText(config.bind_jet) << "\n"
-        << "bind_toggle_view = " << bindingToText(config.bind_toggle_view) << "\n"
-        << "bind_toggle_slice_view = " << bindingToText(config.bind_toggle_slice_view) << "\n"
-        << "bind_weapon_1 = " << bindingToText(config.bind_weapon_1) << "\n"
-        << "bind_weapon_2 = " << bindingToText(config.bind_weapon_2) << "\n"
-        << "bind_weapon_3 = " << bindingToText(config.bind_weapon_3) << "\n"
-        << "bind_weapon_4 = " << bindingToText(config.bind_weapon_4) << "\n"
-        << "bind_weapon_5 = " << bindingToText(config.bind_weapon_5) << "\n";
+        << "# Key bindings are SDL scancode names; two per action, comma-separated.\n";
+    ConfigSection current_section = ConfigSection::k_graphics;
+    bool first = true;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (first || field.section != current_section) {
+            current_section = field.section;
+            first = false;
+            out << "\n# " << sectionComment(current_section) << "\n";
+        }
+        out << field.key << " = " << formatField(field.spec, config) << "\n";
+    }
+    return out.str();
+}
+
+std::string configSchemaJson() {
+    GameConfig const defaults;
+    std::ostringstream out;
+    out << "{\"fields\":[";
+    bool first = true;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!first) out << ",";
+        first = false;
+        out << fieldSchemaJson(field, defaults);
+    }
+    out << "]}";
     return out.str();
 }
 
@@ -244,6 +368,199 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
     std::ostringstream contents;
     contents << file.rdbuf();
     return parseGameConfig(contents.str(), warnings);
+}
+
+DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
+                                        GameConfig const& base) {
+    DomainParseResult result;
+    result.config = base;
+    std::istringstream stream(text);
+    std::string line;
+    int line_number = 0;
+    while (std::getline(stream, line)) {
+        ++line_number;
+        std::string const stripped = trim(line);
+        if (stripped.empty() || stripped[0] == '#') continue;
+        std::size_t const eq = stripped.find('=');
+        if (eq == std::string::npos) {
+            result.warnings.push_back("config line " + std::to_string(line_number) +
+                                      ": no '=' -- ignored");
+            continue;
+        }
+        std::string const key = trim(stripped.substr(0, eq));
+        std::string const value = trim(stripped.substr(eq + 1));
+
+        FieldDescriptor const* field = nullptr;
+        for (FieldDescriptor const& candidate : fieldDescriptors()) {
+            if (candidate.key == key) {
+                field = &candidate;
+                break;
+            }
+        }
+        if (field == nullptr) {
+            result.warnings.push_back("config: unknown key '" + key + "' -- ignored");
+            continue;
+        }
+        if (field->section != section) {
+            result.errors.push_back("config: '" + key + "' belongs to the '" +
+                                    std::string(configSectionName(field->section)) +
+                                    "' domain, not '" + std::string(configSectionName(section)) +
+                                    "' -- rejected");
+            continue;
+        }
+        if (!applyField(field->spec, value, &result.config)) {
+            result.warnings.push_back("config: bad value for '" + key + "' ('" + value +
+                                      "') -- keeping the default");
+        }
+    }
+    return result;
+}
+
+std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& config) {
+    std::ostringstream out;
+    out << "# fpsz " << configSectionName(section)
+        << " configuration -- edited by hand or via the browser config UI.\n";
+    if (section == ConfigSection::k_keys) {
+        out << "# Key bindings are SDL scancode names; two per action, comma-separated.\n";
+    }
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != section) continue;
+        out << field.key << " = " << formatField(field.spec, config) << "\n";
+    }
+    return out.str();
+}
+
+bool isValidConfigName(std::string const& name) {
+    if (name.empty() || name.size() > 32) return false;
+    auto const is_az09 = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    if (!is_az09(name[0])) return false;
+    for (std::size_t i = 1; i < name.size(); ++i) {
+        char const c = name[i];
+        if (!is_az09(c) && c != '_' && c != '-') return false;
+    }
+    return true;
+}
+
+std::string domainFileName(std::string const& name, ConfigSection domain) {
+    return name + "." + std::string(configSectionName(domain)) + ".cfg";
+}
+
+std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSection domain) {
+    std::set<std::string> names;
+    names.insert("default");
+    std::string const suffix = "." + std::string(configSectionName(domain)) + ".cfg";
+    std::error_code ec;
+    if (std::filesystem::exists(dir, ec) && !ec) {
+        for (auto const& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (ec || !entry.is_regular_file()) continue;
+            std::string const filename = entry.path().filename().string();
+            if (filename.size() <= suffix.size()) continue;
+            if (filename.compare(filename.size() - suffix.size(), suffix.size(), suffix) != 0) {
+                continue;
+            }
+            std::string const name = filename.substr(0, filename.size() - suffix.size());
+            if (isValidConfigName(name)) names.insert(name);
+        }
+    }
+    return std::vector<std::string>(names.begin(), names.end());
+}
+
+void writeActiveSelection(std::string const& dir,
+                          std::map<ConfigSection, std::string> const& selection) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::ofstream file(dir + "/active.cfg", std::ios::trunc);
+    for (ConfigSection const domain : allConfigSections()) {
+        auto const it = selection.find(domain);
+        std::string const name = it != selection.end() ? it->second : "default";
+        file << configSectionName(domain) << " = " << name << "\n";
+    }
+}
+
+std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir) {
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "default";
+
+    std::ifstream file(dir + "/active.cfg");
+    if (!file) return selection;
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    std::istringstream stream(contents.str());
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const stripped = trim(line);
+        if (stripped.empty() || stripped[0] == '#') continue;
+        std::size_t const eq = stripped.find('=');
+        if (eq == std::string::npos) continue;
+        std::string const key = trim(stripped.substr(0, eq));
+        std::string const value = trim(stripped.substr(eq + 1));
+        std::optional<ConfigSection> const domain = configSectionFromName(key);
+        if (domain.has_value() && !value.empty()) selection[*domain] = value;
+    }
+    return selection;
+}
+
+std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::exists(dir, ec)) return {};  // already set up
+
+    if (fs::exists(legacy_cfg_path, ec) && fs::is_regular_file(legacy_cfg_path, ec)) {
+        GameConfig const legacy = loadGameConfig(legacy_cfg_path);
+        fs::create_directories(dir, ec);
+        for (ConfigSection const domain : allConfigSections()) {
+            std::ofstream file(dir + "/" + domainFileName("migrated", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, legacy);
+        }
+        std::map<ConfigSection, std::string> selection;
+        for (ConfigSection const domain : allConfigSections()) selection[domain] = "migrated";
+        writeActiveSelection(dir, selection);
+        std::string const backup_path = legacy_cfg_path + ".migrated-backup";
+        fs::rename(legacy_cfg_path, backup_path, ec);
+        return "migrated legacy '" + legacy_cfg_path + "' into '" + dir + "' (backup: '" +
+               backup_path + "')";
+    }
+
+    fs::create_directories(dir, ec);
+    GameConfig const defaults;
+    for (ConfigSection const domain : allConfigSections()) {
+        std::ofstream file(dir + "/" + domainFileName("default", domain), std::ios::trunc);
+        file << serializeGameConfigDomain(domain, defaults);
+    }
+    return "seeded default configs in '" + dir + "'";
+}
+
+GameConfig loadGameConfigFromDomains(std::string const& dir,
+                                     std::optional<std::string> const& config_set_override,
+                                     std::vector<std::string>* warnings) {
+    GameConfig config;
+    std::map<ConfigSection, std::string> const selection =
+        config_set_override.has_value() ? std::map<ConfigSection, std::string>{}
+                                        : readActiveSelection(dir);
+
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string name =
+            config_set_override.has_value() ? *config_set_override : selection.at(domain);
+        if (!isValidConfigName(name)) {
+            warn(warnings, "config: invalid name '" + name + "' for domain '" +
+                               std::string(configSectionName(domain)) + "' -- using default");
+            name = "default";
+        }
+        std::string const path = dir + "/" + domainFileName(name, domain);
+        std::ifstream file(path);
+        if (!file) {
+            warn(warnings, "config: '" + path + "' not found -- using defaults for '" +
+                               std::string(configSectionName(domain)) + "'");
+            continue;
+        }
+        std::ostringstream contents;
+        contents << file.rdbuf();
+        DomainParseResult result = parseGameConfigDomain(domain, contents.str(), config);
+        for (std::string& w : result.warnings) warn(warnings, std::move(w));
+        for (std::string& e : result.errors) warn(warnings, std::move(e));
+        config = std::move(result.config);
+    }
+    return config;
 }
 
 }  // namespace fpsz

@@ -353,37 +353,47 @@ TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
     EXPECT_TRUE(agent.structure_supported);
 }
 
-TEST(StepStructureSupportTest, SkiingRidesUpAWallThenDropsWhenSlow) {
+// The wallRider helper and k_yaw_plus_y live further down (near the other
+// wall-ride step() tests); forward-declare the pieces this earlier test needs.
+namespace {
+constexpr std::uint16_t k_yaw_plus_y_early = 16384;  // quarter turn: heading +y
+PlayerState wallRiderAt(double vy_mm_s) {
+    PlayerState a = lightAgentAt(1650.0, 0.0);  // pressed on the -x face at x=1900
+    a.position.z = 2000 * mm;
+    a.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy_mm_s) * (mm / s), 0 * (mm / s)};
+    a.structure_supported = true;
+    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    return a;
+}
+}  // namespace
+
+TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
     GameMap map = flatMap();
-    map.structures.push_back(box(2500, 0, 5000, 600, 2000, 5000));  // -x face at x=1900, tall
-    PlayerState agent = lightAgentAt(1650.0, 0.0);                  // pressed into the face
-    agent.position.z = 2000 * mm;
-    agent.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 9000 * (mm / s)};  // 9 m/s up
-    agent.structure_supported = true;                                                   // riding
-    PlayerInputState ski;
-    ski.ski_key_held = true;
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face at x=1900, long+tall
 
-    double const z_start = asMm(agent.position.z);
-    double max_z = z_start;
-    // Ride up while fast (a handful of ticks): stays attached and gains height.
-    for (int t = 0; t < 20; ++t) {
-        ski.timestamp = agent.timestamp;
-        agent = step(agent, ski, map, LightSuit{}, freeHeading());
-        max_z = std::max(max_z, asMm(agent.position.z));
-    }
-    EXPECT_GT(max_z, z_start + 300.0);          // rode up the wall
-    EXPECT_LT(asMm(agent.position.x), 1900.0);  // never tunnelled through it
-    EXPECT_TRUE(agent.structure_supported);
-
-    // Keep going: gravity bleeds the climb below k_ski_detach_speed and the
-    // body peels off the wall (no longer structure-supported), then falls.
-    for (int t = 0; t < 80; ++t) {
-        ski.timestamp = agent.timestamp;
-        agent = step(agent, ski, map, LightSuit{}, freeHeading());
-        max_z = std::max(max_z, asMm(agent.position.z));
-    }
-    EXPECT_FALSE(agent.structure_supported);   // detached at low speed
-    EXPECT_LT(asMm(agent.position.z), max_z);  // fell back from the apex
+    // Left key => the ride line angles 45 deg UP the face, so along-line gravity
+    // actively decelerates the ride; with no direction key the along-face gravity
+    // is fully cancelled and only drag bleeds it. The up line must therefore hit
+    // the detach speed (and peel off) in fewer ticks than the straight glide.
+    auto ticks_to_detach = [&](bool left_key) {
+        PlayerState a = wallRiderAt(7000.0);
+        PlayerInputState in;
+        in.ski_key_held = true;
+        in.move_left = left_key;
+        in.view_yaw = k_yaw_plus_y_early;
+        int t = 0;
+        for (; t < 4000; ++t) {
+            in.timestamp = a.timestamp;
+            a = step(a, in, map, LightSuit{}, freeHeading());
+            if (!a.structure_supported) break;
+        }
+        return t;
+    };
+    int const up_line = ticks_to_detach(true);
+    int const straight = ticks_to_detach(false);
+    EXPECT_LT(up_line, straight);  // gravity along the up line bleeds speed faster
+    EXPECT_LT(up_line, 4000);      // and it genuinely detaches within the window
 }
 
 // --- Attachment angle gating: fresh grip capped at vertical, continued ride may
@@ -470,34 +480,49 @@ PlayerState wallRider(double vy_mm_s) {
 
 }  // namespace
 
-TEST(StepStructureSupportTest, DirectionalWallRideHoldsAltitudeOmniFalls) {
+TEST(StepStructureSupportTest, NoDirectionWallRideHoldsAltitudeGravityCancelled) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900, long+tall
     double const z0 = 2000.0;
 
-    // Holding forward along the wall (+y) + ski: gravity along the face is
-    // filtered onto the horizontal line, so altitude barely changes.
-    PlayerState held = wallRider(12000.0);
-    PlayerInputState fwd;
-    fwd.ski_key_held = true;
-    fwd.move_forward = true;
-    fwd.view_yaw = k_yaw_plus_y;
-    for (int t = 0; t < 30; ++t) {
-        fwd.timestamp = held.timestamp;
-        held = step(held, fwd, map, LightSuit{}, freeHeading());
+    // Attached, ski held, NO left/right key: the ride line is the view-forward
+    // tangent and the whole along-face gravity is cancelled, so it glides
+    // straight ahead along the wall at a steady altitude (the new press-to-attach
+    // ride -- not the old omni free-slide that fell under gravity).
+    PlayerState a = wallRider(12000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y;  // heading forward along +y
+    for (int t = 0; t < 40; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
     }
-    ASSERT_TRUE(held.structure_supported);
-    EXPECT_NEAR(asMm(held.position.z), z0, 120.0);  // held its line, no free fall
+    ASSERT_TRUE(a.structure_supported);
+    EXPECT_NEAR(asMm(a.position.z), z0, 120.0);  // held its line, no free fall
+}
 
-    // No movement key (omni) on the same wall: full gravity, it sinks.
-    PlayerState omni = wallRider(12000.0);
-    PlayerInputState slide;
-    slide.ski_key_held = true;
-    for (int t = 0; t < 30; ++t) {
-        slide.timestamp = omni.timestamp;
-        omni = step(omni, slide, map, LightSuit{}, freeHeading());
+TEST(StepStructureSupportTest, RightKeyAnglesDownTheFaceAndAccelerates) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
+    double const z0 = 2000.0;
+
+    // Attached, ski + right key: the ride line angles 45 deg DOWN the face, so
+    // the along-line gravity accelerates it -- it descends and gains speed.
+    PlayerState a = wallRider(9000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_right = true;
+    in.view_yaw = k_yaw_plus_y;
+
+    double const speed0 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    for (int t = 0; t < 20; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
     }
-    EXPECT_LT(asMm(omni.position.z), z0 - 250.0);  // fell under gravity
+    ASSERT_TRUE(a.structure_supported);
+    EXPECT_LT(asMm(a.position.z), z0 - 150.0);  // descended the down-angled line
+    double const speed1 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    EXPECT_GT(speed1, speed0);  // gravity accelerated it along the line
 }
 
 // No artificial wall-specific drag: decay comes only from the suit's normal
@@ -531,6 +556,64 @@ TEST(StepStructureSupportTest, WallGrindBleedsSpeedAndDetaches) {
         prev_vy = vy;
     }
     EXPECT_TRUE(detached);  // bled below detach speed and peeled off
+}
+
+// A fresh grab (not yet attached) needs the ski key AND tangential speed past
+// k_ski_min_speed AND the angle gate -- you cannot grab a wall from a crawl.
+TEST(StepStructureSupportTest, FreshGrabNeedsMinSpeedThroughStep) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y;
+
+    // Too slow along the wall (well below k_ski_min_speed): no grab.
+    PlayerState slow = lightAgentAt(1650.0, 0.0);
+    slow.position.z = 2000 * mm;
+    slow.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
+    in.timestamp = slow.timestamp;
+    slow = step(slow, in, map, LightSuit{}, freeHeading());
+    EXPECT_FALSE(slow.structure_supported);
+
+    // Fast enough (>= k_ski_min_speed) and the face is within 90 deg of vertical:
+    // the wall grips this same tick.
+    PlayerState fast = lightAgentAt(1650.0, 0.0);
+    fast.position.z = 2000 * mm;
+    fast.velocity = Vec3<ExactSpeed>{0 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};
+    in.timestamp = fast.timestamp;
+    fast = step(fast, in, map, LightSuit{}, freeHeading());
+    EXPECT_TRUE(fast.structure_supported);
+}
+
+// Releasing the ski key detaches the same tick -- no lingering attached state --
+// and the body drops into gravity.
+TEST(StepStructureSupportTest, ReleasingSkiDetachesSameTickAndFalls) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
+    PlayerState a = wallRider(12000.0);
+
+    PlayerInputState hold;
+    hold.ski_key_held = true;
+    hold.view_yaw = k_yaw_plus_y;
+    for (int t = 0; t < 5; ++t) {
+        hold.timestamp = a.timestamp;
+        a = step(a, hold, map, LightSuit{}, freeHeading());
+    }
+    ASSERT_TRUE(a.structure_supported);  // riding the wall
+    double const z_before = asMm(a.position.z);
+
+    // Release ski (key up): the attach latch clears on this very tick.
+    PlayerInputState release;
+    release.view_yaw = k_yaw_plus_y;  // ski_key_held stays false
+    release.timestamp = a.timestamp;
+    a = step(a, release, map, LightSuit{}, freeHeading());
+    EXPECT_FALSE(a.structure_supported);  // detached immediately, not next-next tick
+
+    for (int t = 0; t < 15; ++t) {
+        release.timestamp = a.timestamp;
+        a = step(a, release, map, LightSuit{}, freeHeading());
+    }
+    EXPECT_LT(asMm(a.position.z), z_before);  // fell once released
 }
 
 // --- Jetting while attached: thrust and "down" are re-expressed in the face's
