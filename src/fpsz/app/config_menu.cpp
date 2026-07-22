@@ -1,0 +1,371 @@
+#include "src/fpsz/app/config_menu.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <system_error>
+#include <type_traits>
+#include <variant>
+
+namespace fpsz::app {
+
+std::string resolveSaveAsName(std::string_view save_as_text, std::string_view active_name) {
+    return std::string(save_as_text.empty() ? active_name : save_as_text);
+}
+
+ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
+    return std::visit(
+        [](auto const& field) -> ConfigWidgetKind {
+            using Field = std::decay_t<decltype(field)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                return ConfigWidgetKind::k_slider_int;
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                return ConfigWidgetKind::k_slider_float;
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                return ConfigWidgetKind::k_input_text;
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                return ConfigWidgetKind::k_combo;
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                return ConfigWidgetKind::k_color_edit;
+            } else {  // BindingField
+                return ConfigWidgetKind::k_keybind_capture;
+            }
+        },
+        spec);
+}
+
+namespace {
+
+constexpr float k_label_column_px = 220.0f;
+
+// Key bindings re-apply without a restart (main.cpp re-resolves them through
+// binding_resolve.hpp the moment one changes); player identity (name/color/
+// effect_color) publishes to the running session live too (main.cpp's
+// identity_buffer -- see IdentityRequest in session.hpp). See ISSUES.md for
+// wiring up the rest (window/render backend, net/server).
+bool sectionAppliesLive(ConfigSection section) {
+    return section == ConfigSection::k_keys || section == ConfigSection::k_player;
+}
+
+// Drag, not Slider: with io.ConfigDragClickToInputText (set once in main.cpp)
+// a click-release with no drag turns the widget into a text box, so an exact
+// value can be typed. ImGuiSliderFlags_AlwaysClamp keeps the descriptor's
+// min/max in force either way -- typing past it clamps back on commit, same
+// as dragging past the end.
+bool drawIntField(IntField const& field, GameConfig* config) {
+    int value = config->*field.member;
+    bool const changed = ImGui::DragInt("##w", &value, 1.0f, field.min, field.max, "%d",
+                                        ImGuiSliderFlags_AlwaysClamp);
+    if (changed) config->*field.member = value;
+    return changed;
+}
+
+bool drawDoubleField(DoubleField const& field, GameConfig* config) {
+    float value = static_cast<float>(config->*field.member);
+    bool const changed =
+        ImGui::DragFloat("##w", &value, 1.0f, static_cast<float>(field.min),
+                         static_cast<float>(field.max), "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    if (changed) config->*field.member = static_cast<double>(value);
+    return changed;
+}
+
+// Refreshed from `config` every frame and written back on every edit -- safe
+// with ImGui::InputText because it returns true (and we commit) on every
+// keystroke, so next frame's refresh reproduces exactly what the user typed.
+bool drawStringField(StringField const& field, GameConfig* config) {
+    char buf[256];
+    std::strncpy(buf, (config->*field.member).c_str(), sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    bool const changed = ImGui::InputText("##w", buf, sizeof(buf));
+    if (changed) config->*field.member = buf;
+    return changed;
+}
+
+bool drawEnumField(EnumField const& field, GameConfig* config) {
+    bool changed = false;
+    std::string const& current = config->*field.member;
+    if (ImGui::BeginCombo("##w", current.c_str())) {
+        for (std::string_view choice : field.choices) {
+            bool const selected = current == choice;
+            std::string const label(choice);
+            if (ImGui::Selectable(label.c_str(), selected)) {
+                config->*field.member = label;
+                changed = true;
+            }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool drawColorField(ColorField const& field, GameConfig* config) {
+    float col[3] = {static_cast<float>(config->*field.r) / 255.0f,
+                    static_cast<float>(config->*field.g) / 255.0f,
+                    static_cast<float>(config->*field.b) / 255.0f};
+    bool const changed = ImGui::ColorEdit3("##w", col);
+    if (changed) {
+        config->*field.r = std::clamp(static_cast<int>(std::lround(col[0] * 255.0f)), 0, 255);
+        config->*field.g = std::clamp(static_cast<int>(std::lround(col[1] * 255.0f)), 0, 255);
+        config->*field.b = std::clamp(static_cast<int>(std::lround(col[2] * 255.0f)), 0, 255);
+    }
+    return changed;
+}
+
+// Matches binding_resolve.cpp's mouseMaskForName's name set, reversed.
+char const* mouseButtonName(Uint8 button) {
+    switch (button) {
+        case SDL_BUTTON_LEFT:
+            return "Mouse Left";
+        case SDL_BUTTON_MIDDLE:
+            return "Mouse Middle";
+        case SDL_BUTTON_RIGHT:
+            return "Mouse Right";
+        case SDL_BUTTON_X1:
+            return "Mouse X1";
+        case SDL_BUTTON_X2:
+            return "Mouse X2";
+        default:
+            return nullptr;
+    }
+}
+
+// Two side-by-side buttons (primary/secondary slot), each a capture target:
+// click starts menu->capturing, feedConfigMenuEvent finishes it on a later
+// frame's key/mouse-button-down event. Never mutates `config` itself.
+void drawBindingField(std::string_view key, BindingField const& field, ConfigMenuState* menu,
+                      GameConfig* config) {
+    GameConfig::Binding& binding = config->*field.member;
+    std::string const key_str(key);
+    for (int slot = 0; slot < 2; ++slot) {
+        if (slot == 1) ImGui::SameLine();
+        std::string& name = slot == 0 ? binding.primary : binding.secondary;
+        bool const capturing_this = menu->capturing.has_value() &&
+                                    menu->capturing->first == key_str &&
+                                    menu->capturing->second == slot;
+        std::string const label =
+            capturing_this ? "press key/mouse..." : (name.empty() ? "-" : name);
+        ImGui::PushID(slot);
+        if (ImGui::Button(label.c_str(), ImVec2(140.0f, 0.0f))) {
+            menu->capturing = std::make_pair(key_str, slot);
+        }
+        ImGui::PopID();
+    }
+}
+
+// Copies just `domain`'s fields from `src` onto `dst`, leaving every other
+// domain's fields in `dst` untouched -- the piece parseGameConfigDomain
+// doesn't do on its own (it returns a FULL GameConfig assembled onto
+// whatever base you gave it).
+void copyDomainFields(ConfigSection domain, GameConfig const& src, GameConfig* dst) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != domain) continue;
+        std::visit(
+            [&](auto const& f) {
+                using Field = std::decay_t<decltype(f)>;
+                if constexpr (std::is_same_v<Field, ColorField>) {
+                    dst->*f.r = src.*f.r;
+                    dst->*f.g = src.*f.g;
+                    dst->*f.b = src.*f.b;
+                } else {
+                    dst->*f.member = src.*f.member;
+                }
+            },
+            field.spec);
+    }
+}
+
+// Loads `name`'s saved file for `domain` (schema defaults if the file isn't
+// on disk yet -- e.g. "default" before its first save) and copies just that
+// domain's fields into `config`.
+void loadDomainInto(std::string const& config_dir, ConfigSection domain, std::string const& name,
+                    GameConfig* config) {
+    std::ifstream file(config_dir + "/" + domainFileName(name, domain));
+    std::ostringstream text;
+    if (file) text << file.rdbuf();
+    DomainParseResult const result = parseGameConfigDomain(domain, text.str(), GameConfig{});
+    copyDomainFields(domain, result.config, config);
+}
+
+void saveDomainAs(std::string const& config_dir, ConfigSection domain, std::string const& name,
+                  GameConfig const& config) {
+    std::error_code ec;
+    std::filesystem::create_directories(config_dir, ec);
+    std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
+    file << serializeGameConfigDomain(domain, config);
+}
+
+// "Save": every domain, into whichever file it's CURRENTLY active against
+// (not a rename) -- the same file functions serving /config's POST.
+void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config) {
+    std::error_code ec;
+    std::filesystem::create_directories(menu.config_dir, ec);
+    for (ConfigSection const domain : allConfigSections()) {
+        auto const it = menu.active_selection.find(domain);
+        std::string const name = it != menu.active_selection.end() ? it->second : "default";
+        std::ofstream file(menu.config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
+        file << serializeGameConfigDomain(domain, config);
+    }
+    writeActiveSelection(menu.config_dir, menu.active_selection);
+}
+
+// The per-domain "config: [load v] [save-as text] [save as]" bar drawn atop
+// each section's field list.
+void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection domain,
+                   bool* keys_domain_loaded) {
+    ImGui::PushID(static_cast<int>(domain));
+    ImGui::TextUnformatted("config:");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(160.0f);
+    std::string& active = menu->active_selection[domain];
+    if (ImGui::BeginCombo("##load", active.c_str())) {
+        for (std::string const& name : menu->discovered_names[domain]) {
+            bool const selected = name == active;
+            if (ImGui::Selectable(name.c_str(), selected) && name != active) {
+                loadDomainInto(menu->config_dir, domain, name, config);
+                active = name;
+                // Prefills "save as" with the just-loaded name, so a plain
+                // Save-as click overwrites it without retyping.
+                menu->save_as_name[domain] = name;
+                writeActiveSelection(menu->config_dir, menu->active_selection);
+                if (domain == ConfigSection::k_keys) *keys_domain_loaded = true;
+            }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(140.0f);
+    char buf[64];
+    std::strncpy(buf, menu->save_as_name[domain].c_str(), sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    if (ImGui::InputText("##saveas", buf, sizeof(buf))) menu->save_as_name[domain] = buf;
+    ImGui::SameLine();
+    // Empty save-as text falls back to the active/loaded name, so re-saving
+    // over it needs no retyping (the dropdown selection above already
+    // prefills this text; this also covers a fresh menu open before any
+    // selection is made).
+    std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
+    if (ImGui::Button("save as") && isValidConfigName(resolved_name)) {
+        saveDomainAs(menu->config_dir, domain, resolved_name, *config);
+        menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
+        active = resolved_name;
+        menu->save_as_name[domain] = resolved_name;
+        writeActiveSelection(menu->config_dir, menu->active_selection);
+    }
+    ImGui::PopID();
+}
+
+}  // namespace
+
+void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
+    menu->open = true;
+    menu->config_dir = config_dir;
+    menu->active_selection = readActiveSelection(config_dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        menu->discovered_names[domain] = discoverConfigNames(config_dir, domain);
+    }
+    menu->capturing.reset();
+}
+
+bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
+    if (!menu->open) return false;
+    bool keys_domain_loaded = false;
+
+    ImGui::SetNextWindowSize(ImVec2(580.0f, 620.0f), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Settings (Esc to close)", &menu->open);
+    if (ImGui::Button("Save")) saveActiveDomains(*menu, *config);
+    ImGui::SameLine();
+    ImGui::TextWrapped(
+        "writes every domain to its active file. key bindings apply immediately; "
+        "everything else takes effect next launch.");
+    ImGui::Separator();
+
+    for (ConfigSection const section : allConfigSections()) {
+        std::string header(configSectionName(section));
+        if (!sectionAppliesLive(section)) header += " (restart to apply)";
+        if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
+
+        drawDomainBar(menu, config, section, &keys_domain_loaded);
+        bool any_field = false;
+        for (FieldDescriptor const& field : fieldDescriptors()) {
+            if (field.section != section) continue;
+            any_field = true;
+            ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
+            ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
+            ImGui::SameLine(k_label_column_px);
+            std::visit(
+                [&](auto const& f) {
+                    using Field = std::decay_t<decltype(f)>;
+                    if constexpr (std::is_same_v<Field, IntField>) {
+                        drawIntField(f, config);
+                    } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                        drawDoubleField(f, config);
+                    } else if constexpr (std::is_same_v<Field, StringField>) {
+                        drawStringField(f, config);
+                    } else if constexpr (std::is_same_v<Field, EnumField>) {
+                        drawEnumField(f, config);
+                    } else if constexpr (std::is_same_v<Field, ColorField>) {
+                        drawColorField(f, config);
+                    } else {  // BindingField
+                        drawBindingField(field.key, f, menu, config);
+                    }
+                },
+                field.spec);
+            ImGui::PopID();
+        }
+        if (!any_field) ImGui::TextDisabled("(no fields yet)");
+    }
+    ImGui::End();
+    return keys_domain_loaded;
+}
+
+bool feedConfigMenuEvent(ConfigMenuState* menu, GameConfig* config, SDL_Event const& event) {
+    if (!menu->capturing.has_value()) return false;
+    auto const& [key, slot] = *menu->capturing;
+    std::string* target = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != key) continue;
+        if (auto const* binding_field = std::get_if<BindingField>(&field.spec)) {
+            GameConfig::Binding& binding = config->*binding_field->member;
+            target = slot == 0 ? &binding.primary : &binding.secondary;
+        }
+        break;
+    }
+    if (target == nullptr) {
+        menu->capturing.reset();
+        return false;
+    }
+
+    if (event.type == SDL_EVENT_KEY_DOWN) {
+        if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
+            menu->capturing.reset();
+            return false;
+        }
+        if (event.key.scancode == SDL_SCANCODE_BACKSPACE) {
+            *target = "";
+            menu->capturing.reset();
+            return true;
+        }
+        char const* name = SDL_GetScancodeName(event.key.scancode);
+        if (name == nullptr || name[0] == '\0') return false;
+        *target = name;
+        menu->capturing.reset();
+        return true;
+    }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        char const* name = mouseButtonName(event.button.button);
+        if (name == nullptr) return false;
+        *target = name;
+        menu->capturing.reset();
+        return true;
+    }
+    return false;
+}
+
+}  // namespace fpsz::app

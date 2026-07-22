@@ -77,10 +77,9 @@ constexpr float k_attach_arrow_length_px = 12.0f;  // arrowhead base -> tip
 constexpr float k_attach_arrow_half_px = 8.0f;     // arrowhead half-width
 constexpr double k_attach_blink_min_hz = 2.0;      // blink rate just below ski speed
 constexpr double k_attach_blink_max_hz = 9.0;      // blink rate nearing the detach threshold
-constexpr ImU32 k_attach_gray_dark = IM_COL32(70, 70, 78, 210);       // free, below ski speed
-constexpr ImU32 k_attach_gray_bright = IM_COL32(200, 200, 210, 235);  // free, at/above ski speed
-constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);        // attached, safely riding
-constexpr ImU32 k_attach_yellow = IM_COL32(245, 220, 60, 245);        // attached, slipping (blinks)
+constexpr ImU32 k_attach_gray_dark = IM_COL32(70, 70, 78, 210);  // free, possible attachment
+constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);   // attached, safely riding
+constexpr ImU32 k_attach_yellow = IM_COL32(245, 220, 60, 245);   // attached, slipping (blinks)
 
 }  // namespace fpsz::app
 

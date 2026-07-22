@@ -27,6 +27,10 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.mode = NetMode::k_serve;
         } else if (arg == "--configure") {
             config.configure_first = true;
+        } else if (arg == "--config-dir") {
+            if (i + 1 < argc) config.config_dir = argv[++i];
+        } else if (arg == "--config-set") {
+            if (i + 1 < argc) config.config_set = argv[++i];
         } else {
             std::printf("[net] ignoring unknown argument '%s'\n", arg.c_str());
         }

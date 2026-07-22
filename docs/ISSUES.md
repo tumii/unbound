@@ -4,20 +4,23 @@ Open, self-contained items — safe to hand to a cheap agent or pick off between
 larger work. Closed items are not kept here (see git history). "Next big thing"
 lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
+Organized by theme and, within each theme, by priority (real defects first,
+nice-to-haves and backlog last) — not by the date an item was added.
+
 ## Correctness / robustness
 
 - **Forged-Hello session hijack.** `UdpChannel` only lets a `Hello`-typed
   datagram (re)latch the served peer, but a *forged* Hello from a third party
   can still displace it. Full fix: a per-session token carried in every
   datagram, checked server-side.
-- **Zero-armor invincibility.** Exactly 0 armor reads as alive-but-unkillable (a
-  `<= 0` vs `< 0` threshold error). Deferred until after the mp-units Vec3
-  migration to avoid churn; low player impact.
 - **WebSocket peer-slot parking.** A stalled, never-handshaking TCP
   connection can park `WebSocketChannel`'s single peer slot indefinitely:
   accept only happens while peerless and nothing times out a pending
   handshake. Fix: a handshake deadline that drops the pending fd. Same class
   as the forged-Hello token gap.
+- **Zero-armor invincibility.** Exactly 0 armor reads as alive-but-unkillable (a
+  `<= 0` vs `< 0` threshold error). Deferred until after the mp-units Vec3
+  migration to avoid churn; low player impact.
 - **Hit-confirm delivery is loss-tolerant one-shot** (`k_hit_confirm`, host →
   joiner): a dropped datagram silently loses that marker (cosmetic, accepted).
   The Phase 3 event stream can subsume it later.
@@ -29,6 +32,10 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
 ## Netcode polish (deferred, non-blocking)
 
+- **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
+  fits one datagram (≤64 KiB, realistically path MTU). A serialized snapshot
+  that outgrows this is silently undeliverable — add chunking/fragmentation
+  (or bound snapshot size) when worlds grow.
 - **Sub-tick fire offsets** for hit-registration: carry a sub-tick time offset
   inside the fire input. Needs a wire-layout change; do when hit-reg matters
   competitively. (Also closes the residue where several click cycles inside one
@@ -38,10 +45,6 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 - **`GameServer` retains an unread `StateHistory`** (`history()`): recorded
   every tick, never consumed — no lag-compensated hit-rewind exists yet.
   Build that consumer or stop retaining the history.
-- **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
-  fits one datagram (≤64 KiB, realistically path MTU). A serialized snapshot
-  that outgrows this is silently undeliverable — add chunking/fragmentation
-  (or bound snapshot size) when worlds grow.
 
 ## Stats / scoreboard (mostly done)
 
@@ -62,30 +65,41 @@ lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
 - **Kill/death sounds** not wired yet — add from the sim event stream
   (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
-- Sounds are **synthesized tones**, not samples; swap for asset-based audio
-  when sound design starts. No spatialization/volume-by-distance yet.
 - **Look-ahead lead is authoritative-paths only** — the ~3-tick explosion
   sound lead (`lookAheadExplosions`) runs where `events()` exists (local,
   host); the predicted networked client keeps `play_at_ns = now` until the
   fire/impact event stream travels the wire
   ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase 3).
+- Sounds are **synthesized tones**, not samples; swap for asset-based audio
+  when sound design starts. No spatialization/volume-by-distance yet.
 
-## Refactor gates (2026-07-19/21)
+## Config & front end
 
-Originally sequenced before PLAN-structures; the user started structures
-first, then greenlit these to run concurrently with hands-on physics
-tuning (2026-07-21), reasoning the moves are orthogonal to constant values.
+The config overhaul is **complete** — single source of truth (schema descriptor
++ generated `/schema`), schema-driven browser panel, per-domain named configs,
+and the schema-driven in-game ImGui menu all landed (see STATUS.md "Config as
+data" / "Per-domain named configs" / "In-game config menu"). Only the smaller
+follow-ups below remain.
 
-- **main.cpp cleanup — DONE.** `app/main.cpp` cut from 2446 to 1487 lines,
-  now holds only setup/init and the frame loop. Tuning constants split into
-  `app/view_tuning.hpp`, `app/hud_overlay_tuning.hpp`,
-  `app/entity_visual_tuning.hpp`; helpers into `app/suit_render.*`,
-  `app/view_cameras.*`, `app/entity_effects.*`, `app/hud_overlays.*`,
-  `app/net_launch.*`, `app/binding_resolve.*` (each a `cc_library`). Verbatim
-  relocation, verified byte-identical constant values and full suite green.
-  The mouselook/view-mode state machine deliberately stays in `main()` (it
-  closes over ~10 pieces of loop-owned mutable state — genuine orchestration,
-  not a leftover helper).
+**Config fields not yet enforced / to fold in.**
+
+- **`max_players` is not enforced** — the host accepts a single joiner. Enforce
+  when multi-joiner `GameHost` lands. (Carried in server info from day one so
+  browsers can display it.)
+- **Session tuning constants** (`k_simulated_ping_ms`, `k_snapshot_hz`, interp
+  delay, correction-smoother knobs) live at the top of `app/session.cpp`; fold
+  into `GameConfig` as they become player-facing.
+- **Dash double-tap window is hardcoded** (`k_dash_double_tap_window`,
+  input/input_sampler.hpp) — should become a user-adjustable GameConfig
+  setting like the bindings.
+
+**Front-end placeholders.**
+
+- **Loadouts / HUD tabs** in the browser panel are placeholders (documented in
+  the page) awaiting the loadout data + HUD layout language.
+
+## Refactor / architecture
+
 - **Bazel target-cut review — analysis done, not yet implemented.**
   `docs/ANALYSIS-bazel-targets.md` — primary finding is `physics` bundling
   data headers with algorithm `.cpp`s, forcing render/input/net/sync to link
@@ -93,95 +107,6 @@ tuning (2026-07-21), reasoning the moves are orthogonal to constant values.
   extracting a `physics:data` leaf target first (~0.5-1 day), then repointing
   the five data-only consumers at it (~0.5 day). Awaits a greenlight to
   execute.
-- **mp-units expansion — DONE.** Both moves from
-  `docs/ANALYSIS-mpunits-expansion.md` landed: the physics dimension
-  sub-island (`volume.hpp`, suit/projectile/explosion radii) and
-  `world/map_data`'s interface (`sampleGround`, `GroundSample::height_mm`)
-  are now `MilliMeterF64`-typed (see STATUS.md). Compile-time-only —
-  `replay_test`/`serialization_test` force-run and confirmed byte-identical,
-  proving no constant value changed, only its type.
-
-## To-be-planned (queued behind the current plans; user 2026-07-19)
-
-Drafts-as-basis only — detailed plans come after PLAN-structures and the
-pre-structures gates are done. Interdependencies noted.
-
-- **Config single source of truth → generated schema + menus.** Config
-  parameters are declared once in a .hpp (field, type, constraint — e.g.
-  "color must be a hex code", "keybind"); a json/yaml schema is GENERATED
-  from it, and both the web panel and the future in-game menu render
-  themselves from that schema. Adding a configurable field = one .hpp edit,
-  everything else follows.
-- **In-game menu reusing the web interface's code.** The in-game menu (key
-  binds etc.) shall share the web UI's implementation with minimal effort —
-  investigate embedding/rendering the same generated-schema UI in-game
-  rather than a parallel ImGui implementation.
-- **Config restructuring: per-domain named configs.** Split into graphics /
-  key binds / loadouts / player options / HUD configs; a checked-in default
-  for each; config screens (web or in-game) can LOAD a named config and SAVE
-  the current one under a name (shareable), enforced naming like
-  `default.hud.cfg`, `myname.keys.cfg`, `someoneelses.loadouts.cfg`.
-- **Map overview functionality** (prerequisite for spawn flow below): from
-  the game state, generate a simple 2D overview — map with symbols for
-  agents, simplified projectiles — used as (a) a minimap, (b) a full map
-  overlay for tactical reading and respawn-location setting, (c) a
-  low-fidelity live "watch" view on the web interface.
-- **Spawn flow rework** (depends on map overview): spawn position+direction
-  is REMEMBERED and settable any time from the map screen (M overlays the
-  map in-game); dying (or pressing K) shows the map with a 3 s respawn
-  countdown — keeping the old position spawns after 3 s, picking a new one
-  resets the countdown.
-
-## Backlog — user-requested, unscheduled (2026-07-17)
-
-- **Attached-capsule visual tilt** (user 2026-07-20): when a player is
-  attached to a structure surface (wall/pipe wall-ride), tilt the rendered
-  capsule to HALF the attachment angle from vertical (e.g. 45° model tilt on
-  a 90° wall) — visual clarity for observer and self, mirroring the ski-bowl
-  indicator idea. Purely presentational (both render paths); do not touch
-  the sim's actual capsule collision volume.
-
-- **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
-  yet): holding a button (e.g. Shift) draws a translucent predicted flight
-  path + landing point for the current weapon — a pure client-side visual
-  forward simulation, nothing sent to the server. Implementation sketch:
-  build the would-be projectile via the `spawnFiredProjectile` math (current
-  aim + inherited ego velocity), forward-integrate with the pure
-  `stepProjectile` against the map for N ticks, render the polyline like a
-  trail. Helps players judge inherited velocity.
-- **Chaingun tracer look** (low-low priority, user 2026-07-18): the 100 ms
-  time-window tracer is workable but not good yet; revisit with the full
-  trajectory-trace rework below.
-- **Thruster plume v2 + smoke trail** (low priority, user 2026-07-19): replace
-  the sphere-chain plume with a better approximation (real cone mesh, or a
-  much denser sphere cloud), and add a "smoke trail" — glowing particles that
-  hover in place where a jetting player passed, so far-off trajectories stay
-  readable. (Particle lifetime/density as k_ tuning.)
-- **Ski-state bowl indicator** (consider, user 2026-07-19): replace/augment
-  the bottom-cap ski glow with a shallow bowl under the model — round for
-  omnidirectional sliding, ellipsoid stretched along the steering axis for
-  directional skiing — visual clarity of ski mode + direction for observer
-  and self. Note: EntityRenderer is uniform-scale only (normals), so an
-  ellipsoid needs a new mesh or shader path.
-- **2D ego trail → thruster effect** (low priority, user 2026-07-18): the 3D
-  path now shows a thrust-direction exhaust plume while jetting (no motion
-  trail); the 2D path still draws the old motion-history trail — align it
-  with the 3D thruster visualization.
-
-- **Projectile/trail rendering rework (needs its own review/plan).** Trails
-  today are fading per-snapshot dots; the goal is real traces that start at
-  the firing position and track the actual trajectory (line/ribbon along the
-  path). Natural fit with the prediction-buffer plan's Phase 2/3: fire events
-  + re-simulated trajectories yield exact paths instead of sampled positions
-  — plan the two together rather than polishing the dot renderer.
-- **Map representation review — structures.** The heightmap can't express
-  building-like structures, half-pipes, caves/indoors (multi-layer) or
-  vertical surfaces (which must be skiable). `map_data.hpp` already models a
-  *list* of layers but everything samples layer 0 only. Before adding
-  geometry: clarify the representation (normals, collision sampling,
-  multi-layer semantics, vertical faces). **Sequencing: after the
-  first-person plan, the next plan adds a few very primitive structures to
-  experience in 1st person**, driven by this review.
 
 ## 3D render path (deferred, non-blocking)
 
@@ -208,33 +133,95 @@ pre-structures gates are done. Interdependencies noted.
   behind the same render3d interface instead of hand-rolling.
 - **Asset meshes / skeletal animation** — capsules suffice until then.
 
-## Config / features not yet enforced
+## Rendering & visual effects (backlog, user-requested)
 
-- **`max_players` is not enforced** — the host accepts a single joiner. Enforce
-  when multi-joiner `GameHost` lands.
-- **Session tuning constants** (`k_simulated_ping_ms`, `k_snapshot_hz`, interp
-  delay, correction-smoother knobs) live at the top of `app/session.cpp`; fold
-  into `GameConfig` as they become player-facing.
-- **Dash double-tap window is hardcoded** (`k_dash_double_tap_window`,
-  input/input_sampler.hpp) — should become a user-adjustable GameConfig
-  setting like the bindings.
+- **Projectile/trail rendering rework (needs its own review/plan).** Trails
+  today are fading per-snapshot dots; the goal is real traces that start at
+  the firing position and track the actual trajectory (line/ribbon along the
+  path). Natural fit with the prediction-buffer plan's Phase 2/3: fire events
+  + re-simulated trajectories yield exact paths instead of sampled positions
+  — plan the two together rather than polishing the dot renderer.
+- **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
+  yet): holding a button (e.g. Shift) draws a translucent predicted flight
+  path + landing point for the current weapon — a pure client-side visual
+  forward simulation, nothing sent to the server. Implementation sketch:
+  build the would-be projectile via the `spawnFiredProjectile` math (current
+  aim + inherited ego velocity), forward-integrate with the pure
+  `stepProjectile` against the map for N ticks, render the polyline like a
+  trail. Helps players judge inherited velocity.
+- **2D ego trail → thruster effect** (low priority, user 2026-07-18): the 3D
+  path now shows a thrust-direction exhaust plume while jetting (no motion
+  trail); the 2D path still draws the old motion-history trail — align it
+  with the 3D thruster visualization.
+- **Thruster plume v2 + smoke trail** (low priority, user 2026-07-19): replace
+  the sphere-chain plume with a better approximation (real cone mesh, or a
+  much denser sphere cloud), and add a "smoke trail" — glowing particles that
+  hover in place where a jetting player passed, so far-off trajectories stay
+  readable. (Particle lifetime/density as k_ tuning.)
+- **Ski-state bowl indicator** (consider, user 2026-07-19): replace/augment
+  the bottom-cap ski glow with a shallow bowl under the model — round for
+  omnidirectional sliding, ellipsoid stretched along the steering axis for
+  directional skiing — visual clarity of ski mode + direction for observer
+  and self. Note: EntityRenderer is uniform-scale only (normals), so an
+  ellipsoid needs a new mesh or shader path.
+- **Attached-capsule visual tilt** (user 2026-07-20): when a player is
+  attached to a structure surface (wall/pipe wall-ride), tilt the rendered
+  capsule to HALF the attachment angle from vertical (e.g. 45° model tilt on
+  a 90° wall) — visual clarity for observer and self, mirroring the ski-bowl
+  indicator idea. Purely presentational (both render paths); do not touch
+  the sim's actual capsule collision volume.
+- **Chaingun tracer look** (low-low priority, user 2026-07-18): the 100 ms
+  time-window tracer is workable but not good yet; revisit with the full
+  trajectory-trace rework above.
+
+## Map & world / structures
+
+Queued behind the current plans (user 2026-07-19); drafts-as-basis only —
+detailed plans come after PLAN-structures. Interdependencies noted.
+
+- **Map representation review — structures.** The heightmap can't express
+  building-like structures, half-pipes, caves/indoors (multi-layer) or
+  vertical surfaces (which must be skiable). `map_data.hpp` already models a
+  *list* of layers but everything samples layer 0 only. Before adding
+  geometry: clarify the representation (normals, collision sampling,
+  multi-layer semantics, vertical faces). **Sequencing: after the
+  first-person plan, the next plan adds a few very primitive structures to
+  experience in 1st person**, driven by this review.
+- **Map overview functionality** (prerequisite for spawn flow below): from
+  the game state, generate a simple 2D overview — map with symbols for
+  agents, simplified projectiles — used as (a) a minimap, (b) a full map
+  overlay for tactical reading and respawn-location setting, (c) a
+  low-fidelity live "watch" view on the web interface.
+- **Spawn flow rework** (depends on map overview): spawn position+direction
+  is REMEMBERED and settable any time from the map screen (M overlays the
+  map in-game); dying (or pressing K) shows the map with a 3 s respawn
+  countdown — keeping the old position spawns after 3 s, picking a new one
+  resets the countdown.
 
 ## Hygiene
 
+- **Wall-ride steering — deferred edges.** The surface-relative attach ride
+  (physics_world.cpp `step()`, gated on an attached steep structure face,
+  unclamped only) is horizontal/vertical-face tuned. Open follow-ups: (a)
+  continuing a ride across a *convex* seam or past vertical onto an overhang is
+  still bounded by the fresh-attach angle gate + the curved-face centripetal
+  hold (surface_contact.cpp) — a smooth transfer between adjacent faces isn't
+  modelled; (b) `move_forward`/`move_back` are intentionally ignored while
+  attached (heading is forward, left/right pick the line) — revisit if
+  climb/descend-on-W/S is wanted; (c) the 45° line rotation
+  (`k_wall_steer_cos`/`k_wall_steer_sin`) and the min/detach speeds are loose
+  seeds pending playtest.
 - **`buildBillboardQuad` has no consumer**: implemented and tested
   (render3d/primitives) but nothing in the app calls it — wire it up for its
   intended camera-facing sprite use (particles/effects) or drop it.
 - **Weapon tuning pass**: cooldown/launch-speed numbers beyond the CSV's
   qualitative rate-of-fire tags are invented placeholders (e.g. the Mortar
   cooldown) — schedule a balance pass when tuning starts in earnest.
-
 - **Hermetic shader toolchain**: `glsl_shader` genrules invoke system `glslc`
   and `python3` from PATH (tools/shaders/shader.bzl); wire up a hermetic Bazel
   toolchain for shaderc/python so shader builds don't depend on host installs.
 - **`replay_test` / `state_history_test`** still have local copies of the flat-
   map / agent fixtures; fold into `testing/net_test_util.hpp` when touched.
-- **Loadouts / HUD tabs** in the browser panel are placeholders (documented in
-  the page) awaiting the loadout data + HUD layout language.
 
 ## Playtest-confirm backlog
 
@@ -246,3 +233,12 @@ Changes that landed but the user may not have re-verified since:
 - Correction smoothing feel on a jittery link.
 - Two-machine LAN play generally (the transport only became LAN-capable after
   the INADDR_ANY fix; earlier "two-machine" tests were same-host).
+- **In-game config menu** (`bind_open_menu`, default Escape): schema-driven
+  ImGui modal — re-confirm after the playtest-fix round: mouselook capture
+  releases while open under **3D** too (the third/first mouselook + fly-camera
+  consumers now honor the menu, not just the 2D path); numeric fields
+  click-to-type and clamp; "save as" defaults to the selected config's name;
+  and player **identity** (name/color/effect_color) now applies **live** in
+  local, host and client play (roster/nameplate/capsule colors update mid-
+  session) — confirm networked identity propagates to the other machine.
+  Other launch-only sections still say "restart to apply".

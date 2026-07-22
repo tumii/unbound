@@ -41,7 +41,20 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   held-key axis relative to the heading** (forward = yaw, diagonals = yaw±45°,
   side = yaw±90° — as if on a virtual slice along that axis); with no keys
   held it free-slides omnidirectionally. Discs uniquely ignore gravity
-  (per-kind `affectedByGravity`). Input carries quantized
+  (per-kind `affectedByGravity`).
+- **Structure-face attach (wall/pipe wall-ride)** — unclamped only, explicit
+  **press-to-attach / release-to-detach**. A fresh grab needs the ski key held,
+  a grabbable face in the contact band, tangential speed ≥ `k_ski_min_speed`,
+  and a near-vertical face (angle gate) — you cannot grab from a standstill.
+  Releasing ski detaches that same tick (`structure_supported` clears, the body
+  falls); the low-speed `k_ski_detach_speed` hysteresis still peels a slowing
+  ride off naturally. While attached, steering is **surface-relative**: the ride
+  line is the view-forward direction projected onto the face; a left/right key
+  rotates it 45° up / down the face. No left/right key rides straight ahead with
+  the along-face gravity fully cancelled (steady glide); a down-angled line
+  accelerates under gravity, an up-angled one decelerates. `structure_supported`
+  + `attach_normal` are the authoritative attach latch the HUD arrow reads.
+- Input carries quantized
   `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
   back` — wire format v2. Reachable from gameplay in local play (side/third/
   first views, live Z/V toggles) and in networked play when the server-announced
@@ -159,16 +172,49 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
   the three per-role sim thread mains + the dedicated server live in
   `app/session.{hpp,cpp}` (SDL-free).
-- **Config as data** (`config/GameConfig`, `fpsz.cfg` seeded on first run):
-  key bindings (2 slots each, keyboard + mouse), resolution, render-fps cap,
-  player name/color, map, net port, server name, max players. Bad values
-  warn-and-default, never block launch.
+- **Config as data, single source of truth** (`config/GameConfig`): every field
+  is declared once in a descriptor table (`config/game_config_fields.hpp`: key,
+  `ConfigSection`, kind, constraints, member pointer). `parseGameConfig`/
+  `serializeGameConfig` and a generated JSON schema (`configSchemaJson()`, served
+  at `GET /schema`) all derive from that one table — adding a field is a
+  one-place edit. Bad values warn-and-default, never block launch.
+- **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
+  config is split across six domains — `graphics`, `keys`, `player`, `server`,
+  `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
+  text file. The config directory resolves `--config-dir` > `FPSZ_CONFIG_DIR` >
+  `configs/`; a `default.<domain>.cfg` per domain is checked in (`hud`/
+  `loadouts` are placeholders). `active.cfg` selects which named config each
+  domain loads (absent/partial = `default`); `--config-set <name>` overrides all
+  six at once. A legacy single `fpsz.cfg` auto-migrates on first run (split six
+  ways + backup kept). A stray cross-domain key inside a domain file is a hard
+  error, not warn-and-default. `main.cpp` assembles the six into one merged
+  `GameConfig` via `loadGameConfigFromDomains` — its in-memory shape is
+  unchanged.
 - **Browser panel** (`serve/ConfigServer`, `--configure`): loopback-only HTTP
-  server, tabbed UI (player / settings / hud placeholder / key bindings with
-  in-browser key capture / loadouts placeholder / play with live server query /
-  serve). It is a **launcher** — each start action spawns an independent
-  game/server child (`posix_spawn` of this binary with flags) and keeps
-  serving, so one window can run a server and join it repeatedly.
+  server, tabbed UI whose controls **render from `GET /schema`** (typed inputs:
+  number w/ min-max, color picker, enum select, in-browser key capture) rather
+  than a hardcoded field list; per-domain load/save/selector via `GET /configs`,
+  `GET`/`POST /configs/<domain>/<name>`, `POST /configs/active` (`GET`/`POST
+  /config` remain as a merged-view convenience). It is a **launcher** — each
+  start action spawns an independent game/server child (`posix_spawn` of this
+  binary with flags) and keeps serving, so one window can run a server and join
+  it repeatedly.
+- **In-game config menu** (`app/config_menu.*`, `bind_open_menu`, default
+  Escape): a **schema-driven ImGui** modal — the native counterpart of the
+  browser panel, walking the same `fieldDescriptors()` table in-process (int/
+  double→`DragInt`/`DragFloat` with click-to-type and descriptor min/max clamp,
+  color→ColorEdit3, enum→combo, string→InputText, keybind→two-slot capture
+  reading raw `SDL_Scancode`), grouped by domain with per-domain load/save-as
+  (save-as defaults to the selected config's name) + a global Save. While open
+  it releases mouselook capture (both 2D and the 3D mouselook/fly-camera
+  consumers) and freezes ego input (the sim keeps running). **Live-apply**:
+  `keys` rebinds re-resolve via the startup `binding_resolve` path, and player
+  **identity** (name / `player_color` / `effect_color`) republishes to the
+  running session — local, host and client — via an `IdentityRequest`
+  (`app/session.*`, same request-id pattern as respawn/constraint), so the
+  roster/nameplate/capsule colors update without a restart. Launch-only sections
+  (window/backend/net) are marked "restart to apply". Works under both render
+  backends. (Feel is playtest-pending — see ISSUES.md.)
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
   one joiner slot over UDP. First step of the client/server split.
 

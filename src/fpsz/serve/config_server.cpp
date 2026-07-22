@@ -11,7 +11,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -31,9 +33,10 @@ constexpr std::size_t k_max_request_bytes = 128 * 1024;  // config text is tiny;
     throw std::runtime_error(std::string("ConfigServer: ") + what + ": " + std::strerror(errno));
 }
 
-// The whole UI: tabs over the same `key = value` config text. Section tabs
-// list their keys explicitly; keys the page doesn't know yet fall into the
-// settings tab automatically, so config growth never loses fields. Bindings
+// The whole UI: tabs over the same `key = value` config text. Fields are
+// placed and typed from GET /schema (player/serve/bindings get a dedicated
+// tab by section; everything else, including keys the schema doesn't know
+// yet, falls into settings), so config growth never loses fields. Bindings
 // capture real key/mouse presses (KeyboardEvent.code -> SDL scancode name).
 char const* k_page = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><title>fpsz</title>
@@ -51,6 +54,10 @@ label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
 .row input { flex:1; }
+.cfgbar { display:flex; align-items:center; gap:0.4em; margin:0 0 1em 0;
+          padding-bottom:0.6em; border-bottom:1px solid #334; }
+.cfgbar label { flex:0 0 auto; color:#9ab; }
+.cfgbar input { flex:0 1 10em; }
 input[type=color] { flex:0 0 5em; padding:0.1em; height:2em; }
 .bind { flex:0 0 11em; margin-right:0.4em; cursor:pointer; }
 .bind.capturing { border-color:#8fd6a0; color:#8fd6a0; }
@@ -74,9 +81,10 @@ p.dim { color:#778; }
 <button data-tab="serve">serve</button>
 </nav>
 
-<div class="tab" id="tab-player"><div id="form-player"></div></div>
-<div class="tab" id="tab-settings"><div id="form-settings"></div></div>
+<div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
+<div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
 <div class="tab" id="tab-hud">
+<div class="cfgbar" id="cfg-hud"></div>
 <p class="dim">HUD layout customization is coming. It will use a small layout
 language per element (health bar, energy, speed gauge, weapon panel):</p>
 <p class="dim">&nbsp;&nbsp;anchor: top | bottom | left | right | center,
@@ -85,11 +93,13 @@ orientation: horizontal | vertical;<br>&nbsp;&nbsp;plus per-element on/off.</p>
 <p class="dim">Later: drag &amp; drop on a live preview.</p>
 </div>
 <div class="tab" id="tab-bindings">
+<div class="cfgbar" id="cfg-keys"></div>
 <p class="dim">Click a field, then press the key or mouse button
 (Esc cancels, Backspace clears).</p>
 <div id="form-bindings"></div>
 </div>
 <div class="tab" id="tab-loadouts">
+<div class="cfgbar" id="cfg-loadouts"></div>
 <p class="dim">Loadouts are coming: 10 slots, each choosing a suit
 (light/medium/heavy) and a weapon per weapon slot, with live suit/weapon
 stats pulled from the game's own data tables (one source of truth, no
@@ -104,6 +114,7 @@ duplicated numbers).</p>
 <button class="action" onclick="startConnect()">Connect</button>
 </div>
 <div class="tab" id="tab-serve">
+<div class="cfgbar" id="cfg-server"></div>
 <div id="form-serve"></div>
 <p class="dim">Runs the dedicated headless server (no window, no local player)
 with the map from the settings tab. Terminate it from the terminal.</p>
@@ -115,13 +126,18 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <pre id="status"></pre>
 
 <script>
-const tabKeys = {
-  player: ['player_name', 'player_color', 'effect_color'],
-  serve: ['server_name', 'net_port', 'max_players'],
-};
-const bindPrefix = 'bind_';
+// Domain -> tab id; a domain with no dedicated tab lands in settings, so
+// future fields (and keys the schema doesn't know) are never lost.
+const domainTab = { graphics: 'settings', keys: 'bindings', player: 'player',
+                     server: 'serve', hud: 'hud', loadouts: 'loadouts' };
+function tabFor(section) { return domainTab[section] || 'settings'; }
+
+let schema = { fields: [] };  // key -> {section, kind, min, max, choices, default}
+let fieldsByKey = {};
 let values = {};   // key -> value (bindings kept as raw "a, b" text)
 let keyOrder = [];
+let configsByDomain = {};   // domain -> discovered names (from GET /configs)
+let activeSelection = {};   // domain -> the name currently loaded/saved-as
 
 function sdlName(e) {
   const c = e.code;
@@ -140,7 +156,7 @@ function sdlName(e) {
 }
 const mouseNames = ['Mouse Left', 'Mouse Middle', 'Mouse Right', 'Mouse X1', 'Mouse X2'];
 
-function makeRow(parent, key, value) {
+function makeRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
   const label = document.createElement('label');
@@ -148,10 +164,40 @@ function makeRow(parent, key, value) {
   row.append(label);
   const input = document.createElement('input');
   input.id = 'k_' + key;
-  if (key === 'player_color' || key === 'effect_color') input.type = 'color';
+  const kind = field ? field.kind : 'string';
+  if (kind === 'color') {
+    input.type = 'color';
+  } else if (kind === 'int' || kind === 'double') {
+    input.type = 'number';
+    if (kind === 'double') input.step = 'any';
+    if (field.min !== undefined) input.min = field.min;
+    if (field.max !== undefined) input.max = field.max;
+  } else {
+    input.type = 'text';
+  }
   input.value = value;
   input.oninput = () => { values[key] = input.value; };
   row.append(input);
+  parent.append(row);
+}
+
+function makeSelectRow(parent, field, key, value) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('label');
+  label.textContent = key;
+  row.append(label);
+  const select = document.createElement('select');
+  select.id = 'k_' + key;
+  for (const choice of field.choices) {
+    const option = document.createElement('option');
+    option.value = choice;
+    option.textContent = choice;
+    if (choice === value) option.selected = true;
+    select.append(option);
+  }
+  select.onchange = () => { values[key] = select.value; };
+  row.append(select);
   parent.append(row);
 }
 
@@ -159,7 +205,7 @@ function makeBindRow(parent, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
   const label = document.createElement('label');
-  label.textContent = key.slice(bindPrefix.length);
+  label.textContent = key.startsWith('bind_') ? key.slice('bind_'.length) : key;
   row.append(label);
   const parts = value.split(',').map(s => s.trim());
   const slots = [parts[0] || '', parts[1] || ''];
@@ -206,6 +252,10 @@ function makeBindRow(parent, key, value) {
 }
 
 async function load() {
+  schema = await (await fetch('/schema')).json();
+  fieldsByKey = {};
+  for (const field of schema.fields) fieldsByKey[field.key] = field;
+
   const text = await (await fetch('/config')).text();
   values = {};
   keyOrder = [];
@@ -218,24 +268,142 @@ async function load() {
     values[key] = t.slice(eq + 1).trim();
     keyOrder.push(key);
   }
-  const formPlayer = document.getElementById('form-player');
-  const formSettings = document.getElementById('form-settings');
-  const formServe = document.getElementById('form-serve');
-  const formBindings = document.getElementById('form-bindings');
-  for (const el of [formPlayer, formSettings, formServe, formBindings]) el.innerHTML = '';
+  const forms = {
+    player: document.getElementById('form-player'),
+    settings: document.getElementById('form-settings'),
+    serve: document.getElementById('form-serve'),
+    bindings: document.getElementById('form-bindings'),
+  };
+  for (const tab in forms) forms[tab].innerHTML = '';
   for (const key of keyOrder) {
-    if (key.startsWith(bindPrefix)) makeBindRow(formBindings, key, values[key]);
-    else if (tabKeys.player.includes(key)) makeRow(formPlayer, key, values[key]);
-    else if (tabKeys.serve.includes(key)) makeRow(formServe, key, values[key]);
-    else makeRow(formSettings, key, values[key]);  // everything else, incl. future keys
+    const field = fieldsByKey[key];
+    const kind = field ? field.kind : 'string';
+    const parent = forms[field ? tabFor(field.section) : 'settings'];
+    if (kind === 'keybind') makeBindRow(parent, key, values[key]);
+    else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
+    else makeRow(parent, field, key, values[key]);
+  }
+
+  for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
+  await loadConfigsList();
+  for (const domain in domainTab) renderCfgBar(domain);
+}
+
+// GET /configs: domain -> discovered names (defaults union saves), so every
+// selector offers exactly what's on disk.
+async function loadConfigsList() {
+  configsByDomain = await (await fetch('/configs')).json();
+}
+
+// The per-domain selector + "save as" control that sits atop each domain's
+// tab: choosing a name loads that saved config's fields in place; typing a
+// name and pressing "save as" writes the CURRENT field values under it.
+function renderCfgBar(domain) {
+  const bar = document.getElementById('cfg-' + domain);
+  if (!bar) return;
+  bar.innerHTML = '';
+  const label = document.createElement('label');
+  label.textContent = domain + ' config';
+  bar.append(label);
+  const select = document.createElement('select');
+  for (const name of (configsByDomain[domain] || ['default'])) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    if (name === activeSelection[domain]) option.selected = true;
+    select.append(option);
+  }
+  select.onchange = () => loadDomainConfig(domain, select.value);
+  bar.append(select);
+  const nameInput = document.createElement('input');
+  nameInput.placeholder = 'save as name';
+  bar.append(nameInput);
+  const saveAsButton = document.createElement('button');
+  saveAsButton.className = 'small';
+  saveAsButton.textContent = 'save as';
+  saveAsButton.onclick = () => saveDomainConfigAs(domain, nameInput.value.trim());
+  bar.append(saveAsButton);
+}
+
+// Fields belonging to one domain, in schema order.
+function fieldsForDomain(domain) {
+  return schema.fields.filter(f => f.section === domain);
+}
+
+// Re-renders just one domain's field form (every domain maps to exactly one
+// tab's form today) from `values`, after a domain-scoped load/save.
+function renderDomainForm(domain) {
+  const formId = { graphics: 'form-settings', keys: 'form-bindings', player: 'form-player',
+                    server: 'form-serve' }[domain];
+  if (!formId) return;  // hud/loadouts: no fields yet
+  const parent = document.getElementById(formId);
+  parent.innerHTML = '';
+  for (const field of fieldsForDomain(domain)) {
+    if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
+    else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
+    else makeRow(parent, field, field.key, values[field.key] || '');
   }
 }
+
+async function loadDomainConfig(domain, name) {
+  const r = await fetch('/configs/' + domain + '/' + name);
+  if (!r.ok) {
+    document.getElementById('status').textContent = 'load failed: ' + await r.text();
+    return;
+  }
+  const text = await r.text();
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (t.length === 0 || t.startsWith('#')) continue;
+    const eq = t.indexOf('=');
+    if (eq < 0) continue;
+    const key = t.slice(0, eq).trim();
+    values[key] = t.slice(eq + 1).trim();
+    if (!keyOrder.includes(key)) keyOrder.push(key);
+  }
+  activeSelection[domain] = name;
+  renderDomainForm(domain);
+  renderCfgBar(domain);
+}
+
+// Serializes just one domain's current field values as `key = value` text
+// (the body /configs/<domain>/<name> expects).
+function serializeDomain(domain) {
+  return fieldsForDomain(domain).map(f => f.key + ' = ' + (values[f.key] || '')).join('\n') + '\n';
+}
+
+async function saveDomainConfigAs(domain, name) {
+  if (!name) {
+    document.getElementById('status').textContent = 'enter a name first';
+    return;
+  }
+  const r = await fetch('/configs/' + domain + '/' + name,
+                        { method: 'POST', body: serializeDomain(domain) });
+  document.getElementById('status').textContent = await r.text();
+  if (r.ok) {
+    activeSelection[domain] = name;
+    await loadConfigsList();
+    renderCfgBar(domain);
+  }
+}
+
 function serialize() {
   return keyOrder.map(k => k + ' = ' + (values[k] || '')).join('\n') + '\n';
+}
+// The active-selection file (domain = name per line): which saved config each
+// domain launches with. Persisted before every start so a spawned child
+// (which reads active.cfg fresh off disk) inherits exactly what's selected
+// here -- the same "shared working directory" trick /config already relies
+// on.
+function activeSelectionText() {
+  let out = '';
+  for (const domain in domainTab) out += domain + ' = ' + activeSelection[domain] + '\n';
+  return out;
 }
 async function save() {
   const r = await fetch('/config', { method: 'POST', body: serialize() });
   document.getElementById('status').textContent = await r.text();
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
@@ -333,20 +501,94 @@ void respond(int fd, char const* status, char const* content_type, std::string c
     (void)::send(fd, text.data(), text.size(), MSG_NOSIGNAL);
 }
 
-std::string configTextFor(std::string const& config_path) {
-    std::ifstream file(config_path);
-    if (!file) return serializeGameConfig(GameConfig{});
-    std::ostringstream contents;
-    contents << file.rdbuf();
-    return contents.str();
-}
-
 std::string trimmed(std::string const& s) {
     std::size_t begin = 0;
     std::size_t end = s.size();
     while (begin < end && std::isspace(static_cast<unsigned char>(s[begin])) != 0) ++begin;
     while (end > begin && std::isspace(static_cast<unsigned char>(s[end - 1])) != 0) --end;
     return s.substr(begin, end - begin);
+}
+
+// GET/POST /config's "merged current selection" convenience view: whatever
+// the six active domain files resolve to, as one full-format blob.
+std::string mergedConfigText(std::string const& config_dir) {
+    return serializeGameConfig(loadGameConfigFromDomains(config_dir, std::nullopt, nullptr));
+}
+
+std::string jsonString(std::string const& s) {
+    std::string out = "\"";
+    for (char c : s) {
+        switch (c) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            default:
+                out += c;
+        }
+    }
+    out += "\"";
+    return out;
+}
+
+// GET /configs: {domain: [discovered names...]}.
+std::string configsJson(std::string const& config_dir) {
+    std::ostringstream out;
+    out << "{";
+    bool first_domain = true;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (!first_domain) out << ",";
+        first_domain = false;
+        out << jsonString(std::string(configSectionName(domain))) << ":[";
+        std::vector<std::string> const names = discoverConfigNames(config_dir, domain);
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (i != 0) out << ",";
+            out << jsonString(names[i]);
+        }
+        out << "]";
+    }
+    out << "}";
+    return out.str();
+}
+
+// Splits "/configs/<domain>/<name>" into its two path segments. False on
+// anything else (missing segment, extra nesting) -- the caller 404s.
+bool parseConfigsPath(std::string const& target, std::string* domain, std::string* name) {
+    static constexpr std::string_view k_prefix = "/configs/";
+    if (target.rfind(k_prefix, 0) != 0) return false;
+    std::string const rest = target.substr(k_prefix.size());
+    std::size_t const slash = rest.find('/');
+    if (slash == std::string::npos || slash == 0 || slash + 1 >= rest.size()) return false;
+    if (rest.find('/', slash + 1) != std::string::npos) return false;  // no nested paths
+    *domain = rest.substr(0, slash);
+    *name = rest.substr(slash + 1);
+    return true;
+}
+
+// Parses active.cfg-format text ("domain = name" per line) into a full
+// six-domain selection, defaulting every domain to "default" first so a
+// partial body still yields a complete selection to write.
+std::map<ConfigSection, std::string> parseActiveSelectionText(std::string const& text) {
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "default";
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const stripped = trimmed(line);
+        if (stripped.empty() || stripped[0] == '#') continue;
+        std::size_t const eq = stripped.find('=');
+        if (eq == std::string::npos) continue;
+        std::optional<ConfigSection> const domain =
+            configSectionFromName(trimmed(stripped.substr(0, eq)));
+        std::string const name = trimmed(stripped.substr(eq + 1));
+        if (domain.has_value() && isValidConfigName(name)) selection[*domain] = name;
+    }
+    return selection;
 }
 
 // "ip" or "ip:port" -> host + port (default from the config file).
@@ -435,7 +677,7 @@ std::uint16_t ConfigServer::port() const {
     return ntohs(addr.sin_port);
 }
 
-void ConfigServer::servePanel(std::string const& config_path,
+void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch) {
     while (true) {
         int const fd = ::accept(m_listen_fd, nullptr, nullptr);
@@ -452,27 +694,89 @@ void ConfigServer::servePanel(std::string const& config_path,
             ::close(fd);
             continue;
         }
+        std::string domain_name;
+        std::string config_name;
         if (request.method == "GET" && request.target == "/") {
             respond(fd, "200 OK", "text/html", k_page);
         } else if (request.method == "GET" && request.target == "/config") {
-            respond(fd, "200 OK", "text/plain", configTextFor(config_path));
+            respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
+        } else if (request.method == "GET" && request.target == "/schema") {
+            respond(fd, "200 OK", "application/json", configSchemaJson());
+        } else if (request.method == "GET" && request.target == "/configs") {
+            respond(fd, "200 OK", "application/json", configsJson(config_dir));
+        } else if (request.method == "POST" && request.target == "/configs/active") {
+            writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
+            respond(fd, "200 OK", "text/plain", "saved active selection\n");
         } else if (request.method == "POST" && request.target == "/config") {
-            // Parse first so typos are reported immediately; the file is the
-            // user's text either way (bad values warn-and-default at load).
+            // Replaces all six ACTIVE domain files at once (a merged-view
+            // convenience write): parsed once as the full-format blob, then
+            // re-split and written per domain so each domain file only ever
+            // holds its own keys.
             std::vector<std::string> warnings;
-            (void)parseGameConfig(request.body, &warnings);
-            std::ofstream file(config_path, std::ios::trunc);
-            if (!file) {
-                respond(fd, "500 Internal Server Error", "text/plain",
-                        "could not write " + config_path);
+            GameConfig const parsed = parseGameConfig(request.body, &warnings);
+            std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+            std::error_code ec;
+            std::filesystem::create_directories(config_dir, ec);
+            std::string report;
+            bool write_failed = false;
+            for (ConfigSection const domain : allConfigSections()) {
+                std::string const name = selection.at(domain);
+                std::string const path = config_dir + "/" + domainFileName(name, domain);
+                std::ofstream file(path, std::ios::trunc);
+                if (!file) {
+                    write_failed = true;
+                    report += "could not write " + path + "\n";
+                    continue;
+                }
+                file << serializeGameConfigDomain(domain, parsed);
+            }
+            if (write_failed) {
+                respond(fd, "500 Internal Server Error", "text/plain", report);
             } else {
-                file << request.body;
-                std::string report = "saved " + config_path + "\n";
+                report = "saved " + config_dir + "\n" + report;
                 for (std::string const& warning : warnings) report += warning + "\n";
                 respond(fd, "200 OK", "text/plain", report);
             }
+        } else if ((request.method == "GET" || request.method == "POST") &&
+                   parseConfigsPath(request.target, &domain_name, &config_name)) {
+            std::optional<ConfigSection> const domain = configSectionFromName(domain_name);
+            if (!isValidConfigName(config_name) || !domain.has_value()) {
+                respond(fd, "404 Not Found", "text/plain", "unknown config\n");
+            } else if (request.method == "GET") {
+                std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
+                std::ifstream file(path);
+                if (!file) {
+                    respond(fd, "404 Not Found", "text/plain", "not found: " + path);
+                } else {
+                    std::ostringstream contents;
+                    contents << file.rdbuf();
+                    respond(fd, "200 OK", "text/plain", contents.str());
+                }
+            } else {  // POST: validate through the domain-scoped parser first
+                DomainParseResult const result = parseGameConfigDomain(*domain, request.body);
+                if (!result.errors.empty()) {
+                    std::string report;
+                    for (std::string const& error : result.errors) report += error + "\n";
+                    respond(fd, "400 Bad Request", "text/plain", report);
+                } else {
+                    std::error_code ec;
+                    std::filesystem::create_directories(config_dir, ec);
+                    std::string const path =
+                        config_dir + "/" + domainFileName(config_name, *domain);
+                    std::ofstream file(path, std::ios::trunc);
+                    if (!file) {
+                        respond(fd, "500 Internal Server Error", "text/plain",
+                                "could not write " + path);
+                    } else {
+                        file << request.body;
+                        std::string report = "saved " + path + "\n";
+                        for (std::string const& warning : result.warnings) report += warning + "\n";
+                        respond(fd, "200 OK", "text/plain", report);
+                    }
+                }
+            }
         } else if (request.method == "POST" && request.target == "/query") {
-            GameConfig const config = parseGameConfig(configTextFor(config_path));
+            GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
             respond(fd, "200 OK", "text/plain", queryGameServer(request.body, config.net_port));
         } else if (request.method == "POST" && request.target == "/start") {
             if (trimmed(request.body) == "quit") {

@@ -77,3 +77,8 @@ MODULE.bazel.lock
 
 # Dear ImGui runtime layout cache
 imgui.ini
+
+# Per-domain named configs: personal saves are local, only the checked-in
+# defaults (and active.cfg, which is untracked on purpose) are shared via git.
+configs/*.cfg
+!configs/default.*.cfg

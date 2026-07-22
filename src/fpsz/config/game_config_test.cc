@@ -1,5 +1,11 @@
 #include "src/fpsz/config/game_config.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -185,6 +191,252 @@ TEST(GameConfigTest, MissingFileYieldsDefaultsWithANote) {
     GameConfig const config = loadGameConfig("does/not/exist.cfg", &warnings);
     EXPECT_EQ(config.window_width, 1280);
     ASSERT_EQ(warnings.size(), 1u);
+}
+
+// -- Per-domain named configs (Phase 1) --------------------------------
+
+std::string tempPath(char const* name) {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    return std::string(tmp != nullptr ? tmp : "/tmp") + "/" + name;
+}
+
+void removeAllIfExists(std::string const& path) {
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+}
+
+TEST(GameConfigTest, ConfigSectionNameRoundTrips) {
+    for (ConfigSection const section : allConfigSections()) {
+        std::optional<ConfigSection> const round =
+            configSectionFromName(configSectionName(section));
+        ASSERT_TRUE(round.has_value());
+        EXPECT_EQ(*round, section);
+    }
+    EXPECT_FALSE(configSectionFromName("nonsense").has_value());
+}
+
+TEST(GameConfigTest, IsValidConfigNameGrammar) {
+    EXPECT_TRUE(isValidConfigName("default"));
+    EXPECT_TRUE(isValidConfigName("my-name_2"));
+    EXPECT_TRUE(isValidConfigName("a"));
+    EXPECT_FALSE(isValidConfigName(""));
+    EXPECT_FALSE(isValidConfigName("Default"));   // no uppercase
+    EXPECT_FALSE(isValidConfigName("_leading"));  // must start a-z0-9
+    EXPECT_FALSE(isValidConfigName("with space"));
+    EXPECT_FALSE(isValidConfigName(std::string(33, 'a')));  // > 32 chars
+    EXPECT_TRUE(isValidConfigName(std::string(32, 'a')));   // exactly 32 ok
+}
+
+TEST(GameConfigTest, DomainFileNameFormat) {
+    EXPECT_EQ(domainFileName("myname", ConfigSection::k_keys), "myname.keys.cfg");
+    EXPECT_EQ(domainFileName("default", ConfigSection::k_graphics), "default.graphics.cfg");
+}
+
+TEST(GameConfigTest, DomainRoundTripEveryDomain) {
+    GameConfig custom;
+    custom.window_width = 1600;
+    custom.window_height = 900;
+    custom.max_render_fps = 144.5;
+    custom.render_mode = "3d";
+    custom.view_mode = "first";
+    custom.player_name = "Custom Name";
+    custom.player_color_r = 10;
+    custom.player_color_g = 20;
+    custom.player_color_b = 30;
+    custom.effect_color_r = 40;
+    custom.effect_color_g = 50;
+    custom.effect_color_b = 60;
+    custom.map_path = "maps/custom.fpsmap";
+    custom.net_port = 1234;
+    custom.server_name = "custom server";
+    custom.max_players = 16;
+    custom.server_clamp = "y0";
+    custom.bind_move_left = {"J", "H"};
+
+    for (ConfigSection const section : allConfigSections()) {
+        std::string const text = serializeGameConfigDomain(section, custom);
+        DomainParseResult const result = parseGameConfigDomain(section, text);
+        EXPECT_TRUE(result.ok());
+        EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+        EXPECT_TRUE(result.errors.empty()) << (result.errors.empty() ? "" : result.errors[0]);
+    }
+    // Spot-check a couple of domains actually carried the custom values.
+    DomainParseResult const graphics = parseGameConfigDomain(
+        ConfigSection::k_graphics, serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+    EXPECT_EQ(graphics.config.window_width, 1600);
+    EXPECT_EQ(graphics.config.render_mode, "3d");
+    DomainParseResult const keys = parseGameConfigDomain(
+        ConfigSection::k_keys, serializeGameConfigDomain(ConfigSection::k_keys, custom));
+    EXPECT_EQ(keys.config.bind_move_left.primary, "J");
+    EXPECT_EQ(keys.config.bind_move_left.secondary, "H");
+}
+
+TEST(GameConfigTest, DomainParseRejectsCrossDomainKeyAsHardError) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_keys, "window_width = 999\n");
+    EXPECT_FALSE(result.ok());
+    ASSERT_EQ(result.errors.size(), 1u);
+    EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
+    EXPECT_TRUE(result.warnings.empty());
+    // The rejected field keeps the base's (here: default's) value.
+    EXPECT_EQ(result.config.window_width, 1280);
+}
+
+TEST(GameConfigTest, DomainParseStillWarnsAndDefaultsOnGenuinelyUnknownKey) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_graphics, "mystery_knob = 42\n");
+    EXPECT_TRUE(result.ok());  // unknown key is a soft warning, not a hard error
+    EXPECT_TRUE(result.errors.empty());
+    ASSERT_EQ(result.warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
+    std::string const dir = tempPath("config_dir_noop");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    EXPECT_EQ(ensureConfigDir(dir, tempPath("nope_legacy.cfg")), "");
+}
+
+TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
+    std::string const dir = tempPath("config_dir_fresh");
+    std::string const legacy = tempPath("no_legacy_here.cfg");
+    removeAllIfExists(dir);
+    std::filesystem::remove(legacy);
+
+    std::string const note = ensureConfigDir(dir, legacy);
+    EXPECT_NE(note.find("seeded"), std::string::npos);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("default", domain)));
+    }
+    EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
+
+    std::vector<std::string> warnings;
+    GameConfig const merged = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(GameConfig{}));
+}
+
+// The migration tripwire: every field of a hand-tuned legacy fpsz.cfg must
+// survive the split into six domain files -- a dropped binding is the
+// failure mode this guards against.
+TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
+    std::string const dir = tempPath("config_dir_migration");
+    std::string const legacy = tempPath("legacy_migration.cfg");
+    std::string const backup = legacy + ".migrated-backup";
+    removeAllIfExists(dir);
+    std::filesystem::remove(legacy);
+    std::filesystem::remove(backup);
+
+    GameConfig custom;
+    custom.window_width = 1600;
+    custom.window_height = 900;
+    custom.max_render_fps = 144.5;
+    custom.render_mode = "3d";
+    custom.view_mode = "first";
+    custom.player_name = "Migration Enjoyer";
+    custom.player_color_r = 11;
+    custom.player_color_g = 22;
+    custom.player_color_b = 33;
+    custom.effect_color_r = 44;
+    custom.effect_color_g = 55;
+    custom.effect_color_b = 66;
+    custom.map_path = "maps/custom.fpsmap";
+    custom.net_port = 1234;
+    custom.server_name = "custom server";
+    custom.max_players = 16;
+    custom.server_clamp = "y0";
+    custom.bind_move_left = {"J", "H"};
+    custom.bind_move_right = {"L", ""};
+    custom.bind_move_forward = {"I", ""};
+    custom.bind_move_back = {"K", ""};
+    custom.bind_jump = {"Space", "Keypad 0"};
+    custom.bind_ski = {"Left Shift", ""};
+    custom.bind_jet = {"Mouse Left", ""};
+    custom.bind_toggle_view = {"V", ""};
+    custom.bind_toggle_slice_view = {"B", ""};
+    custom.bind_weapon_1 = {"F1", ""};
+    custom.bind_weapon_2 = {"F2", ""};
+    custom.bind_weapon_3 = {"F3", ""};
+    custom.bind_weapon_4 = {"F4", ""};
+    custom.bind_weapon_5 = {"F5", ""};
+
+    {
+        std::ofstream file(legacy, std::ios::trunc);
+        file << serializeGameConfig(custom);
+    }
+
+    std::string const note = ensureConfigDir(dir, legacy);
+    EXPECT_NE(note.find("migrated"), std::string::npos);
+
+    // The legacy file is renamed, never deleted.
+    EXPECT_FALSE(std::filesystem::exists(legacy));
+    EXPECT_TRUE(std::filesystem::exists(backup));
+
+    // active.cfg selects "migrated" for every one of the six domains.
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(selection.at(domain), "migrated");
+    }
+
+    // Every field, re-assembled from the six migrated domain files, matches
+    // the original legacy config byte-for-byte in its serialized form.
+    std::vector<std::string> warnings;
+    GameConfig const merged = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
+    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(custom));
+}
+
+TEST(GameConfigTest, ConfigSetOverrideSelectsOneNameForAllDomains) {
+    std::string const dir = tempPath("config_dir_set_override");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig custom;
+    custom.player_name = "Override Name";
+    for (ConfigSection const domain : allConfigSections()) {
+        std::ofstream file(dir + "/" + domainFileName("myset", domain), std::ios::trunc);
+        file << serializeGameConfigDomain(domain, custom);
+    }
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(dir, std::string("myset"), &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(loaded.player_name, "Override Name");
+}
+
+TEST(GameConfigTest, ActiveSelectionDefaultsWhenFileMissingOrPartial) {
+    std::string const dir = tempPath("config_dir_active_partial");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    // Missing entirely: every domain defaults to "default".
+    std::map<ConfigSection, std::string> const missing = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) EXPECT_EQ(missing.at(domain), "default");
+
+    // Partial: only keys is overridden.
+    {
+        std::ofstream file(dir + "/active.cfg", std::ios::trunc);
+        file << "keys = myname\n";
+    }
+    std::map<ConfigSection, std::string> const partial = readActiveSelection(dir);
+    EXPECT_EQ(partial.at(ConfigSection::k_keys), "myname");
+    EXPECT_EQ(partial.at(ConfigSection::k_graphics), "default");
+
+    // writeActiveSelection round-trips.
+    writeActiveSelection(dir, partial);
+    EXPECT_EQ(readActiveSelection(dir).at(ConfigSection::k_keys), "myname");
+}
+
+TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
+    std::string const dir = tempPath("config_dir_discover");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir + "/myname.keys.cfg", std::ios::trunc) << "";
+    std::ofstream(dir + "/BadName.keys.cfg", std::ios::trunc) << "";    // invalid grammar: skipped
+    std::ofstream(dir + "/other.graphics.cfg", std::ios::trunc) << "";  // different domain
+
+    std::vector<std::string> const names = discoverConfigNames(dir, ConfigSection::k_keys);
+    EXPECT_NE(std::find(names.begin(), names.end(), "default"), names.end());
+    EXPECT_NE(std::find(names.begin(), names.end(), "myname"), names.end());
+    EXPECT_EQ(std::find(names.begin(), names.end(), "BadName"), names.end());
+    EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
 }
 
 }  // namespace

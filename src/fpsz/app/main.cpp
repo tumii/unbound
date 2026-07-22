@@ -12,8 +12,6 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
-#include <filesystem>
-#include <fstream>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -22,6 +20,7 @@
 #include <vector>
 
 #include "src/fpsz/app/binding_resolve.hpp"
+#include "src/fpsz/app/config_menu.hpp"
 #include "src/fpsz/app/entity_effects.hpp"
 #include "src/fpsz/app/entity_visual_tuning.hpp"
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
@@ -59,30 +58,31 @@
 
 using namespace fpsz::app;
 
-namespace {
-
-// User configuration, next to the binary's working directory (run from the
-// repo root, like the map path). Seeded with defaults on first run so the
-// available knobs are discoverable.
-constexpr char k_config_path[] = "fpsz.cfg";
-
-}  // namespace
-
 int main(int argc, char** argv) {
-    // Config first: resolution, map, bindings, identity and the default net
-    // port all flow from it. First run seeds the file with the defaults so
-    // every knob is discoverable; a broken value never blocks the launch
-    // (warn + default, see game_config.hpp).
-    if (!std::filesystem::exists(k_config_path)) {
-        std::ofstream(k_config_path) << fpsz::serializeGameConfig(fpsz::GameConfig{});
-        std::printf("[config] wrote default %s -- edit it to taste\n", k_config_path);
+    // A bootstrap parse just for the flags needed before the config loads
+    // (config dir/set, --configure): the real net-role parse (below) needs
+    // config.net_port as its default, so parseNetConfig runs again once the
+    // config is loaded.
+    NetConfig const early_net = parseNetConfig(argc, argv, 0);
+    // Config dir resolution: --config-dir > FPSZ_CONFIG_DIR > "configs".
+    std::string config_dir = early_net.config_dir;
+    if (config_dir.empty()) {
+        char const* env_dir = std::getenv("FPSZ_CONFIG_DIR");
+        config_dir = (env_dir != nullptr && env_dir[0] != '\0') ? env_dir : "configs";
     }
+    // Config dir first: resolution, map, bindings, identity and the default
+    // net port all flow from it. First run seeds the six domain defaults (or
+    // migrates a legacy fpsz.cfg) so every knob is discoverable; a broken
+    // value never blocks the launch (warn + default, see game_config.hpp).
+    std::string const config_dir_note = fpsz::ensureConfigDir(config_dir, "fpsz.cfg");
+    if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
+
     // --configure: run the browser panel as a LAUNCHER and nothing else. It
-    // edits the same fpsz.cfg text a hand edit would, and each start action
-    // spawns an independent game/server child (this binary with flags), so one
-    // window can run a server and join it repeatedly. Returns when the panel
-    // is quit.
-    if (parseNetConfig(argc, argv, 0).configure_first) {
+    // edits the same per-domain config text a hand edit would, and each start
+    // action spawns an independent game/server child (this binary with
+    // flags), so one window can run a server and join it repeatedly. Returns
+    // when the panel is quit.
+    if (early_net.configure_first) {
         std::signal(SIGCHLD, SIG_IGN);  // auto-reap the launched children
         std::string self_path(4096, '\0');
         ssize_t const n = ::readlink("/proc/self/exe", self_path.data(), self_path.size() - 1);
@@ -92,13 +92,18 @@ int main(int argc, char** argv) {
         std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
         std::printf("[config] launcher at %s\n", url.c_str());
         (void)std::system(("xdg-open " + url + " >/dev/null 2>&1 &").c_str());
-        config_server.servePanel(k_config_path, [&self_path](fpsz::StartAction const& action) {
+        config_server.servePanel(config_dir, [&self_path](fpsz::StartAction const& action) {
             return launchGameProcess(self_path, action);
         });
         return 0;
     }
     std::vector<std::string> config_warnings;
-    fpsz::GameConfig const config = fpsz::loadGameConfig(k_config_path, &config_warnings);
+    // Mutable: the in-game settings menu (config_menu.hpp) edits this
+    // directly via the descriptor table's member pointers. Most fields are
+    // launch constants regardless (read into local variables below and never
+    // re-read); only key bindings re-apply live -- see apply_bindings.
+    fpsz::GameConfig config =
+        fpsz::loadGameConfigFromDomains(config_dir, early_net.config_set, &config_warnings);
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
     }
@@ -107,38 +112,49 @@ int main(int argc, char** argv) {
     int const window_height = config.window_height;
     std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
     // Resolve the config's scancode names into live bindings (movement is
-    // sampled per frame; weapon selects are key-down edges in the event loop).
+    // sampled per frame; weapon selects/toggles are key-down edges in the
+    // event loop). Re-run whenever the config menu edits a keybind (either a
+    // capture-widget rebind or a `keys` domain load), so a rebind takes
+    // effect without a restart.
     fpsz::InputBindings bindings;
-    resolveAction(config.bind_move_left, &bindings.move_left);
-    resolveAction(config.bind_move_right, &bindings.move_right);
-    resolveAction(config.bind_move_forward, &bindings.move_forward);
-    resolveAction(config.bind_move_back, &bindings.move_back);
-    resolveAction(config.bind_jump, &bindings.jump);
-    resolveAction(config.bind_ski, &bindings.ski);
-    resolveAction(config.bind_jet, &bindings.jet);
-    // View toggle: key-down-edge driven like the weapon slots, so
-    // keyboard-only via resolveBinding.
     SDL_Scancode toggle_view_keys[2];
-    resolveBinding(config.bind_toggle_view, toggle_view_keys);
     SDL_Scancode toggle_slice_view_keys[2];
-    resolveBinding(config.bind_toggle_slice_view, toggle_slice_view_keys);
     SDL_Scancode weapon_keys[5][2];
-    resolveBinding(config.bind_weapon_1, weapon_keys[0]);
-    resolveBinding(config.bind_weapon_2, weapon_keys[1]);
-    resolveBinding(config.bind_weapon_3, weapon_keys[2]);
-    resolveBinding(config.bind_weapon_4, weapon_keys[3]);
-    resolveBinding(config.bind_weapon_5, weapon_keys[4]);
+    SDL_Scancode open_menu_keys[2];
+    auto const apply_bindings = [&] {
+        resolveAction(config.bind_move_left, &bindings.move_left);
+        resolveAction(config.bind_move_right, &bindings.move_right);
+        resolveAction(config.bind_move_forward, &bindings.move_forward);
+        resolveAction(config.bind_move_back, &bindings.move_back);
+        resolveAction(config.bind_jump, &bindings.jump);
+        resolveAction(config.bind_ski, &bindings.ski);
+        resolveAction(config.bind_jet, &bindings.jet);
+        // View toggle: key-down-edge driven like the weapon slots, so
+        // keyboard-only via resolveBinding.
+        resolveBinding(config.bind_toggle_view, toggle_view_keys);
+        resolveBinding(config.bind_toggle_slice_view, toggle_slice_view_keys);
+        resolveBinding(config.bind_weapon_1, weapon_keys[0]);
+        resolveBinding(config.bind_weapon_2, weapon_keys[1]);
+        resolveBinding(config.bind_weapon_3, weapon_keys[2]);
+        resolveBinding(config.bind_weapon_4, weapon_keys[3]);
+        resolveBinding(config.bind_weapon_5, weapon_keys[4]);
+        resolveBinding(config.bind_open_menu, open_menu_keys);
+    };
+    apply_bindings();
     constexpr fpsz::WeaponType k_weapon_slots[5] = {
         fpsz::WeaponType::k_melee, fpsz::WeaponType::k_chaingun, fpsz::WeaponType::k_disc_launcher,
         fpsz::WeaponType::k_grenade_launcher, fpsz::WeaponType::k_mortar};
-    SDL_FColor const player_color{static_cast<float>(config.player_color_r) / 255.0f,
-                                  static_cast<float>(config.player_color_g) / 255.0f,
-                                  static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
+    // Mutable: refreshed on a config-menu identity edit (see the
+    // local_identity diff, right after drawConfigMenu below) so the ego's own
+    // capsule/trail tint updates live, with no restart.
+    SDL_FColor player_color{static_cast<float>(config.player_color_r) / 255.0f,
+                            static_cast<float>(config.player_color_g) / 255.0f,
+                            static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
     // Skiing-glow / jet-trail tint (see render/visuals.hpp), from the same
     // config the roster carries to remote machines.
-    SDL_FColor const player_effect_color{static_cast<float>(config.effect_color_r) / 255.0f,
-                                         static_cast<float>(config.effect_color_g) / 255.0f,
-                                         static_cast<float>(config.effect_color_b) / 255.0f, 1.0f};
+    SDL_FColor player_effect_color{static_cast<float>(config.effect_color_r) / 255.0f,
+                                   static_cast<float>(config.effect_color_g) / 255.0f,
+                                   static_cast<float>(config.effect_color_b) / 255.0f, 1.0f};
 
     // Runtime state, not a launch constant: the X/Z view keys hot-swap the
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
@@ -212,6 +228,10 @@ int main(int argc, char** argv) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
+    // Config menu's numeric fields (config_menu.cpp's DragInt/DragFloat):
+    // click-release without dragging turns the widget into a text box, so a
+    // value can be typed exactly instead of only dragged.
+    ImGui::GetIO().ConfigDragClickToInputText = true;
     // The GPU context (3D path) owns its ImGui SDLGPU3 backend init/shutdown.
     // The 2D path keeps the SDL_Renderer ImGui backend, unchanged.
     std::optional<fpsz::render3d::GpuContext> gpu;
@@ -303,6 +323,10 @@ int main(int argc, char** argv) {
     fpsz::SnapshotBuffer<fpsz::LocalPlayerView> state_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerState>> bots_buffer;
     fpsz::SnapshotBuffer<fpsz::RespawnRequest> respawn_buffer;
+    // Live identity update channel: the config menu publishes here on a
+    // player_name/player_color/effect_color edit so the running session picks
+    // it up with no restart (see IdentityRequest in session.hpp).
+    fpsz::SnapshotBuffer<fpsz::IdentityRequest> identity_buffer;
     // Movement-mode switch channel: the view toggle's sim-side half. Local play
     // and the listen-host both read it at their loop top and own their clamp; a
     // pure client has no such channel -- its clamp is fixed by the server's
@@ -332,7 +356,10 @@ int main(int argc, char** argv) {
     // with the physics thread below.
     fpsz::SoundQueue sound_queue;
     std::jthread sound_thread(fpsz::runSoundThread, &sound_queue);
-    fpsz::PlayerIdentity const local_identity{
+    // Mutable: tracks the last identity PUBLISHED to the session thread (see
+    // identity_buffer below), so the render loop can detect a config-menu edit
+    // by diffing it against the live `config` fields every frame.
+    fpsz::PlayerIdentity local_identity{
         config.player_name,    config.player_color_r, config.player_color_g, config.player_color_b,
         config.effect_color_r, config.effect_color_g, config.effect_color_b};
     // The physics thread depends on the net role: local single-player, listen-
@@ -343,27 +370,27 @@ int main(int argc, char** argv) {
         case NetMode::k_local:
             physics_thread = std::jthread(
                 fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &constraint_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
-                &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &map,
-                initial_state, active_slice, local_identity);
+                &identity_buffer, &constraint_buffer, &projectile_buffer, &explosion_buffer,
+                &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
+                &sound_queue, &map, initial_state, active_slice, local_identity);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &constraint_buffer, &projectile_buffer, &explosion_buffer, &timing_buffer,
-                &roster_buffer, &stats_buffer, &hit_buffer, &sound_queue, &map, initial_state,
-                active_slice, local_identity,
+                &identity_buffer, &constraint_buffer, &projectile_buffer, &explosion_buffer,
+                &timing_buffer, &roster_buffer, &stats_buffer, &hit_buffer, &sound_queue, &map,
+                initial_state, active_slice, local_identity,
                 fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
             // has no per-hit damage events of its own), published to hit_buffer.
-            physics_thread =
-                std::jthread(fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
-                             &stats_buffer, &session_info_buffer, &ping_buffer, &hit_buffer,
-                             &sound_queue, &map, net.host_address, net.port, local_identity);
+            physics_thread = std::jthread(
+                fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                &identity_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
+                &stats_buffer, &session_info_buffer, &ping_buffer, &hit_buffer, &sound_queue, &map,
+                net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -396,6 +423,10 @@ int main(int argc, char** argv) {
     std::int64_t last_snapshot_ns = -1;
 
     fpsz::AppMode app_mode = fpsz::AppMode::k_playing;
+    // The in-game settings menu (bind_open_menu, default Escape): modal --
+    // gameplay input and mouselook capture are suppressed while open (see
+    // apply_mouse_mode and the input-sampling block below).
+    fpsz::app::ConfigMenuState config_menu;
     fpsz::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
     // Persists across respawns (only changed by pressing 1/2/3), not
     // reset every time the bird's-eye flow is entered.
@@ -408,6 +439,7 @@ int main(int argc, char** argv) {
     // weapon.hpp's weaponAvailableForSuit.
     fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
+    std::uint64_t next_identity_request_id = 1;
     // Death is a *level* check (no body, or armor <= 0, while playing), gated
     // by this latch rather than a falling edge. A falling-edge check
     // (was-alive-now-isn't) could *miss* the transition -- if the dead state
@@ -538,8 +570,12 @@ int main(int argc, char** argv) {
     // changes an input; the drain keeps deltas accumulated while unowned from
     // snapping the view on entry.
     auto const apply_mouse_mode = [&] {
+        // The config menu is one more owner of "release the mouse": modal,
+        // so it always wins over fly/mouselook while open (restored on
+        // close via the call sites below).
         bool const want_relative =
-            fly_active || (view_mode != ViewMode::k_side && app_mode == fpsz::AppMode::k_playing);
+            !config_menu.open &&
+            (fly_active || (view_mode != ViewMode::k_side && app_mode == fpsz::AppMode::k_playing));
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
     };
@@ -672,10 +708,28 @@ int main(int argc, char** argv) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
-                running = false;
+            // An in-progress keybind capture (config menu) eats the very next
+            // key/mouse-button press instead of it reaching gameplay/menu
+            // toggling -- Escape cancels the capture rather than closing the
+            // menu (see feedConfigMenuEvent).
+            if (config_menu.capturing.has_value() &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                if (fpsz::app::feedConfigMenuEvent(&config_menu, &config, event)) apply_bindings();
+                continue;
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_K) {
+            // bind_open_menu (default Escape): toggles the modal settings
+            // menu. Opening seeds it from disk; closing (here or via the
+            // window's X) restores mouselook capture below.
+            if (event.type == SDL_EVENT_KEY_DOWN &&
+                matchesBinding(event.key.scancode, open_menu_keys)) {
+                config_menu.open = !config_menu.open;
+                if (config_menu.open) {
+                    fpsz::app::openConfigMenu(&config_menu, config_dir);
+                }
+                apply_mouse_mode();
+            }
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_K) {
                 app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
                 apply_mouse_mode();  // map select is cursor-driven: release mouselook
             }
@@ -684,7 +738,7 @@ int main(int argc, char** argv) {
             // apply_mouse_mode, which also drains accumulated deltas so
             // entering doesn't snap the view). Fly overrides third-person
             // mouselook while active.
-            if (render3d && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && render3d && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
                 apply_mouse_mode();
@@ -694,7 +748,7 @@ int main(int argc, char** argv) {
             // (default third); pressing it in the 2D backend additionally swaps
             // the backend to 3D on the way in (2D has no mouselook camera).
             // Entering mouselook is gated on a free-heading session.
-            if (event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_view_keys)) {
                 switch (view_mode) {
                     case ViewMode::k_side:
@@ -717,7 +771,7 @@ int main(int argc, char** argv) {
             // render BACKEND 2D <-> 3D (side view in both). So X cycles
             // mouselook -> side-3D -> side-2D -> side-3D. The backend toggle
             // needs no free-heading gate (side view works clamped or not).
-            if (event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys)) {
                 if (view_mode == ViewMode::k_side) {
                     pending_backend_swap = true;
@@ -727,11 +781,12 @@ int main(int argc, char** argv) {
             }
             // F3 toggles the 3D debug overlay (force widget + at-ego ground
             // normal), 3D path only.
-            if (render3d && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && render3d && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F3) {
                 debug3d_visible = !debug3d_visible;
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && app_mode != fpsz::AppMode::k_playing) {
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                app_mode != fpsz::AppMode::k_playing) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
                     pending_suit_type = fpsz::SuitType::k_light;
                 } else if (event.key.scancode == SDL_SCANCODE_2) {
@@ -747,14 +802,15 @@ int main(int argc, char** argv) {
             // fpsz.cfg (bind_weapon_1..5, two keys per slot); a request
             // for a slot the equipped suit doesn't have is simply ignored
             // by step().
-            if (event.type == SDL_EVENT_KEY_DOWN && app_mode == fpsz::AppMode::k_playing) {
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                app_mode == fpsz::AppMode::k_playing) {
                 for (int slot = 0; slot < 5; ++slot) {
                     if (matchesBinding(event.key.scancode, weapon_keys[slot])) {
                         desired_weapon = k_weapon_slots[slot];
                     }
                 }
             }
-            if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+            if (!config_menu.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
@@ -773,7 +829,7 @@ int main(int argc, char** argv) {
                     fpsz::applyZoom(&camera, wheel_y, min_pixels_per_mm);
                 }
             }
-            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (!config_menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode != fpsz::AppMode::k_playing) {
                     app_mode = fpsz::AppMode::k_playing;  // cancel the bird's-eye selection
@@ -872,11 +928,16 @@ int main(int argc, char** argv) {
 
         // Third-person mouselook: consume the relative mouse deltas into the
         // heading + camera pitch. Skipped while the fly camera is active (F5
-        // overrides -- the fly block below consumes the deltas instead) and
-        // outside play (map select releases the cursor). Same sign convention
-        // and per-pixel scale family as the fly camera. Pitch is view/aim
-        // only -- the sim never consumes it (movement stays horizontal).
-        if (render3d && view_mode != ViewMode::k_side && !fly_active &&
+        // overrides -- the fly block below consumes the deltas instead),
+        // outside play (map select releases the cursor), and while the config
+        // menu is open -- apply_mouse_mode already released the OS capture
+        // then, but without this gate the camera kept spinning under the menu
+        // as the cursor moved to click its widgets (the accumulated delta is
+        // drained by apply_mouse_mode on close instead, so no snap on
+        // re-entry). Same sign convention and per-pixel scale family as the
+        // fly camera. Pitch is view/aim only -- the sim never consumes it
+        // (movement stays horizontal).
+        if (render3d && view_mode != ViewMode::k_side && !fly_active && !config_menu.open &&
             app_mode == fpsz::AppMode::k_playing) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
@@ -954,9 +1015,22 @@ int main(int argc, char** argv) {
                 ? std::optional<fpsz::MouseLookAngles>(
                       fpsz::MouseLookAngles{look_heading_yaw, look_view_pitch})
                 : std::nullopt;
-        fpsz::PlayerInputState const input =
+        fpsz::PlayerInputState input =
             fpsz::sampleInput(fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon,
                               bindings, active_slice, mouselook);
+        if (config_menu.open) {
+            // Modal gate: the menu owns keyboard/mouse focus, so none of the
+            // live-polled device state reaches the sim while it's open (the
+            // sim itself keeps running -- bots, projectiles, respawn timers).
+            input.move_left = false;
+            input.move_right = false;
+            input.move_forward = false;
+            input.move_back = false;
+            input.jump_key_held = false;
+            input.ski_key_held = false;
+            input.jet_modifier_held = false;
+            input.fire_held = false;
+        }
         input_buffer.publish(input);
 
         fpsz::LocalPlayerView const local_view = state_buffer.read();
@@ -1068,7 +1142,10 @@ int main(int argc, char** argv) {
 
         // Debug fly-camera integration (3D path). Pure presentation: it never
         // touches the sim -- see the control comment at fly_camera's declaration.
-        if (render3d && fly_active) {
+        // Gated on !config_menu.open too: F5 can't ENTER fly mode while the menu
+        // is open (see the keydown handler above), but flying INTO the menu must
+        // still stop consuming mouse/WASD, or the view keeps flying under it.
+        if (render3d && fly_active && !config_menu.open) {
             double dt = 0.0;
             if (last_fly_ns >= 0)
                 dt = std::min(0.1, static_cast<double>(now_ns - last_fly_ns) / 1e9);
@@ -1119,6 +1196,43 @@ int main(int argc, char** argv) {
         }
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
+
+        // The modal settings menu, drawn before the HUD so it always sits on
+        // top. A domain LOAD that touches `keys` re-applies bindings
+        // immediately, same as a capture-widget rebind above; closing via
+        // the window's X (menu_was_open flips false here, not via the
+        // bind_open_menu handler) still needs apply_mouse_mode to restore
+        // mouselook capture.
+        bool const menu_was_open = config_menu.open;
+        if (fpsz::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
+        if (menu_was_open && !config_menu.open) apply_mouse_mode();
+
+        // Live identity: a menu edit to name/color/effect_color (or a `player`
+        // domain load) diffs against the last-published local_identity, so it
+        // takes effect immediately -- the ego's own capsule/trail tint here,
+        // and (via identity_buffer) the running session's roster, so remote
+        // peers and the scoreboard see it too. No restart needed.
+        if (config.player_name != local_identity.name ||
+            config.player_color_r != local_identity.color_r ||
+            config.player_color_g != local_identity.color_g ||
+            config.player_color_b != local_identity.color_b ||
+            config.effect_color_r != local_identity.effect_r ||
+            config.effect_color_g != local_identity.effect_g ||
+            config.effect_color_b != local_identity.effect_b) {
+            local_identity = fpsz::PlayerIdentity{config.player_name,    config.player_color_r,
+                                                  config.player_color_g, config.player_color_b,
+                                                  config.effect_color_r, config.effect_color_g,
+                                                  config.effect_color_b};
+            player_color = SDL_FColor{static_cast<float>(config.player_color_r) / 255.0f,
+                                      static_cast<float>(config.player_color_g) / 255.0f,
+                                      static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
+            player_effect_color =
+                SDL_FColor{static_cast<float>(config.effect_color_r) / 255.0f,
+                           static_cast<float>(config.effect_color_g) / 255.0f,
+                           static_cast<float>(config.effect_color_b) / 255.0f, 1.0f};
+            identity_buffer.publish(
+                fpsz::IdentityRequest{next_identity_request_id++, local_identity});
+        }
 
         fpsz::HudState hud_state;
         hud_state.snapshot = snapshot;

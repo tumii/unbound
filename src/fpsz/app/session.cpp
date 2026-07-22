@@ -471,6 +471,19 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
     }
 }
 
+// PlayerIdentity (int 0-255 channels) -> the wire/GameHost shape (uint8_t
+// channels). Shared by every init/live-update site that hands an identity to
+// GameHost::setLocalIdentity or encodePlayerInfo.
+static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
+    return PlayerInfoData{identity.name,
+                          static_cast<std::uint8_t>(identity.color_r),
+                          static_cast<std::uint8_t>(identity.color_g),
+                          static_cast<std::uint8_t>(identity.color_b),
+                          static_cast<std::uint8_t>(identity.effect_r),
+                          static_cast<std::uint8_t>(identity.effect_g),
+                          static_cast<std::uint8_t>(identity.effect_b)};
+}
+
 // Render-side scoreboard rows from the authoritative server's stats map.
 static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     std::vector<PlayerScore> out;
@@ -486,6 +499,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                       SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
@@ -496,12 +510,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                       GameMap const* map, PlayerState initial_state, Slice initial_slice,
                       PlayerIdentity local_identity) {
-    // Single-player: the only named player is the ego; bots derive their
-    // tags render-side. Published once -- it never changes in this mode.
-    roster_buffer->publish(
-        {PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
-                   local_identity.color_g, local_identity.color_b, local_identity.effect_r,
-                   local_identity.effect_g, local_identity.effect_b}});
+    // Single-player: the only named player is the ego; bots derive their tags
+    // render-side. Re-published below whenever identity_buffer changes (a
+    // config-menu edit), so name/color apply live with no restart.
+    auto const publish_local_tag = [&] {
+        roster_buffer->publish(
+            {PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
+                       local_identity.color_g, local_identity.color_b, local_identity.effect_r,
+                       local_identity.effect_g, local_identity.effect_b}});
+    };
+    publish_local_tag();
     // Fixed seed so the bot layout is deterministic per session (the whole
     // sim is deterministic); re-drawn on each respawn.
     std::mt19937 bot_rng(0xB0715EEDu);
@@ -538,6 +556,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // the initial slice until the app requests otherwise.
     MovementConstraint session_constraint = clampedTo(initial_slice);
     std::uint64_t last_constraint_request_id = 0;
+    std::uint64_t last_identity_request_id = 0;
 
     // Only constructed in networked mode; sit empty otherwise.
     std::optional<LoopbackLink> link;
@@ -612,6 +631,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             session_constraint = constraint_request.constraint;
             server.setConstraint(session_constraint);
             if (k_networked) client->setConstraintOverride(session_constraint);
+        }
+
+        // Live identity edit (config menu): re-publish the roster tag so the
+        // scoreboard/nameplates pick up the new name/color with no restart.
+        IdentityRequest const identity_request = identity_buffer->read();
+        if (identity_request.request_id != 0 &&
+            identity_request.request_id != last_identity_request_id) {
+            last_identity_request_id = identity_request.request_id;
+            local_identity = identity_request.identity;
+            publish_local_tag();
         }
 
         PlayerInputState const ego_input = input_buffer->consume();
@@ -727,6 +756,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<LocalPlayerView>* state_buffer,
                    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<IdentityRequest>* identity_buffer,
                    SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
@@ -760,13 +790,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host_world.constraint = session_constraint;
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
-    host.setLocalIdentity(PlayerInfoData{local_identity.name,
-                                         static_cast<std::uint8_t>(local_identity.color_r),
-                                         static_cast<std::uint8_t>(local_identity.color_g),
-                                         static_cast<std::uint8_t>(local_identity.color_b),
-                                         static_cast<std::uint8_t>(local_identity.effect_r),
-                                         static_cast<std::uint8_t>(local_identity.effect_g),
-                                         static_cast<std::uint8_t>(local_identity.effect_b)});
+    host.setLocalIdentity(toPlayerInfoData(local_identity));
     // Server-browser visibility: answered out-of-band at the transport, so a
     // Play-tab query never touches the served session. The host counts as a
     // player (listen-server).
@@ -776,6 +800,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_constraint_request_id = 0;
+    std::uint64_t last_identity_request_id = 0;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
@@ -800,6 +825,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         if (constraint_request.request_id != last_constraint_request_id) {
             last_constraint_request_id = constraint_request.request_id;
             host.setConstraint(constraint_request.constraint);
+        }
+
+        // Live identity edit (config menu): re-applying it marks the host's
+        // roster dirty, so the very next tick() broadcasts the new name/color
+        // to the joiner too.
+        IdentityRequest const identity_request = identity_buffer->read();
+        if (identity_request.request_id != 0 &&
+            identity_request.request_id != last_identity_request_id) {
+            last_identity_request_id = identity_request.request_id;
+            host.setLocalIdentity(toPlayerInfoData(identity_request.identity));
         }
 
         PlayerInputState const local_input = input_buffer->consume();
@@ -847,6 +882,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                     SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
@@ -857,14 +893,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      GameMap const* map, std::string host_address, std::uint16_t port,
                      PlayerIdentity local_identity) {
     // Announced to the host right after connecting and re-sent alongside every
-    // Welcome adoption (respawn/reconnect) -- the host owns the roster.
-    std::vector<std::byte> const player_info_msg = encodePlayerInfo(
-        PlayerInfoData{local_identity.name, static_cast<std::uint8_t>(local_identity.color_r),
-                       static_cast<std::uint8_t>(local_identity.color_g),
-                       static_cast<std::uint8_t>(local_identity.color_b),
-                       static_cast<std::uint8_t>(local_identity.effect_r),
-                       static_cast<std::uint8_t>(local_identity.effect_g),
-                       static_cast<std::uint8_t>(local_identity.effect_b)});
+    // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
+    // by identity_buffer's live-update handling below (a config-menu edit), so
+    // the next reconnect/respawn re-announce also carries the new value.
+    std::vector<std::byte> player_info_msg = encodePlayerInfo(toPlayerInfoData(local_identity));
     UdpChannel link;
     link.connectTo(host_address, port);
     std::printf("[net] connecting to udp/%s:%u ...\n", host_address.c_str(), port);
@@ -927,6 +959,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  explosion_buffer);
 
     std::uint64_t last_processed_request_id = 0;
+    std::uint64_t last_identity_request_id = 0;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
     // Client lead over the server, in ticks: an input tagged for tick T must be
@@ -1197,6 +1230,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
                 link.send(encodeSpawnRequest(request));
+            }
+
+            // Live identity edit (config menu): re-announce it to the host,
+            // which rebroadcasts the roster -- same message as the initial
+            // announce, just re-sent outside the join handshake.
+            IdentityRequest const identity_request = identity_buffer->read();
+            if (identity_request.request_id != 0 &&
+                identity_request.request_id != last_identity_request_id) {
+                last_identity_request_id = identity_request.request_id;
+                player_info_msg = encodePlayerInfo(toPlayerInfoData(identity_request.identity));
+                link.send(player_info_msg);
             }
 
             // Predict toward the lead target: normally one step per loop, a
