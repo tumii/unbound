@@ -154,10 +154,13 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
 // Draws a coarse height-shaded grid of the whole map from above (darker
-// = lower, lighter = higher), plus the spawn point (if chosen) and a
-// preview line out to the current mouse position for picking the slice
-// direction.
+// = lower, lighter = higher), plus the spawn point (if any). When
+// `marker_is_remembered` the point is last session's saved spawn: it is drawn
+// in a distinct cyan and WITHOUT the direction-preview line (there is no
+// in-progress pick). Otherwise it is a live pick and gets the yellow crosshair
+// plus a preview line out to the current mouse position.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y);
+                      Vec3d const* spawn_point, bool marker_is_remembered, float mouse_x,
+                      float mouse_y);
 
 }  // namespace fpsz

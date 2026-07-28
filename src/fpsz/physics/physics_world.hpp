@@ -43,13 +43,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 // Resolves a collision with a surface of the given unit normal: splits
 // the velocity component pointing into the surface into a small
 // reflected bounce, a redirection into the existing tangential motion,
-// and dissipation, weighted by impact angle (see kImpactBounceFraction
-// in constants.hpp for the derivation). `bounce_fraction` defaults to
-// kImpactBounceFraction (the ego's own near-flat "barely bounces, mostly
-// redirects/dissipates" feel) but is a parameter so other bodies with
-// their own restitution (e.g. a bouncy projectile) can reuse the exact
-// same formula -- see ResolveBodyCollision (collision.hpp) for the
-// different, *mass-aware* formula used when the other side of the
+// and dissipation, weighted by impact angle. The two-arg overload
+// applies the ego's own near-flat "barely bounces, mostly redirects/
+// dissipates" restitution (a physics-private tuning value in
+// constants.hpp); the three-arg form takes an explicit `bounce_fraction`
+// so other bodies with their own restitution (e.g. a bouncy projectile)
+// reuse the exact same formula -- see ResolveBodyCollision (collision.hpp)
+// for the different, *mass-aware* formula used when the other side of the
 // impact is a second moving body instead of static terrain. No-op if
 // velocity isn't actually moving into the surface. Exposed publicly
 // (not just used internally by step()) so it's unit-testable.
@@ -63,9 +63,69 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 // the full vertical axis, so feeding it the raw 3D velocity would
 // redistribute horizontal impact energy into fall speed (the bug behind
 // "sticks to the wall instead of falling"). This excludes z from the
-// redistribution entirely and restores it untouched.
+// redistribution entirely and restores it untouched. Restitution overloads
+// mirror resolveImpactVelocity's.
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction = k_impact_bounce_fraction);
+
+// Re-expresses an attached body's velocity in the frame of a face whose outward
+// normal has rotated from `from_normal` to `to_normal` under it (pipe curvature,
+// a seam between faces). The tangential part is ROTATED onto the new tangent
+// plane with its magnitude intact and the normal component rides across
+// untouched -- total speed is preserved exactly and neither channel leaks into
+// the other, so the turn is a carve against the surface, not an impact.
+// Deliberately NOT resolveImpactVelocity: that model dissipates, which is right
+// for a fresh grab and wrong for every steady-ride tick. This is what turns a
+// body on a face curving AWAY from it, where no contact fires at all; a face
+// curving INTO the body does contact, and the push-out stays the hard constraint
+// there. Identity when the normals agree.
+Vec3<Speed> rotateVelocityOntoFace(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                   Vec3<double> const& to_normal);
+
+// The surface-relative ride line for an attached wall/pipe ride: the view
+// heading (or, on a considerably rolled/steep face, the horizontal default --
+// see this function's own doc comment in physics_world.cpp) dropped onto the
+// face's tangent plane, then rotated `k_wall_steer` toward up-the-face
+// (dir_x < 0, left) or down-the-face (dir_x > 0, right); `dir_x == 0` returns
+// the unrotated baseline. Exposed for direct testing of the baseline/rotation
+// geometry independent of step()'s dir_x gating.
+Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_normal,
+                          Vec3<Speed> const& tangential_velocity, double dir_x);
+
+// The normal acceleration the attachment must PULL with to keep a body riding a
+// face whose normal rotates from `from_normal` to `to_normal` over one tick:
+// the tension implied by that rotation, plus gravity's outward component (which
+// only exists past vertical). Negative means the face is curving *into* the body
+// and the surface's own reaction carries it -- no adhesion needed at all.
+// Compared against k_attach_adhesion_max, this is the whole continuation rule:
+// shape-agnostic, so a convex box seam and a past-vertical pipe ride are the
+// same question. Reduces to the pure centripetal condition (v^2/r >= -n.z * g)
+// when that budget is zero.
+Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                Vec3<double> const& to_normal);
+
+// The anisotropic ski edge: decomposes `accel` into a component along
+// `normal` (passed through untouched -- this is not a tangential force), an
+// on-line component along `line_dir` (kept in full), and the remaining
+// off-line tangential component, scaled by `off_line_fraction`. This is the
+// whole carve-filter mechanic -- no explicit gravity cancel anywhere: on a
+// line perpendicular to gravity's tangential pull, that pull IS the off-line
+// remainder, so a small fraction is what's left of it. `line_dir` must be a
+// unit vector lying in the tangent plane of `normal` (a ride line).
+Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                      Vec3<double> const& line_dir, double off_line_fraction);
+
+// The ski edge as a finite counter-force. Decomposes `accel` like
+// filterOffLineAccel, but instead of scaling the off-line remainder by a fixed
+// fraction it exerts min(demand, max_hold_accel) against it, where demand =
+// |off_line| * (1 - off_line_fraction). Any demand beyond the grip cap passes
+// through unfiltered (a load past grip genuinely sinks). The exerted magnitude
+// is written to `*exerted_out` for the caller's energy accounting. With an
+// unbounded cap this reduces exactly to filterOffLineAccel; with max_hold_accel
+// == 0 (the zero-energy gate) it returns `accel` untouched.
+Vec3<Acceleration> edgeHoldFilter(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                  Vec3<double> const& line_dir, double off_line_fraction,
+                                  Acceleration max_hold_accel, Acceleration* exerted_out);
 
 // Projects position and horizontal velocity onto the slice line, in
 // place. Real 3D slope/normal effects (and the wall/ground impact

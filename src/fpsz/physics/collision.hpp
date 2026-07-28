@@ -161,10 +161,12 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // capsule), `penetration`, and `*contact_point` (nullable) are filled only
 // on a true return.
 //
-// Arc faces are treated as a two-sided thin shell this phase: the capsule
-// is pushed to whichever side it is already on, so it can neither fall
-// through the ride surface nor pass through the material from behind
-// (arc_concave only selects the ride face for Phase 2 support, unused here).
+// The arc is a solid thick-walled pipe: the annular sector between its inner
+// and outer shells, extruded, finished with a straight or rounded lip at each
+// sweep end. The capsule is pushed out of whichever face it is nearest, so it
+// can neither fall through the ride surface, pass through the wall from behind,
+// nor tunnel a sweep-end lip (arc_concave only selects the ride face for
+// Phase 2 support, unused here).
 
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,

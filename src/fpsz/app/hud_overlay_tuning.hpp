@@ -6,7 +6,7 @@
 #include <cstdint>
 
 #include "src/fpsz/core/units.hpp"
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"
 
 // Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the center
 // crosshair, the hit-confirmation marker, the 3D nameplate/health bar, the
@@ -73,13 +73,15 @@ constexpr float k_widget_normal_length_px = k_widget_size_px * 0.4f;
 constexpr double k_attach_indicator_range_mm = 40'000.0;  // 40 m candidate search radius
 constexpr float k_attach_arrow_radius_px =
     46.0f;  // crosshair center -> arrowhead base (HUD-central)
-constexpr float k_attach_arrow_length_px = 12.0f;  // arrowhead base -> tip
-constexpr float k_attach_arrow_half_px = 8.0f;     // arrowhead half-width
-constexpr double k_attach_blink_min_hz = 2.0;      // blink rate just below ski speed
-constexpr double k_attach_blink_max_hz = 9.0;      // blink rate nearing the detach threshold
+constexpr float k_attach_arrow_length_px = 12.0f;                // arrowhead base -> tip
+constexpr float k_attach_arrow_half_px = 8.0f;                   // arrowhead half-width
 constexpr ImU32 k_attach_gray_dark = IM_COL32(70, 70, 78, 210);  // free, possible attachment
 constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);   // attached, safely riding
-constexpr ImU32 k_attach_yellow = IM_COL32(245, 220, 60, 245);   // attached, slipping (blinks)
+constexpr ImU32 k_attach_red = IM_COL32(230, 45, 35, 245);       // grab attempted and refused
+// How long a refused grab flashes red, latched in the render layer since
+// PlayerState::attach_refused is a single 100 Hz tick's one-shot flag (see
+// drawAttachIndicator3d) -- same class of timed marker as k_hitmarker_duration_ns.
+constexpr double k_attach_refused_flash_duration_s = 0.3;  // 300 ms
 
 }  // namespace fpsz::app
 

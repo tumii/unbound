@@ -1,5 +1,6 @@
 #include "src/fpsz/render3d/structure_mesh.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -79,35 +80,87 @@ TEST(StructureMeshTest, WedgeHasThreeQuadsAndTwoTriangles) {
     expectConsistentWindingAndUnitNormals(mesh);
 }
 
-TEST(StructureMeshTest, ArcTessellatesIntoSegmentQuads) {
+StructurePrimitive arcPrim(double radius, double sweep, double length) {
     StructurePrimitive a;
     a.kind = StructureKind::k_arc;
-    a.radius_mm = 4000.0;
-    a.sweep_rad = 3.14159265358979323846;  // half-pipe
-    a.length_mm = 8000.0;
+    a.radius_mm = radius;
+    a.sweep_rad = sweep;
+    a.length_mm = length;
+    return a;
+}
+
+double maxRadialFromAxis(StructureMesh const& mesh) {
+    double best = 0.0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        best = std::max(best, std::hypot(static_cast<double>(v.position[0]),
+                                         static_cast<double>(v.position[2])));
+    }
+    return best;
+}
+double minRadialFromAxis(StructureMesh const& mesh) {
+    double best = 1e30;
+    for (TerrainVertex const& v : mesh.vertices) {
+        best = std::min(best, std::hypot(static_cast<double>(v.position[0]),
+                                         static_cast<double>(v.position[2])));
+    }
+    return best;
+}
+
+// A solid pipe = inner shell + outer shell + two annular end rings (segs quads
+// each) plus a finished edge (one straight quad, or k_arc_edge_segments) at
+// each of the two sweep ends.
+TEST(StructureMeshTest, SolidArcHasTwoShellsEndRingsAndStraightEdges) {
     constexpr int k_segs = 12;
+    StructurePrimitive a = arcPrim(4000.0, 3.14159265358979323846, 8000.0);  // half-pipe
     StructureMesh const mesh = buildStructureMesh(mapWith({a}), k_segs);
-    EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>(k_segs) * 4u);
-    EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(k_segs) * 6u);
+    std::size_t const quads = 4u * k_segs + 2u;  // 2 shells + 2 rings + 2 cuts
+    EXPECT_EQ(mesh.vertices.size(), quads * 4u);
+    EXPECT_EQ(mesh.indices.size(), quads * 6u);
     expectConsistentWindingAndUnitNormals(mesh);
 }
 
-TEST(StructureMeshTest, ConvexArcFlipsNormalRelativeToConcave) {
-    StructurePrimitive a;
-    a.kind = StructureKind::k_arc;
-    a.radius_mm = 4000.0;
-    a.sweep_rad = 1.5;
-    a.length_mm = 6000.0;
+// A closed pipe (sweep 2*pi) is a ring: two shells only, no annular end faces
+// and no edge lips (which would be interior seam artifacts).
+TEST(StructureMeshTest, ClosedPipeHasTwoShellsAndNoEndFaces) {
+    constexpr int k_segs = 16;
+    StructurePrimitive a = arcPrim(3000.0, 2.0 * 3.14159265358979323846, 8000.0);
+    a.thickness_mm = 300.0;
+    a.arc_edge = ArcEdge::k_rounded;  // ignored on a closed ring
+    StructureMesh const mesh = buildStructureMesh(mapWith({a}), k_segs);
+    std::size_t const quads = 2u * k_segs;  // inner + outer shell only
+    EXPECT_EQ(mesh.vertices.size(), quads * 4u);
+    EXPECT_EQ(mesh.indices.size(), quads * 6u);
+    expectConsistentWindingAndUnitNormals(mesh);
+}
+
+TEST(StructureMeshTest, RoundedEdgeReplacesEachCutWithLipQuads) {
+    constexpr int k_segs = 12;
+    StructurePrimitive a = arcPrim(4000.0, 1.5, 6000.0);
+    StructureMesh const straight = buildStructureMesh(mapWith({a}), k_segs);
+    a.arc_edge = ArcEdge::k_rounded;
+    StructureMesh const rounded = buildStructureMesh(mapWith({a}), k_segs);
+
+    // Each straight cut (1 quad) becomes k_arc_edge_segments lip quads.
+    std::size_t const delta = 2u * (k_arc_edge_segments - 1) * 4u;
+    EXPECT_EQ(rounded.vertices.size(), straight.vertices.size() + delta);
+    expectConsistentWindingAndUnitNormals(rounded);
+}
+
+// The wall extends thickness to the NON-ride side: outward past radius_mm for a
+// concave ride, inward for a convex one; the ride surface stays at radius_mm.
+TEST(StructureMeshTest, WallExtendsToNonRideSide) {
+    StructurePrimitive a = arcPrim(4000.0, 1.5, 6000.0);
+    a.thickness_mm = 300.0;
+
     a.arc_concave = true;
     StructureMesh const concave = buildStructureMesh(mapWith({a}), 8);
+    EXPECT_NEAR(minRadialFromAxis(concave), 4000.0, 1e-3);  // ride surface
+    EXPECT_NEAR(maxRadialFromAxis(concave), 4300.0, 1e-3);  // outer wall
+
     a.arc_concave = false;
     StructureMesh const convex = buildStructureMesh(mapWith({a}), 8);
-
-    ASSERT_EQ(concave.vertices.size(), convex.vertices.size());
-    // The first quad's stored normal must point opposite between the two.
-    Vec3f const cn = toVec3f(concave.vertices[0].normal);
-    Vec3f const vn = toVec3f(convex.vertices[0].normal);
-    EXPECT_LT(dotV(cn, vn), 0.0);
+    EXPECT_NEAR(minRadialFromAxis(convex), 3700.0, 1e-3);  // inner wall
+    EXPECT_NEAR(maxRadialFromAxis(convex), 4000.0, 1e-3);  // ride surface
 }
 
 TEST(StructureMeshTest, YawRotatesBoxNormalsIntoWorld) {

@@ -7,7 +7,9 @@
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/core/vec3.hpp"
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
+                                               // knobs, so retuning never rebuilds state.hpp's
+                                               // many consumers (render/net/sync/app).
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
@@ -82,13 +84,21 @@ struct PlayerState {
     // constraint, which is session-constant). See serialization.cpp.
     bool structure_supported = false;
     // The outward normal of the structure face this agent was attached to last
-    // tick -- meaningful only when `structure_supported`. Lets a body already
-    // riding a curved pipe extend past vertical (bounded normal delta + a real
-    // centripetal check, surface_contact.hpp) while a fresh grab still refuses an
-    // overhang. Quantized (k_attach_normal_scale) so it is authoritative fixed-
-    // point state and rides the wire; a client that dropped it would mispredict
-    // the reconcile just as it would for `structure_supported`.
+    // tick -- meaningful only when `structure_supported`. Names the frame the
+    // ride is in, so a continued ride is judged by whether the attachment can
+    // hold it (physics_world.hpp's requiredAttachPull) rather than by any angle
+    // cap, while a fresh grab still refuses an overhang. Quantized
+    // (k_attach_normal_scale) so it is authoritative fixed-point state and rides
+    // the wire; a client that dropped it would mispredict the reconcile just as
+    // it would for `structure_supported`.
     Vec3<double> attach_normal{};
+    // Fixed-point remainder of the energy-fed edge-hold drain, in thousandths of
+    // an energy unit ([0,1000)). The per-tick hold cost is fractional; carrying
+    // the sub-unit remainder here is what stops it truncating to a free hold.
+    // Authoritative movement state -- rides the wire like structure_supported;
+    // a predicted client that dropped it would undercharge the hold and
+    // mispredict the reconcile. See serialization.cpp.
+    std::int32_t edge_hold_drain_millis = 0;
     bool jetting = false;
     // Presentation flag: true when this tick's step() had ski friction actually
     // engaged (grounded, ski held, past the leg-drive gate) -- the "skiing
@@ -128,6 +138,12 @@ struct PlayerState {
     // step() itself never touches the projectiles vector.
     bool fire_requested_this_tick = false;
     WeaponType fired_weapon = WeaponType::k_melee;
+
+    // Transient, recomputed fresh every tick (same spirit as
+    // fire_requested_this_tick): true when this tick's structure contact
+    // refused a ski grab because the rebound was too hard to hold. Cosmetic
+    // (HUD feedback) and locally predicted, so it never rides the wire.
+    bool attach_refused = false;
 
     PlayerDebugInfo debug;
 };

@@ -503,71 +503,146 @@ bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const&
                               contact_point);
 }
 
+// Local radial (x-z) unit direction at sweep angle `a`: angle 0 points down.
+V2 arcRadial2(double a) { return {std::sin(a), -std::cos(a)}; }
+// Local tangent (x-z) unit direction at sweep angle `a` (increasing angle).
+V2 arcTangent2(double a) { return {std::cos(a), std::sin(a)}; }
+
+// Sweep angle of an x-z point, in [0, 2*pi) with angle 0 straight down (-z).
+double arcAngleOf(double x, double z) {
+    double phi = std::atan2(x, -z);
+    if (phi < 0.0) phi += 2.0 * std::numbers::pi;
+    return phi;
+}
+
+// Whether angle `phi` (as arcAngleOf returns) lies in the covered span
+// [start, start + sweep], with wrapping. A sweep >= 2*pi is a closed ring: every
+// angle is in-sweep.
+bool angleInSweep(double phi, double start, double sweep) {
+    if (sweep >= 2.0 * std::numbers::pi - 1e-9) return true;
+    double d = std::fmod(phi - start, 2.0 * std::numbers::pi);
+    if (d < 0.0) d += 2.0 * std::numbers::pi;
+    return d <= sweep;
+}
+
+// A thick-walled pipe: the annular sector between `r_lo` and `r_hi` over the
+// sweep, extruded along local y, with a straight or rounded finish at each
+// sweep end. The capsule axis is pushed out of whichever face it is nearest,
+// so it can neither fall through the ride surface, pass through the wall from
+// behind, nor tunnel a sweep-end lip. `arc_concave` only selects the ride face
+// for Phase 2 support; both shells are solid obstacles here.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
     LocalAxis const a = toLocalAxis(capsule_bottom, capsule_top, arc);
-    double const r = arc.radius_mm;
     double const sweep = arc.sweep_rad;
+    double const start = arc.sweep_start_rad;
+    bool const closed = sweep >= 2.0 * std::numbers::pi - 1e-9;
     double const y_half = arc.length_mm * 0.5;
     double const cy = std::clamp(a.py, -y_half, y_half);
+    double const thickness = std::max(0.0, arc.thickness_mm);
+    double const r_lo = arc.arc_concave ? arc.radius_mm : std::max(0.0, arc.radius_mm - thickness);
+    double const r_hi = arc.arc_concave ? arc.radius_mm + thickness : arc.radius_mm;
+    double const half_t = 0.5 * (r_hi - r_lo);
+    double const r_mid = 0.5 * (r_lo + r_hi);
 
-    // Closest point in the x-z radial plane between the vertical axis segment
-    // (x = px, z in [bz, tz]) and the circular arc of radius r spanning
-    // [0, sweep], where angle theta maps to (r*sin theta, -r*cos theta). Solved
-    // by enumerating the perpendicular radial feet (where the segment crosses or
-    // nears the circle) and the two arc endpoints -- correct for the shallow
-    // contacts this phase resolves.
-    auto angle_of = [](double x, double z) {
-        double phi = std::atan2(x, -z);
-        if (phi < 0.0) phi += 2.0 * std::numbers::pi;
-        return phi;
-    };
-    double best = std::numeric_limits<double>::max();
+    // Closest boundary point (in the x-z plane, plus the extrusion axis y) over
+    // the four faces of the solid -- inner shell, outer shell, and the two swept
+    // ends -- to the upright capsule axis. Each candidate carries the axis z it
+    // is nearest; `cy` folds in the extrusion (y) extent, exactly as the box/
+    // wedge prisms do. `best_axis_z`/`best_surf` track the running nearest.
+    double best = std::numeric_limits<double>::max();  // squared distance
     double best_axis_z = a.bz;
-    V2 best_surf{0.0, -r};
-
-    double const disc = r * r - a.px * a.px;
-    double const z_cross = disc > 0.0 ? std::sqrt(disc) : 0.0;
-    double const z_cands[5] = {a.bz, a.tz, std::clamp(0.0, a.bz, a.tz),
-                               std::clamp(z_cross, a.bz, a.tz), std::clamp(-z_cross, a.bz, a.tz)};
-    for (double zc : z_cands) {
-        double const rad = std::sqrt(a.px * a.px + zc * zc);
-        double const phi = angle_of(a.px, zc);
-        if (phi > sweep) continue;  // radial foot is off the swept span
-        double const scale = rad > 1e-9 ? r / rad : 1.0;
-        V2 const surf{a.px * scale, zc * scale};
-        double const d = std::abs(rad - r);
-        if (d < best) {
-            best = d;
-            best_axis_z = zc;
+    V2 best_surf{0.0, -r_lo};
+    auto consider = [&](double axis_z, V2 surf) {
+        Vec3<double> const d{a.px - surf.x, a.py - cy, axis_z - surf.z};
+        double const dist2 = d.x * d.x + d.y * d.y + d.z * d.z;
+        if (dist2 < best) {
+            best = dist2;
+            best_axis_z = axis_z;
             best_surf = surf;
         }
-    }
-    // Arc endpoints, vs the closest point on the vertical segment.
-    V2 const ends[2] = {{r * std::sin(0.0), -r * std::cos(0.0)},
-                        {r * std::sin(sweep), -r * std::cos(sweep)}};
-    for (V2 const& e : ends) {
-        double const zc = std::clamp(e.z, a.bz, a.tz);
-        double const d = len2(sub2(V2{a.px, zc}, e));
-        if (d < best) {
-            best = d;
-            best_axis_z = zc;
-            best_surf = e;
+    };
+
+    // Inner/outer shells: the perpendicular radial feet (where the vertical
+    // segment nears the circle) and the two arc endpoints, per radius.
+    for (double r : {r_lo, r_hi}) {
+        double const disc = r * r - a.px * a.px;
+        double const z_cross = disc > 0.0 ? std::sqrt(disc) : 0.0;
+        for (double zc : {a.bz, a.tz, std::clamp(0.0, a.bz, a.tz), std::clamp(z_cross, a.bz, a.tz),
+                          std::clamp(-z_cross, a.bz, a.tz)}) {
+            if (!angleInSweep(arcAngleOf(a.px, zc), start, sweep)) continue;  // foot off the span
+            double const rad = std::sqrt(a.px * a.px + zc * zc);
+            double const scale = rad > 1e-9 ? r / rad : 1.0;
+            consider(zc, {a.px * scale, zc * scale});
+        }
+        if (closed) continue;  // no exposed arc ends on a closed ring
+        for (double end : {start, start + sweep}) {
+            V2 const u = arcRadial2(end);
+            V2 const e{r * u.x, r * u.z};
+            consider(std::clamp(e.z, a.bz, a.tz), e);
         }
     }
 
-    Vec3<double> const axis_pt{a.px, a.py, best_axis_z};
-    Vec3<double> const solid_pt{best_surf.x, cy, best_surf.z};
-    Vec3<double> const delta{axis_pt.x - solid_pt.x, axis_pt.y - solid_pt.y,
-                             axis_pt.z - solid_pt.z};
-    double const dist = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    // Swept-end faces: a straight radial cut (the exact segment-vs-segment
+    // closest point) or a rounded lip (its semicircular profile sampled to match
+    // the rendered mesh). tan_sign orients the lip's outward bulge per end. A
+    // closed ring has no ends.
+    if (!closed) {
+        for (auto const& [end, tan_sign] :
+             {std::pair{start, -1.0}, std::pair{start + sweep, 1.0}}) {
+            V2 const u = arcRadial2(end);
+            if (arc.arc_edge == ArcEdge::k_straight || half_t < 1e-6) {
+                V2 const e_lo{r_lo * u.x, r_lo * u.z};
+                V2 const e_hi{r_hi * u.x, r_hi * u.z};
+                V2 const on_edge =
+                    closestOnSeg2(e_lo, e_hi, V2{a.px, std::clamp(r_mid * u.z, a.bz, a.tz)});
+                V2 const on_axis = closestOnSeg2(V2{a.px, a.bz}, V2{a.px, a.tz}, on_edge);
+                consider(on_axis.z, on_edge);
+            } else {
+                V2 const tan = arcTangent2(end);
+                V2 const bulge{tan_sign * tan.x, tan_sign * tan.z};
+                V2 const center{r_mid * u.x, r_mid * u.z};
+                int const cap_segs = 8;
+                for (int i = 0; i <= cap_segs; ++i) {
+                    double const phi = std::numbers::pi * static_cast<double>(i) / cap_segs;
+                    V2 const surf{
+                        center.x + half_t * (std::cos(phi) * u.x + std::sin(phi) * bulge.x),
+                        center.z + half_t * (std::cos(phi) * u.z + std::sin(phi) * bulge.z)};
+                    consider(std::clamp(surf.z, a.bz, a.tz), surf);
+                }
+            }
+        }
+    }
+
+    double const dist = std::sqrt(best);
     double const radius_mm = radius.numerical_value_in(mm);
-    if (dist >= radius_mm) return false;
-    Vec3<double> const n_local = dist > 1e-9
-                                     ? Vec3<double>{delta.x / dist, delta.y / dist, delta.z / dist}
-                                     : Vec3<double>{0.0, 0.0, 1.0};
-    return finishStructureHit(a, arc, n_local, radius_mm - dist, solid_pt, normal, penetration,
+
+    // Inside test at the nearest axis point: within the wall band and the swept
+    // wedge (or a rounded lip's disk), and within the extrusion. When inside,
+    // push out the nearest face (depth radius + dist); otherwise the ordinary
+    // exterior push-out (radius - dist).
+    double const rho = std::sqrt(a.px * a.px + best_axis_z * best_axis_z);
+    bool inside =
+        rho >= r_lo && rho <= r_hi && angleInSweep(arcAngleOf(a.px, best_axis_z), start, sweep);
+    if (!closed && !inside && arc.arc_edge == ArcEdge::k_rounded && half_t >= 1e-6) {
+        for (double end : {start, start + sweep}) {
+            V2 const c{r_mid * arcRadial2(end).x, r_mid * arcRadial2(end).z};
+            if (len2(sub2(V2{a.px, best_axis_z}, c)) <= half_t) inside = true;
+        }
+    }
+    inside = inside && std::abs(a.py) <= y_half;
+    if (!inside && dist >= radius_mm) return false;
+
+    Vec3<double> const solid_pt{best_surf.x, cy, best_surf.z};
+    Vec3<double> const delta{a.px - solid_pt.x, a.py - solid_pt.y, best_axis_z - solid_pt.z};
+    double const sign = inside ? -1.0 : 1.0;
+    Vec3<double> const n_local =
+        dist > 1e-9
+            ? Vec3<double>{sign * delta.x / dist, sign * delta.y / dist, sign * delta.z / dist}
+            : Vec3<double>{0.0, 0.0, 1.0};
+    double const pen_mm = inside ? radius_mm + dist : radius_mm - dist;
+    return finishStructureHit(a, arc, n_local, pen_mm, solid_pt, normal, penetration,
                               contact_point);
 }
 

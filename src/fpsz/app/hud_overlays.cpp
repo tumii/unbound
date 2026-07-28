@@ -5,13 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <numbers>
 #include <string>
 
 #include "src/fpsz/app/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
 #include "src/fpsz/app/suit_render.hpp"
-#include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/surface_contact.hpp"
 #include "src/fpsz/render/visuals.hpp"
 #include "src/fpsz/render3d/entity_renderer.hpp"
@@ -218,45 +216,36 @@ void drawDebugForceWidget3d(fpsz::render3d::Camera3D const& camera, int viewport
 
 void drawAttachIndicator3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                            fpsz::PlayerState const& state, fpsz::GameMap const& map) {
-    // Plain-double kinematics -- the render layer is untyped.
-    double const vx = state.velocity.x.numerical_value_in(fpsz::mm / fpsz::s);
-    double const vy = state.velocity.y.numerical_value_in(fpsz::mm / fpsz::s);
-    double const vz = state.velocity.z.numerical_value_in(fpsz::mm / fpsz::s);
-    double const speed = std::sqrt(vx * vx + vy * vy + vz * vz);
-    double const ski_min = fpsz::k_ski_min_speed.numerical_value_in(fpsz::mm / fpsz::s);
-    double const ski_detach = fpsz::k_ski_detach_speed.numerical_value_in(fpsz::mm / fpsz::s);
+    // attach_refused is a single 100 Hz sim tick's one-shot flag but this draws
+    // once per render frame, so it's latched into a wall-clock timer here --
+    // same timestamp-and-compare shape as the hit-confirmation marker
+    // (k_hitmarker_duration_ns), sized for this render-local (non-networked)
+    // flag instead of a cross-thread event buffer.
+    static double last_refused_at_s = -1e9;
+    if (state.attach_refused) last_refused_at_s = ImGui::GetTime();
+    bool const refused_flash =
+        ImGui::GetTime() - last_refused_at_s < k_attach_refused_flash_duration_s;
 
     fpsz::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
     ImU32 color = 0;
+
+    if (state.structure_supported && fpsz::isWalkableFace(state.attach_normal)) {
+        return;  // walkable roof/bridge/floor, not a wall ride: no arrow
+    }
 
     if (state.structure_supported) {
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
         fpsz::Vec3<double> const& n = state.attach_normal;
         dir = {-n.x, -n.y, -n.z};
-        double const vn = vx * n.x + vy * n.y + vz * n.z;  // tangential speed along the face
-        double const tx = vx - vn * n.x;
-        double const ty = vy - vn * n.y;
-        double const tz = vz - vn * n.z;
-        double const v_tan = std::sqrt(tx * tx + ty * ty + tz * tz);
-        if (v_tan >= ski_min) {
-            color = k_attach_white;  // safely attached
-        } else {
-            // Between detach and attach speed: blink yellow, faster the closer
-            // v_tan sinks toward the detach threshold (imminent fall-off).
-            double const t =
-                std::clamp((ski_min - v_tan) / std::max(1.0, ski_min - ski_detach), 0.0, 1.0);
-            double const hz =
-                k_attach_blink_min_hz + (k_attach_blink_max_hz - k_attach_blink_min_hz) * t;
-            bool const on = std::sin(ImGui::GetTime() * 2.0 * std::numbers::pi * hz) >= 0.0;
-            if (!on) return;  // blink off-phase
-            color = k_attach_yellow;
-        }
+        color = k_attach_white;  // safely attached; no speed hysteresis anymore
     } else {
-        // Nearest surface a fresh ski grab could take: angle-gated like the sim's
-        // fresh attach (within 90 deg of vertical), so walls and floors qualify
-        // but a ceiling/overhang does not; also needs ski speed, since that's
-        // what a fresh attach requires.
+        // Nearest surface a fresh ski grab could take: this is purely a
+        // wall-ride affordance, so it needs a STEEP face (below the sim's own
+        // walk/ski cutoff, k_walk_support_cos) -- a flat roof/bridge/floor is
+        // walkable, not ski-grabbable, and must show no arrow. Also angle-gated
+        // like the sim's fresh attach (not past vertical). No speed gate: the
+        // sim's structure attach no longer has one.
         fpsz::render3d::EntityRenderer::CapsuleDims const dims =
             capsuleDimsForSuit(state.suit_type);
         double const half_h = 0.5 * (static_cast<double>(dims.cylinder_height_mm) +
@@ -267,12 +256,12 @@ void drawAttachIndicator3d(fpsz::render3d::Camera3D const& camera, int viewport_
         fpsz::NearestSurface const near = fpsz::nearestStructureSurface(
             map.structures, center, k_attach_indicator_range_mm * fpsz::mm);
         if (!near.found) return;
-        if (near.normal.z < -fpsz::k_attach_overhang_slack) return;  // overhang: no fresh grab
-        if (speed < ski_min) return;                                 // too slow to attach
+        if (!fpsz::isFreshGrabbableFace(near.normal)) return;  // overhang: no fresh grab
+        if (fpsz::isWalkableFace(near.normal)) return;         // flat/walkable: not a wall
         dir = {near.point.x.numerical_value_in(fpsz::mm) - feet.x,
                near.point.y.numerical_value_in(fpsz::mm) - feet.y,
                near.point.z.numerical_value_in(fpsz::mm) - cz};
-        color = k_attach_gray_dark;  // possible attachment
+        color = refused_flash ? k_attach_red : k_attach_gray_dark;
     }
 
     // Project the world direction onto the active camera's right/up basis; its

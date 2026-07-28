@@ -324,12 +324,14 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 }
 
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type) {
-    GroundSample const ground = sampleGround(map, spawn_x * mm, spawn_y * mm);
+    // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
+    // the terrain beneath.
+    MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
-        exactLengthFromMm(std::llround(ground.height_mm.numerical_value_in(mm) +
-                                       k_spawn_height_above_ground_mm))};
+        exactLengthFromMm(
+            std::llround(surface.numerical_value_in(mm) + k_spawn_height_above_ground_mm))};
     state.suit_type = suit_type;
     state.energy = energyMaxForSuitType(suit_type);
     state.armor = armorMaxForSuitType(suit_type);

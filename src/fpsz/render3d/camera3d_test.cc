@@ -138,6 +138,45 @@ TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
     EXPECT_GT(clip.y / clip.w, 0.0);
 }
 
+// --- Orthographic projection matrix -----------------------------------------
+
+TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthZeroFarToOne) {
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.near_mm = 250.0;
+    cam.far_mm = 500000.0;
+    cam.ortho_half_height_mm = 10000.0;
+    Mat4 const proj = projectionMatrix(cam, 16.0 / 9.0);
+
+    // Ortho has no perspective divide: w is always 1.
+    Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
+    EXPECT_NEAR(near_clip.w, 1.0, k_eps);
+    EXPECT_NEAR(near_clip.z, 0.0, 1e-9);
+
+    Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
+    EXPECT_NEAR(far_clip.w, 1.0, k_eps);
+    EXPECT_NEAR(far_clip.z, 1.0, 1e-9);
+}
+
+TEST(ProjectionMatrixTest, OrthoNdcIsYUpAndLinearInViewExtent) {
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.ortho_half_height_mm = 5000.0;
+    double const aspect = 1.5;
+    Mat4 const proj = projectionMatrix(cam, aspect);
+
+    // At the view-volume's vertical edge, ndc y is exactly +/-1 (no
+    // foreshortening with distance -- unlike perspective, scale is constant).
+    Vec4 const top_near = proj * Vec4{0.0, 5000.0, -100.0, 1.0};
+    Vec4 const top_far = proj * Vec4{0.0, 5000.0, -100000.0, 1.0};
+    EXPECT_NEAR(top_near.y, 1.0, 1e-9);
+    EXPECT_NEAR(top_far.y, 1.0, 1e-9);
+    EXPECT_GT(top_near.y, 0.0);  // y-up, matching the perspective convention
+
+    Vec4 const right_edge = proj * Vec4{5000.0 * aspect, 0.0, -100.0, 1.0};
+    EXPECT_NEAR(right_edge.x, 1.0, 1e-9);
+}
+
 // --- screenRay -------------------------------------------------------------
 
 TEST(ScreenRayTest, CenterRayEqualsCameraForward) {
@@ -198,6 +237,57 @@ TEST(ScreenRayTest, VerticalEdgeRaysAreSymmetric) {
     EXPECT_NEAR(dot(top.direction, b.up), -dot(bottom.direction, b.up), 1e-12);
 }
 
+// --- screenRay, orthographic ------------------------------------------------
+
+TEST(ScreenRayTest, OrthoCenterRayEqualsForwardAndOriginAtCamera) {
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.position = {100.0, 200.0, 300.0};
+    cam.yaw = 0.4;
+    cam.pitch = -1.0;
+    cam.ortho_half_height_mm = 8000.0;
+    double const w = 1000.0;
+    double const h = 500.0;
+
+    Ray const r = screenRay(cam, w / 2.0, h / 2.0, w, h);
+    CameraBasis const b = cameraBasis(cam);
+
+    EXPECT_NEAR(r.origin.x, cam.position.x, k_eps);
+    EXPECT_NEAR(r.origin.y, cam.position.y, k_eps);
+    EXPECT_NEAR(r.origin.z, cam.position.z, k_eps);
+    EXPECT_NEAR(r.direction.x, b.forward.x, 1e-9);
+    EXPECT_NEAR(r.direction.y, b.forward.y, 1e-9);
+    EXPECT_NEAR(r.direction.z, b.forward.z, 1e-9);
+}
+
+TEST(ScreenRayTest, OrthoRaysAreParallelWithOffsetOrigins) {
+    // The defining property of an orthographic pick: every pixel's ray shares
+    // the same direction (parallel projection); only the origin varies across
+    // the image plane, by (sx*half_w, sy*half_h) along (right, up).
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.position = {0.0, 0.0, 50000.0};
+    cam.yaw = 1.5707963267948966;     // +pi/2
+    cam.pitch = -1.5707963267948966;  // straight down
+    cam.ortho_half_height_mm = 4000.0;
+    double const w = 800.0;
+    double const h = 400.0;
+    double const aspect = w / h;
+    CameraBasis const b = cameraBasis(cam);
+
+    Ray const center = screenRay(cam, w / 2.0, h / 2.0, w, h);
+    Ray const corner = screenRay(cam, w, 0.0, w, h);  // top-right pixel
+
+    EXPECT_NEAR(corner.direction.x, center.direction.x, 1e-12);
+    EXPECT_NEAR(corner.direction.y, center.direction.y, 1e-12);
+    EXPECT_NEAR(corner.direction.z, center.direction.z, 1e-12);
+
+    Vec3 const expected_origin = cam.position + b.right * (4000.0 * aspect) + b.up * 4000.0;
+    EXPECT_NEAR(corner.origin.x, expected_origin.x, 1e-6);
+    EXPECT_NEAR(corner.origin.y, expected_origin.y, 1e-6);
+    EXPECT_NEAR(corner.origin.z, expected_origin.z, 1e-6);
+}
+
 // --- worldToScreen round-trip ---------------------------------------------
 
 TEST(WorldToScreenTest, RoundTripsWithScreenRay) {
@@ -226,6 +316,31 @@ TEST(WorldToScreenTest, RoundTripsWithScreenRay) {
             EXPECT_NEAR(sp.x, px[0], 1e-6) << "px=" << px[0] << " t=" << t;
             EXPECT_NEAR(sp.y, px[1], 1e-6) << "py=" << px[1] << " t=" << t;
             EXPECT_NEAR(sp.depth, t * fwd_component, 1e-6);
+        }
+    }
+}
+
+TEST(WorldToScreenTest, OrthoRoundTripsWithScreenRay) {
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.position = {-500.0, 1500.0, 20000.0};
+    cam.yaw = 0.9;
+    cam.pitch = -0.7;
+    cam.ortho_half_height_mm = 6000.0;
+    double const w = 1280.0;
+    double const h = 720.0;
+
+    double const pixels[][2] = {{w / 2.0, h / 2.0}, {5.0, 5.0}, {w - 5.0, h - 5.0}, {300.0, 600.0}};
+    double const distances[] = {100.0, 5000.0, 50000.0};
+
+    for (auto const& px : pixels) {
+        Ray const r = screenRay(cam, px[0], px[1], w, h);
+        for (double t : distances) {
+            Vec3 const world = r.origin + r.direction * t;
+            ScreenPoint const sp = worldToScreen(cam, w, h, world);
+            EXPECT_FALSE(sp.behind);
+            EXPECT_NEAR(sp.x, px[0], 1e-6) << "px=" << px[0] << " t=" << t;
+            EXPECT_NEAR(sp.y, px[1], 1e-6) << "py=" << px[1] << " t=" << t;
         }
     }
 }

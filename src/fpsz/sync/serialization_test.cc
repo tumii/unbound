@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/constants.hpp"  // k_attach_normal_scale
 #include "src/fpsz/physics/explosion.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -60,6 +61,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(std::llround(p.attach_normal.x * k_attach_normal_scale));
     sig.push_back(std::llround(p.attach_normal.y * k_attach_normal_scale));
     sig.push_back(std::llround(p.attach_normal.z * k_attach_normal_scale));
+    sig.push_back(p.edge_hold_drain_millis);
     sig.push_back(p.jetting ? 1 : 0);
     sig.push_back(p.skiing ? 1 : 0);
     sig.push_back(p.prev_jump_held ? 1 : 0);
@@ -116,6 +118,7 @@ PlayerState makeAgentAlpha() {
     p.grounded = true;
     p.structure_supported = true;
     p.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
+    p.edge_hold_drain_millis = 734;
     p.jetting = false;
     p.skiing = true;
     p.prev_jump_held = true;

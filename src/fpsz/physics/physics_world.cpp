@@ -68,12 +68,24 @@ Vec3<double> faceUpDir(Vec3<double> const& outward_normal) {
     return normalized(Vec3<double>{0.0, 0.0, 1.0} - outward_normal * outward_normal.z);
 }
 
-// The face-tangent "forward" for a surface-relative wall ride: the view heading
-// dropped onto the face's tangent plane, normalized. Falls back to the current
-// tangential-velocity direction when the heading is ~along the normal (looking
-// straight into the face), then to up-the-face if even that is degenerate.
+// The face-tangent "forward" for a surface-relative wall ride. On a
+// considerably rolled/steep face (normal.z < k_walk_support_cos, the same
+// walkable-slope cutoff structure support uses), the plain view-heading
+// projection can pick up a large z component -- forward would unintentionally
+// mean "straight up/down the face" -- so forward instead defaults to the
+// horizontal ("zero z") direction lying in the tangent plane, sign matched to
+// the view heading (falling back to tangential velocity, then an arbitrary but
+// deterministic pick, when heading is ~perpendicular to it). A milder face
+// keeps the plain projection, with its own degenerate fallbacks.
 Vec3<double> faceForwardDir(Vec3<double> const& heading_dir, Vec3<Speed> const& tangential_velocity,
                             Vec3<double> const& outward_normal) {
+    if (outward_normal.z < k_walk_support_cos) {
+        Vec3<double> const horizontal =
+            normalized(Vec3<double>{outward_normal.y, -outward_normal.x, 0.0});
+        double sign_ref = dot(horizontal, heading_dir);
+        if (std::abs(sign_ref) < 1e-9) sign_ref = dot(horizontal, normalized(tangential_velocity));
+        return sign_ref < 0.0 ? -horizontal : horizontal;
+    }
     Vec3<double> const on_face = heading_dir - outward_normal * dot(heading_dir, outward_normal);
     if (dot(on_face, on_face) > 1e-9) return normalized(on_face);
     Vec3<double> const vel_dir = normalized(tangential_velocity);
@@ -111,6 +123,18 @@ KilogramF64 massForSuitType(SuitType suit_type) {
 }
 
 }  // namespace
+
+Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_normal,
+                          Vec3<Speed> const& tangential_velocity, double dir_x) {
+    double const heading = yawFromQuantum(view_yaw);
+    Vec3<double> const heading_dir{std::cos(heading), std::sin(heading), 0.0};
+    Vec3<double> const forward = faceForwardDir(heading_dir, tangential_velocity, outward_normal);
+    if (dir_x == 0.0) return forward;
+    Vec3<double> up_perp = cross(outward_normal, forward);
+    if (dot(up_perp, faceUpDir(outward_normal)) < 0.0) up_perp = -up_perp;
+    double const toward_up = dir_x < 0.0 ? 1.0 : -1.0;  // left up, right down
+    return normalized(forward * k_wall_steer_cos + up_perp * (toward_up * k_wall_steer_sin));
+}
 
 void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
     // slice.origin/direction are the render layer's raw Vec3d (mm / unit
@@ -170,6 +194,60 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
         std::max(0.0 * (m / s) * (m / s), tangential_speed * tangential_speed + transfer_energy));
 
     return tangential_dir * new_tangential_speed + normal * bounce_speed;
+}
+
+Vec3<Speed> rotateVelocityOntoFace(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                   Vec3<double> const& to_normal) {
+    Speed const v_normal = dot(velocity, from_normal);
+    Vec3<Speed> const tangential = velocity - from_normal * v_normal;
+    Speed const tangential_speed = magnitude(tangential);
+    if (tangential_speed < k_zero_velocity_threshold) return velocity;
+
+    Vec3<Speed> const on_face = tangential - to_normal * dot(tangential, to_normal);
+    Speed const on_face_speed = magnitude(on_face);
+    // Degenerate only if the face turned a full 90 deg in one tick, where there
+    // is no rotation to speak of -- leave the velocity alone rather than blow up.
+    if (on_face_speed < k_zero_velocity_threshold) return velocity;
+
+    double const rescale = (tangential_speed / on_face_speed).numerical_value_in(mp_units::one);
+    return on_face * rescale + to_normal * v_normal;
+}
+
+Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                Vec3<double> const& to_normal) {
+    Vec3<Speed> const tangential = velocity - from_normal * dot(velocity, from_normal);
+    // How far outside the new tangent plane one tick of that tangential motion
+    // would carry the body, as an acceleration. Positive = the face curves away
+    // and the attachment has to pull; negative = it curves in and the surface
+    // pushes for free.
+    Acceleration const curvature_pull = dot(tangential, to_normal) / k_physics_tick;
+    return curvature_pull - k_gravity * to_normal.z;  // dot(gravity, to_normal)
+}
+
+Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                      Vec3<double> const& line_dir, double off_line_fraction) {
+    Acceleration const normal_component = dot(accel, normal);
+    Vec3<Acceleration> const tangential = accel - normal * normal_component;
+    Acceleration const on_line = dot(tangential, line_dir);
+    Vec3<Acceleration> const off_line = tangential - line_dir * on_line;
+    return normal * normal_component + line_dir * on_line + off_line * off_line_fraction;
+}
+
+Vec3<Acceleration> edgeHoldFilter(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                  Vec3<double> const& line_dir, double off_line_fraction,
+                                  Acceleration max_hold_accel, Acceleration* exerted_out) {
+    Acceleration const normal_component = dot(accel, normal);
+    Vec3<Acceleration> const tangential = accel - normal * normal_component;
+    Acceleration const on_line = dot(tangential, line_dir);
+    Vec3<Acceleration> const off_line = tangential - line_dir * on_line;
+    Acceleration const demand = magnitude(off_line) * (1.0 - off_line_fraction);
+    Acceleration const exerted = std::min(demand, max_hold_accel);
+    *exerted_out = exerted;
+    // Subtract only what the edge exerts along the off-line direction: the
+    // residual (demand - exerted, plus the always-passed off_line_fraction) is
+    // what makes a load past grip sink. normalized() is zero when off_line is,
+    // so a pure on-line/normal accel is returned unchanged.
+    return accel - normalized(off_line) * exerted;
 }
 
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
@@ -280,24 +358,26 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // ties -- it drives this tick's ground mode (normal, gravity-cancel, walk/ski
     // accel) in place of ground0. No structures => terrain path byte-unchanged.
     bool structure_support_active = false;
+    Length attach_gap{};
     if (!map.structures.empty()) {
         Vec3<Length> bottom0{};
         Vec3<Length> top0{};
         capsuleAxisEndpoints(toLengthVec(prev.position) + center_offset, volume, bottom0, top0);
-        StructureSupport const support = classifyStructureSupport(
-            map.structures, bottom0, top0, cap_radius, prev_v, input.ski_key_held,
-            prev.structure_supported, prev.attach_normal);
+        StructureSupport const support =
+            classifyStructureSupport(map.structures, bottom0, top0, cap_radius, input.ski_key_held,
+                                     prev.structure_supported);
         if (support.supported &&
             (!grounded || support.height_mm >= ground0.height_mm.numerical_value_in(mm))) {
             normal0 = support.normal;
             grounded = true;
             structure_support_active = true;
+            attach_gap = support.gap_mm * mm;
         }
     }
     // A steep structure face (a wall/pipe, not a walkable terrain slope or roof)
-    // is where the wall-run rules apply: gravity along the face is filtered onto
-    // the held ski line and a drag bleeds the grind. normal0 is the structure's
-    // only when structure_support_active, so terrain slopes never trip this.
+    // is where the surface-relative ride rules apply, and where there is nothing
+    // to push off, so leg drive is suppressed. normal0 is the structure's only
+    // when structure_support_active, so terrain slopes never trip this.
     bool const steep_structure_support = structure_support_active && normal0.z < k_walk_support_cos;
 
     // Shared direction-key resolution: left/right + up/down (jump/ski
@@ -310,6 +390,32 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double dir_z = 0.0;
     if (input.jump_key_held && !input.ski_key_held) dir_z = 1.0;
     if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
+    // Forward/back: only meaningful unclamped (clamped ignores heading/W/S
+    // entirely, see the walk_direction split below), but computed here,
+    // ahead of that split, because the wall-ride line engage check below
+    // needs it too.
+    double dir_f = 0.0;
+    if (input.move_forward && !input.move_back) dir_f = 1.0;
+    if (input.move_back && !input.move_forward) dir_f = -1.0;
+    bool const movement_key_held = dir_x != 0.0 || dir_f != 0.0;
+
+    // Surface-relative ride line for a steep structure face held this tick
+    // (unclamped): the view-forward tangent (or, on a considerably rolled face,
+    // the horizontal default -- see faceForwardDir), rotated up/down the face by
+    // a left/right key; forward/back alone hold that same (roll-corrected)
+    // baseline unrotated -- W/S don't drive or climb on their own while
+    // attached (see the walk_direction split below), only pick the line, same
+    // as A/D. With NO movement key at all there is no line: the ride is a
+    // plain omnidirectional slide, not carved toward anything (a body already
+    // climbing/riding on momentum alone, e.g. up a pipe's curve, keeps doing so
+    // instead of being wrangled toward a default). The grab itself is decided
+    // at the contact in the structure sweep below, not here.
+    bool const attached_face = steep_structure_support && !constraint.clamped();
+    Vec3<double> wall_line{};
+    if (attached_face && movement_key_held) {
+        Vec3<Speed> const attach_tangential = prev_v - normal0 * dot(prev_v, normal0);
+        wall_line = wallRideLine(input.view_yaw, normal0, attach_tangential, dir_x);
+    }
 
     // The horizontal accel direction ("walk direction") depends on the session
     // movement constraint (see MovementConstraint).
@@ -334,9 +440,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         slice_dir = Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
         walk_direction = slice_dir * dir_x;
     } else {
-        double dir_f = 0.0;
-        if (input.move_forward && !input.move_back) dir_f = 1.0;
-        if (input.move_back && !input.move_forward) dir_f = -1.0;
         double const heading = yawFromQuantum(input.view_yaw);
         double const cos_h = std::cos(heading);
         double const sin_h = std::sin(heading);
@@ -447,72 +550,38 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         Vec3<Speed> const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
         Speed const tangential_speed = magnitude(v_tangential);
         bool const walking = dot(walk_direction, walk_direction) > 1e-9;
-        // A steep structure face the body has already attached to (unclamped
-        // only): the fresh grab enforced the min-speed + angle gate at attach
-        // time (classifyStructureSupport), so from here it stays a ride --
-        // steering surface-relative even slowly and with no direction key --
-        // until the ski key is released or speed bleeds past the detach band.
-        // Terrain keeps its leg-drive speed gate; only a held structure face
-        // bypasses it.
-        bool const attached_face = steep_structure_support && !constraint.clamped();
+        // `attached_face` (a steep structure face the body is riding, unclamped)
+        // is a ride at any speed -- steering surface-relative even slowly and with
+        // no direction key -- until the ski key is released or the body leaves the
+        // detach band. Terrain keeps its leg-drive speed gate; only a held
+        // structure face bypasses it.
         effective_skiing = input.ski_key_held &&
                            (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
 
         if (effective_skiing) {
             // Clamped (the 2D test view) skis along the fixed slice. Attached to
-            // a structure face: surface-relative steering. Otherwise unclamped --
-            // steering (any movement key) skis directionally along the held
-            // heading axis, with no key held it free-slides wherever the slope's
-            // tangent carries it (movement.hpp).
+            // a structure face: surface-relative steering along `wall_line`
+            // (built above). Otherwise unclamped -- steering (any movement key)
+            // skis directionally along the held heading axis, with no key held it
+            // free-slides wherever the slope's tangent carries it (movement.hpp).
             if (constraint.clamped()) {
                 movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
             } else if (attached_face) {
-                // Surface-relative wall ride. Build the face's tangent frame from
-                // its outward normal: `forward` is the view heading dropped onto
-                // the face, up/down-the-face is world +z on the face. A left/right
-                // key rotates `forward` k_wall_steer off the tangent toward up
-                // (left) / down (right) the face to pick the ski line; with no
-                // left/right key the line IS `forward`. skiDirectionalAccel gives
-                // the near-frictionless ride along it, the gravity filter below
-                // supplies the along-line accel/decel.
-                double const heading = yawFromQuantum(input.view_yaw);
-                Vec3<double> const heading_dir{std::cos(heading), std::sin(heading), 0.0};
-                Vec3<double> const forward = faceForwardDir(heading_dir, v_tangential, normal0);
-                Vec3<double> line = forward;
-                if (dir_x != 0.0) {
-                    // In-plane vector perpendicular to forward, oriented up the
-                    // face; rotate forward toward it (left) or away (right).
-                    Vec3<double> up_perp = cross(normal0, forward);
-                    if (dot(up_perp, faceUpDir(normal0)) < 0.0) up_perp = -up_perp;
-                    double const toward_up = dir_x < 0.0 ? 1.0 : -1.0;  // left up, right down
-                    line = normalized(forward * k_wall_steer_cos +
-                                      up_perp * (toward_up * k_wall_steer_sin));
+                // Omni ride: the attachment constrains the normal direction only.
+                // Friction is omnidirectional; with any movement key held the edge
+                // filter below (not this term) carves the tangential accel --
+                // gravity included -- onto `wall_line`.
+                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+                if (movement_key_held) {
+                    steer_axis = wall_line;
+                    steering_ski = true;
                 }
-                steer_axis = line;
-                steering_ski = true;
-                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, line);
             } else if (walking) {
                 steer_axis = normalized(walk_direction);
                 steering_ski = true;
                 movement_accel = skiDirectionalAccel(suit, prev_v, normal0, steer_axis);
             } else {
                 movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
-            }
-            if (attached_face) {
-                // Along-face gravity drives the ride. With a left/right line keep
-                // ONLY its along-line part -- a down-angled line accelerates, an
-                // up-angled one decelerates ("up and down have accel/decel by
-                // gravity"). With no left/right key cancel the WHOLE along-face
-                // component for a steady, gravity-cancelled glide straight ahead.
-                // The speed-preserving carve rescale below never undoes this: it
-                // compares speed only across the steer term, after gravity is
-                // already integrated.
-                Vec3<Acceleration> off_line = gravity_accel_for_mode;
-                if (dir_x != 0.0) {
-                    off_line = gravity_accel_for_mode -
-                               steer_axis * dot(gravity_accel_for_mode, steer_axis);
-                }
-                movement_accel = movement_accel - off_line;
             }
         } else {
             movement_accel =
@@ -532,6 +601,39 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // ground friction: quadratic in speed, suit-dependent coefficient.
     Vec3<Acceleration> const air_drag_accel = airDragAccel(suit, prev_v);
     accel = accel + air_drag_accel;
+
+    // Anisotropic ski edge: with any movement key held while attached, EVERY
+    // tangential acceleration (gravity's along-face pull, friction, drag) is
+    // filtered against `wall_line`, not just ski friction -- the carving edge
+    // biting the surface. Forward/back alone rides the roll-corrected
+    // horizontal baseline (no rotation); on a line perpendicular to gravity's
+    // tangential pull this diminishes that pull to near zero with no explicit
+    // gravity-cancel special case -- it falls out of the filter (see
+    // FilterOffLineAccelTest / AltitudeHold test below).
+    Acceleration edge_hold_exerted = 0.0 * (mm / (s * s));
+    if (attached_face && movement_key_held) {
+        if (jetting) {
+            // The jetting-attached branch already pays jet drain and cancels
+            // gravity outright, so its edge stays the free, unbounded filter.
+            accel = filterOffLineAccel(accel, normal0, wall_line, k_ski_offline_accel_fraction);
+        } else {
+            // Non-jetting ride: the edge is a finite, energy-fed hold. At zero
+            // energy the grip cap is zero, so it exerts nothing and gravity
+            // takes the ride (mirrors the jetting gate on prev.energy).
+            Acceleration const grip_cap = prev.energy > 0 ? k_edge_hold_max_accel : 0.0 * k_gravity;
+            accel = edgeHoldFilter(accel, normal0, wall_line, k_ski_offline_accel_fraction,
+                                   grip_cap, &edge_hold_exerted);
+        }
+    }
+
+    // Gap-tracking: an attached body that is near a face but not touching it
+    // gets pulled toward it, so a curving surface is followed inside the detach
+    // band instead of flickering out of it. Only ever acts on a real gap, so it
+    // never fights the push-out -- that stays the hard constraint.
+    if (structure_support_active && !jetting && attach_gap > 0.0 * mm) {
+        Acceleration const track_pull = k_attach_track_spring * attach_gap;
+        accel = accel - normal0 * track_pull;
+    }
 
     // Euler integration, now dimensionally checked: Speed + Acceleration *
     // Duration is a Speed (the compiler rejects any unit slip here).
@@ -585,11 +687,15 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     }
 
     // Solid structures (boxes/wedges/pipes the heightfield can't express) are
-    // push-out obstacles this phase: sweep the capsule from its pre-step feet
-    // to new_pos, stop at the first structure it touches, and resolve out of
-    // each contacted face (map order, deterministic). Swept, not a single
-    // end-of-tick overlap, so a ski-speed body can't tunnel a thin wall. No
-    // structures => the sweep never runs and terrain behavior is unchanged.
+    // push-out obstacles: sweep the capsule from its pre-step feet to new_pos,
+    // stop at the first structure it touches, and resolve out of each contacted
+    // face (map order, deterministic). Swept, not a single end-of-tick overlap,
+    // so a ski-speed body can't tunnel a thin wall. This is also where a ski GRAB
+    // is decided -- at ski speed the real contact happens mid-tick, so a
+    // start-of-tick band test would miss almost every approach. No structures =>
+    // the sweep never runs and terrain behavior is unchanged.
+    bool grab_committed = false;
+    bool attach_refused = false;
     if (!map.structures.empty()) {
         Vec3<Length> const start_feet = toLengthVec(prev.position);
         Vec3<Length> bottom_start{};
@@ -599,10 +705,29 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         capsuleAxisEndpoints(start_feet + center_offset, volume, bottom_start, top_start);
         capsuleAxisEndpoints(new_pos + center_offset, volume, bottom_end, top_end);
 
-        // A contacted face only decelerates motion heading INTO it (both
-        // helpers no-op when the velocity is along or away from the normal), so
-        // a resting body keeps whatever jet/slide/blast velocity carries it off.
+        // A face is grabbable while the ski key is held on an unclamped session,
+        // as long as it isn't overhanging -- there is no speed or approach
+        // requirement; only the impact itself may refuse the grab.
+        bool const grab_wanted = input.ski_key_held && !constraint.clamped();
+
+        // A contacted face only decelerates motion heading INTO it (every helper
+        // no-ops when the velocity is along or away from the normal), so a
+        // resting body keeps whatever jet/slide/blast velocity carries it off.
+        // A grabbable face instead resolves like a terrain landing
+        // (resolveImpactVelocity, the spec's identical energy model) and latches
+        // the attach -- unless the resulting outward rebound would separate the
+        // body more than k_attach_stick_rebound_mm in one tick, in which case the
+        // grab is refused and the ordinary obstacle bounce stands.
         auto const resolve_against_face = [&](Vec3<double> const& n) {
+            if (grab_wanted && n.z >= -k_attach_overhang_slack) {
+                Vec3<Speed> const grabbed = resolveImpactVelocity(new_v, n);
+                if (dot(grabbed, n) * k_physics_tick <= k_attach_stick_rebound_mm * mm) {
+                    new_v = grabbed;
+                    grab_committed = true;
+                    return;
+                }
+                attach_refused = true;
+            }
             if (std::abs(n.z) < k_structure_wall_max_normal_z) {
                 new_v = resolveWallImpact(new_v, n);
             } else {
@@ -669,27 +794,62 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     // End-of-tick support: classify against the settled pose so out.grounded and
     // the attachment latch reflect where the body ended up (and feed next tick's
-    // hysteresis). Terrain-only => structure_supported stays false and
-    // out.grounded is the pure terrain check, byte-unchanged.
+    // hysteresis). was_attached counts this tick's committed attach -- both the
+    // start-of-tick classification and a grab taken mid-sweep -- not just prev's,
+    // so the latch agrees with the contact that just happened and rides the wider
+    // held-ride band instead of re-running the fresh path. A refused grab skips
+    // the classification outright: the body is still inside the attach band right
+    // after the push-out, so the band test would otherwise re-latch the very grab
+    // the contact just rejected. Terrain-only => all false and out.grounded is the
+    // pure terrain check, byte-unchanged.
+    //
+    // This is also where the ride's own dynamics resolve, because it is the first
+    // point that knows the face's normal at BOTH ends of the tick's motion: the
+    // attachment must supply the pull that following the rotation implies, or it
+    // lets go and the body carries on ballistically. Surviving that, the velocity
+    // is rotated onto the new tangent plane speed-preservingly, so the next tick
+    // starts tangent to the face it is actually on. Jetting drives the normal
+    // channel itself, and a clamped session's velocity belongs to the slice.
     bool structure_supported_out = false;
     Vec3<double> attach_normal_out{};
-    if (!map.structures.empty()) {
+    if (!map.structures.empty() && !(attach_refused && !grab_committed)) {
         Vec3<Length> bottom1{};
         Vec3<Length> top1{};
         capsuleAxisEndpoints(new_pos + center_offset, volume, bottom1, top1);
         StructureSupport const support1 = classifyStructureSupport(
-            map.structures, bottom1, top1, cap_radius, new_v, input.ski_key_held,
-            prev.structure_supported, prev.attach_normal);
-        structure_supported_out = support1.supported;
-        if (support1.supported) attach_normal_out = toStoredNormal(support1.normal);
+            map.structures, bottom1, top1, cap_radius, input.ski_key_held,
+            structure_support_active || grab_committed || prev.structure_supported);
+        if (support1.supported) {
+            bool const riding = structure_support_active && !jetting && !constraint.clamped();
+            bool const held = !riding || requiredAttachPull(new_v, normal0, support1.normal) <=
+                                             k_attach_adhesion_max;
+            if (held) {
+                if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, support1.normal);
+                structure_supported_out = true;
+                attach_normal_out = toStoredNormal(support1.normal);
+            }
+        }
     }
 
     std::int32_t new_energy = prev.energy;
+    std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
     if (dash_triggered) new_energy -= suit.dashEnergyCost();
     if (jetting) {
         new_energy -= static_cast<std::int32_t>(suit.energyDrainPerSecond() * dt_seconds);
     } else {
         new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
+        // Edge-hold drain competes with regen (shared pool with the jets, which
+        // is the point of the mechanic). Cost scales with exerted grip; the
+        // fractional per-tick amount is accumulated in milli-energy so a
+        // sub-unit tick can't truncate to a free hold.
+        double const exerted_ratio =
+            (edge_hold_exerted / k_gravity).numerical_value_in(mp_units::one);
+        new_edge_hold_millis +=
+            static_cast<std::int32_t>(std::llround(suit.energyDrainPerSecond() * exerted_ratio *
+                                                   k_edge_hold_cost_factor * dt_seconds * 1000.0));
+        std::int32_t const drained = new_edge_hold_millis / 1000;
+        new_edge_hold_millis -= drained * 1000;
+        new_energy -= drained;
     }
     new_energy = std::clamp(new_energy, 0, suit.energyMax());
 
@@ -778,6 +938,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                    structure_supported_out;
     out.structure_supported = structure_supported_out;
     out.attach_normal = attach_normal_out;
+    out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jetting = jetting;
     out.skiing = effective_skiing;
     out.prev_jump_held = input.jump_key_held;
@@ -788,6 +949,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.prev_fire_held = input.fire_held;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
+    out.attach_refused = attach_refused;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     out.debug.movement_accel = toVec3d(movement_accel);
     out.debug.air_drag_accel = toVec3d(air_drag_accel);

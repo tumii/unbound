@@ -1,5 +1,6 @@
 #include "src/fpsz/physics/surface_contact.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "src/fpsz/physics/collision.hpp"
@@ -25,49 +26,16 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
             reach = std::sqrt(s.half_x_mm * s.half_x_mm + s.half_y_mm * s.half_y_mm +
                               s.half_z_mm * s.half_z_mm);
             break;
-        case StructureKind::k_arc:
-            // Every arc point is within radius of the axis, the axis within
-            // half its length of the center.
-            reach = std::sqrt(s.radius_mm * s.radius_mm + 0.25 * s.length_mm * s.length_mm);
+        case StructureKind::k_arc: {
+            // Every arc point is within the outer shell radius of the axis, the
+            // axis within half its length of the center. The wall extends the
+            // thickness outward past radius_mm for a concave ride.
+            double const r_out = s.radius_mm + std::max(0.0, s.thickness_mm);
+            reach = std::sqrt(r_out * r_out + 0.25 * s.length_mm * s.length_mm);
             break;
+        }
     }
     return {center, reach * mm};
-}
-
-// Whether the capsule centre sits on the arc's ride side (the concave inner or
-// convex outer face `arc_concave` names): only that side is skiable support, the
-// back face stays a push-out obstacle. Radial distance from the pipe's local-y
-// axis, compared to the shell radius.
-bool onArcRideSide(StructurePrimitive const& arc, Vec3<Length> const& capsule_center) {
-    double const cos_yaw = std::cos(arc.yaw_rad);
-    double const sin_yaw = std::sin(arc.yaw_rad);
-    double const dx = capsule_center.x.numerical_value_in(mm) - arc.center_x_mm;
-    double const dy = capsule_center.y.numerical_value_in(mm) - arc.center_y_mm;
-    double const local_x = cos_yaw * dx + sin_yaw * dy;  // radial component
-    double const local_z = capsule_center.z.numerical_value_in(mm) - arc.center_z_mm;
-    double const r_axis = std::sqrt(local_x * local_x + local_z * local_z);
-    return arc.arc_concave ? (r_axis <= arc.radius_mm) : (r_axis >= arc.radius_mm);
-}
-
-// Whether a curved face's centripetal support covers the gravity trying to peel
-// an already-attached body off it past vertical: v_perp^2 / r >= (-normal.z) * g,
-// with v_perp the tangential speed in the arc's curvature plane (its extrusion
-// axis, world (-sin yaw, cos yaw, 0), removed). Only arcs curve; a box/wedge face
-// is flat (no radius) and can never hold past vertical, which is correct.
-bool centripetalHolds(StructurePrimitive const& arc, Vec3<double> const& normal,
-                      Vec3<Speed> const& tangential) {
-    if (arc.kind != StructureKind::k_arc || arc.radius_mm <= 0.0) return false;
-    double const axis_x = -std::sin(arc.yaw_rad);
-    double const axis_y = std::cos(arc.yaw_rad);
-    double const tx = tangential.x.numerical_value_in(mm / s);
-    double const ty = tangential.y.numerical_value_in(mm / s);
-    double const tz = tangential.z.numerical_value_in(mm / s);
-    double const along = tx * axis_x + ty * axis_y;  // axis has no z component
-    double const px = tx - along * axis_x;
-    double const py = ty - along * axis_y;
-    double const v_perp_sq = px * px + py * py + tz * tz;  // (mm/s)^2
-    double const g = k_gravity.numerical_value_in(mm / (s * s));
-    return v_perp_sq / arc.radius_mm >= (-normal.z) * g;
 }
 
 }  // namespace
@@ -75,9 +43,7 @@ bool centripetalHolds(StructurePrimitive const& arc, Vec3<double> const& normal,
 StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
-                                          Vec3<Speed> const& velocity, bool ski_held,
-                                          bool was_attached,
-                                          Vec3<double> const& prev_attach_normal) {
+                                          bool ski_held, bool was_attached) {
     StructureSupport support;
     if (structures.empty()) return support;
 
@@ -85,7 +51,6 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
     // register: a returned contact's inflated penetration maps back to the true
     // capsule-to-face gap (gap = detach - inflated_penetration).
     Length const probe_radius = radius + k_support_detach_mm * mm;
-    Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
 
     double best_penetration_mm = -1.0;  // deepest support wins
     for (StructurePrimitive const& s : structures) {
@@ -96,13 +61,9 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
                                      &penetration, &point)) {
             continue;
         }
-        if (s.kind == StructureKind::k_arc && !onArcRideSide(s, body_center)) continue;
 
         double const inflated_pen_mm = penetration.numerical_value_in(mm);
         double const gap_mm = k_support_detach_mm - inflated_pen_mm;
-
-        Vec3<Speed> const tangential = velocity - normal * dot(velocity, normal);
-        Speed const tangential_speed = magnitude(tangential);
 
         // Walking support (a roof/ramp under +z) grounds only in true contact --
         // the terrain-tight epsilon, so a body doesn't hover with gravity
@@ -114,19 +75,12 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
         // the body the way a horizontal roof would. The angle gate is separate
         // (below) -- distance and angle are independent conditions.
         bool const walk_support = normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
-        bool const ski_fast =
-            ski_held && tangential_speed >= (was_attached ? k_ski_detach_speed : k_ski_min_speed);
         bool const ski_dist_ok = was_attached || gap_mm <= k_support_attach_mm;
-        // Angle gate: a fresh grip refuses anything past vertical; an already-
-        // attached body extends past only on a smoothly-continuing curved face
-        // with centripetal justification (a right-angle wall->ceiling snap or a
-        // flat overhang falls through to ordinary push-out).
-        bool angle_ok = normal.z >= -k_attach_overhang_slack;
-        if (!angle_ok && was_attached) {
-            angle_ok = dot(normal, prev_attach_normal) >= k_attach_continue_cos &&
-                       centripetalHolds(s, normal, tangential);
-        }
-        bool const ski_support = ski_fast && ski_dist_ok && angle_ok;
+        // Angle gate: a fresh grip refuses anything past vertical. A continued
+        // ride has no angle cap -- step()'s adhesion budget decides whether the
+        // attachment can still hold the body there.
+        bool const angle_ok = was_attached || normal.z >= -k_attach_overhang_slack;
+        bool const ski_support = ski_held && ski_dist_ok && angle_ok;
         if (!walk_support && !ski_support) continue;
 
         if (inflated_pen_mm > best_penetration_mm) {
@@ -134,6 +88,7 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
             support.supported = true;
             support.normal = normal;
             support.height_mm = point.z.numerical_value_in(mm);
+            support.gap_mm = std::max(0.0, gap_mm);
         }
     }
     return support;
@@ -215,6 +170,14 @@ std::vector<SurfaceContact> sweptStructureContacts(
         }
     }
     return {};
+}
+
+bool isWalkableFace(Vec3<double> const& outward_normal) {
+    return outward_normal.z >= k_walk_support_cos;
+}
+
+bool isFreshGrabbableFace(Vec3<double> const& outward_normal) {
+    return outward_normal.z >= -k_attach_overhang_slack;
 }
 
 }  // namespace fpsz

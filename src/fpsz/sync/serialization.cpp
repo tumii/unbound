@@ -40,7 +40,10 @@ constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session
 // The roster/player-info messages (net/messages) likewise carry the per-player
 // effect color folded into this dev format, and net/messages adds the
 // k_hit_confirm one-shot the host sends a joiner when its shot lands.
-constexpr std::uint8_t k_format_version = 2;
+// v3 adds PlayerState::edge_hold_drain_millis (the energy-fed edge hold's
+// fixed-point drain remainder -- authoritative movement state, rides the wire
+// like structure_supported so a predicted client doesn't undercharge the hold).
+constexpr std::uint8_t k_format_version = 3;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -264,6 +267,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putBool(b, p.grounded);
     putBool(b, p.structure_supported);
     putNormal(b, p.attach_normal);
+    putI32(b, p.edge_hold_drain_millis);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
     putBool(b, p.prev_jump_held);
@@ -292,6 +296,7 @@ PlayerState getPlayer(Reader& r) {
     p.grounded = r.boolean();
     p.structure_supported = r.boolean();
     p.attach_normal = getNormal(r);
+    p.edge_hold_drain_millis = r.i32();
     p.jetting = r.boolean();
     p.skiing = r.boolean();
     p.prev_jump_held = r.boolean();

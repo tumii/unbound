@@ -32,47 +32,52 @@ std::vector<SurfaceContact> queryStructureContacts(
     Vec3<Length> const& capsule_top, Length radius);
 
 // A structure face classified as skiable SUPPORT this tick: the surface the
-// body stands or skis on (outward unit normal), whether one was found, and the
+// body stands or skis on (outward unit normal), whether one was found, the
 // support surface height (contact-point z) used to break the nearest-below
-// competition against terrain ground. `normal` is +z and `supported` false when
-// nothing qualifies.
+// competition against terrain ground, and the capsule-to-face gap (0 when in
+// contact or deeper; step()'s gap-tracking spring closes it). `normal` is +z and
+// `supported` false when nothing qualifies.
 struct StructureSupport {
     bool supported = false;
     Vec3<double> normal{0.0, 0.0, 1.0};
     double height_mm = 0.0;
+    double gap_mm = 0.0;
 };
 
 // Classifies whether any structure face supports the UPRIGHT capsule this tick
-// (the stand/ski surface), per the walk-vs-ski stickiness rule and its
-// hysteresis:
+// (the stand/ski surface).
+//
+// This answers GEOMETRY only -- "is there a face here, in band, on the ridable
+// side, and (for a fresh grab) not an overhang". Whether an attachment can
+// actually HOLD the body is dynamics, and belongs to step(): the impact
+// resolution refuses a grab that would rebound off, and the adhesion budget
+// (k_attach_adhesion_max) drops a ride whose face curves away faster than the
+// attachment can pull. Keep that split -- no velocity, no forces here.
+//
 //  * walking (not actively skiing): a face supports only if its outward normal
 //    is within k_walk_support_cos of +z AND the capsule is in true contact
 //    (within k_ground_epsilon_mm) -- terrain-tight, so a body never hovers with
 //    gravity cancelled above a roof.
-//  * actively skiing (`ski_held` AND tangential speed >= k_ski_min_speed): the
-//    angle cap is dropped -- ANY contacted face is support, so a vertical pipe
-//    wall becomes ridable. Here the distance uses the wider attach/detach band
-//    below (gravity runs tangentially down the face, so it can't float).
+//  * actively skiing (`ski_held`): the angle cap is dropped -- ANY contacted
+//    face is support, so a vertical pipe wall becomes ridable. There is no speed
+//    requirement: proximity + the ski key + a non-overhanging face is what
+//    attaches. Here the distance uses the wider attach/detach band below
+//    (gravity runs tangentially down the face, so it can't float).
 //  * distance hysteresis (skiing): a fresh attach needs the capsule within
 //    k_support_attach_mm of the face; once attached (`was_attached`) it stays
 //    within the wider k_support_detach_mm band.
-//  * speed hysteresis: while attached and skiing, a face stays support until
-//    tangential speed drops below k_ski_detach_speed (< k_ski_min_speed).
 //  * angle gating: a fresh attach (`!was_attached`) needs the face normal within
 //    90 deg of vertical (normal.z >= -k_attach_overhang_slack), so a wall grips
-//    but an overhang does not. An already-attached body (`was_attached`) may ride
-//    past vertical only if the new normal stays within k_attach_continue_cos of
-//    `prev_attach_normal` AND the face is a curved arc whose radius supplies the
-//    centripetal accel gravity needs there -- a flat overhang never qualifies.
-// `arc_concave` selects an arc's ride face: only the named (concave/convex)
-// side supports; the back face is push-out only. When several faces qualify the
-// deepest (greatest penetration) wins. Pure -- structures are static map data.
+//    but an overhang does not. An already-attached body has no angle cap.
+// Both shells of a thick pipe are supportable (ride the trough or the outer/top
+// shell of a full pipe); the deepest-penetration winner picks the nearer shell,
+// and step()'s adhesion budget judges convex rides on merit. When several faces
+// qualify the deepest (greatest penetration) wins. Pure -- structures are static
+// map data.
 StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
-                                          Vec3<Speed> const& velocity, bool ski_held,
-                                          bool was_attached,
-                                          Vec3<double> const& prev_attach_normal = {0.0, 0.0, 1.0});
+                                          bool ski_held, bool was_attached);
 
 // The nearest point on any structure primitive to an arbitrary world point,
 // with that face's outward unit normal (pointing from the surface toward the
@@ -93,6 +98,21 @@ struct NearestSurface {
 // tiny). Pure -- a function of (structures, point) only.
 NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& structures,
                                        Vec3<Length> const& query_point, Length max_distance);
+
+// Face-affordance predicates on an outward unit normal, so the GUI can label a
+// surface the way the sim classifies it without reading the sim's private
+// thresholds. Both are pure functions of the normal's tilt (its z component).
+//
+// isWalkableFace: the body stands/walks on this face rather than wall-riding it
+//   -- the normal is within the sim's walk-support cutoff of +z (a roof, bridge,
+//   or floor). classifyStructureSupport's walking gate uses the same cutoff.
+// isFreshGrabbableFace: a fresh ski grab can take this face -- it is not an
+//   overhang (the sim's fresh-attach angle gate). Matches
+//   classifyStructureSupport's fresh-attach gate. Combine with !isWalkableFace
+//   for the wall-ride-only affordance (steep enough to grab, not flat enough to
+//   walk).
+bool isWalkableFace(Vec3<double> const& outward_normal);
+bool isFreshGrabbableFace(Vec3<double> const& outward_normal);
 
 // Swept variant guarding against tunneling: sweeps the upright capsule from a
 // start pose to an end pose (both axis endpoints translate together, no

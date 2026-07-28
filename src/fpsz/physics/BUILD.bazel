@@ -23,6 +23,7 @@ cc_library(
         "physics_world.hpp",
         "projectile.hpp",
         "projectile_kind.hpp",
+        "sim_constants.hpp",
         "slot.hpp",
         "state.hpp",
         "suit.hpp",

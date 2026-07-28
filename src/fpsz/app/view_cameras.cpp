@@ -62,17 +62,21 @@ fpsz::render3d::Camera3D makeMapSelectCamera(fpsz::GameMap const& map) {
     fpsz::render3d::Camera3D cam;
     cam.yaw = k_map_cam_yaw;
     cam.pitch = k_map_cam_pitch;
-    cam.vertical_fov = k_map_cam_vertical_fov;
+    cam.vertical_fov = k_map_cam_vertical_fov;  // unused: orthographic below
     cam.near_mm = k_map_cam_near_mm;
     cam.far_mm = k_map_cam_far_mm;
+    cam.orthographic = true;
     double const diagonal_mm =
         std::sqrt(map.width_m * map.width_m + map.depth_m * map.depth_m) * 1000.0;
-    double const fit_distance_mm =
-        diagonal_mm * 0.5 * k_map_cam_fit_margin / std::tan(k_map_cam_vertical_fov * 0.5);
-    // cameraBasis reads the yaw/pitch set above; the window is wider than tall
-    // for a square map, so the vertical FOV is the binding constraint.
+    // Half-height sized off the diagonal (the largest on-ground span), same
+    // margin as the old perspective fit -- guarantees the whole map clears
+    // the viewport at any reasonable aspect ratio (see view_tuning.hpp).
+    cam.ortho_half_height_mm = diagonal_mm * 0.5 * k_map_cam_fit_margin;
+    // cameraBasis reads the yaw/pitch set above (straight down): forward is
+    // world -z regardless of yaw, so this places the camera directly over the
+    // map centre at a fixed altitude.
     fpsz::render3d::Vec3 const forward = fpsz::render3d::cameraBasis(cam).forward;
-    cam.position = fpsz::render3d::Vec3{0.0, 0.0, 0.0} - forward * fit_distance_mm;
+    cam.position = fpsz::render3d::Vec3{0.0, 0.0, 0.0} - forward * k_map_cam_height_mm;
     return cam;
 }
 

@@ -103,11 +103,26 @@ Mat4 viewMatrix(Camera3D const& camera) {
 }
 
 Mat4 projectionMatrix(Camera3D const& camera, double aspect) {
-    double const tan_half = std::tan(camera.vertical_fov * 0.5);
     double const n = camera.near_mm;
     double const f = camera.far_mm;
 
     Mat4 m{};  // all zeros
+    if (camera.orthographic) {
+        // Parallel projection: w stays 1 (row 3 is untouched identity), so
+        // there is no perspective divide -- x/y scale by the fixed view-volume
+        // half-extents instead of by depth. Depth still maps view z in
+        // [-f, -n] to clip z in [0, 1], matching the perspective path below.
+        double const half_h = camera.ortho_half_height_mm;
+        double const half_w = half_h * aspect;
+        m.at(0, 0) = 1.0 / half_w;
+        m.at(1, 1) = 1.0 / half_h;  // no y-flip; see header note
+        m.at(2, 2) = -1.0 / (f - n);
+        m.at(2, 3) = -n / (f - n);
+        m.at(3, 3) = 1.0;
+        return m;
+    }
+
+    double const tan_half = std::tan(camera.vertical_fov * 0.5);
     m.at(0, 0) = 1.0 / (aspect * tan_half);
     // No y-flip: SDL_GPU NDC is y-up on every backend (it converts for Vulkan
     // internally -- see SDL_gpu.h "Coordinate System" and the header comment).
@@ -121,14 +136,24 @@ Mat4 projectionMatrix(Camera3D const& camera, double aspect) {
 Ray screenRay(Camera3D const& camera, double px, double py, double viewport_w, double viewport_h) {
     CameraBasis const b = cameraBasis(camera);
     double const aspect = viewport_w / viewport_h;
-    double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
-    double const tan_half_h = tan_half_v * aspect;
 
     // Normalized screen coords: sx in [-1,1] (+1 right), sy in [-1,1] (+1 top;
     // py is measured downward, hence the flip).
     double const sx = (2.0 * px / viewport_w) - 1.0;
     double const sy = 1.0 - (2.0 * py / viewport_h);
 
+    if (camera.orthographic) {
+        // Parallel rays: every pixel looks straight along forward; only the
+        // origin walks across the image plane (right/up scaled by the
+        // view-volume half-extents).
+        double const half_h = camera.ortho_half_height_mm;
+        double const half_w = half_h * aspect;
+        Vec3 const origin = camera.position + (b.right * (sx * half_w)) + (b.up * (sy * half_h));
+        return {origin, b.forward};
+    }
+
+    double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
+    double const tan_half_h = tan_half_v * aspect;
     Vec3 const dir =
         normalized((b.right * (sx * tan_half_h)) + (b.up * (sy * tan_half_v)) + b.forward);
     return {camera.position, dir};
@@ -157,8 +182,6 @@ ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w, double view
                           Vec3 const& world_point) {
     CameraBasis const b = cameraBasis(camera);
     double const aspect = viewport_w / viewport_h;
-    double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
-    double const tan_half_h = tan_half_v * aspect;
 
     Vec3 const d = world_point - camera.position;
     double const depth = dot(b.forward, d);  // view-space forward distance
@@ -174,8 +197,21 @@ ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w, double view
     }
 
     // OpenGL-style NDC (y-up); the pixel mapping applies the y-down flip.
-    double const ndc_x = vx / (tan_half_h * depth);
-    double const ndc_y = vy / (tan_half_v * depth);
+    double ndc_x;
+    double ndc_y;
+    if (camera.orthographic) {
+        // No 1/depth term: parallel projection keeps screen-space scale
+        // constant regardless of distance from the camera.
+        double const half_h = camera.ortho_half_height_mm;
+        double const half_w = half_h * aspect;
+        ndc_x = vx / half_w;
+        ndc_y = vy / half_h;
+    } else {
+        double const tan_half_v = std::tan(camera.vertical_fov * 0.5);
+        double const tan_half_h = tan_half_v * aspect;
+        ndc_x = vx / (tan_half_h * depth);
+        ndc_y = vy / (tan_half_v * depth);
+    }
     out.x = (ndc_x + 1.0) * 0.5 * viewport_w;
     out.y = (1.0 - ndc_y) * 0.5 * viewport_h;
     return out;

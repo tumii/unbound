@@ -583,8 +583,8 @@ StructurePrimitive wedge(double cx, double cy, double cz, double hx, double hy, 
     return s;
 }
 
-StructurePrimitive arc(double cx, double cy, double cz, double radius, double sweep,
-                       double length) {
+StructurePrimitive arc(double cx, double cy, double cz, double radius, double sweep, double length,
+                       double thickness = 300.0, ArcEdge edge = ArcEdge::k_straight) {
     StructurePrimitive s;
     s.kind = StructureKind::k_arc;
     s.center_x_mm = cx;
@@ -593,6 +593,8 @@ StructurePrimitive arc(double cx, double cy, double cz, double radius, double sw
     s.radius_mm = radius;
     s.sweep_rad = sweep;
     s.length_mm = length;
+    s.thickness_mm = thickness;
+    s.arc_edge = edge;
     return s;
 }
 
@@ -699,16 +701,50 @@ TEST(CapsuleArcOverlapTest, ConcaveSideNormalPointsTowardAxis) {
     EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);
 }
 
-TEST(CapsuleArcOverlapTest, ConvexSideNormalPointsAwayFromAxis) {
-    // Same pipe, a sphere just outside the shell (r = 4250 > R = 4000): pushed
-    // away from the axis, -z.
-    Vec3<Length> const c = pos(0, 0, -4250);
+TEST(CapsuleArcOverlapTest, OuterWallSitsAtRideRadiusPlusThickness) {
+    // Concave half-pipe, ride surface R = 4000, wall 300mm thick, so the outer
+    // (back) shell is at 4300. A sphere just outside it (r = 4550) is pushed away
+    // from the axis, -z, off the 4300 face.
+    Vec3<Length> const c = pos(0, 0, -4550);
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> contact{};
+    ASSERT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi, 10000), &normal,
+                                  &penetration, &contact));
+    EXPECT_NEAR(normal.z, -1.0, 1e-6);
+    EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);
+    EXPECT_NEAR(asMm(contact.z), -4300.0, 1e-6);
+}
+
+TEST(CapsuleArcOverlapTest, EmbeddedInWallPushesOutNearestFace) {
+    // A sphere centre buried in the 300mm side wall (angle pi/2, +x) at r = 4250
+    // -- 250mm inside the inner face, 50mm from the outer -- is pushed fully out
+    // the nearer (outer) face: its whole radius plus the 50mm depth to that face.
+    Vec3<Length> const c = pos(4250, 0, 0);
     Vec3<double> normal{};
     Length penetration{};
     ASSERT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi, 10000), &normal,
                                   &penetration, nullptr));
-    EXPECT_NEAR(normal.z, -1.0, 1e-6);
-    EXPECT_NEAR(asMm(penetration), 50.0, 1e-6);
+    EXPECT_NEAR(normal.x, 1.0, 1e-6);  // outward, away from the axis
+    EXPECT_NEAR(asMm(penetration), 350.0, 1e-6);
+}
+
+TEST(CapsuleArcOverlapTest, RoundedLipBulgesPastTheFlatCut) {
+    // A quarter-pipe (sweep pi/2) whose angle-0 end sits straight below the axis.
+    // Its flat-cut end face is the radial plane at x = 0 spanning z in
+    // [-4000, -4300]; a rounded lip bulges half the thickness (150mm) past that
+    // plane toward -x (out_tan at angle 0). A 300mm sphere 400mm past the cut
+    // plane at the wall mid-radius clears the straight cut but catches the lip
+    // (whose apex reaches -150 and so within radius of the probe).
+    Vec3<Length> const probe = pos(-400, 0, -4150);
+    Vec3<double> normal{};
+    Length penetration{};
+    EXPECT_FALSE(capsuleArcOverlap(
+        probe, probe, 300.0 * mm, arc(0, 0, 0, 4000, k_pi / 2.0, 10000, 300.0, ArcEdge::k_straight),
+        &normal, &penetration, nullptr));
+    EXPECT_TRUE(capsuleArcOverlap(probe, probe, 300.0 * mm,
+                                  arc(0, 0, 0, 4000, k_pi / 2.0, 10000, 300.0, ArcEdge::k_rounded),
+                                  &normal, &penetration, nullptr));
 }
 
 TEST(CapsuleArcOverlapTest, SweepAngleExcludesUnsweptRegion) {
@@ -721,6 +757,66 @@ TEST(CapsuleArcOverlapTest, SweepAngleExcludesUnsweptRegion) {
                                   &penetration, nullptr));
     EXPECT_FALSE(capsuleArcOverlap(c, c, 300.0 * mm, arc(0, 0, 0, 4000, k_pi / 2.0, 10000), &normal,
                                    &penetration, nullptr));
+}
+
+TEST(CapsuleArcOverlapTest, SweepStartRotatesTheCoveredSpan) {
+    // A half-pipe covering [start, start+pi]. With start 0 the +x side (angle
+    // pi/2) is in-sweep and the -x side (angle 3pi/2) is not; rotating start to
+    // pi swaps which half is solid.
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> const plus_x = pos(3750, 0, 0);    // angle pi/2
+    Vec3<Length> const minus_x = pos(-3750, 0, 0);  // angle 3pi/2
+
+    StructurePrimitive base = arc(0, 0, 0, 4000, k_pi, 10000);
+    EXPECT_TRUE(
+        capsuleArcOverlap(plus_x, plus_x, 300.0 * mm, base, &normal, &penetration, nullptr));
+    EXPECT_FALSE(
+        capsuleArcOverlap(minus_x, minus_x, 300.0 * mm, base, &normal, &penetration, nullptr));
+
+    StructurePrimitive rotated = base;
+    rotated.sweep_start_rad = k_pi;  // covers [pi, 2pi] -> the -x half
+    EXPECT_FALSE(
+        capsuleArcOverlap(plus_x, plus_x, 300.0 * mm, rotated, &normal, &penetration, nullptr));
+    EXPECT_TRUE(
+        capsuleArcOverlap(minus_x, minus_x, 300.0 * mm, rotated, &normal, &penetration, nullptr));
+}
+
+TEST(CapsuleArcOverlapTest, SweepStartWrapsPastZero) {
+    // A quarter span starting at 7pi/4 covers [7pi/4, 9pi/4], i.e. [315deg, 45deg]
+    // wrapping through the zero at the bottom: the bottom (angle 0) is in-sweep,
+    // the +x side (angle pi/2) is not.
+    StructurePrimitive wrapped = arc(0, 0, 0, 4000, k_pi / 2.0, 10000);
+    wrapped.sweep_start_rad = 7.0 * k_pi / 4.0;
+    Vec3<double> normal{};
+    Length penetration{};
+    Vec3<Length> const bottom = pos(0, 0, -3750);  // angle 0
+    Vec3<Length> const plus_x = pos(3750, 0, 0);   // angle pi/2
+    EXPECT_TRUE(
+        capsuleArcOverlap(bottom, bottom, 300.0 * mm, wrapped, &normal, &penetration, nullptr));
+    EXPECT_FALSE(
+        capsuleArcOverlap(plus_x, plus_x, 300.0 * mm, wrapped, &normal, &penetration, nullptr));
+}
+
+TEST(CapsuleArcOverlapTest, ClosedPipeResolvesInnerShellAtEveryClockPosition) {
+    // A closed pipe (sweep 2pi): a sphere inside the hollow, near the inner shell
+    // at any clock position -- including the bottom where a non-closed seam would
+    // be -- is pushed toward the axis, off the inner shell.
+    StructurePrimitive pipe = arc(0, 0, 0, 3000, 2.0 * k_pi, 10000);  // r_lo=3000, r_hi=3300
+    double const rho = 2800.0;  // 200mm inside the inner shell
+    for (double th : {0.0, k_pi / 4.0, k_pi / 2.0, k_pi, 5.0 * k_pi / 4.0, 3.0 * k_pi / 2.0}) {
+        double const sx = rho * std::sin(th);
+        double const sz = -rho * std::cos(th);
+        Vec3<Length> const c = pos(sx, 0, sz);
+        Vec3<double> normal{};
+        Length penetration{};
+        ASSERT_TRUE(capsuleArcOverlap(c, c, 300.0 * mm, pipe, &normal, &penetration, nullptr))
+            << "no contact at angle " << th;
+        // Inward (toward the axis) = the negative radial direction.
+        EXPECT_NEAR(normal.x, -std::sin(th), 1e-6) << "angle " << th;
+        EXPECT_NEAR(normal.z, std::cos(th), 1e-6) << "angle " << th;
+        EXPECT_NEAR(asMm(penetration), 100.0, 1e-6) << "angle " << th;  // 300 - (3000-2800)
+    }
 }
 
 }  // namespace fpsz

@@ -278,6 +278,9 @@ void appendTrack(fpsz::GameMap& map) {
         seg.sweep_rad = (i % 2 == 0) ? k_pi : 3.0 * k_pi_half;  // half / three-quarter
         seg.length_mm = seg_len * k_mm;
         seg.arc_concave = true;
+        // Free-floating in the air: both sweep ends are exposed, so round the
+        // lips (coping) rather than leaving a raw flat cut.
+        seg.arc_edge = fpsz::ArcEdge::k_rounded;
         map.structures.push_back(seg);
     }
 }
@@ -291,9 +294,159 @@ constexpr double k_bridge_chain_half_span_m =
 constexpr double k_house_offset_y_m =
     k_bridge_chain_half_span_m + k_house_bridge_gap_m + k_house_half_fp_m;
 
+// ============================================================================
+// NW speed park -- a launch ramp feeding parallel attach-target lanes. The ramp
+// sits at the NW edge (highest bowl terrain) and drops eastward; eight lanes run
+// east from its foot to the map border. The park floats at a fixed working
+// elevation above the bowl (like the flying track), reached by jetting to the
+// ramp top; the long pipes' eastern ends run into the rising east bowl.
+// Lanes, north (far left) to south (right-most): half-pipe, six yawed walls
+// (0..90 deg), full pipe + rotating-gap parcours. Travel is east (+x).
+//
+// A long, steeply-yawed wall necessarily reaches across neighbouring lanes at
+// this pitch -- that is inherent to the rotating-wall request; overlapping
+// static primitives collide correctly (deepest-penetration push-out), and each
+// wall is still met head-on from its own lane.
+// ============================================================================
+constexpr double k_map_half_m = 800.0;            // east border
+constexpr double k_park_entry_x_m = -330.0;       // lanes begin here, run east
+constexpr double k_park_z_m = 150.0;              // working ride elevation
+constexpr double k_park_lane_y_center_m = 650.0;  // fan centred here in y
+constexpr double k_park_lane_pitch_m = 14.0;      // north-south lane spacing
+constexpr double k_yaw_east = -k_pi_half;         // extrude an arc along world +x
+
+// Ramp: a wedge whose slope rises along local +x, so yaw pi puts the high edge
+// west and the skier runs east downhill. ~400 m run, 120 m drop.
+constexpr double k_ramp_run_m = 400.0;
+constexpr double k_ramp_drop_m = 120.0;
+constexpr double k_ramp_half_w_m = 15.0;  // 30 m wide, comfortable to aim
+constexpr double k_ramp_east_x_m = k_park_entry_x_m - 20.0;
+
+// Half-pipe (lane 1): a U opening up -- sweep pi centred on the bottom via a
+// -pi/2 sweep start -- with rounded coping on both rims.
+constexpr double k_hpipe_radius_m = 4.0;
+
+// Walls (lanes 2-7): six long, high boxes, yaw 0..90 deg in 18 deg steps.
+constexpr int k_wall_count = 6;
+constexpr double k_wall_half_len_m = 20.0;  // 40 m long
+constexpr double k_wall_half_t_m = 0.5;     // 1 m thick
+constexpr double k_wall_half_h_m = 5.0;     // 10 m high
+constexpr double k_wall_center_x_m = k_park_entry_x_m + k_wall_half_len_m + 10.0;
+constexpr double k_wall_yaw_step_rad = k_pi / 10.0;  // 18 deg
+
+// Full pipe + parcours (lane 8): a closed 6 m pipe for ~400 m, then 270-deg
+// segments to the border whose opening rotates 45 deg per segment so the missing
+// quarter walks around the circumference (top, side, bottom, side, ...).
+constexpr double k_fpipe_radius_m = 3.0;
+constexpr double k_fpipe_full_len_m = 400.0;
+constexpr double k_fpipe_seg_len_m = 10.0;
+constexpr double k_pipe_gap_rotation_rad = k_pi / 4.0;  // 45 deg per segment
+
+// The lane-7 wall (yaw 90 deg) runs parallel to world y and crosses the full
+// pipe's plane; it is split around a cutout sized to the pipe's outer shell
+// (ride radius + wall thickness) plus a clearance margin.
+constexpr double k_fpipe_wall_t_m = 0.3;  // matches StructurePrimitive::thickness_mm default
+constexpr double k_fpipe_outer_radius_m = k_fpipe_radius_m + k_fpipe_wall_t_m;
+constexpr double k_wall_gap_margin_m = 0.5;
+constexpr double k_wall_gap_half_m = k_fpipe_outer_radius_m + k_wall_gap_margin_m;
+
+// A concave arc extruded east along +x at the park elevation.
+fpsz::StructurePrimitive eastPipe(double center_x_m, double lane_y_m, double radius_m,
+                                  double length_m, double sweep_rad) {
+    fpsz::StructurePrimitive s;
+    s.kind = fpsz::StructureKind::k_arc;
+    s.center_x_mm = center_x_m * k_mm;
+    s.center_y_mm = lane_y_m * k_mm;
+    s.center_z_mm = (k_park_z_m + radius_m) * k_mm;  // trough at k_park_z_m
+    s.yaw_rad = k_yaw_east;
+    s.radius_mm = radius_m * k_mm;
+    s.sweep_rad = sweep_rad;
+    s.length_mm = length_m * k_mm;
+    s.arc_concave = true;
+    return s;
+}
+
+void appendSpeedPark(fpsz::GameMap& map) {
+    auto const lane_y = [](int i) {
+        return k_park_lane_y_center_m + (3.5 - static_cast<double>(i)) * k_park_lane_pitch_m;
+    };
+
+    // Launch ramp (wedge, yaw pi: high edge west, runs east downhill).
+    double const ramp_half_z = k_ramp_drop_m / 2.0;
+    fpsz::StructurePrimitive ramp =
+        levelBox(k_ramp_east_x_m - k_ramp_run_m / 2.0, k_park_lane_y_center_m,
+                 k_park_z_m + ramp_half_z, k_ramp_run_m / 2.0, k_ramp_half_w_m, ramp_half_z);
+    ramp.kind = fpsz::StructureKind::k_wedge;
+    ramp.yaw_rad = k_pi;
+    map.structures.push_back(ramp);
+
+    // Lane 1: half-pipe (U opening up), rounded coping, to the border.
+    double const hpipe_len = k_map_half_m - k_park_entry_x_m;
+    fpsz::StructurePrimitive hpipe = eastPipe(0.5 * (k_park_entry_x_m + k_map_half_m), lane_y(0),
+                                              k_hpipe_radius_m, hpipe_len, k_pi);
+    hpipe.sweep_start_rad = -k_pi_half;  // centre the sweep on the bottom -> opens up
+    hpipe.arc_edge = fpsz::ArcEdge::k_rounded;
+    map.structures.push_back(hpipe);
+
+    // Lanes 2-7: six long, high walls, yaw 0..90 deg. The last (90 deg) one is
+    // built separately below with a cutout for the full pipe.
+    for (int i = 0; i < k_wall_count - 1; ++i) {
+        fpsz::StructurePrimitive wall =
+            levelBox(k_wall_center_x_m, lane_y(1 + i), k_park_z_m + k_wall_half_h_m,
+                     k_wall_half_len_m, k_wall_half_t_m, k_wall_half_h_m);
+        wall.yaw_rad = static_cast<double>(i) * k_wall_yaw_step_rad;
+        map.structures.push_back(wall);
+    }
+
+    // Perpendicular (90 deg) wall: split into left/right pieces framing the
+    // pipe-width opening plus a top piece capping it; no bottom piece because
+    // the opening already reaches below the wall's own base.
+    {
+        double const wall_yaw = static_cast<double>(k_wall_count - 1) * k_wall_yaw_step_rad;
+        double const wall_cy = lane_y(k_wall_count);
+        double const wall_cz = k_park_z_m + k_wall_half_h_m;
+        double const gap_cy = lane_y(k_wall_count + 1) - wall_cy;  // lane 8 sits one pitch south
+        double const gap_cz = k_fpipe_radius_m - k_wall_half_h_m;  // pipe axis vs wall centre
+
+        double const gap_lo = gap_cy - k_wall_gap_half_m;
+        double const gap_hi = gap_cy + k_wall_gap_half_m;
+        double const wall_lo = -k_wall_half_len_m;
+        double const wall_hi = k_wall_half_len_m;
+
+        auto const wall_piece = [&](double y_off, double y_half, double z_off, double z_half) {
+            fpsz::StructurePrimitive p = levelBox(k_wall_center_x_m, wall_cy + y_off,
+                                                  wall_cz + z_off, y_half, k_wall_half_t_m, z_half);
+            p.yaw_rad = wall_yaw;
+            map.structures.push_back(p);
+        };
+        wall_piece((wall_lo + gap_lo) / 2.0, (gap_lo - wall_lo) / 2.0, 0.0, k_wall_half_h_m);
+        wall_piece((gap_hi + wall_hi) / 2.0, (wall_hi - gap_hi) / 2.0, 0.0, k_wall_half_h_m);
+        double const top_lo = gap_cz + k_wall_gap_half_m;
+        wall_piece(gap_cy, k_wall_gap_half_m, (top_lo + k_wall_half_h_m) / 2.0,
+                   (k_wall_half_h_m - top_lo) / 2.0);
+    }
+
+    // Lane 8: closed full pipe, then rotating 270-deg segments to the border.
+    double const lane = lane_y(7);
+    double const full_end_x = k_park_entry_x_m + k_fpipe_full_len_m;
+    map.structures.push_back(eastPipe(0.5 * (k_park_entry_x_m + full_end_x), lane, k_fpipe_radius_m,
+                                      k_fpipe_full_len_m, 2.0 * k_pi));
+
+    int const seg_count = static_cast<int>((k_map_half_m - full_end_x) / k_fpipe_seg_len_m);
+    for (int i = 0; i < seg_count; ++i) {
+        double const seg_cx = full_end_x + (static_cast<double>(i) + 0.5) * k_fpipe_seg_len_m;
+        fpsz::StructurePrimitive seg =
+            eastPipe(seg_cx, lane, k_fpipe_radius_m, k_fpipe_seg_len_m, 3.0 * k_pi_half);
+        seg.sweep_start_rad = static_cast<double>(i) * k_pipe_gap_rotation_rad;
+        seg.arc_edge = fpsz::ArcEdge::k_rounded;  // exposed gap edges -> coping
+        map.structures.push_back(seg);
+    }
+}
+
 void appendStructures(fpsz::GameMap& map) {
     appendBridge(map);
     appendTrack(map);
+    appendSpeedPark(map);
     // A mirrored north/south house pair, straddling the deck's x=0 centerline so
     // exiting either end of the bridge leads straight into a house.
     appendHouse(map, 0.0, k_house_offset_y_m, 1.0);    // north

@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/render/visuals.hpp"
@@ -503,7 +503,8 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
                 int const k_samples = 32;
                 double x_min = 1e18, x_max = -1e18, z_min = 1e18, z_max = -1e18;
                 for (int i = 0; i <= k_samples; ++i) {
-                    double const a = sp.sweep_rad * static_cast<double>(i) / k_samples;
+                    double const a =
+                        sp.sweep_start_rad + sp.sweep_rad * static_cast<double>(i) / k_samples;
                     double const lx = sp.radius_mm * std::sin(a);
                     double const lz = -sp.radius_mm * std::cos(a);
                     x_min = std::min(x_min, lx);
@@ -777,7 +778,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 }
 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y) {
+                      Vec3d const* spawn_point, bool marker_is_remembered, float mouse_x,
+                      float mouse_y) {
     constexpr int k_grid_samples = 60;
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
@@ -841,15 +843,29 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, Game
         float const py =
             static_cast<float>(camera.origin_screen_y + spawn_point->y * camera.pixels_per_mm);
 
-        // Crosshair marker at the chosen spawn point.
-        SDL_SetRenderDrawColor(renderer, 255, 220, 60, 255);
-        SDL_RenderLine(renderer, px - 8, py, px + 8, py);
-        SDL_RenderLine(renderer, px, py - 8, px, py + 8);
-
-        // Live preview line out to the current mouse position, showing
-        // the slice direction that would be picked by clicking now.
-        SDL_SetRenderDrawColor(renderer, 255, 220, 60, 160);
-        SDL_RenderLine(renderer, px, py, mouse_x, mouse_y);
+        if (marker_is_remembered) {
+            // Saved spawn from last time: a bigger cyan crosshair + a ring so it
+            // reads as "the remembered spot", distinct from a live pick. No
+            // preview line -- no direction is being chosen here.
+            SDL_SetRenderDrawColor(renderer, 64, 191, 255, 255);
+            SDL_RenderLine(renderer, px - 11, py, px + 11, py);
+            SDL_RenderLine(renderer, px, py - 11, px, py + 11);
+            constexpr double k_two_pi = 6.28318530717958647692;
+            for (int i = 0; i < 16; ++i) {
+                double const a0 = k_two_pi * i / 16.0;
+                double const a1 = k_two_pi * (i + 1) / 16.0;
+                SDL_RenderLine(renderer, px + std::cos(a0) * 7.0f, py + std::sin(a0) * 7.0f,
+                               px + std::cos(a1) * 7.0f, py + std::sin(a1) * 7.0f);
+            }
+        } else {
+            // Live pick: yellow crosshair + a preview line out to the cursor,
+            // showing the slice direction that clicking now would choose.
+            SDL_SetRenderDrawColor(renderer, 255, 220, 60, 255);
+            SDL_RenderLine(renderer, px - 8, py, px + 8, py);
+            SDL_RenderLine(renderer, px, py - 8, px, py + 8);
+            SDL_SetRenderDrawColor(renderer, 255, 220, 60, 160);
+            SDL_RenderLine(renderer, px, py, mouse_x, mouse_y);
+        }
     }
 }
 
