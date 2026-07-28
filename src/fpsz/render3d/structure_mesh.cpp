@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "src/fpsz/world/structure_primitive.hpp"
 
@@ -100,30 +101,110 @@ void addWedge(StructureMesh& mesh, LocalToWorld const& x, double hx, double hy, 
     addTri(mesh, x.point(d), x.point(f), x.point(c), x.normal({0, 1, 0}));   // +y side
 }
 
-// Arc: a circular arc about the local-y axis, extruded by `length` along y.
-// Angle 0 sits directly below the axis and sweeps toward local +x/+z.
-void addArc(StructureMesh& mesh, LocalToWorld const& x, double radius, double sweep, double length,
-            bool concave, int segments) {
-    int const segs = std::max(2, segments);
-    double const half_len = length * 0.5;
-    double const da = sweep / static_cast<double>(segs);
-    // Outward normal faces the axis for a concave ride, away for convex.
-    double const facing = concave ? -1.0 : 1.0;
+// Local radial unit direction at sweep angle `a`: angle 0 points straight down
+// (-z), sweeping toward local +x/+z. The extrusion axis is local y.
+Vec3d arcRadial(double a) { return {std::sin(a), 0.0, -std::cos(a)}; }
+// Local tangent (increasing-angle) direction at sweep angle `a`.
+Vec3d arcTangent(double a) { return {std::cos(a), 0.0, std::sin(a)}; }
 
-    auto radial = [&](double a) { return Vec3d{std::sin(a), 0.0, -std::cos(a)}; };
+// One cylindrical shell of a pipe at `radius`, its outward normal facing away
+// from the axis when `sign` is +1, toward it when -1.
+void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, double start,
+                 double sweep, double half_len, int segs, double sign) {
+    double const da = sweep / static_cast<double>(segs);
     for (int i = 0; i < segs; ++i) {
-        double const a0 = static_cast<double>(i) * da;
-        double const a1 = static_cast<double>(i + 1) * da;
-        Vec3d const d0 = radial(a0);
-        Vec3d const d1 = radial(a1);
+        double const a0 = start + static_cast<double>(i) * da;
+        double const a1 = start + static_cast<double>(i + 1) * da;
+        Vec3d const d0 = arcRadial(a0);
+        Vec3d const d1 = arcRadial(a1);
         Vec3d const p0{radius * d0.x, -half_len, radius * d0.z};
         Vec3d const p1{radius * d0.x, half_len, radius * d0.z};
         Vec3d const p2{radius * d1.x, half_len, radius * d1.z};
         Vec3d const p3{radius * d1.x, -half_len, radius * d1.z};
-        Vec3d const dm = radial((a0 + a1) * 0.5);
-        Vec3d const n{facing * dm.x, 0.0, facing * dm.z};
-        addLocalQuad(mesh, x, p0, p1, p2, p3, n);
+        Vec3d const dm = arcRadial((a0 + a1) * 0.5);
+        addLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z});
     }
+}
+
+// One annular end face of a pipe at y == `y` (outward normal +y or -y per
+// `sign`), the ring between the inner and outer shells across the sweep.
+void addArcEndRing(StructureMesh& mesh, LocalToWorld const& x, double r_lo, double r_hi,
+                   double start, double sweep, double y, int segs, double sign) {
+    double const da = sweep / static_cast<double>(segs);
+    Vec3d const n{0.0, sign, 0.0};
+    for (int i = 0; i < segs; ++i) {
+        Vec3d const d0 = arcRadial(start + static_cast<double>(i) * da);
+        Vec3d const d1 = arcRadial(start + static_cast<double>(i + 1) * da);
+        addLocalQuad(mesh, x, {r_lo * d0.x, y, r_lo * d0.z}, {r_hi * d0.x, y, r_hi * d0.z},
+                     {r_hi * d1.x, y, r_hi * d1.z}, {r_lo * d1.x, y, r_lo * d1.z}, n);
+    }
+}
+
+// The finished edge at one sweep end (angle `a`, whose outward tangent is
+// `tan_sign * arcTangent(a)`): either a flat radial cut joining the two shells,
+// or a rounded lip -- a half-cylinder of radius (r_hi-r_lo)/2 bulging outward.
+void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r_lo, double r_hi,
+                  double half_len, double tan_sign, ArcEdge edge, int cap_segs) {
+    Vec3d const rad = arcRadial(a);
+    Vec3d const out_tan{tan_sign * arcTangent(a).x, 0.0, tan_sign * arcTangent(a).z};
+    if (edge == ArcEdge::k_straight) {
+        addLocalQuad(mesh, x, {r_lo * rad.x, -half_len, r_lo * rad.z},
+                     {r_hi * rad.x, -half_len, r_hi * rad.z},
+                     {r_hi * rad.x, half_len, r_hi * rad.z}, {r_lo * rad.x, half_len, r_lo * rad.z},
+                     out_tan);
+        return;
+    }
+    // Rounded lip: sweep a profile point from the outer shell edge (phi 0) to the
+    // inner one (phi pi), bulging along out_tan, extruded across the length.
+    double const r_mid = 0.5 * (r_lo + r_hi);
+    double const half_t = 0.5 * (r_hi - r_lo);
+    Vec3d const center{r_mid * rad.x, 0.0, r_mid * rad.z};
+    auto profile = [&](double phi) {
+        return Vec3d{std::cos(phi) * rad.x + std::sin(phi) * out_tan.x, 0.0,
+                     std::cos(phi) * rad.z + std::sin(phi) * out_tan.z};
+    };
+    double const dphi = std::numbers::pi / static_cast<double>(cap_segs);
+    for (int i = 0; i < cap_segs; ++i) {
+        Vec3d const u0 = profile(static_cast<double>(i) * dphi);
+        Vec3d const u1 = profile(static_cast<double>(i + 1) * dphi);
+        Vec3d const nm = profile((static_cast<double>(i) + 0.5) * dphi);
+        addLocalQuad(mesh, x, {center.x + half_t * u0.x, -half_len, center.z + half_t * u0.z},
+                     {center.x + half_t * u0.x, half_len, center.z + half_t * u0.z},
+                     {center.x + half_t * u1.x, half_len, center.z + half_t * u1.z},
+                     {center.x + half_t * u1.x, -half_len, center.z + half_t * u1.z}, nm);
+    }
+}
+
+// Arc: a thick-walled pipe. The ride surface stays at `radius`; the wall's
+// other shell sits `thickness` away on the non-ride side (outward for a concave
+// ride, inward for convex). Inner + outer shells, two annular end faces, and a
+// finished edge (flat or rounded) at each sweep end.
+void addArc(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const& arc,
+            int segments) {
+    int const segs = std::max(2, segments);
+    double const half_len = arc.length_mm * 0.5;
+    double const start = arc.sweep_start_rad;
+    double const sweep = arc.sweep_rad;
+    bool const closed = sweep >= 2.0 * std::numbers::pi - 1e-9;
+    double const thickness = std::max(0.0, arc.thickness_mm);
+    double const r_lo = arc.arc_concave ? arc.radius_mm : std::max(0.0, arc.radius_mm - thickness);
+    double const r_hi = arc.arc_concave ? arc.radius_mm + thickness : arc.radius_mm;
+
+    // Degenerate (zero) wall: a single ride shell, normal on the ride side.
+    if (r_hi - r_lo < 1e-6) {
+        addArcShell(mesh, x, arc.radius_mm, start, sweep, half_len, segs,
+                    arc.arc_concave ? -1.0 : 1.0);
+        return;
+    }
+
+    addArcShell(mesh, x, r_lo, start, sweep, half_len, segs, -1.0);  // inner
+    addArcShell(mesh, x, r_hi, start, sweep, half_len, segs, 1.0);   // outer
+    if (closed) return;  // a closed ring has no end faces or edge lips
+    addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, half_len, segs, 1.0);
+    addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, -half_len, segs, -1.0);
+    int const cap_segs = std::max(2, k_arc_edge_segments);
+    addArcEndCap(mesh, x, start, r_lo, r_hi, half_len, -1.0, arc.arc_edge, cap_segs);
+    addArcEndCap(mesh, x, start + sweep, r_lo, r_hi, half_len, 1.0, arc.arc_edge, cap_segs);
 }
 
 }  // namespace
@@ -142,7 +223,7 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                 addWedge(mesh, x, s.half_x_mm, s.half_y_mm, s.half_z_mm);
                 break;
             case StructureKind::k_arc:
-                addArc(mesh, x, s.radius_mm, s.sweep_rad, s.length_mm, s.arc_concave, arc_segments);
+                addArc(mesh, x, s, arc_segments);
                 break;
         }
     }

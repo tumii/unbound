@@ -100,13 +100,29 @@ follow-ups below remain.
 
 ## Refactor / architecture
 
-- **Bazel target-cut review — analysis done, not yet implemented.**
-  `docs/ANALYSIS-bazel-targets.md` — primary finding is `physics` bundling
-  data headers with algorithm `.cpp`s, forcing render/input/net/sync to link
-  the whole sim kernel just to name `WorldState`/`PlayerState`; recommends
-  extracting a `physics:data` leaf target first (~0.5-1 day), then repointing
-  the five data-only consumers at it (~0.5 day). Awaits a greenlight to
-  execute.
+- **Tuning-constant rebuild fanout — FIXED at the header level.** The feel knobs
+  in `physics/constants.hpp` were pulled by `state.hpp` (the most-included
+  header), so retuning rebuilt nearly the whole tree. Split: the fundamental,
+  interface-facing quantities (tick, gravity, shield pool) now live in
+  `physics/sim_constants.hpp`, which the DATA/interface headers (`state.hpp`,
+  render/net/sync/app) include; `constants.hpp` re-exports it and holds only the
+  tuning knobs, included from `.cpp` (and `physics_world.hpp`'s two
+  `resolveImpact*` default args) alone. Measured: a `constants.hpp` edit rebuilds
+  ~16 actions vs ~46 for a `sim_constants.hpp` edit. GUI affordance thresholds
+  are no longer read as raw constants either — `isWalkableFace` /
+  `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
+- **Bazel target-cut review — still pending (separate from the header fix
+  above).** `docs/ANALYSIS-bazel-targets.md` — `physics` still bundles data
+  headers with algorithm `.cpp`s in one cc_library, so a data-only consumer
+  still *links* the whole sim kernel (the header split fixed compile fanout, not
+  link granularity). Extract a `physics:data` leaf target, then repoint the
+  data-only consumers at it. Awaits a greenlight to execute.
+- **`physics_world.hpp` still includes `constants.hpp`** for the
+  `k_impact_bounce_fraction` default args on `resolveImpactVelocity`/
+  `resolveWallImpact`, so the sim-driver TUs (session/server/client/world_step)
+  still recompile on a tuning edit. Dropping it needs those to become overloads
+  (2-arg + 3-arg) with the default sourced in the `.cpp`. Small, deferred — the
+  dominant `state.hpp` fanout is already gone.
 
 ## 3D render path (deferred, non-blocking)
 
@@ -197,20 +213,67 @@ detailed plans come after PLAN-structures. Interdependencies noted.
   map in-game); dying (or pressing K) shows the map with a 3 s respawn
   countdown — keeping the old position spawns after 3 s, picking a new one
   resets the countdown.
+  **Done (2026-07-27):** spawn position+direction is remembered app-side
+  across the whole session (main.cpp's `remembered_spawn`) — the map screen
+  shows a bigger, distinctly-colored (cyan, vs. the yellow active-pick
+  marker) marker at it. Three ways to reuse it with no new click: Enter,
+  the rebindable `bind_respawn` key (default K — pressing it once opens the
+  map, again with a remembered spawn set confirms it, so "K, K" quick-
+  respawns), or the mouse-only "Spawn Here" ImGui button (bottom-center of
+  the map screen; also confirms a freshly two-click-picked point when one is
+  mid-pick). A click still starts a fresh pick. The map-select camera is now
+  a true top-down orthographic projection (camera3d.hpp
+  `Camera3D::orthographic` + a matching parallel-ray `screenRay`/
+  `worldToScreen` path), removing the old tilted-perspective placement
+  error. The suit/loadout picker has clickable, vertically-stacked ImGui
+  buttons (top-right, highlighted selection) alongside the still-live 1/2/3
+  keys.
+  **Remaining:** the death/K screen still jumps straight into the picker —
+  no 3 s auto-respawn countdown yet (confirm is manual: click or Enter); no
+  M-key map overlay while alive; map overview/minimap/web view (still
+  blocked on "Map overview functionality" above).
 
 ## Hygiene
 
 - **Wall-ride steering — deferred edges.** The surface-relative attach ride
   (physics_world.cpp `step()`, gated on an attached steep structure face,
   unclamped only) is horizontal/vertical-face tuned. Open follow-ups: (a)
-  continuing a ride across a *convex* seam or past vertical onto an overhang is
-  still bounded by the fresh-attach angle gate + the curved-face centripetal
-  hold (surface_contact.cpp) — a smooth transfer between adjacent faces isn't
-  modelled; (b) `move_forward`/`move_back` are intentionally ignored while
-  attached (heading is forward, left/right pick the line) — revisit if
-  climb/descend-on-W/S is wanted; (c) the 45° line rotation
-  (`k_wall_steer_cos`/`k_wall_steer_sin`) and the min/detach speeds are loose
-  seeds pending playtest.
+  `move_forward`/`move_back` now engage the ride line exactly like left/right
+  do (any of W/A/S/D commits to `wall_line` and turns on the edge filter +
+  carve; W/S alone sit at the unrotated roll-corrected baseline, A/D rotate
+  ±45° from it) — but W/S still never *drive or climb* the body the way
+  left/right's ±45° rotation does; only a genuine "reverse" affordance (if one
+  is ever wanted) remains unimplemented, not the line-engage itself; (b) the
+  45° line rotation (`k_wall_steer_cos`/`k_wall_steer_sin`) is a loose seed
+  pending playtest.
+- **Directional ski filter differs between terrain and an attached ride
+  (deliberate).** Terrain skiing (`skiDirectionalAccel`, movement.cpp) filters
+  only ski friction onto the held axis; an attached wall/pipe ride's edge
+  (`filterOffLineAccel`, physics_world.cpp, Phase 3 of the former omni-ski
+  plan) filters the *whole* tangential acceleration, gravity included. Decided
+  rather than unified: applying the wider filter to terrain would change
+  long-proven feel, a separate call from the attached-ride rework. Revisit at
+  playtest if the inconsistency itself reads as a problem.
+- **Adhesion budget is a one-tick measurement.** `requiredAttachPull`
+  (physics_world.cpp) reads the face rotation between the tick's start and end
+  normals, so a curve tight enough to turn substantially *within* one 10 ms tick
+  is under-measured — the sweep's substep count, not one end-of-tick delta,
+  would be the honest sampling. Only matters at very high speed on very tight
+  geometry; revisit if a real map hits it. Related: a body the budget drops
+  while still inside the fresh-attach band can re-grab and be dropped again for
+  a few ticks while it separates (harmless flicker of `structure_supported`, no
+  position effect) — give it a one-shot suppression if it ever shows.
+- **Surface-following redundancy.** The attached ride has three things keeping a
+  body on a face: the push-out (hard constraint), the gap-tracking spring
+  (`k_attach_track_spring`), and the per-tick speed-preserving rotation
+  (`rotateVelocityOntoFace`). On a face curving *into* the body the push-out
+  fires every tick and does most of the work, so the rotation only really earns
+  its keep on faces curving away. Measured: with the rotation the ride velocity
+  stays within ~1% of the tangent plane, without it ~4%, with neither it ~23%.
+  If the push-out's `resolveImpactVelocity` per-tick tax ever shows in playtest,
+  the fix is to let a continuing ride skip the contact's *velocity* resolution
+  (position push-out only) — tried and reverted here, it moved the measured
+  energy audit by ~0.1% and was not worth the risk.
 - **`buildBillboardQuad` has no consumer**: implemented and tested
   (render3d/primitives) but nothing in the app calls it — wire it up for its
   intended camera-facing sprite use (particles/effects) or drop it.
@@ -226,19 +289,8 @@ detailed plans come after PLAN-structures. Interdependencies noted.
 ## Playtest-confirm backlog
 
 Changes that landed but the user may not have re-verified since:
-- Per-player **effect color** (`effect_color`): skiing glows the capsule's
-  bottom cap and tints the jet trail, in both render paths; roster-propagated,
-  so a remote machine sees your chosen color. Confirm local + networked.
 - Remote-entity interpolation + own-shot prediction feel.
 - Correction smoothing feel on a jittery link.
 - Two-machine LAN play generally (the transport only became LAN-capable after
   the INADDR_ANY fix; earlier "two-machine" tests were same-host).
-- **In-game config menu** (`bind_open_menu`, default Escape): schema-driven
-  ImGui modal — re-confirm after the playtest-fix round: mouselook capture
-  releases while open under **3D** too (the third/first mouselook + fly-camera
-  consumers now honor the menu, not just the 2D path); numeric fields
-  click-to-type and clamp; "save as" defaults to the selected config's name;
-  and player **identity** (name/color/effect_color) now applies **live** in
-  local, host and client play (roster/nameplate/capsule colors update mid-
-  session) — confirm networked identity propagates to the other machine.
-  Other launch-only sections still say "restart to apply".
+

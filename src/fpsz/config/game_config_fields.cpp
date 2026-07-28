@@ -46,6 +46,7 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"bind_weapon_4", ConfigSection::k_keys, BindingField{&GameConfig::bind_weapon_4}},
         {"bind_weapon_5", ConfigSection::k_keys, BindingField{&GameConfig::bind_weapon_5}},
         {"bind_open_menu", ConfigSection::k_keys, BindingField{&GameConfig::bind_open_menu}},
+        {"bind_respawn", ConfigSection::k_keys, BindingField{&GameConfig::bind_respawn}},
     };
     return k_table;
 }

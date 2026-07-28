@@ -37,6 +37,7 @@
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/surface_contact.hpp"
 #include "src/fpsz/render/hud.hpp"
 #include "src/fpsz/render/renderer.hpp"
@@ -121,6 +122,7 @@ int main(int argc, char** argv) {
     SDL_Scancode toggle_slice_view_keys[2];
     SDL_Scancode weapon_keys[5][2];
     SDL_Scancode open_menu_keys[2];
+    SDL_Scancode respawn_keys[2];
     auto const apply_bindings = [&] {
         resolveAction(config.bind_move_left, &bindings.move_left);
         resolveAction(config.bind_move_right, &bindings.move_right);
@@ -139,6 +141,7 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_weapon_4, weapon_keys[3]);
         resolveBinding(config.bind_weapon_5, weapon_keys[4]);
         resolveBinding(config.bind_open_menu, open_menu_keys);
+        resolveBinding(config.bind_respawn, respawn_keys);
     };
     apply_bindings();
     constexpr fpsz::WeaponType k_weapon_slots[5] = {
@@ -428,6 +431,13 @@ int main(int argc, char** argv) {
     // apply_mouse_mode and the input-sampling block below).
     fpsz::app::ConfigMenuState config_menu;
     fpsz::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
+    // The last CONFIRMED spawn point + facing (client intent, not sim state --
+    // the sim only ever sees the RespawnRequest a confirm publishes). Persists
+    // across deaths/respawns for the whole session: the map screen shows it as
+    // a marker and a confirm with no click reuses it, so a click is only
+    // needed to pick a genuinely NEW spot. Unset until the first respawn ever
+    // confirms one.
+    std::optional<fpsz::Slice> remembered_spawn;
     // Persists across respawns (only changed by pressing 1/2/3), not
     // reset every time the bird's-eye flow is entered.
     fpsz::SuitType pending_suit_type = fpsz::SuitType::k_light;
@@ -627,6 +637,61 @@ int main(int argc, char** argv) {
         }
         return false;
     };
+
+    // Suit display name for the loadout picker below: reads the game's own
+    // suit tables (physics/suit.hpp), never a duplicated string.
+    auto const suit_display_name = [](fpsz::SuitType suit_type) -> std::string_view {
+        switch (suit_type) {
+            case fpsz::SuitType::k_light:
+                return fpsz::LightSuit::name();
+            case fpsz::SuitType::k_medium:
+                return fpsz::MediumSuit::name();
+            case fpsz::SuitType::k_heavy:
+                return fpsz::HeavySuit::name();
+        }
+        return fpsz::LightSuit::name();
+    };
+
+    // Finishes a respawn at `point` facing `direction`: shared tail of the
+    // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
+    // confirm. Publishes the RespawnRequest, resets render-side trail state,
+    // and remembers the spawn for next time.
+    auto const confirm_respawn = [&](fpsz::Vec3d const& point, fpsz::Vec3d const& direction) {
+        // Local play: the slice is player-chosen. Networked: keep the shared
+        // fixed slice (the host owns the world slice; the client inherits it
+        // from snapshots).
+        if (net.mode == NetMode::k_local) {
+            active_slice = fpsz::Slice{point, direction};
+        }
+        min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
+        camera.pixels_per_mm = std::min(camera.pixels_per_mm, fpsz::k_max_pixels_per_mm);
+        camera.pixels_per_mm = std::max(camera.pixels_per_mm, min_pixels_per_mm);
+
+        fpsz::RespawnRequest respawn;
+        respawn.request_id = next_respawn_request_id++;
+        respawn.initial_state = fpsz::makeSpawnState(map, point.x, point.y, pending_suit_type);
+        respawn.slice = active_slice;
+        respawn_buffer.publish(respawn);
+        // Suppress the death re-trigger until this respawn's fresh (alive)
+        // snapshot actually arrives -- see awaiting_respawn's declaration.
+        awaiting_respawn = true;
+
+        trail.clear();
+        last_trail_tick_ns = -1;
+        projectile_trails.clear();
+        last_projectile_trail_tick_ns = -1;
+        app_mode = fpsz::AppMode::k_playing;
+        if (view_mode != ViewMode::k_side) {
+            // Fresh life in a mouselook view: re-seed the mouselook heading
+            // from the direction just confirmed so the first frames face the
+            // way the player picked/remembered.
+            look_heading_yaw = std::atan2(direction.y, direction.x);
+            look_view_pitch = 0.0;
+        }
+        apply_mouse_mode();  // playing again: mouselook may re-grab
+
+        remembered_spawn = fpsz::Slice{point, direction};
+    };
     // Set by the X/Z handlers, consumed at the TOP of the frame loop (never
     // mid-frame): a request to swap the render backend on the live window. The
     // swap reads the current render3d to know the direction.
@@ -728,10 +793,21 @@ int main(int argc, char** argv) {
                 }
                 apply_mouse_mode();
             }
+            // bind_respawn (default K): opens the map-select screen while
+            // playing, exactly like it always has. Pressed AGAIN once there
+            // (already k_birds_eye_select_spawn) with a remembered spawn set,
+            // it confirms that spawn instead -- "K, K" quick-respawns with no
+            // mouse. Mid-pick (k_birds_eye_select_direction) it does nothing;
+            // the second click is what commits a freshly-picked point there.
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_K) {
-                app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
-                apply_mouse_mode();  // map select is cursor-driven: release mouselook
+                matchesBinding(event.key.scancode, respawn_keys)) {
+                if (app_mode == fpsz::AppMode::k_playing) {
+                    app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
+                    apply_mouse_mode();  // map select is cursor-driven: release mouselook
+                } else if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn &&
+                           remembered_spawn) {
+                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                }
             }
             // F5 toggles the debug fly camera (3D path only); relative mouse
             // mode grabs the cursor for look while active (owned by
@@ -794,6 +870,16 @@ int main(int argc, char** argv) {
                 } else if (event.key.scancode == SDL_SCANCODE_3) {
                     pending_suit_type = fpsz::SuitType::k_heavy;
                 }
+            }
+            // Confirm-without-clicking: reuse the remembered spawn instead of
+            // picking a new one. Only live at the very start of the picker
+            // (before this session's first click) -- once a NEW point is
+            // mid-pick (k_birds_eye_select_direction) Enter has no meaning,
+            // the second click is what commits it.
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_RETURN &&
+                app_mode == fpsz::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
+                confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
             // Gated to k_playing -- the exact opposite condition from
             // the suit picker above, so the two bindings never collide
@@ -871,48 +957,7 @@ int main(int argc, char** argv) {
                             double const dir_len = std::sqrt(fpsz::dot(direction, direction));
                             direction = dir_len > 1e-6 ? direction * (1.0 / dir_len)
                                                        : fpsz::Vec3d{1.0, 0.0, 0.0};
-
-                            // Local play: the slice is player-chosen. Networked: keep
-                            // the shared fixed slice (the host owns the world slice;
-                            // the client inherits it from snapshots).
-                            if (net.mode == NetMode::k_local) {
-                                active_slice = fpsz::Slice{pending_spawn_point, direction};
-                            }
-                            min_pixels_per_mm =
-                                fpsz::minPixelsPerMm(map, active_slice, window_width);
-                            camera.pixels_per_mm =
-                                std::min(camera.pixels_per_mm, fpsz::k_max_pixels_per_mm);
-                            camera.pixels_per_mm =
-                                std::max(camera.pixels_per_mm, min_pixels_per_mm);
-
-                            fpsz::RespawnRequest respawn;
-                            respawn.request_id = next_respawn_request_id++;
-                            respawn.initial_state =
-                                fpsz::makeSpawnState(map, pending_spawn_point.x,
-                                                     pending_spawn_point.y, pending_suit_type);
-                            respawn.slice = active_slice;
-                            respawn_buffer.publish(respawn);
-                            // Suppress the death re-trigger until this respawn's
-                            // fresh (alive) snapshot actually arrives -- see
-                            // awaiting_respawn's declaration.
-                            awaiting_respawn = true;
-
-                            trail.clear();
-                            last_trail_tick_ns = -1;
-                            projectile_trails.clear();
-                            last_projectile_trail_tick_ns = -1;
-                            app_mode = fpsz::AppMode::k_playing;
-                            if (view_mode != ViewMode::k_side) {
-                                // Fresh life in a mouselook view: the session
-                                // preserved free heading across the respawn
-                                // (no new constraint request needed); re-seed
-                                // the mouselook heading from the direction
-                                // just picked so the first frames fly the way
-                                // the player pointed.
-                                look_heading_yaw = std::atan2(direction.y, direction.x);
-                                look_view_pitch = 0.0;
-                            }
-                            apply_mouse_mode();  // playing again: mouselook may re-grab
+                            confirm_respawn(pending_spawn_point, direction);
                         }
                     }
                     // Firing itself (app_mode == k_playing) needs no
@@ -1051,8 +1096,8 @@ int main(int argc, char** argv) {
         std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp);
 
         // Dead or bodiless -- "triggers the respawn screen": reuses the
-        // same bird's-eye picker the K key opens manually, rather than a
-        // separate death screen, since the dead ego simply isn't worth
+        // same bird's-eye picker bind_respawn (default K) opens manually,
+        // rather than a separate death screen, since the dead ego simply isn't worth
         // rendering until a fresh respawn picks a new spawn point/suit.
         // "No body" (unspawned client / any pruned dead agent, the host ego
         // included) is explicit via has_body.
@@ -1207,6 +1252,80 @@ int main(int argc, char** argv) {
         if (fpsz::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
 
+        // Map-select loadout picker: a clickable alternative to the 1/2/3
+        // keys (both stay live -- the key handler above sets the same
+        // pending_suit_type this does). Suit names come from the suit
+        // tables (physics/suit.hpp) via suit_display_name, not a duplicated
+        // string literal. Anchored by its top-right corner to the viewport's
+        // top-right (pivot (1,0)); play mode's own top-right HUD widget never
+        // shows at the same time as this (map_select only), so there's no
+        // collision.
+        if (!config_menu.open && app_mode != fpsz::AppMode::k_playing) {
+            ImGui::SetNextWindowPos(
+                ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px,
+                       k_loadout_panel_margin_px),
+                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+            ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+            ImGui::TextUnformatted("Suit (1/2/3):");
+            fpsz::SuitType const choices[] = {fpsz::SuitType::k_light, fpsz::SuitType::k_medium,
+                                              fpsz::SuitType::k_heavy};
+            for (int i = 0; i < 3; ++i) {
+                bool const selected = pending_suit_type == choices[i];
+                if (selected) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                }
+                std::string const label =
+                    std::to_string(i + 1) + ": " + std::string(suit_display_name(choices[i]));
+                ImGui::PushID(i);
+                // One per row (no SameLine): stacked vertically.
+                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) {
+                    pending_suit_type = choices[i];
+                }
+                ImGui::PopID();
+                if (selected) ImGui::PopStyleColor();
+            }
+            ImGui::End();
+        }
+
+        // Mouse-only "Spawn Here" confirm: the current selection is whatever
+        // a click/Enter/bind_respawn would confirm right now -- the point +
+        // cursor-hover direction if a NEW spot is mid-pick
+        // (k_birds_eye_select_direction), else the remembered spawn (same
+        // rule as Enter/bind_respawn's second press). Disabled with nothing
+        // to confirm (fresh install, never spawned yet, and nothing picked).
+        if (!config_menu.open && app_mode != fpsz::AppMode::k_playing) {
+            std::optional<fpsz::Slice> current_selection;
+            if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
+                std::optional<fpsz::Vec3d> const cursor_world =
+                    render3d ? pick_map_world(mouse_x, mouse_y)
+                             : std::optional<fpsz::Vec3d>(
+                                   fpsz::birdsEyeScreenToWorld(birds_eye_camera, mouse_x, mouse_y));
+                if (cursor_world) {
+                    fpsz::Vec3d direction = *cursor_world - pending_spawn_point;
+                    direction.z = 0.0;
+                    double const dir_len = std::sqrt(fpsz::dot(direction, direction));
+                    direction =
+                        dir_len > 1e-6 ? direction * (1.0 / dir_len) : fpsz::Vec3d{1.0, 0.0, 0.0};
+                    current_selection = fpsz::Slice{pending_spawn_point, direction};
+                }
+            } else {
+                current_selection = remembered_spawn;
+            }
+
+            ImGui::SetNextWindowPos(
+                ImVec2(static_cast<float>(window_width) * 0.5f,
+                       static_cast<float>(window_height) - k_loadout_panel_margin_px),
+                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+            ImGui::Begin("Respawn", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
+            ImGui::BeginDisabled(!current_selection.has_value());
+            if (ImGui::Button("Spawn Here", ImVec2(160.0f, 0.0f)) && current_selection) {
+                confirm_respawn(current_selection->origin, current_selection->direction);
+            }
+            ImGui::EndDisabled();
+            ImGui::End();
+        }
+
         // Live identity: a menu edit to name/color/effect_color (or a `player`
         // domain load) diffs against the last-published local_identity, so it
         // takes effect immediately -- the ego's own capsule/trail tint here,
@@ -1239,11 +1358,13 @@ int main(int argc, char** argv) {
         hud_state.app_mode = app_mode;
         hud_state.pending_suit_type = pending_suit_type;
         hud_state.fps = fps;
+        hud_state.max_fps = config.max_render_fps;
         hud_state.timing = timing;
         hud_state.projectile_count = static_cast<int>(projectiles.size());
         hud_state.ping = ping_buffer.read();
         fpsz::drawPlayerDebugPanel(hud_state);
         fpsz::drawPingOverlay(hud_state);
+        fpsz::drawFpsOverlay(hud_state);
         fpsz::drawStatusBars(hud_state, window_width, window_height);
         fpsz::drawSpeedGauge(hud_state, window_width, window_height);
         fpsz::drawWeaponHud(hud_state, window_width, window_height);
@@ -1471,21 +1592,20 @@ int main(int argc, char** argv) {
                 }
             } else {
                 // Map-select respawn preview, mirroring the 2D birds-eye
-                // view's spawn dot + slice-direction line "in spirit": only
-                // once a spawn point is chosen (k_birds_eye_select_direction, the
-                // same gate as the 2D spawn_marker below) show the yellow spawn
-                // marker plus a translucent-sphere polyline running from it to
-                // the current mouse position on the terrain. Each polyline dot
-                // rides the ground via sampleGround, so the line hugs the hills.
+                // view's spawn dot + slice-direction line "in spirit". Each
+                // marker rides the ground via sampleGround, so it hugs the
+                // hills instead of floating/burying.
+                auto lift_to_ground = [&](double x_mm, double y_mm) {
+                    double const ground_mm =
+                        fpsz::toMillimetersF64(fpsz::sampleGround(map, fpsz::milliMetersF64(x_mm),
+                                                                  fpsz::milliMetersF64(y_mm))
+                                                   .height_mm);
+                    return fpsz::render3d::Vec3{x_mm, y_mm, ground_mm + k_map_preview_z_offset_mm};
+                };
                 if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
-                    auto lift_to_ground = [&](double x_mm, double y_mm) {
-                        double const ground_mm = fpsz::toMillimetersF64(
-                            fpsz::sampleGround(map, fpsz::milliMetersF64(x_mm),
-                                               fpsz::milliMetersF64(y_mm))
-                                .height_mm);
-                        return fpsz::render3d::Vec3{x_mm, y_mm,
-                                                    ground_mm + k_map_preview_z_offset_mm};
-                    };
+                    // A spawn point is chosen this session: the opaque marker
+                    // plus a translucent-sphere polyline running from it to
+                    // the current mouse position on the terrain.
                     entity_renderer->addSphere(
                         lift_to_ground(pending_spawn_point.x, pending_spawn_point.y),
                         k_map_marker_radius_mm, k_map_spawn_marker_color);
@@ -1503,6 +1623,16 @@ int main(int argc, char** argv) {
                                                                   k_map_dir_line_color);
                         }
                     }
+                } else if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn &&
+                           remembered_spawn) {
+                    // Nothing picked yet this session: a bigger, differently-
+                    // colored (cyan, not yellow) solid marker at the
+                    // remembered spawn -- must read as "the saved spot" at a
+                    // glance. Confirming (Enter or bind_respawn again) with
+                    // no click reuses it; clicking starts a NEW pick instead.
+                    entity_renderer->addSphere(
+                        lift_to_ground(remembered_spawn->origin.x, remembered_spawn->origin.y),
+                        k_map_remembered_marker_radius_mm, k_map_remembered_marker_color);
                 }
             }
 
@@ -1563,11 +1693,18 @@ int main(int argc, char** argv) {
                 fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
                 fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
             } else {
+                // Same marker precedence as the 3D path: an in-progress pick
+                // (select_direction) wins; otherwise show the remembered
+                // spawn, if any, so a plain confirm can reuse it.
+                bool const marker_is_remembered =
+                    app_mode != fpsz::AppMode::k_birds_eye_select_direction;
                 fpsz::Vec3d const* spawn_marker =
                     app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
-                                                                            : nullptr;
-                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker, mouse_x,
-                                       mouse_y);
+                    : (app_mode == fpsz::AppMode::k_birds_eye_select_spawn && remembered_spawn)
+                        ? &remembered_spawn->origin
+                        : nullptr;
+                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker,
+                                       marker_is_remembered, mouse_x, mouse_y);
             }
 
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);

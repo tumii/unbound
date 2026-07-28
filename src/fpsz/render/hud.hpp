@@ -47,6 +47,8 @@ struct HudState {
     AppMode app_mode = AppMode::k_playing;
     SuitType pending_suit_type = SuitType::k_light;
     double fps = 0.0;
+    double max_fps = 240.0;  // the render-fps cap (config.max_render_fps), the
+                             // reference the fps overlay colors against
     PhysicsTickTiming timing;
     int projectile_count = 0;
     NetworkPing ping;
@@ -61,6 +63,11 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 // Always-visible top-left ping readout (fixed 3-digit width so the corner
 // never shifts), independent of the Player Debug window's Timing tab.
 void drawPingOverlay(HudState const& hud_state);
+
+// The fps readout, one row below the ping overlay. White at/above 95% of the
+// render cap (hud_state.max_fps), yellow below that, red below 50% -- a
+// at-a-glance "am I hitting frame budget" light.
+void drawFpsOverlay(HudState const& hud_state);
 
 // The bottom-left pinned health/energy bar overlay.
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height);

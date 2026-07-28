@@ -58,20 +58,22 @@ constexpr double k_third_aim_step_mm = 500.0;
 // inset, so it sits just below the head top.
 constexpr double k_first_eye_offset_mm = 150.0;  // eye inset below the head top
 
-// Respawn "map select" camera: a static, steeply-tilted top-down look at the
-// whole terrain; the mouse raymarches against the heightfield to place a spawn
-// point and slice direction.
-constexpr double k_map_cam_pitch = -1.2;  // rad: steep down-tilt, ~21 deg off nadir -- keeps
-                                          // depth cues and a well-defined yaw (unlike -pi/2)
-constexpr double k_map_cam_yaw = 1.5707963267948966;  // +pi/2: look toward +y, so world +x runs
+// Respawn "map select" camera: a static, true top-down ORTHOGRAPHIC look at
+// the whole terrain -- parallel projection removes the perspective error a
+// tilted/foreshortened view would add to spawn placement. The mouse
+// raymarches against the heightfield (parallel rays, see camera3d.hpp) to
+// place a spawn point and slice direction.
+constexpr double k_map_cam_pitch = -1.5707963267948966;  // -pi/2: straight down (true top-down)
+constexpr double k_map_cam_yaw = 1.5707963267948966;     // +pi/2: look toward +y, so world +x runs
                                                       // left->right on screen (matches the 2D view)
-constexpr double k_map_cam_vertical_fov = 1.0;        // rad (~57 deg)
-// Frame the map's full diagonal into the vertical FOV with slack -- the
+constexpr double k_map_cam_vertical_fov = 1.0;  // rad (~57 deg); unused (camera is orthographic)
+// Frame the map's full diagonal into the ortho half-height with slack -- the
 // diagonal is the largest on-ground span, so fitting it guarantees the whole
-// (tilted, foreshortened) map clears the viewport. Playtest-tunable.
+// map clears the viewport at any reasonable aspect ratio. Playtest-tunable.
 constexpr double k_map_cam_fit_margin = 1.2;
-constexpr double k_map_cam_near_mm = 100.0;       // 0.1 m
-constexpr double k_map_cam_far_mm = 3'000'000.0;  // 3 km: covers the far corner from the high eye
+constexpr double k_map_cam_near_mm = 100.0;        // 0.1 m
+constexpr double k_map_cam_far_mm = 3'000'000.0;   // 3 km: covers the far corner from the high eye
+constexpr double k_map_cam_height_mm = 500'000.0;  // 500 m: camera altitude, straight down
 
 // Spawn-pick raymarch. gen_rolling_hills features vary on a ~90 m horizontal /
 // ~16 m vertical scale, so a 0.5 m coarse step cannot tunnel through a hill;
@@ -90,6 +92,20 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 // is translucent like its 2D counterpart (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
+// Remembered-spawn ("saved spot") marker: shown before this session's first
+// click, i.e. while nothing new is being picked yet. Deliberately a DIFFERENT
+// hue (cyan-blue, not yellow) and a bigger, fully opaque sphere -- it must
+// read unmistakably as "the saved spot", not a dimmer copy of the live
+// yellow pick marker (which only ever shows once a NEW point is mid-pick, so
+// the two are never on screen at once, but a returning player still needs to
+// recognize this one at a glance).
+constexpr SDL_FColor k_map_remembered_marker_color{0.25f, 0.75f, 1.0f, 1.0f};
+constexpr double k_map_remembered_marker_radius_mm = k_map_marker_radius_mm * 1.4;
+
+// Map-select ImGui overlays: the loadout picker is anchored by its top-right
+// corner to the viewport's top-right, and the "Spawn Here" confirm button by
+// its bottom-center to the viewport's bottom-center. Same margin for both.
+constexpr float k_loadout_panel_margin_px = 16.0f;
 
 }  // namespace fpsz::app
 

@@ -52,6 +52,11 @@
 // * Pixel convention (screenRay / worldToScreen): origin top-left, x to the
 //   right, y downward; pixel (0,0) is the top-left corner, (w/2,h/2) the
 //   centre. screenRay and worldToScreen are exact inverses of one another.
+//
+// * Orthographic mode (Camera3D::orthographic, map-select only): the SAME
+//   depth range, NDC handedness and no-y-flip rule apply -- only the x/y
+//   mapping loses its 1/depth term (parallel rays, constant screen-space
+//   scale regardless of distance from the camera).
 // ---------------------------------------------------------------------------
 
 namespace fpsz::render3d {
@@ -118,13 +123,22 @@ struct Mat4 {
 
 // Camera state. Pure data (position in world millimetres; angles in radians;
 // planes in millimetres). Defaults are reasonable placeholders, not tuning.
+//
+// `orthographic` switches projectionMatrix/screenRay/worldToScreen from the
+// perspective path to a parallel-projection one (used by the map-select
+// camera only -- every gameplay camera stays perspective). `vertical_fov` is
+// ignored when orthographic; `ortho_half_height_mm` takes its place as the
+// half-height of the view volume in world mm (half-width = that * aspect,
+// mirroring how tan(fov/2) doubles as the horizontal half-angle below).
 struct Camera3D {
-    Vec3 position{};              // world millimetres
-    double yaw = 0.0;             // radians, about world +z
-    double pitch = 0.0;           // radians, tilt toward +z
-    double vertical_fov = 1.0;    // radians (~57 deg)
-    double near_mm = 100.0;       // 0.1 m
-    double far_mm = 1'000'000.0;  // 1 km
+    Vec3 position{};                       // world millimetres
+    double yaw = 0.0;                      // radians, about world +z
+    double pitch = 0.0;                    // radians, tilt toward +z
+    double vertical_fov = 1.0;             // radians (~57 deg); perspective only
+    double near_mm = 100.0;                // 0.1 m
+    double far_mm = 1'000'000.0;           // 1 km
+    bool orthographic = false;             // true => parallel projection (map-select)
+    double ortho_half_height_mm = 1000.0;  // view-volume half-height; orthographic only
 };
 
 // Orthonormal camera basis in world space (all unit-length, right-handed:
@@ -142,7 +156,9 @@ struct CameraBasis {
 
 // View -> clip. Right-handed perspective, depth [0,1], y-up NDC (no flip --
 // SDL_GPU converts per backend; see the header note). `aspect` is viewport
-// width / height.
+// width / height. When `camera.orthographic` is set, emits a parallel
+// (non-perspective, w stays 1) projection instead -- same depth range and
+// NDC handedness, sized by `ortho_half_height_mm` rather than the FOV.
 [[nodiscard]] Mat4 projectionMatrix(Camera3D const& camera, double aspect);
 
 struct Ray {
@@ -170,7 +186,10 @@ struct PlaneHit {
 
 // World-space ray through pixel (px, py) of a viewport_w x viewport_h screen
 // (top-left origin, y-down). The ray through the exact centre equals the
-// camera forward direction.
+// camera forward direction. When `camera.orthographic` is set, every pixel's
+// ray shares that same direction (parallel projection) and only the origin
+// varies across the image plane, offset from `camera.position` by the pixel's
+// (right, up) offset scaled by `ortho_half_height_mm`.
 [[nodiscard]] Ray screenRay(Camera3D const& camera, double px, double py, double viewport_w,
                             double viewport_h);
 
@@ -183,7 +202,9 @@ struct ScreenPoint {
 
 // Project a world point to pixel coordinates (top-left origin, y-down). The
 // inverse of screenRay: worldToScreen(camera, w, h, ray.origin + t*ray.dir)
-// round-trips to (px, py) for any t > 0. When `behind` is true the pixel
+// round-trips to (px, py) for any t > 0 (perspective) or any world point on
+// the ray (orthographic -- screenRay's rays are parallel, so every point
+// along one shares its (px, py)). When `behind` is true the pixel
 // coordinates are meaningless (callers use the flag to cull overlays).
 [[nodiscard]] ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w,
                                         double viewport_h, Vec3 const& world_point);

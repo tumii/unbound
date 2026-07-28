@@ -118,5 +118,82 @@ TEST(HeightfieldPick, RayTooShortMisses) {
     EXPECT_FALSE(hit.hit);
 }
 
+// --- Orthographic map-select pick -------------------------------------------
+// The map-select camera looks straight down (pitch -pi/2) with an
+// orthographic projection: screenRay produces parallel rays whose origin
+// walks the image plane, so a pick at a given pixel lands at the world (x,y)
+// that pixel's ray column sits over, independent of camera altitude.
+
+Camera3D makeTopDownOrthoCamera(double altitude_mm, double half_height_mm) {
+    Camera3D cam;
+    cam.orthographic = true;
+    cam.yaw = 1.5707963267948966;     // +pi/2: world +x runs screen-right
+    cam.pitch = -1.5707963267948966;  // straight down
+    cam.ortho_half_height_mm = half_height_mm;
+    cam.near_mm = 100.0;
+    cam.far_mm = altitude_mm * 2.0;
+    cam.position = {0.0, 0.0, altitude_mm};
+    return cam;
+}
+
+TEST(HeightfieldPick, OrthoPickAtScreenCenterHitsCameraNadir) {
+    GameMap const map = makeFlatMap(12.0);  // flat ground at z = 12000 mm
+    Camera3D const cam = makeTopDownOrthoCamera(50'000.0, 8'000.0);
+    double const w = 800.0;
+    double const h = 600.0;
+
+    Ray const ray = screenRay(cam, w / 2.0, h / 2.0, w, h);
+    HeightfieldHit const hit = intersectRayWithHeightfield(ray, map, 1'000'000.0, 250.0);
+
+    ASSERT_TRUE(hit.hit);
+    EXPECT_NEAR(hit.point.x, 0.0, 1e-3);
+    EXPECT_NEAR(hit.point.y, 0.0, 1e-3);
+    EXPECT_NEAR(hit.point.z, 12'000.0, 1e-3);
+}
+
+TEST(HeightfieldPick, OrthoPickAtKnownOffsetLandsAtExpectedWorldPoint) {
+    GameMap const map = makeFlatMap(-3.0);  // flat ground at z = -3000 mm
+    double const half_height_mm = 10'000.0;
+    Camera3D const cam = makeTopDownOrthoCamera(60'000.0, half_height_mm);
+    double const w = 1000.0;
+    double const h = 500.0;
+    double const aspect = w / h;
+
+    // Quarter-width-right, quarter-height-up from centre.
+    double const px = w * 0.75;
+    double const py = h * 0.25;
+    Ray const ray = screenRay(cam, px, py, w, h);
+    HeightfieldHit const hit = intersectRayWithHeightfield(ray, map, 1'000'000.0, 250.0);
+
+    ASSERT_TRUE(hit.hit);
+    // sx = 0.5, sy = 0.5 in normalized screen coords; world offset scales by
+    // the half-extents (right = +x, up = +y at this yaw/pitch -- see
+    // makeTopDownOrthoCamera).
+    double const expected_x = 0.5 * half_height_mm * aspect;
+    double const expected_y = 0.5 * half_height_mm;
+    EXPECT_NEAR(hit.point.x, expected_x, 1e-3);
+    EXPECT_NEAR(hit.point.y, expected_y, 1e-3);
+    EXPECT_NEAR(hit.point.z, -3'000.0, 1e-3);
+}
+
+TEST(HeightfieldPick, OrthoProjectedWorldPointRoundTripsThroughPick) {
+    GameMap const map = makeFlatMap(7.5);  // flat ground at z = 7500 mm
+    Camera3D const cam = makeTopDownOrthoCamera(80'000.0, 15'000.0);
+    double const w = 1280.0;
+    double const h = 720.0;
+
+    Vec3 const world_point{4'321.0, -2'109.0, 7'500.0};  // on the ground
+    ScreenPoint const sp = worldToScreen(cam, w, h, world_point);
+    ASSERT_FALSE(sp.behind);
+
+    Ray const ray = screenRay(cam, sp.x, sp.y, w, h);
+    HeightfieldHit const hit = intersectRayWithHeightfield(ray, map, 1'000'000.0, 250.0);
+
+    ASSERT_TRUE(hit.hit);
+    EXPECT_NEAR(hit.point.x, world_point.x, 1e-2);
+    EXPECT_NEAR(hit.point.y, world_point.y, 1e-2);
+    EXPECT_NEAR(hit.point.z, world_point.z, 1e-2);
+}
+
 }  // namespace
 }  // namespace fpsz::render3d

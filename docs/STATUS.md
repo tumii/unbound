@@ -43,17 +43,56 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   held it free-slides omnidirectionally. Discs uniquely ignore gravity
   (per-kind `affectedByGravity`).
 - **Structure-face attach (wall/pipe wall-ride)** — unclamped only, explicit
-  **press-to-attach / release-to-detach**. A fresh grab needs the ski key held,
-  a grabbable face in the contact band, tangential speed ≥ `k_ski_min_speed`,
-  and a near-vertical face (angle gate) — you cannot grab from a standstill.
-  Releasing ski detaches that same tick (`structure_supported` clears, the body
-  falls); the low-speed `k_ski_detach_speed` hysteresis still peels a slowing
-  ride off naturally. While attached, steering is **surface-relative**: the ride
-  line is the view-forward direction projected onto the face; a left/right key
-  rotates it 45° up / down the face. No left/right key rides straight ahead with
-  the along-face gravity fully cancelled (steady glide); a down-angled line
-  accelerates under gravity, an up-angled one decelerates. `structure_supported`
+  **press-to-attach / release-to-detach**. The grab is decided **at the contact
+  itself**, inside the structure sweep in `step()` — at ski speed the body covers
+  far more than the attach band per tick, so a start-of-tick band test misses
+  almost every approach. Conditions are just: ski key held, the contacted face not
+  overhanging (`normal.z ≥ -k_attach_overhang_slack`). **No speed requirement and
+  no approach requirement.** The contact resolves with the ordinary landing model
+  (`resolveImpactVelocity`, identical to a terrain landing); if the resulting
+  outward rebound would separate the body more than `k_attach_stick_rebound_mm`
+  in one tick the grab is refused — the ordinary obstacle bounce stands and the
+  transient `PlayerState::attach_refused` one-shot fires (cosmetic, not
+  serialized). Releasing ski detaches that same tick (`structure_supported`
+  clears, the body falls); there is no speed-based peel-off. While attached, the
+  attachment constrains only the normal direction: gravity acts along the face
+  in full, friction is omnidirectional (`skiOmnidirectionalAccel`) — with no
+  movement key at all it's a plain slide, not a magnetized rail. Any held
+  movement key (W/A/S/D) builds a surface-relative ride line (`wallRideLine`:
+  view-forward projected onto the face — or, on a considerably rolled/steep
+  face, the horizontal default, per `faceForwardDir` — rotated 45° up/down the
+  face by left/right; forward/back alone sit at that baseline unrotated, so
+  holding forward across a plumb wall commits to a horizontal line) and two
+  things carve onto it: the velocity (`skiSteerAccel`, speed-preserving) and the
+  **acceleration itself** (`filterOffLineAccel`) — every tangential force
+  (gravity included, not just friction) has its off-line component diminished
+  to `k_ski_offline_accel_fraction` of itself, the anisotropic ski-edge carve.
+  A down-angled line accelerates under gravity, an up-angled one decelerates;
+  terrain skiing keeps the friction-only filter instead
+  (see ISSUES.md "Directional ski filter differs..."). `structure_supported`
   + `attach_normal` are the authoritative attach latch the HUD arrow reads.
+- **Staying on the face** is three cooperating pieces, all attached-ride only.
+  The swept push-out is the hard constraint; `k_attach_track_spring` pulls the
+  body up a real capsule-to-face gap so a face curving away doesn't drift out of
+  the detach band; and `rotateVelocityOntoFace` re-tangents the velocity onto the
+  settled face **speed-preservingly** each tick, so a curving ride doesn't bleed
+  energy the way an impact model would. Whether the attachment holds at all is
+  the **adhesion budget** (`requiredAttachPull` vs `k_attach_adhesion_max`): it
+  charges only *tension* — following a face that curves away, plus gravity's
+  outward component past vertical — since a face curving into the body pushes
+  for free. Exceed it and the ride lets go ballistically. That one shape-agnostic
+  rule covers convex seams and past-vertical pipe rides alike, so
+  `classifyStructureSupport` answers pure geometry and `step()` owns the dynamics.
+- **Structure primitives** (`world/structure_primitive.hpp`, `.fpsmap` v3):
+  yaw-only box / wedge / **thick-walled pipe**. A pipe's `radius_mm` is the ride
+  surface; `thickness_mm` (default 300) extrudes the wall to the non-ride side
+  (outward for concave, inward for convex), and `arc_edge` finishes each sweep
+  end with a flat cut or a rounded lip (coping). Rendered solid (inner + outer
+  shells, annular end faces, edge caps — `render3d/structure_mesh`) and collided
+  solid (`capsuleArcOverlap` pushes out of the nearest of the two shells / end
+  cap; the ride face stays at `radius_mm` so Phase 2 support is unchanged). The
+  loader accepts v1 (no structures) and v2 (pipes default to a 300 mm straight
+  wall) untouched.
 - Input carries quantized
   `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
   back` — wire format v2. Reachable from gameplay in local play (side/third/

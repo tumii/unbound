@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "src/fpsz/core/units.hpp"
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"
 #include "src/fpsz/sync/serialization.hpp"
 
 namespace fpsz {

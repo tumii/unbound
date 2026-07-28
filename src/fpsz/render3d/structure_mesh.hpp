@@ -20,12 +20,17 @@
 // with the stored vertex normal.
 //
 // Yaw-only orientation is applied about the primitive's center in world mm.
-// Arcs are tessellated into k_arc_segments quads across the sweep.
+// Arcs are thick-walled pipes: an inner and an outer shell (each tessellated
+// into k_arc_segments quads across the sweep), the two annular end faces, and
+// a finished edge (flat cut or rounded lip) at each sweep end.
 
 namespace fpsz::render3d {
 
-// One arc primitive is split into this many quads across its sweep angle.
+// One arc shell is split into this many quads across its sweep angle.
 inline constexpr int k_arc_segments = 24;
+
+// A rounded pipe lip's semicircular profile is split into this many quads.
+inline constexpr int k_arc_edge_segments = 6;
 
 struct StructureMesh {
     std::vector<TerrainVertex> vertices;

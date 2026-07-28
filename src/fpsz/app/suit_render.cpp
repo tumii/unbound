@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "src/fpsz/app/session.hpp"  // toRenderVec3i
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"
 #include "src/fpsz/render/visuals.hpp"
 
 namespace fpsz::app {

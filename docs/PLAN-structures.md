@@ -259,7 +259,6 @@ roofs.
 ## Backlog (post-plan, kept in mind — user 2026-07-20)
 
 - **Full 3-axis orientation** (yaw+pitch+roll) for primitives — today yaw-only.
-- **Wall thickness on pipe/arc primitives** — today a zero-thickness shell.
 - **"Pipe corner" primitives** connecting pipes of different orientations.
 
 ## Risks

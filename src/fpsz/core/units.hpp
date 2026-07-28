@@ -84,6 +84,10 @@ using Acceleration =
 // coefficient is per-millimetre (1/mm, since drag accel = coeff * speed *
 // velocity).
 using PerSecondF64 = mp_units::quantity<mp_units::one / mp_units::si::second, double>;
+// A spring rate expressed as acceleration per unit of displacement (1/s²):
+// multiply it by a Length and the result is an Acceleration.
+using PerSecondSquaredF64 =
+    mp_units::quantity<mp_units::one / (mp_units::si::second * mp_units::si::second), double>;
 using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 

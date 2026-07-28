@@ -109,6 +109,12 @@ struct GameConfig {
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
     // open, gameplay input and mouselook capture are suppressed.
     Binding bind_open_menu{"Escape", ""};
+    // Opens the map-select (respawn) screen while playing -- same screen K
+    // has always opened. Pressed AGAIN once there (app_mode already
+    // k_birds_eye_select_spawn) with a remembered spawn set, it confirms that
+    // remembered spawn instead of opening anything -- so double-tapping this
+    // key quick-respawns at the last spot with no mouse click.
+    Binding bind_respawn{"K", ""};
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown

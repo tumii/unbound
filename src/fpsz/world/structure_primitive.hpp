@@ -9,7 +9,15 @@ namespace fpsz {
 enum class StructureKind : std::uint8_t {
     k_box = 0,    // OrientedBox: axis-aligned block, yawed about +z.
     k_wedge = 1,  // Wedge: a box with one face sloped (a ramp).
-    k_arc = 2,    // ArcSegment: an extruded circular arc (pipe).
+    k_arc = 2,    // ArcSegment: an extruded, thick-walled circular pipe.
+};
+
+// How a pipe's sweep ENDS are finished, where the inner and outer shells of a
+// thick-walled arc meet. Serialized as one byte after the arc fields.
+enum class ArcEdge : std::uint8_t {
+    k_straight = 0,  // Flat radial cut joining the inner shell to the outer.
+    k_rounded = 1,   // Semicircular lip (radius = half the wall thickness)
+                     // blending the outer shell smoothly back to the inner one.
 };
 
 // A single map structure the heightfield cannot express (vertical faces,
@@ -40,15 +48,29 @@ struct StructurePrimitive {
 
     // Arc: circular arc about the local-y (horizontal) axis, extruded by
     // length_mm along that axis. sweep_rad is the arc span (pi/2 quarter-pipe,
-    // pi half-pipe, 3*pi/2 three-quarter). angle 0 sits directly below the
-    // axis and sweeps toward local +x/+z.
+    // pi half-pipe, 3*pi/2 three-quarter, 2*pi a closed pipe). The covered
+    // angles run [sweep_start_rad, sweep_start_rad + sweep_rad], measured from
+    // the zero directly below the axis, sweeping toward local +x/+z. radius_mm
+    // is the RIDE surface's radius; the wall's other shell sits thickness_mm
+    // away on the non-ride side (see thickness_mm). A sweep_rad >= 2*pi is a
+    // closed ring: no sweep ends, no lips, every angle in-sweep.
     double radius_mm = 0.0;
+    double sweep_start_rad = 0.0;
     double sweep_rad = 0.0;
     double length_mm = 0.0;
 
     // Arc: true = the concave (inner) face is the ride surface; its outward
     // normal points toward the axis.
     bool arc_concave = true;
+
+    // Arc: pipe wall thickness. The ride surface stays at radius_mm; the wall
+    // extends thickness_mm to the NON-ride side -- outward (to radius_mm +
+    // thickness_mm) for a concave ride, inward (to radius_mm - thickness_mm)
+    // for a convex one. Default 300mm.
+    double thickness_mm = 300.0;
+
+    // Arc: how each sweep end is finished (flat cut vs rounded lip).
+    ArcEdge arc_edge = ArcEdge::k_straight;
 };
 
 }  // namespace fpsz

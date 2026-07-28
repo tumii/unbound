@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string_view>
 
-#include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/sim_constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
@@ -206,6 +206,24 @@ void drawPingOverlay(HudState const& hud_state) {
     ImGui::GetForegroundDrawList()->AddText(
         ImVec2(k_ping_overlay_margin_x, k_ping_overlay_margin_y), IM_COL32(255, 255, 255, 255),
         text);
+}
+
+void drawFpsOverlay(HudState const& hud_state) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%3.0f fps", std::clamp(hud_state.fps, 0.0, 999.0));
+    // Green/white while hitting the cap; yellow once below 95% of it, red once
+    // below half -- the -5% band keeps a vsync-jitter frame from flickering it.
+    ImU32 color = IM_COL32(255, 255, 255, 255);
+    if (hud_state.max_fps > 0.0) {
+        double const frac = hud_state.fps / hud_state.max_fps;
+        if (frac < 0.5) {
+            color = IM_COL32(235, 60, 40, 255);
+        } else if (frac < 0.95) {
+            color = IM_COL32(240, 210, 60, 255);
+        }
+    }
+    float const y = k_ping_overlay_margin_y + ImGui::GetTextLineHeightWithSpacing();
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(k_ping_overlay_margin_x, y), color, text);
 }
 
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {

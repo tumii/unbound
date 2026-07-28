@@ -56,4 +56,12 @@ void saveMap(GameMap const& map, std::string const& path);
 // coordinates clamp to the map edge.
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
+// Highest surface a spawn at world (x, y) should stand on: layer-0 terrain or
+// the top of any structure covering that point, whichever is higher. The
+// highest surface always wins -- a spot under a roof cannot be spawned on,
+// pick an uncovered one. Box/wedge tops are exact; an arc uses its outer
+// shell as a full ring (sweep ignored -- a spawn over a missing top quarter
+// starts at ring height and drops in). Spawn-time only, never the hot path.
+MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
+
 }  // namespace fpsz
