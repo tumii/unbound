@@ -219,5 +219,37 @@ TEST(MessagesTest, HitConfirmCarriesTheTargetAgent) {
     EXPECT_THROW(decodeHitConfirm(encodeHello()), std::runtime_error);  // wrong type
 }
 
+TEST(MessagesTest, SpawnMarkerAndSpawnMarkersRoundTrip) {
+    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, SuitType::k_heavy};
+    std::vector<std::byte> const single = encodeSpawnMarker(marker);
+    EXPECT_EQ(messageType(single), MessageType::k_spawn_marker);
+    SpawnMarkerData const back = decodeSpawnMarker(single);
+    EXPECT_EQ(back.x_mm, marker.x_mm);
+    EXPECT_EQ(back.y_mm, marker.y_mm);
+    EXPECT_EQ(back.dir_x_milli, marker.dir_x_milli);
+    EXPECT_EQ(back.dir_y_milli, marker.dir_y_milli);
+    EXPECT_EQ(back.suit, marker.suit);
+
+    std::vector<SpawnMarkerEntryData> const entries = {
+        SpawnMarkerEntryData{0, marker},
+        SpawnMarkerEntryData{42, SpawnMarkerData{10, -20, 0, -1000, SuitType::k_medium}}};
+    std::vector<std::byte> const list = encodeSpawnMarkers(entries);
+    EXPECT_EQ(messageType(list), MessageType::k_spawn_markers);
+    std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(list);
+    ASSERT_EQ(decoded.size(), entries.size());
+    EXPECT_EQ(decoded[0].agent_id, 0u);
+    EXPECT_EQ(decoded[0].marker.x_mm, marker.x_mm);
+    EXPECT_EQ(decoded[1].agent_id, 42u);
+    EXPECT_EQ(decoded[1].marker.dir_y_milli, -1000);
+    EXPECT_EQ(decoded[1].marker.suit, SuitType::k_medium);
+
+    // Cross-type decode is rejected, and a truncated body throws rather than
+    // reading past the datagram.
+    EXPECT_THROW(decodeSpawnMarker(encodeHello()), std::runtime_error);
+    EXPECT_THROW(decodeSpawnMarkers(single), std::runtime_error);
+    std::vector<std::byte> truncated(single.begin(), single.begin() + 5);
+    EXPECT_THROW(decodeSpawnMarker(truncated), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace fpsz

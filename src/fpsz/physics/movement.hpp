@@ -99,14 +99,17 @@ Vec3<Acceleration> skiDirectionalAccel(Suit const& suit, Vec3<Speed> const& velo
 
 // Carve steering: a lateral acceleration that rotates the tangential
 // velocity toward `steer_axis` (a world-space unit vector, the held
-// heading axis) WITHOUT adding speed. Perpendicular to the current
+// heading axis) WITHOUT itself adding speed. Perpendicular to the current
 // tangential velocity, in the ground plane, pointing toward the axis; its
-// magnitude is suit.skiSteerAccel() * sin(angle-to-axis), so it eases out
+// magnitude is suit.skiSteerAccel() * sin(angle-to-axis) * scale, where
+// scale grows with speed above k_ski_carve_speed_ref (and is 1 below it) so
+// the turn rate omega = accel/speed does not collapse when fast. It eases out
 // to zero as the velocity aligns with the axis AND at the exactly-opposed
 // (180 deg) pose -- there's no preferred side to carve when head-on, so no
 // force; every non-degenerate angle turns the shorter way on its own. This
-// composes on top of skiDirectionalAccel (which only filters the slope
-// force onto the axis); the caller integrates it speed-preserving.
+// composes on top of skiDirectionalAccel (which only filters the slope force
+// onto the axis); the caller rate-limits the per-tick rotation and scrubs
+// speed with turn hardness (never gains speed) -- see physics_world.cpp.
 template <SuitEntityType Suit>
 Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
                                  Vec3<double> const& ground_normal, Vec3<double> const& steer_axis);

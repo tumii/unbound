@@ -67,6 +67,18 @@ constexpr double k_widget_px_per_m_per_s2 =
 // long enough to read as a "slope compass" among the accel arrows.
 constexpr float k_widget_normal_length_px = k_widget_size_px * 0.4f;
 
+// Spawn-selection marker (map-select overlay): a filled disc in the player's
+// PRIMARY color, ringed by their SECONDARY color, name above. Screen-space
+// pixel floors keep the ring readable at any map zoom / marker distance (see
+// spawn_marker.hpp). The world radius comes from view_tuning's map-marker size,
+// projected per-camera by the caller.
+constexpr float k_spawn_marker_min_radius_px = 12.0f;
+constexpr float k_spawn_marker_min_thickness_px = 3.0f;
+constexpr float k_spawn_marker_ring_thickness_fraction = 0.24f;
+constexpr int k_spawn_marker_fill_alpha = 150;                     // translucent disc
+constexpr ImU32 k_spawn_marker_label_bg = IM_COL32(0, 0, 0, 150);  // name legibility backing
+constexpr ImU32 k_spawn_marker_label_fg = IM_COL32(255, 255, 255, 255);
+
 // Attach-indicator arrow: a single arrowhead swung around the crosshair,
 // pointing at the structure the player is attached to (or, when free, the
 // nearest one they could grab). Screen-space HUD only.

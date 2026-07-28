@@ -1,6 +1,8 @@
 #ifndef FPSZ_APP_HUD_OVERLAYS_HPP
 #define FPSZ_APP_HUD_OVERLAYS_HPP
 
+#include <SDL3/SDL.h>
+
 #include <vector>
 
 #include "src/fpsz/app/session.hpp"
@@ -24,6 +26,21 @@ void drawHitMarker(float center_x, float center_y);
 // Nameplate + health/shield bar above an agent, anchored via worldToScreen.
 void drawNameplate3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      fpsz::PlayerState const& state, char const* name);
+
+// Spawn-selection marker for the map-select screen: a filled disc in `fill`
+// (the player's primary color) outlined by a screen-space-min-width ring in
+// `ring` (their secondary color), with `name` above it. Screen-space entry:
+// `cx`/`cy` are the marker center in pixels and `projected_radius_px` its world
+// radius already projected by the caller (2D birds-eye path).
+void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
+                           SDL_Color ring, char const* name);
+
+// World-space entry (3D map camera): projects `world_pos` and a point offset by
+// `radius_mm` to derive the on-screen radius, then draws via
+// drawSpawnMarkerScreen. Culled when the marker is behind the camera.
+void drawSpawnMarker3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
+                       fpsz::render3d::Vec3 const& world_pos, double radius_mm, SDL_Color fill,
+                       SDL_Color ring, char const* name);
 
 // Arrowhead swung around the crosshair, pointing at the attached (or nearest
 // grabbable) structure.

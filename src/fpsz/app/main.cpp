@@ -28,6 +28,7 @@
 #include "src/fpsz/app/net_launch.hpp"
 #include "src/fpsz/app/projectile_tracer.hpp"
 #include "src/fpsz/app/session.hpp"
+#include "src/fpsz/app/spawn_marker.hpp"
 #include "src/fpsz/app/suit_render.hpp"
 #include "src/fpsz/app/view_cameras.hpp"
 #include "src/fpsz/app/view_tuning.hpp"
@@ -342,6 +343,12 @@ int main(int argc, char** argv) {
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerTag>> roster_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::PlayerScore>> stats_buffer;
+    // Spawn markers (join-metadata, never sim state): the main thread announces
+    // the local player's confirmed spawn here; the session thread broadcasts it
+    // and republishes every OTHER player's spawn back for the map-select
+    // overlay. Local play leaves the inbound buffer empty (no remote peers).
+    fpsz::SnapshotBuffer<fpsz::SpawnMarkerRequest> spawn_marker_buffer;
+    fpsz::SnapshotBuffer<std::vector<fpsz::SpawnMarkerTag>> spawn_markers_buffer;
     // The server-announced session clamp (networked client only): the client
     // thread publishes it here, the render loop reads it to gate the view
     // toggles. Defaults to clamped until the first announcement arrives.
@@ -381,19 +388,21 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &projectile_buffer, &explosion_buffer,
-                &timing_buffer, &roster_buffer, &stats_buffer, &hit_buffer, &sound_queue, &map,
-                initial_state, active_slice, local_identity,
+                &timing_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
+                &spawn_markers_buffer, &hit_buffer, &sound_queue, &map, initial_state, active_slice,
+                local_identity,
                 fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
             // has no per-hit damage events of its own), published to hit_buffer.
-            physics_thread = std::jthread(
-                fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
-                &stats_buffer, &session_info_buffer, &ping_buffer, &hit_buffer, &sound_queue, &map,
-                net.host_address, net.port, local_identity);
+            physics_thread =
+                std::jthread(fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
+                             &respawn_buffer, &identity_buffer, &projectile_buffer,
+                             &explosion_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
+                             &spawn_markers_buffer, &session_info_buffer, &ping_buffer, &hit_buffer,
+                             &sound_queue, &map, net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -450,6 +459,15 @@ int main(int argc, char** argv) {
     fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
     std::uint64_t next_identity_request_id = 1;
+    std::uint64_t next_spawn_marker_request_id = 1;
+    // Respawn countdown (config.respawn_delay_s): a confirm remembers the spawn,
+    // announces its marker, and arms this fire time (loop-relative ns, via
+    // respawnFireNs); do_respawn commits when now_ns reaches it. This previewed
+    // instant is the client/server resync point -- the RespawnRequest (and the
+    // client's first post-spawn command) land exactly there. -1 => no countdown.
+    std::int64_t respawn_fire_at_ns = -1;
+    fpsz::Vec3d pending_respawn_point{0.0, 0.0, 0.0};
+    fpsz::Vec3d pending_respawn_direction{1.0, 0.0, 0.0};
     // Death is a *level* check (no body, or armor <= 0, while playing), gated
     // by this latch rather than a falling edge. A falling-edge check
     // (was-alive-now-isn't) could *miss* the transition -- if the dead state
@@ -652,11 +670,11 @@ int main(int argc, char** argv) {
         return fpsz::LightSuit::name();
     };
 
-    // Finishes a respawn at `point` facing `direction`: shared tail of the
-    // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
-    // confirm. Publishes the RespawnRequest, resets render-side trail state,
-    // and remembers the spawn for next time.
-    auto const confirm_respawn = [&](fpsz::Vec3d const& point, fpsz::Vec3d const& direction) {
+    // Commits a respawn at `point` facing `direction`: publishes the
+    // RespawnRequest and returns to play. Split from confirm_respawn so the
+    // countdown can delay it -- do_respawn is what fires at the previewed
+    // spawn instant (immediately when respawn_delay_s is 0).
+    auto const do_respawn = [&](fpsz::Vec3d const& point, fpsz::Vec3d const& direction) {
         // Local play: the slice is player-chosen. Networked: keep the shared
         // fixed slice (the host owns the world slice; the client inherits it
         // from snapshots).
@@ -689,8 +707,30 @@ int main(int argc, char** argv) {
             look_view_pitch = 0.0;
         }
         apply_mouse_mode();  // playing again: mouselook may re-grab
+    };
 
+    // Confirms a spawn at `point` facing `direction`: shared tail of the
+    // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
+    // confirm. Remembers the spawn, announces its marker to other players, and
+    // arms the countdown; do_respawn commits when it elapses (or right now when
+    // respawn_delay_s is 0). Ignored while a countdown is already running.
+    auto const confirm_respawn = [&](fpsz::Vec3d const& point, fpsz::Vec3d const& direction) {
+        if (respawn_fire_at_ns >= 0) return;  // already committed this life
         remembered_spawn = fpsz::Slice{point, direction};
+        // Announce the chosen spawn so every other client can draw its marker
+        // (name/colors ride the roster). Join-metadata, not sim state.
+        spawn_marker_buffer.publish(fpsz::SpawnMarkerRequest{next_spawn_marker_request_id++, point,
+                                                             direction, pending_suit_type});
+        if (config.respawn_delay_s <= 0.0) {
+            do_respawn(point, direction);
+            return;
+        }
+        pending_respawn_point = point;
+        pending_respawn_direction = direction;
+        std::int64_t const now_local_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                              std::chrono::steady_clock::now() - start_time)
+                                              .count();
+        respawn_fire_at_ns = fpsz::app::respawnFireNs(now_local_ns, config.respawn_delay_s);
     };
     // Set by the X/Z handlers, consumed at the TOP of the frame loop (never
     // mid-frame): a request to swap the render backend on the live window. The
@@ -719,6 +759,15 @@ int main(int argc, char** argv) {
         auto const frame_start = std::chrono::steady_clock::now();
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
+
+        // Respawn countdown fires at its previewed instant: commit the spawn
+        // exactly when the on-screen timer hits zero, the shared client/server
+        // resync point. Runs before the frame's app_mode-driven logic so the
+        // fresh life renders this same frame.
+        if (respawn_fire_at_ns >= 0 && now_ns >= respawn_fire_at_ns) {
+            respawn_fire_at_ns = -1;
+            do_respawn(pending_respawn_point, pending_respawn_direction);
+        }
 
         // Render-backend hot swap (requested last frame by X/Z). Runs HERE, at
         // the top of the frame before any ImGui NewFrame -- the ImGui platform/
@@ -1318,11 +1367,19 @@ int main(int argc, char** argv) {
                 ImGuiCond_Always, ImVec2(0.5f, 1.0f));
             ImGui::Begin("Respawn", nullptr,
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
-            ImGui::BeginDisabled(!current_selection.has_value());
-            if (ImGui::Button("Spawn Here", ImVec2(160.0f, 0.0f)) && current_selection) {
-                confirm_respawn(current_selection->origin, current_selection->direction);
+            if (respawn_fire_at_ns >= 0) {
+                // Countdown running: show WHEN the spawn happens; the button is
+                // spent (the pick is committed).
+                double const remaining_s =
+                    std::max(0.0, static_cast<double>(respawn_fire_at_ns - now_ns) / 1e9);
+                ImGui::Text("Spawning in %.1f s", remaining_s);
+            } else {
+                ImGui::BeginDisabled(!current_selection.has_value());
+                if (ImGui::Button("Spawn Here", ImVec2(160.0f, 0.0f)) && current_selection) {
+                    confirm_respawn(current_selection->origin, current_selection->direction);
+                }
+                ImGui::EndDisabled();
             }
-            ImGui::EndDisabled();
             ImGui::End();
         }
 
@@ -1438,6 +1495,71 @@ int main(int argc, char** argv) {
             if (view_mode != ViewMode::k_first) {
                 drawNameplate3d(active_view_camera, window_width, window_height, snapshot,
                                 config.player_name.c_str());
+            }
+        }
+
+        // Spawn-selection markers over the map-select screen: the local player's
+        // own remembered spawn plus every other player's server-synced spawn,
+        // each a screen-space min-width ring (PRIMARY fill / SECONDARY ring)
+        // with the name above -- in BOTH the 3D map view and the 2D birds-eye
+        // view. Drawn before ImGui::Render so it rides the nameplates' draw data.
+        if (app_mode != fpsz::AppMode::k_playing) {
+            auto const ground_lift = [&](fpsz::Vec3d const& p) {
+                double const ground_mm = fpsz::toMillimetersF64(
+                    fpsz::sampleGround(map, fpsz::milliMetersF64(p.x), fpsz::milliMetersF64(p.y))
+                        .height_mm);
+                return fpsz::render3d::Vec3{p.x, p.y, ground_mm + k_map_preview_z_offset_mm};
+            };
+            auto const draw_spawn_marker = [&](fpsz::Vec3d const& origin, SDL_Color fill,
+                                               SDL_Color ring, char const* name) {
+                if (render3d) {
+                    fpsz::app::drawSpawnMarker3d(active_view_camera, window_width, window_height,
+                                                 ground_lift(origin), k_map_marker_radius_mm, fill,
+                                                 ring, name);
+                } else {
+                    float const cx = static_cast<float>(birds_eye_camera.origin_screen_x +
+                                                        origin.x * birds_eye_camera.pixels_per_mm);
+                    float const cy = static_cast<float>(birds_eye_camera.origin_screen_y +
+                                                        origin.y * birds_eye_camera.pixels_per_mm);
+                    fpsz::app::drawSpawnMarkerScreen(
+                        cx, cy,
+                        static_cast<float>(k_map_marker_radius_mm * birds_eye_camera.pixels_per_mm),
+                        fill, ring, name);
+                }
+            };
+            // Other players' server-synced spawns first (all-visible), own on top.
+            auto const spawn_markers = spawn_markers_buffer.readShared();
+            auto const spawn_roster = roster_buffer.readShared();
+            for (fpsz::SpawnMarkerTag const& m : *spawn_markers) {
+                fpsz::PlayerTag const* tag = nullptr;
+                for (fpsz::PlayerTag const& candidate : *spawn_roster) {
+                    if (candidate.agent_id == m.agent_id) {
+                        tag = &candidate;
+                        break;
+                    }
+                }
+                SDL_Color const fill = tag != nullptr
+                                           ? SDL_Color{static_cast<Uint8>(tag->color_r),
+                                                       static_cast<Uint8>(tag->color_g),
+                                                       static_cast<Uint8>(tag->color_b), 255}
+                                           : SDL_Color{160, 160, 160, 255};
+                SDL_Color const ring = tag != nullptr
+                                           ? SDL_Color{static_cast<Uint8>(tag->effect_r),
+                                                       static_cast<Uint8>(tag->effect_g),
+                                                       static_cast<Uint8>(tag->effect_b), 255}
+                                           : SDL_Color{230, 230, 230, 255};
+                char const* name = tag != nullptr ? tag->name.c_str() : "player";
+                draw_spawn_marker(m.origin, fill, ring, name);
+            }
+            if (remembered_spawn) {
+                SDL_Color const own_fill{static_cast<Uint8>(config.player_color_r),
+                                         static_cast<Uint8>(config.player_color_g),
+                                         static_cast<Uint8>(config.player_color_b), 255};
+                SDL_Color const own_ring{static_cast<Uint8>(config.effect_color_r),
+                                         static_cast<Uint8>(config.effect_color_g),
+                                         static_cast<Uint8>(config.effect_color_b), 255};
+                draw_spawn_marker(remembered_spawn->origin, own_fill, own_ring,
+                                  config.player_name.c_str());
             }
         }
 
@@ -1623,17 +1745,11 @@ int main(int argc, char** argv) {
                                                                   k_map_dir_line_color);
                         }
                     }
-                } else if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn &&
-                           remembered_spawn) {
-                    // Nothing picked yet this session: a bigger, differently-
-                    // colored (cyan, not yellow) solid marker at the
-                    // remembered spawn -- must read as "the saved spot" at a
-                    // glance. Confirming (Enter or bind_respawn again) with
-                    // no click reuses it; clicking starts a NEW pick instead.
-                    entity_renderer->addSphere(
-                        lift_to_ground(remembered_spawn->origin.x, remembered_spawn->origin.y),
-                        k_map_remembered_marker_radius_mm, k_map_remembered_marker_color);
                 }
+                // The remembered/selected spawn marker is drawn by the
+                // screen-space overlay above (drawSpawnMarker3d) so it keeps a
+                // min pixel ring width and its name; only the live in-progress
+                // pick's yellow dot + direction dots live here.
             }
 
             gpu->renderFrame(
@@ -1693,18 +1809,15 @@ int main(int argc, char** argv) {
                 fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
                 fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
             } else {
-                // Same marker precedence as the 3D path: an in-progress pick
-                // (select_direction) wins; otherwise show the remembered
-                // spawn, if any, so a plain confirm can reuse it.
-                bool const marker_is_remembered =
-                    app_mode != fpsz::AppMode::k_birds_eye_select_direction;
-                fpsz::Vec3d const* spawn_marker =
+                // Only the live in-progress pick's yellow crosshair + preview
+                // line lives here; the remembered/selected spawn marker (and
+                // other players') is drawn by the screen-space overlay above,
+                // which keeps a min pixel ring width and a name at any zoom.
+                fpsz::Vec3d const* live_pick =
                     app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
-                    : (app_mode == fpsz::AppMode::k_birds_eye_select_spawn && remembered_spawn)
-                        ? &remembered_spawn->origin
-                        : nullptr;
-                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, spawn_marker,
-                                       marker_is_remembered, mouse_x, mouse_y);
+                                                                            : nullptr;
+                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, live_pick, mouse_x,
+                                       mouse_y);
             }
 
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);

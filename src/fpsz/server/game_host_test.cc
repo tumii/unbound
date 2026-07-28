@@ -267,6 +267,44 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
 }
 
+// Spawn markers mirror the roster: the host persists its own chosen spawn and
+// the joiner's (announced via k_spawn_marker), then broadcasts the set as
+// k_spawn_markers keyed by agent id -- what draws everyone's spawn marker.
+TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalSpawnMarker(SpawnMarkerData{111, 222, 1000, 0, SuitType::k_heavy});
+
+    link.client().send(encodeSpawnMarker(SpawnMarkerData{-333, 444, 0, -1000, SuitType::k_medium}));
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    bool markers_seen = false;
+    for (int t = 0; t < 250 && !markers_seen; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_spawn_markers) continue;
+            std::vector<SpawnMarkerEntryData> const markers = decodeSpawnMarkers(dg);
+            if (markers.size() != 2) continue;  // pre-spawn broadcasts carry only the host
+            EXPECT_EQ(markers[0].agent_id, k_ego_agent_id);
+            EXPECT_EQ(markers[0].marker.x_mm, 111);
+            EXPECT_EQ(markers[0].marker.suit, SuitType::k_heavy);
+            EXPECT_EQ(markers[1].agent_id, my_id);
+            EXPECT_EQ(markers[1].marker.x_mm, -333);
+            EXPECT_EQ(markers[1].marker.dir_y_milli, -1000);
+            markers_seen = true;
+        }
+    }
+    EXPECT_TRUE(markers_seen) << "no spawn-markers datagram with both entries arrived";
+}
+
 // The host broadcasts the scoreboard on its slow cadence: after enough ticks
 // a k_stats datagram arrives carrying a row per known agent (from the
 // underlying GameServer's stats), which the client scoreboard renders.

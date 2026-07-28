@@ -59,6 +59,22 @@ cc_test(
     ],
 )
 
+# Pure screen-space ring geometry for the spawn-selection marker (min pixel
+# width so it never thins out); renderer-free, unit-tested.
+cc_library(
+    name = "spawn_marker",
+    hdrs = ["spawn_marker.hpp"],
+)
+
+cc_test(
+    name = "spawn_marker_test",
+    srcs = ["spawn_marker_test.cc"],
+    deps = [
+        ":spawn_marker",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by the render loop and the
 # app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
@@ -144,6 +160,7 @@ cc_library(
         ":entity_visual_tuning",
         ":hud_overlay_tuning",
         ":session",
+        ":spawn_marker",
         ":suit_render",
         "//src/fpsz/physics",
         "//src/fpsz/render",
@@ -215,6 +232,7 @@ cc_binary(
         ":net_launch",
         ":projectile_tracer",
         ":session",
+        ":spawn_marker",
         ":suit_render",
         ":view_cameras",
         ":view_tuning",

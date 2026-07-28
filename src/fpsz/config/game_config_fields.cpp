@@ -22,6 +22,8 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"effect_color", ConfigSection::k_player,
          ColorField{&GameConfig::effect_color_r, &GameConfig::effect_color_g,
                     &GameConfig::effect_color_b}},
+        {"respawn_delay_s", ConfigSection::k_player,
+         DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
