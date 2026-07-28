@@ -219,24 +219,39 @@ detailed plans come after PLAN-structures. Interdependencies noted.
   countdown — keeping the old position spawns after 3 s, picking a new one
   resets the countdown.
   **Done (2026-07-27):** spawn position+direction is remembered app-side
-  across the whole session (main.cpp's `remembered_spawn`) — the map screen
-  shows a bigger, distinctly-colored (cyan, vs. the yellow active-pick
-  marker) marker at it. Three ways to reuse it with no new click: Enter,
-  the rebindable `bind_respawn` key (default K — pressing it once opens the
-  map, again with a remembered spawn set confirms it, so "K, K" quick-
-  respawns), or the mouse-only "Spawn Here" ImGui button (bottom-center of
-  the map screen; also confirms a freshly two-click-picked point when one is
-  mid-pick). A click still starts a fresh pick. The map-select camera is now
-  a true top-down orthographic projection (camera3d.hpp
-  `Camera3D::orthographic` + a matching parallel-ray `screenRay`/
-  `worldToScreen` path), removing the old tilted-perspective placement
-  error. The suit/loadout picker has clickable, vertically-stacked ImGui
-  buttons (top-right, highlighted selection) alongside the still-live 1/2/3
-  keys.
-  **Remaining:** the death/K screen still jumps straight into the picker —
-  no 3 s auto-respawn countdown yet (confirm is manual: click or Enter); no
-  M-key map overlay while alive; map overview/minimap/web view (still
-  blocked on "Map overview functionality" above).
+  across the whole session (main.cpp's `remembered_spawn`). Three ways to
+  reuse it with no new click: Enter, the rebindable `bind_respawn` key
+  (default K — pressing it once opens the map, again with a remembered spawn
+  set confirms it, so "K, K" quick-respawns), or the mouse-only "Spawn Here"
+  ImGui button (bottom-center of the map screen; also confirms a freshly
+  two-click-picked point when one is mid-pick). A click still starts a fresh
+  pick. The map-select camera is a true top-down orthographic projection
+  (camera3d.hpp `Camera3D::orthographic` + a matching parallel-ray
+  `screenRay`/`worldToScreen` path). The suit/loadout picker has clickable,
+  vertically-stacked ImGui buttons (top-right) alongside the 1/2/3 keys.
+  **Done (2026-07-28):** the marker is now a screen-space overlay with a
+  minimum pixel ring width so it never thins out when zoomed/distant
+  (app/spawn_marker.hpp `spawnMarkerRing`, drawn by hud_overlays.cpp
+  `drawSpawnMarker3d` / `drawSpawnMarkerScreen`) in BOTH the 3D map view and
+  the 2D birds-eye view: PRIMARY-color (`player_color`) fill, SECONDARY-color
+  (`effect_color`) ring, player name over it. Superseded the old cyan marker.
+  A respawn countdown was added (`respawn_delay_s`, default 1 s): confirming
+  starts an on-screen "Spawning in N.N s" countdown and the RespawnRequest
+  fires at that previewed instant (the client/server resync point);
+  `respawn_delay_s = 0` restores instant respawn. Spawn locations are now
+  server-synced: a client announces its chosen spawn (`k_spawn_marker`), the
+  host persists it per-agent and rebroadcasts the set (`k_spawn_markers`) on
+  the roster cadence — join-metadata, never in snapshots — so every client
+  draws every OTHER player's spawn marker (name + their primary/secondary
+  colors from the roster). All-visible for now.
+  **Remaining:** no M-key map overlay while alive; map overview/minimap/web
+  view (still blocked on "Map overview functionality" above); picking a NEW
+  spot during an active countdown is not treated as a re-pick/reset (the
+  countdown is short — the confirm is committed, further confirms ignored).
+  **Team-only spawn-marker visibility is deferred** (future, on the
+  minimap): today every player's marker is visible to everyone; filtering to
+  teammates belongs with the minimap work above, not the current all-visible
+  overlay.
 
 ## Hygiene
 

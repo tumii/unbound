@@ -14,6 +14,13 @@ Vec3<Speed> tangentialVelocity(Vec3<Speed> const& velocity, Vec3<double> const& 
     return velocity - ground_normal * dot(velocity, ground_normal);
 }
 
+// Carve authority grows with speed above the reference so the turn rate
+// omega = accel / speed does not collapse when fast; unchanged at or below it.
+double carveSpeedScale(Speed speed) {
+    double const ratio = (speed / k_ski_carve_speed_ref).numerical_value_in(mp_units::one);
+    return ratio > 1.0 ? ratio * ratio : 1.0;
+}
+
 // Full leg-drive strength up to suit.skiMinSpeed(), fading
 // linearly to zero by suit.runTopSpeed() -- the same two
 // speeds that bound "skiing isn't worth it yet" already, reused here so
@@ -94,7 +101,8 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
                                  Vec3<double> const& ground_normal,
                                  Vec3<double> const& steer_axis) {
     Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
-    if (magnitude(tangential) < k_zero_velocity_threshold) return Vec3<Acceleration>{};
+    Speed const tangential_speed = magnitude(tangential);
+    if (tangential_speed < k_zero_velocity_threshold) return Vec3<Acceleration>{};
     Vec3<double> const vel_dir = normalized(tangential);
 
     // Held axis dropped into the ground plane; degenerate (no carve) if it's
@@ -107,7 +115,7 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
     // the velocity toward the axis, with magnitude sin(angle). Zero both when
     // aligned and when exactly opposed -- see skiSteerAccel's doc comment.
     Vec3<double> const perpendicular = axis_dir - vel_dir * dot(axis_dir, vel_dir);
-    return perpendicular * suit.skiSteerAccel();
+    return perpendicular * (suit.skiSteerAccel() * carveSpeedScale(tangential_speed));
 }
 
 template <SuitEntityType Suit>

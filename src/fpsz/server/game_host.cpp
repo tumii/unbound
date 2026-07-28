@@ -68,6 +68,22 @@ std::vector<RosterEntryData> GameHost::roster() const {
     return entries;
 }
 
+void GameHost::setLocalSpawnMarker(SpawnMarkerData marker) {
+    m_local_spawn_marker = marker;
+    m_spawn_markers_dirty = true;
+}
+
+std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
+    std::vector<SpawnMarkerEntryData> entries;
+    if (m_local_spawn_marker) {
+        entries.push_back(SpawnMarkerEntryData{k_ego_agent_id, *m_local_spawn_marker});
+    }
+    if (m_client_id && m_client_spawn_marker) {
+        entries.push_back(SpawnMarkerEntryData{*m_client_id, *m_client_spawn_marker});
+    }
+    return entries;
+}
+
 std::vector<ScoreEntryData> GameHost::scores() const {
     std::vector<ScoreEntryData> entries;
     entries.reserve(m_server.stats().size());
@@ -152,6 +168,12 @@ void GameHost::poll() {
                     m_client_identity = decodePlayerInfo(datagram);
                     m_roster_dirty = true;
                     break;
+                case MessageType::k_spawn_marker:
+                    // The joiner's chosen spawn; rebroadcast via k_spawn_markers
+                    // so every screen can draw it (its id attaches once spawned).
+                    m_client_spawn_marker = decodeSpawnMarker(datagram);
+                    m_spawn_markers_dirty = true;
+                    break;
                 case MessageType::k_welcome:
                 case MessageType::k_snapshot:
                 case MessageType::k_pong:
@@ -161,6 +183,8 @@ void GameHost::poll() {
                 case MessageType::k_server_info:
                 case MessageType::k_stats:
                 case MessageType::k_session_info:
+                case MessageType::k_hit_confirm:
+                case MessageType::k_spawn_markers:
                     break;  // server-authored / out-of-band: a host never receives them here
             }
         } catch (std::exception const&) {
@@ -235,6 +259,12 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     if (m_roster_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
         m_link->send(encodeRoster(roster()));
         m_roster_dirty = false;
+    }
+    // Spawn markers on the same policy as the roster: on change immediately,
+    // plus the slow re-broadcast so a lost datagram heals.
+    if (m_spawn_markers_dirty || m_ticks_since_start % k_roster_rebroadcast_ticks == 0) {
+        m_link->send(encodeSpawnMarkers(spawnMarkers()));
+        m_spawn_markers_dirty = false;
     }
     // Stats scoreboard: broadcast on the same slow cadence (they change every
     // tick, but the scoreboard is a low-rate overlay -- no need for 100 Hz).

@@ -9,6 +9,7 @@
 
 #include "src/fpsz/app/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
+#include "src/fpsz/app/spawn_marker.hpp"
 #include "src/fpsz/app/suit_render.hpp"
 #include "src/fpsz/physics/surface_contact.hpp"
 #include "src/fpsz/render/visuals.hpp"
@@ -109,6 +110,54 @@ void drawNameplate3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int
                               bar_top_y - b - fpsz::k_status_bar_gap_px - text_size.y);
         draw_list->AddText(text_pos, IM_COL32(255, 255, 255, 255), name);
     }
+}
+
+void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
+                           SDL_Color ring, char const* name) {
+    SpawnMarkerRing const geom =
+        spawnMarkerRing(projected_radius_px, k_spawn_marker_min_radius_px,
+                        k_spawn_marker_min_thickness_px, k_spawn_marker_ring_thickness_fraction);
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImU32 const fill_col = IM_COL32(fill.r, fill.g, fill.b, k_spawn_marker_fill_alpha);
+    ImU32 const ring_col = IM_COL32(ring.r, ring.g, ring.b, 255);
+    ImVec2 const center(cx, cy);
+    draw_list->AddCircleFilled(center, geom.radius_px, fill_col, 0);
+    draw_list->AddCircle(center, geom.radius_px, ring_col, 0, geom.thickness_px);
+
+    if (name != nullptr && name[0] != '\0') {
+        ImVec2 const text_size = ImGui::CalcTextSize(name);
+        ImVec2 const text_pos(cx - text_size.x * 0.5f,
+                              cy - geom.radius_px - geom.thickness_px - text_size.y - 2.0f);
+        draw_list->AddRectFilled(
+            ImVec2(text_pos.x - 3.0f, text_pos.y - 1.0f),
+            ImVec2(text_pos.x + text_size.x + 3.0f, text_pos.y + text_size.y + 1.0f),
+            k_spawn_marker_label_bg, 3.0f);
+        draw_list->AddText(text_pos, k_spawn_marker_label_fg, name);
+    }
+}
+
+void drawSpawnMarker3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
+                       fpsz::render3d::Vec3 const& world_pos, double radius_mm, SDL_Color fill,
+                       SDL_Color ring, char const* name) {
+    fpsz::render3d::ScreenPoint const center = fpsz::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), world_pos);
+    if (center.behind) return;
+
+    // On-screen radius: project a point one world-radius to the camera's right
+    // and measure the pixel gap. Falls back to the pixel floor if that offset
+    // point lands behind the camera (grazing angles).
+    fpsz::render3d::CameraBasis const basis = fpsz::render3d::cameraBasis(camera);
+    fpsz::render3d::Vec3 const edge = world_pos + basis.right * radius_mm;
+    fpsz::render3d::ScreenPoint const edge_sp = fpsz::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), edge);
+    float projected_radius_px = k_spawn_marker_min_radius_px;
+    if (!edge_sp.behind) {
+        double const dx = edge_sp.x - center.x;
+        double const dy = edge_sp.y - center.y;
+        projected_radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
+    }
+    drawSpawnMarkerScreen(static_cast<float>(center.x), static_cast<float>(center.y),
+                          projected_radius_px, fill, ring, name);
 }
 
 namespace {

@@ -75,6 +75,14 @@ class GameHost {
     // The currently known id -> identity set (host ego + spawned joiner).
     std::vector<RosterEntryData> roster() const;
 
+    // The host's own chosen spawn (its ego marker), broadcast to the joiner like
+    // the roster so the joiner's map-select overlay can draw it. Join-metadata,
+    // never sim state.
+    void setLocalSpawnMarker(SpawnMarkerData marker);
+    // The known id -> chosen-spawn set (host ego + spawned joiner) -- what the
+    // k_spawn_markers broadcast carries.
+    std::vector<SpawnMarkerEntryData> spawnMarkers() const;
+
     // Scoreboard rows (per-agent stats) from the underlying GameServer -- what
     // the k_stats broadcast carries.
     std::vector<ScoreEntryData> scores() const;
@@ -117,6 +125,11 @@ class GameHost {
     PlayerInfoData m_local_identity;
     std::optional<PlayerInfoData> m_client_identity;
     bool m_roster_dirty = false;
+    // Spawn markers (see setLocalSpawnMarker): the host's own chosen spawn and
+    // the joiner's, broadcast to the joiner like the roster. Never sim state.
+    std::optional<SpawnMarkerData> m_local_spawn_marker;
+    std::optional<SpawnMarkerData> m_client_spawn_marker;
+    bool m_spawn_markers_dirty = false;
     // Server-browser info (see configureServerInfo).
     ServerInfoData m_server_info_base;
     bool m_local_player_is_playing = false;

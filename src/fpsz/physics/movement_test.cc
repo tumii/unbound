@@ -199,6 +199,54 @@ TEST(SkiDirectionalAccelTest, NeverProducesAccelPerpendicularToDirection) {
     EXPECT_NEAR(inMmPerS2(accel.y), 0.0, 1e-9);
 }
 
+// --- skiSteerAccel: carve authority scales with speed so the turn rate does
+// not collapse when fast; unchanged at or below the reference speed. ---
+
+TEST(SkiSteerAccelTest, UnchangedAtOrBelowReferenceSpeed) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const axis = dir(0, 1, 0);  // 90 deg off the velocity: sin = 1
+    Speed const ref = k_ski_carve_speed_ref;
+    Vec3<Speed> const velocity = {ref * 0.5, 0.0 * mm / s, 0.0 * mm / s};
+
+    Vec3<Acceleration> const accel = skiSteerAccel(suit, velocity, normal, axis);
+
+    // Below the reference the scale floors at 1: exactly the base carve accel.
+    EXPECT_NEAR(accelLen(accel), inMmPerS2(suit.skiSteerAccel()), 1e-6);
+}
+
+TEST(SkiSteerAccelTest, AuthorityGrowsAsSpeedSquaredAboveReference) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const axis = dir(0, 1, 0);
+    Speed const ref = k_ski_carve_speed_ref;
+    Vec3<Speed> const fast = {ref * 3.0, 0.0 * mm / s, 0.0 * mm / s};  // 3x reference
+
+    Vec3<Acceleration> const accel = skiSteerAccel(suit, fast, normal, axis);
+
+    // (speed/ref)^2 = 9 at three times the reference speed.
+    EXPECT_NEAR(accelLen(accel), 9.0 * inMmPerS2(suit.skiSteerAccel()), 1e-2);
+}
+
+TEST(SkiSteerAccelTest, TurnRateDoesNotCollapseAtHighSpeed) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const axis = dir(0, 1, 0);
+    Speed const ref = k_ski_carve_speed_ref;
+
+    // omega = |accel| / speed. A fixed-magnitude carve gives omega ~ 1/speed
+    // (collapsing); the speed-scaled carve must keep it at least the
+    // reference-speed rate as speed climbs.
+    auto omega = [&](double mult) {
+        Vec3<Speed> const v = {ref * mult, 0.0 * mm / s, 0.0 * mm / s};
+        return accelLen(skiSteerAccel(suit, v, normal, axis)) /
+               (ref * mult).numerical_value_in(mm / s);
+    };
+    double const omega_ref = omega(1.0);
+    double const omega_fast = omega(4.0);
+    EXPECT_GE(omega_fast, omega_ref);  // a fixed carve would give omega_ref / 4
+}
+
 // --- Jump ---
 
 TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {

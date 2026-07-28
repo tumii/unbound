@@ -38,6 +38,8 @@ enum class MessageType : std::uint8_t {
     k_stats = 14,                // server -> client: per-agent scoreboard stats
     k_session_info = 15,         // server -> client: the session's movement clamp
     k_hit_confirm = 16,          // server -> client: your shot damaged another agent
+    k_spawn_marker = 17,         // client -> server: my chosen spawn point/dir (join metadata)
+    k_spawn_markers = 18,        // server -> client: agent_id -> chosen spawn for known players
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -83,6 +85,26 @@ struct ScoreEntryData {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+};
+
+// A player's chosen spawn -- deliberately NOT sim state (never rides a
+// snapshot): a client announces it via k_spawn_marker and the server broadcasts
+// the known set as k_spawn_markers, so every screen can draw every player's
+// spawn marker (name + colors from the roster). Loss-tolerant / rebroadcast on
+// the roster cadence, exactly like k_player_info / k_roster. Direction is a
+// horizontal unit vector carried as milli-units (component * 1000, rounded);
+// position is integer world millimetres, matching the sim's fixed-point rule.
+struct SpawnMarkerData {
+    std::int64_t x_mm = 0;
+    std::int64_t y_mm = 0;
+    std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
+    std::int32_t dir_y_milli = 0;     // unit direction y * 1000
+    SuitType suit = SuitType::k_light;
+};
+
+struct SpawnMarkerEntryData {
+    std::uint64_t agent_id = 0;
+    SpawnMarkerData marker;
 };
 
 // What a server browser shows about a running server, answered OUT-OF-BAND
@@ -150,5 +172,13 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 MovementConstraint decodeSessionInfo(std::vector<std::byte> const& datagram);
 std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
+
+// Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: a single
+// client-announced marker, and the server's broadcast of the known set (capped
+// at 255 rows, one datagram). Both bounds-checked on decode.
+std::vector<std::byte> encodeSpawnMarker(SpawnMarkerData const& marker);
+SpawnMarkerData decodeSpawnMarker(std::vector<std::byte> const& datagram);
+std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
+std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
 
 }  // namespace fpsz

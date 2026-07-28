@@ -53,6 +53,12 @@ struct GameConfig {
     int effect_color_r = 51;
     int effect_color_g = 204;
     int effect_color_b = 255;
+    // Seconds between confirming a spawn and actually (re)spawning: the
+    // map-select confirm starts a countdown with an on-screen indicator, and
+    // the RespawnRequest fires when it elapses. This shared, previewed instant
+    // is where the client and server resync on the new life. 0 = spawn
+    // immediately (the old behavior).
+    double respawn_delay_s = 1.0;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";

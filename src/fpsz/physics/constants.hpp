@@ -97,6 +97,23 @@ inline constexpr double k_attach_normal_scale = 10000.0;
 inline constexpr double k_wall_steer_cos = 0.70710678118654752;  // cos 45 deg
 inline constexpr double k_wall_steer_sin = 0.70710678118654752;  // sin 45 deg
 
+// Speed-scaled carve. skiSteerAccel is a fixed lateral force, so its turn rate
+// omega = accel / speed collapses at high speed -- a fast wall-rider cannot flatten
+// a dive on a flat face (unlike a pipe, a plumb face redirects no velocity for
+// free). At or below this reference speed the carve authority is unchanged; above
+// it, it grows with (speed / ref)^2 -- a carving edge bites harder the faster you
+// go -- so omega stays adequate. Loose seed, hand-tuned by playtest.
+inline constexpr Speed k_ski_carve_speed_ref = 10000.0 * mm / s;  // 10 m/s
+// Per-tick angular cap on the carve: no single tick may rotate the velocity past
+// k_ski_carve_max_omega * dt, so the speed-scaled force gives a quick but bounded
+// turn instead of an instant snap. Larger = snappier flatten-out. Loose seed.
+inline constexpr PerSecondF64 k_ski_carve_max_omega = 3.0 / s;  // rad/s
+// Kinetic-energy scrub on the carve: the fraction of speed bled per radian of
+// heading turned this tick, so a hard/fast carve costs speed (edging into a turn)
+// -- this is what keeps the shared carve from being free ground mobility. Larger =
+// harder turns scrub more speed. Loose seed, hand-tuned by playtest.
+inline constexpr double k_ski_carve_turn_bleed = 0.25;  // speed fraction per radian
+
 // Anisotropic ski edge: while riding an attached face, the tangential
 // acceleration (gravity's along-face pull, ski friction, air drag -- every
 // force, not just friction) is decomposed against the current ride line; the

@@ -41,6 +41,30 @@ struct RespawnRequest {
     Slice slice;
 };
 
+// Sent from the main thread to the session thread when the local player
+// confirms a spawn, so the session can announce it to the server (k_spawn_marker
+// -> broadcast as k_spawn_markers). Join-metadata-like, NEVER sim state: it
+// only drives other clients' spawn-marker overlays. Same request_id dedup
+// pattern as RespawnRequest (0 = never requested). Direction is a horizontal
+// unit vector; the session rounds it to the wire's milli-units.
+struct SpawnMarkerRequest {
+    std::uint64_t request_id = 0;
+    Vec3d origin;
+    Vec3d direction{1.0, 0.0, 0.0};
+    SuitType suit = SuitType::k_light;
+};
+
+// One other player's chosen spawn, published to the render thread (the
+// spawn-markers buffer) so the map-select overlay can draw everyone's markers.
+// The LOCAL player's own marker is drawn from its remembered spawn, not this --
+// the session filters the local agent out before publishing.
+struct SpawnMarkerTag {
+    std::uint64_t agent_id = 0;
+    Vec3d origin;
+    Vec3d direction{1.0, 0.0, 0.0};
+    SuitType suit = SuitType::k_light;
+};
+
 // Sent from the main thread to the physics thread to switch the session's
 // movement mode -- clamped (fixed slice) <-> free heading -- live, mid-life:
 // the view toggle's sim-side half. Same request_id pattern as RespawnRequest
@@ -235,6 +259,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                   SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
+                   SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    GameMap const* map, PlayerState initial_state, Slice initial_slice,
                    PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
@@ -256,6 +282,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                     SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
+                     SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,

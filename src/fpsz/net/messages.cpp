@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_hit_confirm)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_spawn_markers)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -380,6 +380,86 @@ std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent) {
 
 std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
     return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
+}
+
+namespace {
+
+// {i64 x, i64 y, i32 dir_x_milli, i32 dir_y_milli, u8 suit} -- the shared body
+// of a spawn marker, mirroring putPlayerInfo/getPlayerInfo above.
+void putSpawnMarker(std::vector<std::byte>& out, SpawnMarkerData const& m) {
+    putU64le(out, static_cast<std::uint64_t>(m.x_mm));
+    putU64le(out, static_cast<std::uint64_t>(m.y_mm));
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(
+            static_cast<std::byte>((static_cast<std::uint32_t>(m.dir_x_milli) >> (8 * i)) & 0xFFU));
+    }
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(
+            static_cast<std::byte>((static_cast<std::uint32_t>(m.dir_y_milli) >> (8 * i)) & 0xFFU));
+    }
+    out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(m.suit)));
+}
+
+SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t* pos) {
+    SpawnMarkerData m;
+    m.x_mm = static_cast<std::int64_t>(getU64le(bytes, pos));
+    m.y_mm = static_cast<std::int64_t>(getU64le(bytes, pos));
+    auto const get_i32 = [&]() -> std::int32_t {
+        if (*pos + 4 > bytes.size())
+            throw std::runtime_error("net message: truncated spawn marker");
+        std::uint32_t v = 0;
+        for (int i = 0; i < 4; ++i) {
+            v |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[(*pos)++])) << (8 * i);
+        }
+        return static_cast<std::int32_t>(v);
+    };
+    m.dir_x_milli = get_i32();
+    m.dir_y_milli = get_i32();
+    if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
+    m.suit = static_cast<SuitType>(static_cast<std::uint8_t>(bytes[(*pos)++]));
+    return m;
+}
+
+}  // namespace
+
+std::vector<std::byte> encodeSpawnMarker(SpawnMarkerData const& marker) {
+    std::vector<std::byte> payload;
+    putSpawnMarker(payload, marker);
+    return withType(MessageType::k_spawn_marker, std::move(payload));
+}
+
+SpawnMarkerData decodeSpawnMarker(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_spawn_marker);
+    std::size_t pos = 1;
+    return getSpawnMarker(datagram, &pos);
+}
+
+std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries) {
+    std::vector<std::byte> payload;
+    std::uint8_t const count =
+        static_cast<std::uint8_t>(std::min<std::size_t>(entries.size(), 255));
+    payload.push_back(static_cast<std::byte>(count));
+    for (std::uint8_t i = 0; i < count; ++i) {
+        putU64le(payload, entries[i].agent_id);
+        putSpawnMarker(payload, entries[i].marker);
+    }
+    return withType(MessageType::k_spawn_markers, std::move(payload));
+}
+
+std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_spawn_markers);
+    std::size_t pos = 1;
+    if (pos >= datagram.size()) throw std::runtime_error("net message: truncated spawn markers");
+    std::uint8_t const count = static_cast<std::uint8_t>(datagram[pos++]);
+    std::vector<SpawnMarkerEntryData> entries;
+    entries.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        SpawnMarkerEntryData entry;
+        entry.agent_id = getU64le(datagram, &pos);
+        entry.marker = getSpawnMarker(datagram, &pos);
+        entries.push_back(entry);
+    }
+    return entries;
 }
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {

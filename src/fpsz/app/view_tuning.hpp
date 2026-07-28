@@ -92,15 +92,9 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 // is translucent like its 2D counterpart (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
-// Remembered-spawn ("saved spot") marker: shown before this session's first
-// click, i.e. while nothing new is being picked yet. Deliberately a DIFFERENT
-// hue (cyan-blue, not yellow) and a bigger, fully opaque sphere -- it must
-// read unmistakably as "the saved spot", not a dimmer copy of the live
-// yellow pick marker (which only ever shows once a NEW point is mid-pick, so
-// the two are never on screen at once, but a returning player still needs to
-// recognize this one at a glance).
-constexpr SDL_FColor k_map_remembered_marker_color{0.25f, 0.75f, 1.0f, 1.0f};
-constexpr double k_map_remembered_marker_radius_mm = k_map_marker_radius_mm * 1.4;
+// The remembered/selected spawn marker is no longer a 3D sphere here: it is a
+// screen-space overlay (app/hud_overlays.cpp drawSpawnMarker3d / the 2D path)
+// carrying the player's PRIMARY fill, SECONDARY ring (min pixel width) and name.
 
 // Map-select ImGui overlays: the loadout picker is anchored by its top-right
 // corner to the viewport's top-right, and the "Spawn Here" confirm button by

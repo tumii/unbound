@@ -486,6 +486,21 @@ static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
                           static_cast<std::uint8_t>(identity.effect_b)};
 }
 
+// SpawnMarkerRequest (render-side, double mm/unit-dir) <-> the wire shape
+// (int mm, direction as milli-units). Shared by the host and client wiring.
+static SpawnMarkerData toSpawnMarkerData(SpawnMarkerRequest const& r) {
+    return SpawnMarkerData{std::llround(r.origin.x), std::llround(r.origin.y),
+                           static_cast<std::int32_t>(std::llround(r.direction.x * 1000.0)),
+                           static_cast<std::int32_t>(std::llround(r.direction.y * 1000.0)), r.suit};
+}
+
+static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
+    return SpawnMarkerTag{
+        e.agent_id,
+        Vec3d{static_cast<double>(e.marker.x_mm), static_cast<double>(e.marker.y_mm), 0.0},
+        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit};
+}
+
 // Render-side scoreboard rows from the authoritative server's stats map.
 static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     std::vector<PlayerScore> out;
@@ -765,6 +780,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                   SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
+                   SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    GameMap const* map, PlayerState initial_state, Slice initial_slice,
                    PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
@@ -803,6 +820,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_constraint_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
+    std::uint64_t last_spawn_marker_request_id = 0;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
@@ -839,6 +857,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.setLocalIdentity(toPlayerInfoData(identity_request.identity));
         }
 
+        // Spawn-marker announce (the host confirmed its own spawn): store it so
+        // the next tick broadcasts it to the joiner. Join-metadata, not sim
+        // state -- the actual respawn still rides respawn_buffer above.
+        SpawnMarkerRequest const spawn_marker_request = spawn_marker_buffer->read();
+        if (spawn_marker_request.request_id != 0 &&
+            spawn_marker_request.request_id != last_spawn_marker_request_id) {
+            last_spawn_marker_request_id = spawn_marker_request.request_id;
+            host.setLocalSpawnMarker(toSpawnMarkerData(spawn_marker_request));
+        }
+
         PlayerInputState const local_input = input_buffer->consume();
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
@@ -854,6 +882,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      entry.info.effect_g, entry.info.effect_b});
         }
         roster_buffer->publish(std::move(tags));
+        // Other players' spawn markers for the render overlay -- the host's own
+        // ego marker is drawn from its remembered spawn, so filter it out here.
+        std::vector<SpawnMarkerTag> marker_tags;
+        for (SpawnMarkerEntryData const& e : host.spawnMarkers()) {
+            if (e.agent_id != k_ego_agent_id) marker_tags.push_back(toSpawnMarkerTag(e));
+        }
+        spawn_markers_buffer->publish(std::move(marker_tags));
         std::vector<PlayerScore> scores;
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
@@ -889,6 +924,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+                     SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
+                     SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
@@ -962,6 +999,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
+    std::uint64_t last_spawn_marker_request_id = 0;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
     // Client lead over the server, in ticks: an input tagged for tick T must be
@@ -1141,6 +1179,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         roster_buffer->publish(std::move(tags));
                         break;
                     }
+                    case MessageType::k_spawn_markers: {
+                        // Every known player's chosen spawn -- draw them all in
+                        // the map-select overlay. Our OWN marker comes from the
+                        // remembered spawn render-side, so filter it out here.
+                        std::vector<SpawnMarkerTag> markers;
+                        for (SpawnMarkerEntryData const& e : decodeSpawnMarkers(datagram)) {
+                            if (e.agent_id != local_id) markers.push_back(toSpawnMarkerTag(e));
+                        }
+                        spawn_markers_buffer->publish(std::move(markers));
+                        break;
+                    }
                     case MessageType::k_stats: {
                         // Authoritative scoreboard rows from the host.
                         std::vector<PlayerScore> scores;
@@ -1232,6 +1281,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
                 link.send(encodeSpawnRequest(request));
+            }
+
+            // A confirmed spawn also announces its marker (name/colors ride the
+            // roster). Loss-tolerant: the host rebroadcasts on cadence, and a
+            // reconnect re-sends via the next confirm. Not consumed during an
+            // outage (same as the respawn buffer above).
+            SpawnMarkerRequest const spawn_marker_request = spawn_marker_buffer->read();
+            if (spawn_marker_request.request_id != 0 &&
+                spawn_marker_request.request_id != last_spawn_marker_request_id) {
+                last_spawn_marker_request_id = spawn_marker_request.request_id;
+                link.send(encodeSpawnMarker(toSpawnMarkerData(spawn_marker_request)));
             }
 
             // Live identity edit (config menu): re-announce it to the host,

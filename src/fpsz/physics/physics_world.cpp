@@ -639,17 +639,33 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Duration is a Speed (the compiler rejects any unit slip here).
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
 
-    // Carve steering: rotate the ski line toward the held axis without adding
-    // speed. Perpendicular to velocity by construction (skiSteerAccel), so the
-    // rescale below only trims the second-order speed residue -- it never
-    // slows a carve, only prevents it from gaining speed across the tick.
+    // Carve steering: rotate the ski line toward the held axis. skiSteerAccel's
+    // authority scales with speed, so here the rotation is (1) rate-limited --
+    // capped at k_ski_carve_max_omega * dt so no tick snaps -- and (2) scrubbed:
+    // speed bleeds with turn hardness (edging into a carve costs speed), which
+    // also absorbs the perpendicular add's second-order gain so a carve never
+    // speeds you up. The scrub is what keeps the shared carve from being free
+    // ground mobility.
     if (steering_ski) {
         Vec3<Acceleration> const steer_accel = skiSteerAccel(suit, prev_v, normal0, steer_axis);
         Speed const speed_before = magnitude(new_v);
-        new_v = new_v + steer_accel * k_physics_tick;
-        Speed const speed_after = magnitude(new_v);
-        if (speed_after > speed_before && speed_after > k_zero_velocity_threshold) {
-            new_v = new_v * (speed_before / speed_after).numerical_value_in(mp_units::one);
+        Vec3<Speed> steer_dv = steer_accel * k_physics_tick;
+        Speed const perp = magnitude(steer_dv);
+        double const max_turn =
+            (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
+        Speed const perp_cap = speed_before * std::tan(max_turn);
+        if (perp > perp_cap && perp > k_zero_velocity_threshold) {
+            steer_dv = steer_dv * (perp_cap / perp).numerical_value_in(mp_units::one);
+        }
+        Speed const turn_perp = std::min(perp, perp_cap);
+        new_v = new_v + steer_dv;
+        Speed const carved_speed = magnitude(new_v);
+        if (carved_speed > k_zero_velocity_threshold) {
+            double const turn_angle = std::atan2(turn_perp.numerical_value_in(mm / s),
+                                                 speed_before.numerical_value_in(mm / s));
+            double const bleed = std::min(k_ski_carve_turn_bleed * turn_angle, 1.0);
+            Speed const target = std::min(carved_speed, speed_before * (1.0 - bleed));
+            new_v = new_v * (target / carved_speed).numerical_value_in(mp_units::one);
         }
     }
 

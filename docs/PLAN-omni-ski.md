@@ -150,6 +150,47 @@ signal, not a stale pin. (If a permanently-free grind is ever wanted, those
 tests must be re-scoped to assert the mechanic via a seeded-empty pool instead
 of depletion-from-full.)
 
+## Phase 7 — speed-scaled carve (IN PROGRESS)
+
+The wall-hold fix. The carve (`skiSteerAccel`) is a fixed acceleration, so its
+turn rate `omega = a / speed` collapses at speed — you cannot flatten a dive on
+a flat wall fast enough (a flat face, unlike a pipe, can't redirect velocity for
+free). Make the carve authority scale with speed so `omega` stays adequate as
+speed rises (a real carving edge bites harder the faster you go — force ~ v^2,
+giving `omega ~ const` or growing).
+
+**Guardrails (user, binding) — must not become free ground mobility.** The same
+`skiSteerAccel` drives terrain directional ski, so a stronger carve must NOT let
+a ground skier snap direction for free:
+- **Bleed kinetic energy on the turn, physically.** A hard/fast carve scrubs
+  speed (like edging into a turn): replace the current speed-*preserving* rescale
+  with a model that removes speed proportional to how hard you are turning
+  (turn-rate or lateral-accel dependent). Tunable `k_` constant.
+- **And/or rate-limit the angular turn rate.** Cap `omega` per tick so no tick
+  can spin the velocity past a maximum — check first whether any cap exists
+  today (the current rescale is speed-preserving, NOT rate-limiting, so likely
+  none). A cap plus the speed-scaled force gives "quick but bounded" turns.
+Pick the combination that keeps terrain carving from feeling frictionless while
+letting a fast wall-rider flatten out over a bounded distance. Both are seeds,
+hand-tuned by playtest; terrain-only replay pinned where it matters.
+*Playtest gate:* a fast wall-dive levels within a sane distance; ground carving
+still costs speed to turn hard (no free direction snaps).
+
+## Phase 8 — jet-gated active hold (NEXT)
+
+The complement to the carve: an energy-funded *velocity* leveling that actively
+holds the ride line, distinct from the edge-hold (which only cancels
+acceleration). **Gate: engages if and only if attached AND ski held AND jet
+held** — the intent "I want to use my jets to attach/hold" must be explicit. No
+directional key => the held line is horizontal (zero-z, the roll-corrected
+default); a directional key picks the line as usual. While engaged, spend jet
+energy to null the residual off-line (downward, on a plumb wall) *velocity* so
+the ride tracks the line instead of drifting, on top of Phase 7's carve.
+Reconcile with the existing attached+jetting surface-frame thrust branch
+(physics_world.cpp) — this jet-hold is that branch's behavior when no
+into/off-face (`jump`/`ski`-dir) maneuver is commanded. *Playtest gate:* ski+jet
+on a wall holds height on demand and costs energy; ski-alone does not.
+
 ## Open decisions (unchanged)
 
 - Terrain vs. attached directional filter inconsistency — deliberate, revisit

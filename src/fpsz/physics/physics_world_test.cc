@@ -1008,6 +1008,130 @@ TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
     EXPECT_GT(speed_after_switch, 0.90 * speed_before_switch);
 }
 
+// --- Speed-scaled carve guardrails (Phase 7): the carve force scales with speed
+// so a fast dive can flatten, held sane on the ground by a per-tick angular cap
+// and a kinetic-energy scrub. Exercised on flat terrain (directional ski), where
+// the carve is the ONLY thing rotating the heading -- gravity is into the ground,
+// friction and drag are anti-parallel -- so per-tick heading change isolates it. ---
+
+namespace {
+
+constexpr std::uint16_t k_yaw_plus_x = 0;      // heading +x
+constexpr std::uint16_t k_yaw_45 = 8192;       // heading 45 deg (between +x and +y)
+constexpr std::uint16_t k_yaw_plus_y = 16384;  // heading +y
+
+// A light terrain skier moving along +x at `vx` mm/s on flat ground.
+PlayerState flatSkier(double vx) {
+    PlayerState a;
+    a.suit_type = SuitType::k_light;
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.prev_position = a.position;
+    a.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    a.energy = LightSuit::energyMax();
+    return a;
+}
+
+// Total speed lost carving `ticks` ticks at `vx` mm/s along +x toward the axis
+// picked by `yaw` (the turn hardness). Straight (yaw=+x) isolates the friction/
+// drag floor; a cross axis adds the carve's kinetic-energy scrub on top.
+double terrainCarveSpeedLoss(double vx, std::uint16_t yaw, int ticks) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(vx);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;  // walk_direction = heading forward => the steer axis
+    in.view_yaw = yaw;
+    double const speed0 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    return speed0 - magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+}
+
+}  // namespace
+
+TEST(CarveGuardrailTest, RateLimitCapsPerTickRotationUnderExtremeDemand) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(60000.0);  // 60 m/s: (speed/ref)^2 = 36, a huge carve force
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
+
+    double const theta_max =
+        (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
+    double prev_heading = 0.0;  // velocity starts along +x
+    bool cap_engaged = false;
+    for (int t = 0; t < 20; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        Vec3<Speed> const v{a.velocity};
+        double const heading =
+            std::atan2(v.y.numerical_value_in(mm / s), v.x.numerical_value_in(mm / s));
+        double const delta = std::abs(heading - prev_heading);
+        EXPECT_LE(delta, theta_max * 1.02) << "tick " << t << " rotated past the cap";
+        if (delta > theta_max * 0.9) cap_engaged = true;
+        prev_heading = heading;
+    }
+    EXPECT_TRUE(cap_engaged);  // the extreme demand really does push into the cap
+}
+
+TEST(CarveGuardrailTest, HardTurnScrubsMoreSpeedThanASofterOne) {
+    // Above the reference speed the carve force is strong; the harder the turn,
+    // the more kinetic energy it bleeds -- monotonically in turn hardness.
+    double const straight = terrainCarveSpeedLoss(20000.0, k_yaw_plus_x, 10);  // no carve: floor
+    double const gentle = terrainCarveSpeedLoss(20000.0, k_yaw_45, 10);        // 45 deg carve
+    double const hard = terrainCarveSpeedLoss(20000.0, k_yaw_plus_y, 10);      // 90 deg carve
+    EXPECT_GT(gentle, straight);
+    EXPECT_GT(hard, gentle);
+}
+
+TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
+    // No movement key => omnidirectional ski, steering_ski never engages, so the
+    // carve block is skipped entirely: not one lateral mm/s appears even at a
+    // speed where the scaled carve would be violent if it ran.
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(40000.0);  // 40 m/s, well above the reference
+    PlayerInputState in;
+    in.ski_key_held = true;  // skiing, but NO movement/steer key held
+    for (int t = 0; t < 30; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        EXPECT_EQ(a.velocity.y.numerical_value_in(mm / s), 0) << "lateral drift at tick " << t;
+    }
+}
+
+// The motivating fix: a fast dive down a plumb wall flattens within a bounded
+// number of ticks. A fixed carve at this speed (omega ~ 1/speed) would need an
+// order of magnitude longer -- the speed scale plus the omega cap bound it.
+TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
+    GameMap const map = makeWallMap();
+    PlayerState a;
+    a.suit_type = SuitType::k_light;
+    a.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 8000 * mm};
+    a.prev_position = a.position;
+    a.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), 8000 * (mm / s), -28000 * (mm / s)};  // ~29 m/s dive
+    a.energy = LightSuit::energyMax();
+    a.structure_supported = true;
+    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;  // horizontal ride line
+    in.view_yaw = k_yaw_plus_y_wall;
+
+    int level_tick = -1;
+    for (int t = 0; t < 90 && level_tick < 0; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        if (Speed{a.velocity.z} > -6000.0 * mm / s) level_tick = t;
+    }
+    ASSERT_GE(level_tick, 0) << "the dive never flattened";
+    EXPECT_LT(level_tick, 90);
+}
+
 // --- Energy-fed edge hold (Phase 5): the ski edge exerts a finite, energy-fed
 // counter-force, so the wall grind has a felt, energy-bounded duration and a
 // hard load sinks before the line wins, all on the same pool as the jets. ---
