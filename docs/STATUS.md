@@ -17,6 +17,25 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   do not run clang-format/clang-tidy by hand.
 - Modes: `./play` (local), `--host`, `--connect IP [--port N]`, `--serve`
   (dedicated headless server), `--configure` (browser launcher).
+- **`physics` dep split** (`:types` = data/interface headers, `:sim` = the
+  kernel `.cpp`s, `:physics` = back-compat alias to `:sim`): every SDL-gated
+  target (`render`, `input`, `app:hud_overlay_tuning/suit_render/
+  hud_overlays/entity_effects/view_cameras/main`) is now on the minimal dep.
+  `render` and `audio:sound` stayed on `:sim` — both call
+  `physicsPropertiesForProjectile`/`yieldPropertiesForProjectile`, declared in
+  `:types`' `projectile.hpp` but defined in `projectile.cpp` (a `:sim` source),
+  so the linker requires the kernel lib even though the call sites are pure
+  data lookups. `bazel query 'rdeps(//src/..., //src/fpsz/physics:sim)'`
+  therefore still lists app-layer targets (`main`, `hud_overlays`,
+  `entity_effects`, `suit_render`, `view_cameras`, `session`, ...) —
+  transitively through `render`/`audio:sound`/`server`, not because they call
+  the kernel directly.
+- **`layering_check`**: every `cc_test` that includes `gtest/gtest.h` now
+  declares `@googletest//:gtest` directly (mechanical, done). The feature
+  itself is **not** on in `.bazelrc` — even `//src/fpsz/physics:types` alone
+  fails under `--features=layering_check` because `fmt` (pulled in via
+  mp-units) doesn't declare its own transitive STL includes as a module; that
+  needs a hermetic/patched `fmt`, out of scope without touching third_party.
 
 ## What works today
 
@@ -173,22 +192,37 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   locally). Still not folded into the server-browser summary.
 
 **Sound** (`src/fpsz/audio`)
-- Sounds "render" on their own thread (`runSoundThread`, SDL audio), fed a
-  `SoundQueue` the session threads push into — the audio counterpart of the
-  render loop. Tones are synthesized (no asset files); `synthesize()` is a pure
-  kind/origin→ToneSpec map (unit-tested). Events carry an **origin** (your own
-  predicted shots sound **local** and instant; others' shots + explosions get a
-  **remote** confirmation) and a **`play_at_ns`** target on the shared
-  steady_clock.
-- A pure, unit-tested **`SoundMixer`** schedules each tone at its `play_at_ns`
-  and **mixes** overlapping ones into one stream (a hit and its remote
-  confirmation sound at once) — replacing the old concatenate-and-drop-bursts.
+- Sounds "render" on their own thread (`runSoundThread`, SDL **stereo** audio),
+  fed a `SoundQueue` the session threads push into — the audio counterpart of the
+  render loop. Tones are synthesized (no asset files). Events carry an
+  **origin** (your own predicted shots sound **local** and instant; others'
+  shots + explosions get a **remote** confirmation), a **`play_at_ns`** target
+  on the shared steady_clock, and the source **`ProjectileKind` + world
+  position**.
+- **3D placement.** A pure, unit-tested `spatialize(listener, source)` maps to
+  `{gain, pan}`: gain is inverse-distance with a near-clamp and a linear taper to
+  0 at a max-audible cutoff; pan is the bearing on the listener's right vector
+  (equal-power stereo). The ego's pose (position + facing yaw) is published each
+  frame from `main.cpp` (`SnapshotBuffer<ListenerPose>`, app-side, never
+  serialized) and read by the sound thread. Local ego-origin sounds stay full +
+  centered. `SoundMixer` renders interleaved L/R.
+- **Per-weapon / per-load timbre.** `synthesize()` is a pure, unit-tested map:
+  each `ProjectileKind` gets a distinct fire timbre, and explosion oomph (lower
+  fundamental + longer decay + more amplitude/body/noise) scales from the
+  projectile's own blast figure (`yieldPropertiesForProjectile().
+  explosion_peak_damage`) — the sim's single source of truth, no duplicated
+  table.
+- **Continuous loops.** Sustained jet (bassy thruster) + attach (low hum) voices
+  driven by `PlayerState.jetting` / `structure_supported`, sampled per audible
+  agent each frame into a `LoopQueue` replace-set; the sound thread cross-fades
+  them in/out (attack/release, no click) and tracks each moving source's pan.
+  Remote agents' loops ride the same snapshot flags + position (no wire change).
 - Producers split by authority: the host and local non-networked path push
   straight from the once-per-tick `stepWorld` **event stream** (`events()` /
   `pushEventSounds`, typed `FireEvent`/`ExplosionEvent`); the predicted client /
   local-networked path keeps the idempotent `SoundDiffer` (replay-safe). No
-  device ⇒ silent, still playable. Kinds: fire, explosion. Not yet: the
-  look-ahead lead (schedule impacts a few ticks early), kill/death sounds.
+  device ⇒ silent, still playable. Not yet: occlusion/reflections, kill/death
+  sounds, asset samples.
 
 **3D renderer** (`src/fpsz/render3d`, selected by `render_mode = 3d` in
 `fpsz.cfg`; `2d` is the default and permanent)

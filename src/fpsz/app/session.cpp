@@ -347,6 +347,67 @@ std::int64_t nowNs() {
         .count();
 }
 
+// Typed authoritative position -> the audio layer's raw-mm point (untyped, like
+// render), so a sound carries where it happened without the audio leaf naming
+// mp-units.
+SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p) {
+    return SoundVec3{static_cast<double>(toMillimeters(p.x)),
+                     static_cast<double>(toMillimeters(p.y)),
+                     static_cast<double>(toMillimeters(p.z))};
+}
+
+Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
+    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
+                 static_cast<double>(v.y.numerical_value_in(mm / s)),
+                 static_cast<double>(v.z.numerical_value_in(mm / s))};
+}
+
+// Normalized [0,1] "carve work" rate from two consecutive tick velocities: the
+// per-tick speed dissipation (a wall bite / hard brake) plus the direction
+// change scaled by speed (a real carve/turn) -- either lifts the attach hum's
+// pitch. Purely audio-side: derived from PlayerState velocities the producer
+// already sees, never a physics telemetry field.
+double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
+    // Audio tuning (hand-editable): the mm/s-equivalent work rate that maps to
+    // full pitch lift; smaller => more sensitive.
+    constexpr double k_carve_work_reference_mm_s = 8'000.0;
+    double const speed_prev = std::sqrt(dot(prev_vel, prev_vel));
+    double const speed_curr = std::sqrt(dot(curr_vel, curr_vel));
+    double const dissipation = std::max(0.0, speed_prev - speed_curr);
+    double turn = 0.0;
+    if (speed_prev > 1.0 && speed_curr > 1.0) {
+        double const cos_ang =
+            std::clamp(dot(prev_vel, curr_vel) / (speed_prev * speed_curr), -1.0, 1.0);
+        turn = std::acos(cos_ang) * speed_curr;  // radians turned this tick * speed
+    }
+    return std::min(1.0, (dissipation + turn) / k_carve_work_reference_mm_s);
+}
+
+// This frame's continuous-loop replace-set: one jet loop per jetting agent and
+// one attach loop per structure-supported agent, each at that agent's position.
+// The attach loop carries this agent's carve-work (from its velocity delta vs
+// last frame, kept in `prev_velocity`). Sampled from the rendered world's
+// agents (ego + remotes/bots) so remote loops ride the same snapshot flags +
+// interpolated velocity with no wire change.
+std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
+                                     std::map<std::uint64_t, Vec3d>* prev_velocity) {
+    std::vector<LoopSource> loops;
+    std::map<std::uint64_t, Vec3d> next_velocity;  // rebuilt so departed agents prune themselves
+    for (PlayerState const& a : agents) {
+        SoundVec3 const pos = toSoundVec3(a.position);
+        Vec3d const vel = velocityMmPerS(a.velocity);
+        next_velocity[a.agent_id] = vel;
+        if (a.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
+        if (a.structure_supported) {
+            auto const prev = prev_velocity->find(a.agent_id);
+            double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
+            loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});
+        }
+    }
+    *prev_velocity = std::move(next_velocity);
+    return loops;
+}
+
 // The PREDICTED-path sound producer: turns observed world changes into sound
 // events by DIFFING (a newly-seen projectile id => a fire; a newly-seen
 // explosion => an explosion). This idempotent seen-set is what a predicted
@@ -364,13 +425,15 @@ class SoundDiffer {
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, play_at_ns});
+                queue->push(SoundEvent{SoundKind::k_fire, origin, p.kind, toSoundVec3(p.position),
+                                       play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {
             std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
             if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{SoundKind::k_explosion, origin, play_at_ns});
+                queue->push(SoundEvent{SoundKind::k_explosion, origin, e.source_projectile_kind,
+                                       toSoundVec3(e.position), play_at_ns});
             }
         }
         if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
@@ -396,7 +459,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(PredictedExplosion{e.projectile_id, offset});
+                out.push_back(PredictedExplosion{e.projectile_id, offset, e.kind, e.position});
             }
         }
     }
@@ -413,14 +476,16 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 // time; everything else plays now.
 void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
                      std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
-    for (std::size_t i = 0; i < events.fires.size(); ++i) {
-        queue->push(SoundEvent{SoundKind::k_fire, origin, play_at_ns});
+    for (FireEvent const& f : events.fires) {
+        queue->push(
+            SoundEvent{SoundKind::k_fire, origin, f.kind, toSoundVec3(f.position), play_at_ns});
     }
     for (ExplosionEvent const& e : events.explosions) {
         if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {
             continue;
         }
-        queue->push(SoundEvent{SoundKind::k_explosion, origin, play_at_ns});
+        queue->push(SoundEvent{SoundKind::k_explosion, origin, e.kind, toSoundVec3(e.position),
+                               play_at_ns});
     }
 }
 
@@ -459,7 +524,8 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // A mispredicted lead (the projectile is later deflected and never
         // detonates) still plays its pre-scheduled sound -- an accepted rare
         // mistimed blip, never a sim effect.
-        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local,
+        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local, pe.kind,
+                               toSoundVec3(pe.position),
                                now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
     }
     pushEventSounds(events, SoundOrigin::k_local, now_ns, scheduled_explosions, queue);
@@ -489,16 +555,20 @@ static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
 // SpawnMarkerRequest (render-side, double mm/unit-dir) <-> the wire shape
 // (int mm, direction as milli-units). Shared by the host and client wiring.
 static SpawnMarkerData toSpawnMarkerData(SpawnMarkerRequest const& r) {
-    return SpawnMarkerData{std::llround(r.origin.x), std::llround(r.origin.y),
+    return SpawnMarkerData{std::llround(r.origin.x),
+                           std::llround(r.origin.y),
                            static_cast<std::int32_t>(std::llround(r.direction.x * 1000.0)),
-                           static_cast<std::int32_t>(std::llround(r.direction.y * 1000.0)), r.suit};
+                           static_cast<std::int32_t>(std::llround(r.direction.y * 1000.0)),
+                           r.suit,
+                           r.spawning};
 }
 
 static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
     return SpawnMarkerTag{
         e.agent_id,
         Vec3d{static_cast<double>(e.marker.x_mm), static_cast<double>(e.marker.y_mm), 0.0},
-        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit};
+        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit,
+        e.marker.spawning_now};
 }
 
 // Render-side scoreboard rows from the authoritative server's stats map.
@@ -525,8 +595,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
                       SnapshotBuffer<NetworkPing>* ping_buffer,
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                      PlayerIdentity local_identity) {
+                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                      Slice initial_slice, PlayerIdentity local_identity) {
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
@@ -584,6 +654,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Single machine: the rendered world is this machine's own truth, so all
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
+    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
+    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     // Projectile ids whose explosion sound the look-ahead already scheduled --
     // dedups it against the authoritative detonation (non-networked path only).
     std::unordered_set<std::uint64_t> scheduled_explosions;
@@ -756,6 +828,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             produceAuthoritativeSounds(server.state(), server.events(), ego_input, *map,
                                        sound_now_ns, &scheduled_explosions, sound_queue);
         }
+        // Continuous loops (jet/attach) for every audible agent, from this
+        // frame's rendered state -- a replace-set the sound thread cross-fades.
+        loop_queue->publish(collectLoops(rendered_world().agents, &loop_prev_velocity));
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -783,9 +858,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                   GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                   PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
-                   MovementConstraint session_constraint) {
+                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+                   std::uint16_t port, MovementConstraint session_constraint) {
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may (re)latch the served peer;
     // every other stranger datagram is dropped at the transport.
@@ -825,6 +900,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
     std::unordered_set<std::uint64_t> scheduled_explosions;
+    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
+    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                  explosion_buffer);
 
@@ -900,6 +977,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *map, host_now_ns,
                                    &scheduled_explosions, sound_queue);
+        loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer);
 
@@ -929,8 +1007,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                     GameMap const* map, std::string host_address, std::uint16_t port,
-                     PlayerIdentity local_identity) {
+                     LoopQueue* loop_queue, GameMap const* map, std::string host_address,
+                     std::uint16_t port, PlayerIdentity local_identity) {
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
     // by identity_buffer's live-update handling below (a config-menu edit), so
@@ -1052,6 +1130,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the authoritative snapshot and get a k_remote confirmation (so your disc
     // is a crisp local fire, and its blast the server confirms is a remote
     // explosion). Reset together on (re)spawn.
+    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work
+    // (remotes included, from their interpolated velocities in render_world).
+    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     SoundDiffer local_sound_differ;
     SoundDiffer remote_sound_differ;
     // Applies an authoritative world -- decoded from a full snapshot OR
@@ -1359,6 +1440,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         smoother.decay();
         publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer, smoother.offsetMm());
+        // Continuous loops for every audible agent (ego predicted, remotes from
+        // their snapshot flags + interpolated position) -- no wire change.
+        loop_queue->publish(collectLoops(render_world.agents, &loop_prev_velocity));
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

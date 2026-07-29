@@ -31,16 +31,19 @@ void drawNameplate3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int
 // (the player's primary color) outlined by a screen-space-min-width ring in
 // `ring` (their secondary color), with `name` above it. Screen-space entry:
 // `cx`/`cy` are the marker center in pixels and `projected_radius_px` its world
-// radius already projected by the caller (2D birds-eye path).
+// radius already projected by the caller (2D birds-eye path). `heading_dx`/
+// `heading_dy` are a screen-space facing direction (a ~zero vector draws no
+// heading arrow).
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
-                           SDL_Color ring, char const* name);
+                           SDL_Color ring, char const* name, float heading_dx, float heading_dy);
 
 // World-space entry (3D map camera): projects `world_pos` and a point offset by
-// `radius_mm` to derive the on-screen radius, then draws via
-// drawSpawnMarkerScreen. Culled when the marker is behind the camera.
+// `radius_mm` to derive the on-screen radius, projects `world_dir` for the
+// heading arrow, then draws via drawSpawnMarkerScreen. Culled when the marker is
+// behind the camera.
 void drawSpawnMarker3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                       fpsz::render3d::Vec3 const& world_pos, double radius_mm, SDL_Color fill,
-                       SDL_Color ring, char const* name);
+                       fpsz::render3d::Vec3 const& world_pos, fpsz::render3d::Vec3 const& world_dir,
+                       double radius_mm, SDL_Color fill, SDL_Color ring, char const* name);
 
 // Arrowhead swung around the crosshair, pointing at the attached (or nearest
 // grabbable) structure.

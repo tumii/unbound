@@ -55,6 +55,7 @@ cc_test(
         "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -72,6 +73,7 @@ cc_test(
         "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

@@ -27,6 +27,11 @@ struct GameConfig {
     int window_width = 1280;
     int window_height = 720;
     double max_render_fps = 240.0;
+    // Master audio gain [0,1], scaling the sound thread's final mixed output
+    // (0 = silent, 1 = full). Grouped with graphics for now (one settings tab);
+    // launch-only -- restart to apply. May move to a dedicated audio section if
+    // audio/visual settings are split later.
+    double master_volume = 1.0;
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over (see ISSUES.md).
     // Any other value warns and keeps the default.
@@ -121,6 +126,11 @@ struct GameConfig {
     // remembered spawn instead of opening anything -- so double-tapping this
     // key quick-respawns at the last spot with no mouse click.
     Binding bind_respawn{"K", ""};
+    // Opens the SAME map-select screen while alive and playing, WITHOUT killing
+    // the ego: confirming there updates the NEXT spawn point/loadout (and
+    // re-broadcasts the spawn marker) and returns to play -- it never publishes
+    // a respawn. Distinct from bind_respawn, which is the death/respawn path.
+    Binding bind_map{"M", ""};
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown

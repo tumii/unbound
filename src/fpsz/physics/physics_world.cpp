@@ -411,8 +411,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // instead of being wrangled toward a default). The grab itself is decided
     // at the contact in the structure sweep below, not here.
     bool const attached_face = steep_structure_support && !constraint.clamped();
+    // Jet-gated active hold: ski + jet held, jump NOT held, engages an
+    // energy-funded velocity leveling that nulls the off-line drift onto the ride
+    // line (below). Holding jump routes to the into/off-face thrust maneuver
+    // instead. `jetting` already implies jet held and energy > 0, so an empty
+    // pool exerts nothing -- the ride falls to the non-jetting edge-hold path.
+    bool const jet_hold = attached_face && jetting && input.ski_key_held && !input.jump_key_held;
     Vec3<double> wall_line{};
-    if (attached_face && movement_key_held) {
+    if (attached_face && (movement_key_held || jet_hold)) {
         Vec3<Speed> const attach_tangential = prev_v - normal0 * dot(prev_v, normal0);
         wall_line = wallRideLine(input.view_yaw, normal0, attach_tangential, dir_x);
     }
@@ -500,7 +506,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool steering_ski = false;
     Vec3<double> steer_axis{};
     if (jetting) {
-        if (dir_x == 0.0 && dir_z == 0.0) {
+        if (jet_hold) {
+            // The jets cancel gravity outright (like hover); the velocity-space
+            // leveling after integration nulls the residual off-line drift onto
+            // wall_line, so the ride actively tracks its line instead of sliding
+            // down it. This is the "no into/off-face maneuver" behavior of the
+            // branch below -- holding jump instead commands that maneuver.
+            thrust_accel =
+                Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
+            accel = accel + thrust_accel;
+        } else if (dir_x == 0.0 && dir_z == 0.0) {
             // Only-jet, no direction held: cancel gravity exactly (hover).
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
@@ -638,6 +653,25 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Euler integration, now dimensionally checked: Speed + Acceleration *
     // Duration is a Speed (the compiler rejects any unit slip here).
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
+
+    // Jet-gated active hold: an energy-funded velocity-space pull nulling the
+    // component of velocity off the ride line (on a plumb wall with a horizontal
+    // line, the downward drift the edge-hold's acceleration-cancel leaves behind)
+    // -- so the ride tracks its line rather than sliding down it. Purely
+    // tangential (off-line ⊥ normal0), so it never fights the push-out. Drains
+    // proportional to the correction (energy block below); at empty energy the
+    // jetting gate already zeroes it.
+    Speed jet_hold_correction = 0.0 * mm / s;
+    if (jet_hold) {
+        Vec3<Speed> const v_tangential = new_v - normal0 * dot(new_v, normal0);
+        Speed const v_on_line = dot(v_tangential, wall_line);
+        Vec3<Speed> const v_off_line = v_tangential - wall_line * v_on_line;
+        double const level_fraction = std::min(
+            1.0, (k_jet_hold_level_rate * k_physics_tick).numerical_value_in(mp_units::one));
+        Vec3<Speed> const correction = v_off_line * (-level_fraction);
+        jet_hold_correction = magnitude(correction);
+        new_v = new_v + correction;
+    }
 
     // Carve steering: rotate the ski line toward the held axis. skiSteerAccel's
     // authority scales with speed, so here the rotation is (1) rate-limited --
@@ -852,6 +886,17 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     if (dash_triggered) new_energy -= suit.dashEnergyCost();
     if (jetting) {
         new_energy -= static_cast<std::int32_t>(suit.energyDrainPerSecond() * dt_seconds);
+        // Jet-hold's leveling costs on top of the flat jet drain, proportional to
+        // the off-line velocity it nulled this tick; accumulated in milli-energy
+        // (reusing the edge-hold accumulator -- the two holds never run the same
+        // tick) so a sub-unit tick can't truncate to a free hold.
+        if (jet_hold) {
+            new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
+                k_jet_hold_cost_factor * jet_hold_correction.numerical_value_in(mm / s) * 1000.0));
+            std::int32_t const drained = new_edge_hold_millis / 1000;
+            new_edge_hold_millis -= drained * 1000;
+            new_energy -= drained;
+        }
     } else {
         new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
         // Edge-hold drain competes with regen (shared pool with the jets, which

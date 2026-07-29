@@ -95,6 +95,14 @@ constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // The remembered/selected spawn marker is no longer a 3D sphere here: it is a
 // screen-space overlay (app/hud_overlays.cpp drawSpawnMarker3d / the 2D path)
 // carrying the player's PRIMARY fill, SECONDARY ring (min pixel width) and name.
+// "Spawning in" ghost sphere: a translucent, secondary-colored render3d sphere
+// at a player's spawn point during their respawn countdown (own + others').
+// Radius + a body-center lift so the shell fully ENCLOSES the ego capsule
+// (spawn position is at the feet) -- from a first-person preview the camera
+// sits inside it and looks out through the translucent shell.
+constexpr double k_spawn_ghost_sphere_radius_mm = 2'000.0;
+constexpr double k_spawn_ghost_sphere_center_up_mm = 1'000.0;  // feet -> body center
+constexpr float k_spawn_ghost_sphere_alpha = 0.35f;
 
 // Map-select ImGui overlays: the loadout picker is anchored by its top-right
 // corner to the viewport's top-right, and the "Spawn Here" confirm button by

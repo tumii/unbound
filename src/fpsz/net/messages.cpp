@@ -398,6 +398,7 @@ void putSpawnMarker(std::vector<std::byte>& out, SpawnMarkerData const& m) {
             static_cast<std::byte>((static_cast<std::uint32_t>(m.dir_y_milli) >> (8 * i)) & 0xFFU));
     }
     out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(m.suit)));
+    out.push_back(static_cast<std::byte>(m.spawning_now ? 1U : 0U));
 }
 
 SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t* pos) {
@@ -415,8 +416,9 @@ SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t*
     };
     m.dir_x_milli = get_i32();
     m.dir_y_milli = get_i32();
-    if (*pos >= bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
+    if (*pos + 2 > bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
     m.suit = static_cast<SuitType>(static_cast<std::uint8_t>(bytes[(*pos)++]));
+    m.spawning_now = static_cast<std::uint8_t>(bytes[(*pos)++]) != 0;
     return m;
 }
 

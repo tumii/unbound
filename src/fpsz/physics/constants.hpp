@@ -133,6 +133,22 @@ inline constexpr Acceleration k_edge_hold_max_accel = 5. * 9810.0 * mm / (s * s)
 // down-line ride costs ~nothing. Loose seed, hand-tuned by playtest.
 inline constexpr double k_edge_hold_cost_factor = 0.8;
 
+// Jet-gated active hold. While ski + jet are held (and NOT jump) on an attached
+// face, the jets spend energy to null the component of velocity OFF the ride
+// line each tick, so the ride actively tracks its line instead of drifting down
+// it -- the velocity-space complement to the edge-hold, which only cancels the
+// off-line ACCELERATION and leaves the residual downward velocity untouched.
+//
+// Leveling rate: the fraction of off-line velocity nulled per second (applied as
+// rate * dt each tick, capped at a full null). Larger = a stiffer, snappier
+// hold. Loose seed, hand-tuned by playtest.
+inline constexpr PerSecondF64 k_jet_hold_level_rate = 8.0 / s;
+// Cost of that hold: energy units drained per mm/s of off-line velocity nulled,
+// on top of the flat jet drain. An already-level ride nulls nothing and so costs
+// only the flat jet drain. Larger = a costlier hold. Loose seed, hand-tuned by
+// playtest.
+inline constexpr double k_jet_hold_cost_factor = 0.02;
+
 // Fresh wall-attach stick limit. At the contact where a dive grabs a steep face
 // its velocity resolves like a ground landing (resolveImpactVelocity's bounce +
 // redirect + dissipation). If that reflected outward rebound would separate the

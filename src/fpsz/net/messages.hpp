@@ -100,6 +100,10 @@ struct SpawnMarkerData {
     std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
     std::int32_t dir_y_milli = 0;     // unit direction y * 1000
     SuitType suit = SuitType::k_light;
+    // Transient: true only while the player is mid respawn-countdown, so other
+    // clients render a "spawning in" ghost sphere at the point; cleared to false
+    // the moment the player actually spawns.
+    bool spawning_now = false;
 };
 
 struct SpawnMarkerEntryData {
