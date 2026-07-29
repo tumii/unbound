@@ -273,10 +273,13 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `Sphere`, suit/projectile radii and heights, explosion blast/proximity radii)
   and `world/map_data`'s interface (`sampleGround`, `GroundSample::height_mm`)
   are typed `MilliMeterF64` (`core/units.hpp`, + `milliMetersF64`/
-  `toMillimetersF64` boundary helpers). Render/app/wire stay untyped by design,
-  crossing via those helpers; the `.fpsmap` stored format is unaffected. See
+  `toMillimetersF64` boundary helpers). Explosion impulse (`peak_impulse`) is
+  typed `MomentumF64` (kg·mm/s) — dividing by a suit's `KilogramF64` mass
+  yields a velocity delta that mp-units validates dimensionally.
+  Render/app/wire stay untyped by design, crossing via those helpers; the
+  `.fpsmap` stored format is unaffected. See
   `docs/ANALYSIS-mpunits-expansion.md` for the scoping rationale and what's
-  deliberately NOT typed (render, wire structs).
+  deliberately NOT typed (render, wire structs, damage/hitpoints).
 - `WorldState::constraint` is **not serialized** — deserialized snapshots
   default to clamped, so both the local predicted-client path and a networked
   joiner re-apply the session clamp after every `applySnapshot` via

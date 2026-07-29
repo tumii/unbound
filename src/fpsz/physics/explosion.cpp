@@ -48,7 +48,7 @@ KilogramF64 massForSuitType(SuitType suit_type) {
 // `target_mass` sitting at `target_position` -- zero at and beyond the
 // blast radius, linearly increasing to peak_impulse/target_mass at the
 // explosion's exact center.
-Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
+Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                              Vec3d const& target_position, KilogramF64 target_mass) {
     // Blast falloff is worked in the raw mm-double space toVec3d already uses
     // for positions/impulse; unwrap the typed radius once at this boundary.
@@ -60,11 +60,12 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, double peak_impulse,
     if (distance >= radius_mm) return Vec3d{};
 
     double const falloff = 1.0 - distance / radius_mm;
-    double const impulse_magnitude = peak_impulse * falloff;
+    MomentumF64 const impulse_magnitude = peak_impulse * falloff;
     Vec3d const direction = distance > 1e-6 ? offset * (1.0 / distance) : Vec3d{0.0, 0.0, 1.0};
-    // Unwrapped to a raw double: impulse/velocity aren't quantity-typed yet.
-    double const mass_value = target_mass.numerical_value_in(kg);
-    return direction * (impulse_magnitude / mass_value);
+    // impulse / mass -> mm/s velocity delta, dimensionally checked by mp-units.
+    double const velocity_delta_mm_per_s =
+        (impulse_magnitude / target_mass).numerical_value_in(mm / s);
+    return direction * velocity_delta_mm_per_s;
 }
 
 // Damage at `target_position`, falling off differently than the impulse
@@ -88,7 +89,7 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 
 }  // namespace
 
-void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
+void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out) {

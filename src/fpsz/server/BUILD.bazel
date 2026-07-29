@@ -9,7 +9,8 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/fpsz/physics",
+        "//src/fpsz/core",
+        "//src/fpsz/physics:sim",
         "//src/fpsz/sync:serialization",
         "//src/fpsz/sync:state_history",
         "//src/fpsz/world",
@@ -28,7 +29,7 @@ cc_library(
         "//src/fpsz/core",
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:types",
         "//src/fpsz/sync:byte_delta",
         "//src/fpsz/world",
     ],
@@ -40,7 +41,7 @@ cc_binary(
     deps = [
         ":game_server",
         "//src/fpsz/core",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:sim",
         "//src/fpsz/world",
     ],
 )
@@ -50,7 +51,7 @@ cc_test(
     srcs = ["game_server_test.cc"],
     deps = [
         ":game_server",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:sim",
         "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
@@ -66,7 +67,7 @@ cc_test(
         "//src/fpsz/core",
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:sim",
         "//src/fpsz/sync:byte_delta",
         "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",

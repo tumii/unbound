@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# The renderer-agnostic view contract: the SDL-free data types the
+# simulation/session layer hands to *any* renderer (HUD snapshot, per-tick
+# timing, network ping, app/view mode). Depending on this instead of a
+# concrete renderer is what lets the 2D or 3D backend be replaced without
+# perturbing the sim/session layer or the app shell's upstream wiring.
+#
+# This package is the seam for "rendering is replaceable": it holds the
+# *interface* (data today; an abstract Renderer facade can join it later),
+# never any SDL/ImGui/GPU implementation.
+cc_library(
+    name = "render_api",
+    hdrs = ["view_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/physics:types"],
+)

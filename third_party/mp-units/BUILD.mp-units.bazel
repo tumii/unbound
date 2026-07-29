@@ -7,14 +7,16 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 # core/ holds the quantity/unit framework itself (mp-units/framework.h,
 # cartesian_vector.h, etc.) -- both are needed for any real usage.
 #
-# MP_UNITS_API_CONTRACTS=0 (NONE) and MP_UNITS_API_STD_FORMAT=1 are set
+# MP_UNITS_API_CONTRACTS=0 (NONE) and MP_UNITS_API_STD_FORMAT=0 are set
 # explicitly rather than left to the headers' own __has_include-based
 # auto-detection (compat_macros.h): NONE avoids needing gsl-lite/ms-gsl
-# at all (we vendor neither), and forcing std::format (available on
-# clang-22, this project's toolchain) avoids ever needing {fmt}. Without
-# these defines the auto-detection would likely land in the same place,
-# but pinning it is more robust than depending on which optional headers
-# happen *not* to be reachable.
+# at all (we vendor neither). MP_UNITS_API_STD_FORMAT=0 routes text
+# formatting through {fmt} instead of std::format -- std::format needs a
+# C++20 stdlib (libstdc++ >= 13 or libc++), which isn't guaranteed on
+# every toolchain we build with (e.g. clang paired with libstdc++ 11/12
+# has no <format>). Vendoring {fmt} makes the format path
+# stdlib-independent. Without these defines the auto-detection would
+# depend on which optional headers happen to be reachable.
 cc_library(
     name = "mp-units",
     hdrs = glob([
@@ -23,7 +25,7 @@ cc_library(
     ]),
     defines = [
         "MP_UNITS_API_CONTRACTS=0",
-        "MP_UNITS_API_STD_FORMAT=1",
+        "MP_UNITS_API_STD_FORMAT=0",
         "MP_UNITS_API_NO_CRTP=0",
     ],
     includes = [
@@ -31,4 +33,5 @@ cc_library(
         "src/systems/include",
     ],
     visibility = ["//visibility:public"],
+    deps = ["@fmt"],
 )

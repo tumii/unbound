@@ -6,20 +6,26 @@ module(
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2", repo_name = "googletest")
 
+# {fmt} backs mp-units' text formatting (MP_UNITS_API_STD_FORMAT=0 in
+# third_party/mp-units) so we don't depend on a std::format-capable
+# stdlib (libstdc++ >= 13 / libc++), which isn't available on every
+# toolchain we build with.
+bazel_dep(name = "fmt", version = "11.2.0")
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
     name = "imgui",
-    url = "https://github.com/ocornut/imgui/archive/refs/tags/v1.92.8.tar.gz",
+    build_file = "//third_party/imgui:BUILD.imgui.bazel",
     sha256 = "fecb33d33930e12ff53a34064e9d3a06c8f7c3e04408f14cd36c80e3faac863b",
     strip_prefix = "imgui-1.92.8",
-    build_file = "//third_party/imgui:BUILD.imgui.bazel",
+    url = "https://github.com/ocornut/imgui/archive/refs/tags/v1.92.8.tar.gz",
 )
 
 http_archive(
     name = "mp-units",
-    url = "https://github.com/mpusz/mp-units/archive/refs/tags/v2.5.0.tar.gz",
+    build_file = "//third_party/mp-units:BUILD.mp-units.bazel",
     sha256 = "a6bd48bee699f11f0ed5b04b8c5006d15f76e6d898e058db3880554d2e47a400",
     strip_prefix = "mp-units-2.5.0",
-    build_file = "//third_party/mp-units:BUILD.mp-units.bazel",
+    url = "https://github.com/mpusz/mp-units/archive/refs/tags/v2.5.0.tar.gz",
 )

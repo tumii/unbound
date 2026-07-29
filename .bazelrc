@@ -2,9 +2,18 @@ build --cxxopt=-std=c++20
 build --host_cxxopt=-std=c++20
 build --copt=-O2
 build --copt=-ffp-contract=off
-# clang-22 (the bare "clang" on PATH) has a confirmed, currently-open
-# regression breaking mp-units (llvm/llvm-project#175831) -- pinned to
-# clang-21 instead, which doesn't have it. clang21 is an Arch/Manjaro
-# `extra` repo package (already installed alongside the default clang),
-# not symlinked onto PATH as "clang-21", hence the full path.
+# Reference toolchain: clang-21. clang-22 (the bare "clang" on PATH on an
+# up-to-date Arch/Manjaro box) has a confirmed, currently-open regression
+# breaking mp-units (llvm/llvm-project#175831), so we avoid it. clang21 is
+# an Arch/Manjaro `extra` repo package (installed alongside the default
+# clang), not symlinked onto PATH as "clang-21", hence the full path below
+# -- this keeps the Arch dev setup working out of the box.
+#
+# On any machine that lacks clang-21 at this path (e.g. an Ubuntu dev
+# container that only ships clang-20), run once:
+#     ./tools/toolchain/select-compiler.sh
+# It detects the best available clang (preferring clang-21, then falling
+# back to any older clang, then the system default) and writes the choice
+# to .bazelrc.local, which is try-import'd below and overrides this line.
 build --repo_env=CC=/usr/lib/llvm21/bin/clang-21
+try-import %workspace%/.bazelrc.local

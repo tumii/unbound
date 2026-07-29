@@ -48,7 +48,7 @@ struct Explosion {
 // detonations. `source_owner` is the stable agent id of whoever fired
 // the spawning projectile; `damage_out` (optional) receives one
 // DamageEvent per agent the splash actually hurts.
-void applyExplosionForce(Explosion const& explosion, double peak_impulse, double peak_damage,
+void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out = nullptr);

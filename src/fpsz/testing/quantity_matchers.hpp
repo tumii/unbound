@@ -5,17 +5,19 @@
 // EXPECT_EQ/EXPECT_NEAR a bare number. Both sides are compared as physical
 // values, so mixed units are fine (`EXPECT_QUANTITY_EQ(33 * mm / s, speed)`
 // works whether `speed` is stored in mm/s or m/s). Failure messages print
-// the quantities (with their units) via std::format -- the underlying-value
-// unwrap only ever happens on the failure path, never in the test source.
+// the quantities (with their units) via MP_UNITS_STD_FMT::format -- which
+// resolves to fmt::format or std::format depending on the mp-units
+// formatting backend (see third_party/mp-units) -- so the same code works
+// on toolchains with and without a std::format-capable stdlib. The
+// underlying-value unwrap only ever happens on the failure path, never in
+// the test source.
 //
 //   EXPECT_QUANTITY_EQ(64'000 * mm / (s * s), suit.runAccel());
 //   EXPECT_QUANTITY_NEAR(6.38 / s, suit.groundFrictionCoeff(), 1e-9 / s);
 
 #include <gtest/gtest.h>
-#include <mp-units/format.h>
+#include <mp-units/compat_macros.h>
 #include <mp-units/math.h>
-
-#include <format>
 
 namespace fpsz::testing {
 
@@ -26,8 +28,8 @@ template <typename A, typename B>
         return ::testing::AssertionSuccess();
     }
     return ::testing::AssertionFailure()
-           << a_expr << " (" << std::format("{}", a) << ") != " << b_expr << " ("
-           << std::format("{}", b) << ")";
+           << a_expr << " (" << MP_UNITS_STD_FMT::format("{}", a) << ") != " << b_expr << " ("
+           << MP_UNITS_STD_FMT::format("{}", b) << ")";
 }
 
 template <typename A, typename B, typename Tol>
@@ -39,9 +41,10 @@ template <typename A, typename B, typename Tol>
         return ::testing::AssertionSuccess();
     }
     return ::testing::AssertionFailure()
-           << a_expr << " (" << std::format("{}", a) << ") and " << b_expr << " ("
-           << std::format("{}", b) << ") differ by " << std::format("{}", difference)
-           << ", exceeding " << tol_expr << " (" << std::format("{}", tolerance) << ")";
+           << a_expr << " (" << MP_UNITS_STD_FMT::format("{}", a) << ") and " << b_expr << " ("
+           << MP_UNITS_STD_FMT::format("{}", b) << ") differ by "
+           << MP_UNITS_STD_FMT::format("{}", difference) << ", exceeding " << tol_expr << " ("
+           << MP_UNITS_STD_FMT::format("{}", tolerance) << ")";
 }
 
 }  // namespace fpsz::testing

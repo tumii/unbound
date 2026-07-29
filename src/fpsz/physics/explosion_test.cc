@@ -21,8 +21,9 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
 
 // Single-ego convenience wrapping the multi-agent applyExplosionForce
 // (these tests only assert on the one ego).
-void applyExplosionForceToEgo(Explosion const& explosion, double peak_impulse, double peak_damage,
-                              PlayerState& ego, std::vector<ProjectileState>& projectiles) {
+void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impulse,
+                              double peak_damage, PlayerState& ego,
+                              std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
     // source_owner 0 / no damage_out: these tests assert on the ego's own
     // velocity+health, not attribution (covered in game_server_test).
@@ -61,7 +62,7 @@ TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
 
 TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     constexpr double k_radius_mm = 4000.0;
-    constexpr double k_peak_impulse = 800'000.0;
+    constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
@@ -81,7 +82,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     double const at_full = delta_v_at(k_radius_mm);
     double const beyond = delta_v_at(k_radius_mm * 1.5);
 
-    EXPECT_NEAR(at_center, k_peak_impulse / LightSuit{}.mass().numerical_value_in(kg), 1.0);
+    EXPECT_NEAR(at_center, (k_peak_impulse / LightSuit{}.mass()).numerical_value_in(mm / s), 1.0);
     EXPECT_NEAR(at_half, at_center * 0.5, 1.0);
     EXPECT_NEAR(at_full, 0.0, 1e-6);
     EXPECT_NEAR(beyond, 0.0, 1e-6);
@@ -89,7 +90,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
 
 TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     constexpr double k_radius_mm = 3000.0;
-    constexpr double k_peak_impulse = 1'000'000.0;
+    constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
@@ -119,7 +120,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
 // *projectiles* too, not just the ego.
 TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     constexpr double k_radius_mm = 3000.0;
-    constexpr double k_peak_impulse = 1'000'000.0;
+    constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
@@ -164,7 +165,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
         ego.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(explosion, 0.0, k_peak_damage, ego, projectiles);
+        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_peak_damage, ego, projectiles);
         return ego.armor;
     };
 
@@ -192,7 +193,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center -- full peak damage
     std::vector<ProjectileState> projectiles;
 
-    applyExplosionForceToEgo(explosion, 0.0, 200.0, ego, projectiles);
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
 
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
     EXPECT_EQ(ego.armor, LightSuit::armorMax());
