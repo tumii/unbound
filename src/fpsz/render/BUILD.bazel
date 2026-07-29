@@ -13,7 +13,9 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/fpsz/physics",
+        # physicsPropertiesForProjectile() is declared in :types but its body
+        # lives in projectile.cpp (:sim); hud.cpp calls it, so :sim is real.
+        "//src/fpsz/physics:sim",
         "//src/fpsz/render_api",
         "//src/fpsz/world",
         "//third_party/sdl3",
@@ -26,6 +28,7 @@ cc_test(
     srcs = ["renderer_test.cc"],
     deps = [
         ":render",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

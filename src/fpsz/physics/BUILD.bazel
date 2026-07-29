@@ -73,6 +73,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/fpsz/testing:quantity_matchers",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -83,6 +84,7 @@ cc_test(
     deps = [
         ":physics",
         "//src/fpsz/testing:quantity_matchers",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -92,6 +94,7 @@ cc_test(
     srcs = ["heading_movement_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -101,6 +104,7 @@ cc_test(
     srcs = ["collision_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -110,6 +114,7 @@ cc_test(
     srcs = ["surface_contact_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -120,6 +125,7 @@ cc_test(
     deps = [
         ":physics",
         "//src/fpsz/testing:quantity_matchers",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -130,6 +136,7 @@ cc_test(
     deps = [
         ":physics",
         "//src/fpsz/testing:quantity_matchers",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -139,6 +146,7 @@ cc_test(
     srcs = ["weapon_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -148,6 +156,7 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -157,6 +166,7 @@ cc_test(
     srcs = ["replay_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -169,6 +179,7 @@ cc_test(
     srcs = ["collision_performance_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

@@ -1284,6 +1284,137 @@ TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
     EXPECT_GT(a.energy, 100);  // pure regen, no hold drain
 }
 
+// --- Jet-gated active hold (Phase 8): ski + jet (and NOT jump) held on an
+// attached face spends jet energy to actively null the off-line (downward, on a
+// plumb wall) velocity, so the ride tracks its line instead of drifting -- the
+// velocity-space complement to the edge-hold, which only cancels acceleration.
+// Gated exactly on ski AND jet; jump routes to the surface-frame thrust
+// maneuver; an empty pool exerts nothing (the jetting gate). ---
+
+namespace {
+
+// A rider pressed on the plumb -x wall, riding +y with an initial DOWNWARD
+// drift vz -- the residual the edge-hold's acceleration-cancel leaves behind.
+PlayerState divingWallRider(double vy, double vz) {
+    PlayerState a = attachedWallRider(vy);
+    a.velocity = Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
+                                  static_cast<std::int64_t>(vz) * (mm / s)};
+    return a;
+}
+
+// Rides the plumb wall `ticks` ticks with the given ski/jet keys and a
+// horizontal ride line (forward key), returning the final downward speed vz.
+Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
+    GameMap const map = makeWallMap();
+    PlayerState a = divingWallRider(9000.0, -4000.0);
+    a.energy = energy;
+    PlayerInputState in;
+    in.ski_key_held = ski;
+    in.jet_modifier_held = jet;
+    in.move_forward = true;  // horizontal line
+    in.view_yaw = k_yaw_plus_y_wall;
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    return Speed{a.velocity.z};
+}
+
+}  // namespace
+
+// The core mechanic: ski + jet drives the downward drift toward zero within a
+// short run and drains energy for it; ski-alone (edge-hold + carve) levels far
+// slower, so it is still sinking well behind.
+TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
+    int const ticks = 25;
+    Speed const vz_jet = wallRideFinalVz(/*ski=*/true, /*jet=*/true, LightSuit::energyMax(), ticks);
+    Speed const vz_ski =
+        wallRideFinalVz(/*ski=*/true, /*jet=*/false, LightSuit::energyMax(), ticks);
+    EXPECT_GT(vz_jet, -1500 * mm / s);          // jet-hold nearly levels the drift
+    EXPECT_LT(vz_ski, vz_jet - 1000 * mm / s);  // ski-alone lags well behind
+
+    // ...and the hold costs energy: ski + jet ends below where ski-alone (net
+    // regen) does over the same run.
+    GameMap const map = makeWallMap();
+    auto end_energy = [&](bool jet) {
+        PlayerState a = divingWallRider(9000.0, -4000.0);
+        a.energy = LightSuit::energyMax();
+        PlayerInputState in;
+        in.ski_key_held = true;
+        in.jet_modifier_held = jet;
+        in.move_forward = true;
+        in.view_yaw = k_yaw_plus_y_wall;
+        for (int t = 0; t < ticks; ++t) {
+            in.timestamp = a.timestamp;
+            a = step(a, in, map, LightSuit{}, freeHeading());
+        }
+        return a.energy;
+    };
+    EXPECT_LT(end_energy(/*jet=*/true), end_energy(/*jet=*/false));
+}
+
+// The gate: the active leveling engages only when BOTH ski and jet are held.
+// Ski-alone (edge-hold path) and jet-alone (hover / thrust vectoring, no ski to
+// attach-ride) both leave the drift far less leveled than ski + jet.
+TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
+    int const ticks = 25;
+    int const full = LightSuit::energyMax();
+    Speed const both = wallRideFinalVz(/*ski=*/true, /*jet=*/true, full, ticks);
+    Speed const ski_only = wallRideFinalVz(/*ski=*/true, /*jet=*/false, full, ticks);
+    Speed const jet_only = wallRideFinalVz(/*ski=*/false, /*jet=*/true, full, ticks);
+    EXPECT_GT(both, ski_only + 1000 * mm / s);
+    EXPECT_GT(both, jet_only + 1000 * mm / s);
+}
+
+// The zero-energy gate: jetting requires prev.energy > 0, so at an empty pool the
+// jet-hold cannot engage and ski + jet resolves on the exact same non-jetting
+// path as ski-alone -- byte-identical velocity out. (Mirrors the edge-hold's own
+// zero-energy gate.)
+TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
+    GameMap const map = makeWallMap();
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    auto one_step = [&](bool jet) {
+        PlayerState a = divingWallRider(9000.0, -4000.0);
+        a.energy = 0;  // empty: the jetting gate is closed
+        PlayerInputState i = in;
+        i.jet_modifier_held = jet;
+        i.timestamp = a.timestamp;
+        return step(a, i, map, LightSuit{}, freeHeading());
+    };
+    PlayerState const with_jet = one_step(/*jet=*/true);
+    PlayerState const no_jet = one_step(/*jet=*/false);
+    EXPECT_EQ(with_jet.velocity.z.numerical_value_in(mm / s),
+              no_jet.velocity.z.numerical_value_in(mm / s));
+    EXPECT_EQ(with_jet.velocity.y.numerical_value_in(mm / s),
+              no_jet.velocity.y.numerical_value_in(mm / s));
+}
+
+// Reconciliation: holding jump alongside ski + jet routes past the hold into the
+// existing surface-frame thrust branch (not the hold). With view +x, "right" is
+// the tangential -y direction, so the branch thrusts the body along the face --
+// a nonzero along-face speed the hold (no tangential thrust) would never build.
+TEST(JetHoldTest, JumpRoutesToSurfaceThrustManeuverNotTheHold) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(0.0);  // resting on the wall
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.jet_modifier_held = true;
+    in.jump_key_held = true;  // jump held => the surface maneuver, not the hold
+    in.move_right = true;     // view +x makes right the tangential -y direction
+    in.view_yaw = 0;
+    for (int t = 0; t < 20; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+    }
+    // The surface-frame thrust drove the resting body well along the face; the
+    // hold applies no tangential thrust, so it would have left vy near zero.
+    EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -1200);
+}
+
 // The anisotropic ski edge filter itself: a pure decompose-and-scale with no
 // case for "this looks like gravity" -- exercised directly (like
 // RotateVelocityOntoFaceTest/RequiredAttachPullTest below) so the altitude-

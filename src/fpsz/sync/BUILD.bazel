@@ -22,6 +22,7 @@ cc_test(
     deps = [
         ":latched_input_buffer",
         "//src/fpsz/physics:types",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -42,6 +43,7 @@ cc_test(
         ":state_history",
         "//src/fpsz/physics:sim",
         "//src/fpsz/world",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -60,6 +62,7 @@ cc_test(
     srcs = ["byte_delta_test.cc"],
     deps = [
         ":byte_delta",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -78,6 +81,7 @@ cc_test(
     deps = [
         ":serialization",
         "//src/fpsz/physics:types",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

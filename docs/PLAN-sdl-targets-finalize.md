@@ -1,11 +1,13 @@
 # Plan — Finalize the SDL-dependent targets
 
-Status: **ready for pickup**. Owner: _next worker_.
+Status: **Phase 0/1/3 remaining**. Owner: _next worker_. Phases 2, 4, and 5
+are done (this machine has SDL3 + glslc installed, so they could be
+link-checked); their outcomes live in [STATUS.md](STATUS.md) and
+[ISSUES.md](ISSUES.md) now, not here.
 
 This plan finishes the architecture refactor for the parts that could **not**
 be compiled in the Ubuntu dev container, because SDL3 (and the `glslc` shader
-compiler) are not installed there. It assumes the logic-layer work is already
-merged (see "Already done" below) and picks up exactly where that stopped.
+compiler) are not installed there.
 
 Everything here must end **green** with `bazel test //...` on a machine (or
 container) where the SDL/shader toolchain is available — ideally made hermetic
@@ -30,11 +32,19 @@ in Phase 0 so *no* machine setup is needed.
 - Dependency-graph generator committed at
   [`scripts/dependency-graph.sh`](../scripts/dependency-graph.sh) (writes its
   artifacts to the git-ignored `generated/` directory).
+- **Physics split finished on the SDL targets** (`render`, `input`, and the
+  `app` HUD/suit/entity/view targets tightened to `:types`; `render` and
+  `audio:sound` stayed on `:sim` — see STATUS.md for why). All previously-SDL-
+  gated targets build and link on this machine.
+- **`layering_check` prep**: every `cc_test` including `gtest/gtest.h` now
+  declares `@googletest//:gtest`. The feature itself is still off in
+  `.bazelrc` — blocked on `fmt`'s own module layering (ISSUES.md "Hygiene").
 
-### Targets still gated on the SDL toolchain
+### Targets still gated on the SDL toolchain (Phase 0/1 only — build fine here)
 `//src/fpsz/render`, `//src/fpsz/render3d/...`, `//src/fpsz/input`,
 `//src/fpsz/audio:sound_player`, and everything under `//src/fpsz/app` except
-`:session` / `:session_test`.
+`:session` / `:session_test` still need SDL3 + `glslc` installed on the build
+machine; Phase 0 below makes that hermetic.
 
 ---
 
@@ -101,36 +111,6 @@ Acceptance: `bazel build //...` and `bazel test //...` are green
 
 ---
 
-## Phase 2 — Finish the physics split on the SDL targets
-
-The SDL targets were deliberately **left on the `physics` alias** (== `:sim`)
-because they couldn't be link-checked. Now tighten each to the minimal target,
-letting the linker confirm (an undeclared kernel call fails with
-`undefined symbol: fpsz::stepWorld(...)`, exactly as it did for
-`state_history_test`).
-
-Repoint `//src/fpsz/physics` → `//src/fpsz/physics:types` for the data-only
-readers, keep `:sim` only where the kernel is actually invoked:
-
-| Target | Expected | Reason |
-|---|---|---|
-| `//src/fpsz/render:render` | `:types` | draws `WorldState`, never steps it |
-| `//src/fpsz/input:input` | `:types` | reads `PlayerInputState` |
-| `//src/fpsz/app:hud_overlay_tuning` | `:types` | data only |
-| `//src/fpsz/app:suit_render` | `:types` | data bridges |
-| `//src/fpsz/app:hud_overlays` | `:types` | data only |
-| `//src/fpsz/app:entity_effects` | `:types` | data only |
-| `//src/fpsz/app:view_cameras` | `:types` | data only |
-| `//src/fpsz/app:projectile_tracer` | `:types` | pure geometry |
-| `//src/fpsz/app:main` | whichever links | integrator — set to `:types`, bump to `:sim` only if it calls the kernel directly |
-
-Acceptance: `bazel build //...` green with each SDL target on its minimal
-physics dep. After this, `bazel query 'rdeps(//src/..., //src/fpsz/physics:sim)'`
-should list **only** genuine kernel users (server, client prediction, session
-orchestration, the sim tests).
-
----
-
 ## Phase 3 — Complete the `render_api` abstract seam (make `app:main` renderer-agnostic)
 
 Today [`app:main`](../src/fpsz/app/BUILD.bazel) hard-wires **both** the 2D
@@ -161,40 +141,16 @@ Acceptance:
 
 ---
 
-## Phase 4 — Turn on `layering_check` (zero transitive deps, enforced)
-
-`layering_check` already passes on the logic layer and caught 2 real bugs
-there. It could not be enabled globally because the standard googletest
-pattern (`#include <gtest/gtest.h>` while depending only on
-`@googletest//:gtest_main`) trips it.
-
-1. Add `@googletest//:gtest` to **every** `cc_test` that includes
-   `gtest/gtest.h` (all packages; mechanical).
-2. Build the whole repo with the feature and fix any undeclared transitive
-   includes surfaced in the now-buildable SDL targets:
-   ```
-   bazel build --keep_going --features=layering_check //...
-   ```
-3. Once clean, make it permanent in [`.bazelrc`](../.bazelrc):
-   ```
-   build --features=layering_check
-   ```
-
-Acceptance: `bazel build --features=layering_check //...` is green and the
-feature is on by default.
-
----
-
-## Phase 5 — Cleanup
+## Remaining cleanup (once Phase 0/1/3 land)
 
 - Regenerate the graph: `./scripts/dependency-graph.sh` (writes
   `generated/packages.dot` + `generated/packages.svg`; both are git-ignored).
+- Turning on `layering_check` (`.bazelrc`) is blocked on `fmt`'s own module
+  layering — see ISSUES.md "Hygiene". Retry once that's fixed.
 - Consider dropping the `//src/fpsz/physics` **alias** once
   `bazel query 'rdeps(//..., //src/fpsz/physics)'` shows no remaining users —
   forcing every consumer to name `:types` or `:sim` explicitly. (Optional; the
   alias is otherwise a harmless convenience.)
-- Update [`docs/STATUS.md`](STATUS.md): the whole tree builds hermetically;
-  document the renderer `select()` flag.
 
 ---
 
@@ -210,12 +166,6 @@ bazel test //... --test_tag_filters=-requires-network
 # 3. Both renderer backends link through the interface:
 bazel build //src/fpsz/app:main --//src/fpsz/render_api:backend=2d
 bazel build //src/fpsz/app:main --//src/fpsz/render_api:backend=3d
-
-# 4. No accidental transitive includes anywhere:
-bazel build --features=layering_check //...
-
-# 5. Only real kernel users depend on the sim:
-bazel query 'rdeps(//src/..., //src/fpsz/physics:sim)'
 ```
 
 ## Notes / gotchas

@@ -876,11 +876,13 @@ TEST(StepStructureSupportTest, TooHardPerpendicularDiveIsRefusedAndBounces) {
     EXPECT_LT(a.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced back off the face (-x)
 }
 
-// --- Jetting while attached: thrust and "down" are re-expressed in the face's
-// frame. Forward is the held direction projected onto the tangent plane, the ski
-// key becomes "into the face" and jump "off the face"; gravity is fully
-// cancelled while this thrust governs motion. Gated strictly on attachment --
-// open-air jetting is the unchanged world-space vectoring. ---
+// --- Jetting while attached. Ski + jet (jump NOT held) engages the jet-gated
+// active hold: gravity is cancelled and the ride is actively leveled onto its
+// line (the level-toward-line dynamics are pinned in JetHoldTest,
+// physics_world_test.cc). Holding jump instead routes to the surface-frame
+// thrust maneuver, where thrust is re-expressed in the face's frame. Gated
+// strictly on attachment -- open-air jetting is the unchanged world-space
+// vectoring. ---
 
 namespace {
 
@@ -893,27 +895,27 @@ PlayerState jettingWallRider(double vy_mm_s) {
 
 }  // namespace
 
-TEST(JettingWallRideTest, ThrustSplitsForwardAndIntoFace) {
+// Ski + jet (no jump) no longer thrusts into the face -- it engages the hold,
+// whose thrust simply cancels gravity (world +z). The face-frame into-face split
+// is superseded by the active hold; the surface-frame maneuver now needs jump.
+TEST(JettingWallRideTest, SkiJetEngagesHoldWithGravityCancelThrust) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
     PlayerState a = jettingWallRider(12000.0);                       // 12 m/s along +y
 
     PlayerInputState in;
     in.jet_modifier_held = true;
-    in.ski_key_held = true;  // dir_z = -1 => thrust into the face (-normal0)
-    in.move_forward = true;  // forward, projected onto the face's tangent plane
+    in.ski_key_held = true;  // ski + jet, no jump => the hold
+    in.move_forward = true;  // horizontal ride line
     in.view_yaw = k_yaw_plus_y;
     PlayerState const out = step(a, in, map, LightSuit{}, freeHeading());
 
     ASSERT_TRUE(out.jetting);
-    // Flat wall, normal0 == (-1,0,0): -normal0 == +x (into the face), the
-    // +y-heading tangent-forward == +y. Unit tangent + unit into-face normalize
-    // to a 1/sqrt(2) share each of full thrust.
-    double const thrust = LightSuit::thrustAccel().numerical_value_in(mm / (s * s));
-    double const half = thrust / std::sqrt(2.0);
-    EXPECT_NEAR(out.debug.thrust_accel.x, half, 1.0);  // into the face
-    EXPECT_NEAR(out.debug.thrust_accel.y, half, 1.0);  // forward along the face
-    EXPECT_NEAR(out.debug.thrust_accel.z, 0.0, 1e-6);
+    // The hold's thrust is a pure gravity-cancel: no into-face or along-face share.
+    double const g = k_gravity.numerical_value_in(mm / (s * s));
+    EXPECT_NEAR(out.debug.thrust_accel.x, 0.0, 1e-6);
+    EXPECT_NEAR(out.debug.thrust_accel.y, 0.0, 1e-6);
+    EXPECT_NEAR(out.debug.thrust_accel.z, g, 1e-6);
 }
 
 TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
@@ -935,11 +937,15 @@ TEST(JettingWallRideTest, GravityFullyCancelledWhileThrusting) {
     EXPECT_NEAR(out.debug.net_accel.z, 0.0, 1.0);
 }
 
-TEST(JettingWallRideTest, ForwardSkiJetStaysStuckAndAccelerates) {
+// Ski + jet holds the ride stuck to the face without running it away: gravity
+// is cancelled so it holds height, and with no along-face thrust the ride speed
+// only bleeds slightly to friction/drag rather than accelerating.
+TEST(JettingWallRideTest, ForwardSkiJetHoldsStuckAtSteadySpeed) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
     PlayerState a = jettingWallRider(8000.0);
     double const vy0 = a.velocity.y.numerical_value_in(mm / s);
+    double const z0 = asMm(a.position.z);
 
     PlayerInputState in;
     in.jet_modifier_held = true;
@@ -951,9 +957,12 @@ TEST(JettingWallRideTest, ForwardSkiJetStaysStuckAndAccelerates) {
         a = step(a, in, map, LightSuit{}, freeHeading());
         ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
     }
-    EXPECT_LT(asMm(a.position.x), 1900.0);                    // never pushed through the face
-    EXPECT_GT(asMm(a.position.x), 1000.0);                    // nor flung away from it
-    EXPECT_GT(a.velocity.y.numerical_value_in(mm / s), vy0);  // accelerated along the wall
+    EXPECT_LT(asMm(a.position.x), 1900.0);       // never pushed through the face
+    EXPECT_GT(asMm(a.position.x), 1000.0);       // nor flung away from it
+    EXPECT_NEAR(asMm(a.position.z), z0, 100.0);  // held its height (gravity cancelled)
+    double const vy = a.velocity.y.numerical_value_in(mm / s);
+    EXPECT_LT(vy, vy0);        // no along-face thrust: only bleeds
+    EXPECT_GT(vy, 0.9 * vy0);  // ...but only slightly
 }
 
 TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {

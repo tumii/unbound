@@ -17,6 +17,7 @@ cc_test(
     srcs = ["angle_test.cc"],
     deps = [
         ":core",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

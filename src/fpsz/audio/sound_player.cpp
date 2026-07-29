@@ -4,12 +4,15 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
-#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/fpsz/audio/sound.hpp"
+#include "src/fpsz/sync/snapshot_buffer.hpp"
 
 namespace fpsz {
 
@@ -17,24 +20,20 @@ namespace {
 
 constexpr int k_sample_rate = 44100;
 
-// Render a ToneSpec to mono float PCM: a sine at freq under a quick attack +
-// linear decay envelope, so it reads as a "blip" / "thud" rather than a click.
-std::vector<float> renderTone(ToneSpec const& tone) {
-    int const samples = std::max(1, k_sample_rate * tone.duration_ms / 1000);
-    std::vector<float> pcm(static_cast<std::size_t>(samples));
-    for (int i = 0; i < samples; ++i) {
-        double const phase = 2.0 * M_PI * tone.freq_hz * i / k_sample_rate;
-        double const progress = static_cast<double>(i) / samples;
-        double const envelope = (1.0 - progress) * std::min(1.0, progress * 20.0);
-        pcm[static_cast<std::size_t>(i)] =
-            static_cast<float>(std::sin(phase) * envelope * tone.amplitude);
+// Identifies one continuous voice: an agent plus which loop it is running.
+struct LoopKey {
+    std::uint64_t agent_id = 0;
+    LoopKind kind = LoopKind::k_jet;
+    bool operator<(LoopKey const& o) const {
+        return agent_id != o.agent_id ? agent_id < o.agent_id
+                                      : static_cast<int>(kind) < static_cast<int>(o.kind);
     }
-    return pcm;
-}
+};
 
 }  // namespace
 
-void runSoundThread(std::stop_token stop_token, SoundQueue* queue) {
+void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
+                    SnapshotBuffer<ListenerPose>* listener, LoopQueue* loops, float master_volume) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
         return;
@@ -42,7 +41,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue) {
     SDL_AudioSpec spec{};
     spec.freq = k_sample_rate;
     spec.format = SDL_AUDIO_F32;
-    spec.channels = 1;
+    spec.channels = 2;  // stereo: sounds are placed in 3D (distance + pan)
     SDL_AudioStream* stream =
         SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (stream == nullptr) {
@@ -57,24 +56,58 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue) {
     // look-ahead) still lands in a not-yet-produced chunk instead of adding to
     // a fixed buffer latency.
     SoundMixer mixer(k_sample_rate);
+    // Live continuous voices, keyed so a loop persists across frames while its
+    // agent keeps jetting/attaching (started/stopped by diffing the replace-set).
+    std::map<LoopKey, std::unique_ptr<LoopVoice>> voices;
     constexpr int k_chunk_frames = k_sample_rate / 100;  // 10ms, exact at 44100
-    constexpr int k_chunk_bytes = k_chunk_frames * static_cast<int>(sizeof(float));
-    constexpr int k_target_buffered_chunks = 2;  // ~20ms of headroom
+    constexpr int k_chunk_bytes =
+        k_chunk_frames * 2 * static_cast<int>(sizeof(float));  // 2 = stereo
+    constexpr int k_target_buffered_chunks = 2;                // ~20ms of headroom
     auto const now_ns = [] {
         return std::chrono::duration_cast<std::chrono::nanoseconds>(
                    std::chrono::steady_clock::now().time_since_epoch())
             .count();
     };
     while (!stop_token.stop_requested()) {
+        ListenerPose const pose = listener->read();
         for (SoundEvent const& event : queue->drain()) {
-            mixer.schedule(event.play_at_ns, renderTone(synthesize(event)));
+            // Local ego-origin sounds are "you": full, centered. Everything else
+            // is placed by distance + pan.
+            StereoGain const gain = event.origin == SoundOrigin::k_local
+                                        ? StereoGain{}
+                                        : stereoGainFrom(spatialize(pose, event.source_position));
+            mixer.schedule(event.play_at_ns, renderTone(synthesize(event), k_sample_rate), gain);
         }
+        // Reconcile the continuous voices against this frame's replace-set:
+        // start (attack) new ones, keep+reposition present ones, release
+        // (fade-out) the ones no longer in the set.
+        std::vector<LoopSource> const active = loops->read();
+        std::map<LoopKey, LoopSource> wanted;
+        for (LoopSource const& s : active) wanted[LoopKey{s.agent_id, s.kind}] = s;
+        for (auto const& [key, src] : wanted) {
+            auto it = voices.find(key);
+            if (it == voices.end()) {
+                it =
+                    voices.emplace(key, std::make_unique<LoopVoice>(key.kind, k_sample_rate)).first;
+            }
+            it->second->attack();  // revive a mid-fade voice so a 1-frame flag drop can't retrigger
+            it->second->setPlacement(stereoGainFrom(spatialize(pose, src.position)));
+            it->second->setCarveWork(src.carve_work);
+        }
+        for (auto& [key, voice] : voices) {
+            if (wanted.find(key) == wanted.end()) voice->release();
+        }
+        std::erase_if(voices, [](auto const& kv) { return kv.second->finished(); });
+
         // Top the device queue back up to the target buffered chunks (bounded so
         // a failed PutAudioStreamData can't spin).
         for (int i = 0; i <= k_target_buffered_chunks &&
                         SDL_GetAudioStreamQueued(stream) < k_target_buffered_chunks * k_chunk_bytes;
              ++i) {
-            std::vector<float> const chunk = mixer.renderChunk(now_ns(), k_chunk_frames);
+            std::vector<float> chunk = mixer.renderChunk(now_ns(), k_chunk_frames);
+            for (auto& [key, voice] : voices) voice->render(&chunk, k_chunk_frames);
+            // Master gain, then clip (loops + tones together).
+            for (float& v : chunk) v = std::clamp(v * master_volume, -1.0F, 1.0F);
             SDL_PutAudioStreamData(stream, chunk.data(),
                                    static_cast<int>(chunk.size() * sizeof(float)));
         }

@@ -23,6 +23,7 @@ cc_test(
     deps = [
         ":serve",
         "//src/fpsz/config",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

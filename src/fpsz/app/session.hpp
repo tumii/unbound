@@ -52,6 +52,7 @@ struct SpawnMarkerRequest {
     Vec3d origin;
     Vec3d direction{1.0, 0.0, 0.0};
     SuitType suit = SuitType::k_light;
+    bool spawning = false;  // true only while this player's respawn countdown runs
 };
 
 // One other player's chosen spawn, published to the render thread (the
@@ -63,6 +64,7 @@ struct SpawnMarkerTag {
     Vec3d origin;
     Vec3d direction{1.0, 0.0, 0.0};
     SuitType suit = SuitType::k_light;
+    bool spawning = false;  // render a "spawning in" ghost sphere while true
 };
 
 // Sent from the main thread to the physics thread to switch the session's
@@ -186,10 +188,14 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 
 // One explosion the look-ahead sound lead predicts within its window: the
 // detonating projectile's stable id and how many ticks past "now" it lands, so
-// the caller can stamp the sound at the true future wall-clock time.
+// the caller can stamp the sound at the true future wall-clock time. Carries
+// the kind + blast position too, so the pre-scheduled sound has the same timbre
+// and placement the authoritative detonation would.
 struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    Vec3Point<ExactLength> position;
 };
 
 // Steps a COPY of an authoritative world forward `lookahead_ticks` with held
@@ -238,8 +244,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
                       SnapshotBuffer<NetworkPing>* ping_buffer,
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                      PlayerIdentity local_identity);
+                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                      Slice initial_slice, PlayerIdentity local_identity);
 
 // Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
 // over UDP; renders the authoritative world directly (zero self-latency).
@@ -262,9 +268,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                   GameMap const* map, PlayerState initial_state, Slice initial_slice,
-                   PlayerIdentity local_identity, ServeSettings serve_settings, std::uint16_t port,
-                   MovementConstraint session_constraint);
+                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+                   std::uint16_t port, MovementConstraint session_constraint);
 
 // Remote client: join a host over UDP, spawn via the bird's-eye picker
 // (server-authoritative), then predict locally + reconcile against snapshots.
@@ -287,7 +293,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                     GameMap const* map, std::string host_address, std::uint16_t port,
-                     PlayerIdentity local_identity);
+                     LoopQueue* loop_queue, GameMap const* map, std::string host_address,
+                     std::uint16_t port, PlayerIdentity local_identity);
 
 }  // namespace fpsz

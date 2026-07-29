@@ -113,7 +113,7 @@ void drawNameplate3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int
 }
 
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
-                           SDL_Color ring, char const* name) {
+                           SDL_Color ring, char const* name, float heading_dx, float heading_dy) {
     SpawnMarkerRing const geom =
         spawnMarkerRing(projected_radius_px, k_spawn_marker_min_radius_px,
                         k_spawn_marker_min_thickness_px, k_spawn_marker_ring_thickness_fraction);
@@ -123,6 +123,27 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
     ImVec2 const center(cx, cy);
     draw_list->AddCircleFilled(center, geom.radius_px, fill_col, 0);
     draw_list->AddCircle(center, geom.radius_px, ring_col, 0, geom.thickness_px);
+
+    // Heading indicator: a ring-edge arrow along the spawn facing. `heading_*`
+    // is a screen-space direction (each view supplies it in its own projection);
+    // a ~zero vector means "no heading known", so nothing is drawn.
+    double const hlen = std::sqrt(static_cast<double>(heading_dx) * heading_dx +
+                                  static_cast<double>(heading_dy) * heading_dy);
+    if (hlen > 1e-3) {
+        constexpr float k_heading_len_px = 14.0f;  // reach beyond the ring
+        constexpr float k_heading_head_px = 5.0f;  // arrowhead half-size
+        float const ux = static_cast<float>(heading_dx / hlen);
+        float const uy = static_cast<float>(heading_dy / hlen);
+        ImVec2 const base(cx + ux * geom.radius_px, cy + uy * geom.radius_px);
+        ImVec2 const tip(cx + ux * (geom.radius_px + k_heading_len_px),
+                         cy + uy * (geom.radius_px + k_heading_len_px));
+        draw_list->AddLine(base, tip, ring_col, geom.thickness_px);
+        ImVec2 const px(-uy, ux);  // screen-space perpendicular
+        ImVec2 const wing(tip.x - ux * k_heading_head_px, tip.y - uy * k_heading_head_px);
+        draw_list->AddTriangleFilled(
+            tip, ImVec2(wing.x + px.x * k_heading_head_px, wing.y + px.y * k_heading_head_px),
+            ImVec2(wing.x - px.x * k_heading_head_px, wing.y - px.y * k_heading_head_px), ring_col);
+    }
 
     if (name != nullptr && name[0] != '\0') {
         ImVec2 const text_size = ImGui::CalcTextSize(name);
@@ -137,8 +158,8 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 }
 
 void drawSpawnMarker3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                       fpsz::render3d::Vec3 const& world_pos, double radius_mm, SDL_Color fill,
-                       SDL_Color ring, char const* name) {
+                       fpsz::render3d::Vec3 const& world_pos, fpsz::render3d::Vec3 const& world_dir,
+                       double radius_mm, SDL_Color fill, SDL_Color ring, char const* name) {
     fpsz::render3d::ScreenPoint const center = fpsz::render3d::worldToScreen(
         camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), world_pos);
     if (center.behind) return;
@@ -156,8 +177,19 @@ void drawSpawnMarker3d(fpsz::render3d::Camera3D const& camera, int viewport_w, i
         double const dy = edge_sp.y - center.y;
         projected_radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
     }
+    // Heading: project a point one world-radius along the spawn facing and take
+    // the screen-space delta from the marker center (zero when it lands behind).
+    float heading_dx = 0.0f;
+    float heading_dy = 0.0f;
+    fpsz::render3d::ScreenPoint const head_sp = fpsz::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h),
+        world_pos + world_dir * radius_mm);
+    if (!head_sp.behind) {
+        heading_dx = static_cast<float>(head_sp.x - center.x);
+        heading_dy = static_cast<float>(head_sp.y - center.y);
+    }
     drawSpawnMarkerScreen(static_cast<float>(center.x), static_cast<float>(center.y),
-                          projected_radius_px, fill, ring, name);
+                          projected_radius_px, fill, ring, name, heading_dx, heading_dy);
 }
 
 namespace {

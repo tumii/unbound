@@ -16,6 +16,7 @@ cc_test(
     srcs = ["map_data_test.cc"],
     deps = [
         ":world",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

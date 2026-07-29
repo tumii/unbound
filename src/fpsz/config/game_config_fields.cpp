@@ -10,6 +10,8 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
          IntField{&GameConfig::window_height, 240, 16384}},
         {"max_render_fps", ConfigSection::k_graphics,
          DoubleField{&GameConfig::max_render_fps, 30.0, 240.0}},
+        {"master_volume", ConfigSection::k_graphics,
+         DoubleField{&GameConfig::master_volume, 0.0, 1.0}},
         {"render_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_graphics,
@@ -49,6 +51,7 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"bind_weapon_5", ConfigSection::k_keys, BindingField{&GameConfig::bind_weapon_5}},
         {"bind_open_menu", ConfigSection::k_keys, BindingField{&GameConfig::bind_open_menu}},
         {"bind_respawn", ConfigSection::k_keys, BindingField{&GameConfig::bind_respawn}},
+        {"bind_map", ConfigSection::k_keys, BindingField{&GameConfig::bind_map}},
     };
     return k_table;
 }

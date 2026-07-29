@@ -61,8 +61,12 @@ nice-to-haves and backlog last) — not by the date an item was added.
   its stats row loses the `bot_<suit>` name. Fix: remember suit-per-id (or put
   bot names in the roster). Deferred.
 
-## Sound (foundation in place)
+## Sound (spatial + per-source + loops in place)
 
+- **Occlusion / reflections deferred** — spatialization today is distance +
+  pan only (`spatialize`). One listener→source ray muffle (gain cut + one-pole
+  low-pass) against structures/terrain, then optional reflections, is the next
+  step; not started (cost-gated, stop-if-hard).
 - **Kill/death sounds** not wired yet — add from the sim event stream
   (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
 - **Look-ahead lead is authoritative-paths only** — the ~3-tick explosion
@@ -71,7 +75,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   fire/impact event stream travels the wire
   ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase 3).
 - Sounds are **synthesized tones**, not samples; swap for asset-based audio
-  when sound design starts. No spatialization/volume-by-distance yet.
+  when sound design starts.
 
 ## Config & front end
 
@@ -244,10 +248,25 @@ detailed plans come after PLAN-structures. Interdependencies noted.
   the roster cadence — join-metadata, never in snapshots — so every client
   draws every OTHER player's spawn marker (name + their primary/secondary
   colors from the roster). All-visible for now.
-  **Remaining:** no M-key map overlay while alive; map overview/minimap/web
-  view (still blocked on "Map overview functionality" above); picking a NEW
-  spot during an active countdown is not treated as a re-pick/reset (the
-  countdown is short — the confirm is committed, further confirms ignored).
+  **Done (2026-07-28, part 2):** picked spawn positions are clamped to the
+  map's half-extents at the source (main.cpp `pick_world` wraps both the 3D
+  map-camera and 2D birds-eye picks) — an off-map click clamps to the nearest
+  edge instead of being silently remapped or rejected, so the marker shows
+  exactly where you spawn. The respawn countdown now runs in the 3D view: on
+  confirm the camera anchors at the chosen spawn looking along the pick
+  (`spawn_preview_camera`) and a secondary-colored translucent sphere marks
+  the spot (`k_spawn_ghost_sphere_*`), cleared when the spawn commits; the
+  `spawning_now` flag on the spawn-marker broadcast makes OTHER clients render
+  the same ghost sphere at a player's spawn during their countdown (2D backend
+  keeps the map-view countdown as a fallback). New `bind_map` (default M)
+  opens the SAME map-select screen WHILE ALIVE to change the NEXT spawn/
+  loadout without killing the ego: `map_edit_mode` gates confirm to be
+  non-destructive (updates `remembered_spawn`/`pending_suit_type`, re-broadcasts
+  the marker, returns to play — no RespawnRequest, no countdown).
+  **Remaining:** map overview/minimap/web view (still blocked on "Map overview
+  functionality" above); picking a NEW spot during an active countdown is not
+  treated as a re-pick/reset (the countdown is short — the confirm is
+  committed, further confirms ignored).
   **Team-only spawn-marker visibility is deferred** (future, on the
   minimap): today every player's marker is visible to everyone; filtering to
   teammates belongs with the minimap work above, not the current all-visible
@@ -303,6 +322,13 @@ detailed plans come after PLAN-structures. Interdependencies noted.
 - **Hermetic shader toolchain**: `glsl_shader` genrules invoke system `glslc`
   and `python3` from PATH (tools/shaders/shader.bzl); wire up a hermetic Bazel
   toolchain for shaderc/python so shader builds don't depend on host installs.
+- **`layering_check` blocked on `fmt`'s own module layering.** Every `cc_test`
+  now declares `@googletest//:gtest` directly (done), but
+  `--features=layering_check //...` still fails immediately — even
+  `//src/fpsz/physics:types` alone — because `fmt` (pulled in via mp-units)
+  doesn't declare its transitive STL includes (`<string>`, `<new>`, ...) as
+  module deps of its own target. Needs a patched/hermetic `fmt` build (Phase 0
+  territory); `.bazelrc` left without the feature until that lands.
 - **`replay_test` / `state_history_test`** still have local copies of the flat-
   map / agent fixtures; fold into `testing/net_test_util.hpp` when touched.
 
