@@ -1,17 +1,14 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# Data / interface layer: every physics header (state structs plus the free
+# functions the kernel implements). Pure declarations -- depends only on core
+# + world, no simulation object code -- so consumers that merely read or
+# transport WorldState / PlayerInputState (net, sync, render, input, the
+# snapshot interpolator, test fixtures) can depend on the *data* without
+# pulling in the collision/movement/step kernel. Anything that actually *runs*
+# the simulation depends on :sim instead.
 cc_library(
-    name = "physics",
-    srcs = [
-        "collision.cpp",
-        "entity.cpp",
-        "explosion.cpp",
-        "movement.cpp",
-        "physics_world.cpp",
-        "projectile.cpp",
-        "surface_contact.cpp",
-        "world_step.cpp",
-    ],
+    name = "types",
     hdrs = [
         "collision.hpp",
         "constants.hpp",
@@ -39,11 +36,42 @@ cc_library(
     ],
 )
 
+# Simulation kernel: the algorithm object code (collision sweep, movement
+# integration, projectile/explosion updates, the per-tick stepWorld). Only
+# code that advances the world (server, client-side prediction, the physics
+# unit tests) needs this; it re-exports :types so a :sim dependency also gives
+# you the data headers.
+cc_library(
+    name = "sim",
+    srcs = [
+        "collision.cpp",
+        "entity.cpp",
+        "explosion.cpp",
+        "movement.cpp",
+        "physics_world.cpp",
+        "projectile.cpp",
+        "surface_contact.cpp",
+        "world_step.cpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [":types"],
+)
+
+# Back-compat facade == the full library (data + kernel). New dependencies
+# should prefer :types (data only) or :sim (kernel) directly; this alias keeps
+# existing callers (notably the not-yet-buildable SDL render/app targets)
+# working unchanged.
+alias(
+    name = "physics",
+    actual = ":sim",
+    visibility = ["//visibility:public"],
+)
+
 cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "//src/fpsz/testing:quantity_matchers",
         "@googletest//:gtest_main",
     ],

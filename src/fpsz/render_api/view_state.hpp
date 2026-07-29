@@ -1,0 +1,65 @@
+#pragma once
+
+#include <cstdint>
+
+#include "src/fpsz/physics/state.hpp"
+
+// The data contract between the simulation/session layer and whichever
+// renderer draws it. These are plain, SDL-free value types: the session
+// thread produces them (tick timing, ping, per-player HUD snapshot) and a
+// renderer consumes them. They live here -- not in a concrete renderer --
+// so the sim/session layer depends on the *view contract*, never on a
+// specific 2D/3D backend, and a renderer can be replaced without touching
+// anything upstream of this header.
+
+namespace fpsz {
+
+// Which input mode main.cpp's event loop and render loop are in --
+// gates which keys/clicks do what and which view (playing vs. the
+// bird's-eye respawn picker) is drawn.
+enum class AppMode {
+    k_playing,
+    k_birds_eye_select_spawn,      // bird's-eye view shown, waiting for the first click
+    k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click
+};
+
+// Per-tick wall-clock cost of each phase of the physics tick, published by
+// the physics thread for the HUD's Timing tab. Watch collision_resolve_us
+// as projectile/capsule counts grow -- collision.hpp's sweep is still
+// O(n^2), no broad phase yet.
+struct PhysicsTickTiming {
+    std::int64_t ego_step_us = 0;
+    std::int64_t projectiles_step_us = 0;
+    std::int64_t collision_resolve_us = 0;
+    std::int64_t total_us = 0;
+    int projectile_count = 0;
+};
+
+// The client's measured round-trip time to the server, published by the
+// session thread's ping/pong probe (see session.cpp) for the HUD readout.
+// available=false means "no sample yet" or "not networked" -- distinct
+// from an honest 0ms sample -- so the HUD can show "local" instead.
+struct NetworkPing {
+    bool available = false;
+    double rtt_ms = 0.0;
+};
+
+// Everything every HUD panel below needs, bundled so each function takes
+// one parameter instead of a dozen loose ones. `snapshot` already carries
+// most of it (position/velocity/armor/energy/suit_type/current_weapon/
+// weapon_cooldown_remaining); the rest is render-loop-local state that
+// has no business living on PlayerState (app_mode, the not-yet-committed
+// pending_suit_type, fps, per-tick timing).
+struct HudState {
+    PlayerState snapshot;
+    AppMode app_mode = AppMode::k_playing;
+    SuitType pending_suit_type = SuitType::k_light;
+    double fps = 0.0;
+    double max_fps = 240.0;  // the render-fps cap (config.max_render_fps), the
+                             // reference the fps overlay colors against
+    PhysicsTickTiming timing;
+    int projectile_count = 0;
+    NetworkPing ping;
+};
+
+}  // namespace fpsz

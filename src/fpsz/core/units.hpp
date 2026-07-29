@@ -91,6 +91,15 @@ using PerSecondSquaredF64 =
 using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 
+// Momentum (impulse): mass × velocity. The explosion system's
+// "peak_impulse" is a momentum magnitude (kg·mm/s) -- dividing by a
+// KilogramF64 mass yields a MilliMeterF64-per-second velocity delta,
+// which mp-units validates dimensionally.
+using MomentumF64 =
+    mp_units::quantity<mp_units::si::kilogram * mp_units::si::milli<mp_units::si::metre> /
+                           mp_units::si::second,
+                       double>;
+
 // Boundary helpers for code crossing between typed physics time and raw
 // int64 nanosecond counts -- chrono interop and the (deliberately untyped)
 // render/trail layer. Usable from outside `namespace fpsz` as
@@ -117,5 +126,12 @@ constexpr std::int64_t toMillimeters(ExactLength q) { return q.numerical_value_i
 // in scope: build a MilliMeterF64 from raw mm, and extract one back to raw mm.
 constexpr MilliMeterF64 milliMetersF64(double v) { return v * mm; }
 constexpr double toMillimetersF64(MilliMeterF64 q) { return q.numerical_value_in(mm); }
+
+// Momentum boundary helpers for explosion code that builds raw-double
+// impulse magnitudes (e.g. after applying a dimensionless falloff scalar).
+constexpr MomentumF64 momentumFromRaw(double v) { return v * kg * mm / s; }
+constexpr double toRawMomentum(MomentumF64 q) {
+    return q.numerical_value_in(kg * mm / s);
+}
 
 }  // namespace fpsz

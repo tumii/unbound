@@ -13,7 +13,7 @@ cc_library(
     name = "latched_input_buffer",
     hdrs = ["latched_input_buffer.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/physics"],
+    deps = ["//src/fpsz/physics:types"],
 )
 
 cc_test(
@@ -21,7 +21,7 @@ cc_test(
     srcs = ["latched_input_buffer_test.cc"],
     deps = [
         ":latched_input_buffer",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:types",
         "@googletest//:gtest_main",
     ],
 )
@@ -32,7 +32,7 @@ cc_library(
     name = "state_history",
     hdrs = ["state_history.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/physics"],
+    deps = ["//src/fpsz/physics:types"],
 )
 
 cc_test(
@@ -40,7 +40,7 @@ cc_test(
     srcs = ["state_history_test.cc"],
     deps = [
         ":state_history",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:sim",
         "//src/fpsz/world",
         "@googletest//:gtest_main",
     ],
@@ -69,7 +69,7 @@ cc_library(
     srcs = ["serialization.cpp"],
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/physics"],
+    deps = ["//src/fpsz/physics:types"],
 )
 
 cc_test(
@@ -77,7 +77,7 @@ cc_test(
     srcs = ["serialization_test.cc"],
     deps = [
         ":serialization",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:types",
         "@googletest//:gtest_main",
     ],
 )

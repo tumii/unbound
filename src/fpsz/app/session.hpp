@@ -15,7 +15,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/world_state.hpp"
-#include "src/fpsz/render/hud.hpp"  // PhysicsTickTiming (the header is SDL-free)
+#include "src/fpsz/render_api/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
 #include "src/fpsz/sync/latched_input_buffer.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"

@@ -43,7 +43,7 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     static constexpr bool affectedByGravity() { return true; }
     static constexpr bool hasExplosion() { return false; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
-    static constexpr double explosionPeakImpulse() { return 0.0; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return 0.0 * kg * mm / s; }
     // Peak splash-damage hitpoints at the blast center, falling off with
     // distance (see explosion.hpp) -- separate from, and in addition to,
     // every kind's direct-hit damage (always its own mass(), applied on
@@ -168,7 +168,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
 
    private:
@@ -185,7 +185,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // that's the whole point of the maneuver. See
     // GroundShotKnockbackClearlyExceedsDashImpulse in explosion_test.cc.
     static constexpr MilliMeterF64 k_explosion_radius_mm = 3000.0 * mm;  // "medium" splash
-    static constexpr double k_explosion_peak_impulse = 4'000'000.0;      // engine units: kg*mm/s
+    static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
 };
 
@@ -217,7 +217,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
     // "Time to prime"/impact-behavior timing -- grenade-only, not part of
     // ProjectileEntity's general interface (every other kind has no use
@@ -237,7 +237,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     // "large" splash -- wider but softer than the disc's: ~8 m/s at
     // distance 0 on a Light suit, reaching twice as far outward.
     static constexpr MilliMeterF64 k_explosion_radius_mm = 4000.0 * mm;
-    static constexpr double k_explosion_peak_impulse = 800'000.0;
+    static constexpr MomentumF64 k_explosion_peak_impulse = 800'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window = 1'000'000'000 * ns;  // 1s
     static constexpr NanosecondI64 k_fuse = 2'000'000'000 * ns;           // 2s
@@ -261,7 +261,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
-    static constexpr double explosionPeakImpulse() { return k_explosion_peak_impulse; }
+    static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
     // Same "time to prime"/impact-behavior special-casing as
     // GrenadeProjectile -- see its own comment above.
@@ -279,7 +279,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than
     // both DiscProjectile's and GrenadeProjectile's.
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
-    static constexpr double k_explosion_peak_impulse = 10'000'000.0;
+    static constexpr MomentumF64 k_explosion_peak_impulse = 10'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window =
         500'000'000 * ns;                                         // 0.5s -- heavier, less bouncy
@@ -316,7 +316,7 @@ struct ProjectileYieldProperties {
     bool bounces_on_impact = false;
     bool has_explosion = false;
     MilliMeterF64 explosion_radius_mm = 0.0 * mm;
-    double explosion_peak_impulse = 0.0;  // engine units: kg*mm/s, see explosion.hpp
+    MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
     double explosion_peak_damage = 0.0;   // hitpoints, see ProjectileEntity::explosionPeakDamage()
 };
 ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind);

@@ -39,7 +39,7 @@ cc_library(
     hdrs = ["messages.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:types",
         "//src/fpsz/sync:serialization",
     ],
 )
@@ -49,7 +49,7 @@ cc_test(
     srcs = ["messages_test.cc"],
     deps = [
         ":messages",
-        "//src/fpsz/physics",
+        "//src/fpsz/physics:types",
         "@googletest//:gtest_main",
     ],
 )
