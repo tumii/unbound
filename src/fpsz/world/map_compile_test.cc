@@ -1,0 +1,524 @@
+#include "src/fpsz/world/map_compile_lib.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/structure_primitive.hpp"
+
+namespace fpsz {
+namespace {
+
+constexpr double k_pi = 3.14159265358979323846;
+
+LayerImage makeImage(std::uint32_t w, std::uint32_t h, std::vector<std::uint16_t> samples) {
+    LayerImage image;
+    image.width = w;
+    image.height = h;
+    image.samples = std::move(samples);
+    return image;
+}
+
+// A spec with one LayerSource per (z_zero_mm, z_step_mm) pair.
+ManifestSpec specWithLayers(double cell_mm, std::vector<std::pair<double, double>> const& zs) {
+    ManifestSpec spec;
+    spec.cell_size_mm = cell_mm;
+    for (auto const& [z_zero, z_step] : zs) {
+        LayerSource src;
+        src.heightmap_path = "layer.png";
+        src.z_zero_mm = z_zero;
+        src.z_step_mm = z_step;
+        spec.layers.push_back(src);
+    }
+    return spec;
+}
+
+StructurePrimitive makeBox(double cx, double cy, double cz, double yaw_rad) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.yaw_rad = yaw_rad;
+    s.half_x_mm = 1000.0;
+    s.half_y_mm = 1000.0;
+    s.half_z_mm = 1000.0;
+    return s;
+}
+
+void addStructure(ManifestSpec* spec, StructurePrimitive const& s, StructurePlacement placement) {
+    spec->structures.push_back(s);
+    spec->placements.push_back(placement);
+}
+
+std::string tempDir() {
+    char const* d = std::getenv("TEST_TMPDIR");
+    return std::string(d != nullptr ? d : ".");
+}
+
+// --- bake: height decode -----------------------------------------------------
+
+TEST(MapCompileBake, HeightDecodeIsExactAffine) {
+    // px 0 and larger decode to exactly z_zero_mm + px*z_step_mm; the stored
+    // float is float(mm/1000), so compare against that exact value.
+    std::uint32_t const w = 2, h = 2;
+    std::vector<std::uint16_t> samples = {0, 100, 200, 300};
+    ManifestSpec const spec = specWithLayers(4000.0, {{-20000.0, 2.0}});
+    GameMap const map = bakeMap(spec, {makeImage(w, h, samples)});
+
+    MapLayer const& layer = map.layers.at(0);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        double const expected_mm = -20000.0 + static_cast<double>(samples[i]) * 2.0;
+        EXPECT_FLOAT_EQ(layer.heights_m[i], static_cast<float>(expected_mm / 1000.0));
+    }
+}
+
+TEST(MapCompileBake, Layer0ZeroPixelIsHeightNotHole) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{5000.0, 3.0}});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 10, 20, 30})});
+    EXPECT_TRUE(std::isfinite(map.layers.at(0).heights_m[0]));
+    EXPECT_FLOAT_EQ(map.layers.at(0).heights_m[0], 5.0f);
+}
+
+// --- bake: normals -----------------------------------------------------------
+
+TEST(MapCompileBake, InclinedPlaneNormalMatchesAnalytic) {
+    // Height rises linearly along +x (px = 100 + ix*10). A linear field is
+    // reproduced exactly by central (and one-sided edge) differences, so every
+    // baked normal must equal the analytic normal of the plane.
+    std::uint32_t const w = 5, h = 4;
+    std::vector<std::uint16_t> samples(static_cast<std::size_t>(w) * h);
+    for (std::uint32_t iy = 0; iy < h; ++iy) {
+        for (std::uint32_t ix = 0; ix < w; ++ix) {
+            samples[iy * w + ix] = static_cast<std::uint16_t>(100 + ix * 10);
+        }
+    }
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 2.0}});
+    GameMap const map = bakeMap(spec, {makeImage(w, h, samples)});
+
+    double const slope = 10.0 * 2.0 / 4000.0;  // (px step * z_step) / cell, mm/mm
+    double const len = std::sqrt(slope * slope + 1.0);
+    float const nx = static_cast<float>(-slope / len);
+    float const nz = static_cast<float>(1.0 / len);
+
+    MapLayer const& layer = map.layers.at(0);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 0], nx, 1e-6f);
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 1], 0.0f, 1e-6f);
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 2], nz, 1e-6f);
+    }
+}
+
+// --- bake: extent ------------------------------------------------------------
+
+TEST(MapCompileBake, ExtentIsFencePost) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    GameMap const map = bakeMap(spec, {makeImage(5, 3, std::vector<std::uint16_t>(15, 1))});
+    EXPECT_DOUBLE_EQ(map.cell_size_m, 4.0);
+    EXPECT_DOUBLE_EQ(map.width_m, 16.0);  // (5 - 1) * 4 m
+    EXPECT_DOUBLE_EQ(map.depth_m, 8.0);   // (3 - 1) * 4 m
+}
+
+// --- bake: multi-layer hole masks --------------------------------------------
+
+TEST(MapCompileBake, RejectsHoleMaskMismatch) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> images = {
+        makeImage(2, 2, {10, 10, 10, 10}),  // layer 0: fully defined
+        makeImage(2, 2, {0, 50, 50, 50}),   // ceiling: hole at pixel 0
+        makeImage(2, 2, {50, 50, 50, 50}),  // ground: no hole at pixel 0 -> mismatch
+    };
+    EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
+}
+
+TEST(MapCompileBake, AcceptsMatchingHoleMasksAndHolesDecodeToNaN) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> images = {
+        makeImage(2, 2, {10, 10, 10, 10}),
+        makeImage(2, 2, {0, 50, 50, 50}),  // hole at pixel 0
+        makeImage(2, 2, {0, 60, 60, 60}),  // identical hole at pixel 0
+    };
+    GameMap const map = bakeMap(spec, images);
+    ASSERT_EQ(map.layers.size(), 3u);
+    EXPECT_TRUE(std::isnan(map.layers[1].heights_m[0]));
+    EXPECT_TRUE(std::isnan(map.layers[2].heights_m[0]));
+    EXPECT_TRUE(std::isfinite(map.layers[1].heights_m[1]));
+    EXPECT_TRUE(std::isfinite(map.layers[0].heights_m[0]));  // layer 0 never a hole
+}
+
+TEST(MapCompileBake, RejectsDanglingCeiling) {
+    // Two layers: one lone layer past 0 does not form a ceiling/ground pair.
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}});
+    std::vector<LayerImage> images = {
+        makeImage(2, 2, {10, 10, 10, 10}),
+        makeImage(2, 2, {50, 50, 50, 50}),
+    };
+    EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
+}
+
+TEST(MapCompileBake, RejectsMismatchedLayerDimensions) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> images = {
+        makeImage(2, 2, {10, 10, 10, 10}),
+        makeImage(3, 2, {50, 50, 50, 50, 50, 50}),  // wrong width
+        makeImage(2, 2, {50, 50, 50, 50}),
+    };
+    EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
+}
+
+TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
+    // A 3-layer cave with two separate exit shafts: identical holes in the
+    // slab's ceiling/ground pair, with layer 0 (the floor) fully defined.
+    std::uint32_t const w = 5;
+    std::uint32_t const h = 5;
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) {
+        ceiling[exit] = 0;
+        top[exit] = 0;
+    }
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    GameMap const map = bakeMap(
+        spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
+
+    ASSERT_EQ(map.layers.size(), 3u);
+    for (std::size_t i = 0; i < 25; ++i) {
+        bool const is_exit = (i == 6 || i == 18);
+        EXPECT_TRUE(std::isfinite(map.layers[0].heights_m[i]));  // floor never a hole
+        EXPECT_EQ(std::isnan(map.layers[1].heights_m[i]), is_exit);
+        EXPECT_EQ(std::isnan(map.layers[2].heights_m[i]), is_exit);
+    }
+}
+
+// --- vertical connectors (kind-mask walls) ----------------------------------
+
+TEST(MapCompileWall, WalledShaftBakesHorizontalNormals) {
+    // 5x5, 3 layers: a central hole in the slab (L1/L2), ringed by wall cells
+    // that line the shaft. Layer 0 is the floor (no mask).
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    ceiling[12] = 0;  // central hole
+    top[12] = 0;
+    std::vector<std::uint8_t> ring_up(25, 0);
+    std::vector<std::uint8_t> ring_down(25, 0);
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
+        ring_up[idx] = 2;    // WALL_UP on the ceiling
+        ring_down[idx] = 3;  // WALL_DOWN on the top
+    }
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    GameMap const map = bakeMap(
+        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+        {{}, ring_up, ring_down});
+
+    ASSERT_EQ(map.layers.size(), 3u);
+    EXPECT_EQ(map.layers[1].kinds[12], CellKind::k_hole);
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
+        EXPECT_EQ(map.layers[1].kinds[idx], CellKind::k_wall_up);
+        EXPECT_EQ(map.layers[2].kinds[idx], CellKind::k_wall_down);
+        float const nz = map.layers[1].normals_xyz_m[idx * 3 + 2];
+        float const nx = map.layers[1].normals_xyz_m[idx * 3 + 0];
+        float const ny = map.layers[1].normals_xyz_m[idx * 3 + 1];
+        EXPECT_NEAR(nz, 0.0f, 1e-6f);                             // horizontal face
+        EXPECT_NEAR(std::sqrt(nx * nx + ny * ny), 1.0f, 1e-5f);  // unit
+    }
+    // North-of-centre wall cell faces due +y (toward the hole).
+    EXPECT_NEAR(map.layers[1].normals_xyz_m[7 * 3 + 0], 0.0f, 1e-6f);
+    EXPECT_NEAR(map.layers[1].normals_xyz_m[7 * 3 + 1], 1.0f, 1e-6f);
+    // Layer 0 stays an ordinary surface.
+    for (std::size_t i = 0; i < 25; ++i) EXPECT_EQ(map.layers[0].kinds[i], CellKind::k_surface);
+}
+
+TEST(MapCompileWall, UnpairedWallFailsBake) {
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    ceiling[12] = 0;
+    top[12] = 0;
+    std::vector<std::uint8_t> ring(25, 0);
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) ring[idx] = 2;
+    std::vector<std::uint8_t> none(25, 0);  // L2 lacks the matching walls
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    EXPECT_THROW(bakeMap(spec,
+                         {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                         {{}, ring, none}),
+                 std::runtime_error);
+}
+
+// --- parse: structures round-trip -------------------------------------------
+
+constexpr char const* k_manifest = R"json(
+{
+  "name": "fixture",
+  "cell_size_mm": 4000,
+  "layers": [ { "heightmap": "ground0.png", "z_zero_mm": -20000, "z_step_mm": 2 } ],
+  "structures": [
+    { "kind": "wedge", "center_mm": [10000, 20000, 0], "yaw_deg": 45.0,
+      "half_mm": [4500, 1500, 3600] },
+    { "kind": "arc", "center_mm": [0, 50000, 16000], "yaw_deg": 0.0, "radius_mm": 2000,
+      "sweep_start_deg": -90.0, "sweep_deg": 90.0, "length_mm": 30000, "concave": true,
+      "thickness_mm": 300, "edge": "rounded" }
+  ]
+}
+)json";
+
+TEST(MapCompileParse, RoundTripsFieldsAndConvertsAngles) {
+    ManifestSpec const spec = parseManifest(k_manifest);
+    EXPECT_EQ(spec.name, "fixture");
+    EXPECT_DOUBLE_EQ(spec.cell_size_mm, 4000.0);
+    EXPECT_EQ(spec.mirror, MirrorMode::k_none);
+
+    ASSERT_EQ(spec.layers.size(), 1u);
+    EXPECT_EQ(spec.layers[0].heightmap_path, "ground0.png");
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_zero_mm, -20000.0);
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_step_mm, 2.0);
+
+    ASSERT_EQ(spec.structures.size(), 2u);
+    StructurePrimitive const& wedge = spec.structures[0];
+    EXPECT_EQ(wedge.kind, StructureKind::k_wedge);
+    EXPECT_DOUBLE_EQ(wedge.center_x_mm, 10000.0);
+    EXPECT_DOUBLE_EQ(wedge.center_y_mm, 20000.0);
+    EXPECT_NEAR(wedge.yaw_rad, 45.0 * k_pi / 180.0, 1e-12);
+    EXPECT_DOUBLE_EQ(wedge.half_x_mm, 4500.0);
+    EXPECT_DOUBLE_EQ(wedge.half_z_mm, 3600.0);
+
+    StructurePrimitive const& arc = spec.structures[1];
+    EXPECT_EQ(arc.kind, StructureKind::k_arc);
+    EXPECT_DOUBLE_EQ(arc.radius_mm, 2000.0);
+    EXPECT_NEAR(arc.sweep_start_rad, -90.0 * k_pi / 180.0, 1e-12);
+    EXPECT_NEAR(arc.sweep_rad, 90.0 * k_pi / 180.0, 1e-12);
+    EXPECT_DOUBLE_EQ(arc.length_mm, 30000.0);
+    EXPECT_TRUE(arc.arc_concave);
+    EXPECT_DOUBLE_EQ(arc.thickness_mm, 300.0);
+    EXPECT_EQ(arc.arc_edge, ArcEdge::k_rounded);
+}
+
+TEST(MapCompileParse, AppliesStructureDefaults) {
+    // An arc with only its required fields keeps the primitive defaults.
+    constexpr char const* text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [
+        { "kind": "arc", "center_mm": [0, 0, 0], "radius_mm": 1000, "sweep_deg": 180.0,
+          "length_mm": 5000 } ] })json";
+    ManifestSpec const spec = parseManifest(text);
+    ASSERT_EQ(spec.structures.size(), 1u);
+    StructurePrimitive const& arc = spec.structures[0];
+    EXPECT_DOUBLE_EQ(arc.yaw_rad, 0.0);
+    EXPECT_DOUBLE_EQ(arc.sweep_start_rad, 0.0);
+    EXPECT_TRUE(arc.arc_concave);
+    EXPECT_DOUBLE_EQ(arc.thickness_mm, 300.0);
+    EXPECT_EQ(arc.arc_edge, ArcEdge::k_straight);
+    ASSERT_EQ(spec.placements.size(), 1u);
+    EXPECT_FALSE(spec.placements[0].ground_relative);
+    EXPECT_TRUE(spec.placements[0].mirror);
+}
+
+// --- parse: rejections -------------------------------------------------------
+
+TEST(MapCompileParse, RejectsUnknownKind) {
+    constexpr char const* text = R"json(
+    { "cell_size_mm": 1000, "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "sphere", "center_mm": [0,0,0] } ] })json";
+    EXPECT_THROW(parseManifest(text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsMissingRequiredField) {
+    constexpr char const* text =
+        R"json({ "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
+    EXPECT_THROW(parseManifest(text), std::runtime_error);  // no cell_size_mm
+}
+
+TEST(MapCompileParse, RejectsFractionalScale) {
+    constexpr char const* text =
+        R"json({ "cell_size_mm": 4000.5,
+                 "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
+    EXPECT_THROW(parseManifest(text), std::runtime_error);
+}
+
+TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
+    constexpr char const* text = R"json(
+    { "cell_size_mm": 1000, "mirror": "ne",
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [1000, 0, 0], "half_mm": [1, 1, 1],
+                        "ground_relative": true, "mirror": false } ] })json";
+    ManifestSpec const spec = parseManifest(text);
+    EXPECT_EQ(spec.mirror, MirrorMode::k_ne);
+    ASSERT_EQ(spec.placements.size(), 1u);
+    EXPECT_TRUE(spec.placements[0].ground_relative);
+    EXPECT_FALSE(spec.placements[0].mirror);
+}
+
+// --- bake: mirroring + placement --------------------------------------------
+
+TEST(MapCompileMirror, ExpandsTerrainWithSharedSeam) {
+    // Heights rise east; an "e" mirror makes the authored image the west half.
+    std::vector<std::uint16_t> samples = {100, 110, 120, 130, 100, 110, 120, 130};  // 4x2
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_e;
+    GameMap const map = bakeMap(spec, {makeImage(4, 2, samples)});
+
+    MapLayer const& layer = map.layers.at(0);
+    EXPECT_EQ(layer.grid_width, 7u);  // 2*4 - 1 (shared seam)
+    EXPECT_EQ(layer.grid_height, 2u);
+    EXPECT_DOUBLE_EQ(map.width_m, 6.0);  // (7 - 1) * 1 m
+    for (std::uint32_t fx = 0; fx < 7; ++fx) {
+        EXPECT_FLOAT_EQ(layer.heights_m[fx], layer.heights_m[6 - fx]);  // symmetric row
+    }
+    EXPECT_NEAR(layer.normals_xyz_m[3 * 3 + 0], 0.0f, 1e-6f);  // seam column: no x tilt
+}
+
+TEST(MapCompileMirror, ReflectsStructureAcrossSeam) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_e;
+    addStructure(&spec, makeBox(2000.0, 500.0, 3000.0, 0.3), {});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+
+    ASSERT_EQ(map.structures.size(), 2u);
+    EXPECT_DOUBLE_EQ(map.structures[0].center_x_mm, 2000.0);
+    EXPECT_DOUBLE_EQ(map.structures[1].center_x_mm, -2000.0);
+    EXPECT_DOUBLE_EQ(map.structures[1].center_y_mm, 500.0);
+    EXPECT_DOUBLE_EQ(map.structures[1].center_z_mm, 3000.0);
+    EXPECT_NEAR(map.structures[1].yaw_rad, k_pi - 0.3, 1e-12);
+}
+
+TEST(MapCompileMirror, CornerMirrorQuadruplesStructures) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_ne;
+    addStructure(&spec, makeBox(2000.0, 1000.0, 0.0, 0.0), {});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+    EXPECT_EQ(map.structures.size(), 4u);
+}
+
+TEST(MapCompileMirror, PerStructureOptOutSuppressesCopy) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_e;
+    StructurePlacement no_mirror;
+    no_mirror.mirror = false;
+    addStructure(&spec, makeBox(2000.0, 0.0, 0.0, 0.0), no_mirror);
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+    EXPECT_EQ(map.structures.size(), 1u);
+}
+
+TEST(MapCompilePlacement, GroundRelativeAddsTerrainHeight) {
+    // Flat terrain at 5 m (px 0, z_zero 5000); the box z offset is added to it.
+    ManifestSpec spec = specWithLayers(1000.0, {{5000.0, 1.0}});
+    StructurePlacement grounded;
+    grounded.ground_relative = true;
+    grounded.mirror = false;
+    addStructure(&spec, makeBox(0.0, 0.0, 2000.0, 0.0), grounded);
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    ASSERT_EQ(map.structures.size(), 1u);
+    EXPECT_DOUBLE_EQ(map.structures[0].center_z_mm, 7000.0);  // 2000 offset + 5000 terrain
+}
+
+// --- export: PNG / manifest / round-trip ------------------------------------
+
+TEST(MapCompileExport, PngRoundTripsSamples) {
+    LayerImage const img = makeImage(3, 2, {0, 12345, 65535, 1, 40000, 7});
+    std::string const path = tempDir() + "/rt.png";
+    writeHeightmapPng(path, img);
+    LayerImage const back = loadHeightmapPng(path);
+    EXPECT_EQ(back.width, 3u);
+    EXPECT_EQ(back.height, 2u);
+    ASSERT_EQ(back.samples.size(), img.samples.size());
+    for (std::size_t i = 0; i < img.samples.size(); ++i) {
+        EXPECT_EQ(back.samples[i], img.samples[i]);
+    }
+}
+
+TEST(MapCompileExport, QuantizeDecodesWithinHalfStep) {
+    MapLayer layer;
+    layer.grid_width = 4;
+    layer.grid_height = 3;
+    layer.heights_m.resize(12);
+    layer.normals_xyz_m.assign(36, 0.0f);
+    for (std::size_t i = 0; i < 12; ++i) layer.heights_m[i] = static_cast<float>(-5.0 + i * 1.37);
+    QuantizedLayer const q = quantizeLayer(layer, false);
+    for (std::size_t i = 0; i < 12; ++i) {
+        double const decoded = q.z_zero_mm + q.image.samples[i] * q.z_step_mm;
+        double const orig = static_cast<double>(layer.heights_m[i]) * 1000.0;
+        EXPECT_LE(std::abs(decoded - orig), q.z_step_mm / 2.0 + 1e-6);
+    }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsThroughParse) {
+    ManifestSpec spec = specWithLayers(4000.0, {{-20000.0, 2.0}});
+    spec.layers[0].heightmap_path = "g0.png";
+    spec.mirror = MirrorMode::k_se;
+    addStructure(&spec, makeBox(1000.0, 2000.0, 3000.0, 0.5), {});
+    StructurePrimitive arc;
+    arc.kind = StructureKind::k_arc;
+    arc.center_x_mm = -5000.0;
+    arc.center_z_mm = 4000.0;
+    arc.radius_mm = 2000.0;
+    arc.sweep_start_rad = 0.25;
+    arc.sweep_rad = 1.5;
+    arc.length_mm = 8000.0;
+    arc.arc_concave = false;
+    arc.thickness_mm = 450.0;
+    arc.arc_edge = ArcEdge::k_rounded;
+    StructurePlacement grounded;
+    grounded.ground_relative = true;
+    addStructure(&spec, arc, grounded);
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    EXPECT_EQ(p.mirror, MirrorMode::k_se);
+    EXPECT_DOUBLE_EQ(p.cell_size_mm, 4000.0);
+    ASSERT_EQ(p.structures.size(), 2u);
+    EXPECT_EQ(p.structures[0].kind, StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(p.structures[0].center_y_mm, 2000.0);
+    EXPECT_NEAR(p.structures[0].yaw_rad, 0.5, 1e-9);
+    EXPECT_EQ(p.structures[1].kind, StructureKind::k_arc);
+    EXPECT_DOUBLE_EQ(p.structures[1].radius_mm, 2000.0);
+    EXPECT_NEAR(p.structures[1].sweep_start_rad, 0.25, 1e-9);
+    EXPECT_DOUBLE_EQ(p.structures[1].thickness_mm, 450.0);
+    EXPECT_EQ(p.structures[1].arc_edge, ArcEdge::k_rounded);
+    EXPECT_FALSE(p.structures[1].arc_concave);
+    EXPECT_TRUE(p.placements[1].ground_relative);
+}
+
+TEST(MapCompileExport, ExportCompileRoundTripsMap) {
+    // A sloped single-layer map + a structure, exported to source and recompiled.
+    std::uint32_t const w = 6;
+    std::uint32_t const h = 5;
+    std::vector<std::uint16_t> samples(static_cast<std::size_t>(w) * h);
+    for (std::uint32_t iy = 0; iy < h; ++iy) {
+        for (std::uint32_t ix = 0; ix < w; ++ix) {
+            samples[iy * w + ix] = static_cast<std::uint16_t>(1000 + ix * 300 + iy * 120);
+        }
+    }
+    ManifestSpec src_spec = specWithLayers(4000.0, {{-3000.0, 3.0}});
+    addStructure(&src_spec, makeBox(2000.0, -1000.0, 3000.0, 0.4), {});
+    GameMap const src = bakeMap(src_spec, {makeImage(w, h, samples)});
+
+    std::string const dir = tempDir() + "/exp";
+    exportMap(src, dir, "m");
+    GameMap const re = compileMap(dir + "/m.json");
+
+    ASSERT_EQ(re.layers.size(), 1u);
+    EXPECT_EQ(re.layers[0].grid_width, w);
+    EXPECT_EQ(re.layers[0].grid_height, h);
+    for (std::size_t i = 0; i < src.layers[0].heights_m.size(); ++i) {
+        double const delta_mm =
+            std::abs(static_cast<double>(re.layers[0].heights_m[i] - src.layers[0].heights_m[i])) *
+            1000.0;
+        EXPECT_LE(delta_mm, 3.0);
+    }
+    ASSERT_EQ(re.structures.size(), 1u);
+    EXPECT_NEAR(re.structures[0].center_x_mm, 2000.0, 1e-6);
+    EXPECT_NEAR(re.structures[0].center_y_mm, -1000.0, 1e-6);
+    EXPECT_NEAR(re.structures[0].yaw_rad, 0.4, 1e-9);
+}
+
+}  // namespace
+}  // namespace fpsz

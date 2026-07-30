@@ -12,7 +12,7 @@ namespace fpsz {
 namespace {
 
 // .fpsmap binary layout (little-endian, native float/double widths):
-//   char[8]   magic "FPSZMAP1".."FPSZMAP4" (v1..v4)
+//   char[8]   magic "FPSZMAPD"
 //   double    width_m
 //   double    depth_m
 //   double    cell_size_m
@@ -22,25 +22,23 @@ namespace {
 //     uint32  grid_height
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
-//   -- v2+ only, trailing structure section --
+//     grid_width*grid_height bytes: uint8 cell_kind
+//       (0 surface, 1 hole, 2 wall-up, 3 wall-down, 4 wall-both)
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
 //     10x double  center_x/y/z, yaw, half_x/y/z, radius, sweep, length (all mm)
 //     uint8   arc_concave
-//     -- v3+ only --
 //     double  thickness_mm
 //     uint8   arc_edge
-//     -- v4+ only --
 //     double  sweep_start_rad
-// A v1 file loads with zero structures; a v2 file's pipes take the default wall
-// thickness and a straight edge; a v1-v3 file's pipes take sweep_start 0. No
-// endianness/architecture portability is attempted; this is a local dev asset,
-// not a distributed format.
-constexpr char k_magic_v1[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '1'};
-constexpr char k_magic_v2[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '2'};
-constexpr char k_magic_v3[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '3'};
-constexpr char k_magic_v4[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '4'};
+// Single unversioned DEV format -- the repo (git) is the version of record, so
+// no in-file version or backward-compat path is kept (a release pipeline, out
+// of scope here, would stamp a versioned magic). A cell's kind is explicit; a
+// hole additionally carries a NaN height_m and a wall a horizontal normal.
+// Layer 0 is always all-surface. No endianness/architecture portability is
+// attempted; this is a local dev asset, not a distributed format.
+constexpr char k_magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', 'D'};
 
 template <typename T>
 void writeRaw(std::ofstream& out, T const& value) {
@@ -74,7 +72,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     std::ofstream out(path, std::ios::binary);
     if (!out) throw std::runtime_error("SaveMap: cannot open " + path);
 
-    out.write(k_magic_v4, sizeof(k_magic_v4));
+    out.write(k_magic, sizeof(k_magic));
     writeRaw(out, map.width_m);
     writeRaw(out, map.depth_m);
     writeRaw(out, map.cell_size_m);
@@ -90,6 +88,12 @@ void saveMap(GameMap const& map, std::string const& path) {
             writeRaw(out, layer.normals_xyz_m[i * 3 + 0]);
             writeRaw(out, layer.normals_xyz_m[i * 3 + 1]);
             writeRaw(out, layer.normals_xyz_m[i * 3 + 2]);
+        }
+        for (std::size_t i = 0; i < cell_count; ++i) {
+            std::uint8_t const kind = i < layer.kinds.size()
+                                          ? static_cast<std::uint8_t>(layer.kinds[i])
+                                          : static_cast<std::uint8_t>(CellKind::k_surface);
+            writeRaw(out, kind);
         }
     }
 
@@ -120,11 +124,7 @@ GameMap loadMap(std::string const& path) {
 
     char magic[8];
     in.read(magic, sizeof(magic));
-    bool const is_v4 = std::memcmp(magic, k_magic_v4, sizeof(k_magic_v4)) == 0;
-    bool const is_v3 = std::memcmp(magic, k_magic_v3, sizeof(k_magic_v3)) == 0;
-    bool const is_v2 = std::memcmp(magic, k_magic_v2, sizeof(k_magic_v2)) == 0;
-    bool const is_v1 = std::memcmp(magic, k_magic_v1, sizeof(k_magic_v1)) == 0;
-    if (!is_v1 && !is_v2 && !is_v3 && !is_v4) {
+    if (std::memcmp(magic, k_magic, sizeof(k_magic)) != 0) {
         throw std::runtime_error("LoadMap: bad magic in " + path);
     }
 
@@ -150,43 +150,39 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, layer.normals_xyz_m[i * 3 + 1]);
             readRaw(in, layer.normals_xyz_m[i * 3 + 2]);
         }
-    }
-
-    // v1 files predate the structure section: they carry none.
-    if (is_v2 || is_v3 || is_v4) {
-        std::uint32_t structure_count = 0;
-        readRaw(in, structure_count);
-        map.structures.resize(structure_count);
-        for (StructurePrimitive& s : map.structures) {
+        layer.kinds.resize(cell_count);
+        for (std::size_t i = 0; i < cell_count; ++i) {
             std::uint8_t kind = 0;
             readRaw(in, kind);
-            s.kind = static_cast<StructureKind>(kind);
-            readRaw(in, s.center_x_mm);
-            readRaw(in, s.center_y_mm);
-            readRaw(in, s.center_z_mm);
-            readRaw(in, s.yaw_rad);
-            readRaw(in, s.half_x_mm);
-            readRaw(in, s.half_y_mm);
-            readRaw(in, s.half_z_mm);
-            readRaw(in, s.radius_mm);
-            readRaw(in, s.sweep_rad);
-            readRaw(in, s.length_mm);
-            std::uint8_t concave = 0;
-            readRaw(in, concave);
-            s.arc_concave = concave != 0;
-            // v2 pipes predate wall thickness/edge: they keep the struct
-            // defaults (300mm wall, straight edge). v1-v3 pipes predate the
-            // sweep start: it defaults to 0 (opening at the existing zero).
-            if (is_v3 || is_v4) {
-                readRaw(in, s.thickness_mm);
-                std::uint8_t edge = 0;
-                readRaw(in, edge);
-                s.arc_edge = static_cast<ArcEdge>(edge);
-            }
-            if (is_v4) {
-                readRaw(in, s.sweep_start_rad);
-            }
+            layer.kinds[i] = static_cast<CellKind>(kind);
         }
+    }
+
+    std::uint32_t structure_count = 0;
+    readRaw(in, structure_count);
+    map.structures.resize(structure_count);
+    for (StructurePrimitive& s : map.structures) {
+        std::uint8_t kind = 0;
+        readRaw(in, kind);
+        s.kind = static_cast<StructureKind>(kind);
+        readRaw(in, s.center_x_mm);
+        readRaw(in, s.center_y_mm);
+        readRaw(in, s.center_z_mm);
+        readRaw(in, s.yaw_rad);
+        readRaw(in, s.half_x_mm);
+        readRaw(in, s.half_y_mm);
+        readRaw(in, s.half_z_mm);
+        readRaw(in, s.radius_mm);
+        readRaw(in, s.sweep_rad);
+        readRaw(in, s.length_mm);
+        std::uint8_t concave = 0;
+        readRaw(in, concave);
+        s.arc_concave = concave != 0;
+        readRaw(in, s.thickness_mm);
+        std::uint8_t edge = 0;
+        readRaw(in, edge);
+        s.arc_edge = static_cast<ArcEdge>(edge);
+        readRaw(in, s.sweep_start_rad);
     }
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;

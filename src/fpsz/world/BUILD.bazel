@@ -20,8 +20,50 @@ cc_test(
     ],
 )
 
+# DEPRECATED: superseded by map_compile + the checked-in map source. Kept as
+# the reference generator the source was exported from; not in the map pipeline.
 cc_binary(
     name = "gen_rolling_hills",
     srcs = ["gen_rolling_hills.cpp"],
     deps = [":world"],
+)
+
+# Build-time map authoring tool: bakes a JSON manifest + 16-bit PNG heightmaps
+# into a .fpsmap. Its stb_image / nlohmann-json deps are tool-scoped and must
+# never enter the game/server graph -- keep them out of :world.
+cc_library(
+    name = "map_compile_lib",
+    srcs = ["map_compile_lib.cpp"],
+    hdrs = ["map_compile_lib.hpp"],
+    deps = [
+        ":world",
+        "//third_party/json",
+        "//third_party/stb:stb_image",
+    ],
+)
+
+cc_binary(
+    name = "map_compile",
+    srcs = ["map_compile.cpp"],
+    deps = [":map_compile_lib"],
+)
+
+# Inverse of map_compile: bakes an existing .fpsmap back to editable source
+# (16-bit PNG layers + JSON manifest).
+cc_binary(
+    name = "map_export",
+    srcs = ["map_export.cpp"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+    ],
+)
+
+cc_test(
+    name = "map_compile_test",
+    srcs = ["map_compile_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        "@googletest//:gtest_main",
+    ],
 )

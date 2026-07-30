@@ -1,3 +1,7 @@
+// DEPRECATED, out of the map pipeline. The shipped map is now compiled from
+// authorable source (maps/rolling_hills_source/rolling_hills.json + its PNG)
+// by world/map_compile; regenerate with that tool, not this one. Kept only as
+// the reference generator the source was exported from (via world/map_export).
 #include <cmath>
 #include <cstdio>
 #include <string>

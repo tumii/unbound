@@ -21,6 +21,19 @@ struct GroundSample {
     double normal_z = 1.0;
 };
 
+// A cell's role within its layer. The heightfield stores one horizontal surface
+// per cell; kinds mark the two things it cannot express: a NO-SURFACE hole (a
+// gap in a slab) and a vertical WALL (the skiable side of a shaft, spanning
+// this cell's height to the paired layer's height at the same column). Layer 0
+// is always all k_surface.
+enum class CellKind : std::uint8_t {
+    k_surface = 0,    // ordinary horizontal surface at height_m (normal points up)
+    k_hole = 1,       // NO-SURFACE gap; height_m is NaN
+    k_wall_up = 2,    // vertical face rising to the paired WALL_DOWN on layer n+1
+    k_wall_down = 3,  // vertical face descending to the paired WALL_UP on layer n-1
+    k_wall_both = 4,  // both ends (a middle layer of a multi-level shaft)
+};
+
 // One heightmap layer: a regular grid of baked height + normal samples
 // covering the map's full horizontal extent, row-major (y outer, x
 // inner). A single heightmap can't represent multiple floors/overhangs
@@ -31,6 +44,7 @@ struct MapLayer {
     std::uint32_t grid_height = 0;
     std::vector<float> heights_m;      // grid_width * grid_height
     std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
+    std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
 };
 
 // An entire map: physical extent + one or more height layers + the structure
