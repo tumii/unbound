@@ -70,6 +70,13 @@ and hard rules that matter to the maintainer.
   never silently revert one; check for stale test pins when touching nearby.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.)
   must read from the game's own tables, never be duplicated.
+- **On-disk formats are unversioned in dev.** Binary/asset formats (`.fpsmap`,
+  …) carry a single current layout — the repo (git) is the version of record.
+  Do **not** add in-file version numbers or backward-compat readers for old dev
+  files: nothing is released, so a format change is just "change the layout,
+  keep one magic, regenerate the checked-in assets". (A release pipeline will
+  replace the dev magic with a `VXYZ` — major/minor/bugfix — stamp; that
+  pipeline is out of scope.)
 - Keep game **events** flowing through the sim, not buried in render code — the
   event stream is what stats and sounds will consume.
 - **Session budget protocol (AI orchestration).** At ~90% of the session's

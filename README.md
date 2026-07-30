@@ -2,10 +2,9 @@
 
 A toy project exploring how far AI models can help design and build a game.
 
-`fpsz` — a **2D prototype of a jetpack shooter** in the Starsiege: Tribes
-lineage (skiing + jetting movement, projectile combat), built to prove out
-movement, gunplay, and deterministic server-authoritative netcode before a real
-3D engine goes in. C++20, Bazel, clang-21, SDL3 + Dear ImGui.
+`fpsz` — a **2D prototype of a jetpack shooter** in the Starsiege: Tribes lineage (skiing + jetting movement, projectile combat).
+Its built to prove out movement, gunplay, and deterministic server-authoritative netcode before a real 3D engine goes in.
+C++20, Bazel, clang-21, SDL3 + Dear ImGui.
 
 ## Documentation
 
@@ -32,5 +31,13 @@ bazel test //...
 ./play --serve      # dedicated headless server (no window)
 ```
 
-Run from the repo root (map paths are relative). If the map is missing, run
-`./bazel-bin/src/fpsz/world/gen_rolling_hills` first.
+Run from the repo root (map paths are relative).
+If the map is missing, recompile it from its source assets:
+
+```sh
+bazel build //src/fpsz/world:map_compile
+./bazel-bin/src/fpsz/world/map_compile \
+  maps/rolling_hills_source/rolling_hills.json maps/rolling_hills_1600x1600.fpsmap
+```
+
+The `gen_rolling_hills` generator is **deprecated** and no longer part of the map pipeline (the source was exported from it once via `map_export`).

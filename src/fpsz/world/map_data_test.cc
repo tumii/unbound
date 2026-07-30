@@ -37,30 +37,6 @@ GameMap makeMap() {
     return map;
 }
 
-// Writes a v1 file (FPSZMAP1, no trailing structure section) for the map's
-// extent + layer 0, so the loader's v1-compat path can be exercised.
-void writeV1File(GameMap const& map, std::string const& path) {
-    std::ofstream out(path, std::ios::binary);
-    char const magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '1'};
-    out.write(magic, sizeof(magic));
-    auto raw = [&](auto const& v) { out.write(reinterpret_cast<char const*>(&v), sizeof(v)); };
-    raw(map.width_m);
-    raw(map.depth_m);
-    raw(map.cell_size_m);
-    raw(static_cast<std::uint32_t>(map.layers.size()));
-    for (MapLayer const& layer : map.layers) {
-        raw(layer.grid_width);
-        raw(layer.grid_height);
-        std::size_t const cells = static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
-        for (std::size_t i = 0; i < cells; ++i) {
-            raw(layer.heights_m[i]);
-            raw(layer.normals_xyz_m[i * 3 + 0]);
-            raw(layer.normals_xyz_m[i * 3 + 1]);
-            raw(layer.normals_xyz_m[i * 3 + 2]);
-        }
-    }
-}
-
 TEST(MapDataTest, RoundTripPreservesStructures) {
     GameMap map = makeMap();
 
@@ -128,108 +104,6 @@ TEST(MapDataTest, RoundTripWithNoStructures) {
     EXPECT_TRUE(loaded.structures.empty());
     ASSERT_EQ(loaded.layers.size(), 1u);
     EXPECT_EQ(loaded.layers[0].grid_width, 3u);
-}
-
-TEST(MapDataTest, LoadsV1FileWithZeroStructures) {
-    GameMap const map = makeMap();
-    std::string const path = tempPath("legacy_v1.fpsmap");
-    writeV1File(map, path);
-
-    GameMap const loaded = loadMap(path);
-    EXPECT_TRUE(loaded.structures.empty());
-    EXPECT_DOUBLE_EQ(loaded.width_m, map.width_m);
-    ASSERT_EQ(loaded.layers.size(), 1u);
-    EXPECT_EQ(loaded.layers[0].heights_m.size(), 6u);
-    EXPECT_FLOAT_EQ(loaded.layers[0].heights_m[4], 4.0f);
-}
-
-// Writes a v2 file (FPSZMAP2: structures, but no per-pipe thickness/edge) for a
-// single arc, exercising the loader's v2-compat path.
-void writeV2FileWithArc(GameMap const& map, std::string const& path) {
-    std::ofstream out(path, std::ios::binary);
-    char const magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '2'};
-    out.write(magic, sizeof(magic));
-    auto raw = [&](auto const& v) { out.write(reinterpret_cast<char const*>(&v), sizeof(v)); };
-    raw(map.width_m);
-    raw(map.depth_m);
-    raw(map.cell_size_m);
-    raw(static_cast<std::uint32_t>(map.layers.size()));
-    for (MapLayer const& layer : map.layers) {
-        raw(layer.grid_width);
-        raw(layer.grid_height);
-        std::size_t const cells = static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
-        for (std::size_t i = 0; i < cells; ++i) {
-            raw(layer.heights_m[i]);
-            raw(layer.normals_xyz_m[i * 3 + 0]);
-            raw(layer.normals_xyz_m[i * 3 + 1]);
-            raw(layer.normals_xyz_m[i * 3 + 2]);
-        }
-    }
-    raw(static_cast<std::uint32_t>(1));  // one structure
-    raw(static_cast<std::uint8_t>(StructureKind::k_arc));
-    for (double v : {2000.0, 0.0, 6000.0, 0.0, 0.0, 0.0, 0.0, 3000.0, 1.5, 8000.0}) raw(v);
-    raw(static_cast<std::uint8_t>(1));  // arc_concave
-}
-
-TEST(MapDataTest, LoadsV2FilePipeWithDefaultThicknessAndStraightEdge) {
-    GameMap const map = makeMap();
-    std::string const path = tempPath("legacy_v2.fpsmap");
-    writeV2FileWithArc(map, path);
-
-    GameMap const loaded = loadMap(path);
-    ASSERT_EQ(loaded.structures.size(), 1u);
-    StructurePrimitive const& a = loaded.structures[0];
-    EXPECT_EQ(a.kind, StructureKind::k_arc);
-    EXPECT_DOUBLE_EQ(a.radius_mm, 3000.0);
-    EXPECT_TRUE(a.arc_concave);
-    EXPECT_DOUBLE_EQ(a.thickness_mm, 300.0);  // v2 default
-    EXPECT_EQ(a.arc_edge, ArcEdge::k_straight);
-    EXPECT_DOUBLE_EQ(a.sweep_start_rad, 0.0);  // v2 default
-}
-
-// Writes a v3 file (FPSZMAP3: structures with thickness/edge, but no sweep
-// start) for a single arc, exercising the loader's v3-compat path.
-void writeV3FileWithArc(GameMap const& map, std::string const& path) {
-    std::ofstream out(path, std::ios::binary);
-    char const magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', '3'};
-    out.write(magic, sizeof(magic));
-    auto raw = [&](auto const& v) { out.write(reinterpret_cast<char const*>(&v), sizeof(v)); };
-    raw(map.width_m);
-    raw(map.depth_m);
-    raw(map.cell_size_m);
-    raw(static_cast<std::uint32_t>(map.layers.size()));
-    for (MapLayer const& layer : map.layers) {
-        raw(layer.grid_width);
-        raw(layer.grid_height);
-        std::size_t const cells = static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
-        for (std::size_t i = 0; i < cells; ++i) {
-            raw(layer.heights_m[i]);
-            raw(layer.normals_xyz_m[i * 3 + 0]);
-            raw(layer.normals_xyz_m[i * 3 + 1]);
-            raw(layer.normals_xyz_m[i * 3 + 2]);
-        }
-    }
-    raw(static_cast<std::uint32_t>(1));  // one structure
-    raw(static_cast<std::uint8_t>(StructureKind::k_arc));
-    for (double v : {2000.0, 0.0, 6000.0, 0.0, 0.0, 0.0, 0.0, 3000.0, 1.5, 8000.0}) raw(v);
-    raw(static_cast<std::uint8_t>(1));  // arc_concave
-    raw(450.0);                         // thickness_mm
-    raw(static_cast<std::uint8_t>(ArcEdge::k_rounded));
-}
-
-TEST(MapDataTest, LoadsV3FilePipeWithDefaultSweepStart) {
-    GameMap const map = makeMap();
-    std::string const path = tempPath("legacy_v3.fpsmap");
-    writeV3FileWithArc(map, path);
-
-    GameMap const loaded = loadMap(path);
-    ASSERT_EQ(loaded.structures.size(), 1u);
-    StructurePrimitive const& a = loaded.structures[0];
-    EXPECT_EQ(a.kind, StructureKind::k_arc);
-    EXPECT_DOUBLE_EQ(a.radius_mm, 3000.0);
-    EXPECT_DOUBLE_EQ(a.thickness_mm, 450.0);  // v3 carried
-    EXPECT_EQ(a.arc_edge, ArcEdge::k_rounded);
-    EXPECT_DOUBLE_EQ(a.sweep_start_rad, 0.0);  // v3 default
 }
 
 // makeMap()'s heightfield at the sampled points below is ~0..5 m; structure

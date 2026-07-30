@@ -1,0 +1,23 @@
+{
+  "name": "cave",
+  "cell_size_mm": 4000,
+  "layers": [
+    {
+      "heightmap": "cave_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "cave_layer1.png",
+      "kind_mask": "cave_layer1_kind.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "cave_layer2.png",
+      "kind_mask": "cave_layer2_kind.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ]
+}

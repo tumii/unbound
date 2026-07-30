@@ -1,0 +1,22 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# stb_image v2.30 (single-header, public domain), vendored from
+# https://raw.githubusercontent.com/nothings/stb/f056911/stb_image.h
+#
+# The implementation is compiled exactly once in stb_image_impl.cpp (the
+# single-header idiom); consumers include "stb_image.h" and link :stb_image.
+#
+# TOOL-SCOPED: only the map_compile tool decodes PNG heightmaps. Visibility is
+# restricted to the world package so this never enters the game/server
+# dependency graph (a lint tripwire additionally forbids including it outside
+# world/map_compile*).
+cc_library(
+    name = "stb_image",
+    srcs = ["stb_image_impl.cpp"],
+    hdrs = ["stb_image.h"],
+    # STBI_ONLY_PNG leaves a few helpers unreferenced; the header is vendored
+    # verbatim, so quiet the warning here rather than editing upstream.
+    copts = ["-Wno-unused-function"],
+    includes = ["."],
+    visibility = ["//src/fpsz/world:__pkg__"],
+)

@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# nlohmann/json v3.11.3 (single-header, MIT), vendored from the release
+# artifact https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp
+#
+# TOOL-SCOPED: only the map_compile tool parses manifests. Visibility is
+# restricted to the world package so this never enters the game/server
+# dependency graph (a lint tripwire additionally forbids including it outside
+# world/map_compile*).
+cc_library(
+    name = "json",
+    hdrs = ["json.hpp"],
+    includes = ["."],
+    visibility = ["//src/fpsz/world:__pkg__"],
+)

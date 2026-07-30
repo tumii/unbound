@@ -13,9 +13,8 @@ A map's **source** becomes two authorable assets:
 
 - a **heightmap image** per layer (16-bit grayscale PNG; 1 px = 1 grid
   sample), painted in any image editor or terrain generator;
-- a **manifest** (JSON or house custom format — see the Phase 0 decision)
-  carrying the scales, mirroring, and the structure list (and, later,
-  prefabs and presentation metadata).
+- a **manifest** (JSON, via nlohmann/json) carrying the scales, mirroring,
+  and the structure list (and, later, prefabs and presentation metadata).
 
 A new tool, **`map_compile`**, bakes source assets into the existing binary
 `.fpsmap`. Compilation is always an explicit tool run — no in-game manifest
@@ -47,9 +46,9 @@ fixed-point theme; scales/offsets are *integers*), angles are **degrees**
     { "kind": "wedge", "center_mm": [10000, 20000, 0], "ground_relative": true,
       "yaw_deg": 45.0, "half_mm": [4500, 1500, 3600] },
     { "kind": "arc", "center_mm": [0, 50000, 16000], "yaw_deg": 0.0,
-      "radius_mm": 2000, "sweep_deg": 90.0, "length_mm": 30000,
-      "concave": true, "thickness_mm": 300, "edge": "rounded",
-      "mirror": false }
+      "radius_mm": 2000, "sweep_start_deg": 0.0, "sweep_deg": 90.0,
+      "length_mm": 30000, "concave": true, "thickness_mm": 300,
+      "edge": "rounded", "mirror": false }
   ]
 }
 ```
@@ -113,25 +112,13 @@ the south-west quadrant.
   would otherwise coincide with their own mirror image. The compiler
   additionally warns when a mirrored copy overlaps its source.
 
-### Manifest I/O: JSON library vs house custom format (decide at Phase 0)
+### Manifest I/O: nlohmann/json (decided, landed)
 
-Both are viable; the choice is deferred to Phase 0 kickoff. The facts that
-decide it:
-
-- The house precedent (`config/game_config.cpp`) is a **flat
-  `key = value`** per-domain format driven by a field-descriptor table — it
-  has no nesting and no arrays. A manifest needs **lists of records**
-  (structures, layers) and later **nested prefabs**, so "custom like the
-  configs" means writing a new small recursive parser, not reusing the
-  config one. Cost: a few hundred lines + tests; benefit: zero third-party
-  deps, full control, one house style.
-- **nlohmann/json** is a single header, tool-scoped only (never in
-  game/server BUILD deps): near-zero integration cost, and JSON is what
-  external terrain tools and future editors emit/consume natively —
-  interoperability is much of this format's point.
-- Lean JSON unless a strong no-third-party stance wins: the manifest is an
-  interchange format first, and hand-rolled parsers earn their keep only
-  where the format is ours alone (as the configs are).
+**nlohmann/json**, vendored as a single header under `third_party/json` and
+visibility-restricted to `world/map_compile*` so it never enters the game/
+server BUILD graph. JSON is what external terrain tools and future editors
+emit/consume natively — interoperability is much of this format's point.
+stb_image (the PNG layers) is vendored the same tool-scoped way.
 
 ### What stays out (deliberately)
 
@@ -143,37 +130,57 @@ interchange format an editor would read/write.
 
 ## Phases — each ships alone, gated
 
-**Phase 0 — manifest + compiler core.** Decide manifest I/O (above). New
-tool `world/map_compile` (thin `main` over a unit-testable lib target):
-parse the manifest, load 16-bit PNG layers (stb_image), decode heights via
-the integer-mm affine map, validate multi-layer hole masks, bake normals by
-central differences, emit the flat structure list (absolute z only), write
-`.fpsmap` v3 through the existing `saveMap`. Tool-only deps: stb_image
-(+ the JSON header if chosen). *Acceptance:* synthetic-image unit tests (a
-known inclined plane decodes to the exact analytic normal; z endpoints
-exact in mm; a mask mismatch fails the bake); manifest→`GameMap` structure
-fields round-trip; a compiled map loads and plays.
+**Phases 0–1 — LANDED** (`world/map_compile`; see STATUS.md "Map authoring").
+Manifest parse (nlohmann/json), 16-bit PNG decode (stb_image), integer-mm
+affine height decode, central-difference normals, multi-layer hole-mask
+validation, the flat structure list, compile-time shared-seam mirroring
+(terrain + structure reflection, `"mirror": false` opt-out, on-seam overlap
+warning), and `ground_relative` z — all unit-tested. Tool deps are
+visibility-restricted to the tool, never in the game/server graph.
 
-**Phase 1 — placement + mirroring.** `ground_relative` z (terrain sampled
-at the structure's (x, y), pre-mirror); the `mirror` axis/point field for
-terrain (shared seam row, post-mirror normal bake) and structures
-(reflection transforms above, `"mirror": false` opt-out, overlap warning).
-*Acceptance:* mirror unit tests — height symmetry exact to the float bit,
-structure copies land at reflected positions with the transformed yaw for
-all three kinds; a corner mirror quadruples counts; seam normals symmetric.
+**Phase 2 — rolling-hills convergence gate — LANDED (numeric; playtest
+deferred).** `world/map_export` bakes any `.fpsmap` back to a 16-bit PNG +
+manifest; the generator's map was exported once to `maps/rolling_hills_source/`
+and `map_compile` now produces the shipped `.fpsmap` from it. Numeric
+convergence generator → compiled: height delta max 2.0 mm (= `z_step_mm/2`,
+z_step 4 mm), normal angle (central-diff vs analytic) mean 0.10° / p99 0.23° /
+max 2.28°. `gen_rolling_hills` is **deprecated and out of the loop** (kept as
+the reference the source was exported from) — per the user the compiled map
+ships now and the gameplay playtest (GPU-only) is deferred to a later pass.
+**Phase 2.5 — multi-layer authoring validation (3-layer cave) — LANDED.** Stress
+the dormant multi-layer + hole-mask path on a realistic authored map: a central
+cave with multiple exits to the surface (layer 0 = cave floor; layer 1 =
+ceiling; layer 2 = mountain top; exits = identical holes in the slab's
+ceiling/ground pair). **Pure format/compiler validation** — the runtime
+samples layer 0 only (multi-layer *consumption* is built by the parallel sim
+stream, gated on PLAN-structures Phase 4), so there is no cave walkthrough
+here. The two streams share only the format contract (`.fpsmap` layers + the
+layer doctrine + hole-mask rules); the cave map is the handoff fixture the sim
+stream targets. Delivered: `maps/cave_source/` (`gen_cave.py` + three PNG
+layers + `cave.json`) → `maps/cave.fpsmap` (101×101, 1037 identical exit-hole
+pixels on the slab pair); a `MultiExitCavePreservesAllHoles` unit test plus the
+existing mask-mismatch / dangling-ceiling / layer-0 tests cover the mechanics.
+No visualizer.
+**Phase 3 — vertical connectors (kind-mask walls) — LANDED.** A per-layer
+optional **kind mask** (an 8-bit image beside a height layer: 0 = surface,
+1 = hole, 2 = WALL_UP, 3 = WALL_DOWN, 4 = WALL_BOTH) lets a column carry a
+straight vertical wall between its height on layer n and the paired layer's
+height — the skiable *sides* a hole's opening lacks (an elevator shaft = a slab
+hole for the opening + walls lining it). WALL_UP on layer n pairs WALL_DOWN on
+n+1 (WALL_BOTH does both, so shafts stack through a middle layer), validated at
+bake like the hole masks; holes stay the height-PNG sentinel, so the mask adds
+walls without disturbing them. The per-cell kind is written into the `.fpsmap`
+(`MapLayer.kinds`, `CellKind`) as the sim contract. Bake: a wall cell gets a
+**horizontal** normal (summed direction to neighbouring hole cells —
+z-invariant; straight faces + corners fall out); surface cells keep the
+up-facing gradient normal; holes are skipped. **Pure format/compiler
+validation** — *which* surface a body contacts at a shared (x, y) is multi-layer
+selection the sim stream owns; see
+[PLAN-multilayer-sim.md](PLAN-multilayer-sim.md). Delivered: `maps/cave.fpsmap`'s
+four side shafts are walled (256 WALL_UP ⇔ 256 WALL_DOWN) with the central
+skylight left open; `MapCompileWall.*` tests cover wall normals + pairing.
 
-**Phase 2 — rolling-hills convergence gate.** Export the generator's
-terrain to a 16-bit PNG + manifest (structures export 1:1 — they are
-already mm doubles); compile; compare against the generator's `.fpsmap`
-numerically: max height delta (bounded by `z_step_mm / 2` by construction)
-and max normal angle delta (finite-difference vs analytic). If the deltas
-are negligible — confirmed by a user playtest on the compiled map —
-**retire `gen_rolling_hills`** and make the PNG + manifest the shipped
-map's source; one pipeline, not two. If not, the generator stays and the
-compiler remains additive. *Acceptance:* the comparison report itself +
-the user's call.
-
-**Phase 3 — prefabs ("custom structures just for this map").** A `prefabs`
+**Phase 4 — prefabs ("custom structures just for this map").** A `prefabs`
 manifest section: named groups of primitives in a local frame, instanced
 with position/yaw (and optionally a local mirror) — the manifest equivalent
 of `appendHouse`/`appendBridgeUnit`. Kept last: the flat list is sufficient
@@ -188,33 +195,34 @@ loading or auto-compilation inside the game; an interactive editor
 
 ## Risks
 
-- **Schema churn.** `StructurePrimitive` is still growing under
-  PLAN-structures (v3 just added thickness/edge). The compiler targets the
-  `GameMap` struct, not file bytes, so it inherits format bumps for free —
-  but the manifest field set should be finalized only after the structure
-  set settles (post PLAN-structures Phase 2).
-- **Convergence gate honesty (Phase 2).** Finite-difference normals are
-  close to analytic but not byte-identical; retiring the generator shifts
-  replay pins and, marginally, ski feel. The gate is numeric *plus*
-  playtest — do not retire on the numbers alone.
+- **Schema churn.** The compiler targets the `GameMap` struct, not file
+  bytes, so it inherits any format change for free. The structure set has
+  settled (box/wedge/arc), so the manifest field set is stable; the `.fpsmap`
+  format is now a single unversioned dev format (GUIDELINES).
+- **Convergence gate honesty (Phase 2).** Finite-difference normals are close
+  to analytic but not byte-identical (max 2.28° here); retiring the generator
+  shifts replay pins and, marginally, ski feel. Retired on the numbers with the
+  gameplay playtest deferred (user call, GPU-only) — revisit feel when a
+  playtest is possible.
 - **Determinism.** The compiler must be deterministic (same inputs → same
   `.fpsmap` bytes) so maps are reproducible from source; no wall-clock, no
   parallel-nondeterministic loops in the bake. Runtime determinism is
   untouched by construction (the game never sees the source assets).
-- **Dependency creep.** stb_image / the JSON header stay in the tool's
-  BUILD deps only; a lint tripwire is cheap (no `#include` of either
-  outside `world/map_compile*`).
+- **Dependency creep.** stb_image and the JSON header are visibility-
+  restricted to `world/map_compile*`, so they cannot enter the game/server
+  graph (stronger than a lint tripwire).
 
 ## Touch list
 
-- **`world/map_compile.cpp`** (new) — thin CLI main.
-- **`world/map_compile_lib.{hpp,cpp}`** (new) — manifest parse, PNG decode,
-  height/normal bake, layer-mask validation, mirror, structure emit;
-  unit-tested.
-- **`world/map_compile_test.cc`** (new) — synthetic fixtures per phase.
+- **`world/map_compile.cpp` + `map_compile_lib.{hpp,cpp}` + `map_compile_test.cc`**,
+  **`world/BUILD.bazel`**, **`third_party/{json,stb}`** — LANDED (Phases 0–1):
+  manifest parse, PNG decode, height/normal bake, layer-mask validation,
+  mirror, `ground_relative`, structure emit; unit-tested, tool-scoped deps.
 - **`world/gen_rolling_hills.cpp`** — Phase 2: gains the PNG + manifest
   export used by the convergence gate; retired if the gate passes.
-- **`world/BUILD.bazel`** — tool + lib + test targets.
-- **third-party** — stb_image (+ JSON header if chosen), tool-scoped.
-- **`docs/`** — manifest schema reference once Phase 0 lands (or a
-  commented example manifest checked in beside a test fixture).
+- **`world/map_compile_lib` + `map_compile_test`** — Phase 3: per-layer
+  kind-mask parse, wall-pair matching validation, horizontal wall-normal bake;
+  a walled-shaft variant of the cave fixture.
+- **`docs/`** — a commented example manifest beside a test fixture (Phase
+  2/2.5); the layer doctrine above is the format contract the parallel sim
+  stream reads.

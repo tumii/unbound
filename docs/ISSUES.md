@@ -195,6 +195,11 @@ follow-ups below remain.
 Queued behind the current plans (user 2026-07-19); drafts-as-basis only —
 detailed plans come after PLAN-structures. Interdependencies noted.
 
+- **`map_export` drops vertical walls.** Exporting a `.fpsmap` with wall cells
+  (`CellKind::k_wall_*`) back to source loses them: `exportMap` writes holes
+  (height pixel 0) but not a kind mask. Add kind-mask export when round-tripping
+  walled maps is needed — authored multi-layer maps (e.g. the cave) use
+  `gen_cave.py`, not `map_export`, so this is not yet blocking.
 - **Map representation review — structures.** The heightmap can't express
   building-like structures, half-pipes, caves/indoors (multi-layer) or
   vertical surfaces (which must be skiable). `map_data.hpp` already models a

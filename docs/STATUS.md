@@ -83,16 +83,46 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   for free. Exceed it and the ride lets go ballistically. That one shape-agnostic
   rule covers convex seams and past-vertical pipe rides alike, so
   `classifyStructureSupport` answers pure geometry and `step()` owns the dynamics.
-- **Structure primitives** (`world/structure_primitive.hpp`, `.fpsmap` v3):
+- **Structure primitives** (`world/structure_primitive.hpp`, `.fpsmap`):
   yaw-only box / wedge / **thick-walled pipe**. A pipe's `radius_mm` is the ride
   surface; `thickness_mm` (default 300) extrudes the wall to the non-ride side
   (outward for concave, inward for convex), and `arc_edge` finishes each sweep
   end with a flat cut or a rounded lip (coping). Rendered solid (inner + outer
   shells, annular end faces, edge caps — `render3d/structure_mesh`) and collided
   solid (`capsuleArcOverlap` pushes out of the nearest of the two shells / end
-  cap; the ride face stays at `radius_mm` so Phase 2 support is unchanged). The
-  loader accepts v1 (no structures) and v2 (pipes default to a 300 mm straight
-  wall) untouched.
+  cap; the ride face stays at `radius_mm` so Phase 2 support is unchanged).
+- **Map format** (`world/map_data`, `.fpsmap`): a single **unversioned DEV
+  format** (magic `FPSZMAPD`) — the repo is the version of record, no in-file
+  version or backward-compat readers (see GUIDELINES). Header + extent + N
+  height/normal layers + a flat structure list; a NaN layer height marks a
+  NO-SURFACE hole on layers past 0. Change the layout freely and regenerate the
+  checked-in assets.
+- **Map authoring** (`world/map_compile` + `world/map_export`, build-time
+  tools): a JSON manifest + one 16-bit grayscale PNG per layer bake into
+  `.fpsmap` via `saveMap` — integer-mm affine height decode, central-difference
+  normals, multi-layer hole-mask validation, compile-time mirroring (shared-
+  seam terrain + structure reflection, `"mirror": false` opt-out) and
+  `ground_relative` placement. `map_export` is the inverse (any `.fpsmap` →
+  PNG + manifest source). The game/server load `.fpsmap` unchanged; the tools'
+  stb_image / nlohmann-json deps are visibility-restricted and never enter the
+  sim graph.
+- **The shipped map is compiled, not generated.** `maps/rolling_hills_source/`
+  (a 16-bit PNG + `rolling_hills.json`) is the source of truth; `map_compile`
+  bakes it into `maps/rolling_hills_1600x1600.fpsmap`. `gen_rolling_hills` is
+  **deprecated / out of the loop** (kept as the reference the source was
+  exported from). Numeric convergence generator → compiled: height max 2.0 mm
+  (= z_step/2), normals (central-diff vs analytic) mean 0.10° / p99 0.23° /
+  max 2.28°. A gameplay playtest is still pending (GPU machine only).
+- **Multi-layer + vertical walls.** `maps/cave_source/` (`gen_cave.py`) compiles
+  to `maps/cave.fpsmap`: a 3-layer cavern whose four side shafts are lined with
+  vertical **walls** (kind masks: WALL_UP on the ceiling ⇔ WALL_DOWN on the top)
+  and one open skylight. The `.fpsmap` now carries a per-cell `CellKind`
+  (surface / hole / wall-up/down/both) in `MapLayer.kinds` — the contract the
+  parallel sim stream reads (docs/PLAN-multilayer-sim.md). The runtime still
+  samples layer 0 only, so multi-layer *consumption* (contact resolution,
+  skiable walls) is that stream's job; the compiler validates hole/wall pairings
+  and bakes horizontal wall normals. Only prefabs remain for the map format
+  itself — see PLAN-map-format.md.
 - Input carries quantized
   `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
   back` — wire format v2. Reachable from gameplay in local play (side/third/
