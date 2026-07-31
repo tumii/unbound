@@ -30,6 +30,146 @@ nice-to-haves and backlog last) — not by the date an item was added.
   higher snapshot rate or a fire-event stream (the same stream stats/sounds
   want).
 
+## Physics / movement feel
+
+- **Attach does not brake at all, and the fresh grab latches almost anything**
+  (user 2026-07-31, high). Two halves of the same contact. **Constraint on the
+  fix: it must come out of the existing physics** (and our consistent
+  pseudo-physics), not a bolted-on special case. A dedicated "attach brake"
+  term is a bandaid and an antipattern here — reach for one only if the model
+  genuinely cannot be made to produce the feel. The carve rework (speed-
+  dependent `skiSteerAccel` / `carveSpeedScale`) was aimed at this effect and
+  did not deliver it; part (a) explains why it structurally could not.
+
+  **(a) "Press attach, no direction" has no braking mechanism in the model.**
+  This is not a weak brake, it is the absence of one. In that state the only
+  along-face decelerations are omnidirectional ski friction
+  (`skiFrictionCoeff` = **0.01 /s** — skis are near-frictionless *by design*,
+  that is what skiing is) and air drag (`airDragCoeff` = 2e-6 /mm). On a plumb
+  wall, against full gravity:
+
+  | v (m/s) | ski friction | air drag | net accel along wall |
+  |---------|--------------|----------|----------------------|
+  | 3       | 0.03 m/s²    | 0.02 m/s²| **+9.76 m/s² (down)** |
+  | 16      | 0.16 m/s²    | 0.51 m/s²| **+9.14 m/s² (down)** |
+
+  You *accelerate* while attached; the terminal slide down a plumb wall is
+  ~68 m/s. And the carve/edge machinery cannot help, because every piece of it
+  (`wallRideLine`, `skiSteerAccel`, `filterOffLineAccel`, the energy-fed edge
+  hold) is gated on a **movement key being held** — with no direction there is
+  no ride line, so none of it engages. Making the carve more speed-dependent
+  therefore cannot ever produce "grab and stop".
+
+  **The in-model diagnosis:** a supported body has exactly one friction
+  coefficient, the *ski* one, and it is being asked to describe two different
+  physical acts — sliding on skis (deliberately frictionless) and **gripping**
+  a surface. The model already distinguishes contact modes elsewhere (walk
+  support vs ski support, `resolveWallImpact` vs `resolveImpactVelocity`, the
+  energy-costed edge hold), so giving the *attachment* its own contact is a
+  refinement in the model's own vocabulary, not a special case.
+
+  **Proposed shape, in decreasing order of how naturally it falls out of what
+  exists:**
+  1. **Grip friction proportional to the attachment's own normal force.** The
+     attachment already meters exactly that force — `requiredAttachPull` vs
+     `k_attach_adhesion_max`. Ordinary Coulomb friction (`f = µN`) off that
+     quantity makes a hard, fast, face-curving grab brake hard *because it
+     presses hard*, and a gentle one barely brake — the speed dependence
+     becomes **emergent rather than fitted**, and one new coefficient (the grip
+     µ, distinct from the ski µ) carries it.
+  2. **Cost it in energy**, like the edge hold already costs its exerted accel
+     (`k_edge_hold_cost_factor`). Grip is then a resource, not a free brake:
+     at zero energy the attachment slides. This is also the balance lever.
+  3. Only if 1+2 cannot reach the feel: an explicit brake term. Bandaid — needs
+     its own justification.
+
+  **Sanity target for the retune, illustrative not pinned.** The user's
+  rough feel is 3 m/s ⇒ ~0.3 m of settle, 16 m/s ⇒ ~1 m. Useful because those
+  two points are **sub-linear in v** (d ∝ v^0.72): no constant-deceleration
+  brake can produce them (`d = v²/2a` would need 15 m/s² then 128 m/s²), and
+  neither can constant + linear damping (that family's d(16)/d(3) never drops
+  below 5.33; the target is 3.33). A **constant + quadratic** brake does — and
+  option 1 above is exactly that shape, since the pull the adhesion budget
+  meters grows with v² on a curving face. As a reference curve,
+  `a(v) = a_f + c·v²` with a_f ≈ 7.3 m/s², c ≈ 2.18 /m gives
+  `d(v) = ln(1 + (c/a_f)v²)/2c`:
+
+  | v (m/s) |  1   |  3   |  6   |  10  |  16  |  25  |  40  |
+  |---------|------|------|------|------|------|------|------|
+  | d (m)   | 0.06 | 0.30 | 0.57 | 0.79 | 1.00 | 1.20 | 1.42 |
+  | t (s)   | 0.09 | 0.26 | 0.33 | 0.36 | 0.37 | 0.38 | 0.39 |
+
+  Do not fit to these numbers — fit the *properties* they show, which are what
+  make the feel arcade-correct: settle distance grows only logarithmically (a
+  grab is always "about a metre", never a slide down the whole wall), and
+  settle time saturates (here at π/(2√(a_f·c)) ≈ 0.39 s), so every grab
+  stabilizes in well under half a second regardless of impact speed.
+
+  **(b) The fresh grab latches almost anything, including around a corner.**
+  There is deliberately no speed and no approach requirement — "only the impact
+  itself may refuse the grab" (physics_world.cpp `resolve_against_face`) — and
+  that refusal is dead code at the current constant: it triggers when
+  `dot(v_after, n) * tick > k_attach_stick_rebound_mm`, and with
+  `k_impact_bounce_fraction = 0.05`, a 10 ms tick and
+  `k_attach_stick_rebound_mm = 150`, refusal needs an incoming normal speed of
+  **300 m/s** — unreachable, so every non-overhanging face grabs at any speed
+  and any angle. Proposal, in order of confidence:
+  1. Re-derive the constant from a real cap on head-on grab speed: refusing
+     above v_n ≈ 12 m/s means `k_attach_stick_rebound_mm ≈ 6` (0.05·12 m/s·
+     10 ms), i.e. **single-digit mm, not 150**. Pick v_n by playtest; the point
+     is that the knob should be expressed as the speed it encodes.
+  2. Reinstate a mild **approach requirement** for a *fresh* grab (the
+     already-attached ride keeps none): the pre-impact velocity must actually
+     head into the face rather than merely brush it. A corner-clip currently
+     latches on a single tick where the capsule is within
+     `k_support_attach_mm` (100 mm) of a face it is travelling *past*.
+  Both are contact-site changes in the same lambda; (b) is what makes the
+  around-the-corner grab read as forgiving, (a) is what makes the grab that
+  *does* land feel weightless. Retune them together and playtest as one change.
+
+- **Wall-ride steering — deferred edges.** The surface-relative attach ride
+  (physics_world.cpp `step()`, gated on an attached steep structure face,
+  unclamped only) is horizontal/vertical-face tuned. Open follow-ups: (a)
+  `move_forward`/`move_back` now engage the ride line exactly like left/right
+  do (any of W/A/S/D commits to `wall_line` and turns on the edge filter +
+  carve; W/S alone sit at the unrotated roll-corrected baseline, A/D rotate
+  ±45° from it) — but W/S still never *drive or climb* the body the way
+  left/right's ±45° rotation does; only a genuine "reverse" affordance (if one
+  is ever wanted) remains unimplemented, not the line-engage itself; (b) the
+  45° line rotation (`k_wall_steer_cos`/`k_wall_steer_sin`) is a loose seed
+  pending playtest.
+
+- **Directional ski filter differs between terrain and an attached ride
+  (deliberate).** Terrain skiing (`skiDirectionalAccel`, movement.cpp) filters
+  only ski friction onto the held axis; an attached wall/pipe ride's edge
+  (`filterOffLineAccel`, physics_world.cpp, Phase 3 of the former omni-ski
+  plan) filters the *whole* tangential acceleration, gravity included. Decided
+  rather than unified: applying the wider filter to terrain would change
+  long-proven feel, a separate call from the attached-ride rework. Revisit at
+  playtest if the inconsistency itself reads as a problem.
+
+- **Adhesion budget is a one-tick measurement.** `requiredAttachPull`
+  (physics_world.cpp) reads the face rotation between the tick's start and end
+  normals, so a curve tight enough to turn substantially *within* one 10 ms tick
+  is under-measured — the sweep's substep count, not one end-of-tick delta,
+  would be the honest sampling. Only matters at very high speed on very tight
+  geometry; revisit if a real map hits it. Related: a body the budget drops
+  while still inside the fresh-attach band can re-grab and be dropped again for
+  a few ticks while it separates (harmless flicker of `structure_supported`, no
+  position effect) — give it a one-shot suppression if it ever shows.
+
+- **Surface-following redundancy.** The attached ride has three things keeping a
+  body on a face: the push-out (hard constraint), the gap-tracking spring
+  (`k_attach_track_spring`), and the per-tick speed-preserving rotation
+  (`rotateVelocityOntoFace`). On a face curving *into* the body the push-out
+  fires every tick and does most of the work, so the rotation only really earns
+  its keep on faces curving away. Measured: with the rotation the ride velocity
+  stays within ~1% of the tangent plane, without it ~4%, with neither it ~23%.
+  If the push-out's `resolveImpactVelocity` per-tick tax ever shows in playtest,
+  the fix is to let a continuing ride skip the contact's *velocity* resolution
+  (position push-out only) — tried and reverted here, it moved the measured
+  energy audit by ~0.1% and was not worth the risk.
+
 ## Netcode polish (deferred, non-blocking)
 
 - **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
@@ -62,6 +202,24 @@ nice-to-haves and backlog last) — not by the date an item was added.
   bot names in the roster). Deferred.
 
 ## Sound (spatial + per-source + loops in place)
+
+- **Attach hum still does not sound continuous, and its pitch input is a
+  heuristic** (user 2026-07-31, high). Two coupled defects:
+  (a) the loop audibly breaks up instead of holding a steady low hum for as
+  long as the ride lasts — the replace-set/`LoopVoice` attack-release path
+  (`audio/sound.cpp`, `sound_player.cpp`) still lets a ride drop out, so the
+  `structure_supported` latch flickering or a frame-rate hiccup is audible;
+  (b) the hum's pitch input, `LoopSource::carve_work`, is **derived app-side
+  from consecutive velocities** (`app/session.cpp` `carveWork` — speed
+  dissipation + turn rate over a reference constant). That is a guess at what
+  the sim already knows, and it is computed from *interpolated* remote state,
+  so the same ride sounds different on every machine.
+  Fix: have the physics publish the real metric — **energy dissipation rate at
+  the attachment** (friction/edge-hold/impact work per tick, in the sim's own
+  units) — as a `PlayerState` field, so every client derives the identical hum
+  for every agent from authoritative state, and delete `carveWork`. Note it is
+  a *rate*, so it belongs on the state the snapshot carries (like `jetting` /
+  `structure_supported`), not in the event stream.
 
 - **Occlusion / reflections deferred** — spatialization today is distance +
   pan only (`spatialize`). One listener→source ray muffle (gain cut + one-pole
@@ -155,6 +313,22 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Spawn sphere must ENCLOSE the capsule, not sit next to it** (user
+  2026-07-31, high). The spawning-in ghost sphere (`k_spawn_ghost_sphere_*`,
+  app/view_tuning.hpp; drawn in render3d/renderer3d_impl.cpp) is a fixed 2 m
+  ball 1 m above the spawn point — read as a marble at the spot rather than a
+  materialization bubble. Wanted:
+  - Sized from the **suit's own capsule** (`heightMm`/`radiusMm`, one source of
+    truth — not a hardcoded radius) so it covers the whole body with margin,
+    and drawn *around* it: the capsule stays clearly visible **inside** the
+    translucent shell for the whole countdown. Implies rendering a preview
+    capsule during the countdown, when the agent has no body in the world yet.
+  - From the **ego's own view the camera is inside that shell, so it must fill
+    the entire screen.** It cannot today: `EntityRenderer`'s pipeline is
+    `SDL_GPU_CULLMODE_BACK` (entity_renderer.cpp), so a sphere containing the
+    eye renders nothing. Needs an inside-facing draw (cull front / cull none
+    for this shell) or a dedicated full-screen spawn-veil pass.
+
 - **Projectile/trail rendering rework (needs its own review/plan).** Trails
   today are fading per-snapshot dots; the goal is real traces that start at
   the firing position and track the actual trajectory (line/ribbon along the
@@ -199,19 +373,166 @@ follow-ups below remain.
 Queued behind the current plans (user 2026-07-19); drafts-as-basis only —
 detailed plans come after PLAN-structures. Interdependencies noted.
 
-- **`map_export` drops vertical walls.** Exporting a `.fpsmap` with wall cells
-  (`CellKind::k_wall_*`) back to source loses them: `exportMap` writes holes
-  (height pixel 0) but not a kind mask. Add kind-mask export when round-tripping
-  walled maps is needed — authored multi-layer maps (e.g. the cave) use
-  `gen_cave.py`, not `map_export`, so this is not yet blocking.
-- **Map representation review — structures.** The heightmap can't express
-  building-like structures, half-pipes, caves/indoors (multi-layer) or
-  vertical surfaces (which must be skiable). `map_data.hpp` already models a
-  *list* of layers but everything samples layer 0 only. Before adding
-  geometry: clarify the representation (normals, collision sampling,
-  multi-layer semantics, vertical faces). **Sequencing: after the
-  first-person plan, the next plan adds a few very primitive structures to
-  experience in 1st person**, driven by this review.
+- **Map representation review — structures: DONE, superseded by
+  PLAN-structures.md.** (The original ask — clarify normals/collision
+  sampling/multi-layer semantics/vertical faces before adding geometry — was
+  answered by that plan; all four phases landed, see STATUS.md "Structure
+  primitives".) The *layer* half of that review (a heightmap can't express
+  caves/indoors — `map_data.hpp` models a *list* of layers but the runtime
+  samples layer 0 only) is now its own active plan,
+  [PLAN-multilayer-sim.md](PLAN-multilayer-sim.md), with the site-by-site
+  disposition in [ANALYSIS-layer0-assumptions.md](ANALYSIS-layer0-assumptions.md).
+  The genuinely deferred (non-blocking) call sites from that survey are
+  tracked below ("Layer-0-only helpers...").
+- **Layer-0-only helpers (multi-layer maps) — deferred, documented, not
+  currently blocking.** Per PLAN-multilayer-sim.md's item 4 ("extend the
+  terrain-only helpers as they bite"): the core movement/projectile ground
+  contact (`physics_world.cpp` `step()`'s `ground0`/`ground1`,
+  `projectile.cpp`'s ground block) is required and tracked as that plan's
+  Phase 1-3, not here. The rest are cosmetic/tooling gaps, same disposition
+  PLAN-structures already gave the identical functions for structure
+  primitives (terrain-only, honest, extend later):
+  - **Aim/spawn raycast** (`render3d/heightfield_pick.cpp`
+    `intersectRayWithHeightfield`) raymarches layer 0 only (its own header
+    says so) — a crosshair or map-select ray passes through a cave ceiling
+    and lands on the floor below. Extend once upper layers are reachable
+    (Phase 1-3 above); invisible gap until then.
+  - **Spawn height** (`world/map_data.cpp` `spawnSurfaceHeight`, sole caller
+    `app/session.cpp` `makeSpawnState`) takes the max of layer-0 terrain and
+    structure tops, never a higher `MapLayer` — a spawn/map-select pick can
+    never land on a ceiling ledge or a mountain top, only ever the floor.
+    Not blocking: upper layers stay reachable on foot after spawn.
+  - **2D slice + birds-eye views** (`render/renderer.cpp` `drawGround`,
+    `drawBirdsEyeView`) shade/contour layer 0 only — a cave's ceiling/shafts/
+    upper floor are invisible in both, same honest-about-the-rest disposition
+    as the existing structures cross-section handling.
+  - **`map_compile_lib.cpp`'s `ground_relative` structure placement**
+    resolves z against layer 0 only (`placeStructures`); latent, not yet
+    exercised (no checked-in map combines multi-layer + structures) —
+    compiler-side, watch for it if one ever does.
+  - Rendering layers > 0 in the 3D path (`terrain_mesh`/`terrain_renderer`/
+    `structure_renderer`) is explicitly out of scope until the sim consumes
+    them (PLAN-multilayer-sim.md "Not the sim's job") — not a gap to track
+    here.
+- **Near-coplanar fringe at a layer meeting line.** Coincidence culling drops a
+  quad whose four corners all match the layer below, but **364 drawn quads (4.1%
+  of layer 1 on `cave.fpsmap`)** have only 1–3 coincident corners — genuinely
+  different geometry that rises off the floor, so it cannot be culled, yet near
+  enough to shimmer along the meeting line. Wants a small depth bias on layers
+  above 0 in the terrain renderer, not a mesher change. Deliberately untouched
+  while the renderer refactor is live in the tree.
+- **The closure block samples only the two ends of the tick.** A path that dives
+  through a more-closed column and back out within one tick is missed — the same
+  one-tick approximation the structure sweep makes. Only reachable at extreme
+  speed across a narrow neck.
+- **`resolveWallImpact` barely bites where a ceiling has flattened onto the
+  floor** (`|n_h| = 0.0455` at `cave.fpsmap`'s closure). Position blocking is
+  exact regardless, but a body leaning on the closure keeps a velocity it cannot
+  spend. Worth a look if stepping away from a closed rim feels odd.
+- **A body already inside solid geometry cannot be classified out of it.** Above
+  a coincident pair the sim now pulls it back down to the floor, but a body deep
+  inside a *thick* slab still reads that slab's own faces. The contract is a face,
+  not a volume; a spawn-safety / telefrag check belongs at the spawn site, not in
+  the contact query.
+- **Culled quads leave their vertices in the buffer** (~3200 on `cave.fpsmap`,
+  ~77 KB). Compacting needs a second pass; measure before bothering.
+- **Retire the pixel-0 NO-SURFACE height sentinel; the kind mask already carries
+  holes** (user 2026-07-31). `map_compile_lib.cpp` currently accepts a hole from
+  *either* source — `kinds[li][i] = (m == 1 || px_hole)` — and `quantizeLayer`
+  burns a quantization step reserving the sentinel. With `kind_mask` an
+  established per-layer compiler input (`cave.json` already uses it for layers 1
+  and 2), the sentinel is pure redundancy that costs real behavior: a layer
+  authored down to height 0 silently becomes a hole and fails as a misleading
+  *"hole mask mismatch between layers N and N+1"*. Dropping it makes holes and
+  walls both come from the mask alone, frees height 0 as a legitimate value, and
+  recovers the reserved step. The export path (`"Holes need no mask -- the height
+  sentinel carries them"`) must change with it.
+- **Proper curved walls — the prerequisite for closing any gaps** (user
+  2026-07-31, high). Ground heights and normals blend bilinearly, but a wall is
+  per-cell *constant* — one flat quad per rim cell — so a shaft lining is a
+  polygon of straight panels rather than a curve. A wall is essentially **always**
+  on a curve in practice, and the artifacts show up in **z as well as x/y**: the
+  panel's top and bottom edges are straight chords, so they do not meet the
+  curved slab surfaces they should join.
+  The ask is a wall that curves like the ground and **connects correctly to the
+  adjoining surfaces in x, y and z** — interpolated along the hole-boundary
+  polyline, with the sim's contact planes following the same curve so render and
+  collision keep agreeing.
+  **Sequencing (user):** the visible gaps between walls and floors cannot
+  meaningfully be closed before this lands — patching seams between straight
+  panels is chasing a symptom. Treat the seam entry below as subsumed by this,
+  not as separate work.
+- **Consider making wall faces two-sided** (user 2026-07-31). Today a wall plane
+  is deliberately one-sided (the normal is baked pointing into the opening, and a
+  body already behind it is left alone), which forces the compiler to reason
+  about which side is "inside". Two-sided blocking would remove that reasoning
+  entirely and match how layer parity already settles it for horizontal faces
+  (layer 0 is ground, 1 is ceiling, 2 is ground, ...). It is also more truthful,
+  since a wall cell *is* solid rock.
+  **Prerequisite:** wall planes are currently laterally unbounded (see the entry
+  below), so making them two-sided first would have bodies blocked by invisible
+  plane extensions out in open space. Bound the faces to their cells before
+  flipping this on.
+- **Shaft lining seams between rim cells with differing normals.** Each rim cell
+  presents its own plane (`offset = dot(column, n) + half_cell * (|n.x|+|n.y|)`),
+  used by both the mesh and the sim. Around a *curved* shaft, consecutive rim
+  cells carry different normals, so their wall panels are not coplanar and the
+  slab's boundary polyline (straight segments between displaced rim vertices)
+  lies on neither panel — wedge-shaped seams remain, as on the cave's circular
+  shafts. Per-cell watertightness is pinned by test; a seam-free lining needs
+  extruding the actual hole-boundary polyline, which would also have to replace
+  the sim's per-cell planes to keep render and collision in agreement. Separate
+  phase, and the likely remainder of the user's "gaps between walls and floors".
+- **Faceting on layers > 0 near holes and walls.** `sampleLayerFace` bilinearly
+  blends a quad only when all four cells are `k_surface`, falling back to the
+  nearest cell otherwise (a hole has no height and a wall's normal is horizontal
+  — neither blends meaningfully). So within half a cell of any rim, slab tops and
+  ceilings step at cell resolution. Deliberate: the alternative, renormalizing
+  over the valid neighbours, manufactures a ghost surface over the hole. Layer 0
+  is all-surface and keeps the exact bilinear path. Revisit only if slab tops
+  become a primary walking surface.
+- **Ground/ceiling sampling is radius-blind — needs a user decision.**
+  `classifyLayerContact` reads the faces of the body's own column only, so
+  support flips at the **column boundary rather than at the capsule's edge**:
+  there is no capsule overhang past a lip, and stepping off a shaft edge is a
+  crisp cliff with no partial contact. (This no longer causes *falling through
+  solid ground* near a shaft — the walls-as-records change fixed that; the rim
+  ring is now supporting.) The shape of a fix exists — `sampleFootprintWalls`
+  already establishes the footprint→columns pattern to mirror for horizontal
+  faces — but taking the highest face under the capsule is **not** the bilinear
+  centre sample on a single-layer map, so it breaks the terrain byte-identity
+  pins and changes walking feel map-wide, not just near shafts. That is a
+  gameplay call, not a refactor.
+- **Wall faces are laterally unbounded planes.** A wall face is bounded in z by
+  its cell span but laterally only by which columns the footprint probe visits,
+  so at the END of a rim run a body within one capsule radius past the last wall
+  cell still resolves against the plane. Reads as a rounded corner today; a
+  per-cell rectangle clamp is the upgrade if it ever feels wrong. Related: a
+  diagonal corner rim cell yields a 45° chamfer plane through the corner vertex —
+  inert in theory (the two edge planes bind first), worth one look entering a
+  shaft corner at speed.
+- **No grab refusal for shaft walls.** A structure can refuse a grab whose
+  rebound is too hard (`k_attach_stick_rebound_mm`, `attach_refused`); a wall's
+  rebound is horizontal-only and small, so a high-speed slam into a rim always
+  latches. If it reads sticky in playtest, that is the missing knob. (See also
+  the attach-braking retune entry under Physics / movement feel — same family.)
+- **Structure queries have no broad phase — interiors would make counts
+  non-tiny.** `queryStructureContacts`, `classifyStructureSupport` and
+  `nearestStructureSurface` each loop over **every** structure with a
+  per-structure bounding-sphere reject and no spatial index ("structure counts
+  are tiny, so nothing fancier"). That is O(bodies x structures) per tick, where
+  heightfield/layer geometry is O(1) per body because the grid is spatially
+  indexed by construction. A room (~6 boxes) or a building (dozens) is nothing; an
+  interior *complex* of hundreds of primitives makes the loop the dominant
+  per-tick cost. The fix is cheap and self-contained when it bites: structures are
+  **static map data** (loaded once, never mutated by the sim), so a uniform grid
+  or AABB tree is built once at load and never invalidated — and sweep-and-prune
+  already exists for ball-vs-ball. **Measure before building it.** Relevant
+  because using structure primitives for built interiors is the accepted plan.
+- **Multi-layer probe cost is unmeasured.** On a map with layers, every agent
+  pays three `sampleFootprintWalls` probes per tick (two support classifications
+  + one sweep) and every projectile one, each allocating. Never profiled; measure
+  before optimising — structure counts and layer counts are both tiny today.
 - **Map overview functionality** (prerequisite for spawn flow below): from
   the game state, generate a simple 2D overview — map with symbols for
   agents, simplified projectiles — used as (a) a minimap, (b) a full map
@@ -274,45 +595,6 @@ detailed plans come after PLAN-structures. Interdependencies noted.
 
 ## Hygiene
 
-- **Wall-ride steering — deferred edges.** The surface-relative attach ride
-  (physics_world.cpp `step()`, gated on an attached steep structure face,
-  unclamped only) is horizontal/vertical-face tuned. Open follow-ups: (a)
-  `move_forward`/`move_back` now engage the ride line exactly like left/right
-  do (any of W/A/S/D commits to `wall_line` and turns on the edge filter +
-  carve; W/S alone sit at the unrotated roll-corrected baseline, A/D rotate
-  ±45° from it) — but W/S still never *drive or climb* the body the way
-  left/right's ±45° rotation does; only a genuine "reverse" affordance (if one
-  is ever wanted) remains unimplemented, not the line-engage itself; (b) the
-  45° line rotation (`k_wall_steer_cos`/`k_wall_steer_sin`) is a loose seed
-  pending playtest.
-- **Directional ski filter differs between terrain and an attached ride
-  (deliberate).** Terrain skiing (`skiDirectionalAccel`, movement.cpp) filters
-  only ski friction onto the held axis; an attached wall/pipe ride's edge
-  (`filterOffLineAccel`, physics_world.cpp, Phase 3 of the former omni-ski
-  plan) filters the *whole* tangential acceleration, gravity included. Decided
-  rather than unified: applying the wider filter to terrain would change
-  long-proven feel, a separate call from the attached-ride rework. Revisit at
-  playtest if the inconsistency itself reads as a problem.
-- **Adhesion budget is a one-tick measurement.** `requiredAttachPull`
-  (physics_world.cpp) reads the face rotation between the tick's start and end
-  normals, so a curve tight enough to turn substantially *within* one 10 ms tick
-  is under-measured — the sweep's substep count, not one end-of-tick delta,
-  would be the honest sampling. Only matters at very high speed on very tight
-  geometry; revisit if a real map hits it. Related: a body the budget drops
-  while still inside the fresh-attach band can re-grab and be dropped again for
-  a few ticks while it separates (harmless flicker of `structure_supported`, no
-  position effect) — give it a one-shot suppression if it ever shows.
-- **Surface-following redundancy.** The attached ride has three things keeping a
-  body on a face: the push-out (hard constraint), the gap-tracking spring
-  (`k_attach_track_spring`), and the per-tick speed-preserving rotation
-  (`rotateVelocityOntoFace`). On a face curving *into* the body the push-out
-  fires every tick and does most of the work, so the rotation only really earns
-  its keep on faces curving away. Measured: with the rotation the ride velocity
-  stays within ~1% of the tangent plane, without it ~4%, with neither it ~23%.
-  If the push-out's `resolveImpactVelocity` per-tick tax ever shows in playtest,
-  the fix is to let a continuing ride skip the contact's *velocity* resolution
-  (position push-out only) — tried and reverted here, it moved the measured
-  energy audit by ~0.1% and was not worth the risk.
 - **`buildBillboardQuad` has no consumer**: implemented and tested
   (render3d/primitives) but nothing in the app calls it — wire it up for its
   intended camera-facing sprite use (particles/effects) or drop it.

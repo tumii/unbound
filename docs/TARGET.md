@@ -26,6 +26,14 @@ choice.
 - **Client / server split.** The same core compiles into a native multithreaded
   client and a headless dedicated server. A server can run unattended; clients
   discover and join it.
+- **Multiple game modes.** A server runs a *game mode* — a named preset of one
+  general rule set (team count incl. none, scoring, round-based vs continuous
+  lives, limits, phases), with mode-specific spawn zones and objects described
+  by the map. The mode set and their design intent are the CSVs' business, not
+  this file's: see [`csvs/unbound - gametypes.csv`]
+  (../csvs/unbound%20-%20gametypes.csv) (ctf as the bread-and-butter mode,
+  arena/duel/shootout, tdm, control, roughball) and
+  [`csvs/unbound - spectating.csv`](../csvs/unbound%20-%20spectating.csv).
 
 ## Deployment shape
 
@@ -70,7 +78,11 @@ choice.
    free-heading play** (active plan), then **primitive structures beyond the
    heightmap** (buildings/half-pipes/caves; needs the map-representation
    review — see ISSUES backlog) to experience in first person.
-6. **More weapons / suits** — explicitly last; the current set suffices for
+6. **Game modes** — the general construct (modes + options, teams, scoring,
+   phases, spectators, chat, map-side mode data), landing `roam` and `duel`
+   first; see [PLAN-game-modes.md](PLAN-game-modes.md) and the gametypes CSV
+   above.
+7. **More weapons / suits** — explicitly last; the current set suffices for
    testing until then.
 
 ## Simulation/threading target

@@ -15,6 +15,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "layer_contact.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
@@ -47,6 +48,7 @@ cc_library(
         "collision.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "layer_contact.cpp",
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
@@ -156,6 +158,16 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "layer_contact_test",
+    srcs = ["layer_contact_test.cc"],
+    deps = [
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

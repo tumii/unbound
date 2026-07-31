@@ -7,6 +7,7 @@
 #include "src/fpsz/core/angle.hpp"
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/layer_contact.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
@@ -239,15 +240,47 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    // sampleGround takes/returns typed lengths; the heightfield file-format
-    // seam is handled inside it, so new_pos and the sampled height stay typed.
-    GroundSample const ground = sampleGround(map, new_pos.x, new_pos.y);
-    if (new_pos.z < ground.height_mm + radius) {
-        new_pos.z = ground.height_mm + radius;
+    // Map faces, across every layer: the surface below stops a falling round and
+    // the ceiling above a rising one, so a shot at a slab detonates on it
+    // instead of flying through solid rock. Classified at the START-of-tick z,
+    // so a fast round is judged against the faces bounding the gap it was
+    // travelling in rather than the ones it ended up between.
+    LayerContact const contact = classifyLayerContact(map, new_pos.x, new_pos.y, prev_pos.z);
+    if (contact.ceiling && new_pos.z > contact.ceiling->height_mm - radius) {
+        new_pos.z = contact.ceiling->height_mm - radius;
         hit_something = true;
         if (should_bounce) {
-            Vec3<double> const normal{ground.normal_x, ground.normal_y, ground.normal_z};
-            new_v = resolveImpactVelocity(new_v, normal, physics.restitution);
+            new_v = resolveImpactVelocity(new_v, contact.ceiling->normal, physics.restitution);
+        }
+    }
+    if (new_pos.z < contact.ground.height_mm + radius) {
+        new_pos.z = contact.ground.height_mm + radius;
+        hit_something = true;
+        if (should_bounce) {
+            new_v = resolveImpactVelocity(new_v, contact.ground.normal, physics.restitution);
+        }
+    }
+
+    // Shaft walls stop a round laterally the way the faces above stop it
+    // vertically, so a shot fired across a shaft buries itself in the rim
+    // instead of passing through solid rock. Swept, so a chaingun tracer (metres
+    // per tick) cannot cross a rim cell between ticks. Layer 0 is all-surface by
+    // the format's guarantee, so a single-layer map never enters here.
+    if (map.layers.size() > 1) {
+        WallFootprint const footprint{radius, radius, radius};
+        double wall_hit_t = 0.0;
+        std::vector<WallContact> const walls =
+            sweepWallContacts(map, prev_pos, new_pos, footprint, &wall_hit_t);
+        // A vertical face constrains horizontal motion only; the fall stays with
+        // the ground/ceiling resolution above.
+        if (wall_hit_t > 0.0) {
+            new_pos.x = prev_pos.x + (new_pos.x - prev_pos.x) * wall_hit_t;
+            new_pos.y = prev_pos.y + (new_pos.y - prev_pos.y) * wall_hit_t;
+        }
+        for (WallContact const& wall : walls) {
+            new_pos = new_pos + wall.normal * wall.penetration;
+            hit_something = true;
+            if (should_bounce) new_v = resolveWallImpact(new_v, wall.normal, physics.restitution);
         }
     }
 

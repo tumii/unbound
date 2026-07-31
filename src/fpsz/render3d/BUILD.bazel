@@ -17,6 +17,42 @@ cc_library(
     ],
 )
 
+# The 3D (SDL_GPU) backend behind the render_api Renderer seam: owns the scene
+# passes + cameras + 3D HUD overlays, hiding the seven sub-passes from the
+# shell. `defines` lets the shell compile in the 3D factory + hot-swap leg only
+# when this backend is actually linked.
+cc_library(
+    name = "renderer3d",
+    srcs = ["renderer3d_impl.cpp"],
+    defines = ["FPSZ_HAVE_3D"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_renderer",
+        ":heightfield_pick",
+        ":render3d",
+        ":star_renderer",
+        ":structure_renderer",
+        ":terrain_renderer",
+        "//src/fpsz/app:entity_effects",
+        "//src/fpsz/app:entity_visual_tuning",
+        "//src/fpsz/app:hud_overlays",
+        "//src/fpsz/app:hud_overlays_common",
+        "//src/fpsz/app:projectile_tracer",
+        "//src/fpsz/app:suit_render",
+        "//src/fpsz/app:view_cameras",
+        "//src/fpsz/app:view_tuning",
+        "//src/fpsz/core",
+        "//src/fpsz/physics:sim",
+        "//src/fpsz/render",
+        "//src/fpsz/render_api",
+        "//src/fpsz/world",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+    ],
+)
+
 # Terrain shaders (docs/PLAN-3d-render.md, item 1c): MVP transform + height/
 # slope palette with distance fog, matching the 2D birds-eye view.
 glsl_shader(
@@ -177,9 +213,10 @@ cc_test(
     ],
 )
 
-# Pure terrain mesh builder (docs/PLAN-3d-render.md, item 1a): turns layer 0
-# of a GameMap heightfield into per-chunk vertex/index buffers. Standard-
-# library only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+# Pure terrain mesh builder: turns every layer of a GameMap heightfield --
+# slabs, holes and shaft walls -- into per-chunk vertex/index buffers, and
+# reports the shading palette's height range. Standard-library only -- no SDL,
+# no mp-units, no I/O -- exercised entirely by gtest.
 cc_library(
     name = "terrain_mesh",
     srcs = ["terrain_mesh.cpp"],

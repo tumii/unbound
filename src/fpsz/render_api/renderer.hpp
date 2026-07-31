@@ -1,0 +1,158 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/fpsz/core/types.hpp"
+#include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/projectile.hpp"
+#include "src/fpsz/physics/state.hpp"
+#include "src/fpsz/render_api/view_state.hpp"
+#include "src/fpsz/world/map_data.hpp"
+
+// The behavioural rendering seam: an abstract Renderer the app shell drives,
+// with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
+// time (see //src/fpsz/render_api:backend). Everything here is SDL-free -- the
+// shell hands the renderer plain view/scene data (this header + view_state.hpp
+// + physics:types + world) and gets back an aim point / spawn pick; no SDL,
+// ImGui or GPU type ever crosses this boundary.
+
+namespace fpsz {
+
+// SDL-free RGBA color (channels 0..1). The backends convert to SDL_FColor /
+// SDL_Color at their own call sites.
+struct RenderColor {
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+};
+
+// Presentation view: `side` is the 2D slice / 3D chase view; `third`/`first`
+// are the 3D mouselook views. The shell owns this (it feeds the sim heading);
+// the renderer only reads it to pick a camera and gate the reticle overlays.
+enum class ViewMode { k_side, k_third, k_first };
+
+// One non-ego agent to draw, with its colors + nameplate text already resolved
+// from the roster by the shell (so both backends draw a plain list, no lookup).
+struct RenderAgent {
+    PlayerState state;
+    RenderColor body_color;
+    RenderColor effect_color;
+    std::string name;
+};
+
+// A spawn-selection marker on the map-select screen: the ring overlay (own
+// remembered spawn + every peer's server-synced spawn) plus, when `spawning`,
+// the countdown ghost sphere at that spot.
+struct SpawnMarker {
+    Vec3d origin;
+    Vec3d direction;
+    RenderColor fill;  // primary color
+    RenderColor ring;  // secondary / effect color
+    std::string name;
+    bool spawning = false;
+    Vec3d ghost_feet_mm;  // render-mm feet of the countdown ghost (spawning only)
+};
+
+// The whole SDL-free per-frame scene the renderer turns into pixels. The shell
+// fills it from the sim snapshots + its own view state each frame.
+struct FrameScene {
+    // Timing (raw ns, render-side): the current snapshot's tick, the loop's
+    // steady now, and when the current tick first arrived (sub-tick lerp).
+    std::int64_t now_ns = 0;
+    std::int64_t snapshot_ns = 0;
+    std::int64_t snapshot_arrival_ns = -1;
+
+    Slice slice;
+    AppMode app_mode = AppMode::k_playing;
+    ViewMode view_mode = ViewMode::k_side;
+    bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
+    bool debug_overlay = true;       // F3 / 2D debug-vector gate
+    bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
+    double look_heading_yaw = 0.0;
+    double look_view_pitch = 0.0;
+
+    // Ego.
+    bool ego_has_body = false;
+    PlayerState ego;
+    RenderColor ego_body_color;
+    RenderColor ego_effect_color;
+    std::string ego_name;
+
+    std::vector<RenderAgent> agents;
+    std::vector<ProjectileState> projectiles;
+    std::vector<Explosion> explosions;
+
+    // Cursor (pixels): the map-select direction preview + hit-marker placement.
+    float mouse_x = 0.0f;
+    float mouse_y = 0.0f;
+
+    // Respawn / map-select overlay.
+    bool spawn_preview = false;  // 3D countdown: preview camera + own ghost
+    Vec3d spawn_preview_point;   // ego feet position at the chosen spawn
+    double spawn_preview_heading = 0.0;
+    std::vector<SpawnMarker> spawn_markers;
+    bool have_live_pick = false;  // mid-pick (birds-eye select-direction)
+    Vec3d live_pick_point;        // the already-chosen spawn point
+
+    // Hit-confirmation marker this frame (placed at the aim point).
+    bool show_hit_marker = false;
+
+    // Tab scoreboard (already joined + sorted by the shell).
+    bool show_scoreboard = false;
+    std::vector<ScoreRow> scoreboard;
+};
+
+class Renderer {
+   public:
+    virtual ~Renderer() = default;
+
+    // True only for a backend that has the 3D mouselook cameras. The shell
+    // gates the third/first-person view toggles on this.
+    [[nodiscard]] virtual bool supportsMouselook() const = 0;
+
+    // Start the ImGui/backend frame (NewFrame lifecycle). Call before the shell
+    // draws its own ImGui (settings menu, loadout, respawn) and before
+    // drawFrame.
+    virtual void beginFrame() = 0;
+
+    // Update this frame's cameras from the scene, draw the HUD overlays + world,
+    // then present. Runs ImGui::Render() internally (after the shell's own ImGui
+    // is already submitted this frame) and composites the HUD over the world.
+    virtual void drawFrame(FrameScene const& scene, HudState const& hud) = 0;
+
+    // Mouse pixel -> world aim point, using the given view mode and last frame's
+    // cameras (one-frame lag -- the sim derives launch direction from this point
+    // minus the ego, so the camera never leaks into the sim).
+    [[nodiscard]] virtual Vec3d aimWorldPosition(ViewMode view_mode, bool fly_active,
+                                                 Slice const& slice, float mouse_x,
+                                                 float mouse_y) = 0;
+
+    // Mouse pixel -> spawn point on the map, clamped to the map half-extents.
+    // nullopt only when the pick can't be resolved at all (never, in practice --
+    // both backends fall back to a clamped point).
+    [[nodiscard]] virtual std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) = 0;
+
+    // One mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.
+    virtual void onMouseWheel(float wheel_y, ViewMode view_mode) = 0;
+
+    // The active slice changed (respawn / leaving a mouselook view): re-clamp
+    // any slice-dependent camera state (the 2D zoom floor). No trail reset.
+    virtual void onSliceChanged(Slice const& slice) = 0;
+
+    // Drop the presentation-only motion/projectile trail history (on respawn).
+    virtual void clearTrails() = 0;
+};
+
+// Backend factories. Each is DEFINED only in its own backend library, so a
+// single-backend build links exactly one; the shell guards the unlinked call
+// behind the matching FPSZ_HAVE_2D / FPSZ_HAVE_3D define. `window` is the
+// native SDL window handle as an opaque pointer (kept SDL-free here).
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height);
+std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height);
+
+}  // namespace fpsz

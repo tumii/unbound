@@ -120,6 +120,7 @@ void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
     sig.push_back(a.armor);
     sig.push_back(a.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
+    sig.push_back(a.wall_supported ? 1 : 0);
 }
 
 std::vector<std::int64_t> signature(WorldState const& w) {
@@ -329,6 +330,164 @@ TEST(ReplayTest, DistantStructureLeavesTrajectoryByteIdentical) {
         structured = stepWorld(structured, inputs[t], with_distant);
         ASSERT_EQ(signature(structured), signature(plain))
             << "a distant structure perturbed the terrain-only sim at tick " << t;
+    }
+}
+
+// An all-surface layer at `height_m` covering the whole map, matching
+// makeFlatMap's grid -- a slab face stacked over the terrain.
+MapLayer flatLayer(float height_m) {
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m.assign(4, height_m);
+    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+    return layer;
+}
+
+// A multi-layer map (the agents jet into the slab's underside and ride its
+// ceiling) re-simulates just as deterministically as the terrain-only one: the
+// layer query is pure and rounds to fixed-point at the mm boundary like
+// sampleGround. The tripwire against any wall-clock/RNG/float-state creep in
+// the multi-layer path.
+TEST(ReplayTest, MultiLayerWorldReSimulatesIdentically) {
+    GameMap map = makeFlatMap();
+    map.layers.push_back(flatLayer(10.0F));  // slab underside
+    map.layers.push_back(flatLayer(12.0F));  // its walkable top
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "multi-layer replay diverged at tick " << t;
+    }
+
+    // Not vacuous: the extra layers must actually have changed the trajectory
+    // (the jetting ego meets the ceiling the terrain-only map does not have).
+    GameMap const terrain_only = makeFlatMap();
+    WorldState flat = initial;
+    bool differed = false;
+    for (int t = 0; t < ticks && !differed; ++t) {
+        flat = stepWorld(flat, inputs[t], terrain_only);
+        differed = signature(flat) != trajectory_a[t];
+    }
+    EXPECT_TRUE(differed);
+}
+
+// Terrain-only behavior is preserved byte-for-byte: layers no body ever reaches
+// must not perturb the trajectory at all -- the same guard the distant-structure
+// test makes for Phase 1 structures.
+TEST(ReplayTest, UnreachableLayersLeaveTrajectoryByteIdentical) {
+    GameMap const terrain_only = makeFlatMap();
+    GameMap with_distant = makeFlatMap();
+    with_distant.layers.push_back(flatLayer(500.0F));
+    with_distant.layers.push_back(flatLayer(520.0F));
+    WorldState const initial = makeInitialWorld();
+    int const ticks = 200;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    WorldState plain = initial;
+    WorldState layered = initial;
+    for (int t = 0; t < ticks; ++t) {
+        plain = stepWorld(plain, inputs[t], terrain_only);
+        layered = stepWorld(layered, inputs[t], with_distant);
+        ASSERT_EQ(signature(layered), signature(plain))
+            << "an unreachable layer perturbed the terrain-only sim at tick " << t;
+    }
+}
+
+// A slab pierced by one walled shaft, over makeFlatMap's terrain: a 5x5 grid of
+// 8 m cells centred on world (0, 0), the hole at the middle cell, and a wall
+// record on each of its four orthogonal rim cells whose baked normal points
+// into the opening. The slab is deep so the walls span a z range worth riding.
+GameMap makeShaftMap() {
+    GameMap map;
+    std::uint32_t const grid = 5;
+    std::size_t const cells = grid * grid;
+    std::size_t const shaft = 12;  // row 2, column 2 -- world (0, 0)
+    map.cell_size_m = 8.0;
+    map.width_m = (grid - 1) * map.cell_size_m;
+    map.depth_m = map.width_m;
+
+    auto layer_at = [&](float height_m) {
+        MapLayer layer;
+        layer.grid_width = grid;
+        layer.grid_height = grid;
+        layer.heights_m.assign(cells, height_m);
+        layer.kinds.assign(cells, CellKind::k_surface);
+        layer.normals_xyz_m.assign(cells * 3, 0.0F);
+        for (std::size_t i = 0; i < cells; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0F;
+        return layer;
+    };
+    MapLayer floor = layer_at(0.0F);
+    MapLayer ceiling = layer_at(3.0F);
+    MapLayer top = layer_at(30.0F);
+    for (MapLayer* pierced : {&ceiling, &top}) {
+        pierced->kinds[shaft] = CellKind::k_hole;
+        pierced->heights_m[shaft] = std::numeric_limits<float>::quiet_NaN();
+    }
+    struct Rim {
+        std::size_t cell;
+        float nx;
+        float ny;
+    };
+    // Ascending by cell, as WallCell records are stored.
+    for (Rim const& rim : {Rim{shaft - grid, 0.0F, 1.0F}, Rim{shaft - 1, 1.0F, 0.0F},
+                           Rim{shaft + 1, -1.0F, 0.0F}, Rim{shaft + grid, 0.0F, -1.0F}}) {
+        WallCell wall;
+        wall.cell = static_cast<std::uint32_t>(rim.cell);
+        wall.bottom_m = ceiling.heights_m[rim.cell];
+        wall.top_m = top.heights_m[rim.cell];
+        wall.normal_x = rim.nx;
+        wall.normal_y = rim.ny;
+        wall.normal_z = 0.0F;
+        ceiling.walls.push_back(wall);
+    }
+    map.layers = {std::move(floor), std::move(ceiling), std::move(top)};
+    return map;
+}
+
+// A wall-riding trajectory re-simulates identically: agents launched up a shaft
+// on free heading, holding ski against its walls, exercise the wall sweep, the
+// attach latch and the ride's own dynamics -- all of which must stay pure and
+// boundary-rounded like the rest of the layer query.
+TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
+    GameMap const map = makeShaftMap();
+    WorldState initial = makeInitialWorld();
+    initial.constraint = freeHeading();
+    for (PlayerState& agent : initial.agents) {
+        agent.position.z = exactLengthFromMm(8000);
+        agent.prev_position = agent.position;
+        agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
+    }
+    initial.projectiles.clear();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    bool rode_a_wall = false;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        for (PlayerState const& agent : a.agents) rode_a_wall = rode_a_wall || agent.wall_supported;
+        trajectory_a.push_back(signature(a));
+    }
+    EXPECT_TRUE(rode_a_wall) << "the script never actually attached to a shaft wall";
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "wall-ride replay diverged at tick " << t;
     }
 }
 

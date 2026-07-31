@@ -10,7 +10,7 @@
     {
       "heightmap": "cave_layer1.png",
       "kind_mask": "cave_layer1_kind.png",
-      "z_zero_mm": 0,
+      "z_zero_mm": -1,
       "z_step_mm": 1
     },
     {

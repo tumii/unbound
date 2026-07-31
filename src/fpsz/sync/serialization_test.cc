@@ -58,6 +58,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
     sig.push_back(p.grounded ? 1 : 0);
     sig.push_back(p.structure_supported ? 1 : 0);
+    sig.push_back(p.wall_supported ? 1 : 0);
     sig.push_back(std::llround(p.attach_normal.x * k_attach_normal_scale));
     sig.push_back(std::llround(p.attach_normal.y * k_attach_normal_scale));
     sig.push_back(std::llround(p.attach_normal.z * k_attach_normal_scale));
@@ -140,6 +141,9 @@ PlayerState makeAgentBeta() {
     p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
     p.prev_position = p.position;
     p.suit_type = SuitType::k_light;
+    // The other attachment latch, so a round trip has to carry both apart.
+    p.wall_supported = true;
+    p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     p.last_damage = std::nullopt;     // absent branch
     p.last_jet_press = std::nullopt;  // absent branch
     p.current_weapon = WeaponType::k_melee;
@@ -187,6 +191,21 @@ TEST(SerializationTest, WorldStateRoundTrips) {
     std::vector<std::byte> const bytes = serializeWorldState(original);
     WorldState const restored = deserializeWorldState(bytes);
     EXPECT_EQ(signature(restored), signature(original));
+}
+
+// Both attachment latches are authoritative movement state their support
+// hysteresis reads next tick, so a client rebuilding an agent from a snapshot
+// must get them back exactly -- and must not confuse one for the other.
+TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
+    WorldState const original = makeVariedWorld();
+    WorldState const restored = deserializeWorldState(serializeWorldState(original));
+    ASSERT_EQ(restored.agents.size(), original.agents.size());
+    for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+        EXPECT_EQ(restored.agents[i].structure_supported, original.agents[i].structure_supported);
+        EXPECT_EQ(restored.agents[i].wall_supported, original.agents[i].wall_supported);
+        EXPECT_EQ(restored.agents[i].attach_normal.x, original.agents[i].attach_normal.x);
+    }
+    EXPECT_NE(restored.agents.front().wall_supported, restored.agents.back().wall_supported);
 }
 
 TEST(SerializationTest, WorldInputRoundTrips) {

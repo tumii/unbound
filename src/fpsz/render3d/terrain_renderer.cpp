@@ -1,6 +1,5 @@
 #include "src/fpsz/render3d/terrain_renderer.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <stdexcept>
@@ -53,21 +52,10 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     : m_device(device) {
     // --- Terrain height range (fragment palette), from the map directly ---
     // (matches drawBirdsEyeView, which normalizes against the map's own
-    // min/max height). Heights are stored in metres; convert to millimetres.
-    float min_h_m = 1e18f;
-    float max_h_m = -1e18f;
-    if (!map.layers.empty()) {
-        for (float h : map.layers[0].heights_m) {
-            min_h_m = std::min(min_h_m, h);
-            max_h_m = std::max(max_h_m, h);
-        }
-    }
-    if (min_h_m > max_h_m) {  // no samples: degenerate but safe
-        min_h_m = 0.0f;
-        max_h_m = 0.0f;
-    }
-    m_min_height_mm = min_h_m * 1000.0f;
-    m_max_height_mm = max_h_m * 1000.0f;
+    // min/max height).
+    HeightRangeMm const range = heightRangeMm(map);
+    m_min_height_mm = range.min_mm;
+    m_max_height_mm = range.max_mm;
 
     // --- Build + flatten the mesh into one vertex + one index buffer ---
     // Chunk indices are chunk-local; each chunk draws with a base vertex
