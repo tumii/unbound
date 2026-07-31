@@ -1,0 +1,75 @@
+#include "src/fpsz/client/remote_projectile_reconstructor.hpp"
+
+#include <algorithm>
+
+#include "src/fpsz/physics/sim_constants.hpp"
+
+namespace fpsz {
+
+RemoteProjectileReconstructor::RemoteProjectileReconstructor(std::uint64_t local_agent_id)
+    : m_local_agent_id(local_agent_id) {}
+
+void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& events,
+                                           MovementConstraint const& /*constraint*/) {
+    for (NetGameEvent const& e : events) {
+        switch (e.kind) {
+            case NetEventKind::k_fire: {
+                if (e.owner == m_local_agent_id) break;
+                ProjectileState ps;
+                ps.id = e.projectile_id;
+                ps.owner = e.owner;
+                ps.kind = e.projectile_kind;
+                ps.position = e.position;
+                ps.prev_position = e.position;
+                ps.velocity = e.velocity;
+                ps.spawn_timestamp = e.tick;
+                ps.should_despawn = false;
+                m_tracked.push_back(Tracked{ps, e.tick});
+                break;
+            }
+            case NetEventKind::k_despawn:
+            case NetEventKind::k_explosion:
+                std::erase_if(m_tracked, [&](Tracked const& t) {
+                    return t.state.id == e.projectile_id;
+                });
+                break;
+        }
+    }
+}
+
+void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
+                                         MovementConstraint const& constraint) {
+    // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
+    constexpr int k_max_catchup_ticks = 500;
+
+    std::erase_if(m_tracked, [&](Tracked& t) {
+        int steps = 0;
+        while (t.stepped_to < now_tick && steps < k_max_catchup_ticks) {
+            TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
+            t.state = stepProjectile(t.state, map, next, constraint);
+            t.stepped_to = next;
+            ++steps;
+            if (t.state.should_despawn) return true;
+            if (isProjectileExpired(t.state, t.stepped_to)) return true;
+        }
+        return false;
+    });
+
+    // Rebuild output.
+    m_output.clear();
+    m_output.reserve(m_tracked.size());
+    for (Tracked const& t : m_tracked) {
+        m_output.push_back(t.state);
+    }
+}
+
+std::vector<ProjectileState> const& RemoteProjectileReconstructor::projectiles() const {
+    return m_output;
+}
+
+void RemoteProjectileReconstructor::reset() {
+    m_tracked.clear();
+    m_output.clear();
+}
+
+}  // namespace fpsz

@@ -8,6 +8,7 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/net/messages.hpp"
 #include "src/fpsz/sync/byte_delta.hpp"
+#include "src/fpsz/sync/serialization.hpp"
 
 namespace fpsz {
 
@@ -95,6 +96,8 @@ void GameHost::poll() {
                     // (fresh join or reconnect), so acks restart from scratch and
                     // the next snapshots go out full.
                     m_last_acked_ns.reset();
+                    m_event_sender.reset();
+                    m_snapshots_sent_to_client = 0;
                     m_link->send(encodeWelcome(m_client_id.value_or(k_unspawned_agent_id),
                                                m_server.state()));
                     // The session clamp rides its own message (a snapshot omits
@@ -152,6 +155,10 @@ void GameHost::poll() {
                     m_client_identity = decodePlayerInfo(datagram);
                     m_roster_dirty = true;
                     break;
+                case MessageType::k_event_ack:
+                    m_event_sender.onAck(decodeEventAck(
+                        std::vector<std::byte>(datagram.begin() + 1, datagram.end())));
+                    break;
                 case MessageType::k_welcome:
                 case MessageType::k_snapshot:
                 case MessageType::k_pong:
@@ -161,6 +168,8 @@ void GameHost::poll() {
                 case MessageType::k_server_info:
                 case MessageType::k_stats:
                 case MessageType::k_session_info:
+                case MessageType::k_hit_confirm:
+                case MessageType::k_events:
                     break;  // server-authored / out-of-band: a host never receives them here
             }
         } catch (std::exception const&) {
@@ -182,6 +191,8 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             m_client_id.reset();
             m_client_identity.reset();
             m_last_acked_ns.reset();
+            m_event_sender.reset();
+            m_snapshots_sent_to_client = 0;
             m_ticks_without_client_traffic = 0;
             m_roster_dirty = true;
         }
@@ -200,35 +211,66 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             }
         }
     }
+    // Feed this tick's events into the reliable event sender (only meaningful
+    // once a client is connected -- before that, events are not retained).
+    if (m_client_id) {
+        m_event_sender.pushStepEvents(m_server.events());
+    }
     // send() is a no-op until a client is latched, so broadcasting
     // unconditionally on cadence is fine -- and it lets a connected-but-unspawned
     // client render the world in its bird's-eye picker.
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
-        std::vector<std::byte> const full = m_server.snapshot();
-        // Delta against the acked baseline when it's cached AND smaller (a
-        // heavily-changed world can cost more as ops than as the full bytes).
-        std::vector<std::byte> const* base = nullptr;
-        if (m_last_acked_ns) {
-            for (auto const& [tick_ns, bytes] : m_sent_snapshots) {
-                if (tick_ns == *m_last_acked_ns) {
-                    base = &bytes;
-                    break;
+        // Two-tier cadence: the first snapshot to a newly-connected client and
+        // every k_full_snapshot_period-th thereafter is FULL (agents +
+        // projectiles + explosions -- the correction substrate). The others are
+        // LEAN (agents only -- small, no delta needed). ~5 Hz full, ~20 Hz lean
+        // at default cadence.
+        bool const is_full = (m_snapshots_sent_to_client == 0) ||
+                             (m_snapshots_sent_to_client % k_full_snapshot_period == 0);
+        if (is_full) {
+            std::vector<std::byte> const full =
+                serializeWorldState(m_server.state(), SnapshotSections::k_full);
+            // Delta against the acked baseline when it's cached AND smaller.
+            std::vector<std::byte> const* base = nullptr;
+            if (m_last_acked_ns) {
+                for (auto const& [tick_ns, bytes] : m_sent_snapshots) {
+                    if (tick_ns == *m_last_acked_ns) {
+                        base = &bytes;
+                        break;
+                    }
                 }
             }
+            bool sent_delta = false;
+            if (base != nullptr) {
+                std::vector<std::byte> const delta = encodeByteDelta(*base, full);
+                if (delta.size() + 9 < full.size()) {
+                    m_link->send(encodeDeltaSnapshot(*m_last_acked_ns, delta));
+                    sent_delta = true;
+                }
+            }
+            if (!sent_delta) m_link->send(encodeSnapshot(m_server.state()));
+            // Cache FULL bytes as future delta baselines.
+            m_sent_snapshots.emplace_back(toNanos(m_server.state().tick), full);
+            while (m_sent_snapshots.size() > k_max_cached_snapshots)
+                m_sent_snapshots.pop_front();
+        } else {
+            // Lean snapshot: small, sent raw (no delta compression needed).
+            m_link->send(encodeSnapshot(m_server.state(), SnapshotSections::k_agents_only));
         }
-        bool sent_delta = false;
-        if (base != nullptr) {
-            std::vector<std::byte> const delta = encodeByteDelta(*base, full);
-            if (delta.size() + 9 < full.size()) {  // 9 = delta message header
-                m_link->send(encodeDeltaSnapshot(*m_last_acked_ns, delta));
-                sent_delta = true;
+        ++m_snapshots_sent_to_client;
+        // Reliable event batch: send all unacked events on the snapshot cadence
+        // (included-until-acked). Skip when no client or when the batch is empty.
+        if (m_client_id) {
+            auto batch = m_event_sender.unacked(256);
+            if (!batch.empty()) {
+                std::vector<std::byte> payload = encodeEvents(batch);
+                std::vector<std::byte> dg;
+                dg.reserve(payload.size() + 1);
+                dg.push_back(static_cast<std::byte>(MessageType::k_events));
+                dg.insert(dg.end(), payload.begin(), payload.end());
+                m_link->send(std::move(dg));
             }
         }
-        if (!sent_delta) m_link->send(encodeSnapshot(m_server.state()));
-        // Cache the FULL bytes either way -- any cadence tick the client acks
-        // must be usable as a future baseline.
-        m_sent_snapshots.emplace_back(toNanos(m_server.state().tick), full);
-        while (m_sent_snapshots.size() > k_max_cached_snapshots) m_sent_snapshots.pop_front();
     }
     // Roster: on change immediately, plus a slow re-broadcast so a lost
     // datagram heals (send() is a no-op until a peer is latched).

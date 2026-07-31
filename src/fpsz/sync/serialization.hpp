@@ -1,11 +1,33 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "src/fpsz/physics/world_state.hpp"
 
 namespace fpsz {
+
+// Section bitmask controlling which optional bodies a snapshot carries.
+// Agents are ALWAYS present; projectiles and explosions are toggled by bits.
+enum class SnapshotSections : std::uint8_t {
+    k_agents_only = 0,
+    k_projectiles = 0b01,
+    k_explosions = 0b10,
+    k_full = 0b11,
+};
+
+[[nodiscard]] constexpr SnapshotSections operator|(SnapshotSections a, SnapshotSections b) {
+    return static_cast<SnapshotSections>(static_cast<std::uint8_t>(a) |
+                                         static_cast<std::uint8_t>(b));
+}
+[[nodiscard]] constexpr SnapshotSections operator&(SnapshotSections a, SnapshotSections b) {
+    return static_cast<SnapshotSections>(static_cast<std::uint8_t>(a) &
+                                         static_cast<std::uint8_t>(b));
+}
+[[nodiscard]] constexpr bool hasSection(SnapshotSections mask, SnapshotSections bit) {
+    return (static_cast<std::uint8_t>(mask) & static_cast<std::uint8_t>(bit)) != 0;
+}
 
 // Versioned, little-endian, endian-explicit binary encoding of the
 // authoritative sim state: WorldState is the snapshot channel, WorldInput the
@@ -19,7 +41,8 @@ namespace fpsz {
 //
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
-std::vector<std::byte> serializeWorldState(WorldState const& state);
+std::vector<std::byte> serializeWorldState(WorldState const& state,
+                                           SnapshotSections sections = SnapshotSections::k_full);
 std::vector<std::byte> serializeWorldInput(WorldInput const& input);
 
 // A single agent's input -- the per-connection input channel message (the
@@ -40,8 +63,10 @@ std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& con
 MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& bytes);
 
 // Decode. Throws std::runtime_error on a bad magic/version or a truncated
-// buffer (any read past the end).
-WorldState deserializeWorldState(std::vector<std::byte> const& bytes);
+// buffer (any read past the end). If `sections_out` is non-null, writes the
+// sections bitmask that was present in the serialized data.
+WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
+                                 SnapshotSections* sections_out = nullptr);
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> const& bytes);

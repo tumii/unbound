@@ -50,8 +50,20 @@ void GameClient::applyConstraintOverride() {
     if (m_constraint_override->clamped()) m_world.slice = m_constraint_override->slice();
 }
 
-void GameClient::applySnapshot(WorldState const& authoritative) {
+void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
+    // For a lean snapshot, preserve own predicted projectiles and explosions
+    // so they are not erased by the agents-only update.
+    std::vector<ProjectileState> saved_projectiles;
+    std::vector<Explosion> saved_explosions;
+    if (!full) {
+        saved_projectiles = std::move(m_world.projectiles);
+        saved_explosions = std::move(m_world.explosions);
+    }
     m_world = authoritative;
+    if (!full) {
+        m_world.projectiles = std::move(saved_projectiles);
+        m_world.explosions = std::move(saved_explosions);
+    }
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
     // serialized), so without this the replay would run against the wrong

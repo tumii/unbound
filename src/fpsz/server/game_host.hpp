@@ -10,6 +10,7 @@
 
 #include "src/fpsz/net/channel.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/reliable_events.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -99,6 +100,12 @@ class GameHost {
     SpawnFactory m_spawn_factory;
     int m_snapshot_period_ticks;
     std::uint64_t m_ticks_since_start = 0;
+    // Two-tier cadence: every k_full_snapshot_period-th snapshot on cadence is
+    // FULL (agents + projectiles + explosions); the others are LEAN (agents
+    // only). A newly-connected client (m_snapshots_sent_to_client == 0) always
+    // gets a FULL first so it has a projectile/explosion baseline.
+    static constexpr int k_full_snapshot_period = 4;
+    int m_snapshots_sent_to_client = 0;
     std::optional<std::uint64_t> m_client_id;
     // Snapshot delta compression: the client acks each applied snapshot's
     // tick; on cadence the host sends a byte-delta against the acked
@@ -124,6 +131,9 @@ class GameHost {
     // tick it produces) and go straight into GameServer::queueInput, which
     // applies each at exactly its tagged tick -- redundant batch re-sends
     // collapse on the tag.
+    // Reliable event channel: accumulates game events each tick and streams
+    // them to the client, included-until-acked, on the snapshot cadence.
+    ReliableEventSender m_event_sender;
 };
 
 }  // namespace fpsz
