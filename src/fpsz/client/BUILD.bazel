@@ -51,3 +51,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "remote_projectile_reconstructor",
+    srcs = ["remote_projectile_reconstructor.cpp"],
+    hdrs = ["remote_projectile_reconstructor.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/net:reliable_events",
+        "//src/fpsz/physics:sim",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "remote_projectile_reconstructor_test",
+    srcs = ["remote_projectile_reconstructor_test.cc"],
+    deps = [
+        ":remote_projectile_reconstructor",
+        "//src/fpsz/core",
+        "//src/fpsz/net:reliable_events",
+        "//src/fpsz/physics:sim",
+        "//src/fpsz/testing:net_test_util",
+        "//src/fpsz/world",
+        "@googletest//:gtest_main",
+    ],
+)

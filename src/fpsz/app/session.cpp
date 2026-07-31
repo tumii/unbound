@@ -18,9 +18,11 @@
 #include <vector>
 
 #include "src/fpsz/client/game_client.hpp"
+#include "src/fpsz/client/remote_projectile_reconstructor.hpp"
 #include "src/fpsz/client/snapshot_interpolator.hpp"
 #include "src/fpsz/net/loopback_link.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/reliable_events.hpp"
 #include "src/fpsz/net/udp_channel.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -652,13 +654,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // (1) Reconcile to any snapshot that has arrived, newest only -- an
             // older, reordered one must never roll the prediction backwards.
             for (std::vector<std::byte> const& datagram : link->client().receive()) {
-                WorldState snapshot = deserializeWorldState(datagram);
+                SnapshotSections sections{};
+                WorldState snapshot = deserializeWorldState(datagram, &sections);
                 std::int64_t const snapshot_ns = toNanos(snapshot.tick);
                 if (snapshot_ns > last_applied_snapshot_ns) {
                     // Measure how far the reconcile moved the predicted ego and
                     // hand the delta to the render-side smoother.
                     auto const before = localAgentPositionMm(client->state(), k_ego_agent_id);
-                    client->applySnapshot(snapshot);
+                    bool const full = (sections == SnapshotSections::k_full);
+                    client->applySnapshot(snapshot, full);
                     auto const after = localAgentPositionMm(client->state(), k_ego_agent_id);
                     if (before && after) {
                         smoother.onCorrection(*before, *after);
@@ -993,6 +997,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // explosion fades read true remote ages. (Own-shot prediction is a later
     // refinement.)
     SnapshotInterpolator remote_entities(k_remote_interp_delay_ns);
+    // Reliable event channel: fire/explosion/despawn events from the host,
+    // used to reconstruct remote projectiles at full sim rate instead of
+    // sampling them from 20 Hz snapshots.
+    ReliableEventReceiver event_receiver;
+    RemoteProjectileReconstructor remote_reconstructor(local_id);
     // Redundant input buffer: we send the last N *stamped* inputs every packet
     // so the server can reconstruct every one despite loss/reorder (tick-tags
     // dedupe re-sends). Without this, a single-tick event -- a disc click's
@@ -1010,34 +1019,26 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::map<std::int64_t, std::vector<std::byte>> snapshot_baselines;
     constexpr std::size_t k_max_baselines = 64;
     // Sounds split by origin: your OWN shots are predicted locally and get an
-    // instant k_local fire; everyone else's shots + all explosions come from
-    // the authoritative snapshot and get a k_remote confirmation (so your disc
+    // instant k_local fire; everyone else's shots + all explosions arrive on
+    // the reliable event stream and get a k_remote confirmation (so your disc
     // is a crisp local fire, and its blast the server confirms is a remote
-    // explosion). Reset together on (re)spawn.
+    // explosion). Reset on (re)spawn.
     SoundDiffer local_sound_differ;
-    SoundDiffer remote_sound_differ;
     // Applies an authoritative world -- decoded from a full snapshot OR
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the remote-entity interpolator + correction smoother, re-anchors
     // the lead target, stores the baseline, and acks the tick.
-    auto const apply_authoritative = [&](WorldState snapshot) {
+    auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections) {
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
         // Remote entities feed the interpolation buffer (played back on the
         // delayed remote clock at publish time).
         remote_entities.onSnapshot(snapshot_ns, snapshot.projectiles, snapshot.explosions);
-        // Remote sound confirmations: others' shots + all explosions (own
-        // shots are sounded locally from prediction).
-        std::vector<ProjectileState> others;
-        for (ProjectileState const& p : snapshot.projectiles) {
-            if (p.owner != local_id) others.push_back(p);
-        }
-        remote_sound_differ.emit(others, snapshot.explosions, SoundOrigin::k_remote, nowNs(),
-                                 sound_queue);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
-        client->applySnapshot(snapshot);
+        bool const full = (sections == SnapshotSections::k_full);
+        client->applySnapshot(snapshot, full);
         auto const after = localAgentPositionMm(client->state(), local_id);
         if (before && after) {
             smoother.onCorrection(*before, *after);
@@ -1102,8 +1103,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             client->setConstraintOverride(*announced_constraint);
                         last_applied_snapshot_ns = -1;
                         remote_entities.reset();
+                        event_receiver = ReliableEventReceiver{};
+                        remote_reconstructor = RemoteProjectileReconstructor{local_id};
                         local_sound_differ.reset();
-                        remote_sound_differ.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction
                         target_ns = world_ns + lead_ticks * k_tick_ns;
@@ -1114,9 +1116,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
-                    case MessageType::k_snapshot:
-                        apply_authoritative(decodeSnapshot(datagram));
+                    case MessageType::k_snapshot: {
+                        SnapshotSections sections{};
+                        apply_authoritative(decodeSnapshot(datagram, &sections), sections);
                         break;
+                    }
                     case MessageType::k_delta_snapshot: {
                         // Reconstruct against the named acked baseline; if it
                         // is no longer retained (very long stall), skip -- the
@@ -1124,8 +1128,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         auto const it =
                             snapshot_baselines.find(decodeDeltaSnapshotBaseTick(datagram));
                         if (it == snapshot_baselines.end()) break;
-                        apply_authoritative(deserializeWorldState(
-                            decodeByteDelta(it->second, decodeDeltaSnapshotDelta(datagram))));
+                        SnapshotSections delta_sections{};
+                        apply_authoritative(
+                            deserializeWorldState(
+                                decodeByteDelta(it->second, decodeDeltaSnapshotDelta(datagram)),
+                                &delta_sections),
+                            delta_sections);
                         break;
                     }
                     case MessageType::k_roster: {
@@ -1182,6 +1190,29 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                     k_min_lead_ticks, k_lead_cap_ticks);
                             ping_buffer->publish(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
                         }
+                        break;
+                    }
+                    case MessageType::k_events: {
+                        // Reliable game events (fire/explosion/despawn) for
+                        // remote projectile reconstruction + remote sounds.
+                        auto const delivered = event_receiver.ingest(decodeEvents(datagram));
+                        MovementConstraint const constraint =
+                            announced_constraint.value_or(MovementConstraint{});
+                        remote_reconstructor.ingest(delivered, constraint);
+                        // Others' shots/blasts sound the tick their event
+                        // arrives; own shots are sounded locally from
+                        // prediction, so skip them here.
+                        for (NetGameEvent const& e : delivered) {
+                            if (e.owner == local_id) continue;
+                            if (e.kind == NetEventKind::k_fire) {
+                                sound_queue->push(
+                                    SoundEvent{SoundKind::k_fire, SoundOrigin::k_remote, nowNs()});
+                            } else if (e.kind == NetEventKind::k_explosion) {
+                                sound_queue->push(SoundEvent{SoundKind::k_explosion,
+                                                             SoundOrigin::k_remote, nowNs()});
+                            }
+                        }
+                        link.send(encodeEventAck(event_receiver.ackSeq()));
                         break;
                     }
                     default:
@@ -1290,10 +1321,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
         local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(), sound_queue);
+        // Explosions still come from the snapshot interpolator (delayed remote
+        // clock); remote PROJECTILES come from the reconstructor instead.
         remote_entities.sample(toNanos(client->tick()), k_tick_ns, &render_world.projectiles,
                                &render_world.explosions);
-        std::erase_if(render_world.projectiles,
-                      [&](ProjectileState const& p) { return p.owner == local_id; });
+        {
+            // Advance reconstructed remote projectiles to the client's tick.
+            MovementConstraint const constraint =
+                announced_constraint.value_or(MovementConstraint{});
+            remote_reconstructor.step(client->tick(), *map, constraint);
+        }
+        // Replace snapshot-sampled remote projectiles with the reconstructor's
+        // full-rate output; keep own predicted shots from GameClient.
+        render_world.projectiles.clear();
+        render_world.projectiles.insert(render_world.projectiles.end(),
+                                        remote_reconstructor.projectiles().begin(),
+                                        remote_reconstructor.projectiles().end());
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
         smoother.decay();

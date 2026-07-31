@@ -62,11 +62,24 @@ struct ExplosionEvent {
     Vec3Point<ExactLength> position;  // blast center, mm
 };
 
+// Authoritative round-end signal for remote reconstruction: emitted for EVERY
+// despawn (impact/proximity/fuse) regardless of whether the kind also explodes.
+// NOT emitted for lifetime-expired rounds (expiry is deterministic and
+// client-reproducible without an event).
+struct DespawnEvent {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    Vec3Point<ExactLength> position;  // impact/despawn point, mm
+};
+
 struct WorldStepEvents {
     std::vector<DamageEvent> damage;
     std::vector<DeathEvent> deaths;
     std::vector<FireEvent> fires;
     std::vector<ExplosionEvent> explosions;
+    std::vector<DespawnEvent> despawns;
 };
 
 }  // namespace fpsz

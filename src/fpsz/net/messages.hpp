@@ -8,6 +8,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/sync/serialization.hpp"
 
 namespace fpsz {
 
@@ -38,6 +39,8 @@ enum class MessageType : std::uint8_t {
     k_stats = 14,                // server -> client: per-agent scoreboard stats
     k_session_info = 15,         // server -> client: the session's movement clamp
     k_hit_confirm = 16,          // server -> client: your shot damaged another agent
+    k_events = 17,               // server -> client: reliable game-event batch
+    k_event_ack = 18,            // client -> server: highest contiguous event seq
 };
 
 // A client's requested spawn: which suit, and where on the (shared, uniform)
@@ -98,7 +101,8 @@ struct ServerInfoData {
 std::vector<std::byte> encodeHello();
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
-std::vector<std::byte> encodeSnapshot(WorldState const& world);
+std::vector<std::byte> encodeSnapshot(WorldState const& world,
+                                     SnapshotSections sections = SnapshotSections::k_full);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
 // The stamp is opaque to the server (the client uses its own monotonic clock
 // and measures RTT when the echo returns) -- the server just echoes it.
@@ -137,7 +141,8 @@ MessageType messageType(std::vector<std::byte> const& datagram);
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
-WorldState decodeSnapshot(std::vector<std::byte> const& datagram);
+WorldState decodeSnapshot(std::vector<std::byte> const& datagram,
+                          SnapshotSections* sections_out = nullptr);
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram);
 std::int64_t decodePing(std::vector<std::byte> const& datagram);
 std::int64_t decodePong(std::vector<std::byte> const& datagram);

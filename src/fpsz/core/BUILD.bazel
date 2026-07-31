@@ -4,6 +4,7 @@ cc_library(
     name = "core",
     hdrs = [
         "angle.hpp",
+        "interp.hpp",
         "types.hpp",
         "units.hpp",
         "vec3.hpp",
@@ -15,6 +16,15 @@ cc_library(
 cc_test(
     name = "angle_test",
     srcs = ["angle_test.cc"],
+    deps = [
+        ":core",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "interp_test",
+    srcs = ["interp_test.cc"],
     deps = [
         ":core",
         "@googletest//:gtest_main",

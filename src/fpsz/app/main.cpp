@@ -34,6 +34,7 @@
 #include "src/fpsz/audio/sound.hpp"
 #include "src/fpsz/audio/sound_player.hpp"
 #include "src/fpsz/config/game_config.hpp"
+#include "src/fpsz/core/interp.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -1415,6 +1416,17 @@ int main(int argc, char** argv) {
             drawDebugVectors3d(active_view_camera, window_width, window_height, snapshot);
         }
 
+        // Sub-tick render smoothing: agents glide between authoritative ticks
+        // by the wall-clock fraction into the current tick, exactly as the
+        // projectile head does. Presentation only -- camera/HUD read the raw
+        // snapshot; only the drawn body/plate/effects use the interpolated copy.
+        double const agent_frac =
+            fpsz::subTickFraction(now_ns, snapshot_arrival_ns, fpsz::k_physics_tick_ns);
+        auto interpolate_agent = [agent_frac](fpsz::PlayerState agent) {
+            agent.position = fpsz::lerpPoint(agent.prev_position, agent.position, agent_frac);
+            return agent;
+        };
+
         // Nameplates + health bars, 3D path only -- bots then the ego,
         // mirroring the 2D branch's drawPlayer call order below (2D draws the
         // ego's own plate too, via its call on `snapshot`, so this mirrors
@@ -1430,14 +1442,15 @@ int main(int argc, char** argv) {
                     }
                 }
                 char const* name = tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
-                drawNameplate3d(active_view_camera, window_width, window_height, other, name);
+                drawNameplate3d(active_view_camera, window_width, window_height,
+                                interpolate_agent(other), name);
             }
             // First person hides the ego's own nameplate along with its body
             // (below) -- you never see yourself; the HUD bars carry your health/
             // shield.
             if (view_mode != ViewMode::k_first) {
-                drawNameplate3d(active_view_camera, window_width, window_height, snapshot,
-                                config.player_name.c_str());
+                drawNameplate3d(active_view_camera, window_width, window_height,
+                                interpolate_agent(snapshot), config.player_name.c_str());
             }
         }
 
@@ -1492,31 +1505,33 @@ int main(int argc, char** argv) {
                                          static_cast<float>(tag->effect_g) / 255.0f,
                                          static_cast<float>(tag->effect_b) / 255.0f, 1.0f}
                             : fpsz::k_bot_effect_color;
-                    entity_renderer->addCapsule(suitMeshIndex(other.suit_type),
-                                                toRenderVec3(other.position), color);
+                    fpsz::PlayerState const other_r = interpolate_agent(other);
+                    entity_renderer->addCapsule(suitMeshIndex(other_r.suit_type),
+                                                toRenderVec3(other_r.position), color);
                     // Shield shell: mirrors 2D's per-capsule blue border,
                     // drawn for every capsule via drawPlayer.
-                    if (shieldDrawBorder(other)) {
+                    if (shieldDrawBorder(other_r)) {
                         entity_renderer->addTranslucentCapsule(
-                            suitMeshIndex(other.suit_type), toRenderVec3(other.position),
+                            suitMeshIndex(other_r.suit_type), toRenderVec3(other_r.position),
                             k_shield_shell_inflate_scale, k_shield_shell_color);
                     }
-                    addSkiingGlow(*entity_renderer, other, effect);
-                    addThrusterPlume(*entity_renderer, other, effect);
+                    addSkiingGlow(*entity_renderer, other_r, effect);
+                    addThrusterPlume(*entity_renderer, other_r, effect);
                 }
                 // First person hides the ego's own body, shield shell and plume
                 // (the eye sits inside the capsule; drawing it would fill the
                 // screen and clip the near plane). Bots and their shells stay.
                 if (view_mode != ViewMode::k_first) {
-                    entity_renderer->addCapsule(suitMeshIndex(snapshot.suit_type),
-                                                toRenderVec3(snapshot.position), player_color);
-                    if (shieldDrawBorder(snapshot)) {
+                    fpsz::PlayerState const snapshot_r = interpolate_agent(snapshot);
+                    entity_renderer->addCapsule(suitMeshIndex(snapshot_r.suit_type),
+                                                toRenderVec3(snapshot_r.position), player_color);
+                    if (shieldDrawBorder(snapshot_r)) {
                         entity_renderer->addTranslucentCapsule(
-                            suitMeshIndex(snapshot.suit_type), toRenderVec3(snapshot.position),
+                            suitMeshIndex(snapshot_r.suit_type), toRenderVec3(snapshot_r.position),
                             k_shield_shell_inflate_scale, k_shield_shell_color);
                     }
-                    addSkiingGlow(*entity_renderer, snapshot, player_effect_color);
-                    addThrusterPlume(*entity_renderer, snapshot, player_effect_color);
+                    addSkiingGlow(*entity_renderer, snapshot_r, player_effect_color);
+                    addThrusterPlume(*entity_renderer, snapshot_r, player_effect_color);
                 }
 
                 // Projectiles: a crisp opaque head sphere at the sub-tick-
@@ -1683,10 +1698,11 @@ int main(int argc, char** argv) {
                             : fpsz::k_bot_effect_color;
                     char const* name =
                         tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
-                    fpsz::drawPlayer(renderer, camera, active_slice, other, color, name, effect);
+                    fpsz::drawPlayer(renderer, camera, active_slice, interpolate_agent(other),
+                                     color, name, effect);
                 }
-                fpsz::drawPlayer(renderer, camera, active_slice, snapshot, player_color,
-                                 config.player_name.c_str(), player_effect_color);
+                fpsz::drawPlayer(renderer, camera, active_slice, interpolate_agent(snapshot),
+                                 player_color, config.player_name.c_str(), player_effect_color);
                 for (auto const& [id, entries] : projectile_trails) {
                     fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
                 }
