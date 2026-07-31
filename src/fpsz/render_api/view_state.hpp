@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "src/fpsz/physics/state.hpp"
 
@@ -60,6 +61,19 @@ struct HudState {
     PhysicsTickTiming timing;
     int projectile_count = 0;
     NetworkPing ping;
+};
+
+// One already-joined scoreboard row: the agent's display name (roster name, or
+// a locally-derived bot name) plus its authoritative stats. The render loop
+// joins the roster/bots against the server stats into these, so the scoreboard
+// draw stays a plain table with no roster/session lookup of its own.
+struct ScoreRow {
+    std::string name;
+    std::int64_t kills = 0;
+    std::int64_t deaths = 0;
+    std::int64_t damage_dealt = 0;
+    std::int64_t damage_taken = 0;
+    std::int64_t top_speed_mm_s = 0;
 };
 
 }  // namespace fpsz

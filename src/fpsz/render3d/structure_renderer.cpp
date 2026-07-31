@@ -1,6 +1,5 @@
 #include "src/fpsz/render3d/structure_renderer.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <stdexcept>
@@ -49,20 +48,9 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
                                      SDL_GPUTextureFormat depth_format, GameMap const& map)
     : m_device(device) {
     // Height range for the shared palette (same source as TerrainRenderer).
-    float min_h_m = 1e18f;
-    float max_h_m = -1e18f;
-    if (!map.layers.empty()) {
-        for (float h : map.layers[0].heights_m) {
-            min_h_m = std::min(min_h_m, h);
-            max_h_m = std::max(max_h_m, h);
-        }
-    }
-    if (min_h_m > max_h_m) {
-        min_h_m = 0.0f;
-        max_h_m = 0.0f;
-    }
-    m_min_height_mm = min_h_m * 1000.0f;
-    m_max_height_mm = max_h_m * 1000.0f;
+    HeightRangeMm const range = heightRangeMm(map);
+    m_min_height_mm = range.min_mm;
+    m_max_height_mm = range.max_mm;
 
     StructureMesh const mesh = buildStructureMesh(map);
     m_index_count = static_cast<std::uint32_t>(mesh.indices.size());

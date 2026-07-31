@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":attach_support",
         "//src/fpsz/audio:sound",
         "//src/fpsz/client:game_client",
         "//src/fpsz/client:snapshot_interpolator",
@@ -43,6 +44,7 @@ cc_test(
 # Pure geometry for the 3D projectile tracer streak (renderer-free, unit-tested).
 cc_library(
     name = "projectile_tracer",
+    visibility = ["//visibility:public"],
     srcs = ["projectile_tracer.cpp"],
     hdrs = ["projectile_tracer.hpp"],
     deps = [
@@ -78,11 +80,35 @@ cc_test(
     ],
 )
 
+# Pure predicate: latched onto ANY supporting face (structure or shaft wall).
+# Shared by the two attach-feedback call sites (HUD arrow, attach sound loop)
+# so both honor either latch alike; renderer-free, unit-tested.
+cc_library(
+    name = "attach_support",
+    hdrs = ["attach_support.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics:types",
+    ],
+)
+
+cc_test(
+    name = "attach_support_test",
+    srcs = ["attach_support_test.cc"],
+    deps = [
+        ":attach_support",
+        "//src/fpsz/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by the render loop and the
 # app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
     name = "view_tuning",
     hdrs = ["view_tuning.hpp"],
+    visibility = ["//visibility:public"],
     deps = ["//third_party/sdl3"],
 )
 
@@ -98,6 +124,7 @@ cc_library(
 
 cc_library(
     name = "entity_visual_tuning",
+    visibility = ["//visibility:public"],
     hdrs = ["entity_visual_tuning.hpp"],
     deps = [
         "//src/fpsz/render",
@@ -109,6 +136,7 @@ cc_library(
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
+    visibility = ["//visibility:public"],
     srcs = ["suit_render.cpp"],
     hdrs = ["suit_render.hpp"],
     deps = [
@@ -124,6 +152,7 @@ cc_library(
 # Per-frame 3D camera placement + map-select terrain pick.
 cc_library(
     name = "view_cameras",
+    visibility = ["//visibility:public"],
     srcs = ["view_cameras.cpp"],
     hdrs = ["view_cameras.hpp"],
     deps = [
@@ -141,6 +170,7 @@ cc_library(
 # 3D entity-pass per-agent effects (skiing glow, thruster plume).
 cc_library(
     name = "entity_effects",
+    visibility = ["//visibility:public"],
     srcs = ["entity_effects.cpp"],
     hdrs = ["entity_effects.hpp"],
     deps = [
@@ -153,17 +183,35 @@ cc_library(
     ],
 )
 
-# 3D ImGui HUD overlays (crosshair, hit marker, nameplate, attach arrow, debug
-# force widget, scoreboard).
+# Backend-agnostic ImGui HUD overlays (hit marker, spawn-selection ring,
+# scoreboard): render3d-free, so BOTH renderer backends draw them without
+# pulling the other's package.
+cc_library(
+    name = "hud_overlays_common",
+    srcs = ["hud_overlays_common.cpp"],
+    hdrs = ["hud_overlays_common.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_overlay_tuning",
+        ":spawn_marker",
+        "//src/fpsz/render_api",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# 3D-camera ImGui HUD overlays (crosshair, nameplate, attach arrow, debug force
+# widget + ground normal).
 cc_library(
     name = "hud_overlays",
+    visibility = ["//visibility:public"],
     srcs = ["hud_overlays.cpp"],
     hdrs = ["hud_overlays.hpp"],
     deps = [
+        ":attach_support",
         ":entity_visual_tuning",
         ":hud_overlay_tuning",
-        ":session",
-        ":spawn_marker",
+        ":hud_overlays_common",
         ":suit_render",
         "//src/fpsz/physics:types",
         "//src/fpsz/render",
@@ -221,7 +269,13 @@ cc_test(
     ],
 )
 
-# The app shell: SDL/ImGui window, input sampling, and the render loop.
+# The app shell: SDL/ImGui window, input sampling, event loop, and the
+# per-frame FrameScene it hands to the abstract render_api Renderer. It names
+# ONLY the interface (render_api) + the select()ed concrete backend(s) -- never
+# a concrete renderer's internals -- so a backend is a build-time choice and
+# "rendering is replaceable" is enforced by the build graph. Default `both`
+# links the 2D + 3D backends for the runtime X/Z hot-swap; `2d`/`3d` are slim
+# single-backend builds (the shell compiles the swap out via FPSZ_HAVE_2D/3D).
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
@@ -229,36 +283,29 @@ cc_binary(
     deps = [
         ":binding_resolve",
         ":config_menu",
-        ":entity_effects",
-        ":entity_visual_tuning",
         ":hud_overlay_tuning",
-        ":hud_overlays",
         ":net_launch",
-        ":projectile_tracer",
         ":session",
         ":spawn_marker",
-        ":suit_render",
-        ":view_cameras",
         ":view_tuning",
         "//src/fpsz/audio:sound",
         "//src/fpsz/audio:sound_player",
         "//src/fpsz/config",
         "//src/fpsz/input",
-        "//src/fpsz/serve",
         "//src/fpsz/physics:types",
-        "//src/fpsz/render",
-        "//src/fpsz/render3d",
-        "//src/fpsz/render3d:camera3d",
-        "//src/fpsz/render3d:entity_renderer",
-        "//src/fpsz/render3d:heightfield_pick",
-        "//src/fpsz/render3d:star_renderer",
-        "//src/fpsz/render3d:structure_renderer",
-        "//src/fpsz/render3d:terrain_renderer",
+        "//src/fpsz/render_api",
+        "//src/fpsz/serve",
         "//src/fpsz/sync",
         "//src/fpsz/world",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",
-        "@imgui//:imgui_sdlrenderer3",
-    ],
+    ] + select({
+        "//src/fpsz/render_api:backend_2d": ["//src/fpsz/render:renderer2d"],
+        "//src/fpsz/render_api:backend_3d": ["//src/fpsz/render3d:renderer3d"],
+        "//conditions:default": [
+            "//src/fpsz/render:renderer2d",
+            "//src/fpsz/render3d:renderer3d",
+        ],
+    }),
 )

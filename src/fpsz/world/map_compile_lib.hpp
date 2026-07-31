@@ -38,7 +38,7 @@ enum class MirrorMode : std::uint8_t {
 // layer 0 is fully defined and 0 there is simply a height.
 struct LayerSource {
     std::string heightmap_path;  // resolved relative to the manifest's directory
-    std::string kind_mask_path;  // optional per-cell kind mask (0/1/2); empty = none
+    std::string kind_mask_path;  // optional per-cell kind mask (0..4); empty = none
     double z_zero_mm = 0.0;
     double z_step_mm = 1.0;
 };
@@ -78,7 +78,8 @@ ManifestSpec parseManifest(std::string const& json_text);
 LayerImage loadHeightmapPng(std::string const& path);
 
 // Loads a per-cell kind mask: an 8-bit grayscale PNG of values 0 (surface),
-// 1 (hole) or 2 (wall), validated against the given layer dimensions. Throws
+// 1 (hole), or a wall end -- 2 (rises from this layer), 3 (arrives at it) or
+// 4 (both) -- validated against the given layer dimensions. Throws
 // std::runtime_error on any read/format/value error.
 std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t width,
                                           std::uint32_t height);
@@ -87,8 +88,9 @@ std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t
 // heights (NO-SURFACE holes become NaN heights), bakes normals by central
 // differences, validates layer dimensions and slab hole masks, and copies the
 // flat structure list (absolute z). `images[i]` pairs with `spec.layers[i]`.
-// `kind_masks[i]` (optional, empty = none) marks that layer's holes/walls; a
-// wall's normal is baked horizontal (into the opening). Pure -- no file I/O.
+// `kind_masks[i]` (optional, empty = none) marks that layer's holes and wall
+// ends; each paired pair of ends becomes one WallCell record on the layer
+// holding its lower end, facing the opening it lines. Pure -- no file I/O.
 // Throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {});
@@ -120,7 +122,8 @@ std::string serializeManifest(ManifestSpec const& spec);
 void writeHeightmapPng(std::string const& path, LayerImage const& image);
 
 // Export a baked GameMap to authorable source: one 16-bit PNG per layer plus a
-// JSON manifest, into out_dir as "<name>.json" + "<name>_layerN.png". The
+// JSON manifest, into out_dir as "<name>.json" + "<name>_layerN.png", and an
+// 8-bit "<name>_layerN_kind.png" for each layer carrying a wall end. The
 // structure list exports 1:1 (absolute z, mirror none). Throws on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 

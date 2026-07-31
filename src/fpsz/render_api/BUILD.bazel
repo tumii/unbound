@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 # The renderer-agnostic view contract: the SDL-free data types the
@@ -11,7 +12,46 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 # never any SDL/ImGui/GPU implementation.
 cc_library(
     name = "render_api",
-    hdrs = ["view_state.hpp"],
+    hdrs = [
+        "renderer.hpp",
+        "view_state.hpp",
+    ],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/physics:types"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/physics:types",
+        "//src/fpsz/world",
+    ],
+)
+
+# Build-time renderer backend selection. `both` (default) links the 2D and 3D
+# backends so the runtime X/Z hot-swap works; `2d`/`3d` are slim single-backend
+# builds (the shell compiles the swap out when only one is linked).
+string_flag(
+    name = "backend",
+    build_setting_default = "both",
+    values = [
+        "both",
+        "2d",
+        "3d",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_both",
+    flag_values = {":backend": "both"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_2d",
+    flag_values = {":backend": "2d"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_3d",
+    flag_values = {":backend": "3d"},
+    visibility = ["//visibility:public"],
 )

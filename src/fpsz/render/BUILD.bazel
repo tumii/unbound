@@ -23,6 +23,27 @@ cc_library(
     ],
 )
 
+# The 2D (SDL_Renderer) backend behind the render_api Renderer seam.
+# `defines` lets the shell compile in the 2D factory + hot-swap leg only when
+# this backend is actually linked.
+cc_library(
+    name = "renderer2d",
+    srcs = ["renderer2d_impl.cpp"],
+    defines = ["FPSZ_HAVE_2D"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":render",
+        "//src/fpsz/app:hud_overlays_common",
+        "//src/fpsz/app:view_tuning",
+        "//src/fpsz/core",
+        "//src/fpsz/render_api",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+        "@imgui//:imgui_sdlrenderer3",
+    ],
+)
+
 cc_test(
     name = "renderer_test",
     srcs = ["renderer_test.cc"],

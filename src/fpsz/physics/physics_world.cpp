@@ -9,6 +9,7 @@
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
 #include "src/fpsz/physics/entity.hpp"
+#include "src/fpsz/physics/layer_contact.hpp"
 #include "src/fpsz/physics/movement.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/surface_contact.hpp"
@@ -18,6 +19,10 @@
 namespace fpsz {
 
 namespace {
+
+// A face whose normal is this close to straight up/down presents no horizontal
+// direction to be pushed along, only a height.
+constexpr double k_min_horizontal_normal = 1e-6;
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
@@ -335,12 +340,15 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // aren't quantity-typed yet, so the rest of this function stays in
     // plain double space.
     double const dt_seconds = k_physics_tick.numerical_value_in(s);
-    GroundSample const ground0 = sampleGround(map, prev.position.x, prev.position.y);
-    Vec3<double> normal0{ground0.normal_x, ground0.normal_y, ground0.normal_z};
+    // The stand/ski surface is the highest map face at or below the body, over
+    // every layer -- on a one-layer map that is the terrain, unchanged.
+    LayerContact const contact0 =
+        classifyLayerContact(map, prev.position.x, prev.position.y, prev.position.z);
+    Vec3<double> normal0 = contact0.ground.normal;
 
     bool const jetting = input.jet_modifier_held && prev.energy > 0;
     bool grounded = static_cast<double>(prev.position.z.numerical_value_in(mm)) <=
-                    ground0.height_mm.numerical_value_in(mm) + k_ground_epsilon_mm;
+                    contact0.ground.height_mm.numerical_value_in(mm) + k_ground_epsilon_mm;
 
     Vec3<Speed> const prev_v{prev.velocity};
 
@@ -350,6 +358,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     Capsule const volume = suit.collisionVolume();
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+    // The same capsule seen as a footprint against shaft walls -- position is at
+    // the feet, so the span runs from there to the head.
+    WallFootprint const wall_footprint{cap_radius, 0.0 * mm, volume.heightMm()};
+    // Layer 0 is all-surface by the format's guarantee, so a single-layer map
+    // has no wall cell to find and the whole wall path stays out of its way.
+    bool const map_has_layers_above_zero = map.layers.size() > 1;
 
     // Phase 2 skiable support: a structure face under/behind the capsule (a roof
     // to stand on, a pipe wall to carve) can be the stand/ski surface, not just a
@@ -367,18 +381,36 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             classifyStructureSupport(map.structures, bottom0, top0, cap_radius, input.ski_key_held,
                                      prev.structure_supported);
         if (support.supported &&
-            (!grounded || support.height_mm >= ground0.height_mm.numerical_value_in(mm))) {
+            (!grounded || support.height_mm >= contact0.ground.height_mm.numerical_value_in(mm))) {
             normal0 = support.normal;
             grounded = true;
             structure_support_active = true;
             attach_gap = support.gap_mm * mm;
         }
     }
-    // A steep structure face (a wall/pipe, not a walkable terrain slope or roof)
-    // is where the surface-relative ride rules apply, and where there is nothing
-    // to push off, so leg drive is suppressed. normal0 is the structure's only
-    // when structure_support_active, so terrain slopes never trip this.
-    bool const steep_structure_support = structure_support_active && normal0.z < k_walk_support_cos;
+    // A shaft wall is the same ride on map geometry: its baked horizontal normal
+    // becomes the stand/ski surface while the ski key holds it. Only ever taken
+    // when nothing horizontal already bears the body -- a floor underfoot wins,
+    // so a wall can never steal support from the ground you are standing on.
+    bool wall_support_active = false;
+    if (map_has_layers_above_zero && !grounded) {
+        WallSupport const support =
+            classifyWallSupport(map, toLengthVec(prev.position), wall_footprint, input.ski_key_held,
+                                prev.wall_supported);
+        if (support.supported) {
+            normal0 = support.normal;
+            grounded = true;
+            wall_support_active = true;
+            attach_gap = support.gap_mm * mm;
+        }
+    }
+    // Either kind of non-terrain face attachment drives the same ride.
+    bool const face_support_active = structure_support_active || wall_support_active;
+    // A steep face (a wall/pipe, not a walkable terrain slope or roof) is where
+    // the surface-relative ride rules apply, and where there is nothing to push
+    // off, so leg drive is suppressed. normal0 is a face's only when
+    // face_support_active, so terrain slopes never trip this.
+    bool const steep_face_support = face_support_active && normal0.z < k_walk_support_cos;
 
     // Shared direction-key resolution: left/right + up/down (jump/ski
     // keys, while jetting or dashing) -- used for thrust vectoring,
@@ -410,7 +442,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // climbing/riding on momentum alone, e.g. up a pipe's curve, keeps doing so
     // instead of being wrangled toward a default). The grab itself is decided
     // at the contact in the structure sweep below, not here.
-    bool const attached_face = steep_structure_support && !constraint.clamped();
+    bool const attached_face = steep_face_support && !constraint.clamped();
     // Jet-gated active hold: ski + jet held, jump NOT held, engages an
     // energy-funded velocity leveling that nulls the off-line drift onto the ride
     // line (below). Holding jump routes to the into/off-face thrust maneuver
@@ -520,7 +552,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
             accel = accel + thrust_accel;
-        } else if (structure_support_active) {
+        } else if (face_support_active) {
             // Attached + jetting: thrust and "down" are re-expressed in the
             // face's frame, not world space. Forward is walk_direction projected
             // onto the tangent plane (the same projection as the non-jetting
@@ -606,7 +638,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // crossing the ski-engage threshold doesn't yank it away as a hard cliff
         // (see walkDriveAccel) -- but a steep structure grind has no ground to
         // push off, so drive is suppressed there and the ride only ever bleeds.
-        if (!steep_structure_support) {
+        if (!steep_face_support) {
             movement_accel = movement_accel + walkDriveAccel(suit, prev_v, normal0, walk_direction);
         }
         accel = accel + movement_accel;
@@ -645,7 +677,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // gets pulled toward it, so a curving surface is followed inside the detach
     // band instead of flickering out of it. Only ever acts on a real gap, so it
     // never fights the push-out -- that stays the hard constraint.
-    if (structure_support_active && !jetting && attach_gap > 0.0 * mm) {
+    if (face_support_active && !jetting && attach_gap > 0.0 * mm) {
         Acceleration const track_pull = k_attach_track_spring * attach_gap;
         accel = accel - normal0 * track_pull;
     }
@@ -736,6 +768,30 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
     }
 
+    // Shaft walls are the map's own solid vertical faces: sweep the footprint
+    // from its pre-step feet to new_pos and stop at the first face crossed, so
+    // lateral motion out of a shaft into a slab's interior is blocked where it
+    // crosses rather than resolved vertically by the ground/ceiling clamps
+    // below. Exact rather than substepped -- a plane crossing solves in closed
+    // form, so ski speed cannot tunnel it.
+    if (map_has_layers_above_zero) {
+        Vec3<Length> const start_feet = toLengthVec(prev.position);
+        double wall_hit_t = 0.0;
+        std::vector<WallContact> const walls =
+            sweepWallContacts(map, start_feet, new_pos, wall_footprint, &wall_hit_t);
+        // A vertical face constrains horizontal motion only, so a mid-sweep
+        // crossing clips x/y at the crossing and leaves z to the clamps below --
+        // clipping the fall too would stall a body sliding down the wall.
+        if (wall_hit_t > 0.0) {
+            new_pos.x = start_feet.x + (new_pos.x - start_feet.x) * wall_hit_t;
+            new_pos.y = start_feet.y + (new_pos.y - start_feet.y) * wall_hit_t;
+        }
+        for (WallContact const& wall : walls) {
+            new_pos = new_pos + wall.normal * wall.penetration;
+            new_v = resolveWallImpact(new_v, wall.normal);
+        }
+    }
+
     // Solid structures (boxes/wedges/pipes the heightfield can't express) are
     // push-out obstacles: sweep the capsule from its pre-step feet to new_pos,
     // stop at the first structure it touches, and resolve out of each contacted
@@ -815,14 +871,57 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         }
     }
 
-    // sampleGround now takes/returns typed lengths (map_data interface); the
-    // m<->mm file-format seam lives inside it, so positions and the sampled
-    // height flow through here without an unwrap.
-    GroundSample const ground1 = sampleGround(map, new_pos.x, new_pos.y);
-    if (new_pos.z < ground1.height_mm) {
-        new_pos.z = ground1.height_mm;
-        Vec3<double> const normal1{ground1.normal_x, ground1.normal_y, ground1.normal_z};
-        new_v = resolveImpactVelocity(new_v, normal1);
+    // Classified at the START-of-tick z, so the faces are the ones bounding the
+    // gap the body was travelling in: a fast fall then lands on the slab top it
+    // crossed instead of resolving against whatever it ended up inside. A column
+    // holding a single face (all terrain) classifies the same either way.
+    LayerContact const contact1 = classifyLayerContact(map, new_pos.x, new_pos.y, prev.position.z);
+    // A ceiling is a slab's underside: it stops the head from below and is never
+    // stood on. Resolved before the ground snap, so a gap shorter than the body
+    // leaves it standing on the floor rather than pushed under it.
+    if (contact1.ceiling) {
+        // The lateral half of the same contact. How far the head reaches past a
+        // column's ceiling while the feet are on that column's ground: positive
+        // means the two faces have closed to less than a body and the column is
+        // solid. The clamp below cannot say that -- the ground snap undoes any
+        // downward push -- so a closing column blocks SIDEWAYS instead, along
+        // the horizontal part of the ceiling's own outward normal, and a cavern
+        // that ends by curving its ceiling into its floor encloses. The tick's
+        // lateral motion is clipped where the closure first turns positive, so
+        // the block is exact at any speed and a body already past it is held
+        // where it is rather than ejected. A column with no ceiling counts as
+        // exactly at the boundary: it fits, but does not open a closed one.
+        auto const closure = [&](LayerContact const& contact) {
+            return contact.ceiling
+                       ? contact.ground.height_mm + volume.heightMm() - contact.ceiling->height_mm
+                       : 0.0 * mm;
+        };
+        MilliMeterF64 const closure0 = closure(contact0);
+        MilliMeterF64 const closure1 = closure(contact1);
+        MilliMeterF64 const allowed = std::max(closure0, 0.0 * mm);
+        if (closure1 > allowed) {
+            Vec3<Length> const start_feet = toLengthVec(prev.position);
+            double const travel = (allowed - closure0).numerical_value_in(mm) /
+                                  (closure1 - closure0).numerical_value_in(mm);
+            new_pos.x = start_feet.x + (new_pos.x - start_feet.x) * travel;
+            new_pos.y = start_feet.y + (new_pos.y - start_feet.y) * travel;
+            Vec3<double> const& normal = contact1.ceiling->normal;
+            double const horizontal = std::hypot(normal.x, normal.y);
+            if (horizontal > k_min_horizontal_normal) {
+                new_v = resolveWallImpact(
+                    new_v, Vec3<double>{normal.x / horizontal, normal.y / horizontal, 0.0});
+            }
+        }
+
+        MilliMeterF64 const head_room = contact1.ceiling->height_mm - volume.heightMm();
+        if (new_pos.z > head_room) {
+            new_pos.z = head_room;
+            new_v = resolveImpactVelocity(new_v, contact1.ceiling->normal);
+        }
+    }
+    if (new_pos.z < contact1.ground.height_mm) {
+        new_pos.z = contact1.ground.height_mm;
+        new_v = resolveImpactVelocity(new_v, contact1.ground.normal);
     }
 
     // The wall/ground impact resolution above operates on the real 3D
@@ -876,6 +975,29 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             if (held) {
                 if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, support1.normal);
                 structure_supported_out = true;
+                attach_normal_out = toStoredNormal(support1.normal);
+            }
+        }
+    }
+
+    // The same end-of-tick latch and ride dynamics for a shaft wall, on the same
+    // terms: a floor underfoot or a structure face already bearing the body wins,
+    // so at most one of the two latches is ever set.
+    bool const on_ground_out =
+        new_pos.z.numerical_value_in(mm) <=
+        contact1.ground.height_mm.numerical_value_in(mm) + k_ground_epsilon_mm;
+    bool wall_supported_out = false;
+    if (map_has_layers_above_zero && !on_ground_out && !structure_supported_out) {
+        WallSupport const support1 =
+            classifyWallSupport(map, new_pos, wall_footprint, input.ski_key_held,
+                                wall_support_active || prev.wall_supported);
+        if (support1.supported) {
+            bool const riding = wall_support_active && !jetting && !constraint.clamped();
+            bool const held = !riding || requiredAttachPull(new_v, normal0, support1.normal) <=
+                                             k_attach_adhesion_max;
+            if (held) {
+                if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, support1.normal);
+                wall_supported_out = true;
                 attach_normal_out = toStoredNormal(support1.normal);
             }
         }
@@ -994,10 +1116,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.shield = new_shield;
     out.last_damage = prev.last_damage;  // only applyDamage() ever moves this forward
     out.suit_type = Suit::suitType();
-    out.grounded = new_pos.z.numerical_value_in(mm) <=
-                       ground1.height_mm.numerical_value_in(mm) + k_ground_epsilon_mm ||
-                   structure_supported_out;
+    out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
     out.structure_supported = structure_supported_out;
+    out.wall_supported = wall_supported_out;
     out.attach_normal = attach_normal_out;
     out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jetting = jetting;
@@ -1017,7 +1138,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.debug.thrust_accel = toVec3d(thrust_accel);
     out.debug.net_accel = toVec3d(accel);
     out.debug.ground_normal = toVec3d(normal0);
-    out.debug.ground_height_mm = ground1.height_mm.numerical_value_in(mm);
+    out.debug.ground_height_mm = contact1.ground.height_mm.numerical_value_in(mm);
     return out;
 }
 

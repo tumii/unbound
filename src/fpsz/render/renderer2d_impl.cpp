@@ -1,0 +1,232 @@
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlrenderer3.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "src/fpsz/app/hud_overlays_common.hpp"
+#include "src/fpsz/app/view_tuning.hpp"
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/render/hud.hpp"
+#include "src/fpsz/render/renderer.hpp"
+#include "src/fpsz/render/visuals.hpp"
+#include "src/fpsz/render_api/renderer.hpp"
+
+// The 2D (SDL_Renderer) backend behind the render_api Renderer seam: the slice
+// side view + birds-eye map-select, owning the SDL_Renderer, the ImGui
+// SDLRenderer3 backend, the pan/zoom camera, and the motion/projectile trail
+// history. All the concrete render/ drawing calls live here, not in the shell.
+
+namespace fpsz {
+namespace {
+
+[[nodiscard]] SDL_FColor toFColor(RenderColor c) { return SDL_FColor{c.r, c.g, c.b, c.a}; }
+[[nodiscard]] SDL_Color toColorU8(RenderColor c) {
+    return SDL_Color{static_cast<Uint8>(c.r * 255.0f), static_cast<Uint8>(c.g * 255.0f),
+                     static_cast<Uint8>(c.b * 255.0f), 255};
+}
+[[nodiscard]] double mmD(ExactLength v) { return static_cast<double>(toMillimeters(v)); }
+[[nodiscard]] Vec3i toTrailVec3i(Vec3Point<ExactLength> const& p) {
+    return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
+}
+
+class Renderer2d final : public Renderer {
+   public:
+    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height)
+        : m_map(&map), m_width(width), m_height(height) {
+        m_renderer = SDL_CreateRenderer(window, nullptr);
+        if (m_renderer == nullptr) {
+            throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
+        }
+        SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);  // fading trail
+        ImGui_ImplSDL3_InitForSDLRenderer(window, m_renderer);
+        ImGui_ImplSDLRenderer3_Init(m_renderer);
+        m_camera = makeDefaultCamera(width, height);
+        m_birds_eye = makeBirdsEyeCamera(map, width, height);
+        m_min_ppm = minPixelsPerMm(map, Slice{}, width);
+    }
+
+    ~Renderer2d() override {
+        ImGui_ImplSDLRenderer3_Shutdown();
+        ImGui_ImplSDL3_Shutdown();
+        if (m_renderer != nullptr) SDL_DestroyRenderer(m_renderer);
+    }
+
+    Renderer2d(Renderer2d const&) = delete;
+    Renderer2d& operator=(Renderer2d const&) = delete;
+
+    [[nodiscard]] bool supportsMouselook() const override { return false; }
+
+    void beginFrame() override {
+        ImGui_ImplSDLRenderer3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+    }
+
+    [[nodiscard]] Vec3d aimWorldPosition(ViewMode /*view_mode*/, bool /*fly_active*/,
+                                         Slice const& slice, float mouse_x,
+                                         float mouse_y) override {
+        return screenToWorld(m_camera, slice, mouse_x, mouse_y);
+    }
+
+    [[nodiscard]] std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) override {
+        return clampToMap(birdsEyeScreenToWorld(m_birds_eye, mouse_x, mouse_y));
+    }
+
+    void onMouseWheel(float wheel_y, ViewMode /*view_mode*/) override {
+        applyZoom(&m_camera, wheel_y, m_min_ppm);
+    }
+
+    void onSliceChanged(Slice const& slice) override {
+        m_min_ppm = minPixelsPerMm(*m_map, slice, m_width);
+        m_camera.pixels_per_mm = std::min(m_camera.pixels_per_mm, k_max_pixels_per_mm);
+        m_camera.pixels_per_mm = std::max(m_camera.pixels_per_mm, m_min_ppm);
+    }
+
+    void clearTrails() override {
+        m_trail.clear();
+        m_last_trail_tick_ns = -1;
+        m_projectile_trails.clear();
+        m_last_projectile_trail_tick_ns = -1;
+    }
+
+    void drawFrame(FrameScene const& s, HudState const& hud) override {
+        PlayerState const& snapshot = s.ego;
+        bool const playing = s.app_mode == AppMode::k_playing;
+        SDL_FColor const player_color = toFColor(s.ego_body_color);
+        SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
+
+        // Camera + trail bookkeeping (presentation-only, tick-gated).
+        double const slice_coord =
+            sliceCoordinate(s.slice, mmD(snapshot.position.x), mmD(snapshot.position.y));
+        followCamera(&m_camera, slice_coord, mmD(snapshot.position.z), *m_map, s.slice, m_width,
+                     m_height);
+        updateTrails(s);
+
+        // --- ImGui HUD overlays (composited over the world below) ---
+        drawPlayerDebugPanel(hud);
+        drawPingOverlay(hud);
+        drawFpsOverlay(hud);
+        drawStatusBars(hud, m_width, m_height);
+        drawSpeedGauge(hud, m_width, m_height);
+        drawWeaponHud(hud, m_width, m_height);
+        if (s.show_hit_marker) app::drawHitMarker(s.mouse_x, s.mouse_y);
+        if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
+        if (playing) drawDebugVectors(m_camera, s.slice, snapshot);
+        if (!playing) drawSpawnMarkers(s);
+        ImGui::Render();
+
+        // --- World ---
+        SDL_SetRenderDrawColor(m_renderer, 20, 20, 30, 255);
+        SDL_RenderClear(m_renderer);
+        if (playing) {
+            drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
+            drawStructureSlices(m_renderer, m_camera, *m_map, s.slice);
+            drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
+                      player_effect_color);
+            // Other agents under the ego so the player's capsule stays on top.
+            for (RenderAgent const& agent : s.agents) {
+                drawPlayer(m_renderer, m_camera, s.slice, agent.state, toFColor(agent.body_color),
+                           agent.name.c_str(), toFColor(agent.effect_color));
+            }
+            drawPlayer(m_renderer, m_camera, s.slice, snapshot, player_color, s.ego_name.c_str(),
+                       player_effect_color);
+            for (auto const& [id, entries] : m_projectile_trails) {
+                drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
+            }
+            drawProjectiles(m_renderer, m_camera, s.slice, s.projectiles);
+            drawExplosions(m_renderer, m_camera, s.slice, s.explosions, s.snapshot_ns);
+        } else {
+            Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
+            drawBirdsEyeView(m_renderer, m_birds_eye, *m_map, live_pick, s.mouse_x, s.mouse_y);
+        }
+
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+        SDL_RenderPresent(m_renderer);
+    }
+
+   private:
+    [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
+        double const half_w = m_map->width_m * 1000.0 / 2.0;
+        double const half_d = m_map->depth_m * 1000.0 / 2.0;
+        p.x = std::clamp(p.x, -half_w, half_w);
+        p.y = std::clamp(p.y, -half_d, half_d);
+        return p;
+    }
+
+    void updateTrails(FrameScene const& s) {
+        if (s.snapshot_ns != m_last_trail_tick_ns) {
+            m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.position)});
+            m_last_trail_tick_ns = s.snapshot_ns;
+        }
+        while (!m_trail.empty() &&
+               s.snapshot_ns - m_trail.front().timestamp_ns >= k_trail_history_retention_ns) {
+            m_trail.pop_front();
+        }
+        if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
+            for (ProjectileState const& p : s.projectiles) {
+                m_projectile_trails[p.id].push_back(
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
+            }
+            m_last_projectile_trail_tick_ns = s.snapshot_ns;
+        }
+        for (auto it = m_projectile_trails.begin(); it != m_projectile_trails.end();) {
+            std::deque<TrailEntry>& entries = it->second;
+            while (!entries.empty() &&
+                   s.snapshot_ns - entries.front().timestamp_ns >= k_trail_history_retention_ns) {
+                entries.pop_front();
+            }
+            if (entries.empty()) {
+                it = m_projectile_trails.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    void drawSpawnMarkers(FrameScene const& s) {
+        // Birds-eye is top-down: world (x, y) maps straight to screen.
+        for (SpawnMarker const& m : s.spawn_markers) {
+            float const cx = static_cast<float>(m_birds_eye.origin_screen_x +
+                                                m.origin.x * m_birds_eye.pixels_per_mm);
+            float const cy = static_cast<float>(m_birds_eye.origin_screen_y +
+                                                m.origin.y * m_birds_eye.pixels_per_mm);
+            app::drawSpawnMarkerScreen(
+                cx, cy, static_cast<float>(app::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
+                toColorU8(m.fill), toColorU8(m.ring), m.name.c_str(),
+                static_cast<float>(m.direction.x), static_cast<float>(m.direction.y));
+        }
+    }
+
+    SDL_Window* m_window = nullptr;
+    SDL_Renderer* m_renderer = nullptr;
+    GameMap const* m_map = nullptr;
+    int m_width = 0;
+    int m_height = 0;
+    Camera m_camera;
+    BirdsEyeCamera m_birds_eye;
+    double m_min_ppm = 0.0;
+
+    std::deque<TrailEntry> m_trail;
+    std::int64_t m_last_trail_tick_ns = -1;
+    std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
+    std::int64_t m_last_projectile_trail_tick_ns = -1;
+};
+
+}  // namespace
+
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width,
+                                           int height) {
+    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height);
+}
+
+}  // namespace fpsz

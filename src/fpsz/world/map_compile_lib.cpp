@@ -117,10 +117,13 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.half_z_mm = half[2];
     } else if (kind == "arc") {
         out.kind = StructureKind::k_arc;
-        out.radius_mm = readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
-        out.length_mm = readNumber(requireMember(s, "length_mm", "structure"), "structure.length_mm");
-        out.sweep_rad = readNumber(requireMember(s, "sweep_deg", "structure"), "structure.sweep_deg") *
-                        k_deg_to_rad;
+        out.radius_mm =
+            readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
+        out.length_mm =
+            readNumber(requireMember(s, "length_mm", "structure"), "structure.length_mm");
+        out.sweep_rad =
+            readNumber(requireMember(s, "sweep_deg", "structure"), "structure.sweep_deg") *
+            k_deg_to_rad;
         out.sweep_start_rad =
             optNumber(s, "sweep_start_deg", 0.0, "structure.sweep_start_deg") * k_deg_to_rad;
         out.arc_concave = optBool(s, "concave", true, "structure.concave");
@@ -132,10 +135,18 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     return out;
 }
 
+// Which ends of a vertical face an authored cell carries; the mask's 2/3/4
+// alphabet decoded, before it becomes WallCell records.
+struct WallEnds {
+    bool bottom = false;  // mask 2 (WALL_UP): the face rises from this layer
+    bool top = false;     // mask 3 (WALL_DOWN): the face arrives at this layer
+};
+
 // Central difference along one axis, degrading to a one-sided difference at a
 // grid edge or a NO-SURFACE hole neighbour (either side absent). Height inputs
 // are in millimetres; the result is a dimensionless slope (mm rise per mm run).
-double slopeAxis(std::optional<double> lo, std::optional<double> hi, double center, double cell_mm) {
+double slopeAxis(std::optional<double> lo, std::optional<double> hi, double center,
+                 double cell_mm) {
     if (lo && hi) return (*hi - *lo) / (2.0 * cell_mm);
     if (hi) return (*hi - center) / cell_mm;
     if (lo) return (center - *lo) / cell_mm;
@@ -153,15 +164,24 @@ struct MirrorAxes {
 
 MirrorAxes mirrorAxes(MirrorMode mode) {
     switch (mode) {
-        case MirrorMode::k_none: return {};
-        case MirrorMode::k_e: return {true, false, true, false};
-        case MirrorMode::k_w: return {true, false, false, false};
-        case MirrorMode::k_n: return {false, true, false, true};
-        case MirrorMode::k_s: return {false, true, false, false};
-        case MirrorMode::k_ne: return {true, true, true, true};
-        case MirrorMode::k_nw: return {true, true, false, true};
-        case MirrorMode::k_se: return {true, true, true, false};
-        case MirrorMode::k_sw: return {true, true, false, false};
+        case MirrorMode::k_none:
+            return {};
+        case MirrorMode::k_e:
+            return {true, false, true, false};
+        case MirrorMode::k_w:
+            return {true, false, false, false};
+        case MirrorMode::k_n:
+            return {false, true, false, true};
+        case MirrorMode::k_s:
+            return {false, true, false, false};
+        case MirrorMode::k_ne:
+            return {true, true, true, true};
+        case MirrorMode::k_nw:
+            return {true, true, false, true};
+        case MirrorMode::k_se:
+            return {true, true, true, false};
+        case MirrorMode::k_sw:
+            return {true, true, false, false};
     }
     return {};
 }
@@ -220,10 +240,134 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     return out;
 }
 
+// Wall records ---------------------------------------------------------------
+
+// A baked wall normal must be horizontal: the sim's plane solve and its
+// cell-boundary offset (physics/layer_contact.cpp) both treat a face as
+// vertical. WallCell stores a full 3-component normal so a tilted face costs no
+// format change, but baking one before that solve is generalized would silently
+// flatten it, so it is rejected here instead.
+constexpr double k_wall_normal_max_nz = 1e-6;
+
+// Turns each mirror-expanded wall END pair into a self-contained WallCell on the
+// layer holding its lower end: the record spans that layer's height up to the
+// paired layer's, and faces the opening it lines. Records land sorted by cell,
+// which is what findWallCell's binary search needs.
+void bakeWallRecords(std::vector<std::vector<WallEnds>> const& ends, std::uint32_t fw,
+                     std::uint32_t fh, GameMap* map) {
+    auto const at = [&](std::size_t i) {
+        return "(" + std::to_string(i % fw) + ", " + std::to_string(i / fw) + ")";
+    };
+
+    for (std::size_t li = 0; li + 1 < map->layers.size(); ++li) {
+        MapLayer& layer = map->layers[li];
+        MapLayer const& above = map->layers[li + 1];
+        for (std::size_t idx = 0; idx < ends[li].size(); ++idx) {
+            if (!ends[li][idx].bottom) continue;
+
+            // Outward normal into the opening: the summed direction to
+            // neighbouring hole cells, z-invariant along the wall.
+            std::int64_t const sx = static_cast<std::int64_t>(idx % fw);
+            std::int64_t const sy = static_cast<std::int64_t>(idx / fw);
+            double wx = 0.0;
+            double wy = 0.0;
+            for (std::int64_t dy = -1; dy <= 1; ++dy) {
+                for (std::int64_t dx = -1; dx <= 1; ++dx) {
+                    std::int64_t const nx_i = sx + dx;
+                    std::int64_t const ny_i = sy + dy;
+                    if ((dx == 0 && dy == 0) || nx_i < 0 || ny_i < 0 || nx_i >= fw || ny_i >= fh) {
+                        continue;
+                    }
+                    if (layer.kinds[static_cast<std::size_t>(ny_i) * fw + nx_i] !=
+                        CellKind::k_hole) {
+                        continue;
+                    }
+                    double const inv = 1.0 / std::sqrt(static_cast<double>(dx * dx + dy * dy));
+                    wx += static_cast<double>(dx) * inv;
+                    wy += static_cast<double>(dy) * inv;
+                }
+            }
+            double const wlen = std::sqrt(wx * wx + wy * wy);
+            if (wlen <= 1e-9) {
+                fail("bake: wall face on layer " + std::to_string(li) +
+                     " has no adjacent opening to face at pixel " + at(idx));
+            }
+
+            WallCell wall;
+            wall.cell = static_cast<std::uint32_t>(idx);
+            wall.bottom_m = layer.heights_m[idx];
+            wall.top_m = above.heights_m[idx];
+            wall.normal_x = static_cast<float>(wx / wlen);
+            wall.normal_y = static_cast<float>(wy / wlen);
+            wall.normal_z = 0.0f;
+            if (!std::isfinite(wall.bottom_m) || !std::isfinite(wall.top_m) ||
+                wall.top_m <= wall.bottom_m) {
+                fail("bake: wall face on layer " + std::to_string(li) + " does not rise to layer " +
+                     std::to_string(li + 1) + " at pixel " + at(idx));
+            }
+            layer.walls.push_back(wall);
+        }
+    }
+}
+
+// The invariants every consumer of a WallCell is allowed to assume: sorted by
+// cell, a unit normal, and that normal horizontal.
+void validateWallRecords(GameMap const& map) {
+    for (std::size_t li = 0; li < map.layers.size(); ++li) {
+        std::vector<WallCell> const& walls = map.layers[li].walls;
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            WallCell const& w = walls[i];
+            std::string const where = "layer " + std::to_string(li) + " wall " + std::to_string(i);
+            if (i > 0 && walls[i - 1].cell >= w.cell) fail("bake: " + where + " is out of order");
+            double const nx = w.normal_x;
+            double const ny = w.normal_y;
+            double const nz = w.normal_z;
+            if (std::abs(std::sqrt(nx * nx + ny * ny + nz * nz) - 1.0) > 1e-5) {
+                fail("bake: " + where + " has a non-unit normal");
+            }
+            if (std::abs(nz) > k_wall_normal_max_nz) {
+                fail("bake: " + where + " is not vertical");
+            }
+        }
+    }
+}
+
+// Layers stack bottom-up, and the sim reads that off heights alone: a column's
+// support is the highest face at or below the body and its ceiling the lowest at
+// or above. Two layers may TOUCH -- that is how a cavern closes, and how
+// cave.fpsmap's ceiling meets its floor -- but a layer authored BELOW the one
+// beneath it inverts the pair, handing the sim a "ground" under the floor with
+// an up normal that resolves a body downward into it. Nothing downstream can
+// detect that from a face, so it fails here, the way validateWallRecords makes
+// the verticality assumption fail at the seam rather than rot.
+//
+// Slack absorbs the float round-trip of two layers decoded from different
+// integer-mm affines onto the same height; a real crossing is orders of
+// magnitude deeper.
+constexpr double k_layer_cross_slack_m = 1e-4;
+
+void validateLayerOrder(GameMap const& map) {
+    for (std::size_t li = 1; li < map.layers.size(); ++li) {
+        MapLayer const& below = map.layers[li - 1];
+        MapLayer const& layer = map.layers[li];
+        if (layer.grid_width != below.grid_width) continue;  // dimensions fail earlier
+        for (std::size_t i = 0; i < layer.heights_m.size() && i < below.heights_m.size(); ++i) {
+            float const lower = below.heights_m[i];
+            float const upper = layer.heights_m[i];
+            if (!std::isfinite(lower) || !std::isfinite(upper)) continue;  // a hole is no face
+            if (upper >= lower - k_layer_cross_slack_m) continue;
+            fail("bake: layer " + std::to_string(li) + " dips below layer " +
+                 std::to_string(li - 1) + " at pixel (" + std::to_string(i % layer.grid_width) +
+                 ", " + std::to_string(i / layer.grid_width) + "): " + std::to_string(upper) +
+                 " m under " + std::to_string(lower) + " m");
+        }
+    }
+}
+
 // PNG (16-bit grayscale) encode + manifest serialize helpers (export path) ---
 
 std::array<std::uint32_t, 256> const& crcTable() {
-    static std::array<std::uint32_t, 256> const table = [] {
+    static std::array<std::uint32_t, 256> const k_table = [] {
         std::array<std::uint32_t, 256> t{};
         for (std::uint32_t n = 0; n < 256; ++n) {
             std::uint32_t c = n;
@@ -232,7 +376,7 @@ std::array<std::uint32_t, 256> const& crcTable() {
         }
         return t;
     }();
-    return table;
+    return k_table;
 }
 
 std::uint32_t crc32Png(unsigned char const* data, std::size_t len) {
@@ -292,17 +436,82 @@ std::vector<unsigned char> zlibStore(std::vector<unsigned char> const& raw) {
 
 char const* mirrorName(MirrorMode mode) {
     switch (mode) {
-        case MirrorMode::k_none: return "none";
-        case MirrorMode::k_n: return "n";
-        case MirrorMode::k_e: return "e";
-        case MirrorMode::k_s: return "s";
-        case MirrorMode::k_w: return "w";
-        case MirrorMode::k_ne: return "ne";
-        case MirrorMode::k_nw: return "nw";
-        case MirrorMode::k_se: return "se";
-        case MirrorMode::k_sw: return "sw";
+        case MirrorMode::k_none:
+            return "none";
+        case MirrorMode::k_n:
+            return "n";
+        case MirrorMode::k_e:
+            return "e";
+        case MirrorMode::k_s:
+            return "s";
+        case MirrorMode::k_w:
+            return "w";
+        case MirrorMode::k_ne:
+            return "ne";
+        case MirrorMode::k_nw:
+            return "nw";
+        case MirrorMode::k_se:
+            return "se";
+        case MirrorMode::k_sw:
+            return "sw";
     }
     return "none";
+}
+
+// The 2/3/4 kind-mask alphabet reconstructed for one layer, or empty when that
+// layer carries no wall end at all.
+std::vector<std::uint8_t> wallEndMask(GameMap const& map, std::size_t li) {
+    MapLayer const& layer = map.layers[li];
+    std::size_t const cells = static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
+    std::vector<std::uint8_t> mask(cells, 0);
+    bool any = false;
+    for (WallCell const& w : layer.walls) {
+        if (w.cell >= cells) continue;
+        mask[w.cell] = 2;
+        any = true;
+    }
+    if (li > 0) {
+        for (WallCell const& w : map.layers[li - 1].walls) {
+            if (w.cell >= cells) continue;
+            mask[w.cell] = mask[w.cell] == 2 ? 4 : 3;
+            any = true;
+        }
+    }
+    if (!any) return {};
+    return mask;
+}
+
+// 8-bit grayscale PNG -- the inverse of loadKindMaskPng, row order matching
+// writeHeightmapPng's.
+void writeKindMaskPng(std::string const& path, std::uint32_t width, std::uint32_t height,
+                      std::vector<std::uint8_t> const& mask) {
+    std::vector<unsigned char> raw;
+    raw.reserve(static_cast<std::size_t>(height) * (1 + width));
+    for (std::uint32_t row = 0; row < height; ++row) {
+        std::uint32_t const src = height - 1 - row;
+        raw.push_back(0);  // filter type: none
+        for (std::uint32_t x = 0; x < width; ++x) {
+            raw.push_back(mask[static_cast<std::size_t>(src) * width + x]);
+        }
+    }
+
+    std::vector<unsigned char> out = {137, 80, 78, 71, 13, 10, 26, 10};
+    std::vector<unsigned char> ihdr;
+    putBE32(ihdr, width);
+    putBE32(ihdr, height);
+    ihdr.push_back(8);  // bit depth
+    ihdr.push_back(0);  // color type: grayscale
+    ihdr.push_back(0);  // compression
+    ihdr.push_back(0);  // filter
+    ihdr.push_back(0);  // interlace
+    writeChunk(out, "IHDR", ihdr);
+    writeChunk(out, "IDAT", zlibStore(raw));
+    writeChunk(out, "IEND", {});
+
+    std::ofstream file(path, std::ios::binary);
+    if (!file) fail("cannot write PNG \"" + path + "\"");
+    file.write(reinterpret_cast<char const*>(out.data()), static_cast<std::streamsize>(out.size()));
+    if (!file) fail("write error for PNG \"" + path + "\"");
 }
 
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
@@ -344,9 +553,8 @@ ManifestSpec parseManifest(std::string const& json_text) {
 
     ManifestSpec spec;
     spec.name = optString(doc, "name", "", "manifest.name");
-    spec.cell_size_mm =
-        static_cast<double>(readInteger(requireMember(doc, "cell_size_mm", "manifest"),
-                                        "manifest.cell_size_mm"));
+    spec.cell_size_mm = static_cast<double>(
+        readInteger(requireMember(doc, "cell_size_mm", "manifest"), "manifest.cell_size_mm"));
     if (spec.cell_size_mm <= 0.0) fail("manifest.cell_size_mm must be > 0");
     spec.mirror = parseMirror(optString(doc, "mirror", "none", "manifest.mirror"));
 
@@ -358,10 +566,10 @@ ManifestSpec parseManifest(std::string const& json_text) {
         LayerSource src;
         src.heightmap_path = readString(requireMember(l, "heightmap", "layer"), "layer.heightmap");
         src.kind_mask_path = optString(l, "kind_mask", "", "layer.kind_mask");
-        src.z_zero_mm =
-            static_cast<double>(readInteger(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm"));
-        src.z_step_mm =
-            static_cast<double>(readInteger(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm"));
+        src.z_zero_mm = static_cast<double>(
+            readInteger(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm"));
+        src.z_step_mm = static_cast<double>(
+            readInteger(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm"));
         if (src.z_step_mm <= 0.0) fail("layer.z_step_mm must be > 0");
         spec.layers.push_back(std::move(src));
     }
@@ -462,10 +670,12 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         return "(" + std::to_string(i % width) + ", " + std::to_string(i / width) + ")";
     };
 
-    // Per-cell kind on the AUTHORED grid: a hole from the height sentinel (pixel
-    // 0 on layers past 0) or mask value 1; a wall from mask value 2; else a
-    // surface.
+    // Per-cell kind (surface or hole) and wall ENDS on the AUTHORED grid. A hole
+    // comes from the height sentinel (pixel 0 on layers past 0) or mask value 1;
+    // mask values 2/3/4 place the lower end, upper end, or both ends of a
+    // vertical face at an otherwise ordinary surface cell.
     std::vector<std::vector<CellKind>> kinds(images.size());
+    std::vector<std::vector<WallEnds>> ends(images.size());
     for (std::size_t li = 0; li < images.size(); ++li) {
         bool const holes_allowed = li > 0;
         bool const has_mask = li < kind_masks.size() && !kind_masks[li].empty();
@@ -473,16 +683,21 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
             fail("bake: kind mask " + std::to_string(li) + " sample count mismatch");
         }
         kinds[li].resize(cells);
+        ends[li].assign(cells, WallEnds{});
         for (std::size_t i = 0; i < cells; ++i) {
             std::uint8_t const m = has_mask ? kind_masks[li][i] : 0;
             bool const px_hole = holes_allowed && images[li].samples[i] == 0;
-            switch (m) {
-                case 2: kinds[li][i] = CellKind::k_wall_up; break;
-                case 3: kinds[li][i] = CellKind::k_wall_down; break;
-                case 4: kinds[li][i] = CellKind::k_wall_both; break;
-                default:
-                    kinds[li][i] = (m == 1 || px_hole) ? CellKind::k_hole : CellKind::k_surface;
-                    break;
+            ends[li][i] = WallEnds{m == 2 || m == 4, m == 3 || m == 4};
+            if (ends[li][i].bottom || ends[li][i].top) {
+                // A wall rides on a solid rim cell, so it needs that cell's own
+                // height; a NO-SURFACE sentinel there is an authoring error.
+                if (px_hole) {
+                    fail("bake: wall face on layer " + std::to_string(li) +
+                         " has the NO-SURFACE height sentinel at pixel " + pixel(i));
+                }
+                kinds[li][i] = CellKind::k_surface;
+            } else {
+                kinds[li][i] = (m == 1 || px_hole) ? CellKind::k_hole : CellKind::k_surface;
             }
         }
     }
@@ -504,25 +719,19 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         }
     }
     // A wall face connects a column between adjacent layers: WALL_UP on layer n
-    // (its upper end) must be paired by WALL_DOWN on layer n+1 (its lower end);
-    // k_wall_both carries both, so a shaft can stack through a middle layer.
-    auto const has_up = [](CellKind k) {
-        return k == CellKind::k_wall_up || k == CellKind::k_wall_both;
-    };
-    auto const has_down = [](CellKind k) {
-        return k == CellKind::k_wall_down || k == CellKind::k_wall_both;
-    };
+    // (its lower end) must be paired by WALL_DOWN on layer n+1 (its upper end);
+    // mask 4 carries both, so a shaft can stack through a middle layer.
     for (std::size_t i = 0; i < cells; ++i) {
-        if (has_down(kinds.front()[i])) {
+        if (ends.front()[i].top) {
             fail("bake: layer 0 has a WALL_DOWN with no layer below at pixel " + pixel(i));
         }
-        if (has_up(kinds.back()[i])) {
+        if (ends.back()[i].bottom) {
             fail("bake: top layer has a WALL_UP with no layer above at pixel " + pixel(i));
         }
     }
     for (std::size_t c = 0; c + 1 < images.size(); ++c) {
         for (std::size_t i = 0; i < cells; ++i) {
-            if (has_up(kinds[c][i]) != has_down(kinds[c + 1][i])) {
+            if (ends[c][i].bottom != ends[c + 1][i].top) {
                 fail("bake: wall face not paired between layers " + std::to_string(c) + " and " +
                      std::to_string(c + 1) + " at pixel " + pixel(i));
             }
@@ -539,6 +748,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
 
+    std::vector<std::vector<WallEnds>> final_ends(images.size());
     for (std::size_t li = 0; li < images.size(); ++li) {
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
@@ -546,15 +756,18 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         // Decode the authored layer to millimetres (hole -> NaN).
         std::vector<double> authored(cells);
         for (std::size_t i = 0; i < cells; ++i) {
-            authored[i] = kinds[li][i] == CellKind::k_hole
-                              ? std::numeric_limits<double>::quiet_NaN()
-                              : src.z_zero_mm + static_cast<double>(image.samples[i]) * src.z_step_mm;
+            authored[i] =
+                kinds[li][i] == CellKind::k_hole
+                    ? std::numeric_limits<double>::quiet_NaN()
+                    : src.z_zero_mm + static_cast<double>(image.samples[i]) * src.z_step_mm;
         }
 
-        // Reflect heights and kinds into the final grid (shared seam, so a
-        // W-wide image mirrors to 2W-1 samples) before baking normals.
+        // Reflect heights, kinds and wall ends into the final grid (shared seam,
+        // so a W-wide image mirrors to 2W-1 samples) before baking normals; a
+        // wall normal is derived from the FINAL grid, so it mirrors with it.
         std::vector<double> heights_mm(static_cast<std::size_t>(fw) * fh);
         std::vector<CellKind> final_kinds(static_cast<std::size_t>(fw) * fh);
+        final_ends[li].assign(static_cast<std::size_t>(fw) * fh, WallEnds{});
         for (std::uint32_t fy = 0; fy < fh; ++fy) {
             std::uint32_t const ay = authoredIndex(fy, height, axes.y, axes.y_seam_high);
             for (std::uint32_t fx = 0; fx < fw; ++fx) {
@@ -563,20 +776,17 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::size_t const f = static_cast<std::size_t>(fy) * fw + fx;
                 heights_mm[f] = authored[a];
                 final_kinds[f] = kinds[li][a];
+                final_ends[li][f] = ends[li][a];
             }
         }
 
-        // A surface's height gradient ignores hole and wall neighbours (they are
-        // not part of the horizontal surface).
-        auto surfaceAt = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
+        // A surface's height gradient ignores hole neighbours -- they are not
+        // part of the horizontal surface. A rim cell is: it has a real top.
+        auto surface_at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
             std::size_t const j = static_cast<std::size_t>(iy) * fw + ix;
             if (final_kinds[j] != CellKind::k_surface) return std::nullopt;
             return heights_mm[j];
-        };
-        auto isHole = [&](std::int64_t ix, std::int64_t iy) -> bool {
-            if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return false;
-            return final_kinds[static_cast<std::size_t>(iy) * fw + ix] == CellKind::k_hole;
         };
 
         MapLayer layer;
@@ -590,9 +800,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::size_t const idx = static_cast<std::size_t>(fy) * fw + fx;
                 std::int64_t const sx = fx;
                 std::int64_t const sy = fy;
-                CellKind const kind = final_kinds[idx];
 
-                if (kind == CellKind::k_hole) {
+                if (final_kinds[idx] == CellKind::k_hole) {
                     layer.heights_m[idx] = std::numeric_limits<float>::quiet_NaN();
                     layer.normals_xyz_m[idx * 3 + 0] = 0.0f;
                     layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
@@ -600,40 +809,13 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                     continue;
                 }
 
-                layer.heights_m[idx] = static_cast<float>(heights_mm[idx] / 1000.0);
-
-                if (kind == CellKind::k_wall_up || kind == CellKind::k_wall_down ||
-                    kind == CellKind::k_wall_both) {
-                    // Horizontal normal into the opening: the summed direction to
-                    // neighbouring hole cells (z-invariant along the wall).
-                    double wx = 0.0;
-                    double wy = 0.0;
-                    for (std::int64_t dy = -1; dy <= 1; ++dy) {
-                        for (std::int64_t dx = -1; dx <= 1; ++dx) {
-                            if ((dx == 0 && dy == 0) || !isHole(sx + dx, sy + dy)) continue;
-                            double const inv =
-                                1.0 / std::sqrt(static_cast<double>(dx * dx + dy * dy));
-                            wx += static_cast<double>(dx) * inv;
-                            wy += static_cast<double>(dy) * inv;
-                        }
-                    }
-                    double const wlen = std::sqrt(wx * wx + wy * wy);
-                    if (wlen > 1e-9) {
-                        layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(wx / wlen);
-                        layer.normals_xyz_m[idx * 3 + 1] = static_cast<float>(wy / wlen);
-                        layer.normals_xyz_m[idx * 3 + 2] = 0.0f;
-                    } else {  // a wall with no adjacent opening -- leave facing up
-                        layer.normals_xyz_m[idx * 3 + 0] = 0.0f;
-                        layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
-                        layer.normals_xyz_m[idx * 3 + 2] = 1.0f;
-                    }
-                    continue;
-                }
-
                 // Surface: up-facing central-difference normal.
+                layer.heights_m[idx] = static_cast<float>(heights_mm[idx] / 1000.0);
                 double const hc = heights_mm[idx];
-                double const dhdx = slopeAxis(surfaceAt(sx - 1, sy), surfaceAt(sx + 1, sy), hc, cell_mm);
-                double const dhdy = slopeAxis(surfaceAt(sx, sy - 1), surfaceAt(sx, sy + 1), hc, cell_mm);
+                double const dhdx =
+                    slopeAxis(surface_at(sx - 1, sy), surface_at(sx + 1, sy), hc, cell_mm);
+                double const dhdy =
+                    slopeAxis(surface_at(sx, sy - 1), surface_at(sx, sy + 1), hc, cell_mm);
                 double const nx = -dhdx;
                 double const ny = -dhdy;
                 double const len = std::sqrt(nx * nx + ny * ny + 1.0);
@@ -645,6 +827,9 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         map.layers.push_back(std::move(layer));
     }
 
+    validateLayerOrder(map);
+    bakeWallRecords(final_ends, fw, fh, &map);
+    validateWallRecords(map);
     map.structures = placeStructures(map, spec, axes);
     return map;
 }
@@ -794,6 +979,16 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.heightmap_path = png;
         src.z_zero_mm = q.z_zero_mm;
         src.z_step_mm = q.z_step_mm;
+
+        // A wall's two ends belong to the two layers it spans, so this layer's
+        // mask carries the lower end of its own records and the upper end of the
+        // layer below's. Holes need no mask -- the height sentinel carries them.
+        std::vector<std::uint8_t> mask = wallEndMask(map, li);
+        if (!mask.empty()) {
+            src.kind_mask_path = name + "_layer" + std::to_string(li) + "_kind.png";
+            writeKindMaskPng((std::filesystem::path(out_dir) / src.kind_mask_path).string(),
+                             map.layers[li].grid_width, map.layers[li].grid_height, mask);
+        }
         spec.layers.push_back(src);
     }
     spec.structures = map.structures;

@@ -1,5 +1,3 @@
-#include "src/fpsz/world/map_compile_lib.hpp"
-
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -9,6 +7,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/fpsz/world/map_compile_lib.hpp"
 #include "src/fpsz/world/map_data.hpp"
 #include "src/fpsz/world/structure_primitive.hpp"
 
@@ -172,6 +171,47 @@ TEST(MapCompileBake, RejectsMismatchedLayerDimensions) {
     EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
 }
 
+// --- bake: layer stacking ----------------------------------------------------
+
+// Two layers meeting is how a cavern closes with rock instead of a wall ring, so
+// coincident heights bake.
+TEST(MapCompileLayers, TouchingLayersBake) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> const images = {
+        makeImage(2, 2, {100, 100, 100, 100}),
+        makeImage(2, 2, {100, 100, 200, 300}),  // pixels 0 and 1 sit exactly on the floor
+        makeImage(2, 2, {500, 500, 500, 500}),
+    };
+    GameMap const map = bakeMap(spec, images);
+    ASSERT_EQ(map.layers.size(), 3u);
+    EXPECT_FLOAT_EQ(map.layers[1].heights_m[0], map.layers[0].heights_m[0]);
+}
+
+// A layer authored BELOW the one under it inverts the sim's support/ceiling
+// pair, and nothing downstream can tell that from a legal stack -- so it fails
+// at the seam, the way a non-vertical wall record does.
+TEST(MapCompileLayers, ALayerDippingBelowTheOneBeneathItFailsBake) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> const images = {
+        makeImage(2, 2, {100, 100, 100, 100}),
+        makeImage(2, 2, {100, 100, 100, 50}),  // one pixel 50 mm under the floor
+        makeImage(2, 2, {500, 500, 500, 500}),
+    };
+    EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
+}
+
+// A hole has no face, so it cannot cross anything: a layer punched through where
+// the one below rises past it still bakes.
+TEST(MapCompileLayers, AHoleIsNeverACrossing) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {2000.0, 1.0}});
+    std::vector<LayerImage> const images = {
+        makeImage(2, 2, {900, 100, 100, 100}),
+        makeImage(2, 2, {0, 200, 200, 200}),  // pixel 0 is the NO-SURFACE sentinel
+        makeImage(2, 2, {0, 500, 500, 500}),
+    };
+    EXPECT_NO_THROW(bakeMap(spec, images));
+}
+
 TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
     // A 3-layer cave with two separate exit shafts: identical holes in the
     // slab's ceiling/ground pair, with layer 0 (the floor) fully defined.
@@ -185,8 +225,8 @@ TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
         top[exit] = 0;
     }
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    GameMap const map = bakeMap(
-        spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
+    GameMap const map =
+        bakeMap(spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
 
     ASSERT_EQ(map.layers.size(), 3u);
     for (std::size_t i = 0; i < 25; ++i) {
@@ -199,9 +239,9 @@ TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
 
 // --- vertical connectors (kind-mask walls) ----------------------------------
 
-TEST(MapCompileWall, WalledShaftBakesHorizontalNormals) {
-    // 5x5, 3 layers: a central hole in the slab (L1/L2), ringed by wall cells
-    // that line the shaft. Layer 0 is the floor (no mask).
+// A ringed shaft: 5x5, 3 layers, a central hole in the slab (L1/L2) lined by
+// wall cells. Layer 0 is the floor (no mask).
+GameMap bakeRingedShaft() {
     std::vector<std::uint16_t> floor(25, 100);
     std::vector<std::uint16_t> ceiling(25, 500);
     std::vector<std::uint16_t> top(25, 600);
@@ -215,26 +255,65 @@ TEST(MapCompileWall, WalledShaftBakesHorizontalNormals) {
     }
 
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    GameMap const map = bakeMap(
-        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-        {{}, ring_up, ring_down});
+    return bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                   {{}, ring_up, ring_down});
+}
+
+TEST(MapCompileWall, WalledShaftBakesRecordsOnTheLayerHoldingTheLowerEnd) {
+    GameMap const map = bakeRingedShaft();
 
     ASSERT_EQ(map.layers.size(), 3u);
     EXPECT_EQ(map.layers[1].kinds[12], CellKind::k_hole);
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
-        EXPECT_EQ(map.layers[1].kinds[idx], CellKind::k_wall_up);
-        EXPECT_EQ(map.layers[2].kinds[idx], CellKind::k_wall_down);
-        float const nz = map.layers[1].normals_xyz_m[idx * 3 + 2];
-        float const nx = map.layers[1].normals_xyz_m[idx * 3 + 0];
-        float const ny = map.layers[1].normals_xyz_m[idx * 3 + 1];
-        EXPECT_NEAR(nz, 0.0f, 1e-6f);                             // horizontal face
-        EXPECT_NEAR(std::sqrt(nx * nx + ny * ny), 1.0f, 1e-5f);  // unit
+    // One record per ring cell, on the ceiling only, sorted by cell.
+    ASSERT_EQ(map.layers[1].walls.size(), 8u);
+    EXPECT_TRUE(map.layers[0].walls.empty());
+    EXPECT_TRUE(map.layers[2].walls.empty());
+
+    std::vector<std::uint32_t> const expected = {6, 7, 8, 11, 13, 16, 17, 18};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        WallCell const& wall = map.layers[1].walls[i];
+        EXPECT_EQ(wall.cell, expected[i]);
+        EXPECT_FLOAT_EQ(wall.bottom_m, 0.5f);  // the ceiling's own height
+        EXPECT_FLOAT_EQ(wall.top_m, 0.6f);     // the slab top it rises to
+        EXPECT_NEAR(wall.normal_z, 0.0f, 1e-6f);
+        EXPECT_NEAR(std::sqrt(wall.normal_x * wall.normal_x + wall.normal_y * wall.normal_y), 1.0f,
+                    1e-5f);
     }
     // North-of-centre wall cell faces due +y (toward the hole).
-    EXPECT_NEAR(map.layers[1].normals_xyz_m[7 * 3 + 0], 0.0f, 1e-6f);
-    EXPECT_NEAR(map.layers[1].normals_xyz_m[7 * 3 + 1], 1.0f, 1e-6f);
-    // Layer 0 stays an ordinary surface.
+    EXPECT_NEAR(map.layers[1].walls[1].normal_x, 0.0f, 1e-6f);
+    EXPECT_NEAR(map.layers[1].walls[1].normal_y, 1.0f, 1e-6f);
+}
+
+// The defect records delete: a rim cell keeps its own SURFACE normal and a
+// finite height on both layers, so the sim can see the ledge it walks on.
+TEST(MapCompileWall, RimCellKeepsItsSurfaceNormalAndHeight) {
+    GameMap const map = bakeRingedShaft();
+
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
+        for (std::size_t li : {std::size_t{1}, std::size_t{2}}) {
+            EXPECT_EQ(map.layers[li].kinds[idx], CellKind::k_surface) << idx;
+            EXPECT_TRUE(std::isfinite(map.layers[li].heights_m[idx])) << idx;
+            EXPECT_GT(map.layers[li].normals_xyz_m[idx * 3 + 2], 0.9f) << idx;
+        }
+    }
+    // Layer 0 stays an ordinary surface with no records.
     for (std::size_t i = 0; i < 25; ++i) EXPECT_EQ(map.layers[0].kinds[i], CellKind::k_surface);
+}
+
+TEST(MapCompileWall, WallWithNoAdjacentOpeningFailsBake) {
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    std::vector<std::uint8_t> up(25, 0);
+    std::vector<std::uint8_t> down(25, 0);
+    up[12] = 2;  // a wall cell with nothing to face
+    down[12] = 3;
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    EXPECT_THROW(
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                {{}, up, down}),
+        std::runtime_error);
 }
 
 TEST(MapCompileWall, UnpairedWallFailsBake) {
@@ -248,10 +327,104 @@ TEST(MapCompileWall, UnpairedWallFailsBake) {
     std::vector<std::uint8_t> none(25, 0);  // L2 lacks the matching walls
 
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    EXPECT_THROW(bakeMap(spec,
-                         {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                         {{}, ring, none}),
-                 std::runtime_error);
+    EXPECT_THROW(
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                {{}, ring, none}),
+        std::runtime_error);
+}
+
+// --- converging faces: closing a cavern with terrain ------------------------
+
+// A cavern ceiling curving DOWN to meet the floor rather than ending at a
+// vertical wall ring. Nothing in the format relates layer 1 to layer 0, so the
+// slab's own pairing rules are untouched: the holes still match, the walls
+// still bake, and the touching column is an ordinary surface on every layer.
+TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairing) {
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> top(25, 600);
+    // Ceiling ramps 500 -> 100 across the columns, meeting the floor at the last.
+    std::vector<std::uint16_t> ceiling(25, 0);
+    std::uint16_t const ramp[5] = {500, 400, 300, 200, 100};
+    for (std::size_t i = 0; i < 25; ++i) ceiling[i] = ramp[i % 5];
+    ceiling[12] = 0;  // the shaft still punched through the slab
+    top[12] = 0;
+    std::vector<std::uint8_t> ring_up(25, 0);
+    std::vector<std::uint8_t> ring_down(25, 0);
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
+        ring_up[idx] = 2;
+        ring_down[idx] = 3;
+    }
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    GameMap const map =
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                {{}, ring_up, ring_down});
+
+    ASSERT_EQ(map.layers.size(), 3u);
+    EXPECT_EQ(map.layers[1].walls.size(), 8u);
+    for (std::size_t i = 0; i < 25; ++i) {
+        bool const is_shaft = i == 12;
+        EXPECT_EQ(map.layers[1].kinds[i] == CellKind::k_hole, is_shaft) << i;
+        EXPECT_EQ(map.layers[2].kinds[i] == CellKind::k_hole, is_shaft) << i;
+    }
+    // The columns where the ceiling has landed on the floor: same height, both
+    // ordinary up-facing surfaces, and the compiler has nothing to say about it.
+    for (std::size_t i = 4; i < 25; i += 5) {
+        EXPECT_FLOAT_EQ(map.layers[1].heights_m[i], map.layers[0].heights_m[i]) << i;
+        EXPECT_GT(map.layers[1].normals_xyz_m[i * 3 + 2], 0.0f) << i;
+    }
+}
+
+// The authoring trap that convergence walks into: on layers past 0 the pixel
+// value 0 is the NO-SURFACE sentinel, so a ceiling authored down to the
+// bottom of its own encoding becomes a HOLE rather than a surface at that
+// height -- and the slab's hole masks then disagree, which is where it fails.
+// Curving a ceiling onto a floor at z_zero needs the layer's z_zero_mm shifted
+// down, not a height of 0.
+TEST(MapCompileConverging, CeilingReachingTheHeightSentinelBecomesAHoleAndFailsPairing) {
+    std::vector<std::uint16_t> floor(25, 0);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    ceiling[7] = 0;  // "descend to meet the floor at z = 0"
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    EXPECT_THROW(
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}),
+        std::runtime_error);
+
+    // The same geometry with the ceiling's own z_zero_mm shifted one step down
+    // bakes: height 0 is then pixel 1, and the sentinel is free again.
+    ManifestSpec const shifted = specWithLayers(4000.0, {{0.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}});
+    std::vector<std::uint16_t> lifted = ceiling;
+    for (std::uint16_t& s : lifted) s += 1;
+    GameMap const map =
+        bakeMap(shifted, {makeImage(5, 5, floor), makeImage(5, 5, lifted), makeImage(5, 5, top)});
+    EXPECT_EQ(map.layers[1].kinds[7], CellKind::k_surface);
+    EXPECT_FLOAT_EQ(map.layers[1].heights_m[7], map.layers[0].heights_m[7]);
+}
+
+// The other convergence, and the one the wall validation does catch: a shaft
+// lined where the SLAB's own two faces have pinched to zero thickness has no
+// vertical span to be, so the record is rejected instead of baked degenerate.
+TEST(MapCompileConverging, WallWhereTheSlabPinchesToZeroThicknessFailsBake) {
+    std::vector<std::uint16_t> floor(25, 100);
+    std::vector<std::uint16_t> ceiling(25, 500);
+    std::vector<std::uint16_t> top(25, 600);
+    ceiling[12] = 0;
+    top[12] = 0;
+    top[7] = 500;  // the slab closed up at one rim cell: top == ceiling
+    std::vector<std::uint8_t> ring_up(25, 0);
+    std::vector<std::uint8_t> ring_down(25, 0);
+    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
+        ring_up[idx] = 2;
+        ring_down[idx] = 3;
+    }
+
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    EXPECT_THROW(
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
+                {{}, ring_up, ring_down}),
+        std::runtime_error);
 }
 
 // --- parse: structures round-trip -------------------------------------------
@@ -304,13 +477,13 @@ TEST(MapCompileParse, RoundTripsFieldsAndConvertsAngles) {
 
 TEST(MapCompileParse, AppliesStructureDefaults) {
     // An arc with only its required fields keeps the primitive defaults.
-    constexpr char const* text = R"json(
+    constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000,
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
       "structures": [
         { "kind": "arc", "center_mm": [0, 0, 0], "radius_mm": 1000, "sweep_deg": 180.0,
           "length_mm": 5000 } ] })json";
-    ManifestSpec const spec = parseManifest(text);
+    ManifestSpec const spec = parseManifest(k_text);
     ASSERT_EQ(spec.structures.size(), 1u);
     StructurePrimitive const& arc = spec.structures[0];
     EXPECT_DOUBLE_EQ(arc.yaw_rad, 0.0);
@@ -326,32 +499,32 @@ TEST(MapCompileParse, AppliesStructureDefaults) {
 // --- parse: rejections -------------------------------------------------------
 
 TEST(MapCompileParse, RejectsUnknownKind) {
-    constexpr char const* text = R"json(
+    constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
       "structures": [ { "kind": "sphere", "center_mm": [0,0,0] } ] })json";
-    EXPECT_THROW(parseManifest(text), std::runtime_error);
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
 }
 
 TEST(MapCompileParse, RejectsMissingRequiredField) {
-    constexpr char const* text =
+    constexpr char const* k_text =
         R"json({ "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
-    EXPECT_THROW(parseManifest(text), std::runtime_error);  // no cell_size_mm
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);  // no cell_size_mm
 }
 
 TEST(MapCompileParse, RejectsFractionalScale) {
-    constexpr char const* text =
+    constexpr char const* k_text =
         R"json({ "cell_size_mm": 4000.5,
                  "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
-    EXPECT_THROW(parseManifest(text), std::runtime_error);
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
 }
 
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
-    constexpr char const* text = R"json(
+    constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "mirror": "ne",
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
       "structures": [ { "kind": "box", "center_mm": [1000, 0, 0], "half_mm": [1, 1, 1],
                         "ground_relative": true, "mirror": false } ] })json";
-    ManifestSpec const spec = parseManifest(text);
+    ManifestSpec const spec = parseManifest(k_text);
     EXPECT_EQ(spec.mirror, MirrorMode::k_ne);
     ASSERT_EQ(spec.placements.size(), 1u);
     EXPECT_TRUE(spec.placements[0].ground_relative);
@@ -485,6 +658,30 @@ TEST(MapCompileExport, SerializeRoundTripsThroughParse) {
     EXPECT_EQ(p.structures[1].arc_edge, ArcEdge::k_rounded);
     EXPECT_FALSE(p.structures[1].arc_concave);
     EXPECT_TRUE(p.placements[1].ground_relative);
+}
+
+TEST(MapCompileExport, ExportCompileRoundTripsHolesAndWalls) {
+    GameMap const src = bakeRingedShaft();
+
+    std::string const dir = tempDir() + "/exp_walls";
+    exportMap(src, dir, "w");
+    GameMap const re = compileMap(dir + "/w.json");
+
+    ASSERT_EQ(re.layers.size(), 3u);
+    for (std::size_t li = 0; li < 3; ++li) {
+        EXPECT_EQ(re.layers[li].kinds, src.layers[li].kinds) << "layer " << li;
+        ASSERT_EQ(re.layers[li].walls.size(), src.layers[li].walls.size()) << "layer " << li;
+        for (std::size_t i = 0; i < re.layers[li].walls.size(); ++i) {
+            WallCell const& a = src.layers[li].walls[i];
+            WallCell const& b = re.layers[li].walls[i];
+            EXPECT_EQ(b.cell, a.cell);
+            EXPECT_FLOAT_EQ(b.normal_x, a.normal_x);
+            EXPECT_FLOAT_EQ(b.normal_y, a.normal_y);
+            // Heights survive the 16-bit quantization to within half a step.
+            EXPECT_LE(std::abs(b.bottom_m - a.bottom_m) * 1000.0, 1.0);
+            EXPECT_LE(std::abs(b.top_m - a.top_m) * 1000.0, 1.0);
+        }
+    }
 }
 
 TEST(MapCompileExport, ExportCompileRoundTripsMap) {

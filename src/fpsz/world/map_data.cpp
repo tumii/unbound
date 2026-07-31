@@ -22,8 +22,10 @@ namespace {
 //     uint32  grid_height
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
-//     grid_width*grid_height bytes: uint8 cell_kind
-//       (0 surface, 1 hole, 2 wall-up, 3 wall-down, 4 wall-both)
+//     grid_width*grid_height bytes: uint8 cell_kind (0 surface, 1 hole)
+//     uint32  wall_count
+//     per wall (ascending by cell):
+//       uint32 cell, float bottom_m, float top_m, float normal_x/y/z
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
@@ -35,9 +37,9 @@ namespace {
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a
-// hole additionally carries a NaN height_m and a wall a horizontal normal.
-// Layer 0 is always all-surface. No endianness/architecture portability is
-// attempted; this is a local dev asset, not a distributed format.
+// hole additionally carries a NaN height_m. Layer 0 is always all-surface. No
+// endianness/architecture portability is attempted; this is a local dev asset,
+// not a distributed format.
 constexpr char k_magic[8] = {'F', 'P', 'S', 'Z', 'M', 'A', 'P', 'D'};
 
 template <typename T>
@@ -94,6 +96,15 @@ void saveMap(GameMap const& map, std::string const& path) {
                                           ? static_cast<std::uint8_t>(layer.kinds[i])
                                           : static_cast<std::uint8_t>(CellKind::k_surface);
             writeRaw(out, kind);
+        }
+        writeRaw(out, static_cast<std::uint32_t>(layer.walls.size()));
+        for (WallCell const& wall : layer.walls) {
+            writeRaw(out, wall.cell);
+            writeRaw(out, wall.bottom_m);
+            writeRaw(out, wall.top_m);
+            writeRaw(out, wall.normal_x);
+            writeRaw(out, wall.normal_y);
+            writeRaw(out, wall.normal_z);
         }
     }
 
@@ -156,6 +167,17 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, kind);
             layer.kinds[i] = static_cast<CellKind>(kind);
         }
+        std::uint32_t wall_count = 0;
+        readRaw(in, wall_count);
+        layer.walls.resize(wall_count);
+        for (WallCell& wall : layer.walls) {
+            readRaw(in, wall.cell);
+            readRaw(in, wall.bottom_m);
+            readRaw(in, wall.top_m);
+            readRaw(in, wall.normal_x);
+            readRaw(in, wall.normal_y);
+            readRaw(in, wall.normal_z);
+        }
     }
 
     std::uint32_t structure_count = 0;
@@ -186,6 +208,13 @@ GameMap loadMap(std::string const& path) {
     }
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;
+}
+
+WallCell const* findWallCell(MapLayer const& layer, std::uint32_t cell) {
+    auto const it = std::lower_bound(layer.walls.begin(), layer.walls.end(), cell,
+                                     [](WallCell const& w, std::uint32_t c) { return w.cell < c; });
+    if (it == layer.walls.end() || it->cell != cell) return nullptr;
+    return &*it;
 }
 
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {

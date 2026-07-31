@@ -83,9 +83,16 @@ struct PlayerState {
     // mispredict the reconcile, so it rides the wire (unlike WorldState::
     // constraint, which is session-constant). See serialization.cpp.
     bool structure_supported = false;
-    // The outward normal of the structure face this agent was attached to last
-    // tick -- meaningful only when `structure_supported`. Names the frame the
-    // ride is in, so a continued ride is judged by whether the attachment can
+    // Shaft-wall attachment latch: the same thing for a map wall cell (a
+    // vertical face lining a shaft, ridden by its baked horizontal normal), kept
+    // apart from structure_supported so neither subsystem's hysteresis widens
+    // the other's band. At most one of the two is set in a tick. Authoritative
+    // movement state, so it rides the wire for the same reason.
+    bool wall_supported = false;
+    // The outward normal of the structure or shaft-wall face this agent was
+    // attached to last tick -- meaningful only when `structure_supported` or
+    // `wall_supported`. Names the frame the ride is in, so a continued ride is
+    // judged by whether the attachment can
     // hold it (physics_world.hpp's requiredAttachPull) rather than by any angle
     // cap, while a fresh grab still refuses an overhang. Quantized
     // (k_attach_normal_scale) so it is authoritative fixed-point state and rides

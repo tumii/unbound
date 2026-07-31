@@ -1,64 +1,106 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
-#include <imgui_impl_sdlrenderer3.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <deque>
 #include <exception>
-#include <map>
-#include <numbers>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
 #include "src/fpsz/app/binding_resolve.hpp"
 #include "src/fpsz/app/config_menu.hpp"
-#include "src/fpsz/app/entity_effects.hpp"
-#include "src/fpsz/app/entity_visual_tuning.hpp"
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
-#include "src/fpsz/app/hud_overlays.hpp"
 #include "src/fpsz/app/net_launch.hpp"
-#include "src/fpsz/app/projectile_tracer.hpp"
 #include "src/fpsz/app/session.hpp"
 #include "src/fpsz/app/spawn_marker.hpp"
-#include "src/fpsz/app/suit_render.hpp"
-#include "src/fpsz/app/view_cameras.hpp"
 #include "src/fpsz/app/view_tuning.hpp"
 #include "src/fpsz/audio/sound.hpp"
 #include "src/fpsz/audio/sound_player.hpp"
 #include "src/fpsz/config/game_config.hpp"
+#include "src/fpsz/core/units.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
-#include "src/fpsz/physics/surface_contact.hpp"
-#include "src/fpsz/render/hud.hpp"
-#include "src/fpsz/render/renderer.hpp"
-#include "src/fpsz/render/visuals.hpp"
-#include "src/fpsz/render3d/camera3d.hpp"
-#include "src/fpsz/render3d/entity_renderer.hpp"
-#include "src/fpsz/render3d/gpu_context.hpp"
-#include "src/fpsz/render3d/heightfield_pick.hpp"
-#include "src/fpsz/render3d/star_renderer.hpp"
-#include "src/fpsz/render3d/structure_renderer.hpp"
-#include "src/fpsz/render3d/terrain_renderer.hpp"
+#include "src/fpsz/render_api/renderer.hpp"
 #include "src/fpsz/serve/config_server.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
-// The app shell: SDL/ImGui window, input sampling, and the render loop.
-// app/session.{hpp,cpp} holds the per-net-role simulation threads; all three
-// feed the same snapshot buffers, so this file is identical for every mode.
+// The app shell: SDL/ImGui window, input sampling, the event loop, and the
+// per-frame FrameScene assembly it hands to the abstract render_api Renderer.
+// The concrete 2D (SDL_Renderer) / 3D (SDL_GPU) backend is a build-time choice
+// (see //src/fpsz/render_api:backend); the shell never touches SDL_Renderer,
+// SDL_GPU, the cameras, the trails or the pick math -- the backend owns all of
+// that behind the Renderer seam. app/session.{hpp,cpp} holds the per-net-role
+// simulation threads; all three feed the same snapshot buffers, so this file is
+// identical for every mode.
 
 using namespace fpsz::app;
+
+namespace {
+
+// Whether this build links BOTH backends, so the runtime X/Z hot-swap is
+// possible. A single-backend build compiles the swap out (make_renderer only
+// ever returns the linked backend).
+#if defined(FPSZ_HAVE_2D) && defined(FPSZ_HAVE_3D)
+constexpr bool k_can_hot_swap = true;
+#else
+constexpr bool k_can_hot_swap = false;
+#endif
+
+// Neutral bot tints (SDL-free), the RenderColor analogue of the 2D/3D backends'
+// old k_bot_color / k_bot_effect_color -- an agent with no roster entry.
+constexpr fpsz::RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
+constexpr fpsz::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
+
+[[nodiscard]] fpsz::RenderColor rgbColor(int r, int g, int b) {
+    return fpsz::RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
+                             static_cast<float>(b) / 255.0f, 1.0f};
+}
+
+[[nodiscard]] fpsz::Vec3d feetMm(fpsz::PlayerState const& state) {
+    return fpsz::Vec3d{static_cast<double>(fpsz::toMillimeters(state.position.x)),
+                       static_cast<double>(fpsz::toMillimeters(state.position.y)),
+                       static_cast<double>(fpsz::toMillimeters(state.position.z))};
+}
+
+// Roster lookup by agent id (names/colors for real players; nullptr => a bot).
+[[nodiscard]] fpsz::PlayerTag const* findTag(std::vector<fpsz::PlayerTag> const& roster,
+                                             std::uint64_t agent_id) {
+    for (fpsz::PlayerTag const& tag : roster) {
+        if (tag.agent_id == agent_id) return &tag;
+    }
+    return nullptr;
+}
+
+// Bot nameplate/scoreboard name -- derived locally on every machine, no
+// transmission. Mirrors app::botName (kept local so the shell needs no
+// render3d-tied helper).
+[[nodiscard]] char const* botName(fpsz::SuitType suit_type) {
+    switch (suit_type) {
+        case fpsz::SuitType::k_light:
+            return "bot_light";
+        case fpsz::SuitType::k_medium:
+            return "bot_medium";
+        case fpsz::SuitType::k_heavy:
+            return "bot_heavy";
+    }
+    return "bot";
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
     // A bootstrap parse just for the flags needed before the config loads
@@ -150,17 +192,14 @@ int main(int argc, char** argv) {
     constexpr fpsz::WeaponType k_weapon_slots[5] = {
         fpsz::WeaponType::k_melee, fpsz::WeaponType::k_chaingun, fpsz::WeaponType::k_disc_launcher,
         fpsz::WeaponType::k_grenade_launcher, fpsz::WeaponType::k_mortar};
-    // Mutable: refreshed on a config-menu identity edit (see the
-    // local_identity diff, right after drawConfigMenu below) so the ego's own
-    // capsule/trail tint updates live, with no restart.
-    SDL_FColor player_color{static_cast<float>(config.player_color_r) / 255.0f,
-                            static_cast<float>(config.player_color_g) / 255.0f,
-                            static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
-    // Skiing-glow / jet-trail tint (see render/visuals.hpp), from the same
-    // config the roster carries to remote machines.
-    SDL_FColor player_effect_color{static_cast<float>(config.effect_color_r) / 255.0f,
-                                   static_cast<float>(config.effect_color_g) / 255.0f,
-                                   static_cast<float>(config.effect_color_b) / 255.0f, 1.0f};
+    // Mutable: refreshed on a config-menu identity edit (see the local_identity
+    // diff, right after drawConfigMenu below) so the ego's own capsule/trail
+    // tint updates live, with no restart. SDL-free RenderColor -- the backend
+    // converts to its own color type.
+    fpsz::RenderColor player_color =
+        rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
+    fpsz::RenderColor player_effect_color =
+        rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
 
     // Runtime state, not a launch constant: the X/Z view keys hot-swap the
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
@@ -204,32 +243,15 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // The 3D path (render_mode = 3d) opens a plain window and drives it with
-    // the SDL_GPU device; the 2D path keeps the SDL_Renderer slice view. Only
-    // the window/backend setup and the present differ -- input, sim stepping,
-    // sound and the HUD are shared below.
-    SDL_Window* window = nullptr;
-    SDL_Renderer* renderer = nullptr;
-    if (render3d) {
-        window = SDL_CreateWindow("fpsz poc", window_width, window_height, 0);
-        if (window == nullptr) {
-            std::printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
-            SDL_Quit();
-            return 1;
-        }
-    } else {
-        if (!SDL_CreateWindowAndRenderer("fpsz poc", window_width, window_height, 0, &window,
-                                         &renderer)) {
-            std::printf("SDL_CreateWindowAndRenderer failed: %s\n", SDL_GetError());
-            SDL_Quit();
-            return 1;
-        }
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);  // needed for the fading trail
+    // One plain window for the whole run; each backend attaches its own
+    // SDL_Renderer / SDL_GPU device to it (and cycles the ImGui backend), so a
+    // runtime 2D<->3D swap never re-creates the window.
+    SDL_Window* window = SDL_CreateWindow("fpsz poc", window_width, window_height, 0);
+    if (window == nullptr) {
+        std::printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
     }
-
-    fpsz::Camera camera = fpsz::makeDefaultCamera(window_width, window_height);
-    fpsz::BirdsEyeCamera const birds_eye_camera =
-        fpsz::makeBirdsEyeCamera(map, window_width, window_height);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -238,90 +260,42 @@ int main(int argc, char** argv) {
     // click-release without dragging turns the widget into a text box, so a
     // value can be typed exactly instead of only dragged.
     ImGui::GetIO().ConfigDragClickToInputText = true;
-    // The GPU context (3D path) owns its ImGui SDLGPU3 backend init/shutdown.
-    // The 2D path keeps the SDL_Renderer ImGui backend, unchanged.
-    std::optional<fpsz::render3d::GpuContext> gpu;
-    // The terrain draw pass: built once from the map after the GPU device
-    // exists, matching the swapchain color format + the context's depth
-    // format. 3D path only.
-    std::optional<fpsz::render3d::TerrainRenderer> terrain_renderer;
-    // The structure draw pass: boxes/wedges/pipes from the map's structure
-    // list, drawn after terrain. Inert scenery this phase. 3D path only.
-    std::optional<fpsz::render3d::StructureRenderer> structure_renderer;
-    // The entity draw pass: capsules/spheres for players, projectiles,
-    // explosions and trails. Its canonical per-suit capsule meshes are sized
-    // from the suit table here at the boundary (order must match
-    // suitMeshIndex above). 3D path only.
-    std::optional<fpsz::render3d::EntityRenderer> entity_renderer;
-    // Fixed background star field, drawn first each frame (before terrain)
-    // as a relative-speed cue. 3D path only.
-    std::optional<fpsz::render3d::StarRenderer> star_renderer;
-    // Brings up the whole 3D backend on the shared window: the GPU context
-    // (which claims the window and inits the ImGui SDLGPU3 backend) plus the
-    // three scene renderers. Shared by the launch path and the runtime swap;
-    // any emplace can throw, and the caller owns the cleanup/fallback. The
-    // capsule mesh order must match suitMeshIndex (light, medium, heavy).
-    auto const init_3d_renderers = [&] {
-        gpu.emplace(window);
-        terrain_renderer.emplace(gpu->device(), gpu->colorTargetFormat(),
-                                 fpsz::render3d::k_depth_format, map);
-        structure_renderer.emplace(gpu->device(), gpu->colorTargetFormat(),
-                                   fpsz::render3d::k_depth_format, map);
-        entity_renderer.emplace(gpu->device(), gpu->colorTargetFormat(),
-                                fpsz::render3d::k_depth_format,
-                                std::array<fpsz::render3d::EntityRenderer::CapsuleDims,
-                                           fpsz::render3d::EntityRenderer::k_suit_mesh_count>{
-                                    capsuleDimsForSuit(fpsz::SuitType::k_light),
-                                    capsuleDimsForSuit(fpsz::SuitType::k_medium),
-                                    capsuleDimsForSuit(fpsz::SuitType::k_heavy)});
-        star_renderer.emplace(gpu->device(), gpu->colorTargetFormat(),
-                              fpsz::render3d::k_depth_format);
+
+    // Clamp the launch backend to what this build actually links. A single-
+    // backend build (--//src/fpsz/render_api:backend=2d|3d) links exactly one;
+    // the default `both` keeps the configured default and the X/Z hot-swap.
+#if !defined(FPSZ_HAVE_2D)
+    render3d = true;
+#endif
+#if !defined(FPSZ_HAVE_3D)
+    render3d = false;
+#endif
+    // The build-time renderer factory: the shell only ever calls the leg that
+    // is actually linked (the other #if is compiled out, so its symbol is never
+    // referenced in a single-backend build). Each backend owns its SDL device +
+    // ImGui backend lifecycle in its ctor/dtor.
+    auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<fpsz::Renderer> {
+#if defined(FPSZ_HAVE_3D)
+        if (want_3d) return fpsz::create3dRenderer(window, map, window_width, window_height);
+#endif
+#if defined(FPSZ_HAVE_2D)
+        if (!want_3d) return fpsz::create2dRenderer(window, map, window_width, window_height);
+#endif
+        (void)want_3d;
+        return nullptr;
     };
-    // Tears down every 3D renderer + the GPU context (its destructor waits for
-    // GPU idle, shuts down the ImGui SDLGPU3 + platform backends, and releases
-    // the window). Safe on partially-constructed state (reset on an empty
-    // optional is a no-op), so it doubles as the swap-failure cleanup.
-    auto const teardown_3d_renderers = [&] {
-        star_renderer.reset();
-        entity_renderer.reset();
-        structure_renderer.reset();
-        terrain_renderer.reset();
-        gpu.reset();
-    };
-    // Brings up the 2D backend on the already-created window: a fresh
-    // SDL_Renderer (blend mode on for the fading trail) plus the ImGui
-    // SDLRenderer3 backend. Mirrors the launch 2D path; used by the runtime
-    // swap (the launch path itself uses SDL_CreateWindowAndRenderer above).
-    auto const init_2d_backend = [&] {
-        renderer = SDL_CreateRenderer(window, nullptr);
-        if (renderer == nullptr) {
-            throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
-        }
-        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-        ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-        ImGui_ImplSDLRenderer3_Init(renderer);
-    };
-    if (render3d) {
-        try {
-            init_3d_renderers();
-        } catch (std::exception const& e) {
-            std::printf("GPU init failed: %s\n", e.what());
-            teardown_3d_renderers();
-            ImGui::DestroyContext();
-            SDL_DestroyWindow(window);
-            SDL_Quit();
-            return 1;
-        }
-    } else {
-        ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-        ImGui_ImplSDLRenderer3_Init(renderer);
+    std::unique_ptr<fpsz::Renderer> renderer;
+    try {
+        renderer = make_renderer(render3d);
+    } catch (std::exception const& e) {
+        std::printf("Renderer init failed: %s\n", e.what());
+        ImGui::DestroyContext();
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 1;
     }
 
     fpsz::Slice active_slice;  // origin (0,0), direction +x: the original default
-    // Recomputed on every respawn (below): the zoomed-out-fully scale
-    // depends on the slice's actual in-map segment, which changes with
-    // the slice's origin/angle.
-    double min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
     fpsz::PlayerState const initial_state =
         fpsz::makeSpawnState(map, 0.0, 0.0, fpsz::SuitType::k_light);
 
@@ -421,24 +395,10 @@ int main(int argc, char** argv) {
     auto fps_window_start = std::chrono::steady_clock::now();
     auto const start_time = std::chrono::steady_clock::now();
 
-    // Deques, not vectors: entries expire strictly oldest-first, so pruning is
-    // pop_front -- a vector's erase(begin()) shuffled the whole tail each tick.
-    std::deque<fpsz::TrailEntry> trail;
-    std::int64_t last_trail_tick_ns = -1;
-    // Retained/pruned by fpsz::k_trail_history_retention_ns (render/visuals.hpp,
-    // shared with renderer.cpp); per-kind draw windows clip within it.
-
-    // One trail per live projectile, keyed by ProjectileState::id so
-    // entries accumulate correctly across frames even as other
-    // projectiles spawn/expire and shift the snapshot vector's indices.
-    // A trail is only erased once it has no entries left of its own
-    // (i.e. it's allowed to fade out for up to k_trail_history_retention_ns
-    // even after its ball has despawned), not the instant the ball is gone.
-    std::map<std::uint64_t, std::deque<fpsz::TrailEntry>> projectile_trails;
-    std::int64_t last_projectile_trail_tick_ns = -1;
-    // Wall-clock (steady, via now_ns) at which the currently-displayed snapshot
-    // arrived, plus the tick it names: together they drive the sub-tick
-    // interpolation fraction that glides the projectile head between ticks.
+    // Sub-tick interpolation seam handed to the backend each frame: when the
+    // currently-displayed snapshot's tick first arrived (steady, via now_ns)
+    // and the tick it names. The backend glides projectile heads across the
+    // tick from these; it owns the trail history itself.
     std::int64_t snapshot_arrival_ns = -1;
     std::int64_t last_snapshot_ns = -1;
 
@@ -476,11 +436,12 @@ int main(int argc, char** argv) {
     std::int64_t respawn_fire_at_ns = -1;
     fpsz::Vec3d pending_respawn_point{0.0, 0.0, 0.0};
     fpsz::Vec3d pending_respawn_direction{1.0, 0.0, 0.0};
-    // During the countdown (3D path) the view is a third-person camera anchored
-    // at the chosen spawn, and a secondary-colored translucent sphere marks the
-    // spot. Both are built by confirm_respawn and cleared when do_respawn fires.
-    fpsz::render3d::Camera3D spawn_preview_camera;
-    fpsz::render3d::Vec3 spawn_preview_sphere_pos{};
+    // During the countdown (3D path) the backend frames a third-person preview
+    // camera anchored at the chosen spawn and marks the spot with a translucent
+    // ghost sphere; the shell hands it the spawn's feet position + facing here.
+    // Built by confirm_respawn, cleared when do_respawn fires.
+    fpsz::Vec3d spawn_preview_point{0.0, 0.0, 0.0};
+    double spawn_preview_heading = 0.0;
     // The map-select screen was opened via bind_map (default M) while alive:
     // confirming there re-picks the NEXT spawn/loadout non-destructively (no
     // RespawnRequest, no countdown), leaving the current ego untouched. False
@@ -507,119 +468,48 @@ int main(int argc, char** argv) {
     //   W/A/S/D      forward / left / back / right, relative to yaw
     //   Space / E    up;  C / Q  down
     //   Left Shift   speed boost
-    // NOTE: the sim still samples WASD every tick, so the ego keeps moving
-    // while you fly -- accepted for this debug stage.
-    fpsz::render3d::Camera3D fly_camera;
-    fly_camera.position = {0.0, -200'000.0, 300'000.0};  // south of + above center
-    fly_camera.yaw = 1.5707963267948966;                 // +pi/2: face +y (map center)
-    fly_camera.pitch = -0.6;                             // tilt down so terrain fills view
-    fly_camera.far_mm = 3'000'000.0;  // 3 km: see across the 800 m map through the fog
+    // The camera + its WASD/mouse integration live in the 3D backend now; the
+    // shell only owns this on/off intent (fed via FrameScene) and gates the
+    // toggle on a backend that supports it.
     bool fly_active = false;
-    std::int64_t last_fly_ns = -1;
     // F3-toggled 3D debug overlay: the corner force widget + at-ego
     // ground-normal line. Default ON.
     bool debug3d_visible = true;
 
-    // Gameplay chase camera, 3D path only. Follows the ego along the slice
-    // each frame; the mouse wheel dollies its perpendicular distance in/out
-    // (replacing the 2D applyZoom in play mode). It is the active view while
-    // playing; F5's fly camera overrides it while active (a debug mode). The
-    // cursor stays a normal visible aim pointer in chase mode -- relative mouse
-    // mode is fly-cam-only.
-    fpsz::render3d::Camera3D chase_camera;
-    double chase_distance_mm = k_chase_distance_default_mm;
-    updateChaseCamera(&chase_camera, toRenderVec3(initial_state.position), active_slice,
-                      chase_distance_mm);
-    // Last valid 3D aim point, held when a picking ray misses the slice plane
-    // (parallel/behind) so aiming never jumps -- seeded from the ego so the
-    // first frames aim sanely.
-    fpsz::Vec3d last_aim_world_position{
-        static_cast<double>(fpsz::toMillimeters(initial_state.position.x)),
-        static_cast<double>(fpsz::toMillimeters(initial_state.position.y)),
-        static_cast<double>(fpsz::toMillimeters(initial_state.position.z))};
+    // Last valid slice the aim plane / cameras track; the ego's last known live
+    // position (render mm) anchors the re-clamp plane when leaving a mouselook
+    // view (see leave_mouselook).
+    fpsz::Vec3d last_ego_pos_mm = feetMm(initial_state);
 
-    // Static map-select camera, 3D path only: the top-down respawn view,
-    // replacing the 2D birds-eye camera. Never moves, so it is built once.
-    fpsz::render3d::Camera3D const map_camera = makeMapSelectCamera(map);
-    // Screen pixel -> world point on the terrain via the map camera, the 3D
-    // counterpart of birdsEyeScreenToWorld. Returns nullopt when the ray misses
-    // the terrain (e.g. a click on empty sky past the map edge), in which case
-    // the caller ignores the click -- matching the 2D flow, which never
-    // advances on a point it can't resolve.
-    auto const pick_map_world = [&](float px, float py) {
-        return fpsz::app::pickMapWorld(map_camera, map, px, py, window_width, window_height);
-    };
-    // Clamp a picked world point to the map's half-extents (grids centre on
-    // world (0,0)), so what the marker shows is exactly where the spawn lands --
-    // no silent server-side remap of an off-map pick.
-    auto const clamp_to_map = [&](fpsz::Vec3d p) {
-        double const half_w = map.width_m * 1000.0 / 2.0;
-        double const half_d = map.depth_m * 1000.0 / 2.0;
-        p.x = std::clamp(p.x, -half_w, half_w);
-        p.y = std::clamp(p.y, -half_d, half_d);
-        return p;
-    };
-    // Unified spawn pick (3D map camera or 2D birds-eye), clamped to the map.
-    // Always resolves: a click past the map edge clamps to the nearest edge
-    // rather than being rejected -- for the 3D path a missed terrain raymarch
-    // falls back to the top-down ortho ray's world x/y (height is irrelevant;
-    // makeSpawnState resolves the ground itself).
+    // Screen pixel -> world spawn point, routed through the active backend
+    // (2D birds-eye inverse transform or 3D map-camera terrain raymarch), already
+    // clamped to the map half-extents. Always resolves in practice: a click past
+    // the map edge clamps to the nearest edge rather than being rejected.
     auto const pick_world = [&](float px, float py) -> std::optional<fpsz::Vec3d> {
-        fpsz::Vec3d point;
-        if (render3d) {
-            if (std::optional<fpsz::Vec3d> const hit = pick_map_world(px, py)) {
-                point = *hit;
-            } else {
-                fpsz::render3d::Ray const ray =
-                    fpsz::render3d::screenRay(map_camera, px, py, static_cast<double>(window_width),
-                                              static_cast<double>(window_height));
-                point = fpsz::Vec3d{ray.origin.x, ray.origin.y, 0.0};
-            }
-        } else {
-            point = fpsz::birdsEyeScreenToWorld(birds_eye_camera, px, py);
-        }
-        return clamp_to_map(point);
+        return renderer->pickSpawnWorld(px, py);
     };
 
     // --- Mouselook view state (third/first person) --------------------------
-    // Mouselook views need 3D + a free-heading session: local play is always
-    // free-heading and publishes its own constraint (constraint_buffer); a
-    // host/client gets mouselook only when the served session is unclamped
-    // (server_clamp = none). The 2D backend has no mouselook camera. Either
-    // gate failing prints why the toggle was ignored. While active, the sim
+    // Mouselook views need a mouselook-capable (3D) backend + a free-heading
+    // session: local play is always free-heading and publishes its own
+    // constraint (constraint_buffer); a host/client gets mouselook only when the
+    // served session is unclamped (server_clamp = none). While active, the sim
     // runs UNCLAMPED and relative mouse mode steers the heading; leaving for
-    // `side` re-clamps to the vertical plane through the ego's current
-    // position along its current heading (the natural continuation of the
-    // free flight), which becomes the new active_slice for every existing
-    // consumer (2D camera math, aim plane, respawn flow).
+    // `side` re-clamps to the vertical plane through the ego's current position
+    // along its current heading (the natural continuation of the free flight),
+    // which becomes the new active_slice for every existing consumer (aim plane,
+    // respawn flow, the backend's slice cameras).
     bool const local_play = net.mode == NetMode::k_local;
-    // Presentation view state. `side` is the slice chase view (or the 2D
-    // backend); `third` and `first` are the mouselook views (free heading,
+    // Presentation view state. `k_side` is the slice chase view (or the 2D
+    // backend); `k_third` and `k_first` are the mouselook views (free heading,
     // relative mouse). Z flips third <-> first and enters the last-used of the
     // two from side; X flips side <-> that last-used mouselook view. Both
     // mouselook views share the heading/pitch below, so switching never snaps.
-    enum class ViewMode { k_side, k_third, k_first };
-    ViewMode view_mode = ViewMode::k_side;
-    ViewMode last_mouselook = ViewMode::k_third;  // which of third/first side re-enters
-    double look_heading_yaw = 0.0;                // radians; seeded from the slice on entry
-    double look_view_pitch = 0.0;                 // radians, clamped to +/-k_third_pitch_limit
-    double third_distance_mm =
-        k_third_distance_default_mm;  // third-person wheel dolly (none in first)
+    fpsz::ViewMode view_mode = fpsz::ViewMode::k_side;
+    fpsz::ViewMode last_mouselook = fpsz::ViewMode::k_third;  // which of third/first side re-enters
+    double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
+    double look_view_pitch = 0.0;   // radians, clamped to +/-k_third_pitch_limit
     std::uint64_t next_constraint_request_id = 1;
-    fpsz::render3d::Camera3D third_camera;
-    updateThirdPersonCamera(&third_camera, toRenderVec3(initial_state.position), look_heading_yaw,
-                            look_view_pitch, third_distance_mm);
-    fpsz::render3d::Camera3D first_camera;
-    updateFirstPersonCamera(&first_camera, toRenderVec3(initial_state.position),
-                            firstPersonEyeHeightMm(initial_state.suit_type), look_heading_yaw,
-                            look_view_pitch);
-    // The ego's last known live position (render mm): what the re-clamp plane
-    // anchors to. The toggle handler runs before this frame's snapshot read,
-    // so it sees last frame's position -- one frame of drift is
-    // presentation-level noise on a plane that passes through the ego anyway.
-    fpsz::Vec3d last_ego_pos_mm{static_cast<double>(fpsz::toMillimeters(initial_state.position.x)),
-                                static_cast<double>(fpsz::toMillimeters(initial_state.position.y)),
-                                static_cast<double>(fpsz::toMillimeters(initial_state.position.z))};
 
     // Whether the current session lets the client's view drive a free heading.
     // LOCAL play always may (the toggle publishes the constraint itself). A
@@ -650,9 +540,9 @@ int main(int argc, char** argv) {
         // The config menu is one more owner of "release the mouse": modal,
         // so it always wins over fly/mouselook while open (restored on
         // close via the call sites below).
-        bool const want_relative =
-            !config_menu.open && respawn_fire_at_ns < 0 &&
-            (fly_active || (view_mode != ViewMode::k_side && app_mode == fpsz::AppMode::k_playing));
+        bool const want_relative = !config_menu.open && respawn_fire_at_ns < 0 &&
+                                   (fly_active || (view_mode != fpsz::ViewMode::k_side &&
+                                                   app_mode == fpsz::AppMode::k_playing));
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
     };
@@ -660,7 +550,7 @@ int main(int argc, char** argv) {
     // slice so the free-heading sim starts moving exactly the way the clamped
     // one was, and hand the sim free heading. `target` becomes the remembered
     // mouselook view.
-    auto const enter_mouselook = [&](ViewMode target) {
+    auto const enter_mouselook = [&](fpsz::ViewMode target) {
         view_mode = target;
         last_mouselook = target;
         look_heading_yaw = std::atan2(active_slice.direction.y, active_slice.direction.x);
@@ -670,12 +560,12 @@ int main(int argc, char** argv) {
     };
     // Third <-> first: same constraint, same shared look state, so this only
     // swaps which camera shows -- deliberately no re-seed and no snap.
-    auto const switch_mouselook = [&](ViewMode target) {
+    auto const switch_mouselook = [&](fpsz::ViewMode target) {
         view_mode = target;
         last_mouselook = target;
     };
     auto const leave_mouselook = [&] {
-        view_mode = ViewMode::k_side;
+        view_mode = fpsz::ViewMode::k_side;
         if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn) {
             // Re-clamp to the vertical plane through the ego's current
             // position along its current heading. A dead/respawning ego keeps
@@ -685,21 +575,25 @@ int main(int argc, char** argv) {
             active_slice = fpsz::Slice{
                 last_ego_pos_mm,
                 fpsz::Vec3d{std::cos(look_heading_yaw), std::sin(look_heading_yaw), 0.0}};
-            min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
+            renderer->onSliceChanged(active_slice);
         }
         publish_constraint(fpsz::clampedTo(active_slice));
         apply_mouse_mode();
     };
     // Entering a mouselook view needs a free-heading session (a clamped one
-    // locks the heading, so mouselook has nothing to steer). The render backend
-    // is NOT part of this gate anymore: Z from the 2D backend swaps to 3D on the
-    // way into mouselook (see pending_backend_swap below). Reports why a press
-    // was ignored and returns true when the gate blocks it.
+    // locks the heading, so mouselook has nothing to steer) AND a mouselook-
+    // capable backend or the ability to swap to one (Z from the 2D backend
+    // swaps to 3D on the way in). Reports why a press was ignored and returns
+    // true when the gate blocks it.
     auto const mouselook_blocked = [&] {
         if (!session_free_heading()) {
             std::printf(
                 "[view] this session is clamped -- movement heading is locked, mouselook toggle "
                 "ignored\n");
+            return true;
+        }
+        if (!renderer->supportsMouselook() && !k_can_hot_swap) {
+            std::printf("[view] this build has no 3D backend -- mouselook toggle ignored\n");
             return true;
         }
         return false;
@@ -740,9 +634,7 @@ int main(int argc, char** argv) {
         if (net.mode == NetMode::k_local) {
             active_slice = fpsz::Slice{point, direction};
         }
-        min_pixels_per_mm = fpsz::minPixelsPerMm(map, active_slice, window_width);
-        camera.pixels_per_mm = std::min(camera.pixels_per_mm, fpsz::k_max_pixels_per_mm);
-        camera.pixels_per_mm = std::max(camera.pixels_per_mm, min_pixels_per_mm);
+        renderer->onSliceChanged(active_slice);
 
         fpsz::RespawnRequest respawn;
         respawn.request_id = next_respawn_request_id++;
@@ -757,12 +649,9 @@ int main(int argc, char** argv) {
         // actually spawning now.
         announce_spawn_marker(point, direction, /*spawning=*/false);
 
-        trail.clear();
-        last_trail_tick_ns = -1;
-        projectile_trails.clear();
-        last_projectile_trail_tick_ns = -1;
+        renderer->clearTrails();
         app_mode = fpsz::AppMode::k_playing;
-        if (view_mode != ViewMode::k_side) {
+        if (view_mode != fpsz::ViewMode::k_side) {
             // Fresh life in a mouselook view: re-seed the mouselook heading
             // from the direction just confirmed so the first frames face the
             // way the player picked/remembered.
@@ -799,18 +688,16 @@ int main(int argc, char** argv) {
             return;
         }
 
-        // Arm the countdown and set up the 3D spawn preview (camera anchored at
-        // the spawn looking along the pick, plus the ghost-sphere position).
+        // Arm the countdown and set up the 3D spawn preview (the backend anchors
+        // a camera at the spawn looking along the pick, plus the ghost sphere).
         announce_spawn_marker(point, direction, /*spawning=*/true);
         pending_respawn_point = point;
         pending_respawn_direction = direction;
         fpsz::PlayerState const preview =
             fpsz::makeSpawnState(map, point.x, point.y, pending_suit_type);
-        spawn_preview_sphere_pos = toRenderVec3(preview.position);
-        double const preview_yaw = std::atan2(direction.y, direction.x);
-        updateThirdPersonCamera(&spawn_preview_camera, spawn_preview_sphere_pos, preview_yaw, 0.0,
-                                third_distance_mm);
-        if (render3d) {
+        spawn_preview_point = feetMm(preview);
+        spawn_preview_heading = std::atan2(direction.y, direction.x);
+        if (renderer->supportsMouselook()) {
             // Gameplay-style render owns the frame during the 3D countdown; the
             // death check is gated off while respawn_fire_at_ns is armed.
             app_mode = fpsz::AppMode::k_playing;
@@ -830,8 +717,9 @@ int main(int argc, char** argv) {
     // announcement arrives shortly after connecting); it stays in side view and
     // the player presses the toggle once connected.
     if (config.view_mode == "third" || config.view_mode == "first") {
-        ViewMode const target = config.view_mode == "first" ? ViewMode::k_first : ViewMode::k_third;
-        if (!render3d) {
+        fpsz::ViewMode const target =
+            config.view_mode == "first" ? fpsz::ViewMode::k_first : fpsz::ViewMode::k_third;
+        if (!renderer->supportsMouselook()) {
             std::printf("[view] view_mode = %s needs render_mode = 3d -- staying in side view\n",
                         config.view_mode.c_str());
         } else if (!session_free_heading()) {
@@ -859,45 +747,42 @@ int main(int argc, char** argv) {
         }
 
         // Render-backend hot swap (requested last frame by X/Z). Runs HERE, at
-        // the top of the frame before any ImGui NewFrame -- the ImGui platform/
-        // renderer backends cycle while the shared ImGui context survives, so
-        // it must never happen mid-frame. Presentation only: the sim threads and
-        // every render buffer are untouched, so bots keep moving through a swap.
+        // the top of the frame before beginFrame -- destroying the old backend
+        // cycles its ImGui platform/renderer backends while the shared ImGui
+        // context survives, so it must never happen mid-frame. Presentation
+        // only: the sim threads and every render buffer are untouched, so bots
+        // keep moving through a swap. Compiled dead in a single-backend build
+        // (pending_backend_swap is never set then -- see the X/Z handlers).
         if (pending_backend_swap) {
             pending_backend_swap = false;
-            if (render3d) {
-                // 3D -> 2D: drop the scene renderers + GPU context (its
-                // destructor waits for GPU idle and cycles the ImGui backends),
-                // stand up the SDL_Renderer path, then force the side view --
-                // 2D has no mouselook camera. leave_mouselook re-clamps the
-                // local sim onto the slice so 2D never renders an off-plane ego.
-                teardown_3d_renderers();
-                init_2d_backend();
-                render3d = false;
-                fly_active = false;  // the debug fly cam is 3D-only
-                leave_mouselook();
-                std::printf("[render] swapped to 2D backend\n");
-            } else {
-                // 2D -> 3D: cycle the ImGui SDLRenderer3 backend + destroy the
-                // renderer, then bring up the GPU path. On failure (device
-                // loss etc.) fall back to the 2D backend and the side view
-                // rather than crashing.
-                ImGui_ImplSDLRenderer3_Shutdown();
-                ImGui_ImplSDL3_Shutdown();
-                SDL_DestroyRenderer(renderer);
+            bool const want_3d = !render3d;
+            // Drop the old backend first: its dtor waits for GPU idle (3D) or
+            // destroys the SDL_Renderer (2D) and shuts down its ImGui backend.
+            renderer.reset();
+            try {
+                renderer = make_renderer(want_3d);
+            } catch (std::exception const& e) {
+                std::printf("[render] %s init failed on swap: %s -- reverting\n",
+                            want_3d ? "3D" : "2D", e.what());
                 renderer = nullptr;
-                try {
-                    init_3d_renderers();
-                    render3d = true;
+            }
+            if (renderer != nullptr) {
+                render3d = want_3d;
+                if (render3d) {
                     apply_mouse_mode();  // grab the mouse if we entered mouselook
-                    std::printf("[render] swapped to 3D backend\n");
-                } catch (std::exception const& e) {
-                    std::printf("[render] 3D init failed on swap: %s -- staying in 2D\n", e.what());
-                    teardown_3d_renderers();  // release any partial GPU state
-                    init_2d_backend();
-                    render3d = false;
-                    leave_mouselook();  // undo the pending mouselook entry
+                } else {
+                    // 2D has no mouselook/fly camera: force the side view (which
+                    // re-clamps the local sim onto the slice) and drop fly mode.
+                    fly_active = false;
+                    leave_mouselook();
                 }
+                std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
+            } else {
+                // Re-stand the previous backend and undo any pending mouselook
+                // entry rather than crashing on a device-loss swap.
+                renderer = make_renderer(render3d);
+                fly_active = false;
+                leave_mouselook();
             }
         }
 
@@ -965,56 +850,58 @@ int main(int argc, char** argv) {
                     confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 }
             }
-            // F5 toggles the debug fly camera (3D path only); relative mouse
+            // F5 toggles the debug fly camera (3D backend only); relative mouse
             // mode grabs the cursor for look while active (owned by
             // apply_mouse_mode, which also drains accumulated deltas so
             // entering doesn't snap the view). Fly overrides third-person
-            // mouselook while active.
-            if (!config_menu.open && render3d && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_F5) {
+            // mouselook while active. The camera itself + its WASD/mouse
+            // integration live in the 3D backend (fed fly_active via FrameScene).
+            if (!config_menu.open && renderer->supportsMouselook() &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
                 apply_mouse_mode();
             }
             // bind_toggle_view (default Z): flips first <-> third live, mid-
             // life, no respawn. From side it enters the last-used mouselook view
-            // (default third); pressing it in the 2D backend additionally swaps
+            // (default third); pressing it on the 2D backend additionally swaps
             // the backend to 3D on the way in (2D has no mouselook camera).
             // Entering mouselook is gated on a free-heading session.
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_view_keys)) {
                 switch (view_mode) {
-                    case ViewMode::k_side:
+                    case fpsz::ViewMode::k_side:
                         if (!mouselook_blocked()) {
-                            if (!render3d) pending_backend_swap = true;  // 2D -> 3D on entry
+                            if (!renderer->supportsMouselook())
+                                pending_backend_swap = true;  // 2D -> 3D on entry
                             enter_mouselook(last_mouselook);
                         }
                         break;
-                    case ViewMode::k_third:
-                        switch_mouselook(ViewMode::k_first);
+                    case fpsz::ViewMode::k_third:
+                        switch_mouselook(fpsz::ViewMode::k_first);
                         break;
-                    case ViewMode::k_first:
-                        switch_mouselook(ViewMode::k_third);
+                    case fpsz::ViewMode::k_first:
+                        switch_mouselook(fpsz::ViewMode::k_third);
                         break;
                 }
             }
             // bind_toggle_slice_view (default X): the side-view key. From a
             // mouselook view it drops to the side view (staying on the 3D
             // backend). Pressed again while already in side view it toggles the
-            // render BACKEND 2D <-> 3D (side view in both). So X cycles
-            // mouselook -> side-3D -> side-2D -> side-3D. The backend toggle
-            // needs no free-heading gate (side view works clamped or not).
+            // render BACKEND 2D <-> 3D (side view in both), when this build links
+            // both. So X cycles mouselook -> side-3D -> side-2D -> side-3D. The
+            // backend toggle needs no free-heading gate (side works either way).
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys)) {
-                if (view_mode == ViewMode::k_side) {
-                    pending_backend_swap = true;
+                if (view_mode == fpsz::ViewMode::k_side) {
+                    if (k_can_hot_swap) pending_backend_swap = true;
                 } else {
                     leave_mouselook();
                 }
             }
             // F3 toggles the 3D debug overlay (force widget + at-ego ground
-            // normal), 3D path only.
-            if (!config_menu.open && render3d && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_F3) {
+            // normal), 3D backend only.
+            if (!config_menu.open && renderer->supportsMouselook() &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F3) {
                 debug3d_visible = !debug3d_visible;
             }
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
@@ -1056,20 +943,10 @@ int main(int argc, char** argv) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
-                if (render3d && view_mode != ViewMode::k_first) {
-                    // Dolly the active gameplay camera in/out (wheel up = zoom
-                    // in = smaller distance), replacing 2D applyZoom. Chase
-                    // and third-person keep separate distances (each mode
-                    // remembers its own zoom) but share the step/clamps. First
-                    // person is a fixed eye-height view -- the wheel does nothing.
-                    double& dolly_mm =
-                        view_mode == ViewMode::k_third ? third_distance_mm : chase_distance_mm;
-                    dolly_mm *= std::pow(k_chase_dolly_step, -wheel_y);
-                    dolly_mm =
-                        std::clamp(dolly_mm, k_chase_distance_min_mm, k_chase_distance_max_mm);
-                } else if (!render3d) {
-                    fpsz::applyZoom(&camera, wheel_y, min_pixels_per_mm);
-                }
+                // 2D zoom or 3D gameplay-camera dolly, owned by the backend
+                // (first-person is a fixed eye-height view -- the 3D backend
+                // ignores the notch there).
+                renderer->onMouseWheel(wheel_y, view_mode);
             }
             if (!config_menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
@@ -1081,14 +958,12 @@ int main(int argc, char** argv) {
                     app_mode = fpsz::AppMode::k_playing;  // cancel the bird's-eye selection
                     apply_mouse_mode();                   // back to playing: mouselook may re-grab
                 } else if (event.button.button == SDL_BUTTON_LEFT) {
-                    // Screen pixel -> world spawn point. The 3D path raymarches
-                    // the map camera against the terrain; the 2D path uses the
-                    // birds-eye inverse transform. Both feed the EXACT
-                    // same downstream spawn/slice variables below -- only the
-                    // pixel->world step differs. A 3D pick can miss the terrain
-                    // (click past the map edge): pickMapWorld returns nullopt and
-                    // the click is ignored, so the mode never advances on an
-                    // unresolved point. The 2D transform always resolves.
+                    // Screen pixel -> world spawn point, routed through the
+                    // backend (3D map-camera terrain raymarch or 2D birds-eye
+                    // inverse), already clamped. Both feed the EXACT same
+                    // downstream spawn/slice variables below. A 3D pick can miss
+                    // the terrain (click past the map edge): the backend clamps
+                    // rather than rejecting, so the mode always advances.
                     if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn) {
                         std::optional<fpsz::Vec3d> const picked =
                             pick_world(event.button.x, event.button.y);
@@ -1129,17 +1004,15 @@ int main(int argc, char** argv) {
 
         // Third-person mouselook: consume the relative mouse deltas into the
         // heading + camera pitch. Skipped while the fly camera is active (F5
-        // overrides -- the fly block below consumes the deltas instead),
-        // outside play (map select releases the cursor), and while the config
-        // menu is open -- apply_mouse_mode already released the OS capture
-        // then, but without this gate the camera kept spinning under the menu
-        // as the cursor moved to click its widgets (the accumulated delta is
-        // drained by apply_mouse_mode on close instead, so no snap on
-        // re-entry). Same sign convention and per-pixel scale family as the
-        // fly camera. Pitch is view/aim only -- the sim never consumes it
-        // (movement stays horizontal).
-        if (render3d && view_mode != ViewMode::k_side && !fly_active && !config_menu.open &&
-            app_mode == fpsz::AppMode::k_playing) {
+        // overrides -- the 3D backend consumes the deltas for the fly camera
+        // then), outside play (map select releases the cursor), and while the
+        // config menu is open -- apply_mouse_mode already released the OS
+        // capture then, but without this gate the camera kept spinning under
+        // the menu as the cursor moved to click its widgets (the accumulated
+        // delta is drained by apply_mouse_mode on close instead, so no snap on
+        // re-entry). Pitch is view/aim only -- the sim never consumes it.
+        if (renderer->supportsMouselook() && view_mode != fpsz::ViewMode::k_side && !fly_active &&
+            !config_menu.open && app_mode == fpsz::AppMode::k_playing) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
@@ -1149,70 +1022,22 @@ int main(int argc, char** argv) {
                 std::clamp(look_view_pitch, -k_third_pitch_limit, k_third_pitch_limit);
         }
 
-        // Aiming: a pure screen/camera projection (see renderer.hpp's
-        // screenToWorld) computed here, where the camera/active slice
-        // live -- the *only* piece of "targeting determined on screen"
-        // data handed to physics is this plain world-space point.
-        // step()/spawnFiredProjectile derive the actual aim direction
-        // themselves from this point minus the ego's own position, so
-        // the physics thread never touches camera/screen state, and a
-        // lagging render thread can't desync where a shot actually goes.
+        // Aiming: a pure screen/camera projection resolved by the backend from
+        // last frame's cameras (one-frame lag; the sim derives launch direction
+        // from this world point minus the ego, so the camera never leaks into
+        // the sim and a lagging render thread can't desync where a shot goes).
         float mouse_x = 0.0f;
         float mouse_y = 0.0f;
         SDL_GetMouseState(&mouse_x, &mouse_y);
-        fpsz::Vec3d aim_world_position;
-        if (render3d && view_mode != ViewMode::k_side) {
-            // Third/first person aim down the CENTER crosshair ray (the cursor
-            // is captured; drawCrosshair marks the spot): screen-center ray ->
-            // first terrain hit, else a far point along the ray -- aim stays a
-            // plain world point, the sim's semantics don't change. In first
-            // person the ray leaves the eye camera, in third the orbit camera.
-            // Uses last frame's camera like the chase path below (one-frame lag).
-            fpsz::render3d::Camera3D const& look_camera =
-                view_mode == ViewMode::k_first ? first_camera : third_camera;
-            fpsz::render3d::Ray const ray = fpsz::render3d::screenRay(
-                look_camera, static_cast<double>(window_width) * 0.5,
-                static_cast<double>(window_height) * 0.5, static_cast<double>(window_width),
-                static_cast<double>(window_height));
-            fpsz::render3d::HeightfieldHit const hit = fpsz::render3d::intersectRayWithHeightfield(
-                ray, map, k_third_aim_max_distance_mm, k_third_aim_step_mm);
-            fpsz::render3d::Vec3 const aim_point =
-                hit.hit ? hit.point : ray.origin + ray.direction * k_third_aim_max_distance_mm;
-            last_aim_world_position = fpsz::Vec3d{aim_point.x, aim_point.y, aim_point.z};
-            aim_world_position = last_aim_world_position;
-        } else if (render3d) {
-            // 3D aiming parity: the mouse pixel -> a picking ray through the
-            // active view camera -> the world point where that ray crosses the
-            // vertical slice plane. This is EXACTLY the world point the 2D
-            // screenToWorld returns for the equivalent screen pixel, so the sim
-            // (which derives launch direction from aim - ego position) never
-            // notices the camera changed. The active view camera is last frame's
-            // (updated after followCamera below), matching the 2D path's one-
-            // frame camera lag. In fly mode the cursor is grabbed, so the ray is
-            // meaningless -- we still feed it (debug mode; the sim keeps aiming).
-            fpsz::render3d::Camera3D const& aim_camera = fly_active ? fly_camera : chase_camera;
-            fpsz::render3d::Ray const ray = fpsz::render3d::screenRay(
-                aim_camera, mouse_x, mouse_y, static_cast<double>(window_width),
-                static_cast<double>(window_height));
-            fpsz::render3d::PlaneHit const hit = fpsz::render3d::intersectRayWithVerticalPlane(
-                ray, {active_slice.origin.x, active_slice.origin.y, active_slice.origin.z},
-                {active_slice.direction.x, active_slice.direction.y, active_slice.direction.z});
-            if (hit.hit) {
-                last_aim_world_position = fpsz::Vec3d{hit.point.x, hit.point.y, hit.point.z};
-            }
-            // Ray missed the plane (parallel/behind): keep the previous aim
-            // point rather than snapping.
-            aim_world_position = last_aim_world_position;
-        } else {
-            aim_world_position = fpsz::screenToWorld(camera, active_slice, mouse_x, mouse_y);
-        }
+        fpsz::Vec3d const aim_world_position =
+            renderer->aimWorldPosition(view_mode, fly_active, active_slice, mouse_x, mouse_y);
 
         // In a mouselook view (third/first), view_yaw/view_pitch come from the
         // shared mouselook heading and camera pitch (quantized inside
         // sampleInput) -- the unclamped sim steers by the yaw. In side/2D, no
         // override: the slice-direction placeholder fill stays byte-identical.
         std::optional<fpsz::MouseLookAngles> const mouselook =
-            view_mode != ViewMode::k_side
+            view_mode != fpsz::ViewMode::k_side
                 ? std::optional<fpsz::MouseLookAngles>(
                       fpsz::MouseLookAngles{look_heading_yaw, look_view_pitch})
                 : std::nullopt;
@@ -1242,19 +1067,21 @@ int main(int argc, char** argv) {
         auto const bots_shared = bots_buffer.readShared();
         auto const projectiles_shared = projectile_buffer.readShared();
         auto const explosions_shared = explosion_buffer.readShared();
+        auto const roster_shared = roster_buffer.readShared();
         std::vector<fpsz::PlayerState> const& bots = *bots_shared;
         std::vector<fpsz::ProjectileState> const& projectiles = *projectiles_shared;
         std::vector<fpsz::Explosion> const& explosions = *explosions_shared;
+        std::vector<fpsz::PlayerTag> const& roster = *roster_shared;
         fpsz::PhysicsTickTiming const timing = timing_buffer.read();
-        // Unwrapped once for the render/trail bookkeeping below, which is
+        // Unwrapped once for the render/interp bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
         std::int64_t const snapshot_ns = fpsz::toNanos(snapshot.timestamp);
 
         // Dead or bodiless -- "triggers the respawn screen": reuses the
         // same bird's-eye picker bind_respawn (default K) opens manually,
-        // rather than a separate death screen, since the dead ego simply isn't worth
-        // rendering until a fresh respawn picks a new spawn point/suit.
+        // rather than a separate death screen, since the dead ego simply isn't
+        // worth rendering until a fresh respawn picks a new spawn point/suit.
         // "No body" (unspawned client / any pruned dead agent, the host ego
         // included) is explicit via has_body.
         // A genuinely-alive snapshot clears the respawn latch; otherwise, if
@@ -1274,78 +1101,26 @@ int main(int argc, char** argv) {
         // Track the ego's last live position -- the anchor for the re-clamp
         // plane when leaving a mouselook view for side (see leave_mouselook).
         if (local_view.has_body) {
-            last_ego_pos_mm =
-                fpsz::Vec3d{static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
-                            static_cast<double>(fpsz::toMillimeters(snapshot.position.y)),
-                            static_cast<double>(fpsz::toMillimeters(snapshot.position.z))};
+            last_ego_pos_mm = feetMm(snapshot);
         }
         // Publish the listener pose for the sound thread's 3D placement: the
         // ego's world position + the heading it faces (the mouselook yaw, or the
         // slice direction in side view). Panning/attenuation track this.
         {
             double const facing_yaw =
-                view_mode != ViewMode::k_side
+                view_mode != fpsz::ViewMode::k_side
                     ? look_heading_yaw
                     : std::atan2(active_slice.direction.y, active_slice.direction.x);
             listener_buffer.publish(fpsz::ListenerPose{
                 fpsz::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
                 facing_yaw});
         }
-        double const slice_coord = fpsz::sliceCoordinate(
-            active_slice, static_cast<double>(fpsz::toMillimeters(snapshot.position.x)),
-            static_cast<double>(fpsz::toMillimeters(snapshot.position.y)));
-        fpsz::followCamera(&camera, slice_coord,
-                           static_cast<double>(fpsz::toMillimeters(snapshot.position.z)), map,
-                           active_slice, window_width, window_height);
-        // Gameplay chase camera follows the ego every frame (3D path). Direct,
-        // un-smoothed track: it always matches the ego exactly, so respawns need
-        // no snap. Used next frame for aiming and this frame for the view.
-        if (render3d) {
-            updateChaseCamera(&chase_camera, toRenderVec3(snapshot.position), active_slice,
-                              chase_distance_mm);
-            // The mouselook cameras track every frame too (cheap, and it keeps
-            // every toggle snap-free); only the active one shows.
-            updateThirdPersonCamera(&third_camera, toRenderVec3(snapshot.position),
-                                    look_heading_yaw, look_view_pitch, third_distance_mm);
-            updateFirstPersonCamera(&first_camera, toRenderVec3(snapshot.position),
-                                    firstPersonEyeHeightMm(snapshot.suit_type), look_heading_yaw,
-                                    look_view_pitch);
-        }
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
-        // the render below can glide the projectile head across the tick.
+        // the backend can glide the projectile head across the tick.
         if (snapshot_ns != last_snapshot_ns) {
             snapshot_arrival_ns = now_ns;
             last_snapshot_ns = snapshot_ns;
-        }
-
-        if (snapshot_ns != last_trail_tick_ns) {
-            trail.push_back(fpsz::TrailEntry{snapshot_ns, fpsz::toRenderVec3i(snapshot.position)});
-            last_trail_tick_ns = snapshot_ns;
-        }
-        while (!trail.empty() &&
-               snapshot_ns - trail.front().timestamp_ns >= fpsz::k_trail_history_retention_ns) {
-            trail.pop_front();
-        }
-
-        if (snapshot_ns != last_projectile_trail_tick_ns) {
-            for (fpsz::ProjectileState const& projectile : projectiles) {
-                projectile_trails[projectile.id].push_back(fpsz::TrailEntry{
-                    snapshot_ns, fpsz::toRenderVec3i(projectile.position), projectile.kind});
-            }
-            last_projectile_trail_tick_ns = snapshot_ns;
-        }
-        for (auto it = projectile_trails.begin(); it != projectile_trails.end();) {
-            std::deque<fpsz::TrailEntry>& entries = it->second;
-            while (!entries.empty() && snapshot_ns - entries.front().timestamp_ns >=
-                                           fpsz::k_trail_history_retention_ns) {
-                entries.pop_front();
-            }
-            if (entries.empty()) {
-                it = projectile_trails.erase(it);
-            } else {
-                ++it;
-            }
         }
 
         ++frame_count;
@@ -1357,67 +1132,16 @@ int main(int argc, char** argv) {
             fps_window_start = now;
         }
 
-        // Debug fly-camera integration (3D path). Pure presentation: it never
-        // touches the sim -- see the control comment at fly_camera's declaration.
-        // Gated on !config_menu.open too: F5 can't ENTER fly mode while the menu
-        // is open (see the keydown handler above), but flying INTO the menu must
-        // still stop consuming mouse/WASD, or the view keeps flying under it.
-        if (render3d && fly_active && !config_menu.open) {
-            double dt = 0.0;
-            if (last_fly_ns >= 0)
-                dt = std::min(0.1, static_cast<double>(now_ns - last_fly_ns) / 1e9);
-            last_fly_ns = now_ns;
+        // The 3D countdown preview owns the frame (app_mode is k_playing then,
+        // so gate on the fire timer + a mouselook-capable backend); the 2D path
+        // keeps the map-select view during its countdown instead.
+        bool const spawn_preview = respawn_fire_at_ns >= 0 && renderer->supportsMouselook();
+        bool const playing = app_mode == fpsz::AppMode::k_playing;
 
-            float rel_dx = 0.0f;
-            float rel_dy = 0.0f;
-            SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-            fly_camera.yaw -= rel_dx * k_fly_mouse_sensitivity;    // drag right -> look right
-            fly_camera.pitch -= rel_dy * k_fly_mouse_sensitivity;  // drag up -> look up
-            fly_camera.pitch = std::clamp(fly_camera.pitch, -k_fly_pitch_limit, k_fly_pitch_limit);
-
-            bool const* keys = SDL_GetKeyboardState(nullptr);
-            bool const boost = keys[SDL_SCANCODE_LSHIFT];
-            double const speed = k_fly_speed_mm_per_s * dt * (boost ? k_fly_boost : 1.0);
-            double const cy = std::cos(fly_camera.yaw);
-            double const sy = std::sin(fly_camera.yaw);
-            fpsz::render3d::Vec3 const fwd{cy, sy, 0.0};     // horizontal forward
-            fpsz::render3d::Vec3 const right{sy, -cy, 0.0};  // matches camera right basis
-            if (keys[SDL_SCANCODE_W]) fly_camera.position = fly_camera.position + fwd * speed;
-            if (keys[SDL_SCANCODE_S]) fly_camera.position = fly_camera.position - fwd * speed;
-            if (keys[SDL_SCANCODE_D]) fly_camera.position = fly_camera.position + right * speed;
-            if (keys[SDL_SCANCODE_A]) fly_camera.position = fly_camera.position - right * speed;
-            if (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) fly_camera.position.z += speed;
-            if (keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) fly_camera.position.z -= speed;
-        } else {
-            last_fly_ns = now_ns;
-        }
-
-        // The 3D view this frame: while dead/respawning (any non-playing mode)
-        // the static top-down map-select camera frames the whole terrain for
-        // spawn picking; otherwise the gameplay camera for the current view
-        // mode -- first/third-person mouselook or the side chase view -- with
-        // the debug fly camera overriding while F5 has it active. The terrain,
-        // entity and nameplate passes all consume whichever is active.
-        // During a respawn countdown (3D path) the view is anchored at the
-        // chosen spawn (spawn_preview_camera), NOT the dead ego's stale chase
-        // position -- app_mode is k_playing then, so gate on the fire timer.
-        bool const spawn_preview = respawn_fire_at_ns >= 0 && render3d;
-        bool const map_select = app_mode != fpsz::AppMode::k_playing;
-        fpsz::render3d::Camera3D const& active_view_camera =
-            spawn_preview                    ? spawn_preview_camera
-            : map_select                     ? map_camera
-            : fly_active                     ? fly_camera
-            : view_mode == ViewMode::k_first ? first_camera
-            : view_mode == ViewMode::k_third ? third_camera
-                                             : chase_camera;
-
-        if (render3d) {
-            gpu->newFrame();
-        } else {
-            ImGui_ImplSDLRenderer3_NewFrame();
-        }
-        ImGui_ImplSDL3_NewFrame();
-        ImGui::NewFrame();
+        // --- ImGui frame: the backend starts it, the shell submits its own
+        // windows (settings menu / loadout / respawn), then drawFrame draws the
+        // HUD + world and runs ImGui::Render internally. ---
+        renderer->beginFrame();
 
         // The modal settings menu, drawn before the HUD so it always sits on
         // top. A domain LOAD that touches `keys` re-applies bindings
@@ -1437,7 +1161,7 @@ int main(int argc, char** argv) {
         // top-right (pivot (1,0)); play mode's own top-right HUD widget never
         // shows at the same time as this (map_select only), so there's no
         // collision.
-        if (!config_menu.open && app_mode != fpsz::AppMode::k_playing) {
+        if (!config_menu.open && !playing) {
             ImGui::SetNextWindowPos(
                 ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px,
                        k_loadout_panel_margin_px),
@@ -1470,7 +1194,7 @@ int main(int argc, char** argv) {
         // (k_birds_eye_select_direction), else the remembered spawn (same
         // rule as Enter/bind_respawn's second press). Disabled with nothing
         // to confirm (fresh install, never spawned yet, and nothing picked).
-        if (!config_menu.open && app_mode != fpsz::AppMode::k_playing && respawn_fire_at_ns < 0) {
+        if (!config_menu.open && !playing && respawn_fire_at_ns < 0) {
             std::optional<fpsz::Slice> current_selection;
             if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
                 std::optional<fpsz::Vec3d> const cursor_world = pick_world(mouse_x, mouse_y);
@@ -1536,17 +1260,15 @@ int main(int argc, char** argv) {
                                                   config.player_color_g, config.player_color_b,
                                                   config.effect_color_r, config.effect_color_g,
                                                   config.effect_color_b};
-            player_color = SDL_FColor{static_cast<float>(config.player_color_r) / 255.0f,
-                                      static_cast<float>(config.player_color_g) / 255.0f,
-                                      static_cast<float>(config.player_color_b) / 255.0f, 1.0f};
+            player_color =
+                rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
             player_effect_color =
-                SDL_FColor{static_cast<float>(config.effect_color_r) / 255.0f,
-                           static_cast<float>(config.effect_color_g) / 255.0f,
-                           static_cast<float>(config.effect_color_b) / 255.0f, 1.0f};
+                rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
             identity_buffer.publish(
                 fpsz::IdentityRequest{next_identity_request_id++, local_identity});
         }
 
+        // --- HUD snapshot for the backend's overlays ---
         fpsz::HudState hud_state;
         hud_state.snapshot = snapshot;
         hud_state.app_mode = app_mode;
@@ -1556,452 +1278,140 @@ int main(int argc, char** argv) {
         hud_state.timing = timing;
         hud_state.projectile_count = static_cast<int>(projectiles.size());
         hud_state.ping = ping_buffer.read();
-        fpsz::drawPlayerDebugPanel(hud_state);
-        fpsz::drawPingOverlay(hud_state);
-        fpsz::drawFpsOverlay(hud_state);
-        fpsz::drawStatusBars(hud_state, window_width, window_height);
-        fpsz::drawSpeedGauge(hud_state, window_width, window_height);
-        fpsz::drawWeaponHud(hud_state, window_width, window_height);
 
-        // Center crosshair -- the mouselook aim reticle (third/first person;
-        // the cursor is captured by relative mouse mode, so there is no pointer
-        // to aim with). Hidden while the fly camera holds the view: the
-        // crosshair ray comes from the mouselook camera, not the fly camera.
-        if (render3d && view_mode != ViewMode::k_side && app_mode == fpsz::AppMode::k_playing &&
-            !fly_active && !spawn_preview) {
-            drawCrosshair(window_width, window_height);
-            drawAttachIndicator3d(active_view_camera, window_width, window_height, snapshot, map);
+        // --- Build the SDL-free per-frame scene the backend turns into pixels.
+        fpsz::FrameScene scene;
+        scene.now_ns = now_ns;
+        scene.snapshot_ns = snapshot_ns;
+        scene.snapshot_arrival_ns = snapshot_arrival_ns;
+        scene.slice = active_slice;
+        scene.app_mode = app_mode;
+        scene.view_mode = view_mode;
+        scene.fly_active = fly_active;
+        scene.debug_overlay = debug3d_visible;
+        scene.allow_camera_input = !config_menu.open;
+        scene.look_heading_yaw = look_heading_yaw;
+        scene.look_view_pitch = look_view_pitch;
+
+        scene.ego_has_body = local_view.has_body;
+        scene.ego = snapshot;
+        scene.ego_body_color = player_color;
+        scene.ego_effect_color = player_effect_color;
+        scene.ego_name = config.player_name;
+
+        scene.agents.reserve(bots.size());
+        for (fpsz::PlayerState const& other : bots) {
+            fpsz::RenderAgent agent;
+            agent.state = other;
+            if (fpsz::PlayerTag const* tag = findTag(roster, other.agent_id); tag != nullptr) {
+                agent.body_color = rgbColor(tag->color_r, tag->color_g, tag->color_b);
+                agent.effect_color = rgbColor(tag->effect_r, tag->effect_g, tag->effect_b);
+                agent.name = tag->name;
+            } else {
+                agent.body_color = k_bot_body_color;
+                agent.effect_color = k_bot_effect_color;
+                agent.name = botName(other.suit_type);
+            }
+            scene.agents.push_back(std::move(agent));
+        }
+        scene.projectiles = projectiles;
+        scene.explosions = explosions;
+
+        scene.mouse_x = mouse_x;
+        scene.mouse_y = mouse_y;
+
+        scene.spawn_preview = spawn_preview;
+        scene.spawn_preview_point = spawn_preview_point;
+        scene.spawn_preview_heading = spawn_preview_heading;
+        // Live in-progress pick (birds-eye select-direction): the already-chosen
+        // point the backend previews the direction line from.
+        scene.have_live_pick = app_mode == fpsz::AppMode::k_birds_eye_select_direction;
+        scene.live_pick_point = pending_spawn_point;
+
+        // Spawn markers: every OTHER player's server-synced spawn (their ghost
+        // sphere shows while they're mid-countdown, in play OR map-select; their
+        // ring shows in map-select), plus the local player's own remembered
+        // spawn ring while on the map-select screen (own ghost is the spawn
+        // preview above, so it is never `spawning` here).
+        {
+            auto const spawn_markers_shared = spawn_markers_buffer.readShared();
+            for (fpsz::SpawnMarkerTag const& m : *spawn_markers_shared) {
+                fpsz::SpawnMarker marker;
+                marker.origin = m.origin;
+                marker.direction = m.direction;
+                if (fpsz::PlayerTag const* tag = findTag(roster, m.agent_id); tag != nullptr) {
+                    marker.fill = rgbColor(tag->color_r, tag->color_g, tag->color_b);
+                    marker.ring = rgbColor(tag->effect_r, tag->effect_g, tag->effect_b);
+                    marker.name = tag->name;
+                } else {
+                    marker.fill = rgbColor(160, 160, 160);
+                    marker.ring = rgbColor(230, 230, 230);
+                    marker.name = "player";
+                }
+                marker.spawning = m.spawning;
+                if (m.spawning) {
+                    marker.ghost_feet_mm =
+                        feetMm(fpsz::makeSpawnState(map, m.origin.x, m.origin.y, m.suit));
+                }
+                scene.spawn_markers.push_back(std::move(marker));
+            }
+            if (!playing && remembered_spawn) {
+                fpsz::SpawnMarker marker;
+                marker.origin = remembered_spawn->origin;
+                marker.direction = remembered_spawn->direction;
+                marker.fill =
+                    rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
+                marker.ring =
+                    rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
+                marker.name = config.player_name;
+                marker.spawning = false;
+                scene.spawn_markers.push_back(std::move(marker));
+            }
         }
 
-        // Hit-confirmation marker: drawn at the aim point (screen center in
-        // third/first person, else the mouse cursor) for k_hitmarker_duration_ns
-        // after a confirmed hit. hit_at_ns is a steady_clock epoch timestamp
-        // (session.cpp's nowNs() convention) -- compared against frame_start's
-        // own epoch time, not the loop's start_time-relative now_ns above.
-        fpsz::HitConfirmation const hit_confirmation = hit_buffer.read();
-        std::int64_t const frame_start_ns =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
-                .count();
-        if (app_mode == fpsz::AppMode::k_playing && hit_confirmation.available &&
-            frame_start_ns - hit_confirmation.hit_at_ns < k_hitmarker_duration_ns) {
-            if (view_mode == ViewMode::k_side) {
-                drawHitMarker(mouse_x, mouse_y);
-            } else {
-                drawHitMarker(static_cast<float>(window_width) * 0.5f,
-                              static_cast<float>(window_height) * 0.5f);
-            }
+        // Hit-confirmation marker: drawn (by the backend, at the aim point) for
+        // k_hitmarker_duration_ns after a confirmed hit. hit_at_ns is a
+        // steady_clock epoch timestamp (session.cpp's nowNs() convention) --
+        // compared against frame_start's own epoch time, not the loop's
+        // start_time-relative now_ns above.
+        {
+            fpsz::HitConfirmation const hit_confirmation = hit_buffer.read();
+            std::int64_t const frame_start_ns =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
+            scene.show_hit_marker =
+                playing && hit_confirmation.available &&
+                frame_start_ns - hit_confirmation.hit_at_ns < k_hitmarker_duration_ns;
         }
 
         // Scoreboard while Tab is held -- authoritative server stats joined
-        // with the roster for names.
-        if (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB]) {
-            drawScoreboard(*stats_buffer.readShared(), *roster_buffer.readShared(), bots,
-                           window_width, window_height);
-        }
-
-        // Debug force arrows: 2D uses the slice camera's affine projection;
-        // 3D uses worldToScreen via active_view_camera -- same gate, same
-        // ego-only scope as the 2D call.
-        if (!render3d && app_mode == fpsz::AppMode::k_playing) {
-            fpsz::drawDebugVectors(camera, active_slice, snapshot);
-        }
-        if (render3d && app_mode == fpsz::AppMode::k_playing && debug3d_visible && !spawn_preview) {
-            drawDebugVectors3d(active_view_camera, window_width, window_height, snapshot);
-        }
-
-        // Nameplates + health bars, 3D path only -- bots then the ego,
-        // mirroring the 2D branch's drawPlayer call order below (2D draws the
-        // ego's own plate too, via its call on `snapshot`, so this mirrors
-        // that rather than skipping the ego).
-        if (render3d && app_mode == fpsz::AppMode::k_playing) {
-            auto const roster_shared = roster_buffer.readShared();
-            for (fpsz::PlayerState const& other : bots) {
-                fpsz::PlayerTag const* tag = nullptr;
-                for (fpsz::PlayerTag const& candidate : *roster_shared) {
-                    if (candidate.agent_id == other.agent_id) {
-                        tag = &candidate;
-                        break;
-                    }
+        // with the roster (bots named locally) into plain rows, sorted by
+        // kills then damage dealt.
+        scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
+        if (scene.show_scoreboard) {
+            auto const stats_shared = stats_buffer.readShared();
+            auto const name_for = [&](std::uint64_t id) -> std::string {
+                if (fpsz::PlayerTag const* tag = findTag(roster, id); tag != nullptr)
+                    return tag->name;
+                for (fpsz::PlayerState const& b : bots) {
+                    if (b.agent_id == id) return botName(b.suit_type);
                 }
-                char const* name = tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
-                drawNameplate3d(active_view_camera, window_width, window_height, other, name);
-            }
-            // First person hides the ego's own nameplate along with its body
-            // (below) -- you never see yourself; the HUD bars carry your health/
-            // shield. The countdown preview also hides it (no body yet).
-            if (view_mode != ViewMode::k_first && !spawn_preview) {
-                drawNameplate3d(active_view_camera, window_width, window_height, snapshot,
-                                config.player_name.c_str());
-            }
-        }
-
-        // Spawn-selection markers over the map-select screen: the local player's
-        // own remembered spawn plus every other player's server-synced spawn,
-        // each a screen-space min-width ring (PRIMARY fill / SECONDARY ring)
-        // with the name above -- in BOTH the 3D map view and the 2D birds-eye
-        // view. Drawn before ImGui::Render so it rides the nameplates' draw data.
-        if (app_mode != fpsz::AppMode::k_playing) {
-            auto const ground_lift = [&](fpsz::Vec3d const& p) {
-                double const ground_mm = fpsz::toMillimetersF64(
-                    fpsz::sampleGround(map, fpsz::milliMetersF64(p.x), fpsz::milliMetersF64(p.y))
-                        .height_mm);
-                return fpsz::render3d::Vec3{p.x, p.y, ground_mm + k_map_preview_z_offset_mm};
+                return "agent " + std::to_string(id);
             };
-            auto const draw_spawn_marker = [&](fpsz::Vec3d const& origin,
-                                               fpsz::Vec3d const& direction, SDL_Color fill,
-                                               SDL_Color ring, char const* name) {
-                if (render3d) {
-                    fpsz::app::drawSpawnMarker3d(
-                        active_view_camera, window_width, window_height, ground_lift(origin),
-                        fpsz::render3d::Vec3{direction.x, direction.y, direction.z},
-                        k_map_marker_radius_mm, fill, ring, name);
-                } else {
-                    float const cx = static_cast<float>(birds_eye_camera.origin_screen_x +
-                                                        origin.x * birds_eye_camera.pixels_per_mm);
-                    float const cy = static_cast<float>(birds_eye_camera.origin_screen_y +
-                                                        origin.y * birds_eye_camera.pixels_per_mm);
-                    // Birds-eye is top-down: world (x, y) maps straight to screen.
-                    fpsz::app::drawSpawnMarkerScreen(
-                        cx, cy,
-                        static_cast<float>(k_map_marker_radius_mm * birds_eye_camera.pixels_per_mm),
-                        fill, ring, name, static_cast<float>(direction.x),
-                        static_cast<float>(direction.y));
-                }
-            };
-            // Other players' server-synced spawns first (all-visible), own on top.
-            auto const spawn_markers = spawn_markers_buffer.readShared();
-            auto const spawn_roster = roster_buffer.readShared();
-            for (fpsz::SpawnMarkerTag const& m : *spawn_markers) {
-                fpsz::PlayerTag const* tag = nullptr;
-                for (fpsz::PlayerTag const& candidate : *spawn_roster) {
-                    if (candidate.agent_id == m.agent_id) {
-                        tag = &candidate;
-                        break;
-                    }
-                }
-                SDL_Color const fill = tag != nullptr
-                                           ? SDL_Color{static_cast<Uint8>(tag->color_r),
-                                                       static_cast<Uint8>(tag->color_g),
-                                                       static_cast<Uint8>(tag->color_b), 255}
-                                           : SDL_Color{160, 160, 160, 255};
-                SDL_Color const ring = tag != nullptr
-                                           ? SDL_Color{static_cast<Uint8>(tag->effect_r),
-                                                       static_cast<Uint8>(tag->effect_g),
-                                                       static_cast<Uint8>(tag->effect_b), 255}
-                                           : SDL_Color{230, 230, 230, 255};
-                char const* name = tag != nullptr ? tag->name.c_str() : "player";
-                draw_spawn_marker(m.origin, m.direction, fill, ring, name);
+            scene.scoreboard.reserve(stats_shared->size());
+            for (fpsz::PlayerScore const& s : *stats_shared) {
+                scene.scoreboard.push_back(fpsz::ScoreRow{name_for(s.agent_id), s.kills, s.deaths,
+                                                          s.damage_dealt, s.damage_taken,
+                                                          s.top_speed_mm_s});
             }
-            if (remembered_spawn) {
-                SDL_Color const own_fill{static_cast<Uint8>(config.player_color_r),
-                                         static_cast<Uint8>(config.player_color_g),
-                                         static_cast<Uint8>(config.player_color_b), 255};
-                SDL_Color const own_ring{static_cast<Uint8>(config.effect_color_r),
-                                         static_cast<Uint8>(config.effect_color_g),
-                                         static_cast<Uint8>(config.effect_color_b), 255};
-                draw_spawn_marker(remembered_spawn->origin, remembered_spawn->direction, own_fill,
-                                  own_ring, config.player_name.c_str());
-            }
+            std::sort(scene.scoreboard.begin(), scene.scoreboard.end(),
+                      [](fpsz::ScoreRow const& a, fpsz::ScoreRow const& b) {
+                          return a.kills != b.kills ? a.kills > b.kills
+                                                    : a.damage_dealt > b.damage_dealt;
+                      });
         }
 
-        ImGui::Render();
-
-        if (render3d) {
-            // Terrain + entities under the HUD, over the fog/clear color
-            // (20,20,30). MVP is projection * view (model = identity: terrain
-            // verts are already in world millimetres); narrow the double math
-            // to float32 at upload, column-major order preserved (camera3d.hpp).
-            double const aspect =
-                static_cast<double>(window_width) / static_cast<double>(window_height);
-            fpsz::render3d::Mat4 const view = fpsz::render3d::viewMatrix(active_view_camera);
-            fpsz::render3d::Mat4 const proj =
-                fpsz::render3d::projectionMatrix(active_view_camera, aspect);
-            fpsz::render3d::Mat4 const mvp = proj * view;
-            float mvp_f[16];
-            for (int i = 0; i < 16; ++i) mvp_f[i] = static_cast<float>(mvp.data[i]);
-            float const cam_x = static_cast<float>(active_view_camera.position.x);
-            float const cam_y = static_cast<float>(active_view_camera.position.y);
-            float const cam_z = static_cast<float>(active_view_camera.position.z);
-
-            // Entity draws, submitted CPU-side here and recorded into the
-            // pass after the terrain below. Consumes exactly the same
-            // snapshot state, in the same order, gated to k_playing
-            // exactly like the 2D entity block (dead ego / respawn flow flips
-            // app_mode before this point, so dead players are skipped the
-            // same way).
-            entity_renderer->begin(mvp, active_view_camera.position,
-                                   fpsz::render3d::cameraBasis(active_view_camera).forward);
-            if (app_mode == fpsz::AppMode::k_playing) {
-                // Other agents first, then the ego -- roster color for real
-                // players, k_bot_color for bots, mirroring the 2D branch
-                // (order is cosmetic here: depth testing settles overlap).
-                auto const roster_shared = roster_buffer.readShared();
-                for (fpsz::PlayerState const& other : bots) {
-                    fpsz::PlayerTag const* tag = nullptr;
-                    for (fpsz::PlayerTag const& candidate : *roster_shared) {
-                        if (candidate.agent_id == other.agent_id) {
-                            tag = &candidate;
-                            break;
-                        }
-                    }
-                    SDL_FColor const color =
-                        tag != nullptr ? SDL_FColor{static_cast<float>(tag->color_r) / 255.0f,
-                                                    static_cast<float>(tag->color_g) / 255.0f,
-                                                    static_cast<float>(tag->color_b) / 255.0f, 1.0f}
-                                       : k_bot_color;
-                    SDL_FColor const effect =
-                        tag != nullptr
-                            ? SDL_FColor{static_cast<float>(tag->effect_r) / 255.0f,
-                                         static_cast<float>(tag->effect_g) / 255.0f,
-                                         static_cast<float>(tag->effect_b) / 255.0f, 1.0f}
-                            : fpsz::k_bot_effect_color;
-                    entity_renderer->addCapsule(suitMeshIndex(other.suit_type),
-                                                toRenderVec3(other.position), color);
-                    // Shield shell: mirrors 2D's per-capsule blue border,
-                    // drawn for every capsule via drawPlayer.
-                    if (shieldDrawBorder(other)) {
-                        entity_renderer->addTranslucentCapsule(
-                            suitMeshIndex(other.suit_type), toRenderVec3(other.position),
-                            k_shield_shell_inflate_scale, k_shield_shell_color);
-                    }
-                    addSkiingGlow(*entity_renderer, other, effect);
-                    addThrusterPlume(*entity_renderer, other, effect);
-                }
-                // First person hides the ego's own body, shield shell and plume
-                // (the eye sits inside the capsule; drawing it would fill the
-                // screen and clip the near plane). Bots and their shells stay.
-                // The countdown preview also hides the ego (it has no body yet --
-                // the ghost sphere below marks where it will appear).
-                if (view_mode != ViewMode::k_first && !spawn_preview) {
-                    entity_renderer->addCapsule(suitMeshIndex(snapshot.suit_type),
-                                                toRenderVec3(snapshot.position), player_color);
-                    if (shieldDrawBorder(snapshot)) {
-                        entity_renderer->addTranslucentCapsule(
-                            suitMeshIndex(snapshot.suit_type), toRenderVec3(snapshot.position),
-                            k_shield_shell_inflate_scale, k_shield_shell_color);
-                    }
-                    addSkiingGlow(*entity_renderer, snapshot, player_effect_color);
-                    addThrusterPlume(*entity_renderer, snapshot, player_effect_color);
-                }
-
-                // Spawn "spawning in" ghost spheres: the local ego's during its
-                // own countdown, plus every OTHER player mid-countdown (their
-                // broadcast spawning flag) -- a translucent sphere in that
-                // player's SECONDARY/effect color at the spawn point.
-                if (spawn_preview) {
-                    SDL_FColor ghost = player_effect_color;
-                    ghost.a = k_spawn_ghost_sphere_alpha;
-                    fpsz::render3d::Vec3 const center{
-                        spawn_preview_sphere_pos.x, spawn_preview_sphere_pos.y,
-                        spawn_preview_sphere_pos.z + k_spawn_ghost_sphere_center_up_mm};
-                    entity_renderer->addTranslucentSphere(center, k_spawn_ghost_sphere_radius_mm,
-                                                          ghost);
-                }
-                for (fpsz::SpawnMarkerTag const& m : *spawn_markers_buffer.readShared()) {
-                    if (!m.spawning) continue;
-                    fpsz::PlayerTag const* tag = nullptr;
-                    for (fpsz::PlayerTag const& candidate : *roster_shared) {
-                        if (candidate.agent_id == m.agent_id) {
-                            tag = &candidate;
-                            break;
-                        }
-                    }
-                    SDL_FColor ghost =
-                        tag != nullptr
-                            ? SDL_FColor{static_cast<float>(tag->effect_r) / 255.0f,
-                                         static_cast<float>(tag->effect_g) / 255.0f,
-                                         static_cast<float>(tag->effect_b) / 255.0f, 1.0f}
-                            : fpsz::k_bot_effect_color;
-                    ghost.a = k_spawn_ghost_sphere_alpha;
-                    fpsz::render3d::Vec3 ghost_pos = toRenderVec3(
-                        fpsz::makeSpawnState(map, m.origin.x, m.origin.y, m.suit).position);
-                    ghost_pos.z += k_spawn_ghost_sphere_center_up_mm;  // feet -> body center
-                    entity_renderer->addTranslucentSphere(ghost_pos, k_spawn_ghost_sphere_radius_mm,
-                                                          ghost);
-                }
-
-                // Projectiles: a crisp opaque head sphere at the sub-tick-
-                // interpolated position, trailed by one continuous translucent
-                // comet streak. `frac` glides the head from prev_position to
-                // position across the tick the current snapshot spans; clamped
-                // so it never overshoots `position`. Size/color per kind from
-                // the same tables the 2D path reads.
-                double const frac =
-                    snapshot_arrival_ns < 0
-                        ? 1.0
-                        : std::clamp(static_cast<double>(now_ns - snapshot_arrival_ns) /
-                                         static_cast<double>(fpsz::k_physics_tick_ns),
-                                     0.0, 1.0);
-                // Sim-time "now" for the streak fade: the current tick plus the
-                // sub-tick fraction the head has glided into it, so age lines up
-                // with the entries' snapshot_ns timestamps.
-                std::int64_t const sim_now_ns =
-                    snapshot_ns + static_cast<std::int64_t>(frac * fpsz::k_physics_tick_ns);
-                for (fpsz::ProjectileState const& p : projectiles) {
-                    double const radius_mm =
-                        fpsz::physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(
-                            fpsz::mm);
-                    SDL_FColor const color = fpsz::colorForProjectileKind(p.kind);
-                    fpsz::render3d::Vec3 const head = fpsz::app::lerpVec3(
-                        toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
-
-                    // Streak path, head then newest->oldest: this id's tick
-                    // history minus its last entry (that is `position`, which
-                    // sits ahead of the sub-tick head), so nothing leads it.
-                    std::vector<fpsz::app::TracerPathPoint> path;
-                    path.push_back({head, sim_now_ns});
-                    if (auto const it = projectile_trails.find(p.id);
-                        it != projectile_trails.end()) {
-                        std::deque<fpsz::TrailEntry> const& entries = it->second;
-                        for (std::size_t n = entries.size(); n > 1; --n) {
-                            path.push_back({toRenderVec3(entries[n - 2].position),
-                                            entries[n - 2].timestamp_ns});
-                        }
-                    }
-
-                    fpsz::app::TracerParams const params{
-                        radius_mm, radius_mm * k_tracer_fill_step_radius_factor,
-                        k_tracer_max_fill_per_segment, k_tracer_head_alpha,
-                        k_tracer_tail_radius_scale};
-                    for (fpsz::app::TracerSample const& s : fpsz::app::buildTracerStreak(
-                             path, params, fpsz::trailWindowNsForProjectile(p.kind), sim_now_ns)) {
-                        SDL_FColor streak_color = color;
-                        streak_color.a = s.alpha;
-                        entity_renderer->addTranslucentSphere(s.center, s.radius_mm, streak_color);
-                    }
-                    entity_renderer->addSphere(head, radius_mm, color);
-                }
-
-                // Explosions: expanding, fading translucent spheres -- the
-                // physics radius scaled by age fraction, alpha 1 -> 0 over
-                // 350 ms, exactly drawExplosions' curve.
-                for (fpsz::Explosion const& explosion : explosions) {
-                    std::int64_t const age_ns =
-                        snapshot_ns - fpsz::toNanos(explosion.spawn_timestamp);
-                    if (age_ns < 0 || age_ns >= fpsz::k_explosion_visual_lifetime_ns) continue;
-                    float const age_fraction =
-                        static_cast<float>(age_ns) /
-                        static_cast<float>(fpsz::k_explosion_visual_lifetime_ns);
-                    SDL_FColor color =
-                        fpsz::colorForProjectileKind(explosion.source_projectile_kind);
-                    color.a = 1.0f - age_fraction;
-                    entity_renderer->addTranslucentSphere(
-                        toRenderVec3(explosion.position),
-                        explosion.radius_mm.numerical_value_in(fpsz::mm) *
-                            static_cast<double>(age_fraction),
-                        color);
-                }
-            } else {
-                // Map-select respawn preview, mirroring the 2D birds-eye
-                // view's spawn dot + slice-direction line "in spirit". Each
-                // marker rides the ground via sampleGround, so it hugs the
-                // hills instead of floating/burying.
-                auto lift_to_ground = [&](double x_mm, double y_mm) {
-                    double const ground_mm =
-                        fpsz::toMillimetersF64(fpsz::sampleGround(map, fpsz::milliMetersF64(x_mm),
-                                                                  fpsz::milliMetersF64(y_mm))
-                                                   .height_mm);
-                    return fpsz::render3d::Vec3{x_mm, y_mm, ground_mm + k_map_preview_z_offset_mm};
-                };
-                if (app_mode == fpsz::AppMode::k_birds_eye_select_direction) {
-                    // A spawn point is chosen this session: the opaque marker
-                    // plus a translucent-sphere polyline running from it to
-                    // the current mouse position on the terrain.
-                    entity_renderer->addSphere(
-                        lift_to_ground(pending_spawn_point.x, pending_spawn_point.y),
-                        k_map_marker_radius_mm, k_map_spawn_marker_color);
-
-                    std::optional<fpsz::Vec3d> const cursor = pick_world(mouse_x, mouse_y);
-                    if (cursor) {
-                        for (int i = 1; i <= k_map_dir_dot_count; ++i) {
-                            double const t = static_cast<double>(i) / k_map_dir_dot_count;
-                            double const x =
-                                pending_spawn_point.x + (cursor->x - pending_spawn_point.x) * t;
-                            double const y =
-                                pending_spawn_point.y + (cursor->y - pending_spawn_point.y) * t;
-                            entity_renderer->addTranslucentSphere(lift_to_ground(x, y),
-                                                                  k_map_dir_dot_radius_mm,
-                                                                  k_map_dir_line_color);
-                        }
-                    }
-                }
-                // The remembered/selected spawn marker is drawn by the
-                // screen-space overlay above (drawSpawnMarker3d) so it keeps a
-                // min pixel ring width and its name; only the live in-progress
-                // pick's yellow dot + direction dots live here.
-            }
-
-            gpu->renderFrame(
-                SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
-                [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                    // Stars first: depth test still culls them
-                    // behind terrain/entities drawn after, so
-                    // draw order here only matters for the (nil)
-                    // depth-write cost, not correctness.
-                    star_renderer->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
-                    terrain_renderer->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
-                    structure_renderer->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
-                    entity_renderer->render(cmd, pass);
-                });
-        } else {
-            SDL_SetRenderDrawColor(renderer, 20, 20, 30, 255);
-            SDL_RenderClear(renderer);
-
-            if (app_mode == fpsz::AppMode::k_playing) {
-                fpsz::drawGround(renderer, camera, map, active_slice, window_width, window_height);
-                fpsz::drawStructureSlices(renderer, camera, map, active_slice);
-                fpsz::drawTrail(renderer, camera, active_slice, trail, snapshot_ns,
-                                snapshot.suit_type, player_effect_color);
-                // Other agents on the slice, drawn before (under) the ego so the
-                // player's own capsule stays on top where they overlap. Agents
-                // with a roster entry are real players (their announced name +
-                // color); the rest are bots (derived name, neutral gray).
-                auto const roster_shared = roster_buffer.readShared();
-                for (fpsz::PlayerState const& other : bots) {
-                    fpsz::PlayerTag const* tag = nullptr;
-                    for (fpsz::PlayerTag const& candidate : *roster_shared) {
-                        if (candidate.agent_id == other.agent_id) {
-                            tag = &candidate;
-                            break;
-                        }
-                    }
-                    SDL_FColor const color =
-                        tag != nullptr ? SDL_FColor{static_cast<float>(tag->color_r) / 255.0f,
-                                                    static_cast<float>(tag->color_g) / 255.0f,
-                                                    static_cast<float>(tag->color_b) / 255.0f, 1.0f}
-                                       : k_bot_color;
-                    SDL_FColor const effect =
-                        tag != nullptr
-                            ? SDL_FColor{static_cast<float>(tag->effect_r) / 255.0f,
-                                         static_cast<float>(tag->effect_g) / 255.0f,
-                                         static_cast<float>(tag->effect_b) / 255.0f, 1.0f}
-                            : fpsz::k_bot_effect_color;
-                    char const* name =
-                        tag != nullptr ? tag->name.c_str() : botName(other.suit_type);
-                    fpsz::drawPlayer(renderer, camera, active_slice, other, color, name, effect);
-                }
-                fpsz::drawPlayer(renderer, camera, active_slice, snapshot, player_color,
-                                 config.player_name.c_str(), player_effect_color);
-                for (auto const& [id, entries] : projectile_trails) {
-                    fpsz::drawProjectileTrail(renderer, camera, active_slice, entries, snapshot_ns);
-                }
-                fpsz::drawProjectiles(renderer, camera, active_slice, projectiles);
-                fpsz::drawExplosions(renderer, camera, active_slice, explosions, snapshot_ns);
-            } else {
-                // Only the live in-progress pick's yellow crosshair + preview
-                // line lives here; the remembered/selected spawn marker (and
-                // other players') is drawn by the screen-space overlay above,
-                // which keeps a min pixel ring width and a name at any zoom.
-                fpsz::Vec3d const* live_pick =
-                    app_mode == fpsz::AppMode::k_birds_eye_select_direction ? &pending_spawn_point
-                                                                            : nullptr;
-                fpsz::drawBirdsEyeView(renderer, birds_eye_camera, map, live_pick, mouse_x,
-                                       mouse_y);
-            }
-
-            ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-            SDL_RenderPresent(renderer);
-        }
+        renderer->drawFrame(scene, hud_state);
 
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
         if (frame_elapsed < min_frame_duration) {
@@ -2014,18 +1424,10 @@ int main(int argc, char** argv) {
     sound_thread.request_stop();
     sound_thread.join();
 
-    // The GPU context (3D path) shuts down its own ImGui backends and releases
-    // the device in its destructor; the 2D path shuts down the SDL_Renderer
-    // backend explicitly. Either way the ImGui context is destroyed last.
-    if (render3d) {
-        gpu.reset();
-    } else {
-        ImGui_ImplSDLRenderer3_Shutdown();
-        ImGui_ImplSDL3_Shutdown();
-    }
+    // The backend releases its SDL device + ImGui backend in its destructor;
+    // the shared ImGui context is destroyed last, after it is gone.
+    renderer.reset();
     ImGui::DestroyContext();
-
-    if (renderer != nullptr) SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;

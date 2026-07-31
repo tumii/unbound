@@ -43,7 +43,10 @@ constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session
 // v3 adds PlayerState::edge_hold_drain_millis (the energy-fed edge hold's
 // fixed-point drain remainder -- authoritative movement state, rides the wire
 // like structure_supported so a predicted client doesn't undercharge the hold).
-constexpr std::uint8_t k_format_version = 3;
+// v4 adds PlayerState::wall_supported (the shaft-wall attachment latch, the map
+// wall counterpart of structure_supported; its face normal shares
+// attach_normal, already on the wire).
+constexpr std::uint8_t k_format_version = 4;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -266,6 +269,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putBool(b, p.grounded);
     putBool(b, p.structure_supported);
+    putBool(b, p.wall_supported);
     putNormal(b, p.attach_normal);
     putI32(b, p.edge_hold_drain_millis);
     putBool(b, p.jetting);
@@ -295,6 +299,7 @@ PlayerState getPlayer(Reader& r) {
     p.suit_type = checkedSuit(r);
     p.grounded = r.boolean();
     p.structure_supported = r.boolean();
+    p.wall_supported = r.boolean();
     p.attach_normal = getNormal(r);
     p.edge_hold_drain_millis = r.i32();
     p.jetting = r.boolean();

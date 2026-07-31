@@ -2,13 +2,27 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
     name = "world",
-    srcs = ["map_data.cpp"],
+    srcs = [
+        "layer_sample.cpp",
+        "map_data.cpp",
+    ],
     hdrs = [
+        "layer_sample.hpp",
         "map_data.hpp",
         "structure_primitive.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = ["//src/fpsz/core"],
+)
+
+cc_test(
+    name = "layer_sample_test",
+    srcs = ["layer_sample_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(
