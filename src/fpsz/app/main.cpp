@@ -21,6 +21,8 @@
 #include "src/fpsz/app/binding_resolve.hpp"
 #include "src/fpsz/app/config_menu.hpp"
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
+#include "src/fpsz/app/mouse_sensitivity.hpp"
+#include "src/fpsz/app/mouselook_pitch.hpp"
 #include "src/fpsz/app/net_launch.hpp"
 #include "src/fpsz/app/session.hpp"
 #include "src/fpsz/app/spawn_marker.hpp"
@@ -145,7 +147,9 @@ int main(int argc, char** argv) {
     // Mutable: the in-game settings menu (config_menu.hpp) edits this
     // directly via the descriptor table's member pointers. Most fields are
     // launch constants regardless (read into local variables below and never
-    // re-read); only key bindings re-apply live -- see apply_bindings.
+    // re-read); the live ones re-read or republish from here -- bindings via
+    // apply_bindings, identity/master_volume_percent via the diff blocks in the render
+    // loop, mouse sensitivity straight off `config` at the mouselook site.
     fpsz::GameConfig config =
         fpsz::loadGameConfigFromDomains(config_dir, early_net.config_set, &config_warnings);
     for (std::string const& warning : config_warnings) {
@@ -158,7 +162,7 @@ int main(int argc, char** argv) {
     // Resolve the config's scancode names into live bindings (movement is
     // sampled per frame; weapon selects/toggles are key-down edges in the
     // event loop). Re-run whenever the config menu edits a keybind (either a
-    // capture-widget rebind or a `keys` domain load), so a rebind takes
+    // capture-widget rebind or an `input` domain load), so a rebind takes
     // effect without a restart.
     fpsz::InputBindings bindings;
     SDL_Scancode toggle_view_keys[2];
@@ -346,8 +350,18 @@ int main(int argc, char** argv) {
     // continuous-loop set (jet/attach, published by the session threads).
     fpsz::SnapshotBuffer<fpsz::ListenerPose> listener_buffer;
     fpsz::LoopQueue loop_queue;
+    // Live master-volume channel: seeded from the loaded config, republished
+    // below whenever a config-menu edit changes it -- no restart needed. The
+    // config carries whole percent; the mixer wants a [0,1] gain.
+    auto const volume_gain = [](int percent) { return static_cast<float>(percent) / 100.0F; };
+    fpsz::SnapshotBuffer<float> master_volume_buffer;
+    master_volume_buffer.publish(volume_gain(config.master_volume_percent));
     std::jthread sound_thread(fpsz::runSoundThread, &sound_queue, &listener_buffer, &loop_queue,
-                              static_cast<float>(config.master_volume));
+                              &master_volume_buffer);
+    // Mutable: tracks the last volume PUBLISHED to the sound thread (see
+    // master_volume_buffer above), so the render loop can detect a config-menu
+    // edit the same way it detects an identity edit below.
+    int local_master_volume_percent = config.master_volume_percent;
     // Mutable: tracks the last identity PUBLISHED to the session thread (see
     // identity_buffer below), so the render loop can detect a config-menu edit
     // by diffing it against the live `config` fields every frame.
@@ -508,7 +522,7 @@ int main(int argc, char** argv) {
     fpsz::ViewMode view_mode = fpsz::ViewMode::k_side;
     fpsz::ViewMode last_mouselook = fpsz::ViewMode::k_third;  // which of third/first side re-enters
     double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
-    double look_view_pitch = 0.0;   // radians, clamped to +/-k_third_pitch_limit
+    double look_view_pitch = 0.0;   // radians, clamped per view_mode (mouselook_pitch.hpp)
     std::uint64_t next_constraint_request_id = 1;
 
     // Whether the current session lets the client's view drive a free heading.
@@ -559,10 +573,14 @@ int main(int argc, char** argv) {
         apply_mouse_mode();
     };
     // Third <-> first: same constraint, same shared look state, so this only
-    // swaps which camera shows -- deliberately no re-seed and no snap.
+    // swaps which camera shows -- deliberately no re-seed and no snap. The two
+    // views clamp pitch differently (first-person allows near-vertical, third
+    // doesn't -- see mouselook_pitch.hpp), so a steep first-person pitch is
+    // re-clamped here on the way into third; harmless no-op the other way.
     auto const switch_mouselook = [&](fpsz::ViewMode target) {
         view_mode = target;
         last_mouselook = target;
+        look_view_pitch = fpsz::app::clampMouselookPitch(look_view_pitch, target);
     };
     auto const leave_mouselook = [&] {
         view_mode = fpsz::ViewMode::k_side;
@@ -1016,10 +1034,13 @@ int main(int argc, char** argv) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-            look_heading_yaw -= rel_dx * k_third_mouse_sensitivity;  // drag right -> turn right
-            look_view_pitch -= rel_dy * k_third_mouse_sensitivity;   // drag up -> look up
-            look_view_pitch =
-                std::clamp(look_view_pitch, -k_third_pitch_limit, k_third_pitch_limit);
+            // Read from `config` every frame, so a config-menu edit (slider or
+            // input-domain load) retunes the look with no restart.
+            double const mouse_sensitivity =
+                fpsz::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
+            look_heading_yaw -= rel_dx * mouse_sensitivity;  // drag right -> turn right
+            look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
+            look_view_pitch = fpsz::app::clampMouselookPitch(look_view_pitch, view_mode);
         }
 
         // Aiming: a pure screen/camera projection resolved by the backend from
@@ -1144,7 +1165,7 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
 
         // The modal settings menu, drawn before the HUD so it always sits on
-        // top. A domain LOAD that touches `keys` re-applies bindings
+        // top. A domain LOAD that touches `input` re-applies bindings
         // immediately, same as a capture-widget rebind above; closing via
         // the window's X (menu_was_open flips false here, not via the
         // bind_open_menu handler) still needs apply_mouse_mode to restore
@@ -1266,6 +1287,14 @@ int main(int argc, char** argv) {
                 rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
             identity_buffer.publish(
                 fpsz::IdentityRequest{next_identity_request_id++, local_identity});
+        }
+
+        // Live master volume: a menu edit (or a `graphics` domain load)
+        // republishes to the sound thread the moment it differs from what was
+        // last published -- no restart needed, unlike the rest of `graphics`.
+        if (config.master_volume_percent != local_master_volume_percent) {
+            local_master_volume_percent = config.master_volume_percent;
+            master_volume_buffer.publish(volume_gain(local_master_volume_percent));
         }
 
         // --- HUD snapshot for the backend's overlays ---

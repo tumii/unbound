@@ -1,0 +1,47 @@
+# Map assets are BUILD PRODUCTS, not checked-in binaries: `<name>_source/` (a
+# JSON manifest + 16-bit PNG layers) is the source of truth and map_compile
+# bakes it, so the geometry tests and the game run against is always what the
+# source describes.
+#
+# `./play` reads these at a relative path, so materialize them first (they are
+# gitignored):
+#   bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/
+
+genrule(
+    name = "cave_fpsmap_gen",
+    srcs = glob(["cave_source/**"]),
+    outs = ["cave.fpsmap"],
+    cmd = "$(location //src/fpsz/world:map_compile) $(location cave_source/cave.json) $@",
+    tools = ["//src/fpsz/world:map_compile"],
+)
+
+genrule(
+    name = "rolling_hills_fpsmap_gen",
+    srcs = glob(["rolling_hills_source/**"]),
+    outs = ["rolling_hills_1600x1600.fpsmap"],
+    cmd = "$(location //src/fpsz/world:map_compile) $(location rolling_hills_source/rolling_hills.json) $@",
+    tools = ["//src/fpsz/world:map_compile"],
+)
+
+# Exposed so tests can drive the simulation against the real geometry the game
+# ships, not a hand-built stand-in.
+filegroup(
+    name = "cave_fpsmap",
+    srcs = [":cave.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rolling_hills_fpsmap",
+    srcs = [":rolling_hills_1600x1600.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "all",
+    srcs = [
+        ":cave.fpsmap",
+        ":rolling_hills_1600x1600.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)

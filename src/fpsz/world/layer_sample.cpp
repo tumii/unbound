@@ -194,20 +194,33 @@ std::optional<WallFace> sampleLayerWall(GameMap const& map, std::size_t layer_in
 }
 
 ColumnSample sampleColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                          MilliMeterF64 z_mm) {
+                          MilliMeterF64 z_mm, MilliMeterF64 rest_tolerance_mm,
+                          std::optional<std::size_t> bearing_layer) {
     ColumnSample column;
+    // Four ranked candidates; the support is the first that exists. `resting` is
+    // the band around z a body standing on a face lands in once its z has been
+    // rounded onto the fixed-point grid, and it takes the LOWEST face in that
+    // band, so a coincident floor/ceiling pair still resolves floor-first and
+    // the upper half stays free to be the ceiling.
+    std::optional<LayerFace> bearing;
+    std::optional<LayerFace> resting;
+    std::optional<LayerFace> highest_below;
     std::optional<LayerFace> lowest_above;
     for (std::size_t li = 0; li < map.layers.size(); ++li) {
         // Layers are ordered bottom-up, but the winner is picked by height so a
-        // column stays correct however the layers are stacked. A face at exactly
-        // z is what the body rests on, and ties go to the lower layer, which
-        // leaves the upper half of a coincident pair free to be the ceiling.
+        // column stays correct however the layers are stacked.
         if (std::optional<LayerFace> const face = sampleLayerFace(map, li, x_mm, y_mm)) {
-            if (face->height_mm <= z_mm &&
-                (!column.support.has_value() || face->height_mm > column.support->height_mm)) {
-                column.support = face;
-            } else if (face->height_mm > z_mm &&
-                       (!lowest_above.has_value() || face->height_mm < lowest_above->height_mm)) {
+            if (li == bearing_layer) bearing = face;
+            if (face->height_mm >= z_mm - rest_tolerance_mm &&
+                face->height_mm <= z_mm + rest_tolerance_mm &&
+                (!resting.has_value() || face->height_mm < resting->height_mm)) {
+                resting = face;
+            }
+            if (face->height_mm <= z_mm) {
+                if (!highest_below.has_value() || face->height_mm > highest_below->height_mm) {
+                    highest_below = face;
+                }
+            } else if (!lowest_above.has_value() || face->height_mm < lowest_above->height_mm) {
                 lowest_above = face;
             }
         }
@@ -218,6 +231,9 @@ ColumnSample sampleColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
             column.wall = wall;
         }
     }
+    column.support = bearing;
+    if (!column.support.has_value()) column.support = resting;
+    if (!column.support.has_value()) column.support = highest_below;
     if (!column.support.has_value()) column.support = lowest_above;
     if (!column.support.has_value()) return column;
 

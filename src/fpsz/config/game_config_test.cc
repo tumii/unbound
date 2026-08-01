@@ -228,7 +228,7 @@ TEST(GameConfigTest, IsValidConfigNameGrammar) {
 }
 
 TEST(GameConfigTest, DomainFileNameFormat) {
-    EXPECT_EQ(domainFileName("myname", ConfigSection::k_keys), "myname.keys.cfg");
+    EXPECT_EQ(domainFileName("myname", ConfigSection::k_input), "myname.input.cfg");
     EXPECT_EQ(domainFileName("default", ConfigSection::k_graphics), "default.graphics.cfg");
 }
 
@@ -251,6 +251,8 @@ TEST(GameConfigTest, DomainRoundTripEveryDomain) {
     custom.server_name = "custom server";
     custom.max_players = 16;
     custom.server_clamp = "y0";
+    custom.mouse_dpi = 1600;
+    custom.mouse_cm_per_360 = 24.5;
     custom.bind_move_left = {"J", "H"};
 
     for (ConfigSection const section : allConfigSections()) {
@@ -265,15 +267,17 @@ TEST(GameConfigTest, DomainRoundTripEveryDomain) {
         ConfigSection::k_graphics, serializeGameConfigDomain(ConfigSection::k_graphics, custom));
     EXPECT_EQ(graphics.config.window_width, 1600);
     EXPECT_EQ(graphics.config.render_mode, "3d");
-    DomainParseResult const keys = parseGameConfigDomain(
-        ConfigSection::k_keys, serializeGameConfigDomain(ConfigSection::k_keys, custom));
-    EXPECT_EQ(keys.config.bind_move_left.primary, "J");
-    EXPECT_EQ(keys.config.bind_move_left.secondary, "H");
+    DomainParseResult const input = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, custom));
+    EXPECT_EQ(input.config.bind_move_left.primary, "J");
+    EXPECT_EQ(input.config.bind_move_left.secondary, "H");
+    EXPECT_EQ(input.config.mouse_dpi, 1600);
+    EXPECT_DOUBLE_EQ(input.config.mouse_cm_per_360, 24.5);
 }
 
 TEST(GameConfigTest, DomainParseRejectsCrossDomainKeyAsHardError) {
     DomainParseResult const result =
-        parseGameConfigDomain(ConfigSection::k_keys, "window_width = 999\n");
+        parseGameConfigDomain(ConfigSection::k_input, "window_width = 999\n");
     EXPECT_FALSE(result.ok());
     ASSERT_EQ(result.errors.size(), 1u);
     EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
@@ -410,29 +414,29 @@ TEST(GameConfigTest, ActiveSelectionDefaultsWhenFileMissingOrPartial) {
     std::map<ConfigSection, std::string> const missing = readActiveSelection(dir);
     for (ConfigSection const domain : allConfigSections()) EXPECT_EQ(missing.at(domain), "default");
 
-    // Partial: only keys is overridden.
+    // Partial: only input is overridden.
     {
         std::ofstream file(dir + "/active.cfg", std::ios::trunc);
-        file << "keys = myname\n";
+        file << "input = myname\n";
     }
     std::map<ConfigSection, std::string> const partial = readActiveSelection(dir);
-    EXPECT_EQ(partial.at(ConfigSection::k_keys), "myname");
+    EXPECT_EQ(partial.at(ConfigSection::k_input), "myname");
     EXPECT_EQ(partial.at(ConfigSection::k_graphics), "default");
 
     // writeActiveSelection round-trips.
     writeActiveSelection(dir, partial);
-    EXPECT_EQ(readActiveSelection(dir).at(ConfigSection::k_keys), "myname");
+    EXPECT_EQ(readActiveSelection(dir).at(ConfigSection::k_input), "myname");
 }
 
 TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     std::string const dir = tempPath("config_dir_discover");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
-    std::ofstream(dir + "/myname.keys.cfg", std::ios::trunc) << "";
-    std::ofstream(dir + "/BadName.keys.cfg", std::ios::trunc) << "";    // invalid grammar: skipped
+    std::ofstream(dir + "/myname.input.cfg", std::ios::trunc) << "";
+    std::ofstream(dir + "/BadName.input.cfg", std::ios::trunc) << "";   // invalid grammar: skipped
     std::ofstream(dir + "/other.graphics.cfg", std::ios::trunc) << "";  // different domain
 
-    std::vector<std::string> const names = discoverConfigNames(dir, ConfigSection::k_keys);
+    std::vector<std::string> const names = discoverConfigNames(dir, ConfigSection::k_input);
     EXPECT_NE(std::find(names.begin(), names.end(), "default"), names.end());
     EXPECT_NE(std::find(names.begin(), names.end(), "myname"), names.end());
     EXPECT_EQ(std::find(names.begin(), names.end(), "BadName"), names.end());

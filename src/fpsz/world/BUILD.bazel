@@ -60,6 +60,9 @@ cc_library(
 cc_binary(
     name = "map_compile",
     srcs = ["map_compile.cpp"],
+    # //maps bakes the shipped assets with it; deliberately not public, so the
+    # tool's stb/json deps stay out of the game graph.
+    visibility = ["//maps:__pkg__"],
     deps = [":map_compile_lib"],
 )
 

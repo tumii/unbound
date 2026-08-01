@@ -80,6 +80,48 @@ cc_test(
     ],
 )
 
+# Shared third/first-person mouselook pitch clamp (data/algorithm leaf: main.cpp
+# must not name a concrete renderer's internals like view_cameras, see the
+# `main` cc_binary comment below).
+cc_library(
+    name = "mouselook_pitch",
+    hdrs = ["mouselook_pitch.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":view_tuning",
+        "//src/fpsz/render_api",
+    ],
+)
+
+cc_test(
+    name = "mouselook_pitch_test",
+    srcs = ["mouselook_pitch_test.cc"],
+    deps = [
+        ":mouselook_pitch",
+        "//src/fpsz/render_api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
+# shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
+cc_library(
+    name = "mouse_sensitivity",
+    hdrs = ["mouse_sensitivity.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "mouse_sensitivity_test",
+    srcs = ["mouse_sensitivity_test.cc"],
+    deps = [
+        ":mouse_sensitivity",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure predicate: latched onto ANY supporting face (structure or shaft wall).
 # Shared by the two attach-feedback call sites (HUD arrow, attach sound loop)
 # so both honor either latch alike; renderer-free, unit-tested.
@@ -284,6 +326,8 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":hud_overlay_tuning",
+        ":mouse_sensitivity",
+        ":mouselook_pitch",
         ":net_launch",
         ":session",
         ":spawn_marker",

@@ -254,6 +254,14 @@ follow-ups below remain.
 - **Dash double-tap window is hardcoded** (`k_dash_double_tap_window`,
   input/input_sampler.hpp) — should become a user-adjustable GameConfig
   setting like the bindings.
+- **`respawn_delay_s` is in the wrong domain** — it sits in `player`, but the
+  respawn countdown is a rule of the match, not a per-client preference: every
+  client setting its own would let one player respawn faster than another. It
+  belongs in `server`, announced to joiners like `server_clamp` so the whole
+  session shares one value. Moving it means the domain change, dropping the
+  client-side read at `app/main.cpp`'s respawn scheduling in favour of the
+  announced value, and folding it into `SessionInfo`. Deferred — no refactor
+  yet.
 
 **Front-end placeholders.**
 

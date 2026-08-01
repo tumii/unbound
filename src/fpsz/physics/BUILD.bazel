@@ -195,3 +195,17 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Drives step() against the checked-in maps/cave.fpsmap. Kept separate from the
+# hand-built fixtures in layer_contact_test: the defects it covers only show up
+# on real geometry over many ticks.
+cc_test(
+    name = "cave_map_test",
+    srcs = ["cave_map_test.cc"],
+    data = ["//maps:cave_fpsmap"],
+    deps = [
+        ":sim",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

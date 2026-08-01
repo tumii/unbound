@@ -60,10 +60,30 @@ std::optional<WallFace> sampleLayerWall(GameMap const& map, std::size_t layer_in
 // Motion direction is not a parameter -- both faces are returned, so the caller
 // picks by its own velocity.
 //
-// `support` is the face BEARING the body: the highest at or below z, or, when
-// the body is under every face in the column, the lowest above it -- the one it
+// `support` is the face BEARING the body, taken in this order: `bearing_layer`'s
+// face if the caller named one, else the lowest face within `rest_tolerance_mm`
+// of z (the face the body is standing on), else the highest below z, else -- when
+// the body is under every face in the column -- the lowest above it, the one it
 // is penetrating and will be pushed out onto. `ceiling` is the lowest face at or
 // above the support, never the support itself.
+//
+// `rest_tolerance_mm` is the half-width of the band around z that counts as
+// standing on a face. A resting body's z is a whole millimetre (the
+// authoritative fixed-point grid) while a face's height is continuous, so a body
+// standing on a face sits a rounded fraction of a millimetre either side of it;
+// without the band a face a hair above z classifies as a ceiling and the layer
+// beneath it becomes the support, which drops the body through the surface it is
+// standing on. Pass the same tolerance the caller uses to call a body grounded.
+//
+// `bearing_layer` is the layer already bearing the body, when the caller knows
+// one. Its face bears the body at this column whatever its height, so a body
+// carried onto a column where that surface has RISEN keeps standing on it and is
+// snapped up, exactly as a single-layer heightfield has always behaved. Without
+// it a body walking uphill -- whose z is momentarily below the surface it stands
+// on -- classifies as being under the slab, and the layer beneath becomes its
+// support: the body is then pushed a full body height under the ground it was
+// walking on. Only ever a query about the SAME column's layers, so the result
+// stays a pure function of (map, position, hint).
 //
 // Anchoring the ceiling to the support rather than to z is what makes a closing
 // cavern hold: where a ceiling has descended onto its floor the two faces
@@ -82,7 +102,8 @@ struct ColumnSample {
 };
 
 ColumnSample sampleColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                          MilliMeterF64 z_mm);
+                          MilliMeterF64 z_mm, MilliMeterF64 rest_tolerance_mm = 0.0 * mm,
+                          std::optional<std::size_t> bearing_layer = std::nullopt);
 
 // One wall face found by sampleFootprintWalls, tagged with the world-space
 // position of the grid lattice point (see MapLayer) it was read from -- the

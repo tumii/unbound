@@ -39,17 +39,27 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
         spec);
 }
 
+bool fieldAppliesLive(FieldDescriptor const& field) {
+    return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
+           field.key == "master_volume_percent";
+}
+
 namespace {
 
 constexpr float k_label_column_px = 220.0f;
 
 // Key bindings re-apply without a restart (main.cpp re-resolves them through
-// binding_resolve.hpp the moment one changes); player identity (name/color/
+// binding_resolve.hpp the moment one changes) and the mouse sensitivity pair
+// is read per frame at the mouselook site; player identity (name/color/
 // effect_color) publishes to the running session live too (main.cpp's
-// identity_buffer -- see IdentityRequest in session.hpp). See ISSUES.md for
-// wiring up the rest (window/render backend, net/server).
+// identity_buffer -- see IdentityRequest in session.hpp). This is a per-DOMAIN
+// summary for the section header -- true only when EVERY field in it applies
+// live; `graphics` is mixed (master_volume_percent alone does, see fieldAppliesLive
+// above), so its header still reads "(restart to apply)" and the one live
+// field is annotated individually. See ISSUES.md for wiring up the rest
+// (window/render backend, net/server).
 bool sectionAppliesLive(ConfigSection section) {
-    return section == ConfigSection::k_keys || section == ConfigSection::k_player;
+    return section == ConfigSection::k_input || section == ConfigSection::k_player;
 }
 
 // Drag, not Slider: with io.ConfigDragClickToInputText (set once in main.cpp)
@@ -217,7 +227,7 @@ void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config) {
 // The per-domain "config: [load v] [save-as text] [save as]" bar drawn atop
 // each section's field list.
 void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection domain,
-                   bool* keys_domain_loaded) {
+                   bool* input_domain_loaded) {
     ImGui::PushID(static_cast<int>(domain));
     ImGui::TextUnformatted("config:");
     ImGui::SameLine();
@@ -233,7 +243,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
                 // Save-as click overwrites it without retyping.
                 menu->save_as_name[domain] = name;
                 writeActiveSelection(menu->config_dir, menu->active_selection);
-                if (domain == ConfigSection::k_keys) *keys_domain_loaded = true;
+                if (domain == ConfigSection::k_input) *input_domain_loaded = true;
             }
             if (selected) ImGui::SetItemDefaultFocus();
         }
@@ -275,15 +285,15 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
 
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
     if (!menu->open) return false;
-    bool keys_domain_loaded = false;
+    bool input_domain_loaded = false;
 
     ImGui::SetNextWindowSize(ImVec2(580.0f, 620.0f), ImGuiCond_FirstUseEver);
     ImGui::Begin("Settings (Esc to close)", &menu->open);
     if (ImGui::Button("Save")) saveActiveDomains(*menu, *config);
     ImGui::SameLine();
     ImGui::TextWrapped(
-        "writes every domain to its active file. key bindings apply immediately; "
-        "everything else takes effect next launch.");
+        "writes every domain to its active file. input, player identity and "
+        "volume apply immediately; everything else takes effect next launch.");
     ImGui::Separator();
 
     for (ConfigSection const section : allConfigSections()) {
@@ -291,13 +301,21 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
         if (!sectionAppliesLive(section)) header += " (restart to apply)";
         if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
 
-        drawDomainBar(menu, config, section, &keys_domain_loaded);
+        drawDomainBar(menu, config, section, &input_domain_loaded);
         bool any_field = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
             any_field = true;
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
+            // The header above already says "(restart to apply)" for a
+            // restart-only domain; call out the individual fields (just
+            // master_volume_percent today) that are an exception to their own
+            // domain's summary.
+            if (!sectionAppliesLive(section) && fieldAppliesLive(field)) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("(live)");
+            }
             ImGui::SameLine(k_label_column_px);
             std::visit(
                 [&](auto const& f) {
@@ -322,7 +340,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
         if (!any_field) ImGui::TextDisabled("(no fields yet)");
     }
     ImGui::End();
-    return keys_domain_loaded;
+    return input_domain_loaded;
 }
 
 bool feedConfigMenuEvent(ConfigMenuState* menu, GameConfig* config, SDL_Event const& event) {

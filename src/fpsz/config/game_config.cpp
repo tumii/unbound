@@ -20,8 +20,8 @@ std::string_view configSectionName(ConfigSection section) {
     switch (section) {
         case ConfigSection::k_graphics:
             return "graphics";
-        case ConfigSection::k_keys:
-            return "keys";
+        case ConfigSection::k_input:
+            return "input";
         case ConfigSection::k_player:
             return "player";
         case ConfigSection::k_server:
@@ -43,8 +43,8 @@ std::optional<ConfigSection> configSectionFromName(std::string_view name) {
 
 std::vector<ConfigSection> const& allConfigSections() {
     static std::vector<ConfigSection> const k_sections = {
-        ConfigSection::k_graphics, ConfigSection::k_keys, ConfigSection::k_player,
-        ConfigSection::k_server,   ConfigSection::k_hud,  ConfigSection::k_loadouts,
+        ConfigSection::k_graphics, ConfigSection::k_input, ConfigSection::k_player,
+        ConfigSection::k_server,   ConfigSection::k_hud,   ConfigSection::k_loadouts,
     };
     return k_sections;
 }
@@ -202,8 +202,8 @@ char const* sectionComment(ConfigSection section) {
             return "-- Player identity --";
         case ConfigSection::k_server:
             return "-- Server --";
-        case ConfigSection::k_keys:
-            return "-- Key bindings --";
+        case ConfigSection::k_input:
+            return "-- Input (key bindings, mouse) --";
         case ConfigSection::k_hud:
             return "-- HUD --";
         case ConfigSection::k_loadouts:
@@ -420,7 +420,7 @@ std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& c
     std::ostringstream out;
     out << "# fpsz " << configSectionName(section)
         << " configuration -- edited by hand or via the browser config UI.\n";
-    if (section == ConfigSection::k_keys) {
+    if (section == ConfigSection::k_input) {
         out << "# Key bindings are SDL scancode names; two per action, comma-separated.\n";
     }
     for (FieldDescriptor const& field : fieldDescriptors()) {

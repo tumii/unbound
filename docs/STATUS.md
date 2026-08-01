@@ -15,6 +15,14 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - `bazel build //...`, `bazel test //...`. Run the client via `./play` from the
   repo root (map paths are relative). Lint/format run via the pre-commit hook —
   do not run clang-format/clang-tidy by hand.
+- **Map assets are build products, not checked in.** `maps/<name>_source/` (JSON
+  manifest + 16-bit PNG layers) is the source of truth; `//maps` bakes it with
+  `map_compile`. Tests take the baked output as a data dep, so they always run
+  against the geometry the source describes. `./play` reads a relative path, so
+  materialize them once after a source change:
+  `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`
+  (`/maps/*.fpsmap` is gitignored). `map_compile`'s visibility is limited to
+  `//maps` so its stb/json deps stay out of the game graph.
 - Modes: `./play` (local), `--host`, `--connect IP [--port N]`, `--serve`
   (dedicated headless server), `--configure` (browser launcher).
 - **`physics` dep split** (`:types` = data/interface headers, `:sim` = the
@@ -381,7 +389,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   at `GET /schema`) all derive from that one table — adding a field is a
   one-place edit. Bad values warn-and-default, never block launch.
 - **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
-  config is split across six domains — `graphics`, `keys`, `player`, `server`,
+  config is split across six domains — `graphics`, `input`, `player`, `server`,
   `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
   text file. The config directory resolves `--config-dir` > `FPSZ_CONFIG_DIR` >
   `configs/`; a `default.<domain>.cfg` per domain is checked in (`hud`/
@@ -410,12 +418,22 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   (save-as defaults to the selected config's name) + a global Save. While open
   it releases mouselook capture (both 2D and the 3D mouselook/fly-camera
   consumers) and freezes ego input (the sim keeps running). **Live-apply**:
-  `keys` rebinds re-resolve via the startup `binding_resolve` path, and player
+  `input` rebinds re-resolve via the startup `binding_resolve` path; **mouse
+  look sensitivity** (`mouse_dpi` + `mouse_cm_per_360`, converted by the pure
+  `app/mouse_sensitivity.hpp` `mouseRadiansPerPixel`) is read off `config` at
+  the mouselook site every frame, so a slider drag retunes the look mid-turn;
+  and player
   **identity** (name / `player_color` / `effect_color`) republishes to the
   running session — local, host and client — via an `IdentityRequest`
   (`app/session.*`, same request-id pattern as respawn/constraint), so the
-  roster/nameplate/capsule colors update without a restart. Launch-only sections
-  (window/backend/net) are marked "restart to apply". Works under both render
+  roster/nameplate/capsule colors update without a restart.
+  `master_volume_percent` (whole percent, 0-100) also applies live despite
+  sitting in the otherwise launch-only `graphics`
+  domain: the render loop republishes it to the sound thread's
+  `SnapshotBuffer<float>` on change (`audio/sound_player.*`), so the menu
+  annotates that one field "(live)" inside the section's "restart to apply"
+  header. The rest of launch-only `graphics`/`server` (window/backend/net) are
+  marked "restart to apply" at domain granularity. Works under both render
   backends. (Feel is playtest-pending — see ISSUES.md.)
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
   one joiner slot over UDP. First step of the client/server split.
