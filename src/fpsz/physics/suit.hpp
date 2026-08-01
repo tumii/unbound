@@ -170,7 +170,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr MilliMeterF64 k_height_mm = 2000.0 * mm;
     // Radius isn't in the CSV -- assumed proportional to height at
     // Light's ratio (300/1800), rounded to a clean 10mm.
-    static constexpr MilliMeterF64 k_radius_mm = 330.0 * mm;
+    static constexpr MilliMeterF64 k_radius_mm = 500.0 * mm;
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 4e-6 / mm;  // CSV relative air drag: 2x
     static constexpr int k_thruster_count = 4;
     static constexpr std::int32_t k_dash_energy_cost = 800;         // CSV energy/dash
@@ -201,7 +201,7 @@ class HeavySuit : public SuitEntity<HeavySuit> {
    private:
     static constexpr KilogramF64 k_mass = 700.0 * kg;
     static constexpr MilliMeterF64 k_height_mm = 2200.0 * mm;
-    static constexpr MilliMeterF64 k_radius_mm = 370.0 * mm;         // see MediumSuit's comment
+    static constexpr MilliMeterF64 k_radius_mm = 700.0 * mm;         // see MediumSuit's comment
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 8e-6 / mm;  // CSV relative air drag: 4x
     static constexpr int k_thruster_count = 8;
     static constexpr std::int32_t k_dash_energy_cost = 3200;         // CSV energy/dash

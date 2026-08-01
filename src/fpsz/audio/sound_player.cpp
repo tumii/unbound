@@ -33,7 +33,8 @@ struct LoopKey {
 }  // namespace
 
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
-                    SnapshotBuffer<ListenerPose>* listener, LoopQueue* loops, float master_volume) {
+                    SnapshotBuffer<ListenerPose>* listener, LoopQueue* loops,
+                    SnapshotBuffer<float>* master_volume) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
         return;
@@ -70,6 +71,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
     };
     while (!stop_token.stop_requested()) {
         ListenerPose const pose = listener->read();
+        float const gain = master_volume->read();
         for (SoundEvent const& event : queue->drain()) {
             // Local ego-origin sounds are "you": full, centered. Everything else
             // is placed by distance + pan.
@@ -107,7 +109,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
             std::vector<float> chunk = mixer.renderChunk(now_ns(), k_chunk_frames);
             for (auto& [key, voice] : voices) voice->render(&chunk, k_chunk_frames);
             // Master gain, then clip (loops + tones together).
-            for (float& v : chunk) v = std::clamp(v * master_volume, -1.0F, 1.0F);
+            for (float& v : chunk) v = std::clamp(v * gain, -1.0F, 1.0F);
             SDL_PutAudioStreamData(stream, chunk.data(),
                                    static_cast<int>(chunk.size() * sizeof(float)));
         }

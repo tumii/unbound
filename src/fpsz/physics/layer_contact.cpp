@@ -56,12 +56,16 @@ double halfCellMm(GameMap const& map) { return map.cell_size_m * 500.0; }
 }  // namespace
 
 LayerContact classifyLayerContact(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                                  MilliMeterF64 z_mm) {
-    ColumnSample const column = sampleColumn(map, x_mm, y_mm, z_mm);
+                                  MilliMeterF64 z_mm, std::optional<std::size_t> bearing_layer) {
+    // The same tolerance step() calls a body grounded within: a face the sim
+    // treats as underfoot must classify as the support, never as a ceiling.
+    ColumnSample const column =
+        sampleColumn(map, x_mm, y_mm, z_mm, k_ground_epsilon_mm * mm, bearing_layer);
 
     LayerContact contact;
     if (column.support.has_value()) {
         contact.ground = toPlane(*column.support);
+        contact.ground_layer = column.support->layer;
         if (column.ceiling.has_value()) {
             LayerPlane ceiling = toPlane(*column.ceiling);
             ceiling.normal = -ceiling.normal;  // the void, and the body, are below it

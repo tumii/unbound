@@ -75,7 +75,7 @@ p.dim { color:#778; }
 <button data-tab="player">player</button>
 <button data-tab="settings">settings</button>
 <button data-tab="hud">hud</button>
-<button data-tab="bindings">key bindings</button>
+<button data-tab="bindings">input</button>
 <button data-tab="loadouts">loadouts</button>
 <button data-tab="play">play</button>
 <button data-tab="serve">serve</button>
@@ -93,9 +93,9 @@ orientation: horizontal | vertical;<br>&nbsp;&nbsp;plus per-element on/off.</p>
 <p class="dim">Later: drag &amp; drop on a live preview.</p>
 </div>
 <div class="tab" id="tab-bindings">
-<div class="cfgbar" id="cfg-keys"></div>
-<p class="dim">Click a field, then press the key or mouse button
-(Esc cancels, Backspace clears).</p>
+<div class="cfgbar" id="cfg-input"></div>
+<p class="dim">Click a binding field, then press the key or mouse button
+(Esc cancels, Backspace clears). Lower cm/360 = more sensitive.</p>
 <div id="form-bindings"></div>
 </div>
 <div class="tab" id="tab-loadouts">
@@ -128,7 +128,7 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <script>
 // Domain -> tab id; a domain with no dedicated tab lands in settings, so
 // future fields (and keys the schema doesn't know) are never lost.
-const domainTab = { graphics: 'settings', keys: 'bindings', player: 'player',
+const domainTab = { graphics: 'settings', input: 'bindings', player: 'player',
                      server: 'serve', hud: 'hud', loadouts: 'loadouts' };
 function tabFor(section) { return domainTab[section] || 'settings'; }
 
@@ -333,7 +333,7 @@ function fieldsForDomain(domain) {
 // Re-renders just one domain's field form (every domain maps to exactly one
 // tab's form today) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
-  const formId = { graphics: 'form-settings', keys: 'form-bindings', player: 'form-player',
+  const formId = { graphics: 'form-settings', input: 'form-bindings', player: 'form-player',
                     server: 'form-serve' }[domain];
   if (!formId) return;  // hud/loadouts: no fields yet
   const parent = document.getElementById(formId);

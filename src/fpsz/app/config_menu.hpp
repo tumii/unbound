@@ -16,8 +16,8 @@
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
 // consumes, rendering one widget per field kind directly in-process -- no
 // localhost round-trip. See ISSUES.md for the deferred items (HUD/loadout
-// domains have no fields yet; graphics/server settings apply next launch --
-// key bindings and player identity re-apply live).
+// domains have no fields yet; most graphics/server settings apply next launch
+// -- input, player identity and master_volume_percent re-apply live).
 namespace fpsz::app {
 
 // The ImGui widget a FieldSpec alternative renders as. A pure function of the
@@ -32,6 +32,16 @@ enum class ConfigWidgetKind {
 };
 
 [[nodiscard]] ConfigWidgetKind widgetKindForField(FieldSpec const& spec);
+
+// Whether an edit to this field takes effect in the running session/sound
+// thread with no restart. The whole `input` and `player` domains apply live
+// (bindings re-resolve; mouse sensitivity, identity and respawn_delay_s are
+// read where used at the moment they are used); within
+// the otherwise restart-only `graphics` domain, `master_volume_percent` alone is also
+// live (main.cpp republishes it to the sound thread's SnapshotBuffer<float>
+// on change) -- window size, render backend and view_mode still need a
+// relaunch. Pure; drawConfigMenu uses this to annotate individual field rows.
+[[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
 // What name a domain's "save as" click actually saves under: the typed
 // save-as text verbatim, or -- when it's empty -- the domain's currently
@@ -64,7 +74,7 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 // serializeGameConfigDomain). Edits write straight into `config` via the
 // descriptor member pointers. No-op (returns false) while closed.
 //
-// Returns true when a domain LOAD replaced the keys domain's bindings this
+// Returns true when a domain LOAD replaced the input domain's bindings this
 // frame -- the caller re-resolves live bindings then (see main.cpp's
 // apply_bindings). A capture-widget rebind is reported separately by
 // feedConfigMenuEvent below, since it lands on a later frame's event, not

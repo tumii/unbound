@@ -27,11 +27,14 @@ struct GameConfig {
     int window_width = 1280;
     int window_height = 720;
     double max_render_fps = 240.0;
-    // Master audio gain [0,1], scaling the sound thread's final mixed output
-    // (0 = silent, 1 = full). Grouped with graphics for now (one settings tab);
-    // launch-only -- restart to apply. May move to a dedicated audio section if
-    // audio/visual settings are split later.
-    double master_volume = 1.0;
+    // Master audio gain as a PERCENT, 0 (silent) to 100 (full), scaling the
+    // sound thread's final mixed output -- an integer so the menu's drag widget
+    // steps in whole percent instead of snapping across a [0,1] float range.
+    // Grouped with graphics for now (one settings tab). Applies live: a
+    // config-menu edit republishes to the sound thread with no restart. May
+    // move to a dedicated audio section if audio/visual settings are split
+    // later.
+    int master_volume_percent = 100;
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over (see ISSUES.md).
     // Any other value warns and keeps the default.
@@ -82,7 +85,15 @@ struct GameConfig {
     // and the dedicated --serve both honor this and announce it to joiners.
     std::string server_clamp = "none";
 
-    // -- Key bindings --
+    // -- Input --
+    // Mouse look sensitivity, expressed the way players compare it across
+    // games: how far the hand travels for one full turn. mouse_dpi is the
+    // device's counts per inch; mouse_cm_per_360 the centimetres of physical
+    // movement for a 360 deg turn (LOWER = more sensitive). The app derives
+    // radians-per-pixel from the pair (app/mouse_sensitivity.hpp) and reads it
+    // per frame, so both apply live.
+    int mouse_dpi = 800;
+    double mouse_cm_per_360 = 30.0;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
     // scancode name or one of the mouse buttons "Mouse Left" / "Mouse Middle" /
@@ -157,13 +168,13 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 
 // -- Per-domain named configs (configs/<name>.<domain>.cfg) -----------------
 
-// The domain token ("graphics", "keys", "player", "server", "hud",
+// The domain token ("graphics", "input", "player", "server", "hud",
 // "loadouts") a section serializes as in the schema, file suffixes and
 // active.cfg keys.
 std::string_view configSectionName(ConfigSection section);
 std::optional<ConfigSection> configSectionFromName(std::string_view name);
 
-// All six sections, in table order (graphics, keys, player, server, hud,
+// All six sections, in table order (graphics, input, player, server, hud,
 // loadouts) -- what a full six-domain load/migration/seed iterates over.
 std::vector<ConfigSection> const& allConfigSections();
 
@@ -177,7 +188,7 @@ struct DomainParseResult {
 // Parses `text` for `section`'s fields only, applied onto `base` (fields
 // outside `section` are left untouched, so six of these calls chained
 // together assemble one full GameConfig). A key naming a field in a
-// DIFFERENT domain is a hard error (not warn-and-default) -- a `.keys.cfg`
+// DIFFERENT domain is a hard error (not warn-and-default) -- an `.input.cfg`
 // must reject a stray `window_width`. A key naming no field at all, or a
 // malformed value, still warns and keeps the default, same as
 // parseGameConfig.

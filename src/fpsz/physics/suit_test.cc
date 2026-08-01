@@ -63,7 +63,7 @@ TEST(MediumSuitTest, MatchesArmorsCsv) {
     MediumSuit const suit;
     EXPECT_QUANTITY_EQ(300.0 * kg, suit.mass());
     EXPECT_QUANTITY_EQ(2000.0 * mm, suit.heightMm());
-    EXPECT_QUANTITY_EQ(330.0 * mm, suit.radiusMm());
+    EXPECT_QUANTITY_EQ(500.0 * mm, suit.radiusMm());
     EXPECT_QUANTITY_EQ(4e-6 / mm, suit.airDragCoeff());  // relative air drag: 2x
     EXPECT_QUANTITY_EQ(13000.0 * mm / (s * s), suit.thrustAccel());
     EXPECT_EQ(suit.dashEnergyCost(), 800);
@@ -77,7 +77,7 @@ TEST(HeavySuitTest, MatchesArmorsCsv) {
     HeavySuit const suit;
     EXPECT_QUANTITY_EQ(700.0 * kg, suit.mass());
     EXPECT_QUANTITY_EQ(2200.0 * mm, suit.heightMm());
-    EXPECT_QUANTITY_EQ(370.0 * mm, suit.radiusMm());
+    EXPECT_QUANTITY_EQ(700.0 * mm, suit.radiusMm());
     EXPECT_QUANTITY_EQ(8e-6 / mm, suit.airDragCoeff());  // relative air drag: 4x
     EXPECT_QUANTITY_NEAR(11142.857142857143 * mm / (s * s), suit.thrustAccel(),
                          1e-6 * mm / (s * s));

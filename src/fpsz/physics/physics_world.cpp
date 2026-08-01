@@ -874,8 +874,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Classified at the START-of-tick z, so the faces are the ones bounding the
     // gap the body was travelling in: a fast fall then lands on the slab top it
     // crossed instead of resolving against whatever it ended up inside. A column
-    // holding a single face (all terrain) classifies the same either way.
-    LayerContact const contact1 = classifyLayerContact(map, new_pos.x, new_pos.y, prev.position.z);
+    // holding a single face (all terrain) classifies the same either way. The
+    // layer that bore the body at the start column keeps bearing it here, so
+    // that same start-of-tick z cannot read a body carried onto HIGHER ground as
+    // being under the slab it is walking on -- which would make the layer
+    // beneath the slab its support and push it a body height into the rock.
+    LayerContact const contact1 =
+        classifyLayerContact(map, new_pos.x, new_pos.y, prev.position.z, contact0.ground_layer);
     // A ceiling is a slab's underside: it stops the head from below and is never
     // stood on. Resolved before the ground snap, so a gap shorter than the body
     // leaves it standing on the floor rather than pushed under it.

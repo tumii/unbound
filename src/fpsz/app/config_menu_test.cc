@@ -38,11 +38,29 @@ TEST(ConfigMenuWidgetKindTest, CoversEveryRealDescriptor) {
 TEST(ConfigMenuWidgetKindTest, BindOpenMenuIsAKeybindField) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "bind_open_menu") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_keys);
+        EXPECT_EQ(field.section, ConfigSection::k_input);
         EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_keybind_capture);
         return;
     }
     FAIL() << "bind_open_menu missing from the descriptor table";
+}
+
+// The mouse sensitivity pair sits in the input domain and renders as sliders,
+// so the descriptor min/max double as the drag range.
+TEST(ConfigMenuWidgetKindTest, MouseSensitivityFieldsAreInputDomainSliders) {
+    int found = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "mouse_dpi") {
+            ++found;
+            EXPECT_EQ(field.section, ConfigSection::k_input);
+            EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_slider_int);
+        } else if (field.key == "mouse_cm_per_360") {
+            ++found;
+            EXPECT_EQ(field.section, ConfigSection::k_input);
+            EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_slider_float);
+        }
+    }
+    EXPECT_EQ(found, 2);
 }
 
 // "save as" defaults to the currently-selected config name when the user
@@ -57,6 +75,39 @@ TEST(ConfigMenuSaveAsNameTest, TypedTextWins) {
 }
 
 TEST(ConfigMenuSaveAsNameTest, BothEmptyStaysEmpty) { EXPECT_EQ(resolveSaveAsName("", ""), ""); }
+
+// master_volume_percent must apply live despite living in the otherwise
+// restart-only `graphics` domain (the other graphics fields -- window size,
+// render backend, view mode -- still need a relaunch). It is an INT slider in
+// whole percent: a [0,1] float made the menu's drag widget snap between silent
+// and full.
+TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "master_volume_percent") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_slider_int);
+        return;
+    }
+    FAIL() << "master_volume_percent missing from the descriptor table";
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_graphics) continue;
+        if (field.key == "master_volume_percent") continue;
+        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+    }
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, WholeInputAndPlayerDomainsAreLive) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_input && field.section != ConfigSection::k_player) {
+            continue;
+        }
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+}
 
 }  // namespace
 }  // namespace fpsz::app

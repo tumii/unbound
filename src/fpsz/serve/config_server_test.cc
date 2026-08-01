@@ -89,8 +89,7 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     auto const page = httpRequest(port, "GET", "/");
     ASSERT_TRUE(page.has_value());
     EXPECT_NE(page->find("200 OK"), std::string::npos);
-    for (char const* tab :
-         {"player", "settings", "hud", "key bindings", "loadouts", "play", "serve"}) {
+    for (char const* tab : {"player", "settings", "hud", "input", "loadouts", "play", "serve"}) {
         EXPECT_NE(page->find(tab), std::string::npos) << "missing tab: " << tab;
     }
 
@@ -114,7 +113,15 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_NE(schema->find(R"("key":"render_mode")"), std::string::npos);
     EXPECT_NE(schema->find(R"("kind":"enum")"), std::string::npos);
     EXPECT_NE(schema->find(R"("choices":["2d","3d"])"), std::string::npos);
-    EXPECT_NE(schema->find(R"("key":"bind_jump","section":"keys","kind":"keybind")"),
+    EXPECT_NE(schema->find(R"("key":"bind_jump","section":"input","kind":"keybind")"),
+              std::string::npos);
+    // The input domain carries non-key settings too, min/max included so the
+    // browser renders them as bounded number inputs.
+    EXPECT_NE(schema->find(R"("key":"mouse_dpi","section":"input","kind":"int",)"
+                           R"("min":100,"max":32000,"default":800)"),
+              std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"mouse_cm_per_360","section":"input","kind":"double",)"
+                           R"("min":1,"max":200,"default":30)"),
               std::string::npos);
     EXPECT_NE(schema->find(R"("default":"Up, Left Ctrl")"), std::string::npos);
 
@@ -199,7 +206,7 @@ TEST(ConfigServerTest, GetConfigsListsDiscoveredNamesPerDomain) {
         EXPECT_NE(listing->find("application/json"), std::string::npos);
         // Every domain is present with at least "default", even before
         // anything has been saved -- discoverConfigNames always includes it.
-        for (char const* domain : {"graphics", "keys", "player", "server", "hud", "loadouts"}) {
+        for (char const* domain : {"graphics", "input", "player", "server", "hud", "loadouts"}) {
             EXPECT_NE(listing->find(std::string("\"") + domain + "\":["), std::string::npos)
                 << "missing domain: " << domain;
         }
@@ -211,7 +218,7 @@ TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
     std::string const config_dir = tempConfigDir("config_server_test_named_roundtrip");
     withPanel(config_dir, [&](std::uint16_t port) {
         std::string const body = "bind_jump = F1, \nbind_ski = F2, \n";
-        auto const saved = httpRequest(port, "POST", "/configs/keys/myname", body);
+        auto const saved = httpRequest(port, "POST", "/configs/input/myname", body);
         ASSERT_TRUE(saved.has_value());
         EXPECT_NE(saved->find("200 OK"), std::string::npos);
         EXPECT_NE(saved->find("saved"), std::string::npos);
@@ -222,13 +229,13 @@ TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
         EXPECT_NE(listing->find("\"myname\""), std::string::npos);
 
         // GET reads back the exact text just written.
-        auto const read_back = httpRequest(port, "GET", "/configs/keys/myname");
+        auto const read_back = httpRequest(port, "GET", "/configs/input/myname");
         ASSERT_TRUE(read_back.has_value());
         EXPECT_NE(read_back->find("200 OK"), std::string::npos);
         EXPECT_NE(read_back->find("bind_jump = F1"), std::string::npos);
 
         // Selecting it as active and loading the merged view carries the value.
-        auto const active = httpRequest(port, "POST", "/configs/active", "keys = myname\n");
+        auto const active = httpRequest(port, "POST", "/configs/active", "input = myname\n");
         ASSERT_TRUE(active.has_value());
         EXPECT_NE(active->find("200 OK"), std::string::npos);
         GameConfig const merged = loadGameConfigFromDomains(config_dir, std::nullopt);
@@ -236,13 +243,13 @@ TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
 
         // A name that fails the grammar, or an unknown domain, or a name
         // that was never saved, all 404 rather than crash.
-        auto const bad_name = httpRequest(port, "GET", "/configs/keys/Bad_Name!");
+        auto const bad_name = httpRequest(port, "GET", "/configs/input/Bad_Name!");
         ASSERT_TRUE(bad_name.has_value());
         EXPECT_NE(bad_name->find("404"), std::string::npos);
         auto const bad_domain = httpRequest(port, "GET", "/configs/nonsense/myname");
         ASSERT_TRUE(bad_domain.has_value());
         EXPECT_NE(bad_domain->find("404"), std::string::npos);
-        auto const never_saved = httpRequest(port, "GET", "/configs/keys/neverexisted");
+        auto const never_saved = httpRequest(port, "GET", "/configs/input/neverexisted");
         ASSERT_TRUE(never_saved.has_value());
         EXPECT_NE(never_saved->find("404"), std::string::npos);
     });
@@ -251,15 +258,15 @@ TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
 TEST(ConfigServerTest, PostNamedDomainConfigRejectsCrossDomainKeyWith400) {
     std::string const config_dir = tempConfigDir("config_server_test_cross_domain");
     withPanel(config_dir, [&](std::uint16_t port) {
-        // window_width belongs to "graphics", not "keys" -- a hard error.
+        // window_width belongs to "graphics", not "input" -- a hard error.
         auto const rejected =
-            httpRequest(port, "POST", "/configs/keys/myname", "window_width = 999\n");
+            httpRequest(port, "POST", "/configs/input/myname", "window_width = 999\n");
         ASSERT_TRUE(rejected.has_value());
         EXPECT_NE(rejected->find("400"), std::string::npos);
         EXPECT_NE(rejected->find("window_width"), std::string::npos);
 
         // Rejected: nothing was written.
-        auto const read_back = httpRequest(port, "GET", "/configs/keys/myname");
+        auto const read_back = httpRequest(port, "GET", "/configs/input/myname");
         ASSERT_TRUE(read_back.has_value());
         EXPECT_NE(read_back->find("404"), std::string::npos);
     });

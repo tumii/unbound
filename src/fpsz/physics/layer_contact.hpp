@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -41,12 +42,19 @@ struct LayerPlane {
 struct LayerContact {
     LayerPlane ground;
     std::optional<LayerPlane> ceiling;
+    std::size_t ground_layer = 0;  // which map layer `ground` came from
 };
 
 // `z_mm` is the body's own reference point -- a capsule's feet, a sphere's
 // centre; the caller applies its own clearance to the returned faces.
+//
+// `bearing_layer` (see sampleColumn) is the layer already bearing the body. A
+// caller that classifies a DESTINATION column against the body's start-of-tick
+// z must pass it, or a body carried onto higher ground reads as being under the
+// slab it is walking on and gets pushed through it.
 LayerContact classifyLayerContact(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
-                                  MilliMeterF64 z_mm);
+                                  MilliMeterF64 z_mm,
+                                  std::optional<std::size_t> bearing_layer = std::nullopt);
 
 // The vertical cylinder a body presents to a shaft's walls: `radius` about its
 // position, spanning [position.z - drop, position.z + rise]. A capsule passes

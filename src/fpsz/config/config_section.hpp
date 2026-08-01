@@ -8,9 +8,10 @@ namespace fpsz {
 // plumbing) and game_config_fields.hpp (the field table) can name it without
 // an include cycle.
 //
-// k_server collapses the old video/world/net/serve split; k_hud and
-// k_loadouts are valid domains with no fields yet (placeholders ahead of the
-// HUD layout language and loadout data model).
-enum class ConfigSection { k_graphics, k_keys, k_player, k_server, k_hud, k_loadouts };
+// k_server collapses the old video/world/net/serve split; k_input holds the
+// key bindings plus the mouse-look settings; k_hud and k_loadouts are valid
+// domains with no fields yet (placeholders ahead of the HUD layout language
+// and loadout data model).
+enum class ConfigSection { k_graphics, k_input, k_player, k_server, k_hud, k_loadouts };
 
 }  // namespace fpsz

@@ -85,3 +85,6 @@ imgui.ini
 # defaults (and active.cfg, which is untracked on purpose) are shared via git.
 configs/*.cfg
 !configs/default.*.cfg
+
+# Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
+/maps/*.fpsmap
