@@ -140,5 +140,41 @@ TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
     EXPECT_TRUE(client.state().constraint.clamped());
 }
 
+// Two-tier snapshots: a LEAN (agents-only) snapshot updates agents but must
+// NOT erase the client's own predicted projectiles ("reapply own shots"); a
+// FULL snapshot adopts projectiles as server truth (the correction substrate).
+TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    ProjectileState shot;
+    shot.id = 42;
+    shot.owner = 0;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.spawn_timestamp = tickFromNanos(0);
+    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.prev_position = shot.position;
+    initial.projectiles.push_back(shot);
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    ASSERT_EQ(client.state().projectiles.size(), 1u);
+
+    SnapshotSections sections{};
+    WorldState const lean = deserializeWorldState(
+        serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
+    ASSERT_EQ(sections, SnapshotSections::k_agents_only);
+    ASSERT_TRUE(lean.projectiles.empty());  // the wire carried no projectile bodies
+    client.applySnapshot(lean, /*full=*/false);
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+
+    // A full snapshot adopts server truth -- here an authoritative world with no
+    // projectiles -- so the predicted shot is correctly dropped.
+    WorldState empty_authoritative = client.state();
+    empty_authoritative.projectiles.clear();
+    client.applySnapshot(empty_authoritative, /*full=*/true);
+    EXPECT_TRUE(client.state().projectiles.empty()) << "full apply should adopt server truth";
+}
+
 }  // namespace
 }  // namespace fpsz

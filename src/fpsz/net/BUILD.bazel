@@ -72,13 +72,39 @@ cc_test(
     ],
 )
 
+# Reliable game-event delivery: sender ring, receiver dedup/ordering, and
+# wire serialization for the included-until-acked event channel.
+cc_library(
+    name = "reliable_events",
+    srcs = ["reliable_events.cpp"],
+    hdrs = ["reliable_events.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/core",
+        "//src/fpsz/physics:types",
+    ],
+)
+
+cc_test(
+    name = "reliable_events_test",
+    srcs = ["reliable_events_test.cc"],
+    deps = [
+        ":reliable_events",
+        "//src/fpsz/core",
+        "//src/fpsz/physics:types",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The full networked session: server + client exchanging serialized snapshots
 # and inputs across the loopback link.
 cc_test(
     name = "net_session_test",
     srcs = ["net_session_test.cc"],
     deps = [
+        ":messages",
         ":net",
+        ":reliable_events",
         "//src/fpsz/client:game_client",
         "//src/fpsz/physics",
         "//src/fpsz/server:game_server",

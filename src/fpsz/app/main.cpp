@@ -30,6 +30,7 @@
 #include "src/fpsz/audio/sound.hpp"
 #include "src/fpsz/audio/sound_player.hpp"
 #include "src/fpsz/config/game_config.hpp"
+#include "src/fpsz/core/interp.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/input/input_sampler.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
@@ -1322,8 +1323,19 @@ int main(int argc, char** argv) {
         scene.look_heading_yaw = look_heading_yaw;
         scene.look_view_pitch = look_view_pitch;
 
+        // Sub-tick render smoothing: agents glide between authoritative ticks
+        // by the wall-clock fraction into the current tick, exactly as the
+        // projectile head does below. Presentation only -- camera/HUD read the
+        // raw snapshot; only the scene's drawn body/plate/effects use this.
+        double const agent_frac =
+            fpsz::subTickFraction(now_ns, snapshot_arrival_ns, fpsz::k_physics_tick_ns);
+        auto const interpolate_agent = [agent_frac](fpsz::PlayerState agent) {
+            agent.position = fpsz::lerpPoint(agent.prev_position, agent.position, agent_frac);
+            return agent;
+        };
+
         scene.ego_has_body = local_view.has_body;
-        scene.ego = snapshot;
+        scene.ego = interpolate_agent(snapshot);
         scene.ego_body_color = player_color;
         scene.ego_effect_color = player_effect_color;
         scene.ego_name = config.player_name;
@@ -1331,7 +1343,7 @@ int main(int argc, char** argv) {
         scene.agents.reserve(bots.size());
         for (fpsz::PlayerState const& other : bots) {
             fpsz::RenderAgent agent;
-            agent.state = other;
+            agent.state = interpolate_agent(other);
             if (fpsz::PlayerTag const* tag = findTag(roster, other.agent_id); tag != nullptr) {
                 agent.body_color = rgbColor(tag->color_r, tag->color_g, tag->color_b);
                 agent.effect_color = rgbColor(tag->effect_r, tag->effect_g, tag->effect_b);

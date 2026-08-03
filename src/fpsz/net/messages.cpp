@@ -48,8 +48,8 @@ std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs)
     return withType(MessageType::k_inputs, serializePlayerInputs(inputs));
 }
 
-std::vector<std::byte> encodeSnapshot(WorldState const& world) {
-    return withType(MessageType::k_snapshot, serializeWorldState(world));
+std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections sections) {
+    return withType(MessageType::k_snapshot, serializeWorldState(world, sections));
 }
 
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_spawn_markers)) {
+        raw > static_cast<std::uint8_t>(MessageType::k_event_ack)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -96,9 +96,9 @@ std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagra
     return deserializePlayerInputs(payloadOf(datagram, 1));
 }
 
-WorldState decodeSnapshot(std::vector<std::byte> const& datagram) {
+WorldState decodeSnapshot(std::vector<std::byte> const& datagram, SnapshotSections* sections_out) {
     requireType(datagram, MessageType::k_snapshot);
-    return deserializeWorldState(payloadOf(datagram, 1));
+    return deserializeWorldState(payloadOf(datagram, 1), sections_out);
 }
 
 namespace {

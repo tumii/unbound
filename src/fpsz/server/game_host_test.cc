@@ -8,6 +8,7 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/net/loopback_link.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/reliable_events.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -435,6 +436,145 @@ TEST(GameHostTest, MalformedDatagramIsIgnored) {
         host.poll();
         host.tick();
     });
+}
+
+// End-to-end proof: the GameHost's integrated reliable event channel delivers
+// EVERY fire/explosion/despawn event produced by the sim to a bare
+// ReliableEventReceiver across a lossy link. The ground truth is accumulated
+// directly from host.events() each tick; the receiver must match it exactly.
+TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id),
+                      makeAgent(6000.0, 5000.0, 100)};  // a bot to shoot at
+    LinkConditions cond;
+    cond.latency_ticks = 3;
+    cond.jitter_ticks = 2;
+    cond.drop_probability = 0.25;
+    cond.seed = 0xCAFEBABE;
+    LoopbackLink link(cond);
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType suit, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = suit;
+            return p;
+        },
+        256, 5);
+
+    ReliableEventReceiver receiver;
+    std::vector<NetGameEvent> ground_truth;
+    std::vector<NetGameEvent> delivered;
+
+    // Handshake + spawn the client so the host starts pushing events. Retry
+    // Hello on the lossy link until the handshake completes.
+    std::uint64_t my_id = k_unspawned_agent_id;
+    bool spawn_sent = false;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        if (t % 10 == 0 && !spawn_sent) link.client().send(encodeHello());
+        link.advance();
+        host.poll();
+        host.tick();
+        // Events pushed once the client connected must be in the ground truth.
+        if (host.clientId()) {
+            auto net = toNetEvents(host.events());
+            ground_truth.insert(ground_truth.end(), net.begin(), net.end());
+        }
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id && !spawn_sent) {
+                link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                spawn_sent = true;
+            } else if (id != k_unspawned_agent_id) {
+                my_id = id;
+            }
+        }
+    }
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    constexpr int k_ticks = 600;
+    std::int64_t const base_ns = toNanos(host.state().tick);
+
+    for (int t = 1; t <= k_ticks; ++t) {
+        link.advance();
+
+        // Feed client-bound datagrams: snapshot/delta (ignore), k_events (ingest),
+        // everything else (ignore).
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (dg.empty()) continue;
+            MessageType const mt = messageType(dg);
+            if (mt == MessageType::k_events) {
+                std::vector<std::byte> const payload(dg.begin() + 1, dg.end());
+                auto batch = decodeEvents(payload);
+                auto newly = receiver.ingest(batch);
+                delivered.insert(delivered.end(), newly.begin(), newly.end());
+                // Ack back through the lossy link.
+                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
+                std::vector<std::byte> ack_dg;
+                ack_dg.reserve(ack_payload.size() + 1);
+                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
+                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
+                link.client().send(std::move(ack_dg));
+            }
+            // Other message types (snapshots, roster, stats, etc.) -- ignored.
+        }
+
+        // Drive the sim: the host ego fires, the bot wanders.
+        PlayerInputState ego_in = egoInput(t);
+        ego_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_test_tick_ns);
+        link.client().send(encodeInputs({ego_in}));
+
+        host.poll();
+        host.setLocalInput(egoInput(t));
+        host.tick();
+
+        // Accumulate ground truth from the authoritative events this tick.
+        auto net = toNetEvents(host.events());
+        ground_truth.insert(ground_truth.end(), net.begin(), net.end());
+    }
+
+    // Drain phase: keep ticking (no new game events produced because inputs
+    // are idle) until every event is acked, capped at 300 extra ticks.
+    for (int drain = 0; drain < 300 && delivered.size() < ground_truth.size(); ++drain) {
+        link.advance();
+        for (std::vector<std::byte> const& dg : link.client().receive()) {
+            if (dg.empty()) continue;
+            if (messageType(dg) == MessageType::k_events) {
+                std::vector<std::byte> const payload(dg.begin() + 1, dg.end());
+                auto batch = decodeEvents(payload);
+                auto newly = receiver.ingest(batch);
+                delivered.insert(delivered.end(), newly.begin(), newly.end());
+                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
+                std::vector<std::byte> ack_dg;
+                ack_dg.reserve(ack_payload.size() + 1);
+                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
+                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
+                link.client().send(std::move(ack_dg));
+            }
+        }
+        host.poll();
+        host.tick();
+        // Drain ticks may still produce events (projectiles in flight despawn).
+        auto drain_net = toNetEvents(host.events());
+        ground_truth.insert(ground_truth.end(), drain_net.begin(), drain_net.end());
+    }
+
+    // The firing pattern must produce events -- verify setup.
+    ASSERT_GT(ground_truth.size(), 0U) << "no events produced (test setup broken)";
+
+    // ALL events must be delivered exactly once and in seq order.
+    ASSERT_EQ(delivered.size(), ground_truth.size()) << "not all events delivered under 25% loss";
+
+    // Verify event-by-event match against ground truth (same kind, owner, tick).
+    for (std::size_t i = 0; i < ground_truth.size(); ++i) {
+        EXPECT_EQ(delivered[i].kind, ground_truth[i].kind) << "kind mismatch at index " << i;
+        EXPECT_EQ(delivered[i].owner, ground_truth[i].owner) << "owner mismatch at index " << i;
+        EXPECT_EQ(toNanos(delivered[i].tick), toNanos(ground_truth[i].tick))
+            << "tick mismatch at index " << i;
+        EXPECT_EQ(delivered[i].projectile_id, ground_truth[i].projectile_id)
+            << "projectile_id mismatch at index " << i;
+    }
 }
 
 }  // namespace

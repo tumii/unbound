@@ -3,6 +3,7 @@
 #include <cmath>
 #include <utility>
 
+#include "src/fpsz/core/interp.hpp"
 #include "src/fpsz/core/units.hpp"
 
 namespace fpsz {
@@ -12,17 +13,6 @@ namespace {
 // Enough for ~1.6s of 20 Hz snapshots -- far beyond any sane interp delay;
 // oldest dropped past it so a stalled consumer can't grow the buffer.
 constexpr std::size_t k_max_frames = 32;
-
-ExactLength lerpLen(ExactLength a, ExactLength b, double f) {
-    double const a_mm = static_cast<double>(toMillimeters(a));
-    double const b_mm = static_cast<double>(toMillimeters(b));
-    return exactLengthFromMm(std::llround(a_mm + (b_mm - a_mm) * f));
-}
-
-Vec3Point<ExactLength> lerpPoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b,
-                                 double f) {
-    return Vec3Point<ExactLength>{lerpLen(a.x, b.x, f), lerpLen(a.y, b.y, f), lerpLen(a.z, b.z, f)};
-}
 
 }  // namespace
 
