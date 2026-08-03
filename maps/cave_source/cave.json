@@ -9,15 +9,102 @@
     },
     {
       "heightmap": "cave_layer1.png",
-      "kind_mask": "cave_layer1_kind.png",
-      "z_zero_mm": -1,
+      "z_zero_mm": 0,
       "z_step_mm": 1
     },
     {
       "heightmap": "cave_layer2.png",
-      "kind_mask": "cave_layer2_kind.png",
       "z_zero_mm": 0,
       "z_step_mm": 1
+    }
+  ],
+  "regions": [
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        0.0
+      ],
+      "radius_mm": 48000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        -112000.0,
+        0.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        112000.0,
+        0.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        -112000.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        0.0,
+        112000.0
+      ],
+      "radius_mm": 28000.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "from_mm": [
+        -30000.0,
+        -70000.0
+      ],
+      "to_mm": [
+        30000.0,
+        -70000.0
+      ],
+      "half_width_mm": 1500.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_offset",
+      "base_layer": 0,
+      "z_min_mm": 0.0,
+      "z_max_mm": 2200.0,
+      "from_mm": [
+        70000.0,
+        -30000.0
+      ],
+      "to_mm": [
+        70000.0,
+        30000.0
+      ],
+      "half_width_mm": 600.0
     }
   ]
 }

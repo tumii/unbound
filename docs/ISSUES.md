@@ -378,33 +378,16 @@ follow-ups below remain.
 
 ## Map & world / structures
 
-Queued behind the current plans (user 2026-07-19); drafts-as-basis only —
-detailed plans come after PLAN-structures. Interdependencies noted.
-
-- **Map representation review — structures: DONE, superseded by
-  PLAN-structures.md.** (The original ask — clarify normals/collision
-  sampling/multi-layer semantics/vertical faces before adding geometry — was
-  answered by that plan; all four phases landed, see STATUS.md "Structure
-  primitives".) The *layer* half of that review (a heightmap can't express
-  caves/indoors — `map_data.hpp` models a *list* of layers but the runtime
-  samples layer 0 only) is now its own active plan,
-  [PLAN-multilayer-sim.md](PLAN-multilayer-sim.md), with the site-by-site
-  disposition in [ANALYSIS-layer0-assumptions.md](ANALYSIS-layer0-assumptions.md).
-  The genuinely deferred (non-blocking) call sites from that survey are
-  tracked below ("Layer-0-only helpers...").
 - **Layer-0-only helpers (multi-layer maps) — deferred, documented, not
-  currently blocking.** Per PLAN-multilayer-sim.md's item 4 ("extend the
-  terrain-only helpers as they bite"): the core movement/projectile ground
-  contact (`physics_world.cpp` `step()`'s `ground0`/`ground1`,
-  `projectile.cpp`'s ground block) is required and tracked as that plan's
-  Phase 1-3, not here. The rest are cosmetic/tooling gaps, same disposition
-  PLAN-structures already gave the identical functions for structure
-  primitives (terrain-only, honest, extend later):
+  currently blocking.** The core movement/projectile ground contact
+  (`physics_world.cpp`'s `step()`, `projectile.cpp`'s ground block) already
+  runs through the full solid-volume/region model (STATUS.md); the items
+  below are the remaining cosmetic/tooling call sites that still only ever
+  see layer 0 (terrain-only, honest, extend later):
   - **Aim/spawn raycast** (`render3d/heightfield_pick.cpp`
     `intersectRayWithHeightfield`) raymarches layer 0 only (its own header
     says so) — a crosshair or map-select ray passes through a cave ceiling
-    and lands on the floor below. Extend once upper layers are reachable
-    (Phase 1-3 above); invisible gap until then.
+    and lands on the floor below.
   - **Spawn height** (`world/map_data.cpp` `spawnSurfaceHeight`, sole caller
     `app/session.cpp` `makeSpawnState`) takes the max of layer-0 terrain and
     structure tops, never a higher `MapLayer` — a spawn/map-select pick can
@@ -419,111 +402,109 @@ detailed plans come after PLAN-structures. Interdependencies noted.
     exercised (no checked-in map combines multi-layer + structures) —
     compiler-side, watch for it if one ever does.
   - Rendering layers > 0 in the 3D path (`terrain_mesh`/`terrain_renderer`/
-    `structure_renderer`) is explicitly out of scope until the sim consumes
-    them (PLAN-multilayer-sim.md "Not the sim's job") — not a gap to track
-    here.
+    `structure_renderer`) draws every layer's own quads unconditionally; a
+    region-aware pick/raycast/2D view over the *volume* those layers plus
+    regions describe is the same deferred extension as the three bullets
+    above, not a separate gap.
+- **Region authoring is analytic shapes only — no freeform painted regions.**
+  A region is a circle, a thick line segment, or a hand-entered polygon
+  (`world/region.hpp`); there is no tool path from a painted vertical-outline
+  mask to a fitted polyline region. Deferred until a map wants a freeform
+  cave wall a hand-picked polygon can't approximate well.
+- **Region walls are always vertical.** `Region` has no taper/slant field, so
+  a boundary can't lean the way an authored slab surface can tilt. Deferred;
+  if added, the sim's per-column vertical-face assumption needs the same
+  bake-time validation wall verticality never got a chance to skip.
 - **Near-coplanar fringe at a layer meeting line.** Coincidence culling drops a
-  quad whose four corners all match the layer below, but **364 drawn quads (4.1%
-  of layer 1 on `cave.fpsmap`)** have only 1–3 coincident corners — genuinely
-  different geometry that rises off the floor, so it cannot be culled, yet near
-  enough to shimmer along the meeting line. Wants a small depth bias on layers
-  above 0 in the terrain renderer, not a mesher change. Deliberately untouched
-  while the renderer refactor is live in the tree.
-- **The closure block samples only the two ends of the tick.** A path that dives
-  through a more-closed column and back out within one tick is missed — the same
-  one-tick approximation the structure sweep makes. Only reachable at extreme
-  speed across a narrow neck.
-- **`resolveWallImpact` barely bites where a ceiling has flattened onto the
-  floor** (`|n_h| = 0.0455` at `cave.fpsmap`'s closure). Position blocking is
-  exact regardless, but a body leaning on the closure keeps a velocity it cannot
-  spend. Worth a look if stepping away from a closed rim feels odd.
-- **A body already inside solid geometry cannot be classified out of it.** Above
-  a coincident pair the sim now pulls it back down to the floor, but a body deep
-  inside a *thick* slab still reads that slab's own faces. The contract is a face,
-  not a volume; a spawn-safety / telefrag check belongs at the spawn site, not in
-  the contact query.
-- **Culled quads leave their vertices in the buffer** (~3200 on `cave.fpsmap`,
-  ~77 KB). Compacting needs a second pass; measure before bothering.
-- **Retire the pixel-0 NO-SURFACE height sentinel; the kind mask already carries
-  holes** (user 2026-07-31). `map_compile_lib.cpp` currently accepts a hole from
-  *either* source — `kinds[li][i] = (m == 1 || px_hole)` — and `quantizeLayer`
-  burns a quantization step reserving the sentinel. With `kind_mask` an
-  established per-layer compiler input (`cave.json` already uses it for layers 1
-  and 2), the sentinel is pure redundancy that costs real behavior: a layer
-  authored down to height 0 silently becomes a hole and fails as a misleading
-  *"hole mask mismatch between layers N and N+1"*. Dropping it makes holes and
-  walls both come from the mask alone, frees height 0 as a legitimate value, and
-  recovers the reserved step. The export path (`"Holes need no mask -- the height
-  sentinel carries them"`) must change with it.
-- **Proper curved walls — the prerequisite for closing any gaps** (user
-  2026-07-31, high). Ground heights and normals blend bilinearly, but a wall is
-  per-cell *constant* — one flat quad per rim cell — so a shaft lining is a
-  polygon of straight panels rather than a curve. A wall is essentially **always**
-  on a curve in practice, and the artifacts show up in **z as well as x/y**: the
-  panel's top and bottom edges are straight chords, so they do not meet the
-  curved slab surfaces they should join.
-  The ask is a wall that curves like the ground and **connects correctly to the
-  adjoining surfaces in x, y and z** — interpolated along the hole-boundary
-  polyline, with the sim's contact planes following the same curve so render and
-  collision keep agreeing.
-  **Sequencing (user):** the visible gaps between walls and floors cannot
-  meaningfully be closed before this lands — patching seams between straight
-  panels is chasing a symptom. Treat the seam entry below as subsumed by this,
-  not as separate work.
-- **Consider making wall faces two-sided** (user 2026-07-31). Today a wall plane
-  is deliberately one-sided (the normal is baked pointing into the opening, and a
-  body already behind it is left alone), which forces the compiler to reason
-  about which side is "inside". Two-sided blocking would remove that reasoning
-  entirely and match how layer parity already settles it for horizontal faces
-  (layer 0 is ground, 1 is ceiling, 2 is ground, ...). It is also more truthful,
-  since a wall cell *is* solid rock.
-  **Prerequisite:** wall planes are currently laterally unbounded (see the entry
-  below), so making them two-sided first would have bodies blocked by invisible
-  plane extensions out in open space. Bound the faces to their cells before
-  flipping this on.
-- **Shaft lining seams between rim cells with differing normals.** Each rim cell
-  presents its own plane (`offset = dot(column, n) + half_cell * (|n.x|+|n.y|)`),
-  used by both the mesh and the sim. Around a *curved* shaft, consecutive rim
-  cells carry different normals, so their wall panels are not coplanar and the
-  slab's boundary polyline (straight segments between displaced rim vertices)
-  lies on neither panel — wedge-shaped seams remain, as on the cave's circular
-  shafts. Per-cell watertightness is pinned by test; a seam-free lining needs
-  extruding the actual hole-boundary polyline, which would also have to replace
-  the sim's per-cell planes to keep render and collision in agreement. Separate
-  phase, and the likely remainder of the user's "gaps between walls and floors".
-- **Faceting on layers > 0 near holes and walls.** `sampleLayerFace` bilinearly
-  blends a quad only when all four cells are `k_surface`, falling back to the
-  nearest cell otherwise (a hole has no height and a wall's normal is horizontal
-  — neither blends meaningfully). So within half a cell of any rim, slab tops and
-  ceilings step at cell resolution. Deliberate: the alternative, renormalizing
-  over the valid neighbours, manufactures a ghost surface over the hole. Layer 0
-  is all-surface and keeps the exact bilinear path. Revisit only if slab tops
-  become a primary walking surface.
-- **Ground/ceiling sampling is radius-blind — needs a user decision.**
-  `classifyLayerContact` reads the faces of the body's own column only, so
-  support flips at the **column boundary rather than at the capsule's edge**:
-  there is no capsule overhang past a lip, and stepping off a shaft edge is a
-  crisp cliff with no partial contact. (This no longer causes *falling through
-  solid ground* near a shaft — the walls-as-records change fixed that; the rim
-  ring is now supporting.) The shape of a fix exists — `sampleFootprintWalls`
-  already establishes the footprint→columns pattern to mirror for horizontal
-  faces — but taking the highest face under the capsule is **not** the bilinear
-  centre sample on a single-layer map, so it breaks the terrain byte-identity
-  pins and changes walking feel map-wide, not just near shafts. That is a
-  gameplay call, not a refactor.
-- **Wall faces are laterally unbounded planes.** A wall face is bounded in z by
-  its cell span but laterally only by which columns the footprint probe visits,
-  so at the END of a rim run a body within one capsule radius past the last wall
-  cell still resolves against the plane. Reads as a rounded corner today; a
-  per-cell rectangle clamp is the upgrade if it ever feels wrong. Related: a
-  diagonal corner rim cell yields a 45° chamfer plane through the corner vertex —
-  inert in theory (the two edge planes bind first), worth one look entering a
-  shaft corner at speed.
-- **No grab refusal for shaft walls.** A structure can refuse a grab whose
-  rebound is too hard (`k_attach_stick_rebound_mm`, `attach_refused`); a wall's
-  rebound is horizontal-only and small, so a high-speed slam into a rim always
-  latches. If it reads sticky in playtest, that is the missing knob. (See also
-  the attach-braking retune entry under Physics / movement feel — same family.)
+  quad whose four corners all match the layer below; a quad with only 1-3
+  coincident corners is genuinely different geometry rising off the floor, so
+  it cannot be culled, yet near enough to shimmer along the meeting line on a
+  map with a converging rim. Wants a small depth bias on layers above 0 in the
+  terrain renderer, not a mesher change.
+- **A body spawned into a column whose layers have already crossed has no
+  bearing face, so nothing bounds it.** The pinch constraint reads the void
+  between the bearing layer and the one above it; where the two have crossed the
+  intervals have merged into unbounded rock, there is no bearing face to name
+  the pair from, and the body falls. Unreachable by movement — the pinch stops a
+  body at the column where it stops fitting, well before the crossing — so it
+  takes a spawn or a teleport into solid rock, the same disposition as the
+  embedded-in-unbounded-rock case below. Where the merged rock does still carry
+  a top (a cavern rim under a mountain slab), the failure is the mirror image:
+  the clamp lifts the body onto that top, tens of metres up and outside. A
+  **round** in that state is now caught — `stepProjectile`'s `insideSolid`
+  backstop holds it where it started and counts a map impact, so an exploding
+  kind detonates in the rock — while the **capsule** still has no such backstop.
+  Give `step()` the same treatment if a spawn/teleport ever puts a body there.
+- **The ego and projectile map-collision paths share the rules but not their
+  order.** Both now run the same edge walls, region sweep + push-outs, pinch clip
+  and interval clamps, through the same helpers. Two differences remain,
+  deliberate but unverified: `stepProjectile` resolves **structures after** the
+  pinch and the vertical clamps while `step()` resolves them before, and it
+  builds its region cylinder inline rather than through `bodyCylinder`, so a
+  round is not inset by the grounded tolerance a capsule is (a round resting
+  exactly on a region's top can read as being inside it). Neither has produced an
+  observed defect; fold them together when the projectile path next changes.
+- **A body deeper inside a region's solid than its own radius gets no lateral
+  push-out.** Deliberate: the lateral resolve is bounded to a shallow contact so
+  it can never teleport a body across a slab to the nearest shaft, and an
+  embedded body is the bearing face's job (it resolves out along the nearer of
+  the interval's bounds). The remaining gap is a body embedded in a column of **unbounded**
+  rock, which has no interval top to resolve against at all — only reachable by
+  spawning or teleporting into one.
+- **A body can climb the top of a solid region from inside its own footprint.**
+  Falls out of the least-penetration rule now governing region volumes: a body
+  whose feet are less than its lateral penetration below a region's *exposed*
+  top is lifted onto that top by the interval clamp instead of being pushed
+  sideways. On a body radius of 300 mm that is at most a 300 mm step up, taken
+  only from inside the footprint (a body outside it is pushed out first), so it
+  reads as stepping onto a low ledge rather than as a climb. Tighten only if a
+  map authors a region whose top must be unmountable from beneath.
+- **A structure ride that loses its adhesion no longer falls through to a region
+  boundary in the same tick.** The unified face-support classification returns
+  one winner, structure first, so a region boundary is not re-probed when the
+  structure's `requiredAttachPull` exceeds the budget. Needs a structure and a
+  region wall within a body radius of each other to be observable at all.
+- **Culled quads leave their vertices in the buffer** (a few percent of a
+  layer's vertex buffer on a map with a converging rim). Compacting needs a
+  second pass; measure before bothering.
+- **Polygon region clipping/loop tessellation is unexercised beyond
+  closure/winding unit tests** — the plan's own risk call (ship circle/wall
+  first). `regionBoundaryLoop`'s polygon path emits the authored vertices
+  verbatim (no resampling, since straight edges need none), and
+  `clipCellAgainstLoop` treats it identically to circle/wall, but no map uses a
+  polygon region yet to exercise it end-to-end. `region_wall_mesh`'s top/bottom
+  cap fan (centroid-based) is ALSO unexercised for a concave polygon — a
+  reflex corner could wind a fan triangle backwards; circle/wall are always
+  convex so this is untested rather than known-broken.
+- **Region surface-clip straddling detection is corner-based, so a hole
+  small enough to graze a cell edge without ever containing a lattice corner
+  is invisible to the clip entirely** (`terrain_mesh.cpp`'s `emitClippedCell`
+  and its `any_touch` fast-path pre-check both decide "does this region touch
+  this cell" by testing the 4 lattice corners against `pointInRegionFootprint`
+  — never the cell's edges/interior directly). For the shipped cave shafts
+  (radius 7-12 cells against a 1-cell-radius sagitta of a few tens of mm)
+  this is unreachable in practice: a chord that shallow can't duck into a
+  whole cell without touching a corner. It IS reachable for a small hole
+  whose boundary happens to graze a cell edge near its midpoint — confirmed
+  with a synthetic fixture (`shallowGrazeOnOneLatticeEdge` in
+  `terrain_mesh_test.cc`) where the cell is rendered whole, missing the
+  bite completely, rather than ragged. Fixing it means testing a cell's
+  edges/interior against the region shape directly (or against the
+  tessellated boundary loop's segments), not just its 4 corners.
+- **`regionBoundaryLoop` never resamples a straight segment (a wall shape's
+  flat sides, a polygon's authored edges) even when the layer surface it is
+  pinned to varies non-linearly along that segment's real-world length** — only
+  the two endpoints are ever resolved. Plan-view straightness has no curvature
+  to refine, but the VERTICAL span can still swing between those two sparse
+  samples on an undulating floor (`gen_cave.py`'s ~60 m wall/divider runs).
+  `region_wall_mesh`'s per-vertex fix (each quad vertex now uses its own
+  endpoint's resolved z, see below) removes the systematic gap/sliver this
+  caused, but a residual few-hundred-mm deviation from the true mid-span floor
+  can remain between the two sample points on a sharply undulating floor.
+  Fixing it means resampling a straight segment by height curvature, not just
+  plan-view curvature, in `world/volume_sample.cpp` (owned by the sim side of
+  the map-volume-rework split, not render3d) — flagged here rather than
+  duplicated into the renderer.
 - **Structure queries have no broad phase — interiors would make counts
   non-tiny.** `queryStructureContacts`, `classifyStructureSupport` and
   `nearestStructureSurface` each loop over **every** structure with a
@@ -537,10 +518,12 @@ detailed plans come after PLAN-structures. Interdependencies noted.
   or AABB tree is built once at load and never invalidated — and sweep-and-prune
   already exists for ball-vs-ball. **Measure before building it.** Relevant
   because using structure primitives for built interiors is the accepted plan.
-- **Multi-layer probe cost is unmeasured.** On a map with layers, every agent
-  pays three `sampleFootprintWalls` probes per tick (two support classifications
-  + one sweep) and every projectile one, each allocating. Never profiled; measure
-  before optimising — structure counts and layer counts are both tiny today.
+- **Volume-query cost is unmeasured.** On a map with layers or regions, every
+  agent pays two `classifyVolumeContact` calls (each `solidIntervals` over every
+  layer, plus up to nine footprint samples), two `nearestBoundaries` probes and
+  one boundary sweep per tick, and every projectile a lighter version of the
+  same — all allocating. Never profiled; measure before optimising — layer and
+  region counts are both tiny today.
 - **Map overview functionality** (prerequisite for spawn flow below): from
   the game state, generate a simple 2D overview — map with symbols for
   agents, simplified projectiles — used as (a) a minimap, (b) a full map

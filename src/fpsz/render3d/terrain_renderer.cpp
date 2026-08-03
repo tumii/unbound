@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/fpsz/render3d/region_wall_mesh.hpp"
 #include "src/fpsz/render3d/terrain_frag.spv.h"
 #include "src/fpsz/render3d/terrain_mesh.hpp"
 #include "src/fpsz/render3d/terrain_vert.spv.h"
@@ -72,6 +73,20 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
         indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
+    }
+
+    // Every region's vertical face, drawn through this same pass: it is the
+    // extrusion of the region's own boundary loop, the analytic curve the sim
+    // and terrain_mesh's surface clip both consume (see region_wall_mesh.hpp).
+    RegionWallMesh const walls = buildRegionWallMesh(map);
+    if (!walls.indices.empty()) {
+        ChunkDraw draw;
+        draw.first_index = static_cast<std::uint32_t>(indices.size());
+        draw.num_indices = static_cast<std::uint32_t>(walls.indices.size());
+        draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        m_chunks.push_back(draw);
+        vertices.insert(vertices.end(), walls.vertices.begin(), walls.vertices.end());
+        indices.insert(indices.end(), walls.indices.begin(), walls.indices.end());
     }
 
     std::uint32_t const vertex_bytes =

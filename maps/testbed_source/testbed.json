@@ -1,0 +1,66 @@
+{
+  "name": "testbed",
+  "cell_size_mm": 2000,
+  "layers": [
+    {
+      "heightmap": "testbed_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "testbed_layer1.png",
+      "z_zero_mm": -1,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "testbed_layer2.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "regions": [
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "center_mm": [
+        -15000.0,
+        0.0
+      ],
+      "radius_mm": 6000.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "from_mm": [
+        15000.0,
+        -18000.0
+      ],
+      "to_mm": [
+        15000.0,
+        18000.0
+      ],
+      "half_width_mm": 800.0
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_offset",
+      "base_layer": 0,
+      "z_min_mm": 0.0,
+      "z_max_mm": 2200.0,
+      "from_mm": [
+        -9000.0,
+        -14000.0
+      ],
+      "to_mm": [
+        9000.0,
+        -14000.0
+      ],
+      "half_width_mm": 600.0
+    }
+  ]
+}

@@ -94,6 +94,81 @@ ArcEdge parseEdge(std::string const& text) {
     fail("structure.edge: unknown value \"" + text + "\" (expected straight|rounded)");
 }
 
+RegionShape parseRegionShape(std::string const& text) {
+    if (text == "circle") return RegionShape::k_circle;
+    if (text == "polygon") return RegionShape::k_polygon;
+    if (text == "wall") return RegionShape::k_wall;
+    fail("region.shape: unknown value \"" + text + "\" (expected circle|polygon|wall)");
+}
+
+RegionSign parseRegionSign(std::string const& text) {
+    if (text == "void") return RegionSign::k_void;
+    if (text == "solid") return RegionSign::k_solid;
+    fail("region.sign: unknown value \"" + text + "\" (expected void|solid)");
+}
+
+RegionExtent parseRegionExtent(std::string const& text) {
+    if (text == "layer_gap") return RegionExtent::k_layer_gap;
+    if (text == "layer_offset") return RegionExtent::k_layer_offset;
+    if (text == "z_span") return RegionExtent::k_z_span;
+    fail("region.extent: unknown value \"" + text + "\" (expected layer_gap|layer_offset|z_span)");
+}
+
+Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
+    Region out;
+    out.shape = parseRegionShape(readString(requireMember(r, "shape", "region"), "region.shape"));
+    out.sign = parseRegionSign(readString(requireMember(r, "sign", "region"), "region.sign"));
+    out.extent =
+        parseRegionExtent(readString(requireMember(r, "extent", "region"), "region.extent"));
+    std::int64_t const base_layer =
+        readInteger(requireMember(r, "base_layer", "region"), "region.base_layer");
+    if (base_layer < 0) fail("region.base_layer: must be >= 0");
+    out.base_layer = static_cast<std::uint32_t>(base_layer);
+    out.z_min_mm = optNumber(r, "z_min_mm", 0.0, "region.z_min_mm");
+    out.z_max_mm = optNumber(r, "z_max_mm", 0.0, "region.z_max_mm");
+
+    switch (out.shape) {
+        case RegionShape::k_circle: {
+            json const& c = requireMember(r, "center_mm", "region");
+            if (!c.is_array() || c.size() != 2) fail("region.center_mm: expected [x, y]");
+            out.center_x_mm = readNumber(c[0], "region.center_mm");
+            out.center_y_mm = readNumber(c[1], "region.center_mm");
+            out.radius_mm = readNumber(requireMember(r, "radius_mm", "region"), "region.radius_mm");
+            break;
+        }
+        case RegionShape::k_wall: {
+            json const& from = requireMember(r, "from_mm", "region");
+            json const& to = requireMember(r, "to_mm", "region");
+            if (!from.is_array() || from.size() != 2) fail("region.from_mm: expected [x, y]");
+            if (!to.is_array() || to.size() != 2) fail("region.to_mm: expected [x, y]");
+            out.ax_mm = readNumber(from[0], "region.from_mm");
+            out.ay_mm = readNumber(from[1], "region.from_mm");
+            out.bx_mm = readNumber(to[0], "region.to_mm");
+            out.by_mm = readNumber(to[1], "region.to_mm");
+            out.half_width_mm =
+                readNumber(requireMember(r, "half_width_mm", "region"), "region.half_width_mm");
+            break;
+        }
+        case RegionShape::k_polygon: {
+            json const& pts = requireMember(r, "points_mm", "region");
+            if (!pts.is_array() || pts.size() < 3) {
+                fail("region.points_mm: must have at least 3 points");
+            }
+            out.first_point = static_cast<std::uint32_t>(points->size());
+            out.point_count = static_cast<std::uint32_t>(pts.size());
+            for (json const& p : pts) {
+                if (!p.is_array() || p.size() != 2) fail("region.points_mm: expected [x, y] pairs");
+                RegionPoint rp;
+                rp.x_mm = readNumber(p[0], "region.points_mm");
+                rp.y_mm = readNumber(p[1], "region.points_mm");
+                points->push_back(rp);
+            }
+            break;
+        }
+    }
+    return out;
+}
+
 StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) {
     std::string const kind = readString(requireMember(s, "kind", "structure"), "structure.kind");
 
@@ -134,13 +209,6 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     }
     return out;
 }
-
-// Which ends of a vertical face an authored cell carries; the mask's 2/3/4
-// alphabet decoded, before it becomes WallCell records.
-struct WallEnds {
-    bool bottom = false;  // mask 2 (WALL_UP): the face rises from this layer
-    bool top = false;     // mask 3 (WALL_DOWN): the face arrives at this layer
-};
 
 // Central difference along one axis, degrading to a one-sided difference at a
 // grid edge or a NO-SURFACE hole neighbour (either side absent). Height inputs
@@ -240,96 +308,88 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     return out;
 }
 
-// Wall records ---------------------------------------------------------------
-
-// A baked wall normal must be horizontal: the sim's plane solve and its
-// cell-boundary offset (physics/layer_contact.cpp) both treat a face as
-// vertical. WallCell stores a full 3-component normal so a tilted face costs no
-// format change, but baking one before that solve is generalized would silently
-// flatten it, so it is rejected here instead.
-constexpr double k_wall_normal_max_nz = 1e-6;
-
-// Turns each mirror-expanded wall END pair into a self-contained WallCell on the
-// layer holding its lower end: the record spans that layer's height up to the
-// paired layer's, and faces the opening it lines. Records land sorted by cell,
-// which is what findWallCell's binary search needs.
-void bakeWallRecords(std::vector<std::vector<WallEnds>> const& ends, std::uint32_t fw,
-                     std::uint32_t fh, GameMap* map) {
-    auto const at = [&](std::size_t i) {
-        return "(" + std::to_string(i % fw) + ", " + std::to_string(i / fw) + ")";
-    };
-
-    for (std::size_t li = 0; li + 1 < map->layers.size(); ++li) {
-        MapLayer& layer = map->layers[li];
-        MapLayer const& above = map->layers[li + 1];
-        for (std::size_t idx = 0; idx < ends[li].size(); ++idx) {
-            if (!ends[li][idx].bottom) continue;
-
-            // Outward normal into the opening: the summed direction to
-            // neighbouring hole cells, z-invariant along the wall.
-            std::int64_t const sx = static_cast<std::int64_t>(idx % fw);
-            std::int64_t const sy = static_cast<std::int64_t>(idx / fw);
-            double wx = 0.0;
-            double wy = 0.0;
-            for (std::int64_t dy = -1; dy <= 1; ++dy) {
-                for (std::int64_t dx = -1; dx <= 1; ++dx) {
-                    std::int64_t const nx_i = sx + dx;
-                    std::int64_t const ny_i = sy + dy;
-                    if ((dx == 0 && dy == 0) || nx_i < 0 || ny_i < 0 || nx_i >= fw || ny_i >= fh) {
-                        continue;
-                    }
-                    if (layer.kinds[static_cast<std::size_t>(ny_i) * fw + nx_i] !=
-                        CellKind::k_hole) {
-                        continue;
-                    }
-                    double const inv = 1.0 / std::sqrt(static_cast<double>(dx * dx + dy * dy));
-                    wx += static_cast<double>(dx) * inv;
-                    wy += static_cast<double>(dy) * inv;
-                }
+// Reflects a region's footprint across x = 0 (or y = 0 via reflectRegionY);
+// z/layer span (extent, base_layer, z_min/max_mm) is invariant under a
+// horizontal reflection. A polygon's reflected vertices append to *points in
+// reverse authored order -- reflection flips orientation, so reversing the
+// winding here keeps the copy consistently wound.
+Region reflectRegionX(Region r, std::vector<RegionPoint>* points) {
+    switch (r.shape) {
+        case RegionShape::k_circle:
+            r.center_x_mm = -r.center_x_mm;
+            break;
+        case RegionShape::k_wall:
+            r.ax_mm = -r.ax_mm;
+            r.bx_mm = -r.bx_mm;
+            break;
+        case RegionShape::k_polygon: {
+            std::uint32_t const first = static_cast<std::uint32_t>(points->size());
+            for (std::uint32_t i = r.point_count; i > 0; --i) {
+                RegionPoint const& p = points->at(r.first_point + i - 1);
+                points->push_back({-p.x_mm, p.y_mm});
             }
-            double const wlen = std::sqrt(wx * wx + wy * wy);
-            if (wlen <= 1e-9) {
-                fail("bake: wall face on layer " + std::to_string(li) +
-                     " has no adjacent opening to face at pixel " + at(idx));
-            }
-
-            WallCell wall;
-            wall.cell = static_cast<std::uint32_t>(idx);
-            wall.bottom_m = layer.heights_m[idx];
-            wall.top_m = above.heights_m[idx];
-            wall.normal_x = static_cast<float>(wx / wlen);
-            wall.normal_y = static_cast<float>(wy / wlen);
-            wall.normal_z = 0.0f;
-            if (!std::isfinite(wall.bottom_m) || !std::isfinite(wall.top_m) ||
-                wall.top_m <= wall.bottom_m) {
-                fail("bake: wall face on layer " + std::to_string(li) + " does not rise to layer " +
-                     std::to_string(li + 1) + " at pixel " + at(idx));
-            }
-            layer.walls.push_back(wall);
+            r.first_point = first;
+            break;
         }
     }
+    return r;
 }
 
-// The invariants every consumer of a WallCell is allowed to assume: sorted by
-// cell, a unit normal, and that normal horizontal.
-void validateWallRecords(GameMap const& map) {
-    for (std::size_t li = 0; li < map.layers.size(); ++li) {
-        std::vector<WallCell> const& walls = map.layers[li].walls;
-        for (std::size_t i = 0; i < walls.size(); ++i) {
-            WallCell const& w = walls[i];
-            std::string const where = "layer " + std::to_string(li) + " wall " + std::to_string(i);
-            if (i > 0 && walls[i - 1].cell >= w.cell) fail("bake: " + where + " is out of order");
-            double const nx = w.normal_x;
-            double const ny = w.normal_y;
-            double const nz = w.normal_z;
-            if (std::abs(std::sqrt(nx * nx + ny * ny + nz * nz) - 1.0) > 1e-5) {
-                fail("bake: " + where + " has a non-unit normal");
+Region reflectRegionY(Region r, std::vector<RegionPoint>* points) {
+    switch (r.shape) {
+        case RegionShape::k_circle:
+            r.center_y_mm = -r.center_y_mm;
+            break;
+        case RegionShape::k_wall:
+            r.ay_mm = -r.ay_mm;
+            r.by_mm = -r.by_mm;
+            break;
+        case RegionShape::k_polygon: {
+            std::uint32_t const first = static_cast<std::uint32_t>(points->size());
+            for (std::uint32_t i = r.point_count; i > 0; --i) {
+                RegionPoint const& p = points->at(r.first_point + i - 1);
+                points->push_back({p.x_mm, -p.y_mm});
             }
-            if (std::abs(nz) > k_wall_normal_max_nz) {
-                fail("bake: " + where + " is not vertical");
-            }
+            r.first_point = first;
+            break;
         }
     }
+    return r;
+}
+
+// Emits each authored region plus its reflected copies across the active
+// mirror seams, following the structure convention: a per-region opt-out, and
+// (for a circle, the one shape with a single natural seam-distance point) the
+// same on-seam warning structures get.
+std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axes,
+                                 std::vector<RegionPoint>* points) {
+    constexpr double k_seam_eps_mm = 1.0;
+    std::vector<Region> out;
+    for (std::size_t i = 0; i < spec.regions.size(); ++i) {
+        Region const& r = spec.regions[i];
+        RegionPlacement const& placement = spec.region_placements[i];
+        out.push_back(r);
+        if (!placement.mirror) continue;
+
+        if (r.shape == RegionShape::k_circle) {
+            bool const on_x_seam = std::abs(r.center_x_mm) < k_seam_eps_mm;
+            bool const on_y_seam = std::abs(r.center_y_mm) < k_seam_eps_mm;
+            if ((axes.x && on_x_seam) || (axes.y && on_y_seam)) {
+                std::cerr << "map_compile: warning: region " << i
+                          << " lies on a mirror seam; its reflected copy coincides with it "
+                             "(set \"mirror\": false to suppress)\n";
+            }
+        }
+
+        Region rx = r;
+        if (axes.x) {
+            rx = reflectRegionX(r, points);
+            out.push_back(rx);
+        }
+        if (axes.y) out.push_back(reflectRegionY(r, points));
+        if (axes.x && axes.y) out.push_back(reflectRegionY(rx, points));
+    }
+    return out;
 }
 
 // Layers stack bottom-up, and the sim reads that off heights alone: a column's
@@ -338,8 +398,7 @@ void validateWallRecords(GameMap const& map) {
 // cave.fpsmap's ceiling meets its floor -- but a layer authored BELOW the one
 // beneath it inverts the pair, handing the sim a "ground" under the floor with
 // an up normal that resolves a body downward into it. Nothing downstream can
-// detect that from a face, so it fails here, the way validateWallRecords makes
-// the verticality assumption fail at the seam rather than rot.
+// detect that from a face, so it fails here rather than rot silently.
 //
 // Slack absorbs the float round-trip of two layers decoded from different
 // integer-mm affines onto the same height; a real crossing is orders of
@@ -360,6 +419,131 @@ void validateLayerOrder(GameMap const& map) {
                  std::to_string(li - 1) + " at pixel (" + std::to_string(i % layer.grid_width) +
                  ", " + std::to_string(i / layer.grid_width) + "): " + std::to_string(upper) +
                  " m under " + std::to_string(lower) + " m");
+        }
+    }
+}
+
+// Regions --------------------------------------------------------------------
+
+// True iff segment ab properly crosses segment cd (shared endpoints don't
+// count -- callers skip edge pairs that share a vertex before calling this).
+bool segmentsCross(double ax, double ay, double bx, double by, double cx, double cy, double dx,
+                   double dy) {
+    auto const orient = [](double px, double py, double qx, double qy, double rx, double ry) {
+        double const val = (qx - px) * (ry - py) - (qy - py) * (rx - px);
+        if (val > 1e-9) return 1;
+        if (val < -1e-9) return -1;
+        return 0;
+    };
+    int const o1 = orient(ax, ay, bx, by, cx, cy);
+    int const o2 = orient(ax, ay, bx, by, dx, dy);
+    int const o3 = orient(cx, cy, dx, dy, ax, ay);
+    int const o4 = orient(cx, cy, dx, dy, bx, by);
+    return o1 != o2 && o3 != o4;
+}
+
+// A polygon is simple when no two non-adjacent edges cross. O(n^2) over the
+// authored vertex count -- fine for hand-authored footprints.
+bool isSimplePolygon(std::vector<RegionPoint> const& pts) {
+    std::size_t const n = pts.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        std::size_t const i2 = (i + 1) % n;
+        for (std::size_t j = i + 1; j < n; ++j) {
+            std::size_t const j2 = (j + 1) % n;
+            if (j == i2 || j2 == i) continue;  // shares a vertex with edge i
+            if (segmentsCross(pts[i].x_mm, pts[i].y_mm, pts[i2].x_mm, pts[i2].y_mm, pts[j].x_mm,
+                              pts[j].y_mm, pts[j2].x_mm, pts[j2].y_mm)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Two void regions "cover the same interval" when a shared solid/void flip
+// would coincide -- same extent + base_layer, and (where the extent reads
+// them) the same z bounds.
+bool sameInterval(Region const& a, Region const& b) {
+    if (a.extent != b.extent || a.base_layer != b.base_layer) return false;
+    if (a.extent == RegionExtent::k_layer_gap) return true;
+    return a.z_min_mm == b.z_min_mm && a.z_max_mm == b.z_max_mm;
+}
+
+// Whether inner's footprint lies entirely inside outer's. Exact for a
+// circle-in-circle pair (the common authoring case); any other shape
+// combination falls back to AABB-in-AABB, a conservative approximation
+// (documented, not exact) that only ever under-warns.
+bool regionContains(Region const& outer, Region const& inner,
+                    std::vector<RegionPoint> const& points) {
+    if (outer.shape == RegionShape::k_circle && inner.shape == RegionShape::k_circle) {
+        double const dx = outer.center_x_mm - inner.center_x_mm;
+        double const dy = outer.center_y_mm - inner.center_y_mm;
+        double const dist = std::sqrt(dx * dx + dy * dy);
+        return dist + inner.radius_mm <= outer.radius_mm + 1e-6;
+    }
+    RegionAabbMm const ob = regionAabbMm(outer, points);
+    RegionAabbMm const ib = regionAabbMm(inner, points);
+    return ob.min_x_mm <= ib.min_x_mm && ob.max_x_mm >= ib.max_x_mm && ob.min_y_mm <= ib.min_y_mm &&
+           ob.max_y_mm >= ib.max_y_mm;
+}
+
+// base_layer/z-span/shape validity, plus a redundant-void-authoring warning.
+// Regions are additive this phase -- nothing here touches kind_mask parsing,
+// the pixel-0 sentinel, or the hole-mask-pair validation.
+void validateRegions(GameMap const& map) {
+    std::size_t const layer_count = map.layers.size();
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
+
+    for (std::size_t i = 0; i < map.regions.size(); ++i) {
+        Region const& r = map.regions[i];
+        std::string const where = "region " + std::to_string(i);
+
+        if (r.extent == RegionExtent::k_layer_gap || r.extent == RegionExtent::k_layer_offset) {
+            if (static_cast<std::size_t>(r.base_layer) + 1 >= layer_count) {
+                fail("bake: " + where + " names base_layer " + std::to_string(r.base_layer) +
+                     " with no layer " + std::to_string(r.base_layer + 1) + " above it");
+            }
+        }
+        if (r.extent == RegionExtent::k_layer_offset || r.extent == RegionExtent::k_z_span) {
+            if (!(r.z_min_mm < r.z_max_mm)) {
+                fail("bake: " + where + " must have z_min_mm < z_max_mm");
+            }
+        }
+
+        switch (r.shape) {
+            case RegionShape::k_circle:
+                if (!(r.radius_mm > 0.0)) fail("bake: " + where + " radius_mm must be > 0");
+                break;
+            case RegionShape::k_wall:
+                if (!(r.half_width_mm > 0.0)) fail("bake: " + where + " half_width_mm must be > 0");
+                break;
+            case RegionShape::k_polygon: {
+                if (r.point_count < 3) fail("bake: " + where + " must have at least 3 points");
+                std::vector<RegionPoint> const pts(
+                    map.region_points.begin() + r.first_point,
+                    map.region_points.begin() + r.first_point + r.point_count);
+                if (!isSimplePolygon(pts)) fail("bake: " + where + " polygon is self-intersecting");
+                break;
+            }
+        }
+
+        RegionAabbMm const box = regionAabbMm(r, map.region_points);
+        bool const overlaps_map = box.min_x_mm <= half_w_mm && box.max_x_mm >= -half_w_mm &&
+                                  box.min_y_mm <= half_h_mm && box.max_y_mm >= -half_h_mm;
+        if (!overlaps_map) fail("bake: " + where + " lies entirely outside the map extent");
+    }
+
+    for (std::size_t i = 0; i < map.regions.size(); ++i) {
+        if (map.regions[i].sign != RegionSign::k_void) continue;
+        for (std::size_t j = 0; j < map.regions.size(); ++j) {
+            if (i == j || map.regions[j].sign != RegionSign::k_void) continue;
+            if (!sameInterval(map.regions[i], map.regions[j])) continue;
+            if (regionContains(map.regions[j], map.regions[i], map.region_points)) {
+                std::cerr << "map_compile: warning: region " << i
+                          << " (void) lies entirely inside region " << j
+                          << " (void) of the same interval; redundant\n";
+            }
         }
     }
 }
@@ -434,6 +618,39 @@ std::vector<unsigned char> zlibStore(std::vector<unsigned char> const& raw) {
     return z;
 }
 
+// Writes an 8-bit grayscale kind-mask PNG (0 surface, 1 hole) -- the inverse
+// of loadKindMaskPng, same row order as writeHeightmapPng.
+void writeKindMaskPng(std::string const& path, std::uint32_t width, std::uint32_t height,
+                      std::vector<std::uint8_t> const& mask) {
+    std::vector<unsigned char> raw;
+    raw.reserve(static_cast<std::size_t>(height) * (1 + static_cast<std::size_t>(width)));
+    for (std::uint32_t row = 0; row < height; ++row) {
+        std::uint32_t const src = height - 1 - row;
+        raw.push_back(0);  // filter type: none
+        for (std::uint32_t x = 0; x < width; ++x) {
+            raw.push_back(mask[static_cast<std::size_t>(src) * width + x]);
+        }
+    }
+
+    std::vector<unsigned char> out = {137, 80, 78, 71, 13, 10, 26, 10};
+    std::vector<unsigned char> ihdr;
+    putBE32(ihdr, width);
+    putBE32(ihdr, height);
+    ihdr.push_back(8);  // bit depth
+    ihdr.push_back(0);  // color type: grayscale
+    ihdr.push_back(0);  // compression
+    ihdr.push_back(0);  // filter
+    ihdr.push_back(0);  // interlace
+    writeChunk(out, "IHDR", ihdr);
+    writeChunk(out, "IDAT", zlibStore(raw));
+    writeChunk(out, "IEND", {});
+
+    std::ofstream file(path, std::ios::binary);
+    if (!file) fail("cannot write kind mask \"" + path + "\"");
+    file.write(reinterpret_cast<char const*>(out.data()), static_cast<std::streamsize>(out.size()));
+    if (!file) fail("write error for kind mask \"" + path + "\"");
+}
+
 char const* mirrorName(MirrorMode mode) {
     switch (mode) {
         case MirrorMode::k_none:
@@ -458,62 +675,6 @@ char const* mirrorName(MirrorMode mode) {
     return "none";
 }
 
-// The 2/3/4 kind-mask alphabet reconstructed for one layer, or empty when that
-// layer carries no wall end at all.
-std::vector<std::uint8_t> wallEndMask(GameMap const& map, std::size_t li) {
-    MapLayer const& layer = map.layers[li];
-    std::size_t const cells = static_cast<std::size_t>(layer.grid_width) * layer.grid_height;
-    std::vector<std::uint8_t> mask(cells, 0);
-    bool any = false;
-    for (WallCell const& w : layer.walls) {
-        if (w.cell >= cells) continue;
-        mask[w.cell] = 2;
-        any = true;
-    }
-    if (li > 0) {
-        for (WallCell const& w : map.layers[li - 1].walls) {
-            if (w.cell >= cells) continue;
-            mask[w.cell] = mask[w.cell] == 2 ? 4 : 3;
-            any = true;
-        }
-    }
-    if (!any) return {};
-    return mask;
-}
-
-// 8-bit grayscale PNG -- the inverse of loadKindMaskPng, row order matching
-// writeHeightmapPng's.
-void writeKindMaskPng(std::string const& path, std::uint32_t width, std::uint32_t height,
-                      std::vector<std::uint8_t> const& mask) {
-    std::vector<unsigned char> raw;
-    raw.reserve(static_cast<std::size_t>(height) * (1 + width));
-    for (std::uint32_t row = 0; row < height; ++row) {
-        std::uint32_t const src = height - 1 - row;
-        raw.push_back(0);  // filter type: none
-        for (std::uint32_t x = 0; x < width; ++x) {
-            raw.push_back(mask[static_cast<std::size_t>(src) * width + x]);
-        }
-    }
-
-    std::vector<unsigned char> out = {137, 80, 78, 71, 13, 10, 26, 10};
-    std::vector<unsigned char> ihdr;
-    putBE32(ihdr, width);
-    putBE32(ihdr, height);
-    ihdr.push_back(8);  // bit depth
-    ihdr.push_back(0);  // color type: grayscale
-    ihdr.push_back(0);  // compression
-    ihdr.push_back(0);  // filter
-    ihdr.push_back(0);  // interlace
-    writeChunk(out, "IHDR", ihdr);
-    writeChunk(out, "IDAT", zlibStore(raw));
-    writeChunk(out, "IEND", {});
-
-    std::ofstream file(path, std::ios::binary);
-    if (!file) fail("cannot write PNG \"" + path + "\"");
-    file.write(reinterpret_cast<char const*>(out.data()), static_cast<std::streamsize>(out.size()));
-    if (!file) fail("write error for PNG \"" + path + "\"");
-}
-
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
     json j;
     j["center_mm"] = {s.center_x_mm, s.center_y_mm, s.center_z_mm};
@@ -536,6 +697,61 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             break;
     }
     if (placement.ground_relative) j["ground_relative"] = true;
+    if (!placement.mirror) j["mirror"] = false;
+    return j;
+}
+
+json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
+                  RegionPlacement const& placement) {
+    json j;
+    switch (r.shape) {
+        case RegionShape::k_circle:
+            j["shape"] = "circle";
+            break;
+        case RegionShape::k_wall:
+            j["shape"] = "wall";
+            break;
+        case RegionShape::k_polygon:
+            j["shape"] = "polygon";
+            break;
+    }
+    j["sign"] = r.sign == RegionSign::k_void ? "void" : "solid";
+    switch (r.extent) {
+        case RegionExtent::k_layer_gap:
+            j["extent"] = "layer_gap";
+            break;
+        case RegionExtent::k_layer_offset:
+            j["extent"] = "layer_offset";
+            break;
+        case RegionExtent::k_z_span:
+            j["extent"] = "z_span";
+            break;
+    }
+    j["base_layer"] = static_cast<std::int64_t>(r.base_layer);
+    if (r.extent != RegionExtent::k_layer_gap) {
+        j["z_min_mm"] = r.z_min_mm;
+        j["z_max_mm"] = r.z_max_mm;
+    }
+    switch (r.shape) {
+        case RegionShape::k_circle:
+            j["center_mm"] = {r.center_x_mm, r.center_y_mm};
+            j["radius_mm"] = r.radius_mm;
+            break;
+        case RegionShape::k_wall:
+            j["from_mm"] = {r.ax_mm, r.ay_mm};
+            j["to_mm"] = {r.bx_mm, r.by_mm};
+            j["half_width_mm"] = r.half_width_mm;
+            break;
+        case RegionShape::k_polygon: {
+            json pts = json::array();
+            for (std::uint32_t i = 0; i < r.point_count; ++i) {
+                RegionPoint const& p = points.at(r.first_point + i);
+                pts.push_back({p.x_mm, p.y_mm});
+            }
+            j["points_mm"] = pts;
+            break;
+        }
+    }
     if (!placement.mirror) j["mirror"] = false;
     return j;
 }
@@ -581,6 +797,17 @@ ManifestSpec parseManifest(std::string const& json_text) {
             StructurePlacement placement;
             spec.structures.push_back(parseStructure(s, &placement));
             spec.placements.push_back(placement);
+        }
+    }
+
+    if (doc.contains("regions")) {
+        json const& regions = doc.at("regions");
+        if (!regions.is_array()) fail("manifest.regions must be an array");
+        for (json const& r : regions) {
+            spec.regions.push_back(parseRegion(r, &spec.region_points));
+            RegionPlacement placement;
+            placement.mirror = optBool(r, "mirror", true, "region.mirror");
+            spec.region_placements.push_back(placement);
         }
     }
 
@@ -630,15 +857,8 @@ std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t
         stbi_image_free(data);
         fail("kind mask \"" + path + "\" dimensions differ from its height layer");
     }
-    std::vector<std::uint8_t> kinds(static_cast<std::size_t>(w) * h);
-    for (std::size_t i = 0; i < kinds.size(); ++i) {
-        if (data[i] > 4) {
-            stbi_image_free(data);
-            fail("kind mask \"" + path + "\" has invalid value " + std::to_string(data[i]) +
-                 " (expected 0 surface, 1 hole, 2 wall-up, 3 wall-down, 4 wall-both)");
-        }
-        kinds[i] = data[i];
-    }
+    std::vector<std::uint8_t> kinds(static_cast<std::size_t>(w) * h, 0);
+    for (std::size_t i = 0; i < kinds.size(); ++i) kinds[i] = data[i];
     stbi_image_free(data);
     return kinds;
 }
@@ -647,6 +867,19 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks) {
     if (images.size() != spec.layers.size()) fail("bake: image count does not match layer count");
     if (images.empty()) fail("bake: no layers");
+
+    // One placement per structure/region, in lockstep -- the parse and export
+    // paths both fill these together; a mismatch means a hand-built spec
+    // forgot the pairing, and that fails loudly here rather than indexing
+    // past the end (structures) or silently defaulting (regions, until now).
+    if (spec.placements.size() != spec.structures.size()) {
+        fail("bake: " + std::to_string(spec.placements.size()) + " structure placements for " +
+             std::to_string(spec.structures.size()) + " structures");
+    }
+    if (spec.region_placements.size() != spec.regions.size()) {
+        fail("bake: " + std::to_string(spec.region_placements.size()) + " region placements for " +
+             std::to_string(spec.regions.size()) + " regions");
+    }
 
     std::uint32_t const width = images[0].width;
     std::uint32_t const height = images[0].height;
@@ -670,35 +903,22 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         return "(" + std::to_string(i % width) + ", " + std::to_string(i / width) + ")";
     };
 
-    // Per-cell kind (surface or hole) and wall ENDS on the AUTHORED grid. A hole
-    // comes from the height sentinel (pixel 0 on layers past 0) or mask value 1;
-    // mask values 2/3/4 place the lower end, upper end, or both ends of a
-    // vertical face at an otherwise ordinary surface cell.
+    // Per-cell kind (surface or hole) on the AUTHORED grid, from mask value 1
+    // alone -- heights are total on every layer now (no height sentinel), and
+    // every vertical face is a region's boundary (world/region.hpp), never a
+    // cell kind, so any other mask value (the retired 2/3/4 wall-end
+    // alphabet, still present in not-yet-regenerated maps) is silently read
+    // as plain surface rather than rejected.
     std::vector<std::vector<CellKind>> kinds(images.size());
-    std::vector<std::vector<WallEnds>> ends(images.size());
     for (std::size_t li = 0; li < images.size(); ++li) {
-        bool const holes_allowed = li > 0;
         bool const has_mask = li < kind_masks.size() && !kind_masks[li].empty();
         if (has_mask && kind_masks[li].size() != cells) {
             fail("bake: kind mask " + std::to_string(li) + " sample count mismatch");
         }
         kinds[li].resize(cells);
-        ends[li].assign(cells, WallEnds{});
         for (std::size_t i = 0; i < cells; ++i) {
             std::uint8_t const m = has_mask ? kind_masks[li][i] : 0;
-            bool const px_hole = holes_allowed && images[li].samples[i] == 0;
-            ends[li][i] = WallEnds{m == 2 || m == 4, m == 3 || m == 4};
-            if (ends[li][i].bottom || ends[li][i].top) {
-                // A wall rides on a solid rim cell, so it needs that cell's own
-                // height; a NO-SURFACE sentinel there is an authoring error.
-                if (px_hole) {
-                    fail("bake: wall face on layer " + std::to_string(li) +
-                         " has the NO-SURFACE height sentinel at pixel " + pixel(i));
-                }
-                kinds[li][i] = CellKind::k_surface;
-            } else {
-                kinds[li][i] = (m == 1 || px_hole) ? CellKind::k_hole : CellKind::k_surface;
-            }
+            kinds[li][i] = (m == 1) ? CellKind::k_hole : CellKind::k_surface;
         }
     }
 
@@ -718,25 +938,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
             }
         }
     }
-    // A wall face connects a column between adjacent layers: WALL_UP on layer n
-    // (its lower end) must be paired by WALL_DOWN on layer n+1 (its upper end);
-    // mask 4 carries both, so a shaft can stack through a middle layer.
-    for (std::size_t i = 0; i < cells; ++i) {
-        if (ends.front()[i].top) {
-            fail("bake: layer 0 has a WALL_DOWN with no layer below at pixel " + pixel(i));
-        }
-        if (ends.back()[i].bottom) {
-            fail("bake: top layer has a WALL_UP with no layer above at pixel " + pixel(i));
-        }
-    }
-    for (std::size_t c = 0; c + 1 < images.size(); ++c) {
-        for (std::size_t i = 0; i < cells; ++i) {
-            if (ends[c][i].bottom != ends[c + 1][i].top) {
-                fail("bake: wall face not paired between layers " + std::to_string(c) + " and " +
-                     std::to_string(c + 1) + " at pixel " + pixel(i));
-            }
-        }
-    }
 
     double const cell_mm = spec.cell_size_mm;
     MirrorAxes const axes = mirrorAxes(spec.mirror);
@@ -748,7 +949,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
 
-    std::vector<std::vector<WallEnds>> final_ends(images.size());
     for (std::size_t li = 0; li < images.size(); ++li) {
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
@@ -762,12 +962,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                     : src.z_zero_mm + static_cast<double>(image.samples[i]) * src.z_step_mm;
         }
 
-        // Reflect heights, kinds and wall ends into the final grid (shared seam,
-        // so a W-wide image mirrors to 2W-1 samples) before baking normals; a
-        // wall normal is derived from the FINAL grid, so it mirrors with it.
+        // Reflect heights and kinds into the final grid (shared seam, so a
+        // W-wide image mirrors to 2W-1 samples) before baking normals.
         std::vector<double> heights_mm(static_cast<std::size_t>(fw) * fh);
         std::vector<CellKind> final_kinds(static_cast<std::size_t>(fw) * fh);
-        final_ends[li].assign(static_cast<std::size_t>(fw) * fh, WallEnds{});
         for (std::uint32_t fy = 0; fy < fh; ++fy) {
             std::uint32_t const ay = authoredIndex(fy, height, axes.y, axes.y_seam_high);
             for (std::uint32_t fx = 0; fx < fw; ++fx) {
@@ -776,7 +974,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::size_t const f = static_cast<std::size_t>(fy) * fw + fx;
                 heights_mm[f] = authored[a];
                 final_kinds[f] = kinds[li][a];
-                final_ends[li][f] = ends[li][a];
             }
         }
 
@@ -828,9 +1025,13 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
 
     validateLayerOrder(map);
-    bakeWallRecords(final_ends, fw, fh, &map);
-    validateWallRecords(map);
     map.structures = placeStructures(map, spec, axes);
+
+    map.region_points = spec.region_points;
+    map.regions = placeRegions(spec, axes, &map.region_points);
+    validateRegions(map);
+    buildRegionIndex(&map);  // must run last: the mirrored grid is the final extent
+
     return map;
 }
 
@@ -898,7 +1099,7 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image) {
     if (!file) fail("write error for PNG \"" + path + "\"");
 }
 
-QuantizedLayer quantizeLayer(MapLayer const& layer, bool reserve_hole_sentinel) {
+QuantizedLayer quantizeLayer(MapLayer const& layer) {
     double min_mm = std::numeric_limits<double>::infinity();
     double max_mm = -std::numeric_limits<double>::infinity();
     for (float h : layer.heights_m) {
@@ -913,27 +1114,24 @@ QuantizedLayer quantizeLayer(MapLayer const& layer, bool reserve_hole_sentinel) 
         max_mm = 0.0;
     }
 
-    std::uint16_t const reserved = reserve_hole_sentinel ? 1 : 0;
     double const base = std::floor(min_mm);
-    double const levels = 65535.0 - reserved;
+    double const levels = 65535.0;
     double const z_step = std::max(1.0, std::ceil((max_mm - base) / levels));
 
     QuantizedLayer q;
     q.z_step_mm = z_step;
-    q.z_zero_mm = base - static_cast<double>(reserved) * z_step;
+    q.z_zero_mm = base;
     q.image.width = layer.grid_width;
     q.image.height = layer.grid_height;
     q.image.samples.resize(layer.heights_m.size());
     for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
         float const h = layer.heights_m[i];
         if (!std::isfinite(h)) {
-            q.image.samples[i] = 0;  // NO-SURFACE
+            q.image.samples[i] = 0;  // placeholder; the kind mask carries the hole
             continue;
         }
-        double const level = std::llround((static_cast<double>(h) * 1000.0 - base) / z_step);
-        long long px = static_cast<long long>(reserved) + static_cast<long long>(level);
-        px = std::clamp<long long>(px, reserved, 65535);
-        q.image.samples[i] = static_cast<std::uint16_t>(px);
+        long long const level = std::llround((static_cast<double>(h) * 1000.0 - base) / z_step);
+        q.image.samples[i] = static_cast<std::uint16_t>(std::clamp<long long>(level, 0, 65535));
     }
     return q;
 }
@@ -962,6 +1160,16 @@ std::string serializeManifest(ManifestSpec const& spec) {
         }
         doc["structures"] = structures;
     }
+
+    if (!spec.regions.empty()) {
+        json regions = json::array();
+        for (std::size_t i = 0; i < spec.regions.size(); ++i) {
+            RegionPlacement const placement =
+                i < spec.region_placements.size() ? spec.region_placements[i] : RegionPlacement{};
+            regions.push_back(regionToJson(spec.regions[i], spec.region_points, placement));
+        }
+        doc["regions"] = regions;
+    }
     return doc.dump(2);
 }
 
@@ -972,7 +1180,8 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.cell_size_mm = map.cell_size_m * 1000.0;
     spec.mirror = MirrorMode::k_none;
     for (std::size_t li = 0; li < map.layers.size(); ++li) {
-        QuantizedLayer const q = quantizeLayer(map.layers[li], li > 0);
+        MapLayer const& layer = map.layers[li];
+        QuantizedLayer const q = quantizeLayer(layer);
         std::string const png = name + "_layer" + std::to_string(li) + ".png";
         writeHeightmapPng((std::filesystem::path(out_dir) / png).string(), q.image);
         LayerSource src;
@@ -980,19 +1189,27 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.z_zero_mm = q.z_zero_mm;
         src.z_step_mm = q.z_step_mm;
 
-        // A wall's two ends belong to the two layers it spans, so this layer's
-        // mask carries the lower end of its own records and the upper end of the
-        // layer below's. Holes need no mask -- the height sentinel carries them.
-        std::vector<std::uint8_t> mask = wallEndMask(map, li);
-        if (!mask.empty()) {
-            src.kind_mask_path = name + "_layer" + std::to_string(li) + "_kind.png";
-            writeKindMaskPng((std::filesystem::path(out_dir) / src.kind_mask_path).string(),
-                             map.layers[li].grid_width, map.layers[li].grid_height, mask);
+        // A hole round-trips via its own kind-mask PNG -- heights are total
+        // now, so there is no sentinel value left to carry it.
+        bool const has_hole = std::any_of(layer.kinds.begin(), layer.kinds.end(),
+                                          [](CellKind k) { return k == CellKind::k_hole; });
+        if (has_hole) {
+            std::vector<std::uint8_t> mask(layer.kinds.size());
+            for (std::size_t i = 0; i < layer.kinds.size(); ++i) {
+                mask[i] = layer.kinds[i] == CellKind::k_hole ? 1 : 0;
+            }
+            std::string const mask_png = name + "_layer" + std::to_string(li) + "_kind.png";
+            writeKindMaskPng((std::filesystem::path(out_dir) / mask_png).string(), layer.grid_width,
+                             layer.grid_height, mask);
+            src.kind_mask_path = mask_png;
         }
         spec.layers.push_back(src);
     }
     spec.structures = map.structures;
     spec.placements.assign(map.structures.size(), StructurePlacement{});
+    spec.regions = map.regions;
+    spec.region_placements.assign(map.regions.size(), RegionPlacement{});
+    spec.region_points = map.region_points;
 
     std::ofstream file((std::filesystem::path(out_dir) / (name + ".json")).string(),
                        std::ios::binary);

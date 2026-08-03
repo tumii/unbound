@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/fpsz/testing/map_fixtures.hpp"
 #include "src/fpsz/world/map_compile_lib.hpp"
 #include "src/fpsz/world/map_data.hpp"
 #include "src/fpsz/world/structure_primitive.hpp"
@@ -130,20 +131,30 @@ TEST(MapCompileBake, RejectsHoleMaskMismatch) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
     std::vector<LayerImage> images = {
         makeImage(2, 2, {10, 10, 10, 10}),  // layer 0: fully defined
-        makeImage(2, 2, {0, 50, 50, 50}),   // ceiling: hole at pixel 0
-        makeImage(2, 2, {50, 50, 50, 50}),  // ground: no hole at pixel 0 -> mismatch
+        makeImage(2, 2, {40, 50, 50, 50}),  // ceiling
+        makeImage(2, 2, {40, 50, 50, 50}),  // ground
     };
-    EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
+    std::vector<std::vector<std::uint8_t>> const masks = {
+        {},
+        {1, 0, 0, 0},  // ceiling: hole at pixel 0
+        {0, 0, 0, 0},  // ground: no hole at pixel 0 -> mismatch
+    };
+    EXPECT_THROW(bakeMap(spec, images, masks), std::runtime_error);
 }
 
 TEST(MapCompileBake, AcceptsMatchingHoleMasksAndHolesDecodeToNaN) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
     std::vector<LayerImage> images = {
         makeImage(2, 2, {10, 10, 10, 10}),
-        makeImage(2, 2, {0, 50, 50, 50}),  // hole at pixel 0
-        makeImage(2, 2, {0, 60, 60, 60}),  // identical hole at pixel 0
+        makeImage(2, 2, {40, 50, 50, 50}),
+        makeImage(2, 2, {40, 60, 60, 60}),
     };
-    GameMap const map = bakeMap(spec, images);
+    std::vector<std::vector<std::uint8_t>> const masks = {
+        {},
+        {1, 0, 0, 0},  // hole at pixel 0
+        {1, 0, 0, 0},  // identical hole at pixel 0
+    };
+    GameMap const map = bakeMap(spec, images, masks);
     ASSERT_EQ(map.layers.size(), 3u);
     EXPECT_TRUE(std::isnan(map.layers[1].heights_m[0]));
     EXPECT_TRUE(std::isnan(map.layers[2].heights_m[0]));
@@ -206,27 +217,28 @@ TEST(MapCompileLayers, AHoleIsNeverACrossing) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {2000.0, 1.0}});
     std::vector<LayerImage> const images = {
         makeImage(2, 2, {900, 100, 100, 100}),
-        makeImage(2, 2, {0, 200, 200, 200}),  // pixel 0 is the NO-SURFACE sentinel
-        makeImage(2, 2, {0, 500, 500, 500}),
+        makeImage(2, 2, {50, 200, 200, 200}),  // pixel 0 is a masked hole below
+        makeImage(2, 2, {50, 500, 500, 500}),
     };
-    EXPECT_NO_THROW(bakeMap(spec, images));
+    std::vector<std::vector<std::uint8_t>> const masks = {{}, {1, 0, 0, 0}, {1, 0, 0, 0}};
+    EXPECT_NO_THROW(bakeMap(spec, images, masks));
 }
 
 TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
-    // A 3-layer cave with two separate exit shafts: identical holes in the
-    // slab's ceiling/ground pair, with layer 0 (the floor) fully defined.
+    // A 3-layer cave with two separate exit shafts: identical hole masks in
+    // the slab's ceiling/ground pair, with layer 0 (the floor) fully defined.
     std::uint32_t const w = 5;
     std::uint32_t const h = 5;
-    std::vector<std::uint16_t> floor(25, 100);
-    std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
-    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) {
-        ceiling[exit] = 0;
-        top[exit] = 0;
-    }
+    std::vector<std::uint16_t> const floor(25, 100);
+    std::vector<std::uint16_t> const ceiling(25, 500);
+    std::vector<std::uint16_t> const top(25, 600);
+    std::vector<std::uint8_t> mask(25, 0);
+    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) mask[exit] = 1;
+
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    GameMap const map =
-        bakeMap(spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
+    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
+    GameMap const map = bakeMap(
+        spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)}, masks);
 
     ASSERT_EQ(map.layers.size(), 3u);
     for (std::size_t i = 0; i < 25; ++i) {
@@ -237,108 +249,14 @@ TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
     }
 }
 
-// --- vertical connectors (kind-mask walls) ----------------------------------
-
-// A ringed shaft: 5x5, 3 layers, a central hole in the slab (L1/L2) lined by
-// wall cells. Layer 0 is the floor (no mask).
-GameMap bakeRingedShaft() {
-    std::vector<std::uint16_t> floor(25, 100);
-    std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
-    ceiling[12] = 0;  // central hole
-    top[12] = 0;
-    std::vector<std::uint8_t> ring_up(25, 0);
-    std::vector<std::uint8_t> ring_down(25, 0);
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
-        ring_up[idx] = 2;    // WALL_UP on the ceiling
-        ring_down[idx] = 3;  // WALL_DOWN on the top
-    }
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    return bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                   {{}, ring_up, ring_down});
-}
-
-TEST(MapCompileWall, WalledShaftBakesRecordsOnTheLayerHoldingTheLowerEnd) {
-    GameMap const map = bakeRingedShaft();
-
-    ASSERT_EQ(map.layers.size(), 3u);
-    EXPECT_EQ(map.layers[1].kinds[12], CellKind::k_hole);
-    // One record per ring cell, on the ceiling only, sorted by cell.
-    ASSERT_EQ(map.layers[1].walls.size(), 8u);
-    EXPECT_TRUE(map.layers[0].walls.empty());
-    EXPECT_TRUE(map.layers[2].walls.empty());
-
-    std::vector<std::uint32_t> const expected = {6, 7, 8, 11, 13, 16, 17, 18};
-    for (std::size_t i = 0; i < expected.size(); ++i) {
-        WallCell const& wall = map.layers[1].walls[i];
-        EXPECT_EQ(wall.cell, expected[i]);
-        EXPECT_FLOAT_EQ(wall.bottom_m, 0.5f);  // the ceiling's own height
-        EXPECT_FLOAT_EQ(wall.top_m, 0.6f);     // the slab top it rises to
-        EXPECT_NEAR(wall.normal_z, 0.0f, 1e-6f);
-        EXPECT_NEAR(std::sqrt(wall.normal_x * wall.normal_x + wall.normal_y * wall.normal_y), 1.0f,
-                    1e-5f);
-    }
-    // North-of-centre wall cell faces due +y (toward the hole).
-    EXPECT_NEAR(map.layers[1].walls[1].normal_x, 0.0f, 1e-6f);
-    EXPECT_NEAR(map.layers[1].walls[1].normal_y, 1.0f, 1e-6f);
-}
-
-// The defect records delete: a rim cell keeps its own SURFACE normal and a
-// finite height on both layers, so the sim can see the ledge it walks on.
-TEST(MapCompileWall, RimCellKeepsItsSurfaceNormalAndHeight) {
-    GameMap const map = bakeRingedShaft();
-
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
-        for (std::size_t li : {std::size_t{1}, std::size_t{2}}) {
-            EXPECT_EQ(map.layers[li].kinds[idx], CellKind::k_surface) << idx;
-            EXPECT_TRUE(std::isfinite(map.layers[li].heights_m[idx])) << idx;
-            EXPECT_GT(map.layers[li].normals_xyz_m[idx * 3 + 2], 0.9f) << idx;
-        }
-    }
-    // Layer 0 stays an ordinary surface with no records.
-    for (std::size_t i = 0; i < 25; ++i) EXPECT_EQ(map.layers[0].kinds[i], CellKind::k_surface);
-}
-
-TEST(MapCompileWall, WallWithNoAdjacentOpeningFailsBake) {
-    std::vector<std::uint16_t> floor(25, 100);
-    std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
-    std::vector<std::uint8_t> up(25, 0);
-    std::vector<std::uint8_t> down(25, 0);
-    up[12] = 2;  // a wall cell with nothing to face
-    down[12] = 3;
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    EXPECT_THROW(
-        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                {{}, up, down}),
-        std::runtime_error);
-}
-
-TEST(MapCompileWall, UnpairedWallFailsBake) {
-    std::vector<std::uint16_t> floor(25, 100);
-    std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
-    ceiling[12] = 0;
-    top[12] = 0;
-    std::vector<std::uint8_t> ring(25, 0);
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) ring[idx] = 2;
-    std::vector<std::uint8_t> none(25, 0);  // L2 lacks the matching walls
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    EXPECT_THROW(
-        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                {{}, ring, none}),
-        std::runtime_error);
-}
-
 // --- converging faces: closing a cavern with terrain ------------------------
 
 // A cavern ceiling curving DOWN to meet the floor rather than ending at a
-// vertical wall ring. Nothing in the format relates layer 1 to layer 0, so the
-// slab's own pairing rules are untouched: the holes still match, the walls
-// still bake, and the touching column is an ordinary surface on every layer.
+// vertical wall (a region's job now, see world/region.hpp -- the compiler has
+// nothing to say about the vertical face itself). Nothing in the format
+// relates layer 1 to layer 0, so the slab's own pairing rules are untouched:
+// the holes still match and the touching column is an ordinary surface on
+// every layer.
 TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairing) {
     std::vector<std::uint16_t> floor(25, 100);
     std::vector<std::uint16_t> top(25, 600);
@@ -346,22 +264,17 @@ TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairi
     std::vector<std::uint16_t> ceiling(25, 0);
     std::uint16_t const ramp[5] = {500, 400, 300, 200, 100};
     for (std::size_t i = 0; i < 25; ++i) ceiling[i] = ramp[i % 5];
-    ceiling[12] = 0;  // the shaft still punched through the slab
-    top[12] = 0;
-    std::vector<std::uint8_t> ring_up(25, 0);
-    std::vector<std::uint8_t> ring_down(25, 0);
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
-        ring_up[idx] = 2;
-        ring_down[idx] = 3;
-    }
+    ceiling[12] = 300;  // a real height under the mask, not a sentinel
+    top[12] = 300;
+    std::vector<std::uint8_t> mask(25, 0);
+    mask[12] = 1;  // the shaft still punched through the slab
 
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    GameMap const map =
-        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                {{}, ring_up, ring_down});
+    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
+    GameMap const map = bakeMap(
+        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}, masks);
 
     ASSERT_EQ(map.layers.size(), 3u);
-    EXPECT_EQ(map.layers[1].walls.size(), 8u);
     for (std::size_t i = 0; i < 25; ++i) {
         bool const is_shaft = i == 12;
         EXPECT_EQ(map.layers[1].kinds[i] == CellKind::k_hole, is_shaft) << i;
@@ -375,56 +288,20 @@ TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairi
     }
 }
 
-// The authoring trap that convergence walks into: on layers past 0 the pixel
-// value 0 is the NO-SURFACE sentinel, so a ceiling authored down to the
-// bottom of its own encoding becomes a HOLE rather than a surface at that
-// height -- and the slab's hole masks then disagree, which is where it fails.
-// Curving a ceiling onto a floor at z_zero needs the layer's z_zero_mm shifted
-// down, not a height of 0.
-TEST(MapCompileConverging, CeilingReachingTheHeightSentinelBecomesAHoleAndFailsPairing) {
-    std::vector<std::uint16_t> floor(25, 0);
+// Heights are total now: a ceiling authored all the way down to pixel 0 (and
+// so to a decoded height of 0) is a plain surface, never a hole -- there is no
+// sentinel left to trip.
+TEST(MapCompileConverging, CeilingAtPixelZeroIsASurfaceNotAHole) {
+    std::vector<std::uint16_t> const floor(25, 0);
     std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
+    std::vector<std::uint16_t> const top(25, 600);
     ceiling[7] = 0;  // "descend to meet the floor at z = 0"
 
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    EXPECT_THROW(
-        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}),
-        std::runtime_error);
-
-    // The same geometry with the ceiling's own z_zero_mm shifted one step down
-    // bakes: height 0 is then pixel 1, and the sentinel is free again.
-    ManifestSpec const shifted = specWithLayers(4000.0, {{0.0, 1.0}, {-1.0, 1.0}, {0.0, 1.0}});
-    std::vector<std::uint16_t> lifted = ceiling;
-    for (std::uint16_t& s : lifted) s += 1;
     GameMap const map =
-        bakeMap(shifted, {makeImage(5, 5, floor), makeImage(5, 5, lifted), makeImage(5, 5, top)});
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)});
     EXPECT_EQ(map.layers[1].kinds[7], CellKind::k_surface);
     EXPECT_FLOAT_EQ(map.layers[1].heights_m[7], map.layers[0].heights_m[7]);
-}
-
-// The other convergence, and the one the wall validation does catch: a shaft
-// lined where the SLAB's own two faces have pinched to zero thickness has no
-// vertical span to be, so the record is rejected instead of baked degenerate.
-TEST(MapCompileConverging, WallWhereTheSlabPinchesToZeroThicknessFailsBake) {
-    std::vector<std::uint16_t> floor(25, 100);
-    std::vector<std::uint16_t> ceiling(25, 500);
-    std::vector<std::uint16_t> top(25, 600);
-    ceiling[12] = 0;
-    top[12] = 0;
-    top[7] = 500;  // the slab closed up at one rim cell: top == ceiling
-    std::vector<std::uint8_t> ring_up(25, 0);
-    std::vector<std::uint8_t> ring_down(25, 0);
-    for (std::size_t idx : {6u, 7u, 8u, 11u, 13u, 16u, 17u, 18u}) {
-        ring_up[idx] = 2;
-        ring_down[idx] = 3;
-    }
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    EXPECT_THROW(
-        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)},
-                {{}, ring_up, ring_down}),
-        std::runtime_error);
 }
 
 // --- parse: structures round-trip -------------------------------------------
@@ -518,6 +395,242 @@ TEST(MapCompileParse, RejectsFractionalScale) {
     EXPECT_THROW(parseManifest(k_text), std::runtime_error);
 }
 
+// --- parse: regions ----------------------------------------------------------
+
+constexpr char const* k_regions_manifest = R"json(
+{
+  "cell_size_mm": 4000,
+  "layers": [
+    { "heightmap": "l0.png", "z_zero_mm": 0, "z_step_mm": 1 },
+    { "heightmap": "l1.png", "z_zero_mm": 0, "z_step_mm": 1 },
+    { "heightmap": "l2.png", "z_zero_mm": 0, "z_step_mm": 1 }
+  ],
+  "regions": [
+    { "shape": "circle", "sign": "void", "extent": "layer_gap", "base_layer": 1,
+      "center_mm": [0, 112000], "radius_mm": 28000 },
+    { "shape": "wall", "sign": "solid", "extent": "layer_offset", "base_layer": 0,
+      "z_min_mm": 0, "z_max_mm": 8000,
+      "from_mm": [0, -40000], "to_mm": [0, 40000], "half_width_mm": 2000 },
+    { "shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
+      "points_mm": [[10000, 10000], [40000, 10000], [40000, 50000]] }
+  ]
+}
+)json";
+
+TEST(MapCompileParse, RegionsParseEveryShapeSignExtent) {
+    ManifestSpec const spec = parseManifest(k_regions_manifest);
+    ASSERT_EQ(spec.regions.size(), 3u);
+
+    Region const& circle = spec.regions[0];
+    EXPECT_EQ(circle.shape, RegionShape::k_circle);
+    EXPECT_EQ(circle.sign, RegionSign::k_void);
+    EXPECT_EQ(circle.extent, RegionExtent::k_layer_gap);
+    EXPECT_EQ(circle.base_layer, 1u);
+    EXPECT_DOUBLE_EQ(circle.center_y_mm, 112000.0);
+    EXPECT_DOUBLE_EQ(circle.radius_mm, 28000.0);
+
+    Region const& wall = spec.regions[1];
+    EXPECT_EQ(wall.shape, RegionShape::k_wall);
+    EXPECT_EQ(wall.sign, RegionSign::k_solid);
+    EXPECT_EQ(wall.extent, RegionExtent::k_layer_offset);
+    EXPECT_DOUBLE_EQ(wall.z_min_mm, 0.0);
+    EXPECT_DOUBLE_EQ(wall.z_max_mm, 8000.0);
+    EXPECT_DOUBLE_EQ(wall.ay_mm, -40000.0);
+    EXPECT_DOUBLE_EQ(wall.by_mm, 40000.0);
+    EXPECT_DOUBLE_EQ(wall.half_width_mm, 2000.0);
+
+    Region const& polygon = spec.regions[2];
+    EXPECT_EQ(polygon.shape, RegionShape::k_polygon);
+    EXPECT_EQ(polygon.sign, RegionSign::k_solid);
+    ASSERT_EQ(polygon.point_count, 3u);
+    ASSERT_EQ(spec.region_points.size(), 3u);
+    EXPECT_DOUBLE_EQ(spec.region_points[0].x_mm, 10000.0);
+    EXPECT_DOUBLE_EQ(spec.region_points[2].y_mm, 50000.0);
+}
+
+TEST(MapCompileParse, RejectsUnknownRegionShape) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "regions": [ { "shape": "hexagon", "sign": "void", "extent": "layer_gap",
+                     "base_layer": 0 } ] })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsUnknownRegionSign) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "regions": [ { "shape": "circle", "sign": "maybe", "extent": "layer_gap", "base_layer": 0,
+                     "center_mm": [0,0], "radius_mm": 1 } ] })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsUnknownRegionExtent) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "regions": [ { "shape": "circle", "sign": "void", "extent": "orbit", "base_layer": 0,
+                     "center_mm": [0,0], "radius_mm": 1 } ] })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+// --- bake: region validation --------------------------------------------------
+
+// A flat, hole-free 3-layer 5x5 map (floor 0, ceiling 3m, top 4m; cell 4m, so
+// the map spans [-8000, 8000] mm on each axis) -- a bare slab to hang region
+// validation tests on.
+std::vector<LayerImage> flatSlabImages() {
+    return {makeImage(5, 5, std::vector<std::uint16_t>(25, 0)),
+            makeImage(5, 5, std::vector<std::uint16_t>(25, 3000)),
+            makeImage(5, 5, std::vector<std::uint16_t>(25, 4000))};
+}
+
+ManifestSpec flatSlabSpec() { return specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}}); }
+
+Region makeCircleRegion(double cx, double cy, double radius, RegionSign sign = RegionSign::k_void,
+                        RegionExtent extent = RegionExtent::k_layer_gap,
+                        std::uint32_t base_layer = 1) {
+    Region r;
+    r.shape = RegionShape::k_circle;
+    r.sign = sign;
+    r.extent = extent;
+    r.base_layer = base_layer;
+    r.center_x_mm = cx;
+    r.center_y_mm = cy;
+    r.radius_mm = radius;
+    return r;
+}
+
+void addRegion(ManifestSpec* spec, Region const& r, RegionPlacement placement = {}) {
+    spec->regions.push_back(r);
+    spec->region_placements.push_back(placement);
+}
+
+TEST(MapCompileRegionBake, CircleShaftThroughSlabBakes) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    ASSERT_EQ(map.regions.size(), 1u);
+    EXPECT_FALSE(map.region_index_offsets.empty());
+}
+
+TEST(MapCompileRegionBake, RejectsBaseLayerWithNoLayerAbove) {
+    ManifestSpec spec = flatSlabSpec();
+    // base_layer 2 needs layer 3, which this 3-layer map doesn't have.
+    addRegion(&spec,
+              makeCircleRegion(0.0, 0.0, 3000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 2));
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, RejectsNonPositiveRadius) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 0.0));
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, RejectsNonPositiveWallHalfWidth) {
+    ManifestSpec spec = flatSlabSpec();
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 0;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.ax_mm = -1000.0;
+    wall.bx_mm = 1000.0;
+    wall.half_width_mm = 0.0;
+    addRegion(&spec, wall);
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, RejectsZMinNotLessThanZMax) {
+    ManifestSpec spec = flatSlabSpec();
+    Region r = makeCircleRegion(0.0, 0.0, 1000.0, RegionSign::k_void, RegionExtent::k_z_span, 0);
+    r.z_min_mm = 500.0;
+    r.z_max_mm = 500.0;
+    addRegion(&spec, r);
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, RejectsPolygonWithFewerThanThreePoints) {
+    ManifestSpec spec = flatSlabSpec();
+    Region poly;
+    poly.shape = RegionShape::k_polygon;
+    poly.sign = RegionSign::k_solid;
+    poly.extent = RegionExtent::k_layer_gap;
+    poly.base_layer = 0;
+    poly.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    poly.point_count = 2;
+    spec.region_points.push_back({0.0, 0.0});
+    spec.region_points.push_back({1000.0, 0.0});
+    addRegion(&spec, poly);
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, RejectsSelfIntersectingPolygon) {
+    ManifestSpec spec = flatSlabSpec();
+    Region poly;
+    poly.shape = RegionShape::k_polygon;
+    poly.sign = RegionSign::k_solid;
+    poly.extent = RegionExtent::k_layer_gap;
+    poly.base_layer = 0;
+    poly.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    // A bowtie: edges (0-1) and (2-3) cross in the middle.
+    spec.region_points.push_back({0.0, 0.0});
+    spec.region_points.push_back({1000.0, 1000.0});
+    spec.region_points.push_back({1000.0, 0.0});
+    spec.region_points.push_back({0.0, 1000.0});
+    poly.point_count = 4;
+    addRegion(&spec, poly);
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, AcceptsSimpleQuadPolygon) {
+    ManifestSpec spec = flatSlabSpec();
+    Region poly;
+    poly.shape = RegionShape::k_polygon;
+    poly.sign = RegionSign::k_solid;
+    poly.extent = RegionExtent::k_layer_gap;
+    poly.base_layer = 0;
+    poly.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    spec.region_points.push_back({0.0, 0.0});
+    spec.region_points.push_back({1000.0, 0.0});
+    spec.region_points.push_back({1000.0, 1000.0});
+    spec.region_points.push_back({0.0, 1000.0});
+    poly.point_count = 4;
+    addRegion(&spec, poly);
+    EXPECT_NO_THROW(bakeMap(spec, flatSlabImages()));
+}
+
+TEST(MapCompileRegionBake, RejectsShapeEntirelyOutsideMapExtent) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(1'000'000.0, 1'000'000.0, 500.0));
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileRegionBake, WarnsOnRedundantVoidInsideVoidSameInterval) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));  // outer
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0));  // fully inside, same interval
+
+    testing::internal::CaptureStderr();
+    bakeMap(spec, flatSlabImages());
+    std::string const err = testing::internal::GetCapturedStderr();
+    EXPECT_NE(err.find("redundant"), std::string::npos);
+}
+
+TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec,
+              makeCircleRegion(0.0, 0.0, 3000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 1));
+    addRegion(&spec,
+              makeCircleRegion(0.0, 0.0, 1000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 0));
+
+    testing::internal::CaptureStderr();
+    bakeMap(spec, flatSlabImages());
+    std::string const err = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(err.find("redundant"), std::string::npos);
+}
+
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
     constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "mirror": "ne",
@@ -594,6 +707,151 @@ TEST(MapCompilePlacement, GroundRelativeAddsTerrainHeight) {
     EXPECT_DOUBLE_EQ(map.structures[0].center_z_mm, 7000.0);  // 2000 offset + 5000 terrain
 }
 
+// --- bake: region mirroring --------------------------------------------------
+
+TEST(MapCompileParse, ParsesRegionMirrorOptOut) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "mirror": "e",
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 },
+                  { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "regions": [ { "shape": "circle", "sign": "void", "extent": "layer_gap", "base_layer": 0,
+                     "center_mm": [0, 0], "radius_mm": 1000, "mirror": false } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.region_placements.size(), 1u);
+    EXPECT_FALSE(spec.region_placements[0].mirror);
+}
+
+TEST(MapCompileRegionMirror, CircleReflectsAcrossEdgeSeam) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    addRegion(&spec, makeCircleRegion(2000.0, 500.0, 800.0));
+    GameMap const map = bakeMap(spec, flatSlabImages());
+
+    ASSERT_EQ(map.regions.size(), 2u);
+    EXPECT_DOUBLE_EQ(map.regions[0].center_x_mm, 2000.0);
+    EXPECT_DOUBLE_EQ(map.regions[0].center_y_mm, 500.0);
+    EXPECT_DOUBLE_EQ(map.regions[1].center_x_mm, -2000.0);
+    EXPECT_DOUBLE_EQ(map.regions[1].center_y_mm, 500.0);
+    EXPECT_DOUBLE_EQ(map.regions[1].radius_mm, 800.0);  // invariant
+}
+
+TEST(MapCompileRegionMirror, WallReflectsBothEndpointsAcrossNorthSeamHalfWidthInvariant) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_n;
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 0;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.ax_mm = -1000.0;
+    wall.ay_mm = 1000.0;
+    wall.bx_mm = 1000.0;
+    wall.by_mm = 3000.0;
+    wall.half_width_mm = 250.0;
+    addRegion(&spec, wall);
+    GameMap const map = bakeMap(spec, flatSlabImages());
+
+    ASSERT_EQ(map.regions.size(), 2u);
+    Region const& mirrored = map.regions[1];
+    EXPECT_DOUBLE_EQ(mirrored.ax_mm, -1000.0);  // x invariant under an n/s reflection
+    EXPECT_DOUBLE_EQ(mirrored.ay_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(mirrored.bx_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(mirrored.by_mm, -3000.0);
+    EXPECT_DOUBLE_EQ(mirrored.half_width_mm, 250.0);
+}
+
+TEST(MapCompileRegionMirror, PolygonReflectsVerticesAndReversesWinding) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    Region poly;
+    poly.shape = RegionShape::k_polygon;
+    poly.sign = RegionSign::k_solid;
+    poly.extent = RegionExtent::k_layer_gap;
+    poly.base_layer = 0;
+    poly.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    spec.region_points.push_back({1000.0, 0.0});
+    spec.region_points.push_back({2000.0, 0.0});
+    spec.region_points.push_back({1500.0, 1000.0});
+    poly.point_count = 3;
+    addRegion(&spec, poly);
+    GameMap const map = bakeMap(spec, flatSlabImages());
+
+    ASSERT_EQ(map.regions.size(), 2u);
+    Region const& mirrored = map.regions[1];
+    ASSERT_EQ(mirrored.point_count, 3u);
+    // Authored winding (1000,0) -> (2000,0) -> (1500,1000); reflecting x and
+    // reversing order gives (-1500,1000) -> (-2000,0) -> (-1000,0).
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 0].x_mm, -1500.0);
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 0].y_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 1].x_mm, -2000.0);
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 1].y_mm, 0.0);
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 2].x_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(map.region_points[mirrored.first_point + 2].y_mm, 0.0);
+}
+
+TEST(MapCompileRegionMirror, CornerMirrorQuadruplesRegionAtEachReflection) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_ne;
+    addRegion(&spec, makeCircleRegion(1500.0, 2500.0, 500.0));
+    GameMap const map = bakeMap(spec, flatSlabImages());
+
+    ASSERT_EQ(map.regions.size(), 4u);
+    EXPECT_DOUBLE_EQ(map.regions[0].center_x_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(map.regions[0].center_y_mm, 2500.0);
+    EXPECT_DOUBLE_EQ(map.regions[1].center_x_mm, -1500.0);
+    EXPECT_DOUBLE_EQ(map.regions[1].center_y_mm, 2500.0);
+    EXPECT_DOUBLE_EQ(map.regions[2].center_x_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(map.regions[2].center_y_mm, -2500.0);
+    EXPECT_DOUBLE_EQ(map.regions[3].center_x_mm, -1500.0);
+    EXPECT_DOUBLE_EQ(map.regions[3].center_y_mm, -2500.0);
+}
+
+TEST(MapCompileRegionMirror, PerRegionOptOutSuppressesCopy) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    RegionPlacement no_mirror;
+    no_mirror.mirror = false;
+    addRegion(&spec, makeCircleRegion(2000.0, 0.0, 500.0), no_mirror);
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    EXPECT_EQ(map.regions.size(), 1u);
+}
+
+TEST(MapCompileRegionMirror, MirroredMapRegionIndexSatisfiesSupersetProperty) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_ne;
+    addRegion(&spec, makeCircleRegion(2500.0, 1500.0, 900.0));
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 0;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.ax_mm = 500.0;
+    wall.ay_mm = 500.0;
+    wall.bx_mm = 3000.0;
+    wall.by_mm = 2000.0;
+    wall.half_width_mm = 300.0;
+    addRegion(&spec, wall);
+
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    ASSERT_EQ(map.regions.size(), 8u);  // 2 authored regions, each quadrupled
+    EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+}
+
+TEST(MapCompileExport, SerializeRoundTripsRegionMirrorOptOut) {
+    ManifestSpec spec = flatSlabSpec();
+    RegionPlacement no_mirror;
+    no_mirror.mirror = false;
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0), no_mirror);
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.region_placements.size(), 1u);
+    EXPECT_FALSE(p.region_placements[0].mirror);
+}
+
 // --- export: PNG / manifest / round-trip ------------------------------------
 
 TEST(MapCompileExport, PngRoundTripsSamples) {
@@ -616,7 +874,7 @@ TEST(MapCompileExport, QuantizeDecodesWithinHalfStep) {
     layer.heights_m.resize(12);
     layer.normals_xyz_m.assign(36, 0.0f);
     for (std::size_t i = 0; i < 12; ++i) layer.heights_m[i] = static_cast<float>(-5.0 + i * 1.37);
-    QuantizedLayer const q = quantizeLayer(layer, false);
+    QuantizedLayer const q = quantizeLayer(layer);
     for (std::size_t i = 0; i < 12; ++i) {
         double const decoded = q.z_zero_mm + q.image.samples[i] * q.z_step_mm;
         double const orig = static_cast<double>(layer.heights_m[i]) * 1000.0;
@@ -660,28 +918,92 @@ TEST(MapCompileExport, SerializeRoundTripsThroughParse) {
     EXPECT_TRUE(p.placements[1].ground_relative);
 }
 
-TEST(MapCompileExport, ExportCompileRoundTripsHolesAndWalls) {
-    GameMap const src = bakeRingedShaft();
+TEST(MapCompileExport, ExportCompileRoundTripsHoles) {
+    std::vector<std::uint16_t> const floor(25, 100);
+    std::vector<std::uint16_t> const ceiling(25, 500);
+    std::vector<std::uint16_t> const top(25, 600);
+    std::vector<std::uint8_t> mask(25, 0);
+    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) mask[exit] = 1;
 
-    std::string const dir = tempDir() + "/exp_walls";
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
+    GameMap const src = bakeMap(
+        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}, masks);
+
+    std::string const dir = tempDir() + "/exp_holes";
     exportMap(src, dir, "w");
     GameMap const re = compileMap(dir + "/w.json");
 
     ASSERT_EQ(re.layers.size(), 3u);
     for (std::size_t li = 0; li < 3; ++li) {
         EXPECT_EQ(re.layers[li].kinds, src.layers[li].kinds) << "layer " << li;
-        ASSERT_EQ(re.layers[li].walls.size(), src.layers[li].walls.size()) << "layer " << li;
-        for (std::size_t i = 0; i < re.layers[li].walls.size(); ++i) {
-            WallCell const& a = src.layers[li].walls[i];
-            WallCell const& b = re.layers[li].walls[i];
-            EXPECT_EQ(b.cell, a.cell);
-            EXPECT_FLOAT_EQ(b.normal_x, a.normal_x);
-            EXPECT_FLOAT_EQ(b.normal_y, a.normal_y);
-            // Heights survive the 16-bit quantization to within half a step.
-            EXPECT_LE(std::abs(b.bottom_m - a.bottom_m) * 1000.0, 1.0);
-            EXPECT_LE(std::abs(b.top_m - a.top_m) * 1000.0, 1.0);
-        }
     }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsRegions) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.regions.push_back(makeCircleRegion(500.0, -1500.0, 2500.0));
+
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 0;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1500.0;
+    wall.ax_mm = -2000.0;
+    wall.ay_mm = 0.0;
+    wall.bx_mm = 2000.0;
+    wall.by_mm = 0.0;
+    wall.half_width_mm = 300.0;
+    spec.regions.push_back(wall);
+
+    Region poly;
+    poly.shape = RegionShape::k_polygon;
+    poly.sign = RegionSign::k_solid;
+    poly.extent = RegionExtent::k_z_span;
+    poly.z_min_mm = -200.0;
+    poly.z_max_mm = 200.0;
+    poly.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    poly.point_count = 3;
+    spec.region_points.push_back({1000.0, 1000.0});
+    spec.region_points.push_back({3000.0, 1000.0});
+    spec.region_points.push_back({2000.0, 3000.0});
+    spec.regions.push_back(poly);
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.regions.size(), 3u);
+
+    EXPECT_EQ(p.regions[0].shape, RegionShape::k_circle);
+    EXPECT_DOUBLE_EQ(p.regions[0].center_x_mm, 500.0);
+    EXPECT_DOUBLE_EQ(p.regions[0].radius_mm, 2500.0);
+
+    EXPECT_EQ(p.regions[1].shape, RegionShape::k_wall);
+    EXPECT_EQ(p.regions[1].extent, RegionExtent::k_layer_offset);
+    EXPECT_DOUBLE_EQ(p.regions[1].z_max_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(p.regions[1].half_width_mm, 300.0);
+
+    EXPECT_EQ(p.regions[2].shape, RegionShape::k_polygon);
+    EXPECT_EQ(p.regions[2].extent, RegionExtent::k_z_span);
+    ASSERT_EQ(p.regions[2].point_count, 3u);
+    ASSERT_EQ(p.region_points.size(), 3u);
+    EXPECT_DOUBLE_EQ(p.region_points[p.regions[2].first_point + 2].y_mm, 3000.0);
+}
+
+TEST(MapCompileExport, ExportCompileRoundTripsRegions) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));
+    GameMap const src = bakeMap(spec, flatSlabImages());
+
+    std::string const dir = tempDir() + "/exp_regions";
+    exportMap(src, dir, "r");
+    GameMap const re = compileMap(dir + "/r.json");
+
+    ASSERT_EQ(re.regions.size(), 1u);
+    EXPECT_EQ(re.regions[0].shape, RegionShape::k_circle);
+    EXPECT_DOUBLE_EQ(re.regions[0].radius_mm, 3000.0);
+    EXPECT_EQ(re.region_index_offsets, src.region_index_offsets);
+    EXPECT_EQ(re.region_index_ids, src.region_index_ids);
 }
 
 TEST(MapCompileExport, ExportCompileRoundTripsMap) {

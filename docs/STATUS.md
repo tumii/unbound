@@ -121,18 +121,90 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **Map format** (`world/map_data`, `.fpsmap`): a single **unversioned DEV
   format** (magic `FPSZMAPD`) — the repo is the version of record, no in-file
   version or backward-compat readers (see GUIDELINES). Header + extent + N
-  height/normal layers + a flat structure list; a NaN layer height marks a
-  NO-SURFACE hole on layers past 0. Change the layout freely and regenerate the
-  checked-in assets.
+  height/normal layers + a flat structure list + a flat region list (below).
+  Layer heights are **total everywhere** — no reserved sentinel value, so a
+  layer authored down to height 0 is an ordinary surface. `MapLayer` also
+  carries an optional per-cell `kinds` array (`{k_surface, k_hole}`, empty ==
+  all surface) for a hole authored directly on that layer rather than carved
+  by a region; `normals_xyz_m` always means the surface normal, never a wall.
+  Change the layout freely and regenerate the checked-in assets.
 - **Map authoring** (`world/map_compile` + `world/map_export`, build-time
   tools): a JSON manifest + one 16-bit grayscale PNG per layer bake into
-  `.fpsmap` via `saveMap` — integer-mm affine height decode, central-difference
-  normals, multi-layer hole-mask validation, compile-time mirroring (shared-
-  seam terrain + structure reflection, `"mirror": false` opt-out) and
-  `ground_relative` placement. `map_export` is the inverse (any `.fpsmap` →
-  PNG + manifest source). The game/server load `.fpsmap` unchanged; the tools'
-  stb_image / nlohmann-json deps are visibility-restricted and never enter the
-  sim graph.
+  `.fpsmap` via `saveMap` — integer-mm affine height decode (pixel value 0
+  carries no special meaning), central-difference normals, an optional
+  per-layer 8-bit kind-mask PNG (mask value 1 = hole; a slab's ceiling/ground
+  pair must carry identical masks), a `regions` array (below), compile-time
+  mirroring (shared-seam terrain + structure/region reflection, `"mirror":
+  false` opt-out per structure/region) and `ground_relative` placement.
+  `ManifestSpec::placements`/`region_placements` must each be exactly as long
+  as `structures`/`regions` — `bakeMap` fails loudly on a mismatch rather than
+  faulting or silently defaulting. `map_export` is the inverse (any `.fpsmap`
+  → PNG + manifest source; a layer with any hole also exports its kind-mask
+  PNG). The game/server load `.fpsmap` unchanged; the tools' stb_image /
+  nlohmann-json deps are visibility-restricted and never enter the sim graph.
+- **Regions are the only vertical faces; walls are never map data.**
+  `world/region.hpp` (`Region`, a flat POD, leaf header per GUIDELINES) names
+  a plan-view shape (`k_circle` | `k_polygon` | `k_wall`, the last a thick
+  line segment — flat sides + round caps), a sign (`k_void` carves solid away,
+  `k_solid` fills a gap in) and a vertical extent (`k_layer_gap` follows both
+  faces of the slab between `base_layer` and the next; `k_layer_offset` is
+  `base_layer`'s own surface height + `[z_min_mm, z_max_mm]`; `k_z_span` is
+  absolute world z). `GameMap::regions` + a shared `region_points` pool
+  (polygon vertices) plus a bake-time per-cell region index
+  (`region_index_offsets`/`region_index_ids`, a conservative AABB-overlap
+  superset) are the only place a vertical face lives — every wall, shaft
+  lining and divider in the game is one of these, never a per-cell record.
+- **The renderer draws the same analytic curve the sim queries.**
+  `world/volume_sample.{hpp,cpp}`'s `regionBoundaryLoop` tessellates a
+  region's plan-view boundary into a closed loop at a fixed arc length (a
+  circle's circumference, a wall shape's two straight sides + round caps, a
+  polygon's own authored edges verbatim), each vertex carrying the shape's
+  own outward normal and its vertical span resolved AT THAT EXACT POINT, so an
+  extruded wall meets the interpolated slab surfaces exactly; `render3d/
+  region_wall_mesh.{hpp,cpp}` extrudes that loop into the same `TerrainVertex`
+  layout terrain/structure meshes use, flat-shaded, orientation flipped by
+  `Region::sign` (a `k_void` shaft's visible face points inward toward its own
+  axis, a `k_solid` divider's points outward) with the vertex winding flipped
+  to match. Each wall quad vertex uses ITS OWN loop vertex's resolved z (never
+  a value shared/flattened across a segment's two endpoints), so a wall over
+  undulating terrain follows the floor/ceiling instead of gapping below the
+  low end or clipping into rock at the high one. A `k_solid` region's own top
+  and/or bottom gets a fan-triangulated cap (from the loop, over its centroid)
+  wherever that face is floating rather than coinciding with a real layer
+  surface terrain_mesh already draws (a `k_layer_gap` solid needs neither, a
+  `k_layer_offset` solid needs a top always, a `k_z_span` solid needs both) --
+  valid for any convex footprint (circle, wall/capsule), untested for a
+  concave polygon (see ISSUES). `terrain_mesh.cpp`'s `buildTerrainChunks` clips
+  a straddling cell against a `k_void`/`k_layer_gap` region's own boundary loop
+  (`clipCellAgainstLoop`) rather than drawing it whole or dropping it at cell
+  granularity, sharing the wall loop's own vertices so the two meet without a
+  seam. A cell the loop crosses more than once no longer falls back to a
+  coarse cell-center test that could drop the cell outright: `emitClippedCell`
+  halves it into 4 and recurses until a sub-cell clips exactly, and FAILS
+  CLOSED (draws the sub-cell unclipped, an overhang) at a fixed recursion
+  depth rather than ever silently losing area. **Clipped-cell winding fixed**
+  (the actual cause of the post-fix "holes still ragged" playtest report):
+  the clipped polygon's kept region is frequently CONCAVE (a crescent when
+  the loop's bite is deep), so `clipCellAgainstLoop` now ear-clips it instead
+  of fan-triangulating from a fixed vertex/centroid (either can pick a locally
+  reflex apex and flip a triangle backward even though the polygon's own net
+  area stays positive -- invisible to an area test, but a backface cull sees
+  it as a missing triangle); it also now detects whether the loop's own
+  bite-side arc lands on the direct or the wraparound side of the two box-edge
+  crossings and splices the arc in the matching direction (the loop's own CCW
+  order has the WRONG handedness for a hole spliced into an outer polygon,
+  and splicing it in unconditionally forward folded the polygon back on
+  itself on roughly a third of straddling cells). `terrain_mesh_test.cc` adds
+  `ClippedTrianglesWindConsistentlyWithStoredNormals` (every clipped triangle's
+  geometric normal must agree with its stored per-vertex normal) and
+  `ClippedLayersEmitNoDegenerateTriangles` on `hillyGroundWithRoundShaft`'s
+  curved, real-cell-size geometry -- the winding bug reproduced there and
+  nowhere on a flat fixture. A related but SEPARATE gap remains open (see
+  ISSUES): straddling detection is corner-based, so a hole small enough to
+  graze a cell edge without ever containing a lattice corner is invisible to
+  the clip entirely. See ISSUES for what's still untouched (polygon regions
+  end-to-end, both for clipping and the cap fan) and `regionBoundaryLoop`'s
+  own straight-segment sampling granularity.
 - **The shipped map is compiled, not generated.** `maps/rolling_hills_source/`
   (a 16-bit PNG + `rolling_hills.json`) is the source of truth; `map_compile`
   bakes it into `maps/rolling_hills_1600x1600.fpsmap`. `gen_rolling_hills` is
@@ -140,115 +212,134 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   exported from). Numeric convergence generator → compiled: height max 2.0 mm
   (= z_step/2), normals (central-diff vs analytic) mean 0.10° / p99 0.23° /
   max 2.28°. A gameplay playtest is still pending (GPU machine only).
-- **Multi-layer + vertical walls.** `maps/cave_source/` (`gen_cave.py`) compiles
-  to `maps/cave.fpsmap`: a 3-layer cavern whose four side shafts are lined with
-  vertical **walls** and one open skylight. **Walls are first-class sparse
-  records**, not a per-cell kind: `MapLayer.walls` is a `std::vector<WallCell>`
-  sorted ascending by cell index, each carrying its own `bottom_m`/`top_m` span
-  and a **full 3-component** outward unit normal. `CellKind` is therefore only
-  `{k_surface, k_hole}`, and `normals_xyz_m` **always** means the surface normal —
-  so a shaft's rim cell keeps its walkable top (the defect this shape deleted).
-  Lookup is `findWallCell` (`lower_bound` on the sorted vector); the footprint
-  probe does one `lower_bound` per row of its column box, never a full scan.
-  `validateWallRecords()` rejects at bake time anything unsorted, non-unit, or
-  non-horizontal (`|n.z| > 1e-6`) — the sim's verticality assumption is enforced
-  at the seam rather than assumed, so slanted walls (which the record shape
-  already permits) cannot arrive silently. Also rejected: a wall with no adjacent
-  opening, one on the NO-SURFACE sentinel, or one whose span does not rise to the
-  layer above. `map_export` round-trips walls (kind-mask PNGs reconstructed from
-  the records). Only prefabs remain for the map format itself — see
-  PLAN-map-format.md.
-- **Multi-layer sampling** (`world/layer_sample.{hpp,cpp}`, physics-free leaf).
-  `sampleLayerFace(map, layer, x, y)` is the per-layer generalization of
-  `sampleGround` — layer 0 is **bit-identical** to it, pinned by a sweep test
-  that a transposed-but-equal lerp order fails. `sampleColumn(map, x, y, z)`
-  selects three independent optionals against a body's z: the highest surface at
-  or below (`support`), the lowest above (`ceiling`), and the wall segment
-  spanning it. **Interpolation contract:** a quad blends bilinearly only when all
-  four cells are `k_surface`, otherwise the nearest cell alone — a hole has no
-  height to blend (see ISSUES for the faceting this costs near a rim). A
-  non-finite height is no face, so a hole's NaN cannot escape. A rim column
-  reports **both** its walkable surface and its wall, since walls no longer
-  displace the surface normal. `sampleFootprintWalls` adds the radius-aware
-  probe: a body inside a shaft is over the hole cell and its own column reports
-  no wall, so the walls must be gathered from the neighbouring rim columns.
-- **Multi-layer ground contact** (`physics/layer_contact.{hpp,cpp}`).
-  `classifyLayerContact` is the sim-side half of that split — `world/` answers
+- **`maps/testbed_source/`** (`gen_testbed.py`) compiles to `maps/testbed.fpsmap`:
+  a small (41×41, 2 m cells) map built to show every region/renderer feature
+  exactly once — a circular void shaft over hilly ground, a solid wall region
+  as one vertical cavern side, a half-height solid wall divider, and a
+  parity-only converging rim (no region) closing the cavern at the map edge.
+  `world/testbed_map_test.cc` is a "baked integration fixture": an in-test
+  builder of the identical geometry, checked against the compiled `.fpsmap`
+  via `layerSurfaceAt`/`solidIntervals`/`nearestBoundaries` agreement.
+- **`maps/cave_source/`** (`gen_cave.py`) compiles to `maps/cave.fpsmap`: a
+  larger (101×101, 4 m cells) three-layer mountain — a domed cavern under a
+  rock slab, its ceiling curving down to close against the floor at the outer
+  rim on layer parity alone (no region, the converging-gap case). Five
+  circular void regions (a central skylight + four side shafts) pierce the
+  slab as the only exits; a solid wall region stands as one straight vertical
+  cavern side, and a solid wall region with a `k_layer_offset` extent stands
+  as a half-height divider that sections part of the cavern without reaching
+  the ceiling. `world/cave_map_test.cc` is the matching baked integration
+  fixture for this map, on the same pattern as the testbed's.
+- **The world is solid volume, not faces** (`world/volume_sample.{hpp,cpp}`,
+  physics-free leaf). `solidIntervals(map, x, y)` derives a column's sorted,
+  disjoint solid z-intervals from **layer parity** — `(-inf, h0]`, `[h1, h2]`,
+  … — then applies each overlapping region in stored order (a void subtracts its
+  span, a solid adds it) and merges what touches. Support is the top of the
+  interval at/below the body, a ceiling is the bottom of the one above, and
+  being *inside* an interval means depenetrate. Every bound carries its
+  provenance (`FaceId`: layer k | region r) and the face's own baked normal, so
+  a region bound that coincides with a tilted layer surface reports that tilt
+  rather than a flat cut. `layerSurfaceAt` is the per-layer bilinear sample and
+  layer 0 is **bit-identical** to `sampleGround`, pinned by a sweep test a
+  transposed-but-equal lerp order fails.
+- **Support is footprint-aware, height is centre-sampled.** `bearingFace` runs
+  the per-column rule at the disc's centre plus eight points around its radius:
+  a face bears the body while ANY sample is resting on or embedded in it, and
+  `prev_face` (the face that bore it last tick, a `step()` local, never
+  serialized) wins while it still qualifies **and does not sit below the centre
+  sample's own pick** — continuity may hold support UP across a rim, never drag
+  it DOWN into a column the body has left. (That one-directional rule is the
+  playtest fix: over a shaft the only face is the cave floor, and carrying it out
+  past the rim on an overhanging ring sample put the ceiling clamp tens of metres
+  below a body flying over the mountain top.) The height and normal reported
+  are always the **centre** sample of the chosen face, so a capsule keeps its
+  support while it overhangs a rim and loses it cleanly the instant the whole
+  footprint clears — and on a region-free single layer the rule degenerates to
+  exactly `sampleGround`, by construction rather than by special case. A
+  `rest_tolerance_mm` band (physics passes `k_ground_epsilon_mm`) absorbs the
+  gap between whole-millimetre authoritative z and a continuous face height.
+- **Walls are never data — they are derived boundaries.** A region's plan-view
+  shape (circle | thick segment | polygon) has an exact boundary curve;
+  `nearestBoundaries` returns the closest point on it, the region's z span
+  resolved **at that point**, a **signed** distance (positive = depth into the
+  solid) and the outward normal. Two-sided by construction, so a solid divider
+  blocks from either side — the defect the old one-sided baked wall plane could
+  not fix. `sweepBoundaries` solves first contact in closed form: the disc
+  touches a shape exactly while its centre's distance to that shape's skeleton
+  is in `[half_width - radius, half_width + radius]`, so the crossing is the
+  earliest root of a quadratic (endpoint) or a linear solve (side). No
+  substepping, exact at any speed, curvature-exact on a round shaft.
+- **One contact classification** (`physics/volume_contact.{hpp,cpp}`).
+  `classifyVolumeContact` is the sim-side half of the split — `world/` answers
   geometry, physics answers what it means for a body. `step()`'s start- and
-  end-of-tick contacts and `stepProjectile`'s ground block all run through it, so
-  **slab tops are standable, holes drop you through, and a round detonates on a
-  ceiling** instead of flying through solid rock. A ceiling is an upward blocker
-  only, never support (its baked up-normal is negated to face the body below);
-  the ceiling clamp resolves before the ground snap, so a gap shorter than the
-  body leaves it on the floor rather than shoved under it. Both call sites
-  classify at the **start-of-tick z** with the end-of-tick x/y — the faces
-  bounding the gap the body was travelling in, so a fast fall lands on the slab
-  top it crossed. No new `PlayerState` state and no wire bump: which face bears
-  the body is a pure z comparison against faces that are disjoint in z, so there
-  is nothing to hysteresise. Terrain-only trajectories are byte-identical, pinned
-  in `replay_test`.
-- **Shaft walls block and ride.** A wall cell is a solid rim cell, so its face
-  lies on the **boundary** of the cell's owned square, not at its column: the
-  face is the tightest plane carrying the baked normal that still contains that
-  square (`offset = dot(column, n) + half_cell * (|n.x| + |n.y|)`). Axis-aligned
-  rim cells give exactly the shaft boundary; a diagonal corner cell gives a 45°
-  chamfer that is inert because the two edge planes bind first. The plane is
-  **one-sided** — the format stores a face, not a slab — so a body already behind
-  it is left alone rather than shoved into the shaft. Two functions, no shared
-  state: `sweepWallContacts` (geometry + motion → push-out) and
-  `classifyWallSupport` (geometry + intent → support), the same split
-  `classifyStructureSupport` draws. **Tunneling is closed-form, not substepped**:
-  a wall is a plane, so the crossing solves analytically from the signed
-  distances at both ends of the tick, and one probe over the widened swept volume
-  covers the whole path. A mid-sweep crossing clips x/y only and leaves z to the
-  ground/ceiling clamps — clipping the fall too would stall a body sliding down
-  the wall every tick. **The ride is the pipe-wall ride, not a second
-  implementation:** `classifyWallSupport` feeds `normal0`/`grounded`/`attach_gap`
-  exactly as structure support does, and `structure_support_active` generalized
-  to `face_support_active` at all five ride sites. No new `k_` constants — the
-  attach band, walk cutoff and overhang slack matched semantically, so the user's
-  tuning surface stays one set of knobs.
-- **Converging layers enclose (organic cave closure).** Where a ceiling layer
-  curves down onto the floor, the two faces form a **wedge**, and a wedge cannot
-  be solved by a push-out along the face normal — a push-out permits tangential
-  sliding, keeping `1/(1+s²)` of the motion per tick, which at the shipped map's
-  closure (`|n_h| = 0.0455`) cancels **0.2%**. The body sails through. So the
-  contact resolves as two halves: the existing **vertical** head clamp, plus a
-  **lateral closed-form clip** on `closure = ground.height + body_height -
-  ceiling.height` (how far the head reaches past a column's ceiling while the
-  feet are on its ground). Positive closure means the column is solid; the tick's
-  lateral motion is clipped where closure would cross zero, and the into-face
-  horizontal velocity is cancelled along the ceiling normal's horizontal part.
-  The invariant is **closure may never increase past zero** — exact at any speed
-  (no tunnelling), and it **blocks without ejecting**, so a body already in a
-  too-tight column is held rather than flung out. Measured on `cave.fpsmap`: all
-  3588 closed columns now name the cavern ceiling (was 0), no jet from a closed
-  column rises, and walk rays halt in all four directions exactly where the gap
-  equals body height, penetrating ≤ 0.1 mm with zero drift over 1000 further
-  ticks.
-- **The ceiling is anchored to the support, not to the body's z.** A face at
-  exactly z is `support` (lowest layer wins the tie), and a second face at that
-  same height is still the `ceiling` — a resting body's feet are always exactly
-  on its ground, so a z-anchored split let one rounded millimetre put a coincident
-  pair on the wrong side and promote the next face (40 m of rock up) to headroom.
-  The two faces bound a gap in the *map*, a property of the faces rather than of
-  where in the gap the body sits. A ceiling may therefore be **below** the body:
-  that is the map saying the body is inside solid geometry, and it resolves back
-  out. `support` is consequently the **bearing face** — highest at or below z, or
-  the lowest above it when the body is under everything — a promotion that now
-  lives in `sampleColumn` alone.
+  end-of-tick contacts and `stepProjectile`'s ground block all run through it,
+  so **slab tops are standable, shafts drop you through, and a round detonates
+  on a ceiling** instead of flying through solid rock. Both call sites classify
+  at the **start-of-tick z** with the end-of-tick x/y, passing the start
+  column's bearing face forward, so a fast fall lands on the slab top it
+  crossed and a body carried onto higher ground keeps the surface it walks on.
+  `grounded` is "at the top of the bearing interval". A body inside a slab is
+  depenetrated along the **least-penetration direction** — out of whichever of
+  the interval's two bounds is nearer — which retires the long-standing "cannot
+  be classified out of solid geometry" defect without translating a body the
+  whole thickness of rock it barely entered. Least penetration governs a solid
+  **region**'s volume too: a body dipped into a region's *exposed* top by less
+  than its lateral penetration is landing on it, so `boundaryPushOuts` declines
+  and the interval clamp lifts it — without that, a landing anywhere but the
+  centreline of a region narrower than the body is ejected off the edge, and a
+  divider's top is not a walkable surface at all. A top buried under more rock is
+  never a landing and keeps resolving laterally.
+- **No tick may move a body further vertically than its own motion**, plus one
+  body height of depenetration. This is a *property* the tests enforce (the
+  fixture flights, the void-exit sweep and the cave's own shaft exits all assert
+  it) rather than a clamp in the sim: a resolution that would move a body
+  further than that is not a depenetration, it is a fall, and the bug is
+  upstream in whichever face was selected.
+- **A cavern that converges shut encloses laterally** (`pinchDepth` /
+  `clipPinch`). A wedge has no push-out: resolving it along a face normal still
+  leaves the tangential slide that carried the body in. So where the void
+  between the bearing layer and the one above it closes to less than the body,
+  `step()` **and `stepProjectile()`** clip the tick's lateral motion at that
+  crossing — closed form on `body_height - gap`, exact at any speed — and cancel
+  the motion the body cannot spend. The rule is read against **each body's own
+  vertical extent**: a capsule's height, a round's diameter, so a small round
+  legitimately reaches columns a player does not fit in and is stopped exactly
+  where the void closes to less than *it*. A body that already does not fit is
+  **held**, never ejected,
+  which is what makes a cavern enclose rather than spit. The depth is read from
+  the two layers' own (total) heights rather than the merged intervals, so it
+  stays continuous past the column where the faces cross; a single-layer map has
+  no layer above the bearing one and provably never enters the path. A void
+  bounded by a **region** needs none of this — a region boundary is a vertical
+  face the boundary sweep already blocks. A round that nonetheless ends a tick
+  with its centre inside the solid set (`insideSolid`) has entered rock no clamp
+  can resolve it out of, so `stepProjectile` holds it at its start pose and
+  counts a map impact — an exploding kind detonates there rather than being
+  lifted onto the bearing face tens of metres above.
+- **One face-support classification for structures and region walls.**
+  `faceSupportsBody(normal, gap, ski_held, was_attached)` is the single gate —
+  attach/detach band, walk cutoff, fresh-grab overhang refusal — and
+  `classifyFaceSupport` competes structure primitives against region boundaries
+  under it, returning one winner plus which kind it was. A structure bears the
+  body when it is the higher surface; a region boundary is vertical, so it only
+  ever bears a body no floor already bears. Both kinds are grabbed and refused
+  on identical terms (`k_attach_stick_rebound_mm`), which gives shaft walls the
+  grab refusal only structures used to have. No new `k_` constants, no wire
+  change, and the two latches stay **separate**.
 - **`validateLayerOrder()`** rejects at bake time a layer authored below the one
   beneath it (touching is legal — that is how a cavern closes), with a `1e-4 m`
   slack absorbing the float round-trip of two layers decoded from different
   integer-mm affines. Coincidence culling in `terrain_mesh.cpp` drops quads whose
-  four corners match the layer below (3204 of layer 1's 8788 on `cave.fpsmap`).
+  four corners match the layer below (most of a converging rim's quads, on a
+  map that has one).
 - **`PlayerState::wall_supported`** is the map-wall attach latch, wire format
   **v4**. Kept apart from `structure_supported` (rather than merged) because each
   latch is the `was_attached` input to its own hysteresis — one shared bool would
   let a wall ride silently widen a nearby structure's detach band. `attach_normal`
   is shared, since only one face is attached per tick. Mutual exclusion is
-  structural, not conventional: the wall branch requires `!grounded` at tick
-  start and `!structure_supported_out && !on_ground_out` at tick end.
+  structural, not conventional: `classifyFaceSupport` returns a single winner,
+  and a region boundary is only admissible when nothing already bears the body
+  (`!grounded` at tick start, `!on_ground_out` at tick end).
 - Input carries quantized
   `view_yaw`/`view_pitch` (`core/angle.hpp`, uint16 turns) + `move_forward/
   back` — wire format v2. Reachable from gameplay in local play (side/third/

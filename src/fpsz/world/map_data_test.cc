@@ -96,35 +96,19 @@ TEST(MapDataTest, RoundTripPreservesStructures) {
     EXPECT_DOUBLE_EQ(b.sweep_start_rad, 0.0);
 }
 
-TEST(MapDataTest, RoundTripPreservesKindsAndWallRecords) {
+TEST(MapDataTest, RoundTripPreservesKinds) {
     GameMap map = makeMap();
     MapLayer& layer = map.layers[0];
     layer.kinds.assign(layer.heights_m.size(), CellKind::k_surface);
     layer.kinds[4] = CellKind::k_hole;
-    layer.walls.push_back(WallCell{1, 1.5f, 4.25f, 0.0f, -1.0f, 0.0f});
-    layer.walls.push_back(WallCell{3, 0.5f, 2.75f, 1.0f, 0.0f, 0.0f});
 
-    std::string const path = tempPath("walls.fpsmap");
+    std::string const path = tempPath("kinds.fpsmap");
     saveMap(map, path);
     GameMap const loaded = loadMap(path);
 
     ASSERT_EQ(loaded.layers.size(), 1u);
     MapLayer const& back = loaded.layers[0];
     EXPECT_EQ(back.kinds, layer.kinds);
-    ASSERT_EQ(back.walls.size(), 2u);
-    EXPECT_EQ(back.walls[0].cell, 1u);
-    EXPECT_FLOAT_EQ(back.walls[0].bottom_m, 1.5f);
-    EXPECT_FLOAT_EQ(back.walls[0].top_m, 4.25f);
-    EXPECT_FLOAT_EQ(back.walls[0].normal_y, -1.0f);
-    EXPECT_EQ(back.walls[1].cell, 3u);
-    EXPECT_FLOAT_EQ(back.walls[1].normal_x, 1.0f);
-
-    // The sorted list is what findWallCell's binary search reads.
-    ASSERT_NE(findWallCell(back, 3), nullptr);
-    EXPECT_FLOAT_EQ(findWallCell(back, 3)->top_m, 2.75f);
-    EXPECT_EQ(findWallCell(back, 0), nullptr);
-    EXPECT_EQ(findWallCell(back, 2), nullptr);
-    EXPECT_EQ(findWallCell(back, 99), nullptr);
 }
 
 TEST(MapDataTest, RoundTripWithNoStructures) {

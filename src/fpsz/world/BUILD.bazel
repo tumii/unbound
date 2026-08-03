@@ -3,21 +3,32 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 cc_library(
     name = "world",
     srcs = [
-        "layer_sample.cpp",
         "map_data.cpp",
+        "volume_sample.cpp",
     ],
     hdrs = [
-        "layer_sample.hpp",
         "map_data.hpp",
+        "region.hpp",
         "structure_primitive.hpp",
+        "volume_sample.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = ["//src/fpsz/core"],
 )
 
 cc_test(
-    name = "layer_sample_test",
-    srcs = ["layer_sample_test.cc"],
+    name = "region_test",
+    srcs = ["region_test.cc"],
+    deps = [
+        ":world",
+        "//src/fpsz/testing:map_fixtures",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "map_data_test",
+    srcs = ["map_data_test.cc"],
     deps = [
         ":world",
         "@googletest//:gtest",
@@ -26,8 +37,36 @@ cc_test(
 )
 
 cc_test(
-    name = "map_data_test",
-    srcs = ["map_data_test.cc"],
+    name = "volume_sample_test",
+    srcs = ["volume_sample_test.cc"],
+    deps = [
+        ":world",
+        "//src/fpsz/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The plan's baked integration fixture: an in-test builder of the testbed
+# map's own geometry, checked against the actual compiled maps/testbed.fpsmap.
+cc_test(
+    name = "testbed_map_test",
+    srcs = ["testbed_map_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The cave's baked integration fixture, matching testbed_map_test.cc: an
+# in-test builder of the cave's own geometry, checked against the actual
+# compiled maps/cave.fpsmap.
+cc_test(
+    name = "cave_map_test",
+    srcs = ["cave_map_test.cc"],
+    data = ["//maps:cave_fpsmap"],
     deps = [
         ":world",
         "@googletest//:gtest",
@@ -82,6 +121,7 @@ cc_test(
     srcs = ["map_compile_test.cc"],
     deps = [
         ":map_compile_lib",
+        "//src/fpsz/testing:map_fixtures",
         "@googletest//:gtest_main",
     ],
 )

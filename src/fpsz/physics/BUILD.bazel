@@ -15,7 +15,6 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
-        "layer_contact.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
@@ -27,6 +26,7 @@ cc_library(
         "suit.hpp",
         "surface_contact.hpp",
         "volume.hpp",
+        "volume_contact.hpp",
         "weapon.hpp",
         "world_state.hpp",
     ],
@@ -48,11 +48,11 @@ cc_library(
         "collision.cpp",
         "entity.cpp",
         "explosion.cpp",
-        "layer_contact.cpp",
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
         "surface_contact.cpp",
+        "volume_contact.cpp",
         "world_step.cpp",
     ],
     visibility = ["//visibility:public"],
@@ -164,10 +164,11 @@ cc_test(
 )
 
 cc_test(
-    name = "layer_contact_test",
-    srcs = ["layer_contact_test.cc"],
+    name = "volume_contact_test",
+    srcs = ["volume_contact_test.cc"],
     deps = [
         ":sim",
+        "//src/fpsz/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -196,12 +197,11 @@ cc_test(
     ],
 )
 
-# Drives step() against the checked-in maps/cave.fpsmap. Kept separate from the
-# hand-built fixtures in layer_contact_test: the defects it covers only show up
-# on real geometry over many ticks.
+# The playtest regressions driven against the real compiled cave, next to the
+# fixture-level properties in volume_contact_test.
 cc_test(
-    name = "cave_map_test",
-    srcs = ["cave_map_test.cc"],
+    name = "cave_sim_test",
+    srcs = ["cave_sim_test.cc"],
     data = ["//maps:cave_fpsmap"],
     deps = [
         ":sim",

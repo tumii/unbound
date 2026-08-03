@@ -68,23 +68,24 @@ fixed-point theme; scales/offsets are *integers*), angles are **degrees**
   from the terrain height sampled at (x, y) — resolved by the compiler, so
   hand-placing on terrain needs no height archaeology.
 
-### Layer doctrine (working; confirmed at the caves decision point)
+### Layer doctrine (landed; see STATUS.md for the runtime's own description)
 
 Layers alternate **ground, ceiling, ground, ceiling, …** from the bottom
 up: layer 0 is the terrain (a ground); layer 1 is the first ceiling (the
 underside of the first elevated slab); layer 2 that slab's walkable top;
 and so on. In each pair (ceiling *n*, ground *n+1*) the two surfaces bound
-one physical slab.
+one physical slab. Heights are **total on every layer** — no reserved
+sentinel value, so a layer authored down to height 0 is an ordinary surface.
 
-- **Pixel value 0 is the NO-SURFACE sentinel on layers > 0** (a hole in the
-  slab). Layer 0 must be fully defined — value 0 there is just a height.
-- **Hole masks must be identical across a slab's ceiling/ground pair** — a
-  hole in the slab is a gap in both its faces. Values are integers, so the
-  compiler validates exact mask equality and fails the bake on mismatch.
-- Runtime still samples **layer 0 only**; multi-layer *sampling* stays
-  gated on PLAN-structures Phase 4 (caves/interiors). The compiler accepts,
-  validates, and writes multi-layer manifests from Phase 0 — the format is
-  ready, the sim consumption is deliberately not.
+- A layer's holes, where authored directly rather than carved by a region,
+  come from an optional per-layer 8-bit kind-mask PNG (mask value 1 = hole).
+  **Hole masks must be identical across a slab's ceiling/ground pair** — a
+  hole in the slab is a gap in both its faces; the compiler validates exact
+  mask equality and fails the bake on mismatch.
+- Vertical faces are never per-cell map data. Every wall, shaft lining and
+  divider is a **region** (a manifest `regions` array: plan-view shape +
+  vertical extent + void/solid sign — see STATUS.md), and the runtime samples
+  the full stack of layers plus regions, not layer 0 alone.
 
 ### Mirroring (compile-time, exact)
 
@@ -147,38 +148,19 @@ z_step 4 mm), normal angle (central-diff vs analytic) mean 0.10° / p99 0.23° /
 max 2.28°. `gen_rolling_hills` is **deprecated and out of the loop** (kept as
 the reference the source was exported from) — per the user the compiled map
 ships now and the gameplay playtest (GPU-only) is deferred to a later pass.
-**Phase 2.5 — multi-layer authoring validation (3-layer cave) — LANDED.** Stress
-the dormant multi-layer + hole-mask path on a realistic authored map: a central
-cave with multiple exits to the surface (layer 0 = cave floor; layer 1 =
-ceiling; layer 2 = mountain top; exits = identical holes in the slab's
-ceiling/ground pair). **Pure format/compiler validation** — the runtime
-samples layer 0 only (multi-layer *consumption* is built by the parallel sim
-stream, gated on PLAN-structures Phase 4), so there is no cave walkthrough
-here. The two streams share only the format contract (`.fpsmap` layers + the
-layer doctrine + hole-mask rules); the cave map is the handoff fixture the sim
-stream targets. Delivered: `maps/cave_source/` (`gen_cave.py` + three PNG
-layers + `cave.json`) → `maps/cave.fpsmap` (101×101, 1037 identical exit-hole
-pixels on the slab pair); a `MultiExitCavePreservesAllHoles` unit test plus the
-existing mask-mismatch / dangling-ceiling / layer-0 tests cover the mechanics.
-No visualizer.
-**Phase 3 — vertical connectors (kind-mask walls) — LANDED.** A per-layer
-optional **kind mask** (an 8-bit image beside a height layer: 0 = surface,
-1 = hole, 2 = WALL_UP, 3 = WALL_DOWN, 4 = WALL_BOTH) lets a column carry a
-straight vertical wall between its height on layer n and the paired layer's
-height — the skiable *sides* a hole's opening lacks (an elevator shaft = a slab
-hole for the opening + walls lining it). WALL_UP on layer n pairs WALL_DOWN on
-n+1 (WALL_BOTH does both, so shafts stack through a middle layer), validated at
-bake like the hole masks; holes stay the height-PNG sentinel, so the mask adds
-walls without disturbing them. The per-cell kind is written into the `.fpsmap`
-(`MapLayer.kinds`, `CellKind`) as the sim contract. Bake: a wall cell gets a
-**horizontal** normal (summed direction to neighbouring hole cells —
-z-invariant; straight faces + corners fall out); surface cells keep the
-up-facing gradient normal; holes are skipped. **Pure format/compiler
-validation** — *which* surface a body contacts at a shared (x, y) is multi-layer
-selection the sim stream owns; see
-[PLAN-multilayer-sim.md](PLAN-multilayer-sim.md). Delivered: `maps/cave.fpsmap`'s
-four side shafts are walled (256 WALL_UP ⇔ 256 WALL_DOWN) with the central
-skylight left open; `MapCompileWall.*` tests cover wall normals + pairing.
+**Phase 2.5 — multi-layer authoring validation (3-layer cave) — LANDED.**
+Stressed the multi-layer + hole-mask path on a realistic authored map
+(`maps/cave_source/`, `gen_cave.py` → `maps/cave.fpsmap`). Superseded in its
+particulars: the cave's vertical faces are now regions, not kind-mask walls
+(below) — see STATUS.md for the current map and `world/cave_map_test.cc` for
+its integration fixture.
+
+**Vertical connectors — landed as regions, not kind-mask walls.** An earlier
+per-layer kind-mask wall alphabet (WALL_UP/WALL_DOWN/WALL_BOTH) was tried and
+retired: every vertical face — shaft lining, building wall, divider — is now a
+**region** (a manifest `regions` array entry: plan-view shape + vertical
+extent + void/solid sign), an exact analytic boundary rather than a per-cell
+approximation. See STATUS.md for the current model.
 
 **Phase 4 — prefabs ("custom structures just for this map").** A `prefabs`
 manifest section: named groups of primitives in a local frame, instanced
@@ -188,8 +170,7 @@ to ship, and prefab semantics are cheaper to design with real authored maps
 in hand. *Acceptance:* instancing round-trip tests; the rolling-hills house
 expressed as a prefab matches its C++-generated primitive list.
 
-**Out of scope:** skybox/presentation sections; custom meshes; runtime
-sampling of layers past 0 (PLAN-structures Phase 4 decides); manifest
+**Out of scope:** skybox/presentation sections; custom meshes; manifest
 loading or auto-compilation inside the game; an interactive editor
 (enabled by, not part of, this plan).
 
@@ -220,9 +201,5 @@ loading or auto-compilation inside the game; an interactive editor
   mirror, `ground_relative`, structure emit; unit-tested, tool-scoped deps.
 - **`world/gen_rolling_hills.cpp`** — Phase 2: gains the PNG + manifest
   export used by the convergence gate; retired if the gate passes.
-- **`world/map_compile_lib` + `map_compile_test`** — Phase 3: per-layer
-  kind-mask parse, wall-pair matching validation, horizontal wall-normal bake;
-  a walled-shaft variant of the cave fixture.
 - **`docs/`** — a commented example manifest beside a test fixture (Phase
-  2/2.5); the layer doctrine above is the format contract the parallel sim
-  stream reads.
+  2/2.5); the layer doctrine above is the format contract the runtime reads.

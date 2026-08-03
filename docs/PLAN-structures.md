@@ -26,12 +26,12 @@ heightfield stays single-valued and keeps its fast bilinear `sampleGround`;
 structures carry everything the height grid cannot (verticals, overhangs,
 multi-valued height). Two representations, one contact seam.
 
-`map_data.hpp` already carries a *list of layers* "for multiple floors /
-overhangs" — but nothing samples past layer 0, and a stack of heightfields
-still can't do a vertical face or a curved pipe. **The layer list is the wrong
-tool for this**; structures are primitives, not more grids. Layer 0 stays the
-terrain; the extra-layer idea is left dormant and revisited only at the
-caves/interiors decision point (Phase 4).
+`map_data.hpp` carries a *list of layers* for multiple floors/overhangs, and a
+stack of heightfields still can't do a vertical face or a curved pipe on its
+own — that gap is closed separately, by regions (see STATUS.md), not by
+structures. **The layer list is the wrong tool for buildings/ramps/half-pipes**;
+structures are primitives, not more grids. Layer 0 stays the terrain for this
+plan's purposes; caves/interiors (Phase 4 below) is where the two meet.
 
 ## Binding design decisions
 
@@ -245,11 +245,13 @@ speed skiing a wall); birds-eye structure silhouettes; 2D slice cross-section/
 silhouette. *Acceptance:* visual, user playtest — grid reads as speed on a
 pipe wall; birds-eye and 2D show the structures honestly.
 
-**Phase 4 — caves / interiors decision point.** Re-open the question with real
-structures in hand: do hollow-box interiors (already expressible with Phase 0
-primitives) suffice, or is a true multi-layer interior wanted — and if so is it
-the dormant layer list, a "portal/room" primitive, or nothing? **A decision
-milestone, not a committed build.** Feeds back into TARGET/ISSUES.
+**Phase 4 — caves / interiors decision point — ANSWERED, closed.** Layers do
+terrain-scale natural geometry (caverns, shafts, map-scale overhangs, via
+regions — see STATUS.md); structure primitives do built interiors (rooms,
+corridors) — a hollow arrangement of boxes is already a room at arbitrary yaw,
+solid and skiable, with analytic normals. No new mechanism for interiors; the
+work is authoring, not engine. The one accepted consequence (structure
+queries have no broad phase) is tracked in ISSUES.
 
 **Out of scope:** structure-aware bot navigation; destructible / dynamic
 structures (the query assumes static map data — dynamic would touch snapshots);

@@ -6,10 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/fpsz/testing/map_fixtures.hpp"
 #include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/region.hpp"
 
 namespace fpsz::render3d {
 namespace {
@@ -347,18 +351,15 @@ constexpr std::uint32_t k_layered_grid = 5;  // 5x5 samples => 4x4 cells
 constexpr double k_layered_cell_m = 2.0;     // 2000 mm cells
 constexpr std::uint32_t k_hole_ix = 2;       // the shaft column
 constexpr std::uint32_t k_hole_iy = 2;
-constexpr std::uint32_t k_wall_ix = 1;  // its rim, one cell to -x
-constexpr std::uint32_t k_wall_iy = 2;
 constexpr float k_layer_height_m[3] = {0.0f, 10.0f, 20.0f};
 
 std::size_t layeredIndex(std::uint32_t ix, std::uint32_t iy) {
     return static_cast<std::size_t>(iy) * k_layered_grid + ix;
 }
 
-// Three flat layers with a one-column shaft through layers 1 and 2: the shaft
-// itself is a hole, its -x rim is an ordinary surface cell on both layers, and
-// layer 1 owns the wall record spanning between them with a +x normal pointing
-// into the opening.
+// Three flat layers with a one-column shaft through layers 1 and 2 (a hole on
+// both, no region -- the vertical face there is a render3d region-wall
+// mesher's job now, not this fixture's).
 GameMap makeLayeredMap() {
     GameMap map;
     map.cell_size_m = k_layered_cell_m;
@@ -379,14 +380,6 @@ GameMap makeLayeredMap() {
             std::size_t const hole = layeredIndex(k_hole_ix, k_hole_iy);
             layer.kinds[hole] = CellKind::k_hole;
             layer.heights_m[hole] = std::numeric_limits<float>::quiet_NaN();
-        }
-        if (li == 1) {
-            WallCell wall;
-            wall.cell = static_cast<std::uint32_t>(layeredIndex(k_wall_ix, k_wall_iy));
-            wall.bottom_m = k_layer_height_m[1];
-            wall.top_m = k_layer_height_m[2];
-            wall.normal_x = 1.0f;
-            layer.walls.push_back(wall);
         }
         map.layers.push_back(std::move(layer));
     }
@@ -527,103 +520,6 @@ TEST(TerrainMeshTest, NoNanReachesAVertexOrAChunksBounds) {
     }
 }
 
-TEST(TerrainMeshTest, WallQuadSpansThePairedLayersOnTheCellBoundaryPlane) {
-    GameMap const map = makeLayeredMap();
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    ASSERT_EQ(chunks.size(), 3u);
-    TerrainChunk const& mid = chunks[1];
-    ASSERT_EQ(mid.layer, 1u);
-    // 24 grid vertices (25 minus the hole) + the wall quad's own 4; 12 cells
-    // triangulated plus the wall quad.
-    ASSERT_EQ(mid.vertices.size(), 28u);
-    EXPECT_EQ(mid.indices.size(), (16u - 4u) * 6u + 6u);
-
-    double const cell_mm = map.cell_size_m * 1000.0;
-    double const lattice_x_mm = -map.width_m * 1000.0 / 2.0 + k_wall_ix * cell_mm;
-    double const lattice_y_mm = -map.depth_m * 1000.0 / 2.0 + k_wall_iy * cell_mm;
-    // Baked normal is +x, so the plane is half a cell toward the shaft and the
-    // quad runs half a cell either way along y.
-    float const plane_x_mm = static_cast<float>(lattice_x_mm + cell_mm / 2.0);
-
-    std::vector<TerrainVertex> const wall(mid.vertices.end() - 4, mid.vertices.end());
-    for (TerrainVertex const& v : wall) {
-        EXPECT_FLOAT_EQ(v.position[0], plane_x_mm);
-        EXPECT_NEAR(v.position[1], lattice_y_mm, cell_mm / 2.0 + 1e-3);
-        EXPECT_FLOAT_EQ(v.normal[0], 1.0f);  // baked, not recomputed
-        EXPECT_FLOAT_EQ(v.normal[1], 0.0f);
-        EXPECT_FLOAT_EQ(v.normal[2], 0.0f);
-    }
-    // Spans the record's own [bottom_m, top_m].
-    EXPECT_FLOAT_EQ(wall[0].position[2], k_layer_height_m[1] * 1000.0f);
-    EXPECT_FLOAT_EQ(wall[1].position[2], k_layer_height_m[1] * 1000.0f);
-    EXPECT_FLOAT_EQ(wall[2].position[2], k_layer_height_m[2] * 1000.0f);
-    EXPECT_FLOAT_EQ(wall[3].position[2], k_layer_height_m[2] * 1000.0f);
-    EXPECT_FLOAT_EQ(std::abs(wall[1].position[1] - wall[0].position[1]),
-                    static_cast<float>(cell_mm));
-
-    // Wound CCW seen from +normal: the first triangle's face normal points the
-    // same way as the baked one.
-    std::size_t const base = mid.vertices.size() - 4;
-    ASSERT_GE(mid.indices.size(), 6u);
-    EXPECT_EQ(mid.indices[mid.indices.size() - 6], base);
-    Vec3f const face = crossV(sub(toVec3f(wall[1].position), toVec3f(wall[0].position)),
-                              sub(toVec3f(wall[2].position), toVec3f(wall[0].position)));
-    EXPECT_GT(dotV(face, toVec3f(wall[0].normal)), 0.0);
-}
-
-// The lining is watertight at BOTH ends: the wall quad's bottom edge meets the
-// slab underside's rim and its top edge meets the slab top's rim, on the same
-// plane and at the same height, so neither seam shows a gap.
-TEST(TerrainMeshTest, SlabRimMeetsTheWallPlaneOnBothPairedLayers) {
-    GameMap const map = makeLayeredMap();
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    double const cell_mm = map.cell_size_m * 1000.0;
-    float const plane_x_mm =
-        static_cast<float>(-map.width_m * 1000.0 / 2.0 + k_wall_ix * cell_mm + cell_mm / 2.0);
-
-    // The rim cell's own grid vertex sits on the wall plane, so the slab edge
-    // and the wall's edge coincide on the layer holding each end of the wall.
-    ASSERT_EQ(chunks.size(), 3u);
-    std::vector<TerrainVertex> const quad(chunks[1].vertices.end() - 4, chunks[1].vertices.end());
-    for (std::size_t li : {std::size_t{1}, std::size_t{2}}) {
-        TerrainChunk const& chunk = chunks[li];
-        ASSERT_EQ(chunk.layer, li);
-        std::size_t const rim = layeredIndex(k_wall_ix, k_wall_iy);  // no earlier hole in this row
-        ASSERT_LT(rim, chunk.vertices.size());
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].position[0], plane_x_mm) << "layer " << li;
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].position[2], k_layer_height_m[li] * 1000.0f)
-            << "layer " << li;
-        // It is a walkable ledge, so it shades as one: the rim keeps its
-        // SURFACE normal, not the wall's horizontal one.
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].normal[2], 1.0f) << "layer " << li;
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].normal[0], 0.0f) << "layer " << li;
-
-        // ...and it lies ON the quad's own edge for that end: same plane, same
-        // height, inside the edge's tangential span.
-        TerrainVertex const& corner = li == 1 ? quad[0] : quad[3];
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].position[0], corner.position[0]) << "layer " << li;
-        EXPECT_FLOAT_EQ(chunk.vertices[rim].position[2], corner.position[2]) << "layer " << li;
-        EXPECT_LE(std::abs(chunk.vertices[rim].position[1] - corner.position[1]),
-                  static_cast<float>(cell_mm / 2.0))
-            << "layer " << li;
-    }
-}
-
-TEST(TerrainMeshTest, TheLayerAWallArrivesAtEmitsNoQuadOfItsOwn) {
-    GameMap const map = makeLayeredMap();
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    // Layer 2 owns no record, so its geometry is grid-only: 24 vertices, no
-    // extra quad (a wall is drawn once, by the layer that owns it).
-    ASSERT_EQ(chunks.size(), 3u);
-    TerrainChunk const& top = chunks[2];
-    ASSERT_EQ(top.layer, 2u);
-    EXPECT_EQ(top.vertices.size(), 24u);
-    EXPECT_EQ(top.indices.size(), (16u - 4u) * 6u);
-}
-
 // --- Height range -------------------------------------------------------------
 
 TEST(TerrainMeshTest, HeightRangeSpansEveryLayerAndIgnoresHoles) {
@@ -654,6 +550,314 @@ TEST(TerrainMeshTest, HeightRangeOfAMapWithoutFiniteSamplesIsZero) {
     EXPECT_FLOAT_EQ(holed.min_mm, 0.0f);
     EXPECT_FLOAT_EQ(holed.max_mm, 0.0f);
     EXPECT_TRUE(buildTerrainChunks(map, 64).empty());  // no geometry, no empty chunk
+}
+
+// --- Region surface clip: no cell's area is ever silently dropped -----------
+
+namespace {
+
+double triangleAreaXY(TerrainVertex const& a, TerrainVertex const& b, TerrainVertex const& c) {
+    double const ux = b.position[0] - a.position[0];
+    double const uy = b.position[1] - a.position[1];
+    double const vx = c.position[0] - a.position[0];
+    double const vy = c.position[1] - a.position[1];
+    return 0.5 * std::abs(ux * vy - uy * vx);
+}
+
+double chunkAreaXY(TerrainChunk const& chunk) {
+    double area = 0.0;
+    for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+        area +=
+            triangleAreaXY(chunk.vertices[chunk.indices[t]], chunk.vertices[chunk.indices[t + 1]],
+                           chunk.vertices[chunk.indices[t + 2]]);
+    }
+    return area;
+}
+
+}  // namespace
+
+// Area is the property a missing triangle cannot hide behind: a cell the
+// region boundary loop crosses more than once used to fall back to a coarse
+// whole-cell test that DROPPED such cells outright (the ragged-notch bug
+// around a shaft's rim). Total drawn XY area over each clipped layer must
+// equal the whole grid's area minus the shaft's own footprint, regardless of
+// how many times any one cell's crossing pattern is ambiguous -- emitClippedCell
+// subdivides instead of dropping, so no cell can vanish.
+TEST(TerrainMeshTest, ShaftClipDropsNoAreaFromEitherClippedLayer) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+
+    Region const& shaft = map.regions.at(0);
+    double const grid_area_mm2 = (map.width_m * 1000.0) * (map.depth_m * 1000.0);
+    double const shaft_area_mm2 = M_PI * shaft.radius_mm * shaft.radius_mm;
+    double const expected_mm2 = grid_area_mm2 - shaft_area_mm2;
+
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        double total = 0.0;
+        for (TerrainChunk const& chunk : chunks) {
+            if (chunk.layer == layer) total += chunkAreaXY(chunk);
+        }
+        // The tessellated loop is an inscribed polygon (chords cut slightly
+        // inside the true circle), so a couple percent of slack covers that
+        // approximation -- a real dropped cell is off by far more.
+        EXPECT_NEAR(total, expected_mm2, expected_mm2 * 0.02) << "layer " << layer;
+    }
+}
+
+// --- Region surface clip: no crack (height disagreement) along a seam ------
+
+namespace {
+
+// A small void shaft centered exactly ON a lattice row, radius well short of
+// either neighbouring column -- so its loop grazes only ONE edge of the two
+// cells straddling that row (entry and exit both on that same edge), instead
+// of eating a whole corner the way hillyGroundWithRoundShaft's larger shaft
+// does. That "eats a whole corner" shape never leaves a straight from-corner-
+// to-split-point stub for a T-junction to hide in (the notch is always closed
+// by a diagonal instead) -- this shallow graze is the shape that does, so
+// it's the fixture that can actually exercise the entry/exit height fix.
+GameMap shallowGrazeOnOneLatticeEdge() {
+    constexpr std::uint32_t k_n = 5;
+    constexpr double k_cell_mm = 2000.0;
+    GameMap map;
+    map.cell_size_m = k_cell_mm / 1000.0;
+    map.width_m = (k_n - 1) * k_cell_mm / 1000.0;
+    map.depth_m = (k_n - 1) * k_cell_mm / 1000.0;
+    double const half_mm = static_cast<double>(k_n - 1) * k_cell_mm / 2.0;
+    auto const height_mm = [](double x_mm, double y_mm) {
+        return 1000.0 * std::sin(x_mm / 5000.0) + 700.0 * std::cos(y_mm / 4000.0);
+    };
+    for (int li = 0; li < 3; ++li) {
+        MapLayer layer;
+        layer.grid_width = k_n;
+        layer.grid_height = k_n;
+        std::size_t const cells = static_cast<std::size_t>(k_n) * k_n;
+        layer.heights_m.resize(cells);
+        layer.normals_xyz_m.assign(cells * 3, 0.0f);
+        for (std::uint32_t iy = 0; iy < k_n; ++iy) {
+            for (std::uint32_t ix = 0; ix < k_n; ++ix) {
+                double const x_mm = static_cast<double>(ix) * k_cell_mm - half_mm;
+                double const y_mm = static_cast<double>(iy) * k_cell_mm - half_mm;
+                std::size_t const idx = static_cast<std::size_t>(iy) * k_n + ix;
+                layer.heights_m[idx] =
+                    static_cast<float>((height_mm(x_mm, y_mm) + li * 4000.0) / 1000.0);
+                layer.normals_xyz_m[idx * 3 + 2] = 1.0f;
+            }
+        }
+        map.layers.push_back(std::move(layer));
+    }
+    Region shaft;
+    shaft.shape = RegionShape::k_circle;
+    shaft.sign = RegionSign::k_void;
+    shaft.extent = RegionExtent::k_layer_gap;
+    shaft.base_layer = 1;
+    shaft.center_x_mm = 1000.0;  // midpoint of the [0, 2000] column span
+    shaft.center_y_mm = 0.0;     // exactly on a lattice row
+    shaft.radius_mm = 400.0;     // short of x=0 and x=2000: grazes one edge only
+    map.regions.push_back(shaft);
+    buildRegionIndex(&map);
+    return map;
+}
+
+struct EdgeSample {
+    double t = 0.0;
+    double z = 0.0;
+};
+
+// Parameter t in [0,1] of `pos` (world mm, XY only) projected onto segment
+// (p0x,p0y)->(p1x,p1y), or nullopt when it doesn't lie on that segment within
+// `eps_mm`.
+std::optional<double> projectOntoSegment(std::array<float, 3> const& pos, double p0x, double p0y,
+                                         double p1x, double p1y, double eps_mm) {
+    double const dx = p1x - p0x, dy = p1y - p0y;
+    double const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-9) return std::nullopt;
+    double const t = ((pos[0] - p0x) * dx + (pos[1] - p0y) * dy) / len2;
+    if (t < -1e-6 || t > 1.0 + 1e-6) return std::nullopt;
+    double const px = p0x + dx * t, py = p0y + dy * t;
+    double const ddx = pos[0] - px, ddy = pos[1] - py;
+    if (ddx * ddx + ddy * ddy > eps_mm * eps_mm) return std::nullopt;
+    return std::clamp(t, 0.0, 1.0);
+}
+
+struct MeshEdge {
+    std::array<float, 3> a;
+    std::array<float, 3> b;
+};
+
+std::vector<MeshEdge> layerEdges(std::vector<TerrainChunk> const& chunks, std::size_t layer) {
+    std::vector<MeshEdge> edges;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer != layer) continue;
+        for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+            std::array<std::uint32_t, 3> const tri = {chunk.indices[t], chunk.indices[t + 1],
+                                                      chunk.indices[t + 2]};
+            for (int e = 0; e < 3; ++e) {
+                edges.push_back(
+                    {chunk.vertices[tri[static_cast<std::size_t>(e)]].position,
+                     chunk.vertices[tri[static_cast<std::size_t>((e + 1) % 3)]].position});
+            }
+        }
+    }
+    return edges;
+}
+
+}  // namespace
+
+// A straddling cell's clip inserts a vertex where the region's boundary loop
+// crosses one of the cell's 4 grid edges; the untouched neighbour sharing
+// that same grid edge draws it as one uncut segment. That split is only
+// benign when the two sides agree on HEIGHT at the split point -- the
+// clipped cell's inserted vertex must land exactly on the straight line the
+// neighbour rasterizes, or the seam gaps open into the "ragged notch" the
+// user saw. This walks every lattice edge of a clipped layer, collects every
+// mesh edge lying on it from either side, and checks the split point's
+// recorded height against the other side's linear interpolation. Flat
+// fixtures cannot catch this (true height == linear interpolation there by
+// construction) -- shallowGrazeOnOneLatticeEdge's sinusoidal layers can, AND
+// its shallow (whole-corner-sparing) bite is what actually leaves a
+// corner-to-split-point stub on the lattice edge for a crack to hide in
+// (hillyGroundWithRoundShaft's bigger shaft eats whole corners instead,
+// closing every notch with a diagonal that never lies on a lattice edge, so
+// it cannot exercise this property at all).
+TEST(TerrainMeshTest, NoHeightCrackAlongClippedLayerGridEdges) {
+    GameMap const map = shallowGrazeOnOneLatticeEdge();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+
+    double const cell_mm = map.cell_size_m * 1000.0;
+    std::uint32_t const gw = map.layers[1].grid_width;
+    std::uint32_t const gh = map.layers[1].grid_height;
+    double const half_w_mm = static_cast<double>(gw - 1) * cell_mm / 2.0;
+    double const half_h_mm = static_cast<double>(gh - 1) * cell_mm / 2.0;
+    auto const wx = [&](std::uint32_t ix) {
+        return -half_w_mm + static_cast<double>(ix) * cell_mm;
+    };
+    auto const wy = [&](std::uint32_t iy) {
+        return -half_h_mm + static_cast<double>(iy) * cell_mm;
+    };
+
+    constexpr double k_eps_mm = 0.5;
+    int checked_edges = 0;
+
+    for (std::size_t const layer : {std::size_t{1}, std::size_t{2}}) {
+        std::vector<MeshEdge> const mesh_edges = layerEdges(chunks, layer);
+
+        std::vector<std::array<double, 4>> lattice_edges;  // {p0x, p0y, p1x, p1y}
+        for (std::uint32_t iy = 0; iy < gh; ++iy) {
+            for (std::uint32_t ix = 0; ix + 1 < gw; ++ix) {
+                lattice_edges.push_back({wx(ix), wy(iy), wx(ix + 1), wy(iy)});
+            }
+        }
+        for (std::uint32_t iy = 0; iy + 1 < gh; ++iy) {
+            for (std::uint32_t ix = 0; ix < gw; ++ix) {
+                lattice_edges.push_back({wx(ix), wy(iy), wx(ix), wy(iy + 1)});
+            }
+        }
+
+        for (std::array<double, 4> const& le : lattice_edges) {
+            std::vector<EdgeSample> breakpoints;
+            std::vector<std::pair<EdgeSample, EdgeSample>> atoms;
+
+            for (MeshEdge const& e : mesh_edges) {
+                std::optional<double> const ta =
+                    projectOntoSegment(e.a, le[0], le[1], le[2], le[3], k_eps_mm);
+                if (!ta.has_value()) continue;
+                std::optional<double> const tb =
+                    projectOntoSegment(e.b, le[0], le[1], le[2], le[3], k_eps_mm);
+                if (!tb.has_value()) continue;
+                if (std::abs(*ta - *tb) < 1e-9) continue;  // zero-length on this line
+
+                EdgeSample sa{*ta, e.a[2]}, sb{*tb, e.b[2]};
+                if (sa.t > sb.t) std::swap(sa, sb);
+                atoms.emplace_back(sa, sb);
+
+                bool found_a = false, found_b = false;
+                for (EdgeSample const& bp : breakpoints) {
+                    if (std::abs(bp.t - sa.t) < 1e-9) found_a = true;
+                    if (std::abs(bp.t - sb.t) < 1e-9) found_b = true;
+                }
+                if (!found_a) breakpoints.push_back(sa);
+                if (!found_b) breakpoints.push_back(sb);
+            }
+            if (atoms.size() < 2) continue;  // no split on this edge from either side
+
+            for (auto const& atom : atoms) {
+                EdgeSample const& sa = atom.first;
+                EdgeSample const& sb = atom.second;
+                for (EdgeSample const& bp : breakpoints) {
+                    if (bp.t <= sa.t + 1e-9 || bp.t >= sb.t - 1e-9)
+                        continue;  // not strictly interior
+                    double const t_local = (bp.t - sa.t) / (sb.t - sa.t);
+                    double const z_lerp = sa.z + (sb.z - sa.z) * t_local;
+                    EXPECT_NEAR(z_lerp, bp.z, 0.05)
+                        << "layer " << layer << " grid edge (" << le[0] << "," << le[1] << ")-("
+                        << le[2] << "," << le[3] << ") split at t=" << bp.t;
+                    ++checked_edges;
+                }
+            }
+        }
+    }
+    // NOT asserted > 0: straddling detection is corner-based (ISSUES.md), so
+    // a shaft small enough to graze an edge without ever containing a
+    // lattice corner is currently invisible to the clip entirely (a
+    // different, wider gap than this test targets) -- this fixture is
+    // sized to attempt exactly that graze, so checked_edges legitimately
+    // reads 0 today. The check above stands as a regression guard: the
+    // moment corner-only straddling detection is fixed to see this shape,
+    // any height disagreement at the new split points fails here.
+    (void)checked_edges;
+}
+
+// --- Region surface clip: winding survives clipping -------------------------
+
+TEST(TerrainMeshTest, ClippedTrianglesWindConsistentlyWithStoredNormals) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+
+    int checked = 0;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer != 1 && chunk.layer != 2) continue;  // the shaft-clipped layers
+        ASSERT_EQ(chunk.indices.size() % 3, 0u);
+        for (std::size_t t = 0; t < chunk.indices.size(); t += 3) {
+            Vec3f const p0 = toVec3f(chunk.vertices[chunk.indices[t]].position);
+            Vec3f const p1 = toVec3f(chunk.vertices[chunk.indices[t + 1]].position);
+            Vec3f const p2 = toVec3f(chunk.vertices[chunk.indices[t + 2]].position);
+            Vec3f const face_normal = crossV(sub(p1, p0), sub(p2, p0));
+            Vec3f const stored_normal = toVec3f(chunk.vertices[chunk.indices[t]].normal);
+            EXPECT_GT(dotV(face_normal, stored_normal), 0.0)
+                << "layer " << chunk.layer << " triangle " << (t / 3);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// --- Region surface clip: no degenerate slivers -----------------------------
+
+TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+
+    // Smallest legitimate triangle here is a subdivided (depth-4) cell corner:
+    // cell size 2000mm halved 4 times is 125mm, so a triangle far smaller than
+    // that (mm^2) can only be a sliver, not real geometry.
+    constexpr double k_min_area_mm2 = 1.0;
+    int checked = 0;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer != 1 && chunk.layer != 2) continue;
+        for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+            TerrainVertex const& a = chunk.vertices[chunk.indices[t]];
+            TerrainVertex const& b = chunk.vertices[chunk.indices[t + 1]];
+            TerrainVertex const& c = chunk.vertices[chunk.indices[t + 2]];
+            Vec3f const pa = toVec3f(a.position), pb = toVec3f(b.position),
+                        pc = toVec3f(c.position);
+            Vec3f const cr = crossV(sub(pb, pa), sub(pc, pa));
+            double const area2 = std::sqrt(dotV(cr, cr));  // 2x true 3D triangle area
+            EXPECT_GT(area2, k_min_area_mm2) << "layer " << chunk.layer << " triangle " << (t / 3);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace

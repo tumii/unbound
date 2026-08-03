@@ -23,6 +23,17 @@ genrule(
     tools = ["//src/fpsz/world:map_compile"],
 )
 
+# The region-volume testbed: a circular shaft over hilly ground, a solid wall
+# as one vertical cavern side, a half-height divider, and a converging rim --
+# every region/renderer feature exactly once. See maps/testbed_source/gen_testbed.py.
+genrule(
+    name = "testbed_fpsmap_gen",
+    srcs = glob(["testbed_source/**"]),
+    outs = ["testbed.fpsmap"],
+    cmd = "$(location //src/fpsz/world:map_compile) $(location testbed_source/testbed.json) $@",
+    tools = ["//src/fpsz/world:map_compile"],
+)
+
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
@@ -38,10 +49,17 @@ filegroup(
 )
 
 filegroup(
+    name = "testbed_fpsmap",
+    srcs = [":testbed.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
         ":cave.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
+        ":testbed.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )
