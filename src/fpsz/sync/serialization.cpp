@@ -45,7 +45,9 @@ constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session
 // like structure_supported so a predicted client doesn't undercharge the hold).
 // v4 adds PlayerState::wall_supported (the shaft-wall attachment latch, the map
 // wall counterpart of structure_supported; its face normal shares
-// attach_normal, already on the wire).
+// attach_normal, already on the wire), and a sections bitmask after the
+// version byte: bit0 = projectiles present, bit1 = explosions present. Agents
+// are always present.
 constexpr std::uint8_t k_format_version = 4;
 
 // --- Little-endian fixed-width primitives ---
@@ -355,30 +357,40 @@ Explosion getExplosion(Reader& r) {
 
 }  // namespace
 
-std::vector<std::byte> serializeWorldState(WorldState const& state) {
+std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSections sections) {
     Bytes b;
-    // Rough per-element encoded sizes -- one allocation instead of log(n)
-    // regrowths at 20 snapshots/s (exactness doesn't matter, only magnitude).
     b.reserve(96 + state.agents.size() * 200 + state.projectiles.size() * 112 +
               state.explosions.size() * 48);
     putU32(b, k_world_state_magic);
     putU8(b, k_format_version);
+    putU8(b, static_cast<std::uint8_t>(sections));
     putTick(b, state.tick);
     putSlice(b, state.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
     for (PlayerState const& a : state.agents) putPlayer(b, a);
-    putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
-    for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
-    putU32(b, static_cast<std::uint32_t>(state.explosions.size()));
-    for (Explosion const& e : state.explosions) putExplosion(b, e);
+    if (hasSection(sections, SnapshotSections::k_projectiles)) {
+        putU32(b, static_cast<std::uint32_t>(state.projectiles.size()));
+        for (ProjectileState const& p : state.projectiles) putProjectile(b, p);
+    } else {
+        putU32(b, 0);
+    }
+    if (hasSection(sections, SnapshotSections::k_explosions)) {
+        putU32(b, static_cast<std::uint32_t>(state.explosions.size()));
+        for (Explosion const& e : state.explosions) putExplosion(b, e);
+    } else {
+        putU32(b, 0);
+    }
     return b;
 }
 
-WorldState deserializeWorldState(std::vector<std::byte> const& bytes) {
+WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
+                                 SnapshotSections* sections_out) {
     Reader r(bytes);
     if (r.u32() != k_world_state_magic)
         throw std::runtime_error("deserialize: bad WorldState magic");
     if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    auto const sections = static_cast<SnapshotSections>(r.u8());
+    if (sections_out) *sections_out = sections;
     WorldState state;
     state.tick = getTick(r);
     state.slice = getSlice(r);

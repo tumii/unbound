@@ -38,7 +38,11 @@ class GameClient {
     // client's current tick) and replays the logged local inputs after it, so
     // prediction continues from corrected ground truth. Log entries at/before
     // the snapshot tick are dropped.
-    void applySnapshot(WorldState const& authoritative);
+    // When `full` is true (default), the entire world is adopted including
+    // projectiles and explosions (server-truth correction). When false (lean
+    // snapshot), projectiles and explosions are preserved from the client's
+    // predicted state so own predicted shots survive across lean applies.
+    void applySnapshot(WorldState const& authoritative, bool full = true);
 
     // Sticky session-constraint override: WorldState::constraint is not
     // serialized, so every deserialized snapshot reads CLAMPED -- the override

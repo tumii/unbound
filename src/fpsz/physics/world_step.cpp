@@ -149,6 +149,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     next.explosions = prev.explosions;
     for (ProjectileState const& p : next.projectiles) {
         if (!p.should_despawn) continue;
+        if (events_out != nullptr) {
+            events_out->despawns.push_back(
+                DespawnEvent{next.tick, p.owner, p.id, p.kind, p.position});
+        }
         ProjectileYieldProperties const yield_props = yieldPropertiesForProjectile(p.kind);
         if (!yield_props.has_explosion) continue;
 

@@ -492,5 +492,51 @@ TEST(ReplayTest, EventsOutDoesNotPerturbTheSim) {
     }
 }
 
+// DespawnEvent is emitted for every impact/proximity/fuse despawn -- both
+// exploding kinds (grenade) and non-exploding kinds (chaingun). An exploding
+// kind produces BOTH a despawn and an explosion with the same projectile_id;
+// a non-exploding kind produces only the despawn.
+TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
+    GameMap const map = makeFlatMap();
+    WorldState world = makeInitialWorld();
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, world.agents.size());
+
+    int despawn_count = 0;
+    bool chaingun_despawn_without_explosion = false;
+    bool grenade_despawn_with_explosion = false;
+    for (int t = 0; t < ticks; ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, inputs[t], map, /*timing_out=*/nullptr, &events);
+        for (DespawnEvent const& d : events.despawns) {
+            ++despawn_count;
+            EXPECT_EQ(toNanos(d.tick), toNanos(world.tick));
+
+            // Check if this despawn has a matching explosion (same projectile_id).
+            bool has_matching_explosion = false;
+            for (ExplosionEvent const& e : events.explosions) {
+                if (e.projectile_id == d.projectile_id) {
+                    has_matching_explosion = true;
+                    EXPECT_EQ(e.owner, d.owner);
+                    EXPECT_EQ(e.kind, d.kind);
+                    EXPECT_EQ(toNanos(e.tick), toNanos(d.tick));
+                }
+            }
+
+            if (d.kind == ProjectileKind::k_chaingun_round && !has_matching_explosion) {
+                chaingun_despawn_without_explosion = true;
+            }
+            if (d.kind == ProjectileKind::k_grenade && has_matching_explosion) {
+                grenade_despawn_with_explosion = true;
+            }
+        }
+    }
+    EXPECT_GT(despawn_count, 0);
+    EXPECT_TRUE(chaingun_despawn_without_explosion)
+        << "a non-exploding kind (chaingun) should despawn without an explosion";
+    EXPECT_TRUE(grenade_despawn_with_explosion)
+        << "an exploding kind (grenade) should produce both a despawn and an explosion";
+}
+
 }  // namespace
 }  // namespace fpsz

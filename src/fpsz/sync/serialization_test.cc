@@ -208,6 +208,30 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
     EXPECT_NE(restored.agents.front().wall_supported, restored.agents.back().wall_supported);
 }
 
+// A lean snapshot carries agents only; projectiles/explosions are omitted and
+// the reported sections say so, while a full snapshot round-trips everything.
+TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
+    WorldState const original = makeVariedWorld();
+
+    SnapshotSections lean_sections{};
+    std::vector<std::byte> const lean =
+        serializeWorldState(original, SnapshotSections::k_agents_only);
+    WorldState const lean_restored = deserializeWorldState(lean, &lean_sections);
+    EXPECT_EQ(lean_sections, SnapshotSections::k_agents_only);
+    EXPECT_EQ(lean_restored.agents.size(), original.agents.size());
+    EXPECT_TRUE(lean_restored.projectiles.empty());
+    EXPECT_TRUE(lean_restored.explosions.empty());
+
+    SnapshotSections full_sections{};
+    std::vector<std::byte> const full = serializeWorldState(original, SnapshotSections::k_full);
+    WorldState const full_restored = deserializeWorldState(full, &full_sections);
+    EXPECT_EQ(full_sections, SnapshotSections::k_full);
+    EXPECT_EQ(signature(full_restored), signature(original));
+
+    // The lean encoding is smaller -- it carries no projectile/explosion bodies.
+    EXPECT_LT(lean.size(), full.size());
+}
+
 TEST(SerializationTest, WorldInputRoundTrips) {
     WorldInput original;
     PlayerInputState ego;
