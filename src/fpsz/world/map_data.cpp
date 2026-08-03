@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -23,9 +24,6 @@ namespace {
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
 //     grid_width*grid_height bytes: uint8 cell_kind (0 surface, 1 hole)
-//     uint32  wall_count
-//     per wall (ascending by cell):
-//       uint32 cell, float bottom_m, float top_m, float normal_x/y/z
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
@@ -34,6 +32,19 @@ namespace {
 //     double  thickness_mm
 //     uint8   arc_edge
 //     double  sweep_start_rad
+//   uint32    region_count
+//   per region:
+//     uint8   shape, uint8 sign, uint8 extent
+//     uint32  base_layer
+//     11x double  z_min_mm, z_max_mm, center_x/y_mm, radius_mm,
+//                 ax/ay/bx/by_mm, half_width_mm
+//     uint32  first_point, point_count
+//   uint32    region_point_count
+//   per point: double x_mm, double y_mm
+//   uint32    region_index_offset_count
+//   per offset: uint32
+//   uint32    region_index_id_count
+//   per id: uint32
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a
@@ -97,15 +108,6 @@ void saveMap(GameMap const& map, std::string const& path) {
                                           : static_cast<std::uint8_t>(CellKind::k_surface);
             writeRaw(out, kind);
         }
-        writeRaw(out, static_cast<std::uint32_t>(layer.walls.size()));
-        for (WallCell const& wall : layer.walls) {
-            writeRaw(out, wall.cell);
-            writeRaw(out, wall.bottom_m);
-            writeRaw(out, wall.top_m);
-            writeRaw(out, wall.normal_x);
-            writeRaw(out, wall.normal_y);
-            writeRaw(out, wall.normal_z);
-        }
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.structures.size()));
@@ -126,6 +128,38 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, static_cast<std::uint8_t>(s.arc_edge));
         writeRaw(out, s.sweep_start_rad);
     }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.regions.size()));
+    for (Region const& r : map.regions) {
+        writeRaw(out, static_cast<std::uint8_t>(r.shape));
+        writeRaw(out, static_cast<std::uint8_t>(r.sign));
+        writeRaw(out, static_cast<std::uint8_t>(r.extent));
+        writeRaw(out, r.base_layer);
+        writeRaw(out, r.z_min_mm);
+        writeRaw(out, r.z_max_mm);
+        writeRaw(out, r.center_x_mm);
+        writeRaw(out, r.center_y_mm);
+        writeRaw(out, r.radius_mm);
+        writeRaw(out, r.ax_mm);
+        writeRaw(out, r.ay_mm);
+        writeRaw(out, r.bx_mm);
+        writeRaw(out, r.by_mm);
+        writeRaw(out, r.half_width_mm);
+        writeRaw(out, r.first_point);
+        writeRaw(out, r.point_count);
+    }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.region_points.size()));
+    for (RegionPoint const& p : map.region_points) {
+        writeRaw(out, p.x_mm);
+        writeRaw(out, p.y_mm);
+    }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.region_index_offsets.size()));
+    for (std::uint32_t v : map.region_index_offsets) writeRaw(out, v);
+    writeRaw(out, static_cast<std::uint32_t>(map.region_index_ids.size()));
+    for (std::uint32_t v : map.region_index_ids) writeRaw(out, v);
+
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
 
@@ -167,17 +201,6 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, kind);
             layer.kinds[i] = static_cast<CellKind>(kind);
         }
-        std::uint32_t wall_count = 0;
-        readRaw(in, wall_count);
-        layer.walls.resize(wall_count);
-        for (WallCell& wall : layer.walls) {
-            readRaw(in, wall.cell);
-            readRaw(in, wall.bottom_m);
-            readRaw(in, wall.top_m);
-            readRaw(in, wall.normal_x);
-            readRaw(in, wall.normal_y);
-            readRaw(in, wall.normal_z);
-        }
     }
 
     std::uint32_t structure_count = 0;
@@ -206,15 +229,52 @@ GameMap loadMap(std::string const& path) {
         s.arc_edge = static_cast<ArcEdge>(edge);
         readRaw(in, s.sweep_start_rad);
     }
+
+    std::uint32_t region_count = 0;
+    readRaw(in, region_count);
+    map.regions.resize(region_count);
+    for (Region& r : map.regions) {
+        std::uint8_t shape = 0, sign = 0, extent = 0;
+        readRaw(in, shape);
+        readRaw(in, sign);
+        readRaw(in, extent);
+        r.shape = static_cast<RegionShape>(shape);
+        r.sign = static_cast<RegionSign>(sign);
+        r.extent = static_cast<RegionExtent>(extent);
+        readRaw(in, r.base_layer);
+        readRaw(in, r.z_min_mm);
+        readRaw(in, r.z_max_mm);
+        readRaw(in, r.center_x_mm);
+        readRaw(in, r.center_y_mm);
+        readRaw(in, r.radius_mm);
+        readRaw(in, r.ax_mm);
+        readRaw(in, r.ay_mm);
+        readRaw(in, r.bx_mm);
+        readRaw(in, r.by_mm);
+        readRaw(in, r.half_width_mm);
+        readRaw(in, r.first_point);
+        readRaw(in, r.point_count);
+    }
+
+    std::uint32_t region_point_count = 0;
+    readRaw(in, region_point_count);
+    map.region_points.resize(region_point_count);
+    for (RegionPoint& p : map.region_points) {
+        readRaw(in, p.x_mm);
+        readRaw(in, p.y_mm);
+    }
+
+    std::uint32_t offset_count = 0;
+    readRaw(in, offset_count);
+    map.region_index_offsets.resize(offset_count);
+    for (std::uint32_t& v : map.region_index_offsets) readRaw(in, v);
+    std::uint32_t id_count = 0;
+    readRaw(in, id_count);
+    map.region_index_ids.resize(id_count);
+    for (std::uint32_t& v : map.region_index_ids) readRaw(in, v);
+
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;
-}
-
-WallCell const* findWallCell(MapLayer const& layer, std::uint32_t cell) {
-    auto const it = std::lower_bound(layer.walls.begin(), layer.walls.end(), cell,
-                                     [](WallCell const& w, std::uint32_t c) { return w.cell < c; });
-    if (it == layer.walls.end() || it->cell != cell) return nullptr;
-    return &*it;
 }
 
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
@@ -317,6 +377,76 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
         }
     }
     return best_mm * mm;
+}
+
+RegionAabbMm regionAabbMm(Region const& region, std::vector<RegionPoint> const& points) {
+    switch (region.shape) {
+        case RegionShape::k_circle:
+            return {region.center_x_mm - region.radius_mm, region.center_x_mm + region.radius_mm,
+                    region.center_y_mm - region.radius_mm, region.center_y_mm + region.radius_mm};
+        case RegionShape::k_wall:
+            return {std::min(region.ax_mm, region.bx_mm) - region.half_width_mm,
+                    std::max(region.ax_mm, region.bx_mm) + region.half_width_mm,
+                    std::min(region.ay_mm, region.by_mm) - region.half_width_mm,
+                    std::max(region.ay_mm, region.by_mm) + region.half_width_mm};
+        case RegionShape::k_polygon: {
+            RegionAabbMm box{
+                std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+            for (std::uint32_t i = 0; i < region.point_count; ++i) {
+                RegionPoint const& p = points.at(region.first_point + i);
+                box.min_x_mm = std::min(box.min_x_mm, p.x_mm);
+                box.max_x_mm = std::max(box.max_x_mm, p.x_mm);
+                box.min_y_mm = std::min(box.min_y_mm, p.y_mm);
+                box.max_y_mm = std::max(box.max_y_mm, p.y_mm);
+            }
+            return box;
+        }
+    }
+    return {};
+}
+
+void buildRegionIndex(GameMap* map) {
+    map->region_index_ids.clear();
+    if (map->layers.empty()) {
+        map->region_index_offsets.assign(1, 0);
+        return;
+    }
+
+    MapLayer const& grid = map->layers.at(0);
+    std::size_t const cells = static_cast<std::size_t>(grid.grid_width) * grid.grid_height;
+    std::vector<std::vector<std::uint32_t>> per_cell(cells);
+
+    double const half_cell_mm = map->cell_size_m * 1000.0 / 2.0;
+    double const width_mm = map->width_m * 1000.0;
+    double const depth_mm = map->depth_m * 1000.0;
+
+    for (std::uint32_t r_idx = 0; r_idx < static_cast<std::uint32_t>(map->regions.size());
+         ++r_idx) {
+        RegionAabbMm const box = regionAabbMm(map->regions[r_idx], map->region_points);
+        for (std::uint32_t iy = 0; iy < grid.grid_height; ++iy) {
+            double const cy = static_cast<double>(iy) * map->cell_size_m * 1000.0 - depth_mm / 2.0;
+            if (box.min_y_mm > cy + half_cell_mm || box.max_y_mm < cy - half_cell_mm) continue;
+            for (std::uint32_t ix = 0; ix < grid.grid_width; ++ix) {
+                double const cx =
+                    static_cast<double>(ix) * map->cell_size_m * 1000.0 - width_mm / 2.0;
+                if (box.min_x_mm > cx + half_cell_mm || box.max_x_mm < cx - half_cell_mm) continue;
+                per_cell[static_cast<std::size_t>(iy) * grid.grid_width + ix].push_back(r_idx);
+            }
+        }
+    }
+
+    map->region_index_offsets.assign(cells + 1, 0);
+    std::uint32_t offset = 0;
+    for (std::size_t c = 0; c < cells; ++c) {
+        map->region_index_offsets[c] = offset;
+        offset += static_cast<std::uint32_t>(per_cell[c].size());
+    }
+    map->region_index_offsets[cells] = offset;
+    map->region_index_ids.reserve(offset);
+    for (std::size_t c = 0; c < cells; ++c) {
+        for (std::uint32_t id : per_cell[c]) map->region_index_ids.push_back(id);
+    }
 }
 
 }  // namespace fpsz

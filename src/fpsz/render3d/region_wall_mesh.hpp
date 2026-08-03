@@ -1,0 +1,58 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "src/fpsz/render3d/terrain_mesh.hpp"
+#include "src/fpsz/world/map_data.hpp"
+
+// Pure region wall mesh builder for the 3D render path.
+//
+// Self-contained geometry kernel (no SDL, no ImGui, no mp-units, no I/O): every
+// vertical face in the game is the extrusion of a region's own plan-view
+// boundary loop (world/volume_sample.hpp's regionBoundaryLoop) between the
+// interpolated heights of the two faces it connects -- exact at any curvature,
+// because it is literally the same analytic curve the sim's solidIntervals/
+// nearestBoundaries consume, tessellated once and shared with
+// terrain_mesh.cpp's region surface clip. Output is in the same TerrainVertex
+// layout terrain/structure meshes use, so it uploads through the same pass
+// with zero renderer changes.
+//
+// Orientation follows Region::sign: a k_void region (a shaft) has its rock
+// OUTSIDE the footprint, so the visible face points INWARD (toward the loop's
+// own interior); a k_solid region (a divider) has its rock AS the footprint,
+// so the visible face points OUTWARD. Getting this backwards culls the wall
+// from the side the player is actually on (see BoundaryLoopVertex's own normal
+// convention: shape-outward, before this sign flip).
+//
+// Winding is CCW as seen from the visible face's normal, one quad per
+// consecutive loop segment (flat-shaded: all 4 vertices of a quad carry that
+// segment's own normal, matching terrain_mesh's coincident-layer convention).
+// Each quad vertex uses ITS OWN loop vertex's resolved z (never a value shared
+// across the segment's two endpoints) -- a wall over undulating terrain
+// follows it exactly instead of cutting a flat chord that gaps below the low
+// end or clips into rock at the high one.
+//
+// A k_solid region's own top and/or bottom gets a fan-triangulated cap from
+// the loop (over its centroid) wherever that face is floating rather than
+// coinciding with a real layer surface terrain_mesh already draws -- a
+// k_layer_gap solid needs neither (both ends ARE layer surfaces); a
+// k_layer_offset solid needs a top always, a bottom only when z_min_mm != 0;
+// a k_z_span solid needs both. Valid for any convex footprint (circle,
+// wall/capsule); a concave polygon's fan could wind wrong on a reflex corner,
+// the same known gap as polygon clipping end-to-end (see ISSUES.md).
+
+namespace fpsz::render3d {
+
+struct RegionWallMesh {
+    std::vector<TerrainVertex> vertices;
+    std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle
+};
+
+// Builds the combined wall mesh for every region in `map.regions`, tessellated
+// at `arc_length_mm` (see regionBoundaryLoop). A region whose loop is
+// unresolvable (a degenerate span somewhere on its boundary) contributes no
+// geometry. Returns an empty mesh when there are no regions.
+[[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
+
+}  // namespace fpsz::render3d

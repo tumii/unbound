@@ -49,29 +49,32 @@
 //   positions).
 //
 // ---------------------------------------------------------------------------
-// Holes and walls (world/map_data.hpp), which only layers above 0 carry:
+// Holes (world/map_data.hpp), which only layers above 0 carry:
 //
 // * k_hole is a NO-SURFACE gap whose height is NaN. It emits no vertex at
 //   all, and any of the four cells around a quad being a hole drops that
 //   quad -- so no NaN ever reaches a vertex, an index, or a chunk's bounds.
 //   The same guard rejects a non-finite height under any other kind.
 //
-// * A WallCell's face lies on the BOUNDARY of the cell's owned square, not
-//   at its lattice point: the tightest plane carrying the baked horizontal
-//   normal `n` that still contains that square, i.e. offset half a cell along
-//   n by `half_cell * (|n.x| + |n.y|)`. That square is also exactly how far
-//   the sim's nearest-column rule supports a body past the rim lattice point
-//   (world/layer_sample.hpp), so drawing to the plane draws the ledge you can
-//   actually stand on. Two pieces of geometry follow:
-//     - a rim lattice point -- one carrying either END of a wall, so both the
-//       layer holding its bottom and the layer holding its top -- is pushed
-//       onto that plane, so the slab's edge, the wall quad and the slab's
-//       underside all meet there and a shaft lining is watertight. It keeps
-//       its own SURFACE normal, so the ledge shades as the floor it is;
-//     - the record emits one vertical quad spanning [bottom_m, top_m], half a
-//       cell wide either side along the plane's horizontal tangent, drawn once
-//       on the layer that owns the record. Its four vertices carry the baked
-//       wall normal, and the quad is wound CCW seen from +n.
+// ---------------------------------------------------------------------------
+// Region surface clipping (world/region.hpp, world/volume_sample.hpp):
+//
+// A `k_void`, `k_layer_gap` region (a shaft through a slab) carves a hole in
+// BOTH slab faces it connects -- base_layer's top and base_layer+1's bottom.
+// A cell straddling the region's plan-view boundary is clipped against that
+// boundary rather than dropped or drawn whole: the cell polygon is walked
+// corner to corner, and wherever the walk crosses the boundary it detours
+// through the region's OWN tessellated boundary loop (region_wall_mesh.hpp)
+// rather than a straight chord, so the clipped surface's edge and the
+// boundary loop's wall extrusion are built from the identical vertices --
+// one source for both, the watertightness mitigation. A cell whose boundary
+// crossings are not a single simple entry/exit pair (the loop biting the same
+// cell more than once) is never dropped: `emitClippedCell` halves it into 4
+// and recurses, so any crossing pattern eventually lands in a cell simple
+// enough to clip exactly. At a fixed recursion depth it FAILS CLOSED --
+// drawing the sub-cell unclipped (an overhang past the true boundary) rather
+// than attempting one more clip that keeps proving ambiguous, so no cell's
+// area can ever silently vanish.
 // ---------------------------------------------------------------------------
 
 namespace fpsz::render3d {

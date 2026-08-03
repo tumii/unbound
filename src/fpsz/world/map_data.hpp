@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/world/region.hpp"
 #include "src/fpsz/world/structure_primitive.hpp"
 
 namespace fpsz {
@@ -23,32 +24,12 @@ struct GroundSample {
 
 // A cell's role within its layer. The heightfield stores one horizontal surface
 // per cell; the one thing it cannot express is a NO-SURFACE hole (a gap in a
-// slab). Vertical faces are not cell kinds -- they are WallCell records, so a
-// cell's normal always means its surface normal. Layer 0 is always k_surface.
+// slab). Vertical faces are never cell kinds -- every vertical face in the game
+// is a region's boundary (world/region.hpp), extruded by the renderer from the
+// same analytic curve the sim queries. Layer 0 is always k_surface.
 enum class CellKind : std::uint8_t {
     k_surface = 0,  // ordinary horizontal surface at height_m (normal points up)
     k_hole = 1,     // NO-SURFACE gap; height_m is NaN
-};
-
-// One vertical face lining an opening (the skiable side of a shaft), held in a
-// sparse list rather than in the cell grid so a rim cell keeps BOTH its walkable
-// top and its wall.
-//
-// A record is self-contained -- cell, span and normal are the whole face, so
-// nothing has to be inferred from a paired cell on a neighbouring layer -- and
-// carries a full three-component normal rather than an assumed-horizontal pair,
-// so a non-vertical face costs no format change.
-//
-// Invariant the sim relies on: `normal` is a unit vector with `normal_z == 0`.
-// map_compile enforces it; layer_contact's plane solve and its cell-boundary
-// offset would silently flatten a tilted one.
-struct WallCell {
-    std::uint32_t cell = 0;  // row-major index into the owning layer's grid
-    float bottom_m = 0.0f;   // lower end of the face's vertical span
-    float top_m = 0.0f;      // upper end
-    float normal_x = 1.0f;   // outward unit normal, pointing into the opening
-    float normal_y = 0.0f;
-    float normal_z = 0.0f;
 };
 
 // One heightmap layer: a regular grid of baked height + normal samples
@@ -61,12 +42,7 @@ struct MapLayer {
     std::vector<float> heights_m;      // grid_width * grid_height
     std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
     std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
-    std::vector<WallCell> walls;       // sorted ascending by cell, one per cell
 };
-
-// The wall face at `cell` on `layer`, or nullptr where it has none. Binary
-// search over the sorted record list -- the sim probes this per column per tick.
-[[nodiscard]] WallCell const* findWallCell(MapLayer const& layer, std::uint32_t cell);
 
 // An entire map: physical extent + one or more height layers + the structure
 // primitives (verticals/overhangs the single-valued heightfield cannot hold).
@@ -76,7 +52,42 @@ struct GameMap {
     double cell_size_m = 0.0;
     std::vector<MapLayer> layers;
     std::vector<StructurePrimitive> structures;
+
+    std::vector<Region> regions;
+    std::vector<RegionPoint> region_points;  // shared vertex pool for polygon regions
+
+    // Per-cell region index (a bake product, not hand-populated): the ascending
+    // ids of regions overlapping grid cell c's square live at
+    // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
+    // Grid geometry matches every layer's grid -- layers share one
+    // width/height/cell size by construction, so layer 0's grid stands for all
+    // of them. Empty (offsets size 0) until buildRegionIndex populates it.
+    std::vector<std::uint32_t> region_index_offsets;
+    std::vector<std::uint32_t> region_index_ids;
 };
+
+// Axis-aligned bounding box (world millimetres) of a region's plan-view
+// shape. Exact for k_circle/k_wall/k_polygon (their true footprint extent),
+// not a further approximation -- the conservative step is using this box in
+// place of the exact shape when testing cell overlap (buildRegionIndex).
+struct RegionAabbMm {
+    double min_x_mm = 0.0;
+    double max_x_mm = 0.0;
+    double min_y_mm = 0.0;
+    double max_y_mm = 0.0;
+};
+
+[[nodiscard]] RegionAabbMm regionAabbMm(Region const& region,
+                                        std::vector<RegionPoint> const& points);
+
+// Rebuilds GameMap::region_index_offsets/region_index_ids from
+// GameMap::regions (and region_points) against layer 0's grid. Conservative:
+// a cell is included whenever its square overlaps a region's AABB
+// (regionAabbMm), even where the exact shape does not reach that cell -- a
+// false positive costs a wasted lookup downstream, never a missed region.
+// Call after mutating regions/region_points; map_compile and
+// testing/map_fixtures.hpp both do.
+void buildRegionIndex(GameMap* map);
 
 // Loads a .fpsmap file written by SaveMap(). Throws std::runtime_error on
 // any read/format error.

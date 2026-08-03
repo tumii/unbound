@@ -1,0 +1,198 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "src/fpsz/core/units.hpp"
+#include "src/fpsz/core/vec3.hpp"
+#include "src/fpsz/physics/surface_contact.hpp"
+#include "src/fpsz/physics/volume.hpp"
+#include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/volume_sample.hpp"
+
+namespace fpsz {
+
+// One horizontal map face a body resolves against: its height and the unit
+// normal oriented to point AT the body, so a ceiling's arrives pointing down.
+// Normals are the baked values, never recomputed.
+struct VolumePlane {
+    MilliMeterF64 height_mm = 0.0 * mm;
+    Vec3<double> normal{0.0, 0.0, 1.0};
+};
+
+// The solid volume bounding a body at one world column -- the sim-side half of
+// the geometry/classification split world/volume_sample draws.
+//
+// `ground` is the top of the interval bearing the body: the stand/ski surface.
+// It is absent only where the column is unbounded solid rock, which offers
+// nothing to stand on at all.
+//
+// `ceiling` is the bottom of the interval above the bearing one. It blocks and
+// is never stood on. A column whose intervals have merged -- a cavern ceiling
+// descended onto its floor -- has no ceiling because it has no void left; it is
+// rock straight through, and the bearing face is that rock's own top.
+//
+// `face` identifies the bearing face, so a second classify in the same tick can
+// pass it back as `prev_face` and keep support continuous across the tick.
+// Never serialized.
+//
+// A region-free single-layer map presents exactly one interval, so `ground`
+// reproduces sampleGround's height and normal bit for bit and `ceiling` is
+// never set: terrain behavior is unchanged by construction.
+struct VolumeContact {
+    std::optional<VolumePlane> ground;
+    std::optional<VolumePlane> ceiling;
+    std::optional<FaceId> face;
+};
+
+// Classifies the column under `disc` for a body whose own reference point (a
+// capsule's feet, a sphere's centre) is at `z_mm`; the caller applies its own
+// clearance to the returned faces.
+//
+// `prev_face` is the face already bearing the body. A caller that classifies a
+// DESTINATION column against the body's start-of-tick z should pass it, so a
+// body carried onto higher ground keeps standing on the surface it is walking
+// on instead of reading as being under the slab above it.
+//
+// Pure -- a function of (map, query) only, so step() stays deterministic.
+VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
+                                    MilliMeterF64 z_mm,
+                                    std::optional<FaceId> prev_face = std::nullopt);
+
+// How much taller a body of `body_height` is than the void between layer
+// `floor_layer` and the layer directly above it at one column: positive means
+// the body does not fit there and the column blocks it laterally.
+//
+// Read from the two layers' own heights, never from the merged solid intervals:
+// layer heights are total, so this stays continuous -- and keeps growing --
+// past the column where the two faces cross and the merged model has no bounds
+// left to report. A column with no layer above `floor_layer` (or a non-finite
+// one) is unbounded above and reports exactly zero: it fits, but it can never
+// open a column that does not. A single-layer map therefore reports zero
+// everywhere and provably never enters the pinch path.
+[[nodiscard]] MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer,
+                                       MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                                       MilliMeterF64 body_height);
+
+// The lateral block a converging column imposes on one tick's horizontal
+// motion. A wedge cannot be resolved by a push-out along a face normal -- a
+// push-out still leaves the tangential slide that carried the body in -- so the
+// motion is clipped where the void first closes to less than the body instead.
+//
+// `travel` is the fraction of the tick's horizontal motion the body may spend,
+// solved closed form on the two endpoint depths, so a body is caught at any
+// speed without substepping; it is meaningless when `blocked` is false. A body
+// that already does not fit keeps the depth it started with and is held exactly
+// where it is (travel 0), never pushed out: that is what makes a converging
+// cavern enclose rather than eject.
+struct PinchClip {
+    bool blocked = false;
+    double travel = 1.0;
+};
+
+[[nodiscard]] PinchClip clipPinch(MilliMeterF64 start_depth, MilliMeterF64 end_depth);
+
+// True iff `z_mm` is inside the solid set at one column -- the column offers no
+// void at that height at all. `tolerance_mm` insets both bounds of every
+// interval, so a body resting exactly on a face (authoritative z is a whole
+// millimetre, a face's height is continuous) never reads as buried in it.
+[[nodiscard]] bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                               MilliMeterF64 z_mm, MilliMeterF64 tolerance_mm);
+
+// The cylinder an upright body at `feet` presents to region boundaries: its own
+// radius over the z span it occupies, INSET by the grounded tolerance at both
+// ends. The inset is bearingFace's rest-tolerance argument restated laterally:
+// authoritative z is a whole millimetre while a region's span bound is
+// continuous, so without it a body resting exactly on a region's top reads as
+// being inside that region and gets shoved sideways off it.
+FootprintCylinder bodyCylinder(Vec3<Length> const& feet, Length radius, Length rise);
+
+// One region boundary a body must be pushed out of: the horizontal outward unit
+// normal (from the solid toward the body) and how far along it the body must
+// move to separate.
+struct BoundaryPush {
+    Vec3<double> normal{1.0, 0.0, 0.0};
+    Length penetration{};
+};
+
+// Every region boundary `cylinder` is in contact with, as push-outs, in map
+// (region) order for deterministic resolution. Two-sided by construction: a
+// solid region resolves a body on either side of it, since the boundary curve
+// is the same curve from both. A body whose centre is more than its own radius
+// deep inside a solid is skipped -- that body is embedded, not in lateral
+// contact, and classifyVolumeContact's bearing face is what lifts it out.
+//
+// A body dipped into a solid region's EXPOSED top by less than its lateral
+// penetration is skipped too: it is landing on that top, and the interval
+// clamp's lift is the smaller resolution (least penetration, as everywhere
+// else). Without it a region's top is not a standable surface at all -- every
+// landing off its centreline is ejected sideways off the edge instead. A top
+// buried under more rock is never a landing and still resolves laterally.
+// Pure -- a function of (map, cylinder) only.
+std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder);
+
+// Which kind of analytic face bore the body. The two latches these drive
+// (PlayerState::structure_supported / wall_supported) stay separate: each is
+// its own hysteresis input.
+enum class SupportedFaceKind : std::uint8_t {
+    k_structure = 0,
+    k_region = 1,
+};
+
+// An analytic face classified as skiable SUPPORT this tick: the outward unit
+// normal of the face ridden, its contact height (which breaks the competition
+// against terrain ground), and the body-to-face gap (0 in contact or deeper;
+// step()'s gap-tracking spring closes it). Only `supported` is meaningful when
+// it is false.
+struct FaceSupport {
+    bool supported = false;
+    SupportedFaceKind kind = SupportedFaceKind::k_structure;
+    Vec3<double> normal{0.0, 0.0, 1.0};
+    double height_mm = 0.0;
+    double gap_mm = 0.0;
+};
+
+// Last tick's attach latch per face kind -- separate inputs, never one bool.
+struct FaceAttachState {
+    bool structure = false;
+    bool region = false;
+};
+
+// The one support gate every analytic face passes, structure primitive and
+// region boundary alike -- geometry only, so whether an attachment can HOLD
+// stays step()'s dynamics job (the impact resolution refuses a grab that would
+// rebound off; the adhesion budget drops a ride whose face curves away).
+//
+//  * walking (not actively skiing): the face supports only within
+//    k_walk_support_cos of +z AND in true contact (k_ground_epsilon_mm) -- a
+//    body must never hover with gravity cancelled above a face. A region
+//    boundary is vertical, so it is never walkable.
+//  * actively skiing (`ski_held`): the angle cap drops and any contacted face
+//    is support, so a pipe wall or a shaft wall becomes ridable.
+//  * distance hysteresis: a fresh attach needs k_support_attach_mm, an
+//    already-attached one (`was_attached`) holds out to k_support_detach_mm.
+//  * grab refusal: a fresh attach refuses an overhang
+//    (k_attach_overhang_slack); a continued ride has no angle cap.
+[[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm,
+                                    bool ski_held, bool was_attached);
+
+// Whether any analytic face supports the upright capsule whose feet are at
+// `feet` -- one classification over structure primitives and region boundaries,
+// sharing faceSupportsBody's rules and constants.
+//
+// A structure face wins whenever it qualifies (deepest contact among them); a
+// region boundary is vertical and can only ever bear a body nothing else bears,
+// which is what `allow_region` says -- the caller alone knows about terrain
+// support. Among region boundaries the nearest wins. Pure.
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
+                                bool ski_held, FaceAttachState const& was_attached,
+                                bool allow_region);
+
+// Whether a map has any analytic region boundary at all. A region-free map has
+// none, so its bodies provably never enter the boundary sweep, the push-out or
+// the region half of the face-support classification -- which is what keeps
+// plain terrain byte-identical.
+[[nodiscard]] bool mapHasRegionBoundaries(GameMap const& map);
+
+}  // namespace fpsz

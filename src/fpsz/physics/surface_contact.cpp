@@ -5,6 +5,7 @@
 
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
+#include "src/fpsz/physics/volume_contact.hpp"
 
 namespace fpsz {
 
@@ -64,24 +65,9 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
 
         double const inflated_pen_mm = penetration.numerical_value_in(mm);
         double const gap_mm = k_support_detach_mm - inflated_pen_mm;
-
-        // Walking support (a roof/ramp under +z) grounds only in true contact --
-        // the terrain-tight epsilon, so a body doesn't hover with gravity
-        // cancelled above the face (that would jitter, the very thing the
-        // classification must avoid). Skiing support uses the wider attach/
-        // detach mm band instead (fresh attach within attach, held within
-        // detach): a curved pipe's discrete surface can sit a few mm off, and
-        // here gravity is tangential down the face, so the band never floats
-        // the body the way a horizontal roof would. The angle gate is separate
-        // (below) -- distance and angle are independent conditions.
-        bool const walk_support = normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
-        bool const ski_dist_ok = was_attached || gap_mm <= k_support_attach_mm;
-        // Angle gate: a fresh grip refuses anything past vertical. A continued
-        // ride has no angle cap -- step()'s adhesion budget decides whether the
-        // attachment can still hold the body there.
-        bool const angle_ok = was_attached || normal.z >= -k_attach_overhang_slack;
-        bool const ski_support = ski_held && ski_dist_ok && angle_ok;
-        if (!walk_support && !ski_support) continue;
+        // The one gate every analytic face passes, structure or region boundary
+        // (volume_contact.hpp): band, walk cutoff, fresh-grab overhang refusal.
+        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached)) continue;
 
         if (inflated_pen_mm > best_penetration_mm) {
             best_penetration_mm = inflated_pen_mm;

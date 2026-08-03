@@ -7,11 +7,11 @@
 #include "src/fpsz/core/angle.hpp"
 #include "src/fpsz/physics/collision.hpp"
 #include "src/fpsz/physics/constants.hpp"
-#include "src/fpsz/physics/layer_contact.hpp"
 #include "src/fpsz/physics/physics_world.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/surface_contact.hpp"
+#include "src/fpsz/physics/volume_contact.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 
 namespace fpsz {
@@ -240,12 +240,81 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    // Map faces, across every layer: the surface below stops a falling round and
-    // the ceiling above a rising one, so a shot at a slab detonates on it
-    // instead of flying through solid rock. Classified at the START-of-tick z,
-    // so a fast round is judged against the faces bounding the gap it was
-    // travelling in rather than the ones it ended up between.
-    LayerContact const contact = classifyLayerContact(map, new_pos.x, new_pos.y, prev_pos.z);
+    // Region boundaries stop a round laterally the way the faces below stop it
+    // vertically, so a shot fired across a shaft buries itself in the rim
+    // instead of passing through solid rock. Swept in closed form, so a chaingun
+    // tracer (metres per tick) cannot cross one between ticks. Resolved BEFORE
+    // the vertical clamps so those read the column the round actually ends in:
+    // clamping first would depenetrate a round against rock it never reaches. A
+    // region-free map never enters here.
+    if (mapHasRegionBoundaries(map)) {
+        FootprintCylinder cylinder;
+        cylinder.x_mm = prev_pos.x;
+        cylinder.y_mm = prev_pos.y;
+        cylinder.radius_mm = radius;
+        cylinder.z_bottom_mm = std::min(prev_pos.z, new_pos.z) - radius;
+        cylinder.z_top_mm = std::max(prev_pos.z, new_pos.z) + radius;
+        BoundarySweep const sweep = sweepBoundaries(map, cylinder, new_pos.x, new_pos.y);
+        // A vertical face constrains horizontal motion only; the fall stays with
+        // the ground/ceiling resolution below.
+        if (sweep.hit && sweep.travel > 0.0) {
+            new_pos.x = prev_pos.x + (new_pos.x - prev_pos.x) * sweep.travel;
+            new_pos.y = prev_pos.y + (new_pos.y - prev_pos.y) * sweep.travel;
+        }
+        cylinder.x_mm = new_pos.x;
+        cylinder.y_mm = new_pos.y;
+        cylinder.z_bottom_mm = new_pos.z - radius;
+        cylinder.z_top_mm = new_pos.z + radius;
+        for (BoundaryPush const& push : boundaryPushOuts(map, cylinder)) {
+            new_pos = new_pos + push.normal * push.penetration;
+            hit_something = true;
+            if (should_bounce) new_v = resolveWallImpact(new_v, push.normal, physics.restitution);
+        }
+    }
+
+    // Its own centre column, with no footprint: footprint-aware support is a
+    // rule about a body STANDING, and would leave a round hovering beside a rim.
+    VolumeContact const start_contact =
+        classifyVolumeContact(map, FootprintDisc{prev_pos.x, prev_pos.y, 0.0 * mm}, prev_pos.z);
+
+    // A cavern converging shut is a wedge, and a wedge has no push-out -- the
+    // same rule step() applies to the capsule, read here against the round's own
+    // vertical extent (a sphere's diameter), so a small round is stopped exactly
+    // where the void closes to less than IT rather than where it closes to less
+    // than a player. Clipped ahead of the vertical clamps below, which therefore
+    // only ever run on a column the round fits as well as it did at tick start.
+    if (start_contact.face.has_value() && start_contact.face->origin == FaceOrigin::k_layer) {
+        MilliMeterF64 const body_height = radius * 2.0;
+        PinchClip const clip = clipPinch(
+            pinchDepth(map, start_contact.face->index, prev_pos.x, prev_pos.y, body_height),
+            pinchDepth(map, start_contact.face->index, new_pos.x, new_pos.y, body_height));
+        if (clip.blocked) {
+            Length const lateral_x = new_pos.x - prev_pos.x;
+            Length const lateral_y = new_pos.y - prev_pos.y;
+            new_pos.x = prev_pos.x + lateral_x * clip.travel;
+            new_pos.y = prev_pos.y + lateral_y * clip.travel;
+            hit_something = true;
+            double const lateral_mm =
+                std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
+            if (should_bounce && lateral_mm > 0.0) {
+                new_v = resolveWallImpact(
+                    new_v,
+                    Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                 -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0},
+                    physics.restitution);
+            }
+        }
+    }
+
+    // The solid volume of the column: the interval top below stops a falling
+    // round and the interval bottom above a rising one, so a shot at a slab
+    // detonates on it instead of flying through solid rock. Classified at the
+    // START-of-tick z, so a fast round is judged against the faces bounding the
+    // gap it was travelling in rather than the ones it ended up between, and
+    // against the face that already bore it, so a round carried over higher
+    // ground is not read as being under the slab above it.
+    VolumeContact const contact = classifyVolumeContact(
+        map, FootprintDisc{new_pos.x, new_pos.y, 0.0 * mm}, prev_pos.z, start_contact.face);
     if (contact.ceiling && new_pos.z > contact.ceiling->height_mm - radius) {
         new_pos.z = contact.ceiling->height_mm - radius;
         hit_something = true;
@@ -253,35 +322,25 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             new_v = resolveImpactVelocity(new_v, contact.ceiling->normal, physics.restitution);
         }
     }
-    if (new_pos.z < contact.ground.height_mm + radius) {
-        new_pos.z = contact.ground.height_mm + radius;
+    if (contact.ground && new_pos.z < contact.ground->height_mm + radius) {
+        new_pos.z = contact.ground->height_mm + radius;
         hit_something = true;
         if (should_bounce) {
-            new_v = resolveImpactVelocity(new_v, contact.ground.normal, physics.restitution);
+            new_v = resolveImpactVelocity(new_v, contact.ground->normal, physics.restitution);
         }
     }
 
-    // Shaft walls stop a round laterally the way the faces above stop it
-    // vertically, so a shot fired across a shaft buries itself in the rim
-    // instead of passing through solid rock. Swept, so a chaingun tracer (metres
-    // per tick) cannot cross a rim cell between ticks. Layer 0 is all-surface by
-    // the format's guarantee, so a single-layer map never enters here.
-    if (map.layers.size() > 1) {
-        WallFootprint const footprint{radius, radius, radius};
-        double wall_hit_t = 0.0;
-        std::vector<WallContact> const walls =
-            sweepWallContacts(map, prev_pos, new_pos, footprint, &wall_hit_t);
-        // A vertical face constrains horizontal motion only; the fall stays with
-        // the ground/ceiling resolution above.
-        if (wall_hit_t > 0.0) {
-            new_pos.x = prev_pos.x + (new_pos.x - prev_pos.x) * wall_hit_t;
-            new_pos.y = prev_pos.y + (new_pos.y - prev_pos.y) * wall_hit_t;
-        }
-        for (WallContact const& wall : walls) {
-            new_pos = new_pos + wall.normal * wall.penetration;
-            hit_something = true;
-            if (should_bounce) new_v = resolveWallImpact(new_v, wall.normal, physics.restitution);
-        }
+    // Containment backstop: a round whose settled centre is inside the column's
+    // solid set has entered rock, and no clamp can put it anywhere legitimate --
+    // the bearing face of a column with no void left is the top of the rock
+    // itself, tens of metres away. So it is held where it started and counted as
+    // a map impact (an exploding kind therefore detonates), never carried
+    // through to the far side. Held, never ejected, exactly as the pinch holds a
+    // body that already does not fit.
+    if (insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm)) {
+        new_pos = prev_pos;
+        hit_something = true;
+        if (should_bounce) new_v = Vec3<Speed>{};
     }
 
     // Solid structures collide like terrain: sweep the sphere (bottom == top)

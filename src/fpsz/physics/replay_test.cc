@@ -10,6 +10,7 @@
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/region.hpp"
 
 // Locks in the core determinism property stepWorld() exists to provide: a
 // recorded (initial WorldState + per-tick WorldInput) stream re-simulates to
@@ -405,15 +406,14 @@ TEST(ReplayTest, UnreachableLayersLeaveTrajectoryByteIdentical) {
     }
 }
 
-// A slab pierced by one walled shaft, over makeFlatMap's terrain: a 5x5 grid of
-// 8 m cells centred on world (0, 0), the hole at the middle cell, and a wall
-// record on each of its four orthogonal rim cells whose baked normal points
-// into the opening. The slab is deep so the walls span a z range worth riding.
+// A slab pierced by one round shaft, over makeFlatMap's terrain: a 5x5 grid of
+// 8 m cells centred on world (0, 0), with a circular void region carving the
+// whole [ceiling, top] slab away inside a 4 m radius. The slab is deep so the
+// shaft's derived boundary spans a z range worth riding.
 GameMap makeShaftMap() {
     GameMap map;
     std::uint32_t const grid = 5;
     std::size_t const cells = grid * grid;
-    std::size_t const shaft = 12;  // row 2, column 2 -- world (0, 0)
     map.cell_size_m = 8.0;
     map.width_m = (grid - 1) * map.cell_size_m;
     map.depth_m = map.width_m;
@@ -423,36 +423,20 @@ GameMap makeShaftMap() {
         layer.grid_width = grid;
         layer.grid_height = grid;
         layer.heights_m.assign(cells, height_m);
-        layer.kinds.assign(cells, CellKind::k_surface);
         layer.normals_xyz_m.assign(cells * 3, 0.0F);
         for (std::size_t i = 0; i < cells; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0F;
         return layer;
     };
-    MapLayer floor = layer_at(0.0F);
-    MapLayer ceiling = layer_at(3.0F);
-    MapLayer top = layer_at(30.0F);
-    for (MapLayer* pierced : {&ceiling, &top}) {
-        pierced->kinds[shaft] = CellKind::k_hole;
-        pierced->heights_m[shaft] = std::numeric_limits<float>::quiet_NaN();
-    }
-    struct Rim {
-        std::size_t cell;
-        float nx;
-        float ny;
-    };
-    // Ascending by cell, as WallCell records are stored.
-    for (Rim const& rim : {Rim{shaft - grid, 0.0F, 1.0F}, Rim{shaft - 1, 1.0F, 0.0F},
-                           Rim{shaft + 1, -1.0F, 0.0F}, Rim{shaft + grid, 0.0F, -1.0F}}) {
-        WallCell wall;
-        wall.cell = static_cast<std::uint32_t>(rim.cell);
-        wall.bottom_m = ceiling.heights_m[rim.cell];
-        wall.top_m = top.heights_m[rim.cell];
-        wall.normal_x = rim.nx;
-        wall.normal_y = rim.ny;
-        wall.normal_z = 0.0F;
-        ceiling.walls.push_back(wall);
-    }
-    map.layers = {std::move(floor), std::move(ceiling), std::move(top)};
+    map.layers = {layer_at(0.0F), layer_at(3.0F), layer_at(30.0F)};
+
+    Region shaft;
+    shaft.shape = RegionShape::k_circle;
+    shaft.sign = RegionSign::k_void;
+    shaft.extent = RegionExtent::k_layer_gap;
+    shaft.base_layer = 1;
+    shaft.radius_mm = 4000.0;
+    map.regions.push_back(shaft);
+    buildRegionIndex(&map);
     return map;
 }
 

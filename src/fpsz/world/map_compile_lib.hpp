@@ -34,11 +34,13 @@ enum class MirrorMode : std::uint8_t {
 
 // A layer's per-layer decode parameters + the file it comes from. The height
 // of a pixel decodes as z_zero_mm + px * z_step_mm (an exact-millimetre affine
-// map). On layers past 0, pixel value 0 is the NO-SURFACE sentinel (a hole);
-// layer 0 is fully defined and 0 there is simply a height.
+// map) on every layer -- pixel value 0 carries no special meaning anywhere. A
+// layer's holes, where authored directly rather than carved by a region, come
+// from its kind_mask alone.
 struct LayerSource {
     std::string heightmap_path;  // resolved relative to the manifest's directory
-    std::string kind_mask_path;  // optional per-cell kind mask (0..4); empty = none
+    std::string
+        kind_mask_path;  // optional per-cell hole mask (0 surface, nonzero hole); empty = none
     double z_zero_mm = 0.0;
     double z_step_mm = 1.0;
 };
@@ -51,6 +53,13 @@ struct StructurePlacement {
     bool mirror = true;            // false opts this structure out of mirror copying
 };
 
+// One region record's placement flags, parallel to ManifestSpec::regions --
+// kept out of Region so the flat baked record carries no manifest-authoring
+// concern, matching StructurePlacement.
+struct RegionPlacement {
+    bool mirror = true;  // false opts this region out of mirror copying
+};
+
 // A parsed manifest: geometry and per-layer decode parameters, no pixel data.
 struct ManifestSpec {
     std::string name;
@@ -58,7 +67,13 @@ struct ManifestSpec {
     MirrorMode mirror = MirrorMode::k_none;
     std::vector<LayerSource> layers;
     std::vector<StructurePrimitive> structures;
+    // One per structure/region, same order -- bakeMap fails loudly if either
+    // is not exactly as long as its sibling vector (parseManifest and
+    // exportMap both fill them in lockstep; a hand-built spec must too).
     std::vector<StructurePlacement> placements;  // one per structure, same order
+    std::vector<Region> regions;
+    std::vector<RegionPlacement> region_placements;  // one per region, same order
+    std::vector<RegionPoint> region_points;          // shared pool, polygon regions index into it
 };
 
 // One decoded heightmap image: raw 16-bit samples, row-major with row 0 at the
@@ -77,21 +92,23 @@ ManifestSpec parseManifest(std::string const& json_text);
 // Throws std::runtime_error on any read/format error.
 LayerImage loadHeightmapPng(std::string const& path);
 
-// Loads a per-cell kind mask: an 8-bit grayscale PNG of values 0 (surface),
-// 1 (hole), or a wall end -- 2 (rises from this layer), 3 (arrives at it) or
-// 4 (both) -- validated against the given layer dimensions. Throws
-// std::runtime_error on any read/format/value error.
+// Loads a per-cell hole mask: an 8-bit grayscale PNG, 0 surface / nonzero
+// hole, validated against the given layer dimensions. Throws
+// std::runtime_error on any read/format error.
 std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t width,
                                           std::uint32_t height);
 
 // Bakes a parsed manifest + its decoded layer images into a GameMap: decodes
-// heights (NO-SURFACE holes become NaN heights), bakes normals by central
-// differences, validates layer dimensions and slab hole masks, and copies the
-// flat structure list (absolute z). `images[i]` pairs with `spec.layers[i]`.
-// `kind_masks[i]` (optional, empty = none) marks that layer's holes and wall
-// ends; each paired pair of ends becomes one WallCell record on the layer
-// holding its lower end, facing the opening it lines. Pure -- no file I/O.
-// Throws std::runtime_error on any validation failure.
+// heights (a kind-mask hole becomes a NaN height; heights are otherwise total
+// on every layer), bakes normals by central differences, validates layer
+// dimensions and slab hole masks, and copies the flat structure list
+// (absolute z). `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
+// (optional, empty = none) marks that layer's holes -- every vertical face is
+// a region's boundary now (world/region.hpp), never baked from the mask.
+// Places spec.regions (mirrored per the active seams, like structures) onto
+// the map, validates them, and builds the region index against the final
+// (mirrored) extent. Pure -- no file I/O. Throws std::runtime_error on any
+// validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {});
 
@@ -108,10 +125,11 @@ struct QuantizedLayer {
 };
 
 // Quantize a baked layer's heights into 16-bit samples plus the affine
-// parameters that decode them, spanning the finite height range. With
-// reserve_hole_sentinel set (layers past 0), pixel 0 stays NO-SURFACE and
-// finite heights map to [1, 65535]; NaN heights become 0. Pure.
-QuantizedLayer quantizeLayer(MapLayer const& layer, bool reserve_hole_sentinel);
+// parameters that decode them, spanning the finite height range (the full
+// [0, 65535] pixel range -- no reserved sentinel value). A NaN (hole) height
+// quantizes to a placeholder 0; a caller needing to round-trip the hole
+// exports the layer's kind mask alongside (see exportMap). Pure.
+QuantizedLayer quantizeLayer(MapLayer const& layer);
 
 // Serialize a manifest to JSON text -- the inverse of parseManifest (angles in
 // degrees, lengths in millimetres). Pure.
@@ -122,9 +140,10 @@ std::string serializeManifest(ManifestSpec const& spec);
 void writeHeightmapPng(std::string const& path, LayerImage const& image);
 
 // Export a baked GameMap to authorable source: one 16-bit PNG per layer plus a
-// JSON manifest, into out_dir as "<name>.json" + "<name>_layerN.png", and an
-// 8-bit "<name>_layerN_kind.png" for each layer carrying a wall end. The
-// structure list exports 1:1 (absolute z, mirror none). Throws on failure.
+// JSON manifest, into out_dir as "<name>.json" + "<name>_layerN.png" (a layer
+// with any hole also gets a "<name>_layerN_kind.png" mask -- heights are total,
+// so the mask is the only carrier). The structure and region lists export 1:1
+// (absolute z/mm, mirror none). Throws on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
 }  // namespace fpsz
