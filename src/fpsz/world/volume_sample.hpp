@@ -291,6 +291,13 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 [[nodiscard]] bool pointInRegionFootprint(GameMap const& map, Region const& region, double x_mm,
                                           double y_mm);
 
+// The same analytic test over a bare footprint -- what a spawn zone (or
+// anything else placed on the ground plane) is tested against, so there is
+// exactly one point-in-shape implementation in the game. `map` is read only
+// for the shared polygon vertex pool.
+[[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
+                                    double y_mm);
+
 // One vertex of a region's plan-view boundary loop: the point, the shape's own
 // outward unit normal there (interior -> exterior, BEFORE any void/solid sign
 // flip -- see BoundaryContact for that convention; a wall mesh extruding the

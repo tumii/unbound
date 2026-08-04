@@ -79,7 +79,17 @@ bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
     // A mode without them (roam/FFA) has team 0 as its only legal value, which
     // the range check above already enforces.
     if (m_rules.team_count > 0 && team_id == 0) return false;
+    // No body survives a team CHANGE (an agent that never had an assignment is
+    // taking its first one, so nothing is destroyed there): the server owns
+    // this, so a client cannot keep its body by simply not cooperating. The
+    // player re-enters the funnel and asks for a new spawn.
+    auto const previous = m_teams.find(agent_id);
+    bool const switching = previous != m_teams.end() && previous->second != team_id;
     m_teams[agent_id] = team_id;
+    if (switching) {
+        removeAgent(agent_id);
+        return true;
+    }
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id == agent_id) agent.team_id = team_id;
     }
@@ -182,6 +192,10 @@ ChatLine GameServer::postChat(std::uint64_t from_agent, ChatScope scope, std::st
 
 bool GameServer::chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent) const {
     if (line.scope == ChatScope::k_all) return true;
+    // Spectator permission rule (deliberate asymmetry, see the declaration):
+    // a spectating viewer is let through for every team's line, where a
+    // player is gated to its own team below.
+    if (teamOf(viewer_agent) == k_spectator_team) return true;
     return teamOf(viewer_agent) == teamOf(line.from_agent);
 }
 
@@ -222,6 +236,20 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
         }
     }
     m_world.agents.push_back(std::move(state));
+}
+
+bool GameServer::killAgent(std::uint64_t agent_id) {
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id != agent_id) continue;
+        if (agent.armor <= 0) return false;  // already dying this tick
+        // Drain the armor and let the ordinary tick do the rest: stepWorld
+        // prunes the body and emits the DeathEvent (killer == victim, no damage
+        // event to attribute), which is what feeds stats, the ladder and the
+        // announcements. No side channel around the death path.
+        agent.armor = 0;
+        return true;
+    }
+    return false;
 }
 
 void GameServer::setInput(std::uint64_t agent_id, PlayerInputState input) {

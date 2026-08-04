@@ -199,6 +199,47 @@ cc_test(
     ],
 )
 
+# The join funnel: joined-as-spectator -> team -> loadout -> spawn, the
+# ordering rule that gates every spawn intent. Renderer-free, unit-tested.
+cc_library(
+    name = "join_flow",
+    hdrs = ["join_flow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics:types",
+        "//src/fpsz/world:game_mode",
+    ],
+)
+
+# The funnel's on-screen prompt: a pure JoinStage -> text/tone mapping.
+cc_library(
+    name = "join_prompt",
+    hdrs = ["join_prompt.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":join_flow"],
+)
+
+cc_test(
+    name = "join_prompt_test",
+    srcs = ["join_prompt_test.cc"],
+    deps = [
+        ":join_prompt",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "join_flow_test",
+    srcs = ["join_flow_test.cc"],
+    deps = [
+        ":join_flow",
+        "//src/fpsz/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by the render loop and the
 # app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
@@ -289,6 +330,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":hud_overlay_tuning",
+        ":join_prompt",
         ":spawn_marker",
         ":view_tuning",
         "//src/fpsz/render",  # visuals.hpp: the shared HUD panel/banner styling
@@ -382,6 +424,9 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":hud_overlay_tuning",
+        ":hud_overlays_common",
+        ":join_flow",
+        ":join_prompt",
         ":mouse_sensitivity",
         ":mouselook_pitch",
         ":net_launch",
@@ -397,6 +442,7 @@ cc_binary(
         "//src/fpsz/render",
         "//src/fpsz/render_api",
         "//src/fpsz/serve",
+        "//src/fpsz/server:spawn_select",
         "//src/fpsz/sync",
         "//src/fpsz/world",
         "//src/fpsz/world:game_mode",

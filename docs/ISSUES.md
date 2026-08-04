@@ -143,7 +143,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   is landed (STATUS.md "Duel: the client half"); these edges were left out.
   (a) **A promotion spawns you at your last pick**, not at a team spawn zone —
   a fresh joiner promoted before it has ever picked lands at the map origin.
-  Map-side `spawn_zone` (PLAN-game-modes.md Phase 6) is the real answer; until
+  Map-side `spawn_zone` (landed — STATUS.md) is the real answer; until
   then a duelist should pick a spawn once during warmup. (b) **The banner is
   one line of text, centre screen** — no animation, no per-kind sound. (c) The
   spectator strip shows queue place + who is up next only; the spectating
@@ -178,6 +178,22 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **`GameServer` retains an unread `StateHistory`** (`history()`): recorded
   every tick, never consumed — no lag-compensated hit-rewind exists yet.
   Build that consumer or stop retaining the history.
+
+## Game modes (the plan is landed; these are its leftovers)
+
+- **Nothing enforces even teams.** The join funnel lets any number of players
+  pick any team, so a tdm can run 5v1. Irrelevant for `roam` (teamless) and
+  `duel` (the ladder seats exactly two), which is why it never blocked the
+  plan — but it needs an answer before tdm/ctf are played seriously. Options
+  range from a soft "teams are uneven" nag to refusing a join that worsens the
+  balance; a refusal has to be server-authoritative like every other team rule.
+- **The modes past `roam`/`duel` are declared but unimplemented** —
+  `shootout`, `arena`, `tdm`, `control`, `ctf`, `roughball` all have presets in
+  `world/game_mode.hpp` and no logic of their own. By construction each is a
+  scoring rule plus map-side objects, not a rework: `tdm` is already playable
+  today (2 teams + kills scoring, both existing), and `ctf` needs the
+  `objective` list (baked and validated, currently empty on every map) plus
+  flag carry/capture rules.
 
 ## Stats / scoreboard (mostly done)
 
@@ -327,6 +343,30 @@ follow-ups below remain.
 - **Asset meshes / skeletal animation** — capsules suffice until then.
 
 ## Rendering & visual effects (backlog, user-requested)
+
+- **Team colours should become configurable** (user, 2026-08-04; not wanted
+  now, but the code must not paint itself into a corner). Players should be
+  able to pick their own, or take canonical colours that may vary per map /
+  game mode. Where this stands today, honestly:
+  - **Good**: `render/visuals.hpp`'s `teamColor(team_id)` is the single palette
+    and every consumer goes through it or `teamTinted` — capsules and
+    nameplates in both backends, the chat overlay, the scoreboard, the spawn
+    zones. Swapping its body for a lookup into a configurable palette touches
+    that one function plus wherever the palette is sourced. It is `constexpr`,
+    but **no call site depends on compile-time evaluation** (every one passes a
+    runtime `team_id`), so dropping `constexpr` costs nothing.
+  - **The real work is the model, not the plumbing.** Today's palette is
+    **absolute** — team 1 is red for everybody. "Own team / enemy team" is
+    **viewer-relative**, a different model: the same agent must render green to
+    a teammate and red to an opponent. Every `teamTinted` call site currently
+    passes only the *subject's* team, not the viewer's, so viewer-relative
+    colouring means threading the viewer's team through all of them (the chat
+    overlay already does this, and is the pattern to copy). Decide which model
+    is wanted before building the config surface — a per-player palette on top
+    of the absolute model is cheap; viewer-relative is the invasive one.
+  - Per-map / per-mode canonical colours want the palette to arrive with the
+    map or the mode rules rather than from client config alone, which argues
+    for the palette being *data the server announces*, like `team_count`.
 
 - **Spawn sphere must ENCLOSE the capsule, not sit next to it** (user
   2026-07-31, high). The spawning-in ghost sphere (`k_spawn_ghost_sphere_*`,
@@ -481,7 +521,9 @@ follow-ups below remain.
   polygon region yet to exercise it end-to-end. `region_wall_mesh`'s top/bottom
   cap fan (centroid-based) is ALSO unexercised for a concave polygon — a
   reflex corner could wind a fan triangle backwards; circle/wall are always
-  convex so this is untested rather than known-broken.
+  convex so this is untested rather than known-broken. The spawn-zone overlay's
+  fill (`render3d/spawn_zone_mesh.cpp`) fans from the centroid the same way and
+  inherits exactly the same gap; no authored zone is a polygon yet.
 - **Region surface-clip straddling detection is corner-based, so a hole
   small enough to graze a cell edge without ever containing a lattice corner
   is invisible to the clip entirely** (`terrain_mesh.cpp`'s `emitClippedCell`
@@ -534,7 +576,54 @@ follow-ups below remain.
   overview — map with symbols for agents, simplified projectiles — used as
   (a) a minimap, (b) a full map overlay for tactical reading and
   respawn-location setting, (c) a low-fidelity live "watch" view on the web
-  interface. Blocks the two spawn-flow leftovers below.
+  interface. Blocks the two spawn-flow leftovers below, and the server status
+  tab immediately below.
+- **Server status tab in `--configure`** (user, 2026-08-04; scheduled to land
+  **together with the map-overview "watch" view above**, which is its live-view
+  half). `serve/ConfigServer` is a *launcher*: each start action `posix_spawn`s
+  an independent child and keeps serving, but **nothing tracks or stops the
+  children**. So a started server cannot be stopped from the panel, and
+  starting another on the same port throws a runtime error the user has to
+  resolve by hand. Wanted: a **per-running-server status tab** listing the
+  servers this machine has launched, each with its settings **editable**, a
+  **restart/stop** control, and the **live low-fidelity map view** as its
+  preview pane. Needs the panel to own child handles (pid + port + config set)
+  and survive its own restart (children outlive the panel today).
+  **Separable and doable sooner if the port collision gets annoying**: track the
+  spawned children, offer stop, and turn "port already in use" into a readable
+  panel error instead of a runtime throw — none of that needs the map view.
+- **`bot_teams` friendly fire needs a team mode now** (2026-08-04, with the
+  join funnel). The debug bot trios still take `k_friend_bot_team` /
+  `k_enemy_bot_team`, but the ego no longer inherits the friend team from
+  `makeWorld` — it gets whatever team the funnel picks, which in a teamless
+  mode can only be 0. So the friendly-fire playtest wants a mode with
+  `team_count >= 2` (pick team 1) rather than `roam`. Wanted, if it grates:
+  make the bot trios take the ego's own team + the next one, so the toggle
+  works in any mode.
+- **A never-spawned joiner cannot become a server-side spectator** (2026-08-04,
+  with the join funnel). A joining client has no agent id until its first spawn
+  request, so an F8 before that is only local (it gets the free-fly camera, and
+  the host holds no spectator record for it). Harmless today — it is bodiless
+  either way — but it means the host's spectator list misses a player who never
+  spawned. Fix with an id minted at connect rather than at first spawn.
+- **Local play does not consult spawn zones server-side** (2026-08-04,
+  narrowed 2026-08-04: the PICKER now refuses an out-of-zone click on every
+  path, local included, so a local pick lands in a zone in practice).
+  Single-player local respawn still rebuilds its whole `GameServer` from
+  `makeSpawnState` directly rather than going through `GameHost`, so it
+  bypasses `selectSpawn` -- the safety net for a pick made before the team was
+  known is missing there. Harmless today (zones only matter for team modes,
+  which need a host), but "the server places you" is true for hosted play only.
+- **A mirrored map cannot mirror a team's spawn zone** (2026-08-04). Zone
+  mirroring is opt-in and the reflected copy keeps its team binding, so a
+  symmetric two-base map must author both teams' zones by hand. A ctf-shaped
+  map wants a "reflect and flip the team" convention instead; decide it with
+  the first ctf map, not before.
+- **Map objectives carry no logic** (2026-08-04). `MapObjective` /
+  `ObjectiveKind::k_flag_stand` are baked, validated and round-tripped, but
+  nothing reads them and every map's list is empty — deliberate: the format is
+  ready so ctf/control need no format change. The flag entity, carry/capture
+  rules and scoring are the mode work itself.
 - **Spawn flow leftovers** (the flow itself is landed — see STATUS.md "Spawn
   flow"): picking a NEW spot during an active countdown is not treated as a
   re-pick/reset (the confirm is committed, further confirms ignored — the

@@ -58,6 +58,11 @@ class GameHost {
     // world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
     void respawnLocal(PlayerState spawn);
 
+    // The host's own suicide -- the local counterpart of a joiner's
+    // k_suicide_request, through the same authoritative death path (false = no
+    // living body to kill).
+    [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
+
     // Re-clamp/unclamp the served session live (the host owns its clamp). Call
     // between ticks; the next k_session_info broadcast announces the new mode to
     // every joiner, whose view gates react.
@@ -161,6 +166,10 @@ class GameHost {
         std::optional<std::uint64_t> agent_id;
         std::optional<PlayerInfoData> identity;
         std::optional<SpawnMarkerData> spawn_marker;
+        // The team this joiner picked BEFORE it had an id: the join funnel
+        // picks a team first, so the pick lands here and is applied (and used
+        // to place the spawn) the moment addAgent mints the id.
+        std::optional<std::uint8_t> pending_team;
         // Snapshot delta compression, per client: it acks each applied
         // snapshot's tick; on cadence the host sends a byte-delta against that
         // baseline's cached serialized bytes when (a) the baseline is still in
@@ -206,12 +215,6 @@ class GameHost {
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
 
-    // Map half-extents in mm (grids are centered on world (0,0)), kept for
-    // validating client-supplied spawn coordinates (the GameMap itself moves
-    // into m_server). Members precede m_server so they initialize before the
-    // map is moved from.
-    double m_map_half_width_mm = 0.0;
-    double m_map_half_depth_mm = 0.0;
     GameServer m_server;
     Channel* m_link;
     SpawnFactory m_spawn_factory;

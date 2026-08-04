@@ -331,7 +331,7 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
 
     std::vector<std::string> warnings;
-    GameConfig const merged = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty());
     // player_uid is the one field a fresh load does NOT leave at its literal
     // default: an empty uid is minted and persisted on first load, so a
@@ -343,7 +343,7 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(defaults));
 
     // And it's PERSISTED: reloading the same dir must not mint a second one.
-    GameConfig const reloaded = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    GameConfig const reloaded = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_EQ(reloaded.player_uid, merged.player_uid);
 }
 
@@ -413,25 +413,224 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     // Every field, re-assembled from the six migrated domain files, matches
     // the original legacy config byte-for-byte in its serialized form.
     std::vector<std::string> warnings;
-    GameConfig const merged = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
     EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(custom));
 }
 
-TEST(GameConfigTest, ConfigSetOverrideSelectsOneNameForAllDomains) {
-    std::string const dir = tempPath("config_dir_set_override");
+// -- `--config <name>` write-through (writeActiveSelectionForName) ----------
+
+TEST(GameConfigTest, WriteActiveSelectionForNameSelectsAllSixDomains) {
+    std::string const dir = tempPath("config_dir_write_through");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    EXPECT_TRUE(writeActiveSelectionForName(dir, "myset"));
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) EXPECT_EQ(selection.at(domain), "myset");
+}
+
+// A typo must never destroy the user's existing selection.
+TEST(GameConfigTest, WriteActiveSelectionForNameRejectsInvalidNameAndLeavesActiveCfgUntouched) {
+    std::string const dir = tempPath("config_dir_write_through_invalid");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::map<ConfigSection, std::string> original;
+    for (ConfigSection const domain : allConfigSections()) original[domain] = "preexisting";
+    writeActiveSelection(dir, original);
+
+    EXPECT_FALSE(writeActiveSelectionForName(dir, "Not Valid!"));
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(selection.at(domain), "preexisting");
+    }
+}
+
+// The write-through, then a normal load through active.cfg, resolves every
+// domain to the same named config -- the whole point of `--config <name>`.
+TEST(GameConfigTest, ActiveSelectionForNameLoadsSameNameForAllDomains) {
+    std::string const dir = tempPath("config_dir_override");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
     GameConfig custom;
     custom.player_name = "Override Name";
     for (ConfigSection const domain : allConfigSections()) {
-        std::ofstream file(dir + "/" + domainFileName("myset", domain), std::ios::trunc);
-        file << serializeGameConfigDomain(domain, custom);
+        {
+            std::ofstream file(dir + "/" + domainFileName("myset", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, custom);
+        }
     }
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "myset"));
     std::vector<std::string> warnings;
-    GameConfig const loaded = loadGameConfigFromDomains(dir, std::string("myset"), &warnings);
+    GameConfig const loaded = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty());
     EXPECT_EQ(loaded.player_name, "Override Name");
+}
+
+// A domain the write-through names but that has no file of its own falls
+// back to default.<domain>.cfg rather than dropping straight to schema
+// defaults.
+TEST(GameConfigTest, ActiveSelectionForNameFallsBackToDefaultDomainFile) {
+    std::string const dir = tempPath("config_dir_override_fallback_default");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    // Every domain except graphics has a "myset" file; graphics only has a
+    // "default" file (with a marker value), so the load must fall back to it
+    // for that one domain.
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_graphics) continue;
+        {
+            std::ofstream file(dir + "/" + domainFileName("myset", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, GameConfig{});
+        }
+    }
+    {
+        GameConfig marker;
+        marker.window_width = 999;
+        std::ofstream default_graphics(
+            dir + "/" + domainFileName("default", ConfigSection::k_graphics), std::ios::trunc);
+        default_graphics << serializeGameConfigDomain(ConfigSection::k_graphics, marker);
+    }
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "myset"));
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(dir, &warnings);
+    EXPECT_EQ(loaded.window_width, 999);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("falling back"), std::string::npos);
+}
+
+// Neither the named file nor default.<domain>.cfg exists: the domain is left
+// at schema defaults, same as before this fallback existed.
+TEST(GameConfigTest, ActiveSelectionForNameFallsBackToSchemaDefaultsWhenDefaultAlsoMissing) {
+    std::string const dir = tempPath("config_dir_override_fallback_schema");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_graphics) continue;
+        {
+            std::ofstream file(dir + "/" + domainFileName("myset", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, GameConfig{});
+        }
+    }
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "myset"));
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(dir, &warnings);
+    EXPECT_EQ(loaded.window_width, 1280);  // schema default, unchanged
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("schema defaults"), std::string::npos);
+}
+
+// An invalid name in active.cfg (e.g. a hand-edited file -- writeActiveSelection
+// itself doesn't validate) degrades straight to "default" -- exercised through
+// loadGameConfigFromDomains, not just the isValidConfigName predicate, so the
+// whole path is covered end to end.
+TEST(GameConfigTest, InvalidActiveSelectionNameDegradesToDefault) {
+    std::string const dir = tempPath("config_dir_override_invalid_name");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    GameConfig marker;
+    marker.window_width = 777;
+    for (ConfigSection const domain : allConfigSections()) {
+        {
+            std::ofstream file(dir + "/" + domainFileName("default", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, marker);
+        }
+    }
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "Not Valid!";
+    writeActiveSelection(dir, selection);
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(dir, &warnings);
+    EXPECT_EQ(loaded.window_width, 777);
+    // One warning per domain for the invalid name -- no second warning, since
+    // "default" resolves cleanly on the first try.
+    EXPECT_EQ(warnings.size(), allConfigSections().size());
+    for (std::string const& w : warnings) EXPECT_NE(w.find("invalid name"), std::string::npos);
+}
+
+// The active.cfg-selected path gets the same fallback rule as the explicit
+// override: a selected name whose file vanished still tries default.<domain>
+// before giving up.
+TEST(GameConfigTest, ActiveSelectionFallsBackToDefaultDomainFile) {
+    std::string const dir = tempPath("config_dir_active_fallback");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = "default";
+    selection[ConfigSection::k_graphics] = "gone";  // selected but never written
+    writeActiveSelection(dir, selection);
+
+    {
+        GameConfig marker;
+        marker.window_width = 555;
+        std::ofstream default_graphics(
+            dir + "/" + domainFileName("default", ConfigSection::k_graphics), std::ios::trunc);
+        default_graphics << serializeGameConfigDomain(ConfigSection::k_graphics, marker);
+    }
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_graphics) continue;
+        {
+            std::ofstream file(dir + "/" + domainFileName("default", domain), std::ios::trunc);
+            file << serializeGameConfigDomain(domain, GameConfig{});
+        }
+    }
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigFromDomains(dir, &warnings);
+    EXPECT_EQ(loaded.window_width, 555);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("falling back"), std::string::npos);
+}
+
+// The point of `--config <name>`: two fresh named configs (neither with a
+// player.cfg of its own yet, both falling back to default.player.cfg for
+// every OTHER field) must not end up sharing default's player_uid -- each
+// mints and persists its own, distinct and stable across a reload.
+TEST(GameConfigTest, DistinctNamedConfigsGetDistinctStablePlayerUids) {
+    std::string const dir = tempPath("config_dir_distinct_uids");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    // default.player.cfg already has a REAL (non-empty) uid, same as any
+    // established setup -- the bug this guards against only shows up once
+    // default has something an empty-uid check alone wouldn't re-mint.
+    {
+        GameConfig default_seed;
+        default_seed.player_uid = "deadbeefcafef00d";
+        std::ofstream file(dir + "/" + domainFileName("default", ConfigSection::k_player),
+                           std::ios::trunc);
+        file << serializeGameConfigDomain(ConfigSection::k_player, default_seed);
+    }
+
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "alice"));
+    std::vector<std::string> alice_warnings;
+    GameConfig const alice_first = loadGameConfigFromDomains(dir, &alice_warnings);
+    ASSERT_FALSE(alice_first.player_uid.empty());
+    EXPECT_TRUE(
+        std::filesystem::exists(dir + "/" + domainFileName("alice", ConfigSection::k_player)))
+        << "a name that fell back to default.player.cfg must persist its OWN uid file";
+
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "bob"));
+    std::vector<std::string> bob_warnings;
+    GameConfig const bob_first = loadGameConfigFromDomains(dir, &bob_warnings);
+    ASSERT_FALSE(bob_first.player_uid.empty());
+
+    EXPECT_NE(alice_first.player_uid, bob_first.player_uid);
+    EXPECT_NE(alice_first.player_uid, "deadbeefcafef00d");
+    EXPECT_NE(bob_first.player_uid, "deadbeefcafef00d");
+
+    // Stable on a second load of each name: re-resolving "alice" now finds
+    // alice.player.cfg directly (no fallback), so its uid must not change.
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "alice"));
+    std::vector<std::string> alice_warnings2;
+    GameConfig const alice_second = loadGameConfigFromDomains(dir, &alice_warnings2);
+    EXPECT_EQ(alice_second.player_uid, alice_first.player_uid);
+
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "bob"));
+    std::vector<std::string> bob_warnings2;
+    GameConfig const bob_second = loadGameConfigFromDomains(dir, &bob_warnings2);
+    EXPECT_EQ(bob_second.player_uid, bob_first.player_uid);
 }
 
 TEST(GameConfigTest, ActiveSelectionDefaultsWhenFileMissingOrPartial) {

@@ -28,7 +28,7 @@ Two mechanisms exist:
 | Side view cycle | `bind_toggle_slice_view` | X |
 | Weapon 1-5 | `bind_weapon_1` … `bind_weapon_5` | 1/Delete, 2/End, 3/PageDown, 4/Insert, 5/Home |
 | Open config menu | `bind_open_menu` | Escape |
-| Respawn (opens map, confirms) | `bind_respawn` | K |
+| Suicide + open the map/spawn screen | `bind_respawn` | K |
 | Open map while alive | `bind_map` | M |
 | Chat (all) | `bind_chat` | Y |
 | Chat (team) | `bind_chat_team` | U |
@@ -38,9 +38,9 @@ Two mechanisms exist:
 | Action | Key | Context |
 |---|---|---|
 | Scoreboard (held) | Tab | in-game |
-| Suit / loadout pick | 1, 2, 3 | map/spawn screen |
-| Join team 1-4 | F1-F4 | map/spawn screen |
-| No team | F5 | map/spawn screen, teamless modes only |
+| Suit / loadout pick (confirms the loadout step) | 1, 2, 3 | map/spawn screen |
+| Join team 1-4 | F1-F4 | map/spawn screen, modes WITH teams |
+| Play (the "no team" team) | F1 | map/spawn screen, teamless modes only |
 | Spectate | F8 | map/spawn screen |
 | Confirm spawn | Enter | map/spawn screen |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
@@ -48,10 +48,24 @@ Two mechanisms exist:
 | Spectator: follow ↔ free-fly | F6 | spectating, in-game only |
 | Spectator: next follow target | F7 | spectating, in-game only |
 
-**The F5/F3 double meaning is deliberate and gated**: the map screen and the
-in-game view share one SDL event loop, so the fly-camera and debug toggles are
-restricted to `k_playing` and the team keys to the picker. Changing either
-gate without the other re-introduces a double-fire.
+**F5 is no longer a team key** (the join funnel replaced "no team" with
+`F1 = play` in a teamless mode): it is only the in-game fly camera now.
+**F3 still carries a double meaning** — team 3 on the picker, the debug overlay
+in game — and that is why both it and F5 stay gated to `k_playing`, together
+with the plainer reason that the map screen is cursor-driven and the fly camera
+would take the mouse away from it. The map screen and the in-game view share
+one SDL event loop, so the team keys stay gated to the picker likewise.
+
+`bind_respawn` (K) is **die and re-pick**: it asks the server to kill your ego
+(a suicide counts as an ordinary death -- stats, events, duel elimination) and
+opens the SAME map/spawn screen `bind_map` (M) opens, landing on whichever
+funnel step is then owed. The kill is always the server's; a client never
+removes its own body. Pressed with no body it just opens the screen.
+
+**The map/spawn screen is a funnel**, walked in order: select a team, then a
+loadout (choosing a suit IS the confirmation), then a spawn point. Nothing
+spawns before the last step, and switching team destroys the current body and
+rewinds to the loadout step.
 
 While spectating, `bind_toggle_view` (Z) flips the **follow** camera between
 first and third person instead of the ego's own view — same key, same meaning,

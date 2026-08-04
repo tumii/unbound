@@ -89,6 +89,15 @@ struct ConstraintRequest {
     MovementConstraint constraint;
 };
 
+// Sent from the main thread to the session thread when the player asks to die
+// and re-pick (bind_respawn). Same request_id dedup pattern as RespawnRequest
+// (0 = never requested). Intent only: every path routes it to the authoritative
+// server (GameServer::killAgent), which kills the body through the ordinary
+// death path -- a client never removes its own body locally.
+struct SuicideRequest {
+    std::uint64_t request_id = 0;
+};
+
 // Sent from the main thread to the session thread when the player picks a team
 // (or spectate) on the map/spawn screen. Same request_id dedup pattern as
 // RespawnRequest (0 = never requested). Intent only: the authoritative paths
@@ -366,26 +375,24 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 // is the live name/color update channel (IdentityRequest above). `bot_teams`
 // is the local debug toggle (GameConfig::bot_teams, NOT a ModeRules option),
 // plumbed straight to makeWorld/spawnBots.
-void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                      SnapshotBuffer<LocalPlayerView>* state_buffer,
-                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      SnapshotBuffer<IdentityRequest>* identity_buffer,
-                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                      SnapshotBuffer<TeamRequest>* team_buffer,
-                      SnapshotBuffer<ChatRequest>* chat_buffer,
-                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                      SnapshotBuffer<MatchViewState>* match_buffer,
-                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SnapshotBuffer<NetworkPing>* ping_buffer,
-                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      bool bot_teams);
+void runPhysicsThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules, bool bot_teams);
 
 // Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners
 // over UDP; renders the authoritative world directly (zero self-latency).
@@ -401,6 +408,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<IdentityRequest>* identity_buffer,
                    SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<TeamRequest>* team_buffer,
+                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
                    SnapshotBuffer<ChatRequest>* chat_buffer,
                    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
                    SnapshotBuffer<MatchViewState>* match_buffer,
@@ -433,6 +441,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<TeamRequest>* team_buffer,
+                     SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer,
                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
                      SnapshotBuffer<MatchViewState>* match_buffer,

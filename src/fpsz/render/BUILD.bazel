@@ -17,6 +17,9 @@ cc_library(
         # lives in projectile.cpp (:sim); hud.cpp calls it, so :sim is real.
         "//src/fpsz/app:view_tuning",
         "//src/fpsz/physics:sim",
+        # The zone overlay's geometry: a pure mesh builder that lives with the
+        # other mesh builders, consumed by BOTH paths (no second tessellator).
+        "//src/fpsz/render3d:spawn_zone_mesh",
         "//src/fpsz/render_api",
         "//src/fpsz/world",
         "//src/fpsz/world:chat",

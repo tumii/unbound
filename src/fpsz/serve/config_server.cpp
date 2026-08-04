@@ -512,7 +512,7 @@ std::string trimmed(std::string const& s) {
 // GET/POST /config's "merged current selection" convenience view: whatever
 // the six active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
-    return serializeGameConfig(loadGameConfigFromDomains(config_dir, std::nullopt, nullptr));
+    return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
 }
 
 std::string jsonString(std::string const& s) {

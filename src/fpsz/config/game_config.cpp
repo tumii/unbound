@@ -541,6 +541,14 @@ void writeActiveSelection(std::string const& dir,
     }
 }
 
+bool writeActiveSelectionForName(std::string const& dir, std::string const& name) {
+    if (!isValidConfigName(name)) return false;
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) selection[domain] = name;
+    writeActiveSelection(dir, selection);
+    return true;
+}
+
 std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir) {
     std::map<ConfigSection, std::string> selection;
     for (ConfigSection const domain : allConfigSections()) selection[domain] = "default";
@@ -594,31 +602,48 @@ std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cf
     return "seeded default configs in '" + dir + "'";
 }
 
-GameConfig loadGameConfigFromDomains(std::string const& dir,
-                                     std::optional<std::string> const& config_set_override,
-                                     std::vector<std::string>* warnings) {
+GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::string>* warnings) {
     GameConfig config;
-    std::map<ConfigSection, std::string> const selection =
-        config_set_override.has_value() ? std::map<ConfigSection, std::string>{}
-                                        : readActiveSelection(dir);
-    // Where the k_player domain was actually read from, so a missing
-    // player_uid can be generated and written back to the SAME file below.
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
+    // Where the k_player domain SHOULD persist -- its own name's file, even
+    // when this load actually fell back to default.player.cfg (see
+    // player_domain_is_fallback below), so a fresh uid always lands in the
+    // named config's own file, never default's.
     std::string player_domain_path;
+    // True when the player domain fell back to default.player.cfg instead of
+    // its own named file: the player_uid just loaded (if any) is then
+    // DEFAULT's, not this name's own, so it must not be kept as-is -- see the
+    // fresh-mint block below.
+    bool player_domain_is_fallback = false;
 
     for (ConfigSection const domain : allConfigSections()) {
-        std::string name =
-            config_set_override.has_value() ? *config_set_override : selection.at(domain);
+        std::string name = selection.at(domain);
+        std::string const domain_name = std::string(configSectionName(domain));
         if (!isValidConfigName(name)) {
-            warn(warnings, "config: invalid name '" + name + "' for domain '" +
-                               std::string(configSectionName(domain)) + "' -- using default");
+            warn(warnings, "config: invalid name '" + name + "' for domain '" + domain_name +
+                               "' -- using default");
             name = "default";
         }
         std::string const path = dir + "/" + domainFileName(name, domain);
         if (domain == ConfigSection::k_player) player_domain_path = path;
+
+        // A named file that doesn't exist (a stale/hand-edited active.cfg
+        // selection) falls back to default.<domain>.cfg before giving up on
+        // schema defaults -- one consistent rule for every domain.
         std::ifstream file(path);
+        std::string used_path = path;
+        if (!file && name != "default") {
+            used_path = dir + "/" + domainFileName("default", domain);
+            file.open(used_path);
+            if (file) {
+                warn(warnings, "config: '" + path + "' not found -- falling back to '" + used_path +
+                                   "' for '" + domain_name + "'");
+                if (domain == ConfigSection::k_player) player_domain_is_fallback = true;
+            }
+        }
         if (!file) {
-            warn(warnings, "config: '" + path + "' not found -- using defaults for '" +
-                               std::string(configSectionName(domain)) + "'");
+            warn(warnings, "config: '" + used_path + "' not found -- using schema defaults for '" +
+                               domain_name + "'");
             continue;
         }
         std::ostringstream contents;
@@ -629,12 +654,17 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
         config = std::move(result.config);
     }
 
-    // First run (or an old config predating this field): mint a uid and
-    // persist it, so identity is stable from the very next join onward
-    // instead of silently regenerating (and losing stats) every launch. A
-    // config-set override or an unwritable path just leaves it in-memory for
-    // this run -- never fatal, matching every other config fallback here.
-    if (config.player_uid.empty()) {
+    // First run for THIS name (or an old config predating this field): mint a
+    // uid and persist it, so identity is stable from the very next join
+    // onward instead of silently regenerating (and losing stats) every
+    // launch. A player domain that fell back to default.player.cfg gets a
+    // FRESH uid too, even though it just loaded a non-empty one -- otherwise
+    // every named config with no player file of its own would silently
+    // inherit and keep re-saving default's identity, defeating the whole
+    // point of per-config identity. An unwritable path just leaves it
+    // in-memory for this run -- never fatal, matching every other config
+    // fallback here.
+    if (config.player_uid.empty() || player_domain_is_fallback) {
         config.player_uid = generatePlayerUid();
         if (!player_domain_path.empty()) {
             std::error_code ec;

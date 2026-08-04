@@ -427,6 +427,33 @@ TEST(GameServerTest, AssignedTeamReachesTheAgentAndSurvivesRespawn) {
     EXPECT_EQ(server.state().agents[0].team_id, 2);
 }
 
+// A team SWITCH destroys the body, server-side: the client is never asked, so
+// one that keeps predicting its old body simply gets corrected away. A first
+// assignment (no previous team on record) destroys nothing.
+TEST(GameServerTest, SwitchingTeamDestroysTheBody) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_EQ(server.state().agents.size(), 1u) << "the first assignment keeps the body";
+
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    EXPECT_TRUE(server.state().agents.empty()) << "no body survives a team change";
+    EXPECT_EQ(server.teamOf(id), 2) << "the assignment itself stands";
+    server.tick();
+    EXPECT_TRUE(server.state().agents.empty()) << "and no tick conjures one back";
+
+    // The funnel's spawn step is what builds a new one, on the new team.
+    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].team_id, 2);
+
+    // Re-picking the SAME team is not a switch: the body stays put.
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    EXPECT_EQ(server.state().agents.size(), 1u);
+}
+
 // Spectating is its own request: it must never be reachable by asking for a
 // numbered team, and it never yields one.
 TEST(GameServerTest, SpectateNeverYieldsANumberedTeam) {
@@ -462,11 +489,12 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
     EXPECT_EQ(server.state().agents[0].team_id, 1);
 }
 
-// Chat scope routing is the server's call: an all-line reaches everyone, a
-// team line only the author's own team -- and a SPECTATOR, who has no numbered
-// team, still sees every all-line while its own team chat stays among
-// spectators.
-TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnly) {
+// Chat scope routing is the server's call: an all-line reaches everyone; a
+// player's team line reaches only that team. A SPECTATOR is a deliberate
+// exception (reversing the routing chat originally landed with) -- it is a
+// permitted recipient of EVERY team's chat, while a player still only ever
+// reads its own.
+TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnlyExceptForSpectators) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     std::uint64_t const red = server.addAgent(makeAgent(0.0, 1000.0));
     std::uint64_t const red_mate = server.addAgent(makeAgent(0.0, 2000.0));
@@ -484,14 +512,21 @@ TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnly) {
     EXPECT_TRUE(server.chatVisibleTo(all_line, blue));
     EXPECT_TRUE(server.chatVisibleTo(all_line, watcher)) << "a spectator must see all-chat";
 
-    ChatLine const team_line = server.postChat(red, ChatScope::k_team, "push left");
-    EXPECT_TRUE(server.chatVisibleTo(team_line, red));
-    EXPECT_TRUE(server.chatVisibleTo(team_line, red_mate));
-    EXPECT_FALSE(server.chatVisibleTo(team_line, blue)) << "team chat must never cross teams";
-    EXPECT_FALSE(server.chatVisibleTo(team_line, watcher));
+    ChatLine const red_line = server.postChat(red, ChatScope::k_team, "push left");
+    EXPECT_TRUE(server.chatVisibleTo(red_line, red));
+    EXPECT_TRUE(server.chatVisibleTo(red_line, red_mate));
+    EXPECT_FALSE(server.chatVisibleTo(red_line, blue)) << "team chat must never cross teams";
+    EXPECT_TRUE(server.chatVisibleTo(red_line, watcher))
+        << "a spectator reads every team's chat, unlike a player";
 
-    // A spectator's team chat reaches spectators only -- the same rule, since
-    // k_spectator_team is just the team the server has it on.
+    ChatLine const blue_line = server.postChat(blue, ChatScope::k_team, "rotate right");
+    EXPECT_FALSE(server.chatVisibleTo(blue_line, red)) << "red reads only its own team's chat";
+    EXPECT_TRUE(server.chatVisibleTo(blue_line, blue));
+    EXPECT_TRUE(server.chatVisibleTo(blue_line, watcher)) << "the spectator reads blue's chat too";
+
+    // A spectator's own team chat (its "team" is k_spectator_team) still
+    // reaches only other spectators -- the asymmetric rule only widens what a
+    // SPECTATOR reads, it never widens who reads a spectator.
     ChatLine const watcher_line = server.postChat(watcher, ChatScope::k_team, "nice shot");
     EXPECT_TRUE(server.chatVisibleTo(watcher_line, watcher));
     EXPECT_FALSE(server.chatVisibleTo(watcher_line, red));
@@ -794,6 +829,53 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
         server.resetAgent(a, makeAgent(500.0, 1000.0));
         EXPECT_TRUE(hasAgent(server.state(), a));
     }
+}
+
+// A suicide (bind_respawn's "die and re-pick") is a death like any other: one
+// DeathEvent on the ordinary stream, attributed to the victim itself, counted
+// as a death and never as a kill, and the body pruned by the same tick.
+TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+
+    EXPECT_FALSE(server.killAgent(id + 100)) << "no such body";
+    ASSERT_TRUE(server.killAgent(id));
+    EXPECT_FALSE(server.killAgent(id)) << "already dying: not a second death";
+
+    server.tick();
+    ASSERT_EQ(server.events().deaths.size(), 1u);
+    EXPECT_EQ(server.events().deaths.front().victim, id);
+    EXPECT_EQ(server.events().deaths.front().killer, id) << "a suicide kills itself";
+    EXPECT_FALSE(hasAgent(server.state(), id)) << "the body must be pruned";
+    ASSERT_EQ(server.stats().count(id), 1u);
+    EXPECT_EQ(server.stats().at(id).deaths, 1);
+    EXPECT_EQ(server.stats().at(id).kills, 0);
+}
+
+// ...and it costs the same as any other death inside a live round: the duelist
+// that kills itself is eliminated, so the round ends exactly as a shot would
+// have ended it.
+TEST(GameServerTest, SuicideEliminatesTheDuelistFromTheRound) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(1));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+
+    ASSERT_TRUE(server.killAgent(b));
+    server.tick();
+    bool eliminated_b = false;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_elimination && e.subject_agent == b) eliminated_b = true;
+    }
+    EXPECT_TRUE(eliminated_b) << "a suicide is an elimination like any other death";
+    EXPECT_NE(server.state().phase, MatchPhase::k_live) << "the round ended on it";
+    EXPECT_EQ(server.stats().at(a).kills, 0) << "nobody is credited with a suicide";
 }
 
 }  // namespace

@@ -782,7 +782,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 }
 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y) {
+                      Vec3d const* spawn_point, float mouse_x, float mouse_y,
+                      std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team) {
     constexpr int k_grid_samples = 60;
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
@@ -840,6 +841,9 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, Game
     };
     SDL_RenderRect(renderer, &border);
 
+    // Zones sit on the terrain, under every pick/marker overlay.
+    if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, camera, *zones, viewer_team);
+
     if (spawn_point != nullptr) {
         float const px =
             static_cast<float>(camera.origin_screen_x + spawn_point->x * camera.pixels_per_mm);
@@ -853,6 +857,53 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, Game
         SDL_RenderLine(renderer, px, py - 8, px, py + 8);
         SDL_SetRenderDrawColor(renderer, 255, 220, 60, 160);
         SDL_RenderLine(renderer, px, py, mouse_x, mouse_y);
+    }
+}
+
+void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+                            std::vector<render3d::SpawnZoneFill> const& fills,
+                            std::uint8_t viewer_team) {
+    auto const to_screen = [&](double x_mm, double y_mm) {
+        return SDL_FPoint{static_cast<float>(camera.origin_screen_x + x_mm * camera.pixels_per_mm),
+                          static_cast<float>(camera.origin_screen_y + y_mm * camera.pixels_per_mm)};
+    };
+
+    for (render3d::SpawnZoneFill const& fill : fills) {
+        bool const serves_viewer = zoneTeamServes(fill.team_id, viewer_team);
+        SDL_FColor const color = spawnZoneColor(fill.team_id, serves_viewer);
+
+        // The 3D path's own draped triangles, flattened: the fill's z is the
+        // ground it lies on, which a top-down view has no room for.
+        std::vector<SDL_Vertex> vertices;
+        vertices.reserve(fill.vertices.size());
+        for (render3d::TerrainVertex const& v : fill.vertices) {
+            SDL_Vertex out;
+            out.position = to_screen(v.position[0], v.position[1]);
+            out.color = color;
+            out.tex_coord = SDL_FPoint{0.0f, 0.0f};
+            vertices.push_back(out);
+        }
+        std::vector<int> indices;
+        indices.reserve(fill.indices.size());
+        for (std::uint32_t const i : fill.indices) indices.push_back(static_cast<int>(i));
+        if (!vertices.empty() && !indices.empty()) {
+            SDL_RenderGeometry(renderer, nullptr, vertices.data(),
+                               static_cast<int>(vertices.size()), indices.data(),
+                               static_cast<int>(indices.size()));
+        }
+
+        SDL_FColor const outline = spawnZoneOutlineColor(fill.team_id, serves_viewer);
+        SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(outline.r * 255.0f),
+                               static_cast<Uint8>(outline.g * 255.0f),
+                               static_cast<Uint8>(outline.b * 255.0f), 255);
+        std::vector<SDL_FPoint> boundary;
+        boundary.reserve(fill.boundary_xy_mm.size());
+        for (std::array<double, 2> const& p : fill.boundary_xy_mm) {
+            boundary.push_back(to_screen(p[0], p[1]));
+        }
+        if (boundary.size() >= 2) {
+            SDL_RenderLines(renderer, boundary.data(), static_cast<int>(boundary.size()));
+        }
     }
 }
 

@@ -393,6 +393,10 @@ std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
     return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
 }
 
+std::vector<std::byte> encodeSuicideRequest() {
+    return {static_cast<std::byte>(MessageType::k_suicide_request)};
+}
+
 std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(reason)));

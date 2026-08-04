@@ -83,6 +83,13 @@ class GameServer {
     // player down until the next round starts.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
+    // Server-authoritative suicide: drains this agent's armor so the NEXT
+    // tick's stepWorld kills it exactly as any lethal hit would -- one death in
+    // the event stream (killer == victim), counted by the stats, the ladder and
+    // the announcements alike. Returns false when the id has no living body.
+    // Call between ticks, same discipline as setConstraint.
+    [[nodiscard]] bool killAgent(std::uint64_t agent_id);
+
     // Buffers an agent's latest input, consumed on the next tick(). Latest-wins
     // (like the render-side SnapshotBuffer); an agent with no buffered input is
     // stepped with a default (no-keys) input. This is the zero-latency staging
@@ -131,6 +138,10 @@ class GameServer {
     // got, so a hostile or stale client cannot land on one.
     // The assignment is server-owned and kept per id, so it survives death and
     // respawn like the id itself; it reaches every client on the snapshot.
+    // CHANGING an existing assignment REMOVES the agent's body -- no body
+    // survives a team switch, and the server (not the client) is what enforces
+    // it; the agent respawns through the picker like any other. A first
+    // assignment destroys nothing.
     // Call between ticks only, same discipline as setConstraint.
     [[nodiscard]] bool assignTeam(std::uint64_t agent_id, std::uint8_t team_id);
 
@@ -145,6 +156,10 @@ class GameServer {
     // while that agent is dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
+    // The map the authoritative world runs on -- read for spawn placement
+    // (ground height, spawn zones) between ticks, never mutated.
+    [[nodiscard]] GameMap const& map() const { return m_map; }
+
     // Accepts one chat line from `from_agent`: the text is sanitized and capped
     // (world/chat.hpp) and the line is appended to the recent ring, whose oldest
     // entries fall off past k_max_chat_backlog. Returns the stored line -- the
@@ -153,9 +168,16 @@ class GameServer {
     ChatLine postChat(std::uint64_t from_agent, ChatScope scope, std::string_view text);
 
     // Whether `line` reaches `viewer_agent`: everyone sees a k_all line
-    // (spectators included); a k_team line reaches only agents the server has on
-    // the author's own team. A spectator has no numbered team, so its team chat
-    // reaches other spectators only -- the same rule, no special case.
+    // (spectators included); a k_team line normally reaches only agents the
+    // server has on the author's own team.
+    //
+    // DELIBERATE ASYMMETRY: a SPECTATOR is an explicit exception -- it is a
+    // permitted recipient of EVERY team's chat (reversing the original
+    // routing, where k_spectator_team compared equal like any other team and
+    // a spectator's team chat reached only other spectators). A PLAYER still
+    // only ever receives its own team's line. Do not fold this back into a
+    // plain teamOf(viewer) == teamOf(sender) equality -- that is the
+    // pre-reversal rule this deliberately overrides for spectating viewers.
     [[nodiscard]] bool chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent) const;
 
     // The recent lines, oldest first -- what a joiner receives on connect.

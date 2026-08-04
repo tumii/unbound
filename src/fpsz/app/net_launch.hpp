@@ -29,8 +29,8 @@ struct NetConfig {
     // --config-dir override; empty means "unset" (caller falls back to
     // FPSZ_CONFIG_DIR, then the "configs" default).
     std::string config_dir;
-    // --config-set override: one saved-config name for all six domains.
-    std::optional<std::string> config_set;
+    // --config override: one saved-config name for all six domains.
+    std::optional<std::string> config_name;
 };
 
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);

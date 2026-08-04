@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -8,6 +9,7 @@
 
 #include "gtest/gtest.h"
 #include "src/fpsz/testing/map_fixtures.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 #include "src/fpsz/world/map_compile_lib.hpp"
 #include "src/fpsz/world/map_data.hpp"
 #include "src/fpsz/world/structure_primitive.hpp"
@@ -1037,6 +1039,193 @@ TEST(MapCompileExport, ExportCompileRoundTripsMap) {
     EXPECT_NEAR(re.structures[0].center_x_mm, 2000.0, 1e-6);
     EXPECT_NEAR(re.structures[0].center_y_mm, -1000.0, 1e-6);
     EXPECT_NEAR(re.structures[0].yaw_rad, 0.4, 1e-9);
+}
+
+// Map-side mode data ---------------------------------------------------------
+
+SpawnZone makeCircleZone(double cx, double cy, double radius, std::uint8_t team) {
+    SpawnZone z;
+    z.footprint.shape = RegionShape::k_circle;
+    z.footprint.center_x_mm = cx;
+    z.footprint.center_y_mm = cy;
+    z.footprint.radius_mm = radius;
+    z.team_id = team;
+    return z;
+}
+
+void addZone(ManifestSpec* spec, SpawnZone const& z, ZonePlacement placement = {}) {
+    spec->spawn_zones.push_back(z);
+    spec->zone_placements.push_back(placement);
+}
+
+TEST(MapCompileZones, ManifestZonesAndObjectivesReachTheBakedMap) {
+    ManifestSpec spec = flatSlabSpec();
+    addZone(&spec, makeCircleZone(-5000.0, 0.0, 1500.0, 1));
+    addZone(&spec, makeCircleZone(5000.0, 0.0, 1500.0, 2));
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 900.0});
+
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    ASSERT_EQ(map.spawn_zones.size(), 2u);
+    EXPECT_EQ(map.spawn_zones[0].team_id, 1);
+    EXPECT_EQ(map.spawn_zones[1].team_id, 2);
+    EXPECT_DOUBLE_EQ(map.spawn_zones[1].footprint.center_x_mm, 5000.0);
+    ASSERT_EQ(map.objectives.size(), 1u);
+    EXPECT_EQ(map.objectives[0].kind, ObjectiveKind::k_flag_stand);
+    EXPECT_DOUBLE_EQ(map.objectives[0].z_mm, 900.0);
+}
+
+TEST(MapCompileZones, JsonZonesAndObjectivesParse) {
+    ManifestSpec const spec = parseManifest(R"({
+        "cell_size_mm": 4000,
+        "layers": [{"heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1}],
+        "spawn_zones": [
+            {"shape": "circle", "center_mm": [-5000, 0], "radius_mm": 1500, "team": 1},
+            {"shape": "polygon", "points_mm": [[3000, -1000], [7000, -1000], [5000, 3000]],
+             "team": 2, "mirror": true}
+        ],
+        "objectives": [
+            {"kind": "flag_stand", "team": 2, "position_mm": [5000, 0, 0]}
+        ]
+    })");
+    ASSERT_EQ(spec.spawn_zones.size(), 2u);
+    EXPECT_EQ(spec.spawn_zones[0].team_id, 1);
+    EXPECT_FALSE(spec.zone_placements[0].mirror);  // mirroring is opt-in for a zone
+    EXPECT_EQ(spec.spawn_zones[1].footprint.shape, RegionShape::k_polygon);
+    EXPECT_EQ(spec.spawn_zones[1].footprint.point_count, 3u);
+    EXPECT_TRUE(spec.zone_placements[1].mirror);
+    ASSERT_EQ(spec.objectives.size(), 1u);
+    EXPECT_EQ(spec.objectives[0].team_id, 2);
+    EXPECT_DOUBLE_EQ(spec.objectives[0].x_mm, 5000.0);
+}
+
+TEST(MapCompileZones, BakeRejectsABadTeamId) {
+    ManifestSpec spec = flatSlabSpec();
+    addZone(&spec, makeCircleZone(0.0, 0.0, 1500.0, k_spectator_team));
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+
+    ManifestSpec objective_spec = flatSlabSpec();
+    objective_spec.objectives.push_back(MapObjective{
+        ObjectiveKind::k_flag_stand, static_cast<std::uint8_t>(k_max_teams + 1), 0.0, 0.0, 0.0});
+    EXPECT_THROW(bakeMap(objective_spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileZones, BakeRejectsADegenerateZoneShape) {
+    ManifestSpec zero_radius = flatSlabSpec();
+    addZone(&zero_radius, makeCircleZone(0.0, 0.0, 0.0, 1));
+    EXPECT_THROW(bakeMap(zero_radius, flatSlabImages()), std::runtime_error);
+
+    ManifestSpec off_map = flatSlabSpec();
+    addZone(&off_map, makeCircleZone(90000.0, 0.0, 1000.0, 1));
+    EXPECT_THROW(bakeMap(off_map, flatSlabImages()), std::runtime_error);
+
+    // A chevron: simple, but its vertex average falls in the notch, outside the
+    // footprint -- a spawn there would land beside the zone, not in it.
+    ManifestSpec chevron = flatSlabSpec();
+    SpawnZone z;
+    z.footprint.shape = RegionShape::k_polygon;
+    z.footprint.first_point = 0;
+    z.footprint.point_count = 6;
+    chevron.region_points = {{-4000.0, -4000.0}, {0.0, -1000.0}, {4000.0, -4000.0},
+                             {4000.0, -2000.0},  {0.0, 1000.0},  {-4000.0, -2000.0}};
+    z.team_id = 1;
+    addZone(&chevron, z);
+    try {
+        bakeMap(chevron, flatSlabImages());
+        FAIL() << "expected the chevron zone's anchor to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("anchor"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileZones, BakeRejectsMismatchedZonePlacementCount) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.spawn_zones.push_back(makeCircleZone(0.0, 0.0, 1500.0, 1));  // no matching placement
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileZones, MirroredZoneIsCopiedOnlyWhenOptedIn) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    addZone(&spec, makeCircleZone(-5000.0, 1000.0, 1500.0, 1));  // team-bound: not mirrored
+    ZonePlacement mirrored;
+    mirrored.mirror = true;
+    addZone(&spec, makeCircleZone(-5000.0, -1000.0, 1500.0, 0), mirrored);
+
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    ASSERT_EQ(map.spawn_zones.size(), 3u);
+    EXPECT_EQ(map.spawn_zones[0].team_id, 1);
+    EXPECT_DOUBLE_EQ(map.spawn_zones[1].footprint.center_x_mm, -5000.0);
+    EXPECT_DOUBLE_EQ(map.spawn_zones[2].footprint.center_x_mm, 5000.0);
+    EXPECT_EQ(map.spawn_zones[2].team_id, 0);
+}
+
+TEST(MapCompileZones, SerializeRoundTripsZonesAndObjectives) {
+    ManifestSpec spec = flatSlabSpec();
+    addZone(&spec, makeCircleZone(-5000.0, 0.0, 1500.0, 1));
+    SpawnZone poly;
+    poly.footprint.shape = RegionShape::k_polygon;
+    poly.footprint.first_point = static_cast<std::uint32_t>(spec.region_points.size());
+    poly.footprint.point_count = 3;
+    spec.region_points.push_back({3000.0, -1000.0});
+    spec.region_points.push_back({7000.0, -1000.0});
+    spec.region_points.push_back({5000.0, 3000.0});
+    poly.team_id = 2;
+    ZonePlacement mirrored;
+    mirrored.mirror = true;
+    addZone(&spec, poly, mirrored);
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 5000.0, 0.0, 250.0});
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.spawn_zones.size(), 2u);
+    EXPECT_EQ(p.spawn_zones[0].team_id, 1);
+    EXPECT_DOUBLE_EQ(p.spawn_zones[0].footprint.radius_mm, 1500.0);
+    EXPECT_EQ(p.spawn_zones[1].footprint.shape, RegionShape::k_polygon);
+    ASSERT_EQ(p.spawn_zones[1].footprint.point_count, 3u);
+    EXPECT_DOUBLE_EQ(p.region_points[p.spawn_zones[1].footprint.first_point + 2].y_mm, 3000.0);
+    EXPECT_TRUE(p.zone_placements[1].mirror);
+    ASSERT_EQ(p.objectives.size(), 1u);
+    EXPECT_EQ(p.objectives[0].team_id, 2);
+    EXPECT_DOUBLE_EQ(p.objectives[0].z_mm, 250.0);
+}
+
+// The full authoring loop: manifest -> bake -> .fpsmap -> load -> export ->
+// recompile, with both new lists intact at every hop.
+TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary) {
+    ManifestSpec spec = flatSlabSpec();
+    addZone(&spec, makeCircleZone(-5000.0, 0.0, 1500.0, 1));
+    SpawnZone wall;
+    wall.footprint.shape = RegionShape::k_wall;
+    wall.footprint.ax_mm = 2000.0;
+    wall.footprint.ay_mm = -2000.0;
+    wall.footprint.bx_mm = 6000.0;
+    wall.footprint.by_mm = 2000.0;
+    wall.footprint.half_width_mm = 700.0;
+    wall.team_id = 2;
+    addZone(&spec, wall);
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 100.0});
+    GameMap const src = bakeMap(spec, flatSlabImages());
+
+    std::string const dir = tempDir() + "/exp_zones";
+    std::string const binary = dir + "/z.fpsmap";
+    std::filesystem::create_directories(dir);
+    saveMap(src, binary);
+    GameMap const loaded = loadMap(binary);
+    ASSERT_EQ(loaded.spawn_zones.size(), 2u);
+    EXPECT_EQ(loaded.spawn_zones[1].team_id, 2);
+    EXPECT_DOUBLE_EQ(loaded.spawn_zones[1].footprint.half_width_mm, 700.0);
+    ASSERT_EQ(loaded.objectives.size(), 1u);
+    EXPECT_DOUBLE_EQ(loaded.objectives[0].x_mm, -5000.0);
+
+    exportMap(loaded, dir, "z");
+    GameMap const re = compileMap(dir + "/z.json");
+    ASSERT_EQ(re.spawn_zones.size(), 2u);
+    EXPECT_EQ(re.spawn_zones[0].team_id, 1);
+    EXPECT_DOUBLE_EQ(re.spawn_zones[0].footprint.radius_mm, 1500.0);
+    EXPECT_EQ(re.spawn_zones[1].footprint.shape, RegionShape::k_wall);
+    EXPECT_DOUBLE_EQ(re.spawn_zones[1].footprint.by_mm, 2000.0);
+    ASSERT_EQ(re.objectives.size(), 1u);
+    EXPECT_EQ(re.objectives[0].team_id, 1);
+    EXPECT_DOUBLE_EQ(re.objectives[0].z_mm, 100.0);
 }
 
 }  // namespace

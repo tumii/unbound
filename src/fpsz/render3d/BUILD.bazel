@@ -31,6 +31,7 @@ cc_library(
         ":entity_renderer",
         ":heightfield_pick",
         ":render3d",
+        ":spawn_zone_renderer",
         ":star_renderer",
         ":structure_renderer",
         ":terrain_renderer",
@@ -158,6 +159,52 @@ cc_library(
         ":structure_mesh",
         ":terrain_mesh",
         ":terrain_vert",
+        "//src/fpsz/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
+# the one tessellator (regionBoundaryLoop), draped over the ground as a filled
+# disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
+# same triangles), so no backend tessellates a footprint of its own.
+# Standard-library + world only -- no SDL, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "spawn_zone_mesh",
+    srcs = ["spawn_zone_mesh.cpp"],
+    hdrs = ["spawn_zone_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/fpsz/world",
+    ],
+)
+
+cc_test(
+    name = "spawn_zone_mesh_test",
+    srcs = ["spawn_zone_mesh_test.cc"],
+    deps = [
+        ":spawn_zone_mesh",
+        "//src/fpsz/testing:map_fixtures",
+        "//src/fpsz/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spawn-zone draw pass: uploads the zone fills once and records one flat-colour
+# indexed draw per zone (entity shaders), for the map-select camera only.
+cc_library(
+    name = "spawn_zone_renderer",
+    srcs = ["spawn_zone_renderer.cpp"],
+    hdrs = ["spawn_zone_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_frag",
+        ":entity_vert",
+        ":spawn_zone_mesh",
+        ":terrain_mesh",
+        "//src/fpsz/render",
         "//src/fpsz/world",
         "//third_party/sdl3",
     ],

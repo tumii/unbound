@@ -23,6 +23,9 @@
 #include "src/fpsz/app/binding_resolve.hpp"
 #include "src/fpsz/app/config_menu.hpp"
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
+#include "src/fpsz/app/hud_overlays_common.hpp"
+#include "src/fpsz/app/join_flow.hpp"
+#include "src/fpsz/app/join_prompt.hpp"
 #include "src/fpsz/app/mouse_sensitivity.hpp"
 #include "src/fpsz/app/mouselook_pitch.hpp"
 #include "src/fpsz/app/net_launch.hpp"
@@ -42,6 +45,7 @@
 #include "src/fpsz/render/visuals.hpp"
 #include "src/fpsz/render_api/renderer.hpp"
 #include "src/fpsz/serve/config_server.hpp"
+#include "src/fpsz/server/spawn_select.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
 #include "src/fpsz/world/game_mode.hpp"
 #include "src/fpsz/world/map_data.hpp"
@@ -114,6 +118,22 @@ int main(int argc, char** argv) {
     std::string const config_dir_note = fpsz::ensureConfigDir(config_dir, "fpsz.cfg");
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
+    // --config <name>: write through to active.cfg (all six domains) BEFORE
+    // anything reads it, so the client, --serve, and the --configure launcher
+    // below all resolve the same selection the in-game menu and browser panel
+    // later see -- there is no separate in-memory override path anymore. A
+    // typo (fails isValidConfigName) is reported and leaves any existing
+    // active.cfg untouched rather than clobbering the user's selection.
+    if (early_net.config_name.has_value()) {
+        std::string const& name = *early_net.config_name;
+        if (fpsz::writeActiveSelectionForName(config_dir, name)) {
+            std::printf("[config] --config %s -> active.cfg (all domains)\n", name.c_str());
+        } else {
+            std::printf("[config] --config '%s' is not a valid config name -- ignoring\n",
+                        name.c_str());
+        }
+    }
+
     // --configure: run the browser panel as a LAUNCHER and nothing else. It
     // edits the same per-domain config text a hand edit would, and each start
     // action spawns an independent game/server child (this binary with
@@ -141,8 +161,7 @@ int main(int argc, char** argv) {
     // re-read); the live ones re-read or republish from here -- bindings via
     // apply_bindings, identity/master_volume_percent via the diff blocks in the render
     // loop, mouse sensitivity straight off `config` at the mouselook site.
-    fpsz::GameConfig config =
-        fpsz::loadGameConfigFromDomains(config_dir, early_net.config_set, &config_warnings);
+    fpsz::GameConfig config = fpsz::loadGameConfigFromDomains(config_dir, &config_warnings);
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
     }
@@ -325,6 +344,9 @@ int main(int argc, char** argv) {
     // path routes it to the authoritative server (see TeamRequest in
     // session.hpp), which validates it against the mode's team count.
     fpsz::SnapshotBuffer<fpsz::TeamRequest> team_buffer;
+    // Suicide channel (bind_respawn's "die and re-pick"): the kill is always the
+    // authoritative server's, never a local body removal -- see SuicideRequest.
+    fpsz::SnapshotBuffer<fpsz::SuicideRequest> suicide_buffer;
     // Chat channels (session.hpp's ChatRequest / ChatLineTag): the overlay
     // publishes what the player typed; the session thread republishes the whole
     // recent-lines ring the server delivered back.
@@ -401,18 +423,18 @@ int main(int argc, char** argv) {
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
-            physics_thread =
-                std::jthread(fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                             &chat_buffer, &chat_lines_buffer, &match_buffer, &projectile_buffer,
-                             &explosion_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-                             &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
-                             initial_state, active_slice, local_identity, mode_rules, bot_teams);
+            physics_thread = std::jthread(
+                fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
+                &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
+                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
+                mode_rules, bot_teams);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &constraint_buffer, &team_buffer, &chat_buffer,
+                &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &timing_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
                 &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
@@ -425,8 +447,8 @@ int main(int argc, char** argv) {
             // has no per-hit damage events of its own), published to hit_buffer.
             physics_thread = std::jthread(
                 fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &team_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                &projectile_buffer, &explosion_buffer, &roster_buffer, &stats_buffer,
+                &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &chat_lines_buffer,
+                &match_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer, &stats_buffer,
                 &spawn_marker_buffer, &spawn_markers_buffer, &session_info_buffer,
                 &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
                 net.host_address, net.port, local_identity);
@@ -447,7 +469,9 @@ int main(int argc, char** argv) {
     std::int64_t snapshot_arrival_ns = -1;
     std::int64_t last_snapshot_ns = -1;
 
-    fpsz::AppMode app_mode = fpsz::AppMode::k_playing;
+    // Every session starts in the map overview as a bodiless spectator: the
+    // join funnel (team -> loadout -> spawn point) is what leaves this screen.
+    fpsz::AppMode app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
     // The in-game settings menu (bind_open_menu, default Escape): modal --
     // gameplay input and mouselook capture are suppressed while open (see
     // apply_mouse_mode and the input-sampling block below).
@@ -470,13 +494,20 @@ int main(int argc, char** argv) {
     // Persists across respawns (only changed by pressing 1/2/3), not
     // reset every time the bird's-eye flow is entered.
     fpsz::SuitType pending_suit_type = fpsz::SuitType::k_light;
-    // The team pick, same map-screen lifetime as the suit above (persists
-    // across respawns). 0 = no team / FFA; `spectate` is its own choice, never
-    // a team number. Published to the session on change -- the server validates
-    // it against the mode's team count and may reject it, so this is intent,
-    // not truth (the truth arrives as PlayerState::team_id).
-    std::uint8_t pending_team = 0;
-    bool pending_spectate = false;
+    // The join funnel (app/join_flow.hpp): which of team -> loadout -> spawn is
+    // still owed before anything may ask for a body. Its `team_count` follows
+    // the server's broadcast and its `has_body` the authoritative snapshot, so
+    // the only local part is the ordering itself. A team pick is intent -- the
+    // server validates it and the truth arrives as PlayerState::team_id.
+    fpsz::app::JoinFunnel join_funnel;
+    // The team the server has this player on, refreshed from every snapshot --
+    // what picking_team falls back to for a mid-life re-pick, when the funnel
+    // holds no pick of its own.
+    std::uint8_t server_team = 0;
+    // Latched by a click outside this team's spawn zones: no pick is placed and
+    // the join prompt says why (app/join_prompt.hpp). Cleared by the next
+    // accepted pick or by re-opening the picker.
+    bool spawn_pick_refused = false;
     // Unlike pending_suit_type, takes effect immediately -- there's no
     // "next respawn" commit point for a weapon swap, since switching
     // mid-air is fine. This is only a *request*: step() (physics thread)
@@ -486,6 +517,7 @@ int main(int argc, char** argv) {
     fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
     std::uint64_t next_team_request_id = 1;
+    std::uint64_t next_suicide_request_id = 1;
     std::uint64_t next_identity_request_id = 1;
     std::uint64_t next_spawn_marker_request_id = 1;
     // Respawn countdown (config.respawn_delay_s): a confirm remembers the spawn,
@@ -520,10 +552,20 @@ int main(int argc, char** argv) {
     // and cleared by the first genuinely-alive snapshot, so the
     // stale window is skipped without ever masking a real death.
     bool awaiting_respawn = false;
+    // The mirror latch for bind_respawn's suicide: the request is published
+    // instantly but the body only disappears once the server has killed it (a
+    // tick locally, a round trip on a client). Until then the still-alive
+    // snapshot must not slam the picker shut again. Cleared by the first
+    // bodiless snapshot.
+    bool awaiting_suicide = false;
     // The server's accepted spectate state (LocalPlayerView::is_spectator), not
     // the local pick: a spectator has no body at all, so the death check must
     // leave it alone and the camera falls back to free-fly.
     bool spectating = false;
+    // Whether the spectator CAMERAS are the ones on screen -- true only for a
+    // player who asked to watch (F8). A player still walking the join funnel is
+    // a server-side spectator too, but belongs in the map overview instead.
+    bool watching_cameras = false;
     // The spectator camera, render-only: free-fly (the F5 camera) until F6
     // follows a live agent; F7 steps to the next one, bind_toggle_view flips
     // that follow between third and first person.
@@ -618,10 +660,13 @@ int main(int argc, char** argv) {
         // the mouse exactly as a mouselook view does, whatever view_mode says.
         // An open chat field releases the mouse for the same reason the menu
         // does: a text field owns the keyboard, and the cursor must be usable.
+        // The map/spawn screen is the last owner: it is cursor-driven, so NO
+        // camera holds the mouse there -- including the fly camera a spectator
+        // left running when it opened the picker to rejoin.
         bool const want_relative =
             !config_menu.open && !chat_input_open && respawn_fire_at_ns < 0 &&
-            (fly_active || ((view_mode != fpsz::ViewMode::k_side || spectate.following) &&
-                            app_mode == fpsz::AppMode::k_playing));
+            app_mode == fpsz::AppMode::k_playing &&
+            (fly_active || view_mode != fpsz::ViewMode::k_side || spectate.following);
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
     };
@@ -745,12 +790,24 @@ int main(int argc, char** argv) {
     };
 
     // Publishes a team pick to the session (which routes it to the
-    // authoritative server -- see TeamRequest). Local intent only: a rejected
-    // pick simply never comes back as PlayerState::team_id.
-    auto const request_team = [&](std::uint8_t team, bool spectate) {
-        pending_team = spectate ? 0 : team;
-        pending_spectate = spectate;
-        team_buffer.publish(fpsz::TeamRequest{next_team_request_id++, pending_team, spectate});
+    // authoritative server -- see TeamRequest). The funnel refuses a team this
+    // mode has not got, so nothing the server would reject is ever published;
+    // a switch away from the current team drops the body on both sides.
+    auto const request_team = [&](std::uint8_t team) {
+        if (!fpsz::app::pickTeam(&join_funnel, team)) return;
+        team_buffer.publish(fpsz::TeamRequest{next_team_request_id++, team, /*spectate=*/false});
+    };
+    auto const request_spectate = [&] {
+        fpsz::app::pickWatch(&join_funnel);
+        team_buffer.publish(fpsz::TeamRequest{next_team_request_id++, 0, /*spectate=*/true});
+    };
+    // The loadout step's confirmation: choosing a suit IS the confirmation, so
+    // the funnel advances on the same press/click that picks one (ignored
+    // before a team is picked -- the order only runs one way).
+    auto const choose_suit = [&](fpsz::SuitType suit) {
+        if (!fpsz::app::suitAllowedForTeam(suit, join_funnel.team.value_or(0))) return;
+        pending_suit_type = suit;
+        fpsz::app::confirmLoadout(&join_funnel);
     };
 
     // Chat input capture. Opening arms an empty field for `scope`; closing
@@ -777,6 +834,22 @@ int main(int argc, char** argv) {
         close_chat_input();
     };
 
+    // Whose zones the picker paints and validates against: the team the funnel
+    // has picked, else the one the server already has us on. ONE answer for the
+    // colour on screen and the rule a click is judged by.
+    auto const picking_team = [&] { return join_funnel.team.value_or(server_team); };
+
+    // The client's own half of the spawn-zone rule: a point outside every zone
+    // this team may use is REFUSED here (no pick placed, no request sent) and
+    // latches the prompt that says so. The server still relocates a stale or
+    // malformed request (selectSpawn) -- that safety net is untouched; this is
+    // only the picker declining to send a pick it knows is wrong.
+    auto const accept_spawn_pick = [&](fpsz::Vec3d const& point) {
+        bool const allowed = fpsz::spawnPickAllowed(map, picking_team(), point.x, point.y);
+        spawn_pick_refused = !allowed;
+        return allowed;
+    };
+
     // Confirms a spawn at `point` facing `direction`: shared tail of the
     // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
     // confirm. Remembers the spawn and announces its marker. In map-edit mode
@@ -785,6 +858,14 @@ int main(int argc, char** argv) {
     // elapses (or right now when respawn_delay_s is 0).
     auto const confirm_respawn = [&](fpsz::Vec3d const& point, fpsz::Vec3d const& direction) {
         if (respawn_fire_at_ns >= 0) return;  // already committed this life
+        // The join funnel gates the body: a team and a loadout come first, and
+        // a watcher asked for none at all. The server refuses such a spawn
+        // anyway -- this is what keeps the screen honest about why.
+        if (!fpsz::app::canRequestSpawn(join_funnel)) return;
+        // Also covers the no-click confirms (Enter, "Spawn Here" reusing the
+        // remembered spawn), whose point can have gone out of zone since -- a
+        // team switch is enough.
+        if (!accept_spawn_pick(point)) return;
         remembered_spawn = fpsz::Slice{point, direction};
 
         if (map_edit_mode) {
@@ -908,6 +989,11 @@ int main(int argc, char** argv) {
         // gate reads it below; a clamped session keeps the toggles blocked.
         client_session_unclamped = session_info_buffer.read().unclamped;
 
+        // The picker shapes itself to the SERVER's team count (k_match_state,
+        // republished on team_count_buffer), never to local config: a pick the
+        // mode turns out not to have sends the player back to the team step.
+        fpsz::app::syncTeamCount(&join_funnel, team_count_buffer.read());
+
         // Spectator camera key presses, consumed once this frame's agent
         // snapshot has been read (the target list is what they act on).
         bool spectate_follow_requested = false;
@@ -967,21 +1053,23 @@ int main(int argc, char** argv) {
                 }
                 apply_mouse_mode();
             }
-            // bind_respawn (default K): opens the map-select screen while
-            // playing, exactly like it always has. Pressed AGAIN once there
-            // (already k_birds_eye_select_spawn) with a remembered spawn set,
-            // it confirms that spawn instead -- "K, K" quick-respawns with no
-            // mouse. Mid-pick (k_birds_eye_select_direction) it does nothing;
-            // the second click is what commits a freshly-picked point there.
+            // bind_respawn (default K): DIE AND RE-PICK. It kills the ego --
+            // server-authoritatively, through the same death path any weapon
+            // takes (SuicideRequest) -- and opens the map/spawn screen, the
+            // same one bind_map opens. The funnel keeps the team and loadout
+            // already chosen, so it lands on the spawn step; the body's actual
+            // removal arrives with the next authoritative snapshot.
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
+                if (join_funnel.has_body) {
+                    suicide_buffer.publish(fpsz::SuicideRequest{next_suicide_request_id++});
+                    fpsz::app::forfeitBody(&join_funnel);
+                    awaiting_suicide = true;
+                }
+                map_edit_mode = false;  // K is the respawn path, never a map edit
                 if (app_mode == fpsz::AppMode::k_playing) {
-                    map_edit_mode = false;  // K is the respawn path
                     app_mode = fpsz::AppMode::k_birds_eye_select_spawn;
                     apply_mouse_mode();  // map select is cursor-driven: release mouselook
-                } else if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn &&
-                           remembered_spawn) {
-                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 }
             }
             // bind_map (default M): open the SAME map-select screen while alive
@@ -1007,8 +1095,10 @@ int main(int argc, char** argv) {
             // entering doesn't snap the view). Fly overrides third-person
             // mouselook while active. The camera itself + its WASD/mouse
             // integration live in the 3D backend (fed fly_active via FrameScene).
-            // Gated to k_playing: on the map screen F5 is the "no team" pick
-            // and F3 is team 3, and neither may also drive an in-game camera.
+            // F5 is no longer a team key, so the k_playing gate here is purely
+            // about the CURSOR: the map screen is pointer-driven and the fly
+            // camera would take the mouse away from the picker. (F3 keeps the
+            // same gate for the older reason too -- it is still team 3 there.)
             if (!config_menu.open && renderer->supportsMouselook() &&
                 app_mode == fpsz::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
@@ -1017,8 +1107,8 @@ int main(int argc, char** argv) {
             }
             // F6 / F7, spectators only: F6 swaps between following a live agent
             // and the free-fly camera (F5's), F7 steps to the next agent and
-            // wraps. Same k_playing gate as F5/F3 -- the map screen's team keys
-            // must never see these presses.
+            // wraps. Same k_playing gate as F5/F3 -- the map screen owns the
+            // cursor and the function keys while the funnel runs.
             if (!config_menu.open && spectating && renderer->supportsMouselook() &&
                 app_mode == fpsz::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN) {
                 if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
@@ -1080,25 +1170,28 @@ int main(int argc, char** argv) {
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 app_mode != fpsz::AppMode::k_playing) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
-                    pending_suit_type = fpsz::SuitType::k_light;
+                    choose_suit(fpsz::SuitType::k_light);
                 } else if (event.key.scancode == SDL_SCANCODE_2) {
-                    pending_suit_type = fpsz::SuitType::k_medium;
+                    choose_suit(fpsz::SuitType::k_medium);
                 } else if (event.key.scancode == SDL_SCANCODE_3) {
-                    pending_suit_type = fpsz::SuitType::k_heavy;
+                    choose_suit(fpsz::SuitType::k_heavy);
                 }
-                // Team keys, same map-screen-only gate as the suit keys above:
-                // F1..F4 pick teams 1..k_max_teams, F5 leaves the team, F8 asks
-                // to spectate. The panel below labels each with its key. F5 is
-                // the in-game fly camera too, which is why that toggle is gated
-                // to k_playing -- the two never see the same press.
-                for (std::uint8_t team = 1; team <= fpsz::k_max_teams; ++team) {
-                    if (event.key.scancode ==
-                        static_cast<SDL_Scancode>(SDL_SCANCODE_F1 + (team - 1))) {
-                        request_team(team, false);
+                // Team keys, same map-screen-only gate as the suit keys above,
+                // shaped by the server's team count: with teams, F1..F4 pick
+                // teams 1..k_max_teams; with none, the picker collapses to
+                // F1 = play (the no-team team). F8 always asks to spectate.
+                // F5 is NOT a team key -- it is the in-game fly camera only.
+                if (join_funnel.team_count == 0) {
+                    if (event.key.scancode == SDL_SCANCODE_F1) request_team(0);
+                } else {
+                    for (std::uint8_t team = 1; team <= fpsz::k_max_teams; ++team) {
+                        if (event.key.scancode ==
+                            static_cast<SDL_Scancode>(SDL_SCANCODE_F1 + (team - 1))) {
+                            request_team(team);
+                        }
                     }
                 }
-                if (event.key.scancode == SDL_SCANCODE_F5) request_team(0, false);
-                if (event.key.scancode == SDL_SCANCODE_F8) request_team(0, true);
+                if (event.key.scancode == SDL_SCANCODE_F8) request_spectate();
             }
             // Confirm-without-clicking: reuse the remembered spawn instead of
             // picking a new one. Only live at the very start of the picker
@@ -1153,7 +1246,7 @@ int main(int argc, char** argv) {
                     if (app_mode == fpsz::AppMode::k_birds_eye_select_spawn) {
                         std::optional<fpsz::Vec3d> const picked =
                             pick_world(event.button.x, event.button.y);
-                        if (picked) {
+                        if (picked && accept_spawn_pick(*picked)) {
                             pending_spawn_point = *picked;
                             // A CLAMPED networked session shares ONE fixed y=0
                             // slice, so snap the pick onto it. An unclamped
@@ -1281,17 +1374,26 @@ int main(int argc, char** argv) {
         // we're playing and dead and not mid-respawn, the ego died -> send
         // it to the same bird's-eye picker. Level check + latch, not a
         // falling edge -- see awaiting_respawn's declaration for why.
-        // A spectator is bodiless by choice, never by death: it must not be
-        // pushed into the picker (it opens the same screen with bind_map/
-        // bind_respawn to pick a team when it wants a body back).
-        if (local_view.is_spectator != spectating) {
+        // The server has two bodiless spectators: the one who ASKED to watch
+        // (F8) and the one who simply has not finished the join funnel yet.
+        // Only the first gets the spectator cameras; the second belongs in the
+        // map overview, where the funnel's remaining steps live.
+        join_funnel.has_body = local_view.has_body;
+        server_team = snapshot.team_id;
+        // Keyed on the local pick plus "no body", not on the server's spectator
+        // sentinel: a joiner that has never spawned has no agent id yet, so the
+        // server has no team to move -- but it is just as bodiless, and F8 must
+        // give it the same cameras.
+        bool const watching = join_funnel.watching && !local_view.has_body;
+        if (local_view.is_spectator != spectating || watching != watching_cameras) {
             spectating = local_view.is_spectator;
+            watching_cameras = watching;
             // No body to frame: fall back to the free-fly camera, the one
             // camera that needs no ego (3D backend only -- see ISSUES.md).
             // F6 picks the follow camera up from there.
             spectate = fpsz::app::SpectateState{};
-            if (renderer->supportsMouselook()) fly_active = spectating;
-            if (spectating) {
+            if (renderer->supportsMouselook()) fly_active = watching;
+            if (watching) {
                 map_edit_mode = false;
                 app_mode = fpsz::AppMode::k_playing;
             }
@@ -1320,18 +1422,24 @@ int main(int argc, char** argv) {
                 apply_mouse_mode();  // the other camera takes the mouse over
             }
         }
+        // The K suicide is confirmed the moment the body is actually gone.
+        if (!local_view.has_body || snapshot.armor <= 0) awaiting_suicide = false;
         if (local_view.has_body && snapshot.armor > 0) {
             awaiting_respawn = false;
             // A body can also arrive without a pick of our own -- a duel
             // promotion respawns us server-side -- so leave the picker the
             // moment one does. A map opened deliberately while alive
-            // (map_edit_mode) is not a respawn picker and stays put.
-            if (app_mode != fpsz::AppMode::k_playing && !map_edit_mode) {
+            // (map_edit_mode) is not a respawn picker and stays put, and
+            // neither is a K suicide still in flight: the body outlives the
+            // request by a tick locally and by a round trip on a client.
+            if (app_mode != fpsz::AppMode::k_playing && !map_edit_mode && !awaiting_suicide) {
                 app_mode = fpsz::AppMode::k_playing;
                 apply_mouse_mode();
             }
-        } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn && !spectating &&
-                   respawn_fire_at_ns < 0) {
+        } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn &&
+                   !join_funnel.watching && respawn_fire_at_ns < 0) {
+            // Bodiless and not watching by choice: a death, or a join funnel
+            // still owing a step -- both belong in the map overview.
             // Not during a spawn countdown (app_mode is k_playing then, but the
             // 3D spawn-preview owns the frame -- see respawn_fire_at_ns).
             map_edit_mode = false;
@@ -1390,6 +1498,9 @@ int main(int argc, char** argv) {
         // keeps the map-select view during its countdown instead.
         bool const spawn_preview = respawn_fire_at_ns >= 0 && renderer->supportsMouselook();
         bool const playing = app_mode == fpsz::AppMode::k_playing;
+        // The refusal belongs to one visit to the picker: back in play, it is
+        // spent -- reopening the map must not greet the player with it.
+        if (playing) spawn_pick_refused = false;
 
         // --- ImGui frame: the backend starts it, the shell submits its own
         // windows (settings menu / loadout / respawn), then drawFrame draws the
@@ -1415,10 +1526,22 @@ int main(int argc, char** argv) {
             auto const chat_lines_shared = chat_lines_buffer.readShared();
             std::vector<fpsz::ChatLineTag> const& chat_lines = *chat_lines_shared;
             // The viewer's own team for chatLineColor's scope check -- a
-            // spectator's "team" is k_spectator_team itself (spectators
-            // team-chat among themselves), matching how the server scopes a
-            // k_team line's recipients.
+            // spectator's "team" is k_spectator_team itself, matching how the
+            // server scopes a k_team line's recipients (GameServer::
+            // chatVisibleTo): a spectating viewer unlocks every team's chat.
             std::uint8_t const own_team = spectating ? fpsz::k_spectator_team : snapshot.team_id;
+            // Per-sender team, looked up from the stats roster (the one place
+            // that still knows a spectating or dead agent's team) -- needed
+            // now that a spectator can receive lines from EVERY team, not
+            // just its own, so `own_team` can no longer double as the
+            // sender's the way it used to.
+            auto const stats_shared = stats_buffer.readShared();
+            auto const team_of_sender = [&](std::uint64_t agent_id) -> std::uint8_t {
+                for (fpsz::PlayerScore const& s : *stats_shared) {
+                    if (s.agent_id == agent_id) return s.team_id;
+                }
+                return own_team;  // not yet known (e.g. just joined): assume our own team
+            };
             auto const line_alpha = [&](fpsz::ChatLineTag const& line) {
                 if (chat_input_open) return 1.0f;
                 double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
@@ -1457,16 +1580,25 @@ int main(int argc, char** argv) {
                                                 static_cast<float>(tag->color_g) / 255.0f,
                                                 static_cast<float>(tag->color_b) / 255.0f, alpha)
                                        : ImVec4(0.8f, 0.8f, 0.8f, alpha);
-                    // Line text: coloured by scope (chatLineColor,
-                    // render/visuals.hpp) -- a k_team line's sender is always
-                    // on the viewer's own team (the server never delivers one
-                    // from elsewhere), so `own_team` doubles as the sender's.
+                    // Line text: coloured by scope (chatLineColor, render/
+                    // visuals.hpp) using the SENDER'S actual team -- a
+                    // spectator now receives lines from every team (the
+                    // deliberate asymmetry in GameServer::chatVisibleTo), so
+                    // the sender's team can no longer be assumed to be ours.
+                    std::uint8_t const from_team = team_of_sender(line.from_agent);
                     SDL_FColor const line_fcolor =
-                        fpsz::chatLineColor(line.scope, own_team, own_team);
+                        fpsz::chatLineColor(line.scope, from_team, own_team);
                     ImVec4 const line_color{line_fcolor.r, line_fcolor.g, line_fcolor.b, alpha};
                     if (line.scope == fpsz::ChatScope::k_team) {
                         ImGui::PushStyleColor(ImGuiCol_Text, line_color);
                         ImGui::TextUnformatted("(team)");
+                        ImGui::PopStyleColor();
+                        ImGui::SameLine();
+                    } else if (from_team == fpsz::k_spectator_team) {
+                        // A spectator's all-chat line is called out the same
+                        // way a team line is -- "(spec)" in the same yellow.
+                        ImGui::PushStyleColor(ImGuiCol_Text, line_color);
+                        ImGui::TextUnformatted("(spec)");
                         ImGui::PopStyleColor();
                         ImGui::SameLine();
                     }
@@ -1507,61 +1639,92 @@ int main(int argc, char** argv) {
                        k_loadout_panel_margin_px),
                 ImGuiCond_Always, ImVec2(1.0f, 0.0f));
             ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-            ImGui::TextUnformatted("Suit (1/2/3):");
+            // The panel's heading is the SAME resolved prompt the big centre
+            // window shows (app/join_prompt.hpp) -- one mapping, not two that
+            // can drift. A complete funnel has no prompt: the panel is then
+            // only reachable as a mid-life re-pick.
+            fpsz::app::JoinPrompt const panel_prompt = fpsz::app::joinPromptFor(
+                fpsz::app::joinStage(join_funnel), join_funnel.team_count > 0);
+            ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
+            // Team pick FIRST, above the suits: the funnel's order is the
+            // panel's order. Its shape follows the server's team count --
+            // teamless collapses to one "play" button (the no-team team), a
+            // team mode offers exactly the teams it has and no "no team" slot
+            // at all. `team_count` comes from team_count_buffer, not
+            // mode_rules: local play and the listen host seed it from their own
+            // (accurate) ModeRules, but a pure client's is only a config guess,
+            // overwritten by the server's k_match_state once it arrives.
+            std::string const team_heading =
+                std::string("Team (") +
+                (join_funnel.team_count > 0 ? fpsz::app::k_team_keys_hint
+                                            : fpsz::app::k_play_key_hint) +
+                " / " + fpsz::app::k_spectate_key_hint + "):";
+            ImGui::TextUnformatted(team_heading.c_str());
+            for (std::uint8_t team = join_funnel.team_count > 0 ? 1 : 0;
+                 team <= join_funnel.team_count; ++team) {
+                // Captured BEFORE the button: request_team flips the pending
+                // pick, and a style push/pop pair must never straddle that.
+                bool const selected = !join_funnel.watching && join_funnel.team == team;
+                if (selected) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                }
+                std::string const label =
+                    team == 0 ? std::string("F1: play")
+                              : "F" + std::to_string(team) + ": team " + std::to_string(team);
+                ImGui::PushID(0x100 + team);
+                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) request_team(team);
+                ImGui::PopID();
+                if (selected) ImGui::PopStyleColor();
+            }
+            bool const spectate_selected = join_funnel.watching;
+            if (spectate_selected) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+            }
+            std::string const spectate_label =
+                std::string(fpsz::app::k_spectate_key_hint) + ": spectate";
+            if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f))) request_spectate();
+            if (spectate_selected) ImGui::PopStyleColor();
+            ImGui::Separator();
+            // Suits: disabled until a team is picked (the order runs one way),
+            // and each one asks the per-team loadout seam whether this team may
+            // field it -- every suit, for every team, until loadout data exists.
+            std::string const suit_heading =
+                std::string("Suit (") + fpsz::app::k_suit_keys_hint + "):";
+            ImGui::TextUnformatted(suit_heading.c_str());
             fpsz::SuitType const choices[] = {fpsz::SuitType::k_light, fpsz::SuitType::k_medium,
                                               fpsz::SuitType::k_heavy};
             for (int i = 0; i < 3; ++i) {
-                bool const selected = pending_suit_type == choices[i];
+                bool const selected =
+                    join_funnel.loadout_confirmed && pending_suit_type == choices[i];
                 if (selected) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                 }
                 std::string const label =
                     std::to_string(i + 1) + ": " + std::string(suit_display_name(choices[i]));
                 ImGui::PushID(i);
+                ImGui::BeginDisabled(
+                    !join_funnel.team.has_value() ||
+                    !fpsz::app::suitAllowedForTeam(choices[i], join_funnel.team.value_or(0)));
                 // One per row (no SameLine): stacked vertically.
-                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) {
-                    pending_suit_type = choices[i];
-                }
+                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) choose_suit(choices[i]);
+                ImGui::EndDisabled();
                 ImGui::PopID();
                 if (selected) ImGui::PopStyleColor();
             }
-            // Team pick, beside the suit pick: same clickable-button-plus-key
-            // convention. The server validates the choice against the mode's
-            // team count, so an unavailable team simply never takes.
-            // A mode WITH teams has no "no team" slot (the server rejects team
-            // 0 there), so that control only exists for a teamless mode --
-            // which in turn has no numbered teams to offer. `team_count` comes
-            // from team_count_buffer, not mode_rules directly: local play and
-            // the listen host seed it from their own (accurate) ModeRules, but
-            // a pure client's ModeRules is only a config guess -- the buffer is
-            // overwritten by the server's k_match_state once it arrives (see
-            // ISSUES.md).
-            std::uint8_t const team_count = team_count_buffer.read();
-            ImGui::Separator();
-            ImGui::TextUnformatted(team_count > 0 ? "Team (F1-F4 / F8):" : "Team (F5 / F8):");
-            for (std::uint8_t team = 0; team <= team_count; ++team) {
-                if (team == 0 && team_count > 0) continue;
-                // Captured BEFORE the button: request_team flips the pending
-                // pick, and a style push/pop pair must never straddle that.
-                bool const selected = !pending_spectate && pending_team == team;
-                if (selected) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                }
-                std::string const label =
-                    team == 0 ? std::string("F5: no team")
-                              : "F" + std::to_string(team) + ": team " + std::to_string(team);
-                ImGui::PushID(0x100 + team);
-                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) request_team(team, false);
-                ImGui::PopID();
-                if (selected) ImGui::PopStyleColor();
-            }
-            bool const spectate_selected = pending_spectate;
-            if (spectate_selected) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-            }
-            if (ImGui::Button("F8: spectate", ImVec2(120.0f, 0.0f))) request_team(0, true);
-            if (spectate_selected) ImGui::PopStyleColor();
             ImGui::End();
+        }
+
+        // The join funnel's prompt: a prominent centre-ish window naming the
+        // step the funnel is waiting on. Submitted here with the shell's other
+        // ImGui windows, so BOTH backends draw it. A complete funnel resolves to
+        // a show-false prompt and draws nothing; a countdown already owns the
+        // screen with its own message, so the spawn step's prompt stands down
+        // once the spawn is confirmed.
+        if (!config_menu.open && respawn_fire_at_ns < 0) {
+            fpsz::app::drawJoinPrompt(
+                fpsz::app::spawnPickPromptFor(fpsz::app::joinStage(join_funnel),
+                                              join_funnel.team_count > 0, spawn_pick_refused),
+                window_width, window_height);
         }
 
         // Mouse-only "Spawn Here" confirm: the current selection is whatever
@@ -1595,7 +1758,10 @@ int main(int argc, char** argv) {
             // Map-edit (alive) commits the NEXT spawn without respawning, so
             // label it differently from the death/respawn confirm.
             char const* confirm_label = map_edit_mode ? "Set Spawn" : "Spawn Here";
-            ImGui::BeginDisabled(!current_selection.has_value());
+            // Also disabled while the funnel still owes a step -- confirming
+            // would be refused anyway, on both sides.
+            ImGui::BeginDisabled(!current_selection.has_value() ||
+                                 !fpsz::app::canRequestSpawn(join_funnel));
             if (ImGui::Button(confirm_label, ImVec2(160.0f, 0.0f)) && current_selection) {
                 confirm_respawn(current_selection->origin, current_selection->direction);
             }
@@ -1737,6 +1903,13 @@ int main(int argc, char** argv) {
         // point the backend previews the direction line from.
         scene.have_live_pick = app_mode == fpsz::AppMode::k_birds_eye_select_direction;
         scene.live_pick_point = pending_spawn_point;
+
+        // Spawn zones, on the picker screen only: the team the funnel has
+        // picked is what decides which of them are the player's own (the
+        // server's selectSpawn answers to that same team), falling back to the
+        // authoritative snapshot's team for a mid-life re-pick.
+        scene.show_spawn_zones = !playing && !map.spawn_zones.empty();
+        scene.spawn_zone_team = picking_team();
 
         // Spawn markers: every OTHER player's server-synced spawn (their ghost
         // sphere shows while they're mid-countdown, in play OR map-select; their

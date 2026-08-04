@@ -9,6 +9,7 @@ cc_library(
     hdrs = [
         "map_data.hpp",
         "region.hpp",
+        "spawn_zone.hpp",
         "structure_primitive.hpp",
         "volume_sample.hpp",
     ],
@@ -136,6 +137,7 @@ cc_library(
     srcs = ["map_compile_lib.cpp"],
     hdrs = ["map_compile_lib.hpp"],
     deps = [
+        ":game_mode",
         ":world",
         "//third_party/json",
         "//third_party/stb:stb_image",
@@ -166,6 +168,7 @@ cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     deps = [
+        ":game_mode",
         ":map_compile_lib",
         "//src/fpsz/testing:map_fixtures",
         "@googletest//:gtest_main",

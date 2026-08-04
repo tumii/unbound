@@ -12,6 +12,8 @@ feature exactly once:
     of either face.
   - a converging rim closing the cavern at the map edge from layer PARITY
     alone (no region) -- the pinch constraint's case.
+  - one team spawn zone per duelist team, on opposite sides of the solid side
+    wall, so a two-team match starts with each side in its own half.
 
 Layer doctrine (bottom-up, matching gen_cave.py): layer 0 = hilly ground
 (fully defined); layer 1 = cave ceiling / mountain underside; layer 2 =
@@ -113,6 +115,12 @@ def main():
     divider_y = -14000.0
     divider_x0, divider_x1 = -9000.0, 9000.0
 
+    # One spawn zone per duelist team, kept clear of every region and well
+    # inside the closing rim; the solid side wall stands between them.
+    zone_radius = 4000.0
+    zone_y = 10000.0
+    team1_x, team2_x = -24000.0, 24000.0
+
     manifest = {
         "name": "testbed",
         "cell_size_mm": CELL_MM,
@@ -151,6 +159,21 @@ def main():
                 "half_width_mm": 600.0,
             },
         ],
+        "spawn_zones": [
+            {
+                "shape": "circle",
+                "center_mm": [team1_x, zone_y],
+                "radius_mm": zone_radius,
+                "team": 1,
+            },
+            {
+                "shape": "circle",
+                "center_mm": [team2_x, zone_y],
+                "radius_mm": zone_radius,
+                "team": 2,
+            },
+        ],
+        "objectives": [],
     }
 
     with open(os.path.join(out_dir, "testbed.json"), "w") as f:

@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "src/fpsz/app/join_prompt.hpp"
 #include "src/fpsz/render_api/renderer.hpp"
 #include "src/fpsz/render_api/view_state.hpp"
 
@@ -35,6 +36,13 @@ void drawScoreboard(std::vector<fpsz::ScoreRow> const& rows, int window_width, i
 // bars), a spectator's queue strip under it, and the transient round banner
 // lower on screen. A `show`-false view draws nothing.
 void drawMatchHud(fpsz::MatchHudView const& match, int window_width, int window_height);
+
+// The join funnel's prompt window: a large centre-ish "CHOOSE YOUR ..." panel
+// naming the step the funnel is waiting on, plus the keys that satisfy it. Sits
+// below the match banner and clear of every corner overlay, and takes no input
+// so a click still reaches the map picker underneath. A `show`-false prompt
+// (the funnel is complete) draws nothing.
+void drawJoinPrompt(JoinPrompt const& prompt, int window_width, int window_height);
 
 }  // namespace fpsz::app
 

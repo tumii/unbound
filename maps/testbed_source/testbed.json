@@ -62,5 +62,26 @@
       ],
       "half_width_mm": 600.0
     }
-  ]
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -24000.0,
+        10000.0
+      ],
+      "radius_mm": 4000.0,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        24000.0,
+        10000.0
+      ],
+      "radius_mm": 4000.0,
+      "team": 2
+    }
+  ],
+  "objectives": []
 }

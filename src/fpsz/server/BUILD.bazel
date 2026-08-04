@@ -20,6 +20,32 @@ cc_library(
     ],
 )
 
+# Team-aware spawn placement over the map's authored spawn zones -- the
+# algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
+cc_library(
+    name = "spawn_select",
+    srcs = ["spawn_select.cpp"],
+    hdrs = ["spawn_select.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/world"],
+)
+
+cc_test(
+    name = "spawn_select_test",
+    srcs = ["spawn_select_test.cc"],
+    deps = [
+        ":spawn_select",
+        # The picker's refusal prompt: this test is where the pick-validity rule
+        # and the wording the player sees are checked against each other.
+        "//src/fpsz/app:join_prompt",
+        "//src/fpsz/testing:map_fixtures",
+        "//src/fpsz/world",
+        "//src/fpsz/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Listen-server wrapper: GameServer + the wire protocol to serve one remote
 # joiner. Pulls in net (Channel) + net:messages; still no SDL/render.
 cc_library(
@@ -29,6 +55,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":game_server",
+        ":spawn_select",
         "//src/fpsz/core",
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
@@ -76,6 +103,7 @@ cc_test(
     srcs = ["game_host_test.cc"],
     deps = [
         ":game_host",
+        ":spawn_select",
         "//src/fpsz/core",
         "//src/fpsz/net",
         "//src/fpsz/net:messages",

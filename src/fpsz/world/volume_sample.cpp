@@ -154,25 +154,25 @@ double distancePointToSegment(double px, double py, double ax, double ay, double
     return std::hypot(px - *out_x, py - *out_y);
 }
 
-bool pointInCircle(Region const& r, double x, double y) {
-    double const dx = x - r.center_x_mm;
-    double const dy = y - r.center_y_mm;
-    return dx * dx + dy * dy <= r.radius_mm * r.radius_mm;
+bool pointInCircle(PlanShape const& s, double x, double y) {
+    double const dx = x - s.center_x_mm;
+    double const dy = y - s.center_y_mm;
+    return dx * dx + dy * dy <= s.radius_mm * s.radius_mm;
 }
 
-bool pointInWall(Region const& r, double x, double y) {
+bool pointInWall(PlanShape const& s, double x, double y) {
     double nx = 0.0, ny = 0.0;
-    double const d = distancePointToSegment(x, y, r.ax_mm, r.ay_mm, r.bx_mm, r.by_mm, &nx, &ny);
-    return d <= r.half_width_mm;
+    double const d = distancePointToSegment(x, y, s.ax_mm, s.ay_mm, s.bx_mm, s.by_mm, &nx, &ny);
+    return d <= s.half_width_mm;
 }
 
-bool pointInPolygon(GameMap const& map, Region const& r, double x, double y) {
-    std::size_t const n = r.point_count;
+bool pointInPolygon(GameMap const& map, PlanShape const& s, double x, double y) {
+    std::size_t const n = s.point_count;
     if (n < 3) return false;
     bool inside = false;
     for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
-        RegionPoint const& a = map.region_points[r.first_point + i];
-        RegionPoint const& b = map.region_points[r.first_point + j];
+        RegionPoint const& a = map.region_points[s.first_point + i];
+        RegionPoint const& b = map.region_points[s.first_point + j];
         bool const crosses = (a.y_mm > y) != (b.y_mm > y) &&
                              x < (b.x_mm - a.x_mm) * (y - a.y_mm) / (b.y_mm - a.y_mm) + a.x_mm;
         if (crosses) inside = !inside;
@@ -181,15 +181,7 @@ bool pointInPolygon(GameMap const& map, Region const& r, double x, double y) {
 }
 
 bool pointInRegionShape(GameMap const& map, Region const& r, double x, double y) {
-    switch (r.shape) {
-        case RegionShape::k_circle:
-            return pointInCircle(r, x, y);
-        case RegionShape::k_wall:
-            return pointInWall(r, x, y);
-        case RegionShape::k_polygon:
-            return pointInPolygon(map, r, x, y);
-    }
-    return false;
+    return pointInPlanShape(map, planShapeOf(r), x, y);
 }
 
 // A region's resolved vertical span AT ONE WORLD COLUMN -- k_layer_gap/
@@ -700,7 +692,7 @@ ShapeBoundary polygonBoundary(GameMap const& map, Region const& r, double x, dou
         best.normal_y = outy;
         best.unsigned_dist_mm = d;
     }
-    best.inside = pointInPolygon(map, r, x, y);
+    best.inside = pointInPolygon(map, planShapeOf(r), x, y);
     return best;
 }
 
@@ -1012,7 +1004,19 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 }
 
 bool pointInRegionFootprint(GameMap const& map, Region const& region, double x_mm, double y_mm) {
-    return pointInRegionShape(map, region, x_mm, y_mm);
+    return pointInPlanShape(map, planShapeOf(region), x_mm, y_mm);
+}
+
+bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm, double y_mm) {
+    switch (shape.shape) {
+        case RegionShape::k_circle:
+            return pointInCircle(shape, x_mm, y_mm);
+        case RegionShape::k_wall:
+            return pointInWall(shape, x_mm, y_mm);
+        case RegionShape::k_polygon:
+            return pointInPolygon(map, shape, x_mm, y_mm);
+    }
+    return false;
 }
 
 namespace {
@@ -1184,8 +1188,8 @@ BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start
         double const boundary_distance = skeleton.has_value()
                                              ? std::abs(skeleton_distance - half_width)
                                              : polygonBoundaryDistance(map, r, x0, y0);
-        bool const inside =
-            skeleton.has_value() ? skeleton_distance <= half_width : pointInPolygon(map, r, x0, y0);
+        bool const inside = skeleton.has_value() ? skeleton_distance <= half_width
+                                                 : pointInPolygon(map, planShapeOf(r), x0, y0);
         // nearestBoundaries' own sign convention: positive is depth into the
         // solid, negative is clearance on the open side.
         double const signed0 = (solid == inside) ? boundary_distance : -boundary_distance;

@@ -6,6 +6,7 @@
 
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/world/region.hpp"
+#include "src/fpsz/world/spawn_zone.hpp"
 #include "src/fpsz/world/structure_primitive.hpp"
 
 namespace fpsz {
@@ -54,7 +55,12 @@ struct GameMap {
     std::vector<StructurePrimitive> structures;
 
     std::vector<Region> regions;
-    std::vector<RegionPoint> region_points;  // shared vertex pool for polygon regions
+    std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints
+
+    // Map-side mode data: where each team may spawn (empty = no opinion, the
+    // player's picked point stands) and where a mode's objectives stand.
+    std::vector<SpawnZone> spawn_zones;
+    std::vector<MapObjective> objectives;
 
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
@@ -77,8 +83,18 @@ struct RegionAabbMm {
     double max_y_mm = 0.0;
 };
 
+[[nodiscard]] RegionAabbMm planShapeAabbMm(PlanShape const& shape,
+                                           std::vector<RegionPoint> const& points);
+
 [[nodiscard]] RegionAabbMm regionAabbMm(Region const& region,
                                         std::vector<RegionPoint> const& points);
+
+// A footprint's representative interior point: a circle's center, a wall
+// segment's midpoint, a polygon's vertex average. Inside the footprint for
+// every shape a bake accepts (map_compile validates that it is, so a spawn
+// resolved to an anchor really lands in its zone).
+[[nodiscard]] RegionPoint planShapeAnchorMm(PlanShape const& shape,
+                                            std::vector<RegionPoint> const& points);
 
 // Rebuilds GameMap::region_index_offsets/region_index_ids from
 // GameMap::regions (and region_points) against layer 0's grid. Conservative:
