@@ -1,5 +1,7 @@
 #include "src/fpsz/config/game_config_fields.hpp"
 
+#include "src/fpsz/world/game_mode.hpp"
+
 namespace fpsz {
 
 std::vector<FieldDescriptor> const& fieldDescriptors() {
@@ -26,6 +28,7 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
                     &GameConfig::effect_color_b}},
         {"respawn_delay_s", ConfigSection::k_player,
          DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
+        {"player_uid", ConfigSection::k_player, StringField{&GameConfig::player_uid}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
@@ -33,6 +36,17 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
         {"server_clamp", ConfigSection::k_server,
          EnumField{&GameConfig::server_clamp, {"none", "y0"}}},
+        {"game_mode", ConfigSection::k_server,
+         EnumField{&GameConfig::game_mode,
+                   {"roam", "duel", "shootout", "arena", "tdm", "ctf", "control", "roughball"}}},
+        {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
+        {"score_limit", ConfigSection::k_server, IntField{&GameConfig::score_limit, 0, 1'000'000}},
+        {"time_limit_s", ConfigSection::k_server,
+         IntField{&GameConfig::time_limit_s, 0, 24 * 60 * 60}},
+        {"warmup_s", ConfigSection::k_server, IntField{&GameConfig::warmup_s, 0, 3600}},
+        {"intermission_s", ConfigSection::k_server, IntField{&GameConfig::intermission_s, 0, 3600}},
+        {"friendly_fire", ConfigSection::k_server, IntField{&GameConfig::friendly_fire, 0, 1}},
+        {"bot_teams", ConfigSection::k_server, IntField{&GameConfig::bot_teams, 0, 1}},
 
         {"mouse_dpi", ConfigSection::k_input, IntField{&GameConfig::mouse_dpi, 100, 32000}},
         {"mouse_cm_per_360", ConfigSection::k_input,
@@ -56,6 +70,8 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"bind_open_menu", ConfigSection::k_input, BindingField{&GameConfig::bind_open_menu}},
         {"bind_respawn", ConfigSection::k_input, BindingField{&GameConfig::bind_respawn}},
         {"bind_map", ConfigSection::k_input, BindingField{&GameConfig::bind_map}},
+        {"bind_chat", ConfigSection::k_input, BindingField{&GameConfig::bind_chat}},
+        {"bind_chat_team", ConfigSection::k_input, BindingField{&GameConfig::bind_chat_team}},
     };
     return k_table;
 }

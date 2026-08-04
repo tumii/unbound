@@ -74,6 +74,12 @@ struct PlayerState {
     // rendering and collision, which need to know how big this player's
     // capsule is.
     SuitType suit_type = SuitType::k_light;
+    // Which team this agent plays for: 0 = no team (FFA, and every mode with
+    // team_count == 0), otherwise a numbered team in [1, k_max_teams], or the
+    // k_spectator_team sentinel (world/game_mode.hpp). The server owns it and
+    // it rides the snapshot, because the damage path consults it -- a client
+    // that dropped it would mispredict a friendly shot.
+    std::uint8_t team_id = 0;
     bool grounded = false;
     // Skiable-structure attachment latch: true when last tick's step()
     // classified a structure face as support (a roof stood on, a pipe wall

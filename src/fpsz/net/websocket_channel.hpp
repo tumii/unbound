@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/fpsz/net/channel.hpp"
+#include "src/fpsz/net/peer.hpp"
 
 namespace fpsz {
 
@@ -17,23 +18,28 @@ namespace fpsz {
 // trivially (it survives loss; it certainly survives no-loss).
 //
 // Modes, mirroring UdpChannel:
-//   - Server: WebSocketChannel(listen_port) accepts ONE peer; the HTTP
-//     upgrade handshake is the admission filter (junk TCP connections are
-//     dropped), and a NEW successful handshake replaces the current peer --
-//     the same re-latch semantics that make rejoin/browser-refresh work.
+//   - Server: WebSocketChannel(listen_port) accepts up to k_max_peers
+//     connections, each its own PeerId; the HTTP upgrade handshake is the
+//     admission filter (junk TCP connections are dropped). A peer's slot is
+//     freed when its connection closes (browser refresh, app exit, crash RST)
+//     or when disconnect() closes it.
 //   - Client: connectTo(host, port) performs the upgrade handshake
-//     (briefly blocking; connection setup only), then everything is
-//     non-blocking.
-// send() before a peer exists is a silent no-op; receive() never blocks and
+//     (non-blocking; see below), and its single peer is k_server_peer.
+// Sends before a peer exists are silent no-ops; receive() never blocks and
 // doubles as the connection pump (accept/handshake progress happens there).
 //
 // Prototype limits (documented, not accidental): binary frames only (text is
 // ignored), no fragmented messages (both ends are ours or a browser sending
 // small binary blobs; a fragmented or oversized peer is dropped), best-effort
 // sends (a would-block backpressure drop behaves like the UDP channel's lost
-// datagram).
+// datagram), and a connection that never completes its handshake holds a slot
+// until it closes (ISSUES.md, "WebSocket handshake deadline").
 class WebSocketChannel : public Channel {
    public:
+    // Concurrent connections a server-mode channel will hold, matching the UDP
+    // channel's peer bound.
+    static constexpr std::size_t k_max_peers = 32;
+
     // Server: listen on `listen_port` (0 = OS-assigned; see localPort()).
     // Throws std::runtime_error on socket/bind/listen failure.
     explicit WebSocketChannel(std::uint16_t listen_port);
@@ -58,27 +64,43 @@ class WebSocketChannel : public Channel {
     // failures (bad address, no socket).
     void connectTo(std::string const& host, std::uint16_t port);
 
-    bool hasPeer() const { return m_peer_fd >= 0 && m_open; }
+    // True once at least one peer has completed its handshake.
+    [[nodiscard]] bool hasPeer() const;
+    // Peers with a completed handshake (server mode: how many clients are on).
+    [[nodiscard]] std::size_t peerCount() const;
 
-    void send(std::vector<std::byte> payload) override;
-    std::vector<std::vector<std::byte>> receive() override;
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override;
+    void broadcast(std::vector<std::byte> payload) override;
+    std::vector<Datagram> receive() override;
+    void disconnect(PeerId peer) override;
 
    private:
+    // One TCP connection: its own handshake progress, receive buffer, and id.
+    struct Conn {
+        PeerId id = PeerId::k_none;
+        int fd = -1;
+        bool open = false;          // handshake completed
+        std::string handshake_in;   // upgrade request/response accumulates here
+        std::string handshake_out;  // client: unsent remainder of the upgrade request
+        std::vector<std::byte> recv_buffer;
+    };
+
     void pumpAccept();
-    void pumpServerHandshake();
-    void pumpClientHandshake();
-    void parseFrames(std::vector<std::vector<std::byte>>* out);
-    void dropPeer();
-    void sendRaw(std::uint8_t opcode, std::byte const* data, std::size_t size);
+    void pumpServerHandshake(Conn& conn);
+    void pumpClientHandshake(Conn& conn);
+    void parseFrames(Conn& conn, std::vector<Datagram>* out);
+    void receiveInto(Conn& conn, std::vector<Datagram>* out);
+    // Closes the socket and marks the connection for removal (its fd goes -1);
+    // dropped connections are erased at the end of the receive pump.
+    void dropConn(Conn& conn);
+    void sendRaw(Conn& conn, std::uint8_t opcode, std::byte const* data, std::size_t size);
+    Conn* connFor(PeerId peer);
 
     int m_listen_fd = -1;  // server mode only
-    int m_peer_fd = -1;
     bool m_client_mode = false;
-    bool m_open = false;            // handshake completed
-    std::string m_handshake_in;     // upgrade request/response accumulates here
-    std::string m_handshake_out;    // client: unsent remainder of the upgrade request
-    std::string m_expected_accept;  // client: the Sec-WebSocket-Accept we require
-    std::vector<std::byte> m_recv_buffer;
+    std::vector<Conn> m_conns;
+    std::uint32_t m_next_peer_id = 1;
+    std::string m_expected_accept;            // client: the Sec-WebSocket-Accept we require
     std::uint32_t m_mask_state = 0x12345678;  // client-mode frame mask sequence
 };
 

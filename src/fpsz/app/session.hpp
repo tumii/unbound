@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <random>
 #include <stop_token>
 #include <string>
 #include <unordered_set>
@@ -10,6 +12,7 @@
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/match_phase.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -18,7 +21,10 @@
 #include "src/fpsz/render_api/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
 #include "src/fpsz/sync/latched_input_buffer.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
+#include "src/fpsz/world/chat.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 #include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/match_event.hpp"
 
 namespace fpsz {
 
@@ -83,6 +89,73 @@ struct ConstraintRequest {
     MovementConstraint constraint;
 };
 
+// Sent from the main thread to the session thread when the player picks a team
+// (or spectate) on the map/spawn screen. Same request_id dedup pattern as
+// RespawnRequest (0 = never requested). Intent only: the authoritative paths
+// (local play, listen host) hand it straight to the GameServer, which validates
+// it against the mode's team_count; a pure client sends it reliably and learns
+// the accepted assignment from the next snapshot.
+struct TeamRequest {
+    std::uint64_t request_id = 0;
+    std::uint8_t team_id = 0;  // 0 = no team (FFA); ignored when spectate is set
+    bool spectate = false;     // a distinct request, never a team number
+};
+
+// Sent from the main thread to the session thread when the player sends a chat
+// line. Same request_id dedup pattern as RespawnRequest (0 = never requested).
+// Intent only: the server sanitizes the text, validates the scope and decides
+// the recipients -- what comes back on the chat-lines buffer is authoritative.
+struct ChatRequest {
+    std::uint64_t request_id = 0;
+    ChatScope scope = ChatScope::k_all;
+    std::string text;
+};
+
+// One chat line delivered to this client, published to the render thread's
+// overlay. `received_at_ns` follows nowNs()'s steady_clock convention
+// (session.cpp) and is what the overlay fades the line out by. The session
+// publishes the whole recent ring on every change, so a latest-wins buffer
+// carries it without a queue.
+struct ChatLineTag {
+    std::uint64_t from_agent = 0;
+    ChatScope scope = ChatScope::k_all;
+    std::string text;
+    std::int64_t received_at_ns = 0;
+};
+
+// One match announcement delivered to this client, published to the render
+// thread's banner overlay. `received_at_ns` follows nowNs()'s steady_clock
+// convention (session.cpp) and is what the banner fades out by, exactly like
+// a ChatLineTag.
+struct MatchEventTag {
+    MatchEventData event;
+    std::int64_t received_at_ns = 0;
+};
+
+// The authoritative match state as the render thread sees it: the server's
+// k_match_state broadcast (scores, phase clock, ladder) plus the recent
+// announcements. Nothing here is recomputed client-side -- the session thread
+// only re-expresses the phase deadline as a remaining duration against its own
+// world clock, and names who the local player is so the render can read the
+// ladder and the banners from its point of view.
+struct MatchViewState {
+    ModeKind mode = ModeKind::k_roam;
+    MatchPhase phase = MatchPhase::k_live;
+    bool round_based = false;
+    // Remaining time in the current phase; 0 when no clock is running (roam,
+    // or a phase with neither a score nor a time limit).
+    std::int64_t phase_remaining_ns = 0;
+    std::array<std::int64_t, k_max_teams> team_scores{};
+    std::uint32_t round_index = 0;
+    std::uint8_t team_count = 0;
+    // The ladder, front first (GameServer::queue): the first `team_count`
+    // entries are the current duelists, the rest are waiting spectators.
+    std::vector<std::uint64_t> queue;
+    std::vector<MatchEventTag> events;  // recent announcements, oldest first
+    std::uint64_t local_agent_id = 0;
+    std::uint8_t local_team = 0;
+};
+
 // What a networked client learns about the session's movement mode, published
 // from the session thread to the app so it can gate the view toggles: an
 // unclamped session lets the client's view drive a free heading (third/first),
@@ -96,9 +169,12 @@ struct SessionInfo {
 // makes "no local agent in the world" (unspawned client, dead-and-pruned
 // agent) explicit -- death/respawn UI keys on it, never on a faked armor
 // value (armor is still zeroed without a body, but purely for HUD display).
+// `is_spectator` separates the two bodiless cases: a spectator is bodiless BY
+// CHOICE and must not be pushed into the respawn picker as a death would.
 struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
+    bool is_spectator = false;
 };
 
 // The locally-controlled player's display identity, from GameConfig -- join
@@ -113,6 +189,10 @@ struct PlayerIdentity {
     int effect_r = 0;
     int effect_g = 0;
     int effect_b = 0;
+    // GameConfig::player_uid, parsed to its 64-bit value (0 = absent/
+    // unparseable -- see toPlayerInfoData in session.cpp). Lets the server's
+    // stats accumulator re-attach a reconnect to its existing row.
+    std::uint64_t uid = 0;
 };
 
 // Sent from the main thread to the session thread when the player edits their
@@ -148,6 +228,7 @@ struct PlayerScore {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+    std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
 };
 
 // Render/trail boundary: the typed authoritative position (affine point,
@@ -209,20 +290,72 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
 
+// Splits `world` into the locally-controlled agent (published as the "ego" the
+// camera follows) and everyone else. The local agent is found by id, never
+// assumed to be the vector's front. `local_render_offset_mm` is the correction
+// smoother's residual, added to the PUBLISHED local position only, so the
+// render eases into a reconcile while the sim stays exact. `spectating` marks
+// the deliberate bodiless case, so the app can tell it apart from death.
+// The single seam that turns "no body in the world" into what the render loop
+// sees -- every absent-ego path in the app keys on the LocalPlayerView it
+// publishes.
+void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
+                  SnapshotBuffer<LocalPlayerView>* state_buffer,
+                  SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                  SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+                  SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+                  Vec3i const& local_render_offset_mm = Vec3i{}, bool spectating = false);
+
 // Builds a fresh spawn PlayerState for the suit at (x, y) mm: ground height
 // resolved from the map, flying-start height above it, full energy/armor.
 // Used by the local respawn flow (main thread), the session threads' world
 // composition, and the host's server-side spawn factory.
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type);
 
+// Fixed team ids the friendly-fire test-bot spawner below (spawnBots, gated
+// by GameConfig::bot_teams -- a local-play debug toggle, not a mode option)
+// hands out: the "friend" trio (and the ego) share k_friend_bot_team, the
+// "enemy" trio takes k_enemy_bot_team -- both real, in-range team ids the
+// damage path already understands, so friendly fire genuinely applies
+// between them.
+inline constexpr std::uint8_t k_friend_bot_team = 1;
+inline constexpr std::uint8_t k_enemy_bot_team = 2;
+
+// Suit + friendly-fire test-team display name for a bot: an untagged bot
+// (team_id 0, today's default) reads "bot_<suit>"; k_friend_bot_team/
+// k_enemy_bot_team (spawnBots' bot_teams option) read "friend <suit>"/
+// "enemy <suit>". The one place suit/team map to text, so nameplate,
+// scoreboard, and tests all agree.
+[[nodiscard]] char const* botName(SuitType suit_type, std::uint8_t team_id);
+
+// One bot capsule of each suit (light/medium/heavy) along `slice`. Untagged
+// (team_id 0, today's random-position behaviour) when `tagged_teams` is
+// false; when true, the trio takes k_friend_bot_team at fixed offsets
+// instead, named via botName above -- see makeWorld for the paired "enemy"
+// trio and the ego's team.
+[[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
+                                                 std::mt19937& rng, bool tagged_teams);
+
+// Builds a fresh world: the ego first, then spawnBots' bots, all on one
+// shared slice. `tagged_teams` (GameConfig::bot_teams) replaces today's
+// six-agent field with three light/medium/heavy k_friend_bot_team bots (the
+// ego joins them, so friendly fire is testable without a manual team pick)
+// and three k_enemy_bot_team bots -- real team ids the damage path already
+// respects. False reproduces today's untagged, randomly-placed bots exactly.
+[[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
+                                   std::mt19937& bot_rng, bool tagged_teams);
+
 // The dedicated headless server -- the `--serve` runnable and the config
 // panel's Serve tab: the PURE authoritative side (no ego, no window; bots +
-// one joiner slot served over UDP -- the first step toward full client/server
+// joiners served over UDP -- the first step toward full client/server
 // separation). `session_constraint` is the served session's clamp (default
-// free heading), applied to the world and announced to joiners. Blocks
-// forever; terminate the process to stop.
+// free heading), applied to the world and announced to joiners. `bot_teams`
+// is the local debug toggle (GameConfig::bot_teams), plumbed straight to
+// spawnBots -- it is NOT a ModeRules option. Blocks forever; terminate the
+// process to stop.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
-                        MovementConstraint session_constraint);
+                        MovementConstraint session_constraint, ModeRules mode_rules,
+                        bool bot_teams);
 
 // Local single-player (with the simulated-ping client path, see session.cpp):
 // hosts the authoritative GameServer in-process and renders either it (ping 0)
@@ -230,13 +363,19 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 // `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
 // above) -- local play only; the host/client threads don't have one.
 // `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer`
-// is the live name/color update channel (IdentityRequest above).
+// is the live name/color update channel (IdentityRequest above). `bot_teams`
+// is the local debug toggle (GameConfig::bot_teams, NOT a ModeRules option),
+// plumbed straight to makeWorld/spawnBots.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
                       SnapshotBuffer<IdentityRequest>* identity_buffer,
                       SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                      SnapshotBuffer<TeamRequest>* team_buffer,
+                      SnapshotBuffer<ChatRequest>* chat_buffer,
+                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+                      SnapshotBuffer<MatchViewState>* match_buffer,
                       SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                       SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                       SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
@@ -245,9 +384,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<NetworkPing>* ping_buffer,
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                       LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity);
+                      Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
+                      bool bot_teams);
 
-// Listen-server host: play locally (ego = k_ego_agent_id) AND serve one joiner
+// Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners
 // over UDP; renders the authoritative world directly (zero self-latency).
 // `constraint_buffer` is the live movement-mode switch (the host owns its
 // clamp, exactly like local play); the change is announced to the joiner.
@@ -260,6 +400,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
                    SnapshotBuffer<IdentityRequest>* identity_buffer,
                    SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                   SnapshotBuffer<TeamRequest>* team_buffer,
+                   SnapshotBuffer<ChatRequest>* chat_buffer,
+                   SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+                   SnapshotBuffer<MatchViewState>* match_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
@@ -270,7 +414,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
-                   std::uint16_t port, MovementConstraint session_constraint);
+                   std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
+                   bool bot_teams);
 
 // Remote client: join a host over UDP, spawn via the bird's-eye picker
 // (server-authoritative), then predict locally + reconcile against snapshots.
@@ -278,12 +423,19 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 // its own, so the host sends a k_hit_confirm one-shot when the client's shot
 // lands (published as a HitConfirmation on receipt). `identity_buffer` is the
 // live name/color update channel (IdentityRequest above): a change re-sends
-// k_player_info to the host, which re-broadcasts the roster.
+// k_player_info to the host, which re-broadcasts the roster. `team_count_buffer`
+// is the mode's team_count as the server announces it (k_match_state) -- a
+// pure client has no ModeRules of its own, so this is what the team picker
+// must offer from instead of guessing off local config (see ISSUES.md).
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<IdentityRequest>* identity_buffer,
+                     SnapshotBuffer<TeamRequest>* team_buffer,
+                     SnapshotBuffer<ChatRequest>* chat_buffer,
+                     SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+                     SnapshotBuffer<MatchViewState>* match_buffer,
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
@@ -291,6 +443,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                      SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
+                     SnapshotBuffer<std::uint8_t>* team_count_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string host_address,

@@ -29,10 +29,10 @@ TEST(LoopbackLinkTest, PerfectLinkDeliversInOrderAndDrains) {
     link.client().send(bytes("a"));
     link.client().send(bytes("b"));
 
-    std::vector<std::vector<std::byte>> const got = link.server().receive();
+    std::vector<Datagram> const got = link.server().receive();
     ASSERT_EQ(got.size(), 2U);
-    EXPECT_EQ(str(got[0]), "a");
-    EXPECT_EQ(str(got[1]), "b");
+    EXPECT_EQ(str(got[0].bytes), "a");
+    EXPECT_EQ(str(got[1].bytes), "b");
     // A second receive with nothing new returns empty (the inbox was drained).
     EXPECT_TRUE(link.server().receive().empty());
 }
@@ -43,12 +43,12 @@ TEST(LoopbackLinkTest, EndpointsAreIndependentAndBidirectional) {
     link.client().send(bytes("to-server"));
     link.server().send(bytes("to-client"));
 
-    std::vector<std::vector<std::byte>> const at_server = link.server().receive();
-    std::vector<std::vector<std::byte>> const at_client = link.client().receive();
+    std::vector<Datagram> const at_server = link.server().receive();
+    std::vector<Datagram> const at_client = link.client().receive();
     ASSERT_EQ(at_server.size(), 1U);
-    EXPECT_EQ(str(at_server[0]), "to-server");
+    EXPECT_EQ(str(at_server[0].bytes), "to-server");
     ASSERT_EQ(at_client.size(), 1U);
-    EXPECT_EQ(str(at_client[0]), "to-client");
+    EXPECT_EQ(str(at_client[0].bytes), "to-client");
 }
 
 TEST(LoopbackLinkTest, LatencyDelaysDeliveryByExactlyNTicks) {
@@ -64,9 +64,9 @@ TEST(LoopbackLinkTest, LatencyDelaysDeliveryByExactlyNTicks) {
     link.advance();  // now 3
     EXPECT_TRUE(link.server().receive().empty());
     link.advance();  // now 4
-    std::vector<std::vector<std::byte>> const got = link.server().receive();
+    std::vector<Datagram> const got = link.server().receive();
     ASSERT_EQ(got.size(), 1U);
-    EXPECT_EQ(str(got[0]), "x");
+    EXPECT_EQ(str(got[0].bytes), "x");
 }
 
 TEST(LoopbackLinkTest, FullDropDeliversNothing) {
@@ -96,8 +96,7 @@ TEST(LoopbackLinkTest, DeterministicUnderFixedSeed) {
         for (int t = 0; t < 200; ++t) {
             link.advance();
             link.client().send(bytes("m" + std::to_string(t)));
-            for (std::vector<std::byte> const& d : link.server().receive())
-                received.push_back(str(d));
+            for (auto const& [from, d] : link.server().receive()) received.push_back(str(d));
         }
         return received;
     };
@@ -121,7 +120,7 @@ TEST(LoopbackLinkTest, JitterCanReorderDelivery) {
     std::vector<int> arrival_order;
     for (int t = 0; t < 40; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& d : link.server().receive())
+        for (auto const& [from, d] : link.server().receive())
             arrival_order.push_back(std::stoi(str(d)));
     }
 
@@ -133,4 +132,38 @@ TEST(LoopbackLinkTest, JitterCanReorderDelivery) {
 }
 
 }  // namespace
+
+// The in-process link fans out like the socket transports do: each attached
+// client is its own peer, the server sees who sent what, sendTo reaches exactly
+// one and broadcast reaches all.
+TEST(LoopbackLinkTest, ManyClientsAreSeparatePeers) {
+    LoopbackLink link;
+    Channel& second = link.addClient();
+    ASSERT_EQ(link.clientCount(), 2U);
+    EXPECT_NE(link.peerOf(0), link.peerOf(1));
+
+    link.advance();
+    link.client().send(bytes("from-first"));
+    second.send(bytes("from-second"));
+    std::vector<Datagram> const at_server = link.server().receive();
+    ASSERT_EQ(at_server.size(), 2U);
+    EXPECT_EQ(at_server[0].from, link.peerOf(0));
+    EXPECT_EQ(str(at_server[0].bytes), "from-first");
+    EXPECT_EQ(at_server[1].from, link.peerOf(1));
+    EXPECT_EQ(str(at_server[1].bytes), "from-second");
+
+    link.server().sendTo(link.peerOf(1), bytes("only-second"));
+    link.server().broadcast(bytes("everyone"));
+    link.advance();
+    std::vector<Datagram> const at_first = link.client().receive();
+    std::vector<Datagram> const at_second = second.receive();
+    ASSERT_EQ(at_first.size(), 1U);
+    EXPECT_EQ(str(at_first[0].bytes), "everyone");
+    ASSERT_EQ(at_second.size(), 2U);
+    EXPECT_EQ(str(at_second[0].bytes), "only-second");
+    EXPECT_EQ(str(at_second[1].bytes), "everyone");
+    // A client always names its single counterpart the same way.
+    EXPECT_EQ(at_first[0].from, k_server_peer);
+}
+
 }  // namespace fpsz

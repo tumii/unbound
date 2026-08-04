@@ -14,7 +14,7 @@ namespace fpsz::app {
 
 // Modes, selected by argv:
 //   main               -> local single-player (with session.cpp's simulated ping)
-//   main --host        -> listen-server: play locally AND serve one joiner
+//   main --host        -> listen-server: play locally AND serve joiners
 //   main --connect IP  -> join a host at IP (default port from fpsz.cfg)
 //   main --serve       -> dedicated headless server (no window, no local player)
 //   main --configure   -> browser config panel first; its start action decides

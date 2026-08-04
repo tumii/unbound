@@ -616,7 +616,7 @@ std::string queryGameServer(std::string const& address, int default_port) {
         channel.connectTo(host, static_cast<std::uint16_t>(port));
         channel.send(encodeServerInfoRequest());
         for (int i = 0; i < 40; ++i) {  // ~400ms budget
-            for (std::vector<std::byte> const& datagram : channel.receive()) {
+            for (auto const& [from, datagram] : channel.receive()) {
                 try {
                     if (messageType(datagram) != MessageType::k_server_info) continue;
                     ServerInfoData const info = decodeServerInfo(datagram);

@@ -35,10 +35,10 @@ bool pumpUntilOpen(WebSocketChannel& server, WebSocketChannel& client,
                    std::vector<std::vector<std::byte>>* client_rx = nullptr) {
     for (int i = 0; i < 500; ++i) {
         for (auto& m : server.receive()) {
-            if (server_rx != nullptr) server_rx->push_back(std::move(m));
+            if (server_rx != nullptr) server_rx->push_back(std::move(m.bytes));
         }
         for (auto& m : client.receive()) {
-            if (client_rx != nullptr) client_rx->push_back(std::move(m));
+            if (client_rx != nullptr) client_rx->push_back(std::move(m.bytes));
         }
         if (server.hasPeer() && client.hasPeer()) return true;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -66,7 +66,7 @@ TEST(WebSocketChannelTest, HandshakeRoundTripAndMessageBoundaries) {
     client->send(binary);
     std::vector<std::vector<std::byte>> got;
     for (int i = 0; i < 500 && got.size() < 2; ++i) {
-        for (auto& m : server->receive()) got.push_back(std::move(m));
+        for (auto& m : server->receive()) got.push_back(std::move(m.bytes));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_EQ(got.size(), 2u);
@@ -80,7 +80,7 @@ TEST(WebSocketChannelTest, HandshakeRoundTripAndMessageBoundaries) {
     server->send(big);
     got.clear();
     for (int i = 0; i < 500 && got.empty(); ++i) {
-        for (auto& m : client->receive()) got.push_back(std::move(m));
+        for (auto& m : client->receive()) got.push_back(std::move(m.bytes));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_EQ(got.size(), 1u);
@@ -149,7 +149,7 @@ TEST(WebSocketChannelTest, ServerSurvivesPeerDisconnectAndAcceptsANewOne) {
     second.send(bytesOf("hello again"));
     std::vector<std::vector<std::byte>> got;
     for (int i = 0; i < 500 && got.empty(); ++i) {
-        for (auto& m : server->receive()) got.push_back(std::move(m));
+        for (auto& m : server->receive()) got.push_back(std::move(m.bytes));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_EQ(got.size(), 1u);
@@ -157,4 +157,63 @@ TEST(WebSocketChannelTest, ServerSurvivesPeerDisconnectAndAcceptsANewOne) {
 }
 
 }  // namespace
+
+// The server accepts N connections, each its own peer: both clients' messages
+// arrive tagged with distinct PeerIds, a targeted send reaches one of them, and
+// closing one leaves the other's connection serving.
+TEST(WebSocketChannelTest, ServerServesManyPeersIndependently) {
+    std::optional<WebSocketChannel> server;
+    std::optional<WebSocketChannel> a;
+    std::optional<WebSocketChannel> b;
+    try {
+        server.emplace(0);
+        a.emplace();
+        b.emplace();
+        a->connectTo("127.0.0.1", server->localPort());
+        b->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+
+    PeerId peer_a = PeerId::k_none;
+    PeerId peer_b = PeerId::k_none;
+    for (int i = 0; i < 1000 && (peer_a == PeerId::k_none || peer_b == PeerId::k_none); ++i) {
+        a->send(bytesOf("i-am-a"));
+        b->send(bytesOf("i-am-b"));
+        (void)a->receive();
+        (void)b->receive();
+        for (Datagram const& d : server->receive()) {
+            if (d.bytes == bytesOf("i-am-a")) peer_a = d.from;
+            if (d.bytes == bytesOf("i-am-b")) peer_b = d.from;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_NE(peer_a, PeerId::k_none);
+    ASSERT_NE(peer_b, PeerId::k_none);
+    EXPECT_NE(peer_a, peer_b) << "two connections shared one peer slot";
+    EXPECT_EQ(server->peerCount(), 2U);
+
+    server->sendTo(peer_b, bytesOf("only-b"));
+    std::vector<std::byte> heard_b;
+    for (int i = 0; i < 500 && heard_b.empty(); ++i) {
+        (void)server->receive();
+        for (Datagram& d : b->receive()) heard_b = std::move(d.bytes);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(heard_b, bytesOf("only-b"));
+    EXPECT_TRUE(a->receive().empty()) << "a targeted send reached the wrong peer";
+
+    // Dropping one peer leaves the other connected and served.
+    server->disconnect(peer_a);
+    EXPECT_EQ(server->peerCount(), 1U);
+    server->broadcast(bytesOf("still-here"));
+    std::vector<std::byte> heard_again;
+    for (int i = 0; i < 500 && heard_again.empty(); ++i) {
+        (void)server->receive();
+        for (Datagram& d : b->receive()) heard_again = std::move(d.bytes);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(heard_again, bytesOf("still-here"));
+}
+
 }  // namespace fpsz

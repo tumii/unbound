@@ -52,7 +52,12 @@ struct NetworkPing {
 // has no business living on PlayerState (app_mode, the not-yet-committed
 // pending_suit_type, fps, per-tick timing).
 struct HudState {
+    // Whose state the per-player panels show: the ego's own, or the agent a
+    // spectator follows. False when no agent backs the HUD at all (a
+    // free-flying spectator) -- those panels then draw nothing rather than
+    // stale values.
     PlayerState snapshot;
+    bool has_player_state = true;
     AppMode app_mode = AppMode::k_playing;
     SuitType pending_suit_type = SuitType::k_light;
     double fps = 0.0;
@@ -69,6 +74,10 @@ struct HudState {
 // draw stays a plain table with no roster/session lookup of its own.
 struct ScoreRow {
     std::string name;
+    // Which team the row belongs to (0 = no team) -- the scoreboard groups on
+    // it and totals each group. Server-owned, so it holds while the player is
+    // dead and has no body.
+    std::uint8_t team_id = 0;
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
     std::int64_t damage_dealt = 0;

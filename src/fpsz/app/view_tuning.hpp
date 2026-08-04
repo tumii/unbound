@@ -116,6 +116,20 @@ constexpr float k_spawn_ghost_sphere_alpha = 0.35f;
 // its bottom-center to the viewport's bottom-center. Same margin for both.
 constexpr float k_loadout_panel_margin_px = 16.0f;
 
+// Top-left corner margin shared by the always-visible ping/fps readout
+// (render/hud.cpp) and the chat panel stacked directly under them -- one
+// number so the three never drift out of alignment.
+constexpr float k_hud_corner_margin_px = 12.0f;
+
+// Chat overlay (top-left, stacked under the fps/ping readout so it never
+// competes with the bottom-left status bars): how long a delivered line
+// stays fully opaque and how long it then takes to fade out. A line older
+// than the sum is not drawn at all -- unless the input field is open, which
+// shows the whole ring opaque.
+constexpr double k_chat_line_hold_s = 12.0;
+constexpr double k_chat_line_fade_s = 3.0;
+constexpr float k_chat_panel_width_px = 520.0f;
+
 }  // namespace fpsz::app
 
 #endif  // FPSZ_APP_VIEW_TUNING_HPP

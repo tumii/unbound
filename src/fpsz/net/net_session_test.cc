@@ -51,7 +51,7 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
         link.advance();
 
         // (1) Pull snapshots off the wire and reconcile to the newest.
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState const snap = deserializeWorldState(dg);
             std::int64_t const snap_ns = toNanos(snap.tick);
             if (snap_ns > r.last_applied_tick) {
@@ -69,7 +69,7 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
         link.client().send(serializePlayerInput(stamped));
 
         // (3) Server ingests whatever inputs arrived, steps, emits snapshots.
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
         }
         server.setInput(bot, botInput(t));
@@ -101,7 +101,7 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState snap = deserializeWorldState(dg);
             if (toNanos(snap.tick) > last_applied) {
                 client.applySnapshot(snap);
@@ -110,7 +110,7 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
         }
         PlayerInputState const stamped = client.predict(egoInput(t));
         link.client().send(serializePlayerInput(stamped));
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
         }
         server.setInput(bot, botInput(t));
@@ -153,7 +153,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState snap = deserializeWorldState(dg);
             if (toNanos(snap.tick) > last_applied) {
                 client.applySnapshot(snap);
@@ -164,7 +164,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         idle.dash_double_tap_window = 250'000'000 * ns;
         PlayerInputState const stamped = client.predict(idle);
         link.client().send(serializePlayerInput(stamped));
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
         }
         server.setInput(bot, bot_fires(t));
@@ -214,7 +214,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState snap = deserializeWorldState(dg);
             if (toNanos(snap.tick) > last_applied) {
                 client.applySnapshot(snap);
@@ -223,7 +223,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
         }
         PlayerInputState const stamped = client.predict(joiner_fires(t));
         link.client().send(serializePlayerInput(stamped));
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
         }
         server.tick();
@@ -298,7 +298,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState const snap = deserializeWorldState(dg);
             if (toNanos(snap.tick) <= last_applied) continue;
             last_applied = toNanos(snap.tick);
@@ -318,7 +318,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
             PlayerInputState const stamped = client.predict(raw);
             link.client().send(serializePlayerInput(stamped));
         }
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.queueInput(ego, deserializePlayerInput(dg));
         }
         server.tick();
@@ -370,7 +370,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     bool moved_off_slice = false;
     for (int t = 1; t <= 300; ++t) {
         link.advance();
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             WorldState const snap = deserializeWorldState(dg);
             if (toNanos(snap.tick) <= last_applied) continue;
             last_applied = toNanos(snap.tick);
@@ -391,7 +391,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
             PlayerInputState const stamped = client.predict(raw);
             link.client().send(serializePlayerInput(stamped));
         }
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             server.queueInput(ego, deserializePlayerInput(dg));
         }
         server.tick();
@@ -403,6 +403,41 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     }
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
     EXPECT_TRUE(moved_off_slice) << "free heading never left y=0 -- test didn't exercise unclamp";
+}
+
+// The k_sim_rules precedent/pitfall, mirroring the constraint test above:
+// WorldState::phase/friendly_fire are NOT serialized, so a deserialized
+// snapshot always reads the defaults (live, no friendly fire) -- without
+// GameClient re-applying the sticky override inside applySnapshot, a
+// predicted client would silently drop back to those defaults on every
+// reconcile.
+TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 64);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(map, ego, server.state(), 64);
+
+    // The server announces a warmup match with friendly fire on -- exactly
+    // what GameHost::simRules() would build and encodeSimRules would ship.
+    SimRulesData const announced{MatchPhase::k_warmup, true};
+    client.setMatchOverride(announced.phase, announced.friendly_fire);
+    EXPECT_EQ(client.state().phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(client.state().friendly_fire);
+
+    server.tick();
+    WorldState const snapshot = deserializeWorldState(server.snapshot());
+    ASSERT_EQ(snapshot.phase, MatchPhase::k_live);  // the un-announced default
+    ASSERT_FALSE(snapshot.friendly_fire);
+
+    client.applySnapshot(snapshot);
+    EXPECT_EQ(client.state().phase, MatchPhase::k_warmup)
+        << "applySnapshot must re-apply the sticky match override";
+    EXPECT_TRUE(client.state().friendly_fire);
+
+    // The wire round-trip a real host/client pair would use.
+    SimRulesData const decoded = decodeSimRules(encodeSimRules(announced));
+    EXPECT_EQ(decoded.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(decoded.friendly_fire);
 }
 
 // The entire networked session -- deterministic sim + seeded link -- reproduces
@@ -456,7 +491,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         link.advance();
 
         // --- Client side: receive snapshots + event batches ---
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
@@ -493,7 +528,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         link.client().send(serializePlayerInput(stamped));
 
         // --- Server side: ingest inputs + acks ---
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
@@ -545,7 +580,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         }
 
         // Client receives.
-        for (std::vector<std::byte> const& dg : link.client().receive()) {
+        for (auto const& [from, dg] : link.client().receive()) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
@@ -567,7 +602,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         }
 
         // Server ingests acks.
-        for (std::vector<std::byte> const& dg : link.server().receive()) {
+        for (auto const& [from, dg] : link.server().receive()) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {

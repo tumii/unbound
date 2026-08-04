@@ -50,6 +50,18 @@ void GameClient::applyConstraintOverride() {
     if (m_constraint_override->clamped()) m_world.slice = m_constraint_override->slice();
 }
 
+void GameClient::setMatchOverride(MatchPhase phase, bool friendly_fire) {
+    m_match_override = MatchOverride{phase, friendly_fire};
+    // Takes effect immediately, same reasoning as setConstraintOverride.
+    applyMatchOverride();
+}
+
+void GameClient::applyMatchOverride() {
+    if (!m_match_override.has_value()) return;
+    m_world.phase = m_match_override->phase;
+    m_world.friendly_fire = m_match_override->friendly_fire;
+}
+
 void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
     // For a lean snapshot, preserve own predicted projectiles and explosions
     // so they are not erased by the agents-only update.
@@ -69,6 +81,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
     // serialized), so without this the replay would run against the wrong
     // movement mode and silently re-clamp the predicted world.
     applyConstraintOverride();
+    applyMatchOverride();
     // Reconcile by the snapshot's own tick: replay exactly the logged inputs
     // tagged after it (s+1 .. now), which advances the world back to `now`.
     // The server applies each input at its tagged tick (queueInput), so a

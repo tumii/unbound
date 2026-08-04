@@ -17,6 +17,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/physics/world_state.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly (PlayerState::debug is deliberately not encoded). A deliberately
@@ -57,6 +58,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     appendOptTick(sig, p.last_damage);
     sig.push_back(static_cast<std::int64_t>(p.suit_type));
     sig.push_back(p.grounded ? 1 : 0);
+    sig.push_back(p.team_id);
     sig.push_back(p.structure_supported ? 1 : 0);
     sig.push_back(p.wall_supported ? 1 : 0);
     sig.push_back(std::llround(p.attach_normal.x * k_attach_normal_scale));
@@ -116,6 +118,7 @@ PlayerState makeAgentAlpha() {
     p.shield = 199;
     p.last_damage = tickFromNanos(1'100'000'000);  // present branch
     p.suit_type = SuitType::k_heavy;
+    p.team_id = 2;
     p.grounded = true;
     p.structure_supported = true;
     p.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
@@ -141,6 +144,7 @@ PlayerState makeAgentBeta() {
     p.position = Vec3Point<ExactLength>{-4000 * mm, 0 * mm, 100 * mm};
     p.prev_position = p.position;
     p.suit_type = SuitType::k_light;
+    p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
     // The other attachment latch, so a round trip has to carry both apart.
     p.wall_supported = true;
     p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
@@ -206,6 +210,42 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
         EXPECT_EQ(restored.agents[i].attach_normal.x, original.agents[i].attach_normal.x);
     }
     EXPECT_NE(restored.agents.front().wall_supported, restored.agents.back().wall_supported);
+}
+
+// team_id is the only sim state the damage path reads that a client cannot
+// derive, so it must survive a snapshot exactly -- numbered team, no team and
+// the spectator sentinel alike -- and a value outside that set is rejected.
+TEST(SerializationTest, TeamIdSurvivesASnapshotAndIsRangeChecked) {
+    WorldState const original = makeVariedWorld();
+    WorldState const restored = deserializeWorldState(serializeWorldState(original));
+    ASSERT_EQ(restored.agents.size(), 2u);
+    EXPECT_EQ(restored.agents[0].team_id, 2);
+    EXPECT_EQ(restored.agents[1].team_id, k_spectator_team);
+
+    WorldState no_team = original;
+    no_team.agents[0].team_id = 0;
+    no_team.agents[1].team_id = 0;
+    WorldState const no_team_restored = deserializeWorldState(serializeWorldState(no_team));
+    EXPECT_EQ(no_team_restored.agents[0].team_id, 0);
+
+    // Locate the first agent's team byte by diffing two snapshots that differ
+    // in nothing else, then forge an impossible team there: decoding must
+    // reject the whole snapshot rather than hand the sim an unknown team.
+    std::vector<std::byte> bytes = serializeWorldState(original);
+    WorldState probe = original;
+    probe.agents[0].team_id = 1;
+    std::vector<std::byte> const probe_bytes = serializeWorldState(probe);
+    ASSERT_EQ(bytes.size(), probe_bytes.size());
+    std::size_t team_byte = bytes.size();
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe_bytes[i]) {
+            team_byte = i;
+            break;
+        }
+    }
+    ASSERT_LT(team_byte, bytes.size());
+    bytes[team_byte] = std::byte{static_cast<std::uint8_t>(k_max_teams + 1)};
+    EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
 }
 
 // A lean snapshot carries agents only; projectiles/explosions are omitted and

@@ -16,6 +16,13 @@ namespace {
 // 100 Hz, far beyond any sane client lead -- past it the oldest queued entry
 // is dropped so a runaway/hostile sender can't grow the buffer without limit.
 constexpr std::size_t k_max_queued_inputs_per_agent = 64;
+
+// The phase clock's own tick rate: the fixed physics tick, never a wall
+// clock -- ModeRules' *_s fields are seconds, converted here at the boundary.
+constexpr std::int64_t k_ticks_per_second = 1'000'000'000LL / k_physics_tick_ns;
+std::int64_t secondsToTicks(std::uint32_t seconds) {
+    return static_cast<std::int64_t>(seconds) * k_ticks_per_second;
+}
 }  // namespace
 
 GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
@@ -31,11 +38,12 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
     // Continue future id assignment past the highest id already in the world.
     for (PlayerState const& agent : m_world.agents) {
         m_next_agent_id = std::max(m_next_agent_id, agent.agent_id + 1);
+        if (agent.team_id != 0) m_teams[agent.agent_id] = agent.team_id;
     }
     m_history.record(m_world, WorldInput{});
 }
 
-std::uint64_t GameServer::addAgent(PlayerState initial) {
+std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {
     std::uint64_t const id = m_next_agent_id++;
     initial.agent_id = id;
     // Join on the server clock: an agent stamped with its own epoch (e.g. a
@@ -44,11 +52,150 @@ std::uint64_t GameServer::addAgent(PlayerState initial) {
     // start from wherever the stamp-less default prev_position points.
     initial.timestamp = m_world.tick;
     initial.prev_position = initial.position;
+    applyTeam(initial);
     m_world.agents.push_back(std::move(initial));
+    setAgentUid(id, uid);
     return id;
 }
 
+void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
+    if (uid == 0) return;  // no stable identity announced -- keyed by agent_id, as before
+    m_agent_uid[agent_id] = uid;
+    auto const archived = m_uid_archive.find(uid);
+    if (archived != m_uid_archive.end()) {
+        m_stats[agent_id] = archived->second;  // resume the archived totals
+        m_uid_archive.erase(archived);
+    }
+}
+
+void GameServer::applyTeam(PlayerState& state) const {
+    auto const it = m_teams.find(state.agent_id);
+    state.team_id = it != m_teams.end() ? it->second : 0;
+}
+
+bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
+    if (team_id > m_rules.team_count) return false;
+    // A mode WITH teams has no "no team" slot: everyone belongs somewhere.
+    // A mode without them (roam/FFA) has team 0 as its only legal value, which
+    // the range check above already enforces.
+    if (m_rules.team_count > 0 && team_id == 0) return false;
+    m_teams[agent_id] = team_id;
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id == agent_id) agent.team_id = team_id;
+    }
+    return true;
+}
+
+void GameServer::assignSpectator(std::uint64_t agent_id) {
+    m_teams[agent_id] = k_spectator_team;
+    // A spectator has no body in the world at all -- the mapping above is what
+    // survives, and resetAgent refuses to build a new body while it stands.
+    removeAgent(agent_id);
+}
+
+std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
+    auto const it = m_teams.find(agent_id);
+    return it != m_teams.end() ? it->second : 0;
+}
+
+void GameServer::joinQueue(std::uint64_t agent_id) {
+    if (isQueued(agent_id)) return;
+    m_queue.push_back(agent_id);
+    // A round-based entrant watches until a warmup promotes it; in every other
+    // mode the ladder is inert and the entrant's team is left exactly as it is.
+    if (roundBased()) assignSpectator(agent_id);
+}
+
+void GameServer::leaveQueue(std::uint64_t agent_id) {
+    std::erase(m_queue, agent_id);
+    std::erase(m_eliminated, agent_id);
+}
+
+bool GameServer::isQueued(std::uint64_t agent_id) const {
+    return std::find(m_queue.begin(), m_queue.end(), agent_id) != m_queue.end();
+}
+
+bool GameServer::isEliminated(std::uint64_t agent_id) const {
+    return std::find(m_eliminated.begin(), m_eliminated.end(), agent_id) != m_eliminated.end();
+}
+
+bool GameServer::hasBody(std::uint64_t agent_id) const {
+    return std::any_of(m_world.agents.begin(), m_world.agents.end(),
+                       [&](PlayerState const& a) { return a.agent_id == agent_id; });
+}
+
+std::vector<std::uint64_t> GameServer::duelists() const {
+    std::size_t const slots = std::min<std::size_t>(m_rules.team_count, m_queue.size());
+    return std::vector<std::uint64_t>(m_queue.begin(),
+                                      m_queue.begin() + static_cast<std::ptrdiff_t>(slots));
+}
+
+bool GameServer::duelistsPresent() const {
+    if (m_queue.size() < static_cast<std::size_t>(m_rules.team_count)) return false;
+    std::vector<std::uint64_t> const front = duelists();
+    return std::all_of(front.begin(), front.end(), [&](std::uint64_t id) { return hasBody(id); });
+}
+
+void GameServer::promoteFromQueue() {
+    std::size_t const slots = std::min<std::size_t>(m_rules.team_count, m_queue.size());
+    for (std::size_t i = 0; i < m_queue.size(); ++i) {
+        std::uint64_t const id = m_queue[i];
+        std::uint8_t const slot = i < slots ? static_cast<std::uint8_t>(i + 1) : k_spectator_team;
+        if (teamOf(id) == slot) continue;
+        if (slot == k_spectator_team) {
+            assignSpectator(id);
+            continue;
+        }
+        if (assignTeam(id, slot)) {
+            m_match_events.push_back(
+                MatchEventData{MatchEventKind::k_up_next, m_round_index, id, 0, slot});
+        }
+    }
+}
+
+void GameServer::rotateQueue(std::uint64_t winner) {
+    std::vector<std::uint64_t> const beaten_slots = duelists();
+    for (std::uint64_t id : beaten_slots) {
+        if (id == winner) continue;
+        std::erase(m_queue, id);
+        m_queue.push_back(id);
+    }
+}
+
+void GameServer::beginRound() {
+    m_world.phase = MatchPhase::k_live;
+    m_phase_ticks = 0;
+    m_eliminated.clear();
+    if (!roundBased()) return;
+    std::vector<std::uint64_t> const front = duelists();
+    m_match_events.push_back(MatchEventData{MatchEventKind::k_round_start, m_round_index,
+                                            front.empty() ? 0 : front[0],
+                                            front.size() > 1 ? front[1] : 0, 0});
+}
+
+ChatLine GameServer::postChat(std::uint64_t from_agent, ChatScope scope, std::string_view text) {
+    ChatLine line{from_agent, scope, sanitizeChatText(text)};
+    m_chat.push_back(line);
+    while (m_chat.size() > k_max_chat_backlog) m_chat.pop_front();
+    return line;
+}
+
+bool GameServer::chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent) const {
+    if (line.scope == ChatScope::k_all) return true;
+    return teamOf(viewer_agent) == teamOf(line.from_agent);
+}
+
 void GameServer::removeAgent(std::uint64_t agent_id) {
+    // Archive this agent's stats under its uid (if it had one) BEFORE
+    // forgetting the mapping, so a later reconnect with the same uid can
+    // resume them (see setAgentUid) -- m_stats itself is left untouched, kept
+    // exactly like every other departed agent's row.
+    auto const uid_it = m_agent_uid.find(agent_id);
+    if (uid_it != m_agent_uid.end()) {
+        auto const stats_it = m_stats.find(agent_id);
+        if (stats_it != m_stats.end()) m_uid_archive[uid_it->second] = stats_it->second;
+        m_agent_uid.erase(uid_it);
+    }
     // Safe mid-round: owner is a stable id (not a vector index), so removing an
     // agent never invalidates any in-flight projectile's owner -- the departed
     // agent's shots simply become ownerless (hit everyone, no self-grace).
@@ -58,9 +205,12 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
+    if (teamOf(agent_id) == k_spectator_team) return;  // a spectator is never spawned
+    if (isEliminated(agent_id)) return;                // out for the rest of the round
     state.agent_id = agent_id;
     state.timestamp = m_world.tick;  // same clock discipline as addAgent
     state.prev_position = state.position;
+    applyTeam(state);  // the team outlives the body, like the id
     // The old life's inputs must not drive the fresh spawn (a stale held-fire
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
@@ -153,9 +303,165 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
     }
+    advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
     m_last_events = std::move(events);
     return m_world;
+}
+
+void GameServer::setModeRules(ModeRules const& rules) {
+    m_rules = rules;
+    m_phase_ticks = 0;
+    m_round_index = 0;
+    m_team_scores.fill(0);
+    m_eliminated.clear();
+    m_match_events.clear();
+    m_match_over = false;
+    m_match_winner = 0;
+    // roam is pinned live with no clock (today's free play, unchanged);
+    // every other mode starts its match at warmup.
+    m_world.phase = m_rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
+    m_world.friendly_fire = m_rules.friendly_fire;
+}
+
+std::int64_t GameServer::phaseEndsNs() const {
+    std::uint32_t duration_s = 0;
+    switch (m_world.phase) {
+        case MatchPhase::k_warmup:
+            duration_s = m_rules.warmup_s;
+            break;
+        case MatchPhase::k_live:
+            duration_s = m_rules.time_limit_s;
+            break;
+        case MatchPhase::k_intermission:
+            duration_s = m_rules.intermission_s;
+            break;
+    }
+    if (duration_s == 0) return 0;  // no clock running (e.g. a score-limit-only live phase)
+    std::int64_t const duration_ticks = secondsToTicks(duration_s);
+    std::int64_t const remaining_ticks = std::max<std::int64_t>(0, duration_ticks - m_phase_ticks);
+    return toNanos(m_world.tick) + remaining_ticks * k_physics_tick_ns;
+}
+
+// Warmup -> live -> intermission -> warmup, driven by tick count only (no
+// wall-clock -- the server's clock is the tick, as everywhere else). roam is
+// the single most important exception: pinned live, no clock at all, so
+// today's free play is untouched by this machine entirely.
+void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
+    m_match_events.clear();
+    if (m_rules.kind == ModeKind::k_roam) {
+        m_world.phase = MatchPhase::k_live;
+        return;
+    }
+    // Kill-scoring modes bank every non-suicide kill into the KILLER's team;
+    // a teamless mode (team_count == 0, e.g. arena) lands them all in bucket 0,
+    // the shared FFA tally. A spectator can never be a killer, so its sentinel
+    // team never indexes the table.
+    if (m_rules.scoring == ScoringKind::k_kills) {
+        for (DeathEvent const& e : events.deaths) {
+            if (e.killer == e.victim) continue;
+            std::uint8_t const team = teamOf(e.killer);
+            if (team < m_team_scores.size()) m_team_scores[team] += 1;
+        }
+    }
+    // Round-based elimination: an entrant that dies inside a live round is out
+    // of it. Warmup is free play (a death there costs nothing), and only ladder
+    // entrants are eliminated -- a bot dying never ends a round.
+    if (roundBased() && m_world.phase == MatchPhase::k_live) {
+        for (DeathEvent const& e : events.deaths) {
+            if (!isQueued(e.victim) || isEliminated(e.victim)) continue;
+            m_eliminated.push_back(e.victim);
+            m_match_events.push_back(MatchEventData{MatchEventKind::k_elimination, m_round_index,
+                                                    e.victim, e.killer, 0});
+        }
+    }
+    ++m_phase_ticks;
+    switch (m_world.phase) {
+        case MatchPhase::k_warmup:
+            // The ladder's front takes the duelist slots while warmup runs, so a
+            // promotion can never land mid-round.
+            if (roundBased()) promoteFromQueue();
+            // Free play until warmup elapses AND someone is actually here --
+            // a match must not go live against an empty server. A round-based
+            // mode additionally waits for every duelist slot to have a body.
+            if (m_phase_ticks >= secondsToTicks(m_rules.warmup_s) && !m_world.agents.empty() &&
+                (!roundBased() || duelistsPresent())) {
+                beginRound();
+            }
+            break;
+        case MatchPhase::k_live: {
+            if (roundBased()) {
+                endRoundIfDecided();
+                break;
+            }
+            bool const score_reached =
+                m_rules.scoring != ScoringKind::k_none && m_rules.score_limit > 0 &&
+                std::any_of(m_team_scores.begin(), m_team_scores.end(), [&](std::int64_t score) {
+                    return score >= static_cast<std::int64_t>(m_rules.score_limit);
+                });
+            bool const time_reached =
+                m_rules.time_limit_s > 0 && m_phase_ticks >= secondsToTicks(m_rules.time_limit_s);
+            if (score_reached || time_reached) {
+                m_world.phase = MatchPhase::k_intermission;
+                m_phase_ticks = 0;
+                ++m_round_index;
+            }
+            break;
+        }
+        case MatchPhase::k_intermission:
+            if (m_phase_ticks < secondsToTicks(m_rules.intermission_s)) break;
+            // Between rounds of a match still running: back to live as soon as
+            // every duelist has spawned again (the intermission IS the respawn
+            // window -- an eliminated player is spawnable the moment the round
+            // it lost ends).
+            if (roundBased() && !m_match_over) {
+                if (duelistsPresent()) beginRound();
+                break;
+            }
+            m_world.phase = MatchPhase::k_warmup;
+            m_phase_ticks = 0;
+            m_team_scores.fill(0);  // fresh scores for the next match
+            if (roundBased()) {
+                rotateQueue(m_match_winner);
+                m_match_winner = 0;
+                m_match_over = false;
+                m_round_index = 0;
+            }
+            break;
+    }
+}
+
+void GameServer::endRoundIfDecided() {
+    std::vector<std::uint64_t> const front = duelists();
+    if (front.empty()) return;  // no duelist slots: there is no round to decide
+    std::vector<std::uint64_t> survivors;
+    for (std::uint64_t id : front) {
+        if (!isEliminated(id)) survivors.push_back(id);
+    }
+    bool const time_reached =
+        m_rules.time_limit_s > 0 && m_phase_ticks >= secondsToTicks(m_rules.time_limit_s);
+    if (survivors.size() > 1 && !time_reached) return;
+
+    // One survivor takes the round; a time-out with both still standing (or a
+    // double knockout) is a draw and scores nothing.
+    std::uint64_t const winner = survivors.size() == 1 ? survivors.front() : 0;
+    std::uint8_t const winner_team = winner != 0 ? teamOf(winner) : 0;
+    if (winner_team != 0 && winner_team < m_team_scores.size()) m_team_scores[winner_team] += 1;
+    ++m_round_index;
+    m_match_events.push_back(
+        MatchEventData{MatchEventKind::k_round_end, m_round_index, winner, 0, winner_team});
+    m_match_over = winner_team != 0 && m_rules.score_limit > 0 &&
+                   m_team_scores[winner_team] >= static_cast<std::int64_t>(m_rules.score_limit);
+    if (m_match_over) {
+        m_match_winner = winner;
+        m_match_events.push_back(
+            MatchEventData{MatchEventKind::k_match_end, m_round_index, winner, 0, winner_team});
+    }
+    m_world.phase = MatchPhase::k_intermission;
+    m_phase_ticks = 0;
+    // The round is over, so nobody is out of it any more: the intermission is
+    // when the beaten player spawns back in.
+    m_eliminated.clear();
 }
 
 std::vector<std::byte> GameServer::snapshot() const { return serializeWorldState(m_world); }

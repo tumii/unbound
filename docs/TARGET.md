@@ -10,11 +10,7 @@ jetting movement, projectile combat, suits). Two render paths share one
 unchanged simulation: the original **2D slice view** (permanent — the
 movement/gunplay/netcode test bench, not a scaffold to delete) and a
 **custom 3D renderer on SDL_GPU** (terrain, entities, chase/fly cameras;
-engine decision resolved 2026-07: no external engine). Movement is
-slice-constrained today; **free-heading first/third-person play** is the
-active plan ([PLAN-first-person.md](PLAN-first-person.md)) — the clamp
-becomes session state (server-decided in networked play), the view a client
-choice.
+engine decision resolved 2026-07: no external engine).
 
 - **Deterministic simulation.** From an initial state + timestamped inputs the
   sim forward-computes to an identical result on one binary. Authoritative

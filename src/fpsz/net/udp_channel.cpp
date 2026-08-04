@@ -47,30 +47,28 @@ UdpChannel::~UdpChannel() {
 
 UdpChannel::UdpChannel(UdpChannel&& other) noexcept
     : m_fd(other.m_fd),
-      m_has_peer(other.m_has_peer),
-      m_peer_fixed(other.m_peer_fixed),
-      m_peer_addr(other.m_peer_addr),
-      m_peer_port(other.m_peer_port),
+      m_peers(std::move(other.m_peers)),
+      m_peers_fixed(other.m_peers_fixed),
+      m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
       m_query_first_byte(other.m_query_first_byte),
       m_query_responder(std::move(other.m_query_responder)) {
     other.m_fd = -1;
-    other.m_has_peer = false;
+    other.m_peers.clear();
 }
 
 UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
     if (this != &other) {
         if (m_fd >= 0) ::close(m_fd);
         m_fd = other.m_fd;
-        m_has_peer = other.m_has_peer;
-        m_peer_fixed = other.m_peer_fixed;
-        m_peer_addr = other.m_peer_addr;
-        m_peer_port = other.m_peer_port;
+        m_peers = std::move(other.m_peers);
+        m_peers_fixed = other.m_peers_fixed;
+        m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
         m_query_first_byte = other.m_query_first_byte;
         m_query_responder = std::move(other.m_query_responder);
         other.m_fd = -1;
-        other.m_has_peer = false;
+        other.m_peers.clear();
     }
     return *this;
 }
@@ -85,26 +83,42 @@ std::uint16_t UdpChannel::localPort() const {
 void UdpChannel::connectTo(std::string const& host, std::uint16_t port) {
     in_addr addr{};
     if (::inet_pton(AF_INET, host.c_str(), &addr) != 1) fail("inet_pton");
-    m_peer_addr = addr.s_addr;  // already network byte order
-    m_peer_port = htons(port);
-    m_has_peer = true;
-    m_peer_fixed = true;
+    m_peers.clear();
+    m_peers.push_back(Peer{k_server_peer, addr.s_addr /* already network order */, htons(port)});
+    m_peers_fixed = true;
 }
 
-void UdpChannel::send(std::vector<std::byte> payload) {
-    if (!m_has_peer) return;  // no peer yet (server hasn't heard from a client)
+void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
+                               std::vector<std::byte> const& bytes) {
     sockaddr_in dest{};
     dest.sin_family = AF_INET;
-    dest.sin_addr.s_addr = m_peer_addr;
-    dest.sin_port = m_peer_port;
+    dest.sin_addr.s_addr = addr;
+    dest.sin_port = port;
     // Best-effort, exactly like the wire: a failed send is silently dropped,
     // indistinguishable from a datagram lost in flight.
-    ::sendto(m_fd, payload.data(), payload.size(), 0, reinterpret_cast<sockaddr*>(&dest),
-             sizeof(dest));
+    ::sendto(m_fd, bytes.data(), bytes.size(), 0, reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
 }
 
-std::vector<std::vector<std::byte>> UdpChannel::receive() {
-    std::vector<std::vector<std::byte>> out;
+void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
+    for (Peer const& p : m_peers) {
+        if (p.id != peer) continue;
+        sendToAddress(p.addr, p.port, payload);
+        return;
+    }
+}
+
+void UdpChannel::broadcast(std::vector<std::byte> payload) {
+    for (Peer const& p : m_peers) sendToAddress(p.addr, p.port, payload);
+}
+
+void UdpChannel::disconnect(PeerId peer) {
+    // Connectionless: forgetting the address is the whole disconnect. The same
+    // client may come back, and is then admitted as a new peer.
+    std::erase_if(m_peers, [peer](Peer const& p) { return p.id == peer; });
+}
+
+std::vector<Datagram> UdpChannel::receive() {
+    std::vector<Datagram> out;
     std::vector<std::byte> buf(k_max_datagram);
     for (;;) {
         sockaddr_in src{};
@@ -116,11 +130,16 @@ std::vector<std::vector<std::byte>> UdpChannel::receive() {
             if (errno == EINTR) continue;
             break;  // any other error: stop draining this pass
         }
-        bool const from_peer =
-            m_has_peer && src.sin_addr.s_addr == m_peer_addr && src.sin_port == m_peer_port;
-        if (!from_peer) {
+        PeerId from = PeerId::k_none;
+        for (Peer const& p : m_peers) {
+            if (src.sin_addr.s_addr == p.addr && src.sin_port == p.port) {
+                from = p.id;
+                break;
+            }
+        }
+        if (from == PeerId::k_none) {
             // Out-of-band query (server browser ping): answer the sender
-            // directly, never latch, never deliver.
+            // directly, never admit, never deliver.
             if (m_query_first_byte && n >= 1 &&
                 std::to_integer<std::uint8_t>(buf[0]) == *m_query_first_byte && m_query_responder) {
                 std::vector<std::byte> const reply = m_query_responder();
@@ -128,20 +147,19 @@ std::vector<std::vector<std::byte>> UdpChannel::receive() {
                          src_len);
                 continue;
             }
-            if (m_peer_fixed) continue;  // client side: strangers can't inject
-            // Server side: (re)latch onto the sender -- re-latching is what
-            // makes a client rejoining on a fresh port work. With a latch
-            // filter set, only the app's handshake byte may latch; any other
-            // stranger datagram is dropped before it reaches the protocol.
+            if (m_peers_fixed) continue;  // client side: strangers can't inject
+            // Server side: admit the sender as a new peer. With a latch filter
+            // set, only the app's handshake byte may do so; any other stranger
+            // datagram is dropped before it reaches the protocol.
             if (m_latch_first_byte &&
                 (n < 1 || std::to_integer<std::uint8_t>(buf[0]) != *m_latch_first_byte)) {
                 continue;
             }
-            m_peer_addr = src.sin_addr.s_addr;
-            m_peer_port = src.sin_port;
-            m_has_peer = true;
+            if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
+            from = PeerId{m_next_peer_id++};
+            m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port});
         }
-        out.emplace_back(buf.begin(), buf.begin() + n);
+        out.push_back(Datagram{from, std::vector<std::byte>(buf.begin(), buf.begin() + n)});
     }
     return out;
 }

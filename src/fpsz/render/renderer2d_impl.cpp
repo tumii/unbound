@@ -82,6 +82,11 @@ class Renderer2d final : public Renderer {
         return clampToMap(birdsEyeScreenToWorld(m_birds_eye, mouse_x, mouse_y));
     }
 
+    // No free-fly camera on this backend (supportsMouselook() is false, and
+    // the shell never sets fly_active here) -- the origin is never read.
+    [[nodiscard]] Vec3d flyCameraPosition() const override { return Vec3d{}; }
+    [[nodiscard]] double flyCameraYaw() const override { return 0.0; }
+
     void onMouseWheel(float wheel_y, ViewMode /*view_mode*/) override {
         applyZoom(&m_camera, wheel_y, m_min_ppm);
     }
@@ -101,8 +106,10 @@ class Renderer2d final : public Renderer {
 
     void drawFrame(FrameScene const& s, HudState const& hud) override {
         PlayerState const& snapshot = s.ego;
-        bool const playing = s.app_mode == AppMode::k_playing;
-        SDL_FColor const player_color = toFColor(s.ego_body_color);
+        bool const playing = sceneShowsWorldState(s);
+        // Identity color from the roster, pulled toward the team hue when the
+        // agent is on one (render/visuals.hpp owns the palette and the blend).
+        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
 
         // Camera + trail bookkeeping (presentation-only, tick-gated).
@@ -121,7 +128,8 @@ class Renderer2d final : public Renderer {
         drawWeaponHud(hud, m_width, m_height);
         if (s.show_hit_marker) app::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
-        if (playing) drawDebugVectors(m_camera, s.slice, snapshot);
+        app::drawMatchHud(s.match, m_width, m_height);
+        if (playing && s.ego_has_body) drawDebugVectors(m_camera, s.slice, snapshot);
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
@@ -131,15 +139,21 @@ class Renderer2d final : public Renderer {
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
             drawStructureSlices(m_renderer, m_camera, *m_map, s.slice);
-            drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
-                      player_effect_color);
+            if (s.ego_has_body) {
+                drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
+                          player_effect_color);
+            }
             // Other agents under the ego so the player's capsule stays on top.
             for (RenderAgent const& agent : s.agents) {
-                drawPlayer(m_renderer, m_camera, s.slice, agent.state, toFColor(agent.body_color),
+                drawPlayer(m_renderer, m_camera, s.slice, agent.state,
+                           teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
-            drawPlayer(m_renderer, m_camera, s.slice, snapshot, player_color, s.ego_name.c_str(),
-                       player_effect_color);
+            // A spectator (or a dead/unspawned ego) has no capsule to draw.
+            if (s.ego_has_body) {
+                drawPlayer(m_renderer, m_camera, s.slice, snapshot, player_color,
+                           s.ego_name.c_str(), player_effect_color);
+            }
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
             }
@@ -164,7 +178,7 @@ class Renderer2d final : public Renderer {
     }
 
     void updateTrails(FrameScene const& s) {
-        if (s.snapshot_ns != m_last_trail_tick_ns) {
+        if (s.ego_has_body && s.snapshot_ns != m_last_trail_tick_ns) {
             m_trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(s.ego.position)});
             m_last_trail_tick_ns = s.snapshot_ns;
         }

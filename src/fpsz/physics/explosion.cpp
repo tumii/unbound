@@ -92,7 +92,8 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
-                         std::vector<DamageEvent>* damage_out) {
+                         std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+    std::uint8_t const source_team = teamOfAgent(*agents, source_owner);
     // Every agent (ego + bots) catches the falloff impulse + damage, scaled
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
     // it, not just the player.
@@ -103,6 +104,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         Vec3d const agent_v = toVec3d(agent.velocity) + delta;
         agent.velocity = toExactSpeedVec(agent_v);
 
+        if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
         double const damage =
             explosionDamageAtDistance(explosion, peak_damage, toVec3d(agent.position));
         std::int32_t const removed = applyDamage(

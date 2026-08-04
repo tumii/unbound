@@ -26,6 +26,52 @@ cc_test(
     ],
 )
 
+# The mode taxonomy and its option struct -- a dependency-free leaf so
+# physics, server, net, config and the HUD can name a ModeKind without
+# linking the map library.
+cc_library(
+    name = "game_mode",
+    hdrs = ["game_mode.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The match-announcement taxonomy -- a dependency-free leaf beside game_mode,
+# kept apart from the queue/round algorithms that emit it.
+cc_library(
+    name = "match_event",
+    hdrs = ["match_event.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Chat's plain data + text sanitizer -- a dependency-free leaf, so net, server
+# and the app all name a ChatScope/ChatLine without linking the map library.
+cc_library(
+    name = "chat",
+    srcs = ["chat.cpp"],
+    hdrs = ["chat.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "chat_test",
+    srcs = ["chat_test.cc"],
+    deps = [
+        ":chat",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "game_mode_test",
+    srcs = ["game_mode_test.cc"],
+    deps = [
+        ":game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],

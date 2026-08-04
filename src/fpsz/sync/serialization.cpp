@@ -13,6 +13,7 @@
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 
 namespace fpsz {
 
@@ -48,7 +49,10 @@ constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session
 // attach_normal, already on the wire), and a sections bitmask after the
 // version byte: bit0 = projectiles present, bit1 = explosions present. Agents
 // are always present.
-constexpr std::uint8_t k_format_version = 4;
+// v5 adds PlayerState::team_id (the agent's team; the damage path consults it,
+// so a predicted client must have it -- unlike the session-constant match rules
+// beside it on WorldState, which stay off the wire).
+constexpr std::uint8_t k_format_version = 5;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -125,6 +129,14 @@ WeaponType checkedWeapon(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_weapon_type_count) throw std::runtime_error("deserialize: bad WeaponType");
     return static_cast<WeaponType>(raw);
+}
+// A team byte off the wire is either a numbered team in [0, k_max_teams] (0 =
+// no team) or the spectator sentinel -- anything else is corrupt/forged.
+std::uint8_t checkedTeam(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw > k_max_teams && raw != k_spectator_team)
+        throw std::runtime_error("deserialize: bad team_id");
+    return raw;
 }
 ProjectileKind checkedKind(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -269,6 +281,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI32(b, p.shield);
     putOptTick(b, p.last_damage);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
+    putU8(b, p.team_id);
     putBool(b, p.grounded);
     putBool(b, p.structure_supported);
     putBool(b, p.wall_supported);
@@ -299,6 +312,7 @@ PlayerState getPlayer(Reader& r) {
     p.shield = r.i32();
     p.last_damage = getOptTick(r);
     p.suit_type = checkedSuit(r);
+    p.team_id = checkedTeam(r);
     p.grounded = r.boolean();
     p.structure_supported = r.boolean();
     p.wall_supported = r.boolean();

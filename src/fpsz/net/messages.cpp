@@ -70,7 +70,7 @@ MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw > static_cast<std::uint8_t>(MessageType::k_event_ack)) {
+        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages)) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -175,9 +175,11 @@ std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& da
 
 namespace {
 
-// {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes} -- the shared
-// body of player-info and roster entries. Name capped on encode; over-long
-// lengths rejected on decode.
+// {r,g,b, effect_r,effect_g,effect_b, u8 name_len, name bytes, u64 uid} -- the
+// shared body of player-info and roster entries. Name capped on encode;
+// over-long lengths rejected on decode. uid is a fixed 8 bytes (any bit
+// pattern is wire-legal -- see PlayerInfoData::uid), so only truncation can
+// make it malformed.
 void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
     out.push_back(static_cast<std::byte>(info.color_r));
     out.push_back(static_cast<std::byte>(info.color_g));
@@ -189,6 +191,9 @@ void putPlayerInfo(std::vector<std::byte>& out, PlayerInfoData const& info) {
     out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(len)));
     for (std::size_t i = 0; i < len; ++i) {
         out.push_back(static_cast<std::byte>(info.name[i]));
+    }
+    for (int i = 0; i < 8; ++i) {
+        out.push_back(static_cast<std::byte>((info.uid >> (8 * i)) & 0xFFU));  // little-endian
     }
 }
 
@@ -208,6 +213,9 @@ PlayerInfoData getPlayerInfo(std::vector<std::byte> const& bytes, std::size_t* p
     if (len > k_max_player_name_bytes) throw std::runtime_error("net message: name too long");
     for (std::uint8_t i = 0; i < len; ++i) {
         info.name.push_back(static_cast<char>(u8()));
+    }
+    for (int i = 0; i < 8; ++i) {
+        info.uid |= static_cast<std::uint64_t>(u8()) << (8 * i);
     }
     return info;
 }
@@ -315,6 +323,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(s.damage_dealt));
         putU64le(payload, static_cast<std::uint64_t>(s.damage_taken));
         putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(s.top_speed_mm_s)));
+        payload.push_back(static_cast<std::byte>(s.team_id));
     }
     return withType(MessageType::k_stats, std::move(payload));
 }
@@ -335,6 +344,8 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.damage_taken = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.top_speed_mm_s =
             static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
+        s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         scores.push_back(s);
     }
     return scores;
@@ -380,6 +391,199 @@ std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent) {
 
 std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
     return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
+}
+
+std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(reason)));
+    return withType(MessageType::k_join_refused, std::move(payload));
+}
+
+JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_join_refused);
+    if (datagram.size() < 2) throw std::runtime_error("net message: truncated join refusal");
+    std::uint8_t const reason = static_cast<std::uint8_t>(datagram[1]);
+    if (reason != static_cast<std::uint8_t>(JoinRefusalReason::k_server_full)) {
+        throw std::runtime_error("net message: unknown join refusal reason");
+    }
+    return static_cast<JoinRefusalReason>(reason);
+}
+
+std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.mode)));
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.phase)));
+    putU64le(payload, static_cast<std::uint64_t>(state.phase_ends_ns));
+    for (std::int64_t score : state.team_scores)
+        putU64le(payload, static_cast<std::uint64_t>(score));
+    putU64le(payload, static_cast<std::uint64_t>(state.round_index));
+    payload.push_back(static_cast<std::byte>(state.team_count));
+    std::size_t const queued = std::min<std::size_t>(state.queue.size(), 255);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(queued)));
+    for (std::size_t i = 0; i < queued; ++i) putU64le(payload, state.queue[i]);
+    return withType(MessageType::k_match_state, std::move(payload));
+}
+
+MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_match_state);
+    std::size_t pos = 1;
+    auto const u8 = [&]() -> std::uint8_t {
+        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated match state");
+        return static_cast<std::uint8_t>(datagram[pos++]);
+    };
+    MatchStateData state;
+    state.mode = static_cast<ModeKind>(u8());
+    state.phase = static_cast<MatchPhase>(u8());
+    state.phase_ends_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
+    for (std::int64_t& score : state.team_scores) {
+        score = static_cast<std::int64_t>(getU64le(datagram, &pos));
+    }
+    state.round_index = static_cast<std::uint32_t>(getU64le(datagram, &pos));
+    state.team_count = u8();
+    std::uint8_t const queued = u8();
+    state.queue.reserve(queued);
+    for (std::uint8_t i = 0; i < queued; ++i) state.queue.push_back(getU64le(datagram, &pos));
+    return state;
+}
+
+std::vector<std::byte> encodeSimRules(SimRulesData const& rules) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(rules.phase)));
+    payload.push_back(static_cast<std::byte>(rules.friendly_fire ? 1U : 0U));
+    return withType(MessageType::k_sim_rules, std::move(payload));
+}
+
+SimRulesData decodeSimRules(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_sim_rules);
+    if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated sim rules");
+    SimRulesData rules;
+    rules.phase = static_cast<MatchPhase>(static_cast<std::uint8_t>(datagram[1]));
+    rules.friendly_fire = static_cast<std::uint8_t>(datagram[2]) != 0;
+    return rules;
+}
+
+std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.kind)));
+    payload.push_back(static_cast<std::byte>(request.team_id));
+    return withType(MessageType::k_team_request, std::move(payload));
+}
+
+TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_team_request);
+    if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated team request");
+    auto const kind = static_cast<std::uint8_t>(datagram[1]);
+    if (kind > static_cast<std::uint8_t>(TeamRequestKind::k_spectate))
+        throw std::runtime_error("net message: bad team request kind");
+    TeamRequestData request;
+    request.kind = static_cast<TeamRequestKind>(kind);
+    request.team_id = static_cast<std::uint8_t>(datagram[2]);
+    // The spectator sentinel is reachable only through k_spectate, never as a
+    // team number; anything past the table's bound is corrupt.
+    if (request.team_id > k_max_teams) throw std::runtime_error("net message: bad team id");
+    return request;
+}
+
+namespace {
+
+// A scope byte the enum actually has; anything else is a corrupt or hostile
+// payload, never a scope to guess at.
+ChatScope getChatScope(std::vector<std::byte> const& datagram, std::size_t* pos) {
+    if (*pos >= datagram.size()) throw std::runtime_error("net message: truncated chat");
+    auto const raw = static_cast<std::uint8_t>(datagram[(*pos)++]);
+    if (raw > static_cast<std::uint8_t>(ChatScope::k_team))
+        throw std::runtime_error("net message: bad chat scope");
+    return static_cast<ChatScope>(raw);
+}
+
+}  // namespace
+
+std::vector<std::byte> encodeChat(ChatMessage const& message) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(message.scope)));
+    putShortString(payload, message.text, k_max_chat_text_bytes);
+    return withType(MessageType::k_chat, std::move(payload));
+}
+
+ChatMessage decodeChat(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_chat);
+    std::size_t pos = 1;
+    ChatMessage message;
+    message.scope = getChatScope(datagram, &pos);
+    message.text = getShortString(datagram, &pos, k_max_chat_text_bytes);
+    return message;
+}
+
+std::vector<std::byte> encodeChatLine(ChatLine const& line) {
+    std::vector<std::byte> payload;
+    putU64le(payload, line.from_agent);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(line.scope)));
+    putShortString(payload, line.text, k_max_chat_text_bytes);
+    return withType(MessageType::k_chat_line, std::move(payload));
+}
+
+ChatLine decodeChatLine(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_chat_line);
+    std::size_t pos = 1;
+    ChatLine line;
+    line.from_agent = getU64le(datagram, &pos);
+    line.scope = getChatScope(datagram, &pos);
+    line.text = getShortString(datagram, &pos, k_max_chat_text_bytes);
+    return line;
+}
+
+std::vector<std::byte> encodeMatchEvent(MatchEventData const& event) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(event.kind)));
+    putU64le(payload, event.round_index);
+    putU64le(payload, event.subject_agent);
+    putU64le(payload, event.other_agent);
+    payload.push_back(static_cast<std::byte>(event.winner_team));
+    return withType(MessageType::k_match_event, std::move(payload));
+}
+
+MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_match_event);
+    if (datagram.size() < 1 + 1 + 8 * 3 + 1)
+        throw std::runtime_error("net message: truncated match event");
+    std::size_t pos = 1;
+    auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_elimination))
+        throw std::runtime_error("net message: bad match event kind");
+    MatchEventData event;
+    event.kind = static_cast<MatchEventKind>(kind);
+    event.round_index = static_cast<std::uint32_t>(getU64le(datagram, &pos));
+    event.subject_agent = getU64le(datagram, &pos);
+    event.other_agent = getU64le(datagram, &pos);
+    event.winner_team = static_cast<std::uint8_t>(datagram[pos]);
+    // The spectator sentinel is not a team a match event can name.
+    if (event.winner_team > k_max_teams) throw std::runtime_error("net message: bad team id");
+    return event;
+}
+
+std::vector<std::byte> encodeReliable(std::uint64_t seq, std::vector<std::byte> const& inner) {
+    std::vector<std::byte> payload;
+    payload.reserve(8 + inner.size());
+    putU64le(payload, seq);
+    payload.insert(payload.end(), inner.begin(), inner.end());
+    return withType(MessageType::k_reliable, std::move(payload));
+}
+
+ReliableEnvelope decodeReliable(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_reliable);
+    std::size_t pos = 1;
+    ReliableEnvelope envelope;
+    envelope.seq = getU64le(datagram, &pos);
+    envelope.inner = payloadOf(datagram, 1 + 8);
+    return envelope;
+}
+
+std::vector<std::byte> encodeReliableAck(std::uint64_t seq) {
+    return encodeStamped(MessageType::k_reliable_ack, static_cast<std::int64_t>(seq));
+}
+
+std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram) {
+    return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_reliable_ack));
 }
 
 namespace {

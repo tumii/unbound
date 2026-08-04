@@ -164,6 +164,29 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 // attribution stats. 0 for a non-positive or fully-wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
+// The friendly-fire rule, consulted by every damage site so a predicting
+// client and the server agree on whether a shot hurts. Damage between two
+// agents on the same NUMBERED team is suppressed unless the session enables
+// friendly fire; team 0 is FFA and a hit on oneself is never friendly fire
+// (rocket/disc jumps depend on it), so both always land.
+[[nodiscard]] constexpr bool damageLands(std::uint64_t source_agent, std::uint8_t source_team,
+                                         PlayerState const& target, bool friendly_fire) {
+    if (friendly_fire) return true;
+    if (source_agent == target.agent_id) return true;
+    if (source_team == 0 || target.team_id == 0) return true;
+    return source_team != target.team_id;
+}
+
+// The team of `agent_id` among `agents`, or 0 (no team) when no such agent is
+// on the field -- a departed firer's shot still in flight hurts everyone.
+[[nodiscard]] inline std::uint8_t teamOfAgent(std::vector<PlayerState> const& agents,
+                                              std::uint64_t agent_id) {
+    for (PlayerState const& agent : agents) {
+        if (agent.agent_id == agent_id) return agent.team_id;
+    }
+    return 0;
+}
+
 // Resolves interpenetration between the agents on the field (ego + bots),
 // pairwise -- each agent's upright capsule (sized/massed at runtime from
 // its suit_type) that overlaps another's is pushed apart along the contact

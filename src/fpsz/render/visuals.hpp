@@ -3,8 +3,12 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <optional>
 
 #include "src/fpsz/physics/projectile_kind.hpp"
+#include "src/fpsz/world/chat.hpp"
+#include "src/fpsz/world/game_mode.hpp"
+#include "src/fpsz/world/match_event.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.
@@ -98,6 +102,41 @@ inline constexpr float k_effect_glow_alpha = 0.7f;
 // the effect-color analogue of main.cpp's k_bot_color body tint.
 inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 
+// --- Team tint ------------------------------------------------------------
+// The one team palette: capsules and nameplates in BOTH render paths tint from
+// here, never from a second table. Identity (the roster's per-player color)
+// still comes from the roster -- a team only pulls it toward the team hue, so
+// two teammates stay individually recognizable.
+//
+// Team 0 is "no team" (FFA) and the spectator sentinel has no body to draw, so
+// both return nullopt: the consumer keeps the plain identity color.
+inline constexpr float k_team_tint_strength = 0.6f;
+
+inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
+    switch (team_id) {
+        case 1:
+            return SDL_FColor{0.95f, 0.30f, 0.25f, 1.0f};  // red
+        case 2:
+            return SDL_FColor{0.25f, 0.55f, 1.00f, 1.0f};  // blue
+        case 3:
+            return SDL_FColor{0.95f, 0.80f, 0.20f, 1.0f};  // gold
+        case 4:
+            return SDL_FColor{0.35f, 0.85f, 0.45f, 1.0f};  // green
+        default:
+            return std::nullopt;
+    }
+}
+static_assert(k_max_teams == 4, "the team palette must cover every numbered team");
+
+// `base` pulled k_team_tint_strength of the way toward its team's hue -- the
+// single blend both paths use, for capsule bodies and nameplate text alike.
+inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
+    std::optional<SDL_FColor> const tint = teamColor(team_id);
+    if (!tint) return base;
+    auto const mix = [](float from, float to) { return from + (to - from) * k_team_tint_strength; };
+    return SDL_FColor{mix(base.r, tint->r), mix(base.g, tint->g), mix(base.b, tint->b), base.a};
+}
+
 // --- Shield visuals --------------------------------------------------------
 // k_shield_max_hitpoints/k_shield_regen_delay (the sim's own shield
 // thresholds/timing) stay in physics/constants.hpp -- those are simulation
@@ -114,6 +153,13 @@ inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 // SDL_SetRenderDrawColor's Uint8 channels.
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
 inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
+
+// --- HUD overlay panel background ------------------------------------------
+// Every fixed ImGui overlay panel (status bars, weapon HUD, chat) shares this
+// one translucency so the world stays readable behind all of them alike --
+// never a second, heavier magic number re-hardcoded at a new panel's call
+// site.
+inline constexpr float k_hud_panel_bg_alpha = 0.35f;
 
 // --- Health/shield status bar (shared by drawCapsuleStatusBars (2D) and
 // drawNameplate3d (3D)) ------------------------------------------------
@@ -160,5 +206,128 @@ inline constexpr SDL_Color k_debug_ground_normal_color{160, 160, 160, 255};
 // force-scaled arrow.
 inline constexpr double k_ground_normal_show_distance_mm = 2000.0;        // 2m
 inline constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
+
+// --- Chat line colouring ----------------------------------------------------
+// The SENDER'S NAME renders in that sender's own roster identity colour --
+// never a second colour table here. The LINE TEXT is coloured by scope
+// instead: neutral white for all-chat, bright green for the viewer's own
+// team, yellow for a spectator's line (spectators team-chat among
+// themselves via k_spectator_team, world/game_mode.hpp -- from the reader's
+// side that is just another "team" line). The server never delivers a
+// k_team line whose sender is on a DIFFERENT real team than the viewer (a
+// team line never leaves the sender's team), so that combination can't
+// occur from a live call site; the function still resolves it (to the same
+// neutral white as all-chat) so it stays total and testable.
+inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
+inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
+inline constexpr SDL_FColor k_chat_own_team_color{0.35f, 0.95f, 0.35f, 1.0f};
+
+inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
+                                          std::uint8_t own_team) {
+    if (scope == ChatScope::k_all) return k_chat_all_color;
+    if (sender_team == k_spectator_team) return k_chat_spectator_color;
+    if (sender_team == own_team) return k_chat_own_team_color;
+    return k_chat_all_color;
+}
+
+// --- Match banners ----------------------------------------------------------
+// The transient centre-screen announcement one MatchEventData shows to ONE
+// viewer: the same event reads differently per viewer (the round its team won
+// is the round the other team lost, and a promotion concerns nobody but the
+// player promoted), so the selection is a pure function of the event plus who
+// is watching -- shared by both render paths, never re-decided per backend.
+enum class MatchBannerKind : std::uint8_t {
+    k_none = 0,
+    k_round_start,
+    k_round_won,
+    k_round_lost,
+    k_round_draw,
+    k_round_over,
+    k_match_won,
+    k_match_lost,
+    k_match_over,
+    k_up_next,
+    k_eliminated,
+    k_opponent_down,
+};
+
+inline constexpr SDL_FColor k_banner_neutral_color{1.0f, 1.0f, 1.0f, 1.0f};
+inline constexpr SDL_FColor k_banner_good_color{0.35f, 0.95f, 0.35f, 1.0f};
+inline constexpr SDL_FColor k_banner_bad_color{0.95f, 0.35f, 0.30f, 1.0f};
+inline constexpr SDL_FColor k_banner_alert_color{0.95f, 0.85f, 0.2f, 1.0f};
+// A banner holds fully opaque this long, then fades out over this long -- the
+// chat overlay's ageing rule, at a banner's much shorter reading time.
+inline constexpr double k_match_banner_hold_s = 2.5;
+inline constexpr double k_match_banner_fade_s = 1.0;
+// Centre-screen placement (fraction of viewport height) and text scale, so the
+// banner clears the Tab scoreboard (0.12) and the crosshair alike.
+inline constexpr float k_match_banner_screen_y = 0.24f;
+inline constexpr float k_match_banner_text_scale = 2.0f;
+
+// One resolved banner. `text` is the fixed label; `shows_round` asks the draw
+// site to append the round number, which only a round-start banner names.
+struct MatchBanner {
+    MatchBannerKind kind = MatchBannerKind::k_none;
+    SDL_FColor color = k_banner_neutral_color;
+    char const* text = "";
+    bool shows_round = false;
+};
+
+// Who is watching: the agent id the announcement is measured against and the
+// team the server has it on (0 = none, k_spectator_team = spectating).
+struct MatchBannerViewer {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+};
+
+inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
+    return team_id >= 1 && team_id <= k_max_teams;
+}
+
+// The banner `event` shows `viewer`, or a k_none banner when that event is not
+// this viewer's business (someone else's promotion or elimination).
+[[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
+                                                          MatchBannerViewer const& viewer) {
+    bool const own_team = isNumberedTeam(viewer.team_id);
+    bool const subject_is_viewer = event.subject_agent == viewer.agent_id;
+    switch (event.kind) {
+        case MatchEventKind::k_round_start:
+            return MatchBanner{MatchBannerKind::k_round_start, k_banner_neutral_color, "ROUND",
+                               true};
+        case MatchEventKind::k_round_end:
+            if (event.winner_team == 0) {
+                return MatchBanner{MatchBannerKind::k_round_draw, k_banner_alert_color,
+                                   "ROUND DRAW"};
+            }
+            if (subject_is_viewer || (own_team && viewer.team_id == event.winner_team)) {
+                return MatchBanner{MatchBannerKind::k_round_won, k_banner_good_color, "ROUND WON"};
+            }
+            if (own_team) {
+                return MatchBanner{MatchBannerKind::k_round_lost, k_banner_bad_color, "ROUND LOST"};
+            }
+            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
+        case MatchEventKind::k_match_end:
+            if (subject_is_viewer || (own_team && viewer.team_id == event.winner_team)) {
+                return MatchBanner{MatchBannerKind::k_match_won, k_banner_good_color, "MATCH WON"};
+            }
+            if (own_team) {
+                return MatchBanner{MatchBannerKind::k_match_lost, k_banner_bad_color, "MATCH LOST"};
+            }
+            return MatchBanner{MatchBannerKind::k_match_over, k_banner_neutral_color, "MATCH OVER"};
+        case MatchEventKind::k_up_next:
+            if (!subject_is_viewer) break;
+            return MatchBanner{MatchBannerKind::k_up_next, k_banner_alert_color, "YOU ARE UP NEXT"};
+        case MatchEventKind::k_elimination:
+            if (subject_is_viewer) {
+                return MatchBanner{MatchBannerKind::k_eliminated, k_banner_bad_color, "ELIMINATED"};
+            }
+            if (event.other_agent == viewer.agent_id && event.other_agent != event.subject_agent) {
+                return MatchBanner{MatchBannerKind::k_opponent_down, k_banner_good_color,
+                                   "OPPONENT DOWN"};
+            }
+            break;
+    }
+    return MatchBanner{};
+}
 
 }  // namespace fpsz

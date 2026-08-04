@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "src/fpsz/render_api/renderer.hpp"
 #include "src/fpsz/render_api/view_state.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
@@ -28,6 +29,12 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 // Tab-held scoreboard: pre-joined rows (name + authoritative stats), sorted by
 // kills then damage. The roster/bots join happens upstream (the render loop).
 void drawScoreboard(std::vector<fpsz::ScoreRow> const& rows, int window_width, int window_height);
+
+// The always-on match HUD: team scores + the phase clock at the top centre
+// (clear of the top-left fps/ping + chat stack and the bottom-left status
+// bars), a spectator's queue strip under it, and the transient round banner
+// lower on screen. A `show`-false view draws nothing.
+void drawMatchHud(fpsz::MatchHudView const& match, int window_width, int window_height);
 
 }  // namespace fpsz::app
 

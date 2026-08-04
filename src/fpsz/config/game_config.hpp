@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/fpsz/config/config_section.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 
 namespace fpsz {
 
@@ -67,6 +68,20 @@ struct GameConfig {
     // is where the client and server resync on the new life. 0 = spawn
     // immediately (the old behavior).
     double respawn_delay_s = 1.0;
+    // A stable per-player id, announced alongside name/color as join metadata
+    // (net/messages.hpp PlayerInfoData::uid) so the server's stats accumulator
+    // survives a reconnect (a fresh connection otherwise gets a fresh agent
+    // id and loses its row -- see server/game_server.hpp PlayerStats). Stored
+    // as 16 lowercase hex digits (a random 64-bit value) rather than a
+    // GameConfig int field: the descriptor table has no 64-bit int kind, and
+    // this is an opaque token, never arithmetic. Empty = "no stable identity
+    // yet" -- loadGameConfigFromDomains generates and persists one on first
+    // run, so an absent value never blocks a join; the server treats it as
+    // advisory only (see game_server.hpp setAgentUid), never authenticated,
+    // so a forged value can adopt another player's PAST stats row but cannot
+    // touch a currently-connected player's live one. A central identity
+    // service is the mid-term fix (see ISSUES.md); this is the interim.
+    std::string player_uid;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
@@ -84,6 +99,27 @@ struct GameConfig {
     // slice, reproducing the old shared-slice networked play. The listen-host
     // and the dedicated --serve both honor this and announce it to joiners.
     std::string server_clamp = "none";
+    // Match mode (world/game_mode.hpp's ModeKind, by name) + ModeRules
+    // overrides, applied on top of rulesFor(game_mode) at server start.
+    // "roam" (today's free play: 0 teams, no scoring, no round) is the
+    // default and the only mode with server logic behind it yet -- the rest
+    // are declared so the wire/config surface is ready before that logic
+    // lands. Mode selection is server-config only: no in-game vote, no
+    // mid-session change.
+    std::string game_mode = "roam";
+    int team_count = 0;
+    int score_limit = 0;
+    int time_limit_s = 0;
+    int warmup_s = 0;
+    int intermission_s = 0;
+    // 0/1 (no BoolField kind in the descriptor table yet -- see
+    // game_config_fields.hpp): whether same-team damage is applied. Consulted
+    // by a later phase's damage path; Phase 1 only carries and announces it.
+    int friendly_fire = 0;
+    // 0/1: tags the local test bots with real teams (3 "friend" alongside the
+    // ego, 3 "enemy") instead of today's untagged, randomly-placed set, so
+    // friendly_fire is testable in local play without a real second player.
+    int bot_teams = 0;
 
     // -- Input --
     // Mouse look sensitivity, expressed the way players compare it across
@@ -142,6 +178,12 @@ struct GameConfig {
     // re-broadcasts the spawn marker) and returns to play -- it never publishes
     // a respawn. Distinct from bind_respawn, which is the death/respawn path.
     Binding bind_map{"M", ""};
+    // Opens the chat input (all-chat). While it owns the keyboard, gameplay
+    // input and mouselook capture are suppressed exactly as the settings menu
+    // does; Escape cancels without sending.
+    Binding bind_chat{"Y", ""};
+    // The same input, addressed to your own team only.
+    Binding bind_chat_team{"U", ""};
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown
@@ -166,11 +208,25 @@ std::string configSchemaJson();
 // this module's.)
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
+// GameConfig::player_uid's on-disk hex text -> the 64-bit value the wire
+// carries (net/messages.hpp PlayerInfoData::uid, app/session.hpp
+// PlayerIdentity::uid). Empty or not valid hex (e.g. a hand-edited config)
+// yields 0 -- "no stable identity" -- never a thrown error: a bad config
+// value must not block a join.
+[[nodiscard]] std::uint64_t parsePlayerUid(std::string const& hex);
+
 // -- Per-domain named configs (configs/<name>.<domain>.cfg) -----------------
 
 // The domain token ("graphics", "input", "player", "server", "hud",
 // "loadouts") a section serializes as in the schema, file suffixes and
 // active.cfg keys.
+// The match rules a server starts with: the named preset for `game_mode`, with
+// every explicitly-set option applied on top. A zero option means "keep the
+// preset's own value" (the fields default to 0, and 0 is also roam's own
+// value everywhere), so only a deliberate non-zero overrides; friendly_fire
+// reads the same way -- 1 turns it on, 0 leaves the preset alone.
+[[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
+
 std::string_view configSectionName(ConfigSection section);
 std::optional<ConfigSection> configSectionFromName(std::string_view name);
 

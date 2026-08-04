@@ -274,7 +274,11 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
                              static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
         float const text_y = border_rect.y - k_status_bar_gap_px -
                              static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
-        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        // White, pulled toward the team hue for a teamed agent (visuals.hpp).
+        SDL_FColor const plate = teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.team_id);
+        SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(plate.r * 255.0f),
+                               static_cast<Uint8>(plate.g * 255.0f),
+                               static_cast<Uint8>(plate.b * 255.0f), 255);
         SDL_RenderDebugText(renderer, top.x - text_w * 0.5f, text_y, name);
     }
 }

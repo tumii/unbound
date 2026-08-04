@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/fpsz/core/units.hpp"
+#include "src/fpsz/physics/match_phase.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -54,6 +55,13 @@ class GameClient {
     // the two stay consistent.
     void setConstraintOverride(MovementConstraint const& constraint);
 
+    // Sticky match-state override, mirroring setConstraintOverride exactly:
+    // WorldState::phase/friendly_fire are not serialized, so every
+    // deserialized snapshot reads the defaults (live, no friendly fire) --
+    // the override must be re-applied before replay. Applied immediately on
+    // set and again at the top of every applySnapshot.
+    void setMatchOverride(MatchPhase phase, bool friendly_fire);
+
     WorldState const& state() const { return m_world; }
     TickPoint tick() const { return m_world.tick; }
     std::uint64_t localAgentId() const { return m_local_agent_id; }
@@ -67,12 +75,23 @@ class GameClient {
     // setConstraintOverride.
     void applyConstraintOverride();
 
+    // Applies the sticky match override (if set) to m_world -- see
+    // setMatchOverride.
+    void applyMatchOverride();
+
     GameMap m_map;
     std::uint64_t m_local_agent_id;
     WorldState m_world;
     // Sticky session constraint (nullopt = never overridden: snapshots rule,
     // i.e. today's always-clamped default). See setConstraintOverride.
     std::optional<MovementConstraint> m_constraint_override;
+    struct MatchOverride {
+        MatchPhase phase = MatchPhase::k_live;
+        bool friendly_fire = false;
+    };
+    // Sticky match state (nullopt = never overridden: snapshot defaults rule).
+    // See setMatchOverride.
+    std::optional<MatchOverride> m_match_override;
     // (produced tick, the local input used) per predicted tick, for replay on
     // reconcile. Keyed by the local input only (other agents are always
     // no-input predictions), so replay rebuilds the WorldInput against whatever

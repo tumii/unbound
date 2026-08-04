@@ -72,7 +72,10 @@ cc_library(
     srcs = ["serialization.cpp"],
     hdrs = ["serialization.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/fpsz/physics:types"],
+    deps = [
+        "//src/fpsz/physics:types",
+        "//src/fpsz/world:game_mode",
+    ],
 )
 
 cc_test(
@@ -81,6 +84,7 @@ cc_test(
     deps = [
         ":serialization",
         "//src/fpsz/physics:types",
+        "//src/fpsz/world:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

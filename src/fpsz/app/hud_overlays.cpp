@@ -91,7 +91,14 @@ void drawNameplate3d(fpsz::render3d::Camera3D const& camera, int viewport_w, int
         ImVec2 const text_size = ImGui::CalcTextSize(name);
         ImVec2 const text_pos(x - text_size.x * 0.5f,
                               bar_top_y - b - fpsz::k_status_bar_gap_px - text_size.y);
-        draw_list->AddText(text_pos, IM_COL32(255, 255, 255, 255), name);
+        // White, pulled toward the team hue for a teamed agent (visuals.hpp).
+        SDL_FColor const plate =
+            fpsz::teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.team_id);
+        draw_list->AddText(
+            text_pos,
+            IM_COL32(static_cast<int>(plate.r * 255.0f), static_cast<int>(plate.g * 255.0f),
+                     static_cast<int>(plate.b * 255.0f), 255),
+            name);
     }
 }
 

@@ -7,6 +7,7 @@
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/physics/events.hpp"
 #include "src/fpsz/physics/explosion.hpp"
+#include "src/fpsz/physics/match_phase.hpp"
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/projectile.hpp"
 #include "src/fpsz/physics/state.hpp"
@@ -49,6 +50,15 @@ struct WorldState {
     // announcement, and GameClient re-applies its sticky override after every
     // applySnapshot -- without that re-apply a snapshot silently re-clamps.
     MovementConstraint constraint;
+    // Match state GameServer announces (mode/phase clock + scoring live beside
+    // GameServer::stats(), not here). Deliberately NOT serialized, same
+    // precedent and pitfall as constraint above: the server announces it via
+    // k_sim_rules and GameClient re-applies it after every applySnapshot via
+    // setMatchOverride. Defaults reproduce today's play (always live, no
+    // friendly-fire rule to consult) so every caller that never sets these
+    // stays correct with zero changes -- roam's own preset agrees.
+    MatchPhase phase = MatchPhase::k_live;
+    bool friendly_fire = false;
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
