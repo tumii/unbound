@@ -657,13 +657,17 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     // First run for THIS name (or an old config predating this field): mint a
     // uid and persist it, so identity is stable from the very next join
     // onward instead of silently regenerating (and losing stats) every
-    // launch. A player domain that fell back to default.player.cfg gets a
-    // FRESH uid too, even though it just loaded a non-empty one -- otherwise
-    // every named config with no player file of its own would silently
-    // inherit and keep re-saving default's identity, defeating the whole
-    // point of per-config identity. An unwritable path just leaves it
-    // in-memory for this run -- never fatal, matching every other config
-    // fallback here.
+    // launch. The shipped default.player.cfg carries NO uid (minted at
+    // first-launch setup instead, see ISSUES.md), so an ordinary unnamed
+    // launch mints one into default.player.cfg right here via the plain
+    // empty-uid check below -- but that means, from the SECOND such launch
+    // onward, default.player.cfg has its own real uid on disk. Without the
+    // explicit player_domain_is_fallback check, any LATER named config
+    // falling back to that now-populated file would silently inherit it
+    // instead of getting its own, so the fallback case is force-reminted even
+    // when the value it just loaded isn't empty. An unwritable path just
+    // leaves it in-memory for this run -- never fatal, matching every other
+    // config fallback here.
     if (config.player_uid.empty() || player_domain_is_fallback) {
         config.player_uid = generatePlayerUid();
         if (!player_domain_path.empty()) {

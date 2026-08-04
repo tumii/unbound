@@ -292,6 +292,14 @@ follow-ups below remain.
 
 - **Loadouts / HUD tabs** in the browser panel are placeholders (documented in
   the page) awaiting the loadout data + HUD layout language.
+- **No first-launch setup flow — planned pre-ship work.** Today a fresh
+  checkout just seeds `default.*.cfg` from schema defaults and plays with
+  whatever's there (see `ensureConfigDir`). Before shipping, a first run with
+  no configuration should instead prompt the player for their name,
+  preferences, etc. *before* the engine launches, minting `player_uid` there
+  — which is why the checked-in `default.player.cfg` carries no `player_uid`
+  of its own (identity is minted once, at first-launch setup, not shipped in
+  the default config). Not started.
 
 ## Refactor / architecture
 
