@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The renderer-agnostic view contract: the SDL-free data types the
 # simulation/session layer hands to *any* renderer (HUD snapshot, per-tick
@@ -54,4 +54,13 @@ config_setting(
     name = "backend_3d",
     flag_values = {":backend": "3d"},
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "renderer_test",
+    srcs = ["renderer_test.cc"],
+    deps = [
+        ":render_api",
+        "@googletest//:gtest_main",
+    ],
 )

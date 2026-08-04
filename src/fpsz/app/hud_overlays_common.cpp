@@ -3,10 +3,15 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 #include "src/fpsz/app/hud_overlay_tuning.hpp"
 #include "src/fpsz/app/spawn_marker.hpp"
+#include "src/fpsz/app/view_tuning.hpp"
+#include "src/fpsz/render/visuals.hpp"
 
 namespace fpsz::app {
 
@@ -84,7 +89,36 @@ void drawScoreboard(std::vector<fpsz::ScoreRow> const& rows, int window_width, i
             ImGui::TableSetupColumn(header);
         }
         ImGui::TableHeadersRow();
+        // Rows arrive sorted by team, so each team is one contiguous run: emit
+        // a totals header whenever the run changes. A single all-team-0 board
+        // (no teams in play) shows no headers at all.
+        bool const teamed = std::any_of(rows.begin(), rows.end(),
+                                        [](fpsz::ScoreRow const& r) { return r.team_id != 0; });
+        std::size_t index = 0;
         for (fpsz::ScoreRow const& s : rows) {
+            bool const run_start = index == 0 || rows[index - 1].team_id != s.team_id;
+            ++index;
+            if (teamed && run_start) {
+                std::int64_t kills = 0;
+                std::int64_t damage = 0;
+                for (fpsz::ScoreRow const& r : rows) {
+                    if (r.team_id != s.team_id) continue;
+                    kills += r.kills;
+                    damage += r.damage_dealt;
+                }
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (s.team_id == 0) {
+                    ImGui::TextUnformatted("no team");
+                } else {
+                    ImGui::Text("team %u", static_cast<unsigned>(s.team_id));
+                }
+                ImGui::TableNextColumn();
+                ImGui::Text("%lld", static_cast<long long>(kills));
+                ImGui::TableNextColumn();
+                ImGui::TableNextColumn();
+                ImGui::Text("%lld", static_cast<long long>(damage));
+            }
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(s.name.c_str());
@@ -102,6 +136,84 @@ void drawScoreboard(std::vector<fpsz::ScoreRow> const& rows, int window_width, i
         ImGui::EndTable();
     }
     ImGui::End();
+}
+
+namespace {
+
+// mm:ss for a phase clock; a phase with no clock running shows a dash.
+std::string clockText(double remaining_s) {
+    if (remaining_s <= 0.0) return "--:--";
+    int const total = static_cast<int>(remaining_s);
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%d:%02d", total / 60, total % 60);
+    return buffer;
+}
+
+}  // namespace
+
+void drawMatchHud(fpsz::MatchHudView const& match, int window_width, int window_height) {
+    if (!match.show) return;
+
+    // Top CENTRE: the top-left corner belongs to the fps/ping readout and the
+    // chat stack under it, the bottom-left to the ego status bars, and the
+    // top-right to the map-select loadout panel.
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f, fpsz::app::k_hud_corner_margin_px),
+        ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(fpsz::k_hud_panel_bg_alpha);
+    ImGui::Begin("Match", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
+    for (std::size_t i = 0; i < match.team_scores.size(); ++i) {
+        if (i > 0) ImGui::SameLine();
+        fpsz::RenderColor const c =
+            i < match.team_colors.size() ? match.team_colors[i] : fpsz::RenderColor{};
+        ImGui::TextColored(ImVec4(c.r, c.g, c.b, 1.0f), "%lld",
+                           static_cast<long long>(match.team_scores[i]));
+        if (i + 1 < match.team_scores.size()) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted("-");
+        }
+    }
+    if (!match.team_scores.empty()) ImGui::SameLine();
+    if (match.round_based) {
+        ImGui::Text("| round %u | %s %s", static_cast<unsigned>(match.round_index) + 1U,
+                    match.phase_name.c_str(), clockText(match.phase_remaining_s).c_str());
+    } else {
+        ImGui::Text("| %s %s", match.phase_name.c_str(),
+                    clockText(match.phase_remaining_s).c_str());
+    }
+    // Spectator strip: where you stand on the ladder and who is promoted next.
+    // (The CSV's full spectator bar -- hotkeys for players/places/flags plus
+    // mini stats -- is tracked in ISSUES.md, not built here.)
+    if (match.spectating) {
+        if (match.queue_position > 0) {
+            ImGui::Text("in queue: #%d", match.queue_position);
+        } else {
+            ImGui::TextUnformatted("spectating");
+        }
+        if (!match.up_next_name.empty()) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted("| up next:");
+            ImGui::SameLine();
+            ImGui::TextUnformatted(match.up_next_name.c_str());
+        }
+    }
+    ImGui::End();
+
+    if (match.banner_alpha <= 0.0f || match.banner_text.empty()) return;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    float const font_size = ImGui::GetFontSize() * fpsz::k_match_banner_text_scale;
+    ImVec2 const size =
+        ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, match.banner_text.c_str());
+    ImVec2 const pos(static_cast<float>(window_width) * 0.5f - size.x * 0.5f,
+                     static_cast<float>(window_height) * fpsz::k_match_banner_screen_y);
+    ImU32 const color = IM_COL32(static_cast<int>(match.banner_color.r * 255.0f),
+                                 static_cast<int>(match.banner_color.g * 255.0f),
+                                 static_cast<int>(match.banner_color.b * 255.0f),
+                                 static_cast<int>(match.banner_alpha * 255.0f));
+    draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
 }  // namespace fpsz::app

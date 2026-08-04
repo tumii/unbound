@@ -121,6 +121,7 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     info.effect_r = 0;
     info.effect_g = 224;
     info.effect_b = 255;
+    info.uid = 0xDEADBEEFCAFEF00DULL;
     std::vector<std::byte> const msg = encodePlayerInfo(info);
     EXPECT_EQ(messageType(msg), MessageType::k_player_info);
     PlayerInfoData const round = decodePlayerInfo(msg);
@@ -131,6 +132,11 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_EQ(round.effect_r, 0);
     EXPECT_EQ(round.effect_g, 224);
     EXPECT_EQ(round.effect_b, 255);
+    EXPECT_EQ(round.uid, 0xDEADBEEFCAFEF00DULL);
+
+    // Default-constructed uid (absent from config) round-trips as 0, not an
+    // error -- a joiner with no stable identity must still join cleanly.
+    EXPECT_EQ(decodePlayerInfo(encodePlayerInfo(PlayerInfoData{"anon", 1, 2, 3})).uid, 0u);
 
     // Over-long names are capped on encode, never rejected.
     PlayerInfoData longname;
@@ -144,11 +150,19 @@ TEST(MessagesTest, PlayerInfoAndRosterRoundTrip) {
     EXPECT_EQ(roster[0].agent_id, 0u);
     EXPECT_EQ(roster[0].info.name, "Shazbot Enjoyer");
     EXPECT_EQ(roster[0].info.effect_g, 224);
+    EXPECT_EQ(roster[0].info.uid, 0xDEADBEEFCAFEF00DULL);
     EXPECT_EQ(roster[1].agent_id, 42u);
     EXPECT_EQ(roster[1].info.name, "joiner");
     EXPECT_EQ(roster[1].info.color_b, 3);
+    EXPECT_EQ(roster[1].info.uid, 0u);
 
     EXPECT_THROW(decodeRoster(msg), std::runtime_error);  // player info is not a roster
+
+    // Malformed: the trailing uid bytes are truncated off a well-typed
+    // payload -- decode must reject it, not silently zero-fill.
+    std::vector<std::byte> truncated = msg;
+    truncated.resize(truncated.size() - 4);
+    EXPECT_THROW(decodePlayerInfo(truncated), std::runtime_error);
 }
 
 TEST(MessagesTest, StatsRoundTrip) {
@@ -211,12 +225,152 @@ TEST(MessagesTest, SessionInfoCarriesTheSessionClamp) {
     EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
 }
 
+TEST(MessagesTest, MatchStateRoundTrips) {
+    MatchStateData state;
+    state.mode = ModeKind::k_duel;
+    state.phase = MatchPhase::k_intermission;
+    state.phase_ends_ns = 123'456'789;
+    state.team_scores = {3, 5, 0, 0};
+    state.round_index = 7;
+    state.team_count = 2;
+    state.queue = {11, 12, 13};  // the ladder, front first
+    std::vector<std::byte> const msg = encodeMatchState(state);
+    EXPECT_EQ(messageType(msg), MessageType::k_match_state);
+    MatchStateData const round = decodeMatchState(msg);
+    EXPECT_EQ(round.mode, ModeKind::k_duel);
+    EXPECT_EQ(round.phase, MatchPhase::k_intermission);
+    EXPECT_EQ(round.phase_ends_ns, 123'456'789);
+    EXPECT_EQ(round.team_scores, state.team_scores);
+    EXPECT_EQ(round.round_index, 7u);
+    EXPECT_EQ(round.team_count, 2);
+    EXPECT_EQ(round.queue, state.queue) << "the ladder must survive the broadcast in order";
+
+    EXPECT_THROW(decodeMatchState(encodeHello()), std::runtime_error);  // wrong type
+    std::vector<std::byte> truncated = msg;
+    truncated.resize(msg.size() - 4);  // mid-ladder
+    EXPECT_THROW(decodeMatchState(truncated), std::runtime_error);
+}
+
+TEST(MessagesTest, SimRulesRoundTrips) {
+    std::vector<std::byte> const on = encodeSimRules(SimRulesData{MatchPhase::k_warmup, true});
+    EXPECT_EQ(messageType(on), MessageType::k_sim_rules);
+    SimRulesData const round_on = decodeSimRules(on);
+    EXPECT_EQ(round_on.phase, MatchPhase::k_warmup);
+    EXPECT_TRUE(round_on.friendly_fire);
+
+    std::vector<std::byte> const off = encodeSimRules(SimRulesData{MatchPhase::k_live, false});
+    SimRulesData const round_off = decodeSimRules(off);
+    EXPECT_EQ(round_off.phase, MatchPhase::k_live);
+    EXPECT_FALSE(round_off.friendly_fire);
+
+    EXPECT_THROW(decodeSimRules(encodeHello()), std::runtime_error);  // wrong type
+}
+
+TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
+    std::vector<std::byte> const join =
+        encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2});
+    EXPECT_EQ(messageType(join), MessageType::k_team_request);
+    TeamRequestData const round_join = decodeTeamRequest(join);
+    EXPECT_EQ(round_join.kind, TeamRequestKind::k_join_team);
+    EXPECT_EQ(round_join.team_id, 2);
+
+    // Spectating is its own kind, so the sentinel never travels as a team id.
+    std::vector<std::byte> const spectate =
+        encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0});
+    EXPECT_EQ(decodeTeamRequest(spectate).kind, TeamRequestKind::k_spectate);
+
+    // A forged team byte past the table (the spectator sentinel included) is
+    // rejected at decode, before the server ever sees it.
+    std::vector<std::byte> forged = join;
+    forged[2] = std::byte{k_spectator_team};
+    EXPECT_THROW(decodeTeamRequest(forged), std::runtime_error);
+    forged[2] = std::byte{static_cast<std::uint8_t>(k_max_teams + 1)};
+    EXPECT_THROW(decodeTeamRequest(forged), std::runtime_error);
+
+    std::vector<std::byte> bad_kind = join;
+    bad_kind[1] = std::byte{9};
+    EXPECT_THROW(decodeTeamRequest(bad_kind), std::runtime_error);
+
+    EXPECT_THROW(decodeTeamRequest(encodeHello()), std::runtime_error);  // wrong type
+}
+
+TEST(MessagesTest, ChatRoundTripsBothDirections) {
+    std::vector<std::byte> const said = encodeChat(ChatMessage{ChatScope::k_team, "on my way"});
+    EXPECT_EQ(messageType(said), MessageType::k_chat);
+    ChatMessage const round_said = decodeChat(said);
+    EXPECT_EQ(round_said.scope, ChatScope::k_team);
+    EXPECT_EQ(round_said.text, "on my way");
+
+    std::vector<std::byte> const line = encodeChatLine(ChatLine{7, ChatScope::k_all, "good game"});
+    EXPECT_EQ(messageType(line), MessageType::k_chat_line);
+    ChatLine const round_line = decodeChatLine(line);
+    EXPECT_EQ(round_line.from_agent, 7u);
+    EXPECT_EQ(round_line.scope, ChatScope::k_all);
+    EXPECT_EQ(round_line.text, "good game");
+
+    // The encoder caps the text, so an over-long line can never even be built.
+    EXPECT_EQ(decodeChat(encodeChat(ChatMessage{ChatScope::k_all,
+                                                std::string(k_max_chat_text_bytes + 40, 'x')}))
+                  .text.size(),
+              k_max_chat_text_bytes);
+}
+
+// Chat text is the first free-form player-authored string on the wire: a
+// hand-built payload claiming more bytes than the cap, a truncated one, and a
+// bogus scope must all be rejected at decode -- never trusted, never read past.
+TEST(MessagesTest, ChatDecodeRejectsOverLongAndMalformedPayloads) {
+    std::vector<std::byte> over_long{static_cast<std::byte>(MessageType::k_chat),
+                                     static_cast<std::byte>(ChatScope::k_all),
+                                     static_cast<std::byte>(k_max_chat_text_bytes + 1)};
+    over_long.insert(over_long.end(), k_max_chat_text_bytes + 1, std::byte{'x'});
+    EXPECT_THROW(decodeChat(over_long), std::runtime_error);
+
+    // A length byte the payload does not actually carry.
+    std::vector<std::byte> const truncated{static_cast<std::byte>(MessageType::k_chat),
+                                           static_cast<std::byte>(ChatScope::k_all), std::byte{16},
+                                           std::byte{'h'}, std::byte{'i'}};
+    EXPECT_THROW(decodeChat(truncated), std::runtime_error);
+
+    std::vector<std::byte> bad_scope = encodeChat(ChatMessage{ChatScope::k_all, "hi"});
+    bad_scope[1] = std::byte{9};
+    EXPECT_THROW(decodeChat(bad_scope), std::runtime_error);
+
+    // Nothing at all after the type byte, and the wrong type entirely.
+    EXPECT_THROW(decodeChat(std::vector<std::byte>{static_cast<std::byte>(MessageType::k_chat)}),
+                 std::runtime_error);
+    EXPECT_THROW(decodeChatLine(encodeChat(ChatMessage{ChatScope::k_all, "hi"})),
+                 std::runtime_error);
+    EXPECT_THROW(decodeChat(encodeHello()), std::runtime_error);
+}
+
 TEST(MessagesTest, HitConfirmCarriesTheTargetAgent) {
     std::vector<std::byte> const dg = encodeHitConfirm(0x00FF00FF00FF00FFULL);
     EXPECT_EQ(messageType(dg), MessageType::k_hit_confirm);
     EXPECT_EQ(decodeHitConfirm(dg), 0x00FF00FF00FF00FFULL);
 
     EXPECT_THROW(decodeHitConfirm(encodeHello()), std::runtime_error);  // wrong type
+}
+
+TEST(MessagesTest, ReliableEnvelopeCarriesAnyInnerDatagramVerbatim) {
+    std::vector<std::byte> const inner = encodeHitConfirm(4242);
+    std::vector<std::byte> const dg = encodeReliable(0xDEADBEEFULL, inner);
+    EXPECT_EQ(messageType(dg), MessageType::k_reliable);
+    ReliableEnvelope const back = decodeReliable(dg);
+    EXPECT_EQ(back.seq, 0xDEADBEEFULL);
+    EXPECT_EQ(back.inner, inner);
+    EXPECT_EQ(decodeHitConfirm(back.inner), 4242U);
+
+    // An empty inner datagram is still a well-formed envelope.
+    EXPECT_TRUE(decodeReliable(encodeReliable(1, {})).inner.empty());
+    EXPECT_THROW(decodeReliable(encodeHello()), std::runtime_error);  // wrong type
+}
+
+TEST(MessagesTest, ReliableAckCarriesTheCumulativeSeq) {
+    std::vector<std::byte> const dg = encodeReliableAck(0x0102030405060708ULL);
+    EXPECT_EQ(messageType(dg), MessageType::k_reliable_ack);
+    EXPECT_EQ(decodeReliableAck(dg), 0x0102030405060708ULL);
+
+    EXPECT_THROW(decodeReliableAck(encodeHello()), std::runtime_error);  // wrong type
 }
 
 TEST(MessagesTest, SpawnMarkerAndSpawnMarkersRoundTrip) {
@@ -252,6 +406,50 @@ TEST(MessagesTest, SpawnMarkerAndSpawnMarkersRoundTrip) {
     EXPECT_THROW(decodeSpawnMarkers(single), std::runtime_error);
     std::vector<std::byte> truncated(single.begin(), single.begin() + 5);
     EXPECT_THROW(decodeSpawnMarker(truncated), std::runtime_error);
+}
+
+// Match announcements are one-shots on the reliable stream: every field must
+// survive the round trip, and a corrupt kind / truncated payload must be
+// rejected outright rather than decoded into a guessed announcement.
+TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
+    MatchEventData const sent{MatchEventKind::k_elimination, 3, 11, 4, 2};
+    std::vector<std::byte> const datagram = encodeMatchEvent(sent);
+    EXPECT_EQ(messageType(datagram), MessageType::k_match_event);
+    MatchEventData const got = decodeMatchEvent(datagram);
+    EXPECT_EQ(got.kind, MatchEventKind::k_elimination);
+    EXPECT_EQ(got.round_index, 3u);
+    EXPECT_EQ(got.subject_agent, 11u);
+    EXPECT_EQ(got.other_agent, 4u);
+    EXPECT_EQ(got.winner_team, 2);
+
+    EXPECT_THROW(decodeMatchEvent(encodeHello()), std::runtime_error);  // wrong type
+
+    std::vector<std::byte> truncated = datagram;
+    truncated.pop_back();
+    EXPECT_THROW(decodeMatchEvent(truncated), std::runtime_error);
+
+    std::vector<std::byte> bad_kind = datagram;
+    bad_kind[1] = static_cast<std::byte>(99);
+    EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
+
+    // k_spectator_team is not a team a match event can name.
+    std::vector<std::byte> bad_team = datagram;
+    bad_team.back() = static_cast<std::byte>(k_spectator_team);
+    EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
+}
+
+// A join refusal names a reason the client can act on, and decode rejects a
+// reason byte it cannot mean.
+TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
+    std::vector<std::byte> const datagram = encodeJoinRefused(JoinRefusalReason::k_server_full);
+    ASSERT_EQ(messageType(datagram), MessageType::k_join_refused);
+    EXPECT_EQ(decodeJoinRefused(datagram), JoinRefusalReason::k_server_full);
+
+    EXPECT_THROW(decodeJoinRefused(encodeHello()), std::runtime_error);  // wrong type
+    std::vector<std::byte> bad_reason = datagram;
+    bad_reason[1] = static_cast<std::byte>(0);
+    EXPECT_THROW(decodeJoinRefused(bad_reason), std::runtime_error);
+    EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
 }
 
 }  // namespace

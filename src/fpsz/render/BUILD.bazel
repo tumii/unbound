@@ -15,9 +15,13 @@ cc_library(
     deps = [
         # physicsPropertiesForProjectile() is declared in :types but its body
         # lives in projectile.cpp (:sim); hud.cpp calls it, so :sim is real.
+        "//src/fpsz/app:view_tuning",
         "//src/fpsz/physics:sim",
         "//src/fpsz/render_api",
         "//src/fpsz/world",
+        "//src/fpsz/world:chat",
+        "//src/fpsz/world:game_mode",
+        "//src/fpsz/world:match_event",
         "//third_party/sdl3",
         "@imgui",
     ],
@@ -49,6 +53,9 @@ cc_test(
     srcs = ["renderer_test.cc"],
     deps = [
         ":render",
+        "//src/fpsz/world:game_mode",
+        "//src/fpsz/world:match_event",
+        "//third_party/sdl3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -1,17 +1,24 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/physics/events.hpp"
+#include "src/fpsz/physics/match_phase.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/world_state.hpp"
 #include "src/fpsz/sync/state_history.hpp"
+#include "src/fpsz/world/chat.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 #include "src/fpsz/world/map_data.hpp"
+#include "src/fpsz/world/match_event.hpp"
 
 namespace fpsz {
 
@@ -48,13 +55,32 @@ class GameServer {
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     // Adds an agent (e.g. on connect) with a server-assigned stable id, which
-    // is returned and also written into the stored agent's `agent_id`.
-    std::uint64_t addAgent(PlayerState initial);
+    // is returned and also written into the stored agent's `agent_id`. `uid`
+    // is the joiner's stable config uid if already known at spawn time (see
+    // setAgentUid) -- 0 (default) when none was announced yet.
+    std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     void removeAgent(std::uint64_t agent_id);
+
+    // Associates `agent_id` with a stable per-player uid (net/messages.hpp
+    // PlayerInfoData::uid), for a uid learned AFTER addAgent (a k_player_info
+    // that arrives once already spawned) -- addAgent's own `uid` argument
+    // covers the common case. uid == 0 is a no-op: an agent with no stable
+    // identity keeps accumulating under its raw agent_id, exactly as before.
+    // If this uid has an ARCHIVED row from an earlier connection that
+    // disconnected (see removeAgent), that row's totals are adopted as
+    // `agent_id`'s starting stats -- how a reconnect resumes instead of
+    // starting at zero. UNAUTHENTICATED: the server never verifies a uid
+    // belongs to whoever announces it, so this can only be as trustworthy as
+    // the config file it comes from (see game_config.hpp `player_uid`).
+    void setAgentUid(std::uint64_t agent_id, std::uint64_t uid);
 
     // Server-authoritative (re)spawn: overwrite the agent with this id (keeping
     // the id), or add it if absent. Used for respawn -- an agent keeps its id
-    // across death even though stepWorld prunes its dead body.
+    // across death even though stepWorld prunes its dead body. A no-op while
+    // that id is spectating: a spectator has no body until it picks a team.
+    // Likewise a no-op while that id is eliminated from the current round (see
+    // isEliminated) -- that is how LifeKind::k_round_based keeps a downed
+    // player down until the next round starts.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     // Buffers an agent's latest input, consumed on the next tick(). Latest-wins
@@ -89,6 +115,92 @@ class GameServer {
         if (constraint.clamped()) m_world.slice = constraint.slice();
     }
 
+    // Configures the match rules (mode preset + config overrides). Call
+    // between ticks only, same discipline as setConstraint. Resets the phase
+    // clock: k_roam pins phase live with no clock; every other mode restarts
+    // at warmup. Also (re)seeds m_world.phase/friendly_fire, the announced
+    // sim state -- see WorldState::phase.
+    void setModeRules(ModeRules const& rules);
+
+    ModeRules const& modeRules() const { return m_rules; }
+
+    // Assigns `agent_id` to a team, validated against the active ModeRules:
+    // exactly [1, team_count] when the mode has teams, and only 0 (no team /
+    // FFA) when it has none -- so a mode with teams has no "no team" slot to
+    // sit in. Returns false and changes nothing on a team the mode has not
+    // got, so a hostile or stale client cannot land on one.
+    // The assignment is server-owned and kept per id, so it survives death and
+    // respawn like the id itself; it reaches every client on the snapshot.
+    // Call between ticks only, same discipline as setConstraint.
+    [[nodiscard]] bool assignTeam(std::uint64_t agent_id, std::uint8_t team_id);
+
+    // Moves `agent_id` to the spectator sentinel -- a separate entry point from
+    // assignTeam so k_spectator_team can never be reached by requesting a
+    // numbered team. Always accepted, and it REMOVES the agent's body: a
+    // spectator has none at all. The id -> team mapping survives, so picking a
+    // real team afterwards is all it takes to become spawnable again.
+    void assignSpectator(std::uint64_t agent_id);
+
+    // The team of `agent_id` as the server has it (0 = no team), including
+    // while that agent is dead and has no body in the world.
+    [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
+
+    // Accepts one chat line from `from_agent`: the text is sanitized and capped
+    // (world/chat.hpp) and the line is appended to the recent ring, whose oldest
+    // entries fall off past k_max_chat_backlog. Returns the stored line -- the
+    // authoritative form the caller routes; the client's own text is never
+    // forwarded verbatim.
+    ChatLine postChat(std::uint64_t from_agent, ChatScope scope, std::string_view text);
+
+    // Whether `line` reaches `viewer_agent`: everyone sees a k_all line
+    // (spectators included); a k_team line reaches only agents the server has on
+    // the author's own team. A spectator has no numbered team, so its team chat
+    // reaches other spectators only -- the same rule, no special case.
+    [[nodiscard]] bool chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent) const;
+
+    // The recent lines, oldest first -- what a joiner receives on connect.
+    [[nodiscard]] std::deque<ChatLine> const& recentChat() const { return m_chat; }
+
+    // --- The match queue (LifeKind::k_round_based only) ---
+
+    // Registers `agent_id` as a HUMAN entrant on the ladder, appended at the
+    // back. The front `team_count` entrants are the duelists (teams 1..n) and
+    // everyone behind them spectates, so a joiner lands in spectators until a
+    // warmup promotes it. Idempotent. Bots are never registered, which is the
+    // whole of "bots never enter the queue".
+    // In a mode that is not round-based this is pure bookkeeping: no team is
+    // touched and no promotion ever runs, so roam/tdm are untouched by it.
+    void joinQueue(std::uint64_t agent_id);
+
+    // Drops `agent_id` from the ladder (disconnect). Its team assignment is
+    // left alone -- removeAgent/assignSpectator own the body.
+    void leaveQueue(std::uint64_t agent_id);
+
+    // The ladder, front first: [0] and [1] are the current duelists.
+    [[nodiscard]] std::deque<std::uint64_t> const& queue() const { return m_queue; }
+
+    // Whether `agent_id` is out of the CURRENT round -- true from the tick it
+    // died until the next round starts. Always false outside a round-based mode.
+    [[nodiscard]] bool isEliminated(std::uint64_t agent_id) const;
+
+    // The match announcements produced by the most recent tick(), for the
+    // reliable one-shot stream (and, later, on-screen banners). Empty on a tick
+    // that announced nothing, and always empty in a mode without rounds.
+    [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
+
+    // Per-team accumulated score (index = team_id; index 0 is the FFA/
+    // no-team bucket every k_roam/team_count==0 mode scores into -- see
+    // world/game_mode.hpp). Fed from the same event stream stats() consumes.
+    std::array<std::int64_t, k_max_teams> const& teamScores() const { return m_team_scores; }
+
+    std::uint32_t roundIndex() const { return m_round_index; }
+
+    // Absolute world-clock ns the current phase is scheduled to end at, or 0
+    // if that phase has no clock running (e.g. roam, or a live phase with
+    // neither a score nor a time limit configured) -- what k_match_state's
+    // phase_ends_ns announces.
+    std::int64_t phaseEndsNs() const;
+
     // Advances the authoritative world by one tick (assembling each agent's
     // buffered input) and records the result to history. `timing_out` (optional)
     // receives the per-phase step cost.
@@ -103,9 +215,13 @@ class GameServer {
     // caller can consume these directly without de-duping.
     WorldStepEvents const& events() const { return m_last_events; }
 
-    // Accumulated per-agent stats (id -> stats). Grows with each new agent id
-    // and is kept even after an agent leaves, so departed players keep their
-    // final numbers on a scoreboard.
+    // Accumulated per-agent stats (agent_id -> stats), keyed the same way
+    // regardless of uid: a reconnect's uid-continuity (see setAgentUid) works
+    // by copying the archived totals into the NEW agent_id's entry here, not
+    // by changing this map's key. Grows with each new agent id and is kept
+    // even after an agent leaves, so departed players keep their final
+    // numbers on a scoreboard (see ISSUES.md "m_stats is never pruned" --
+    // m_uid_archive below adds the same unbounded-retention caveat).
     std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
 
     // Serialized authoritative snapshot of the current state -- the snapshot
@@ -124,8 +240,62 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::map<std::int64_t, PlayerInputState>> m_queued;
     std::int64_t m_late_inputs_dropped = 0;
     std::unordered_map<std::uint64_t, PlayerStats> m_stats;
+    // agent_id -> uid, for every agent a nonzero uid was ever set on (see
+    // setAgentUid) -- read back on removeAgent to archive that row.
+    std::unordered_map<std::uint64_t, std::uint64_t> m_agent_uid;
+    // uid -> the stats row a departed agent had at removeAgent time, adopted
+    // by the next addAgent/setAgentUid announcing the same uid (a reconnect).
+    // Consumed (erased) on adoption, so this only holds currently-departed
+    // players' rows, not a full history.
+    std::unordered_map<std::uint64_t, PlayerStats> m_uid_archive;
     WorldStepEvents m_last_events;  // events from the most recent tick() (see events())
     std::uint64_t m_next_agent_id = 1;
+
+    // Match state: the phase clock, driven by tick count only (see
+    // advanceMatchPhase in game_server.cpp) -- no wall-clock, no RNG.
+    void advanceMatchPhase(WorldStepEvents const& events);
+    // Team per stable agent id -- the server's own record, so an agent keeps
+    // its team across death/respawn (the body carrying it is pruned on death).
+    // Stamped onto every agent this server adds or resets.
+    std::unordered_map<std::uint64_t, std::uint8_t> m_teams;
+    void applyTeam(PlayerState& state) const;
+    // Recent chat, oldest first (see postChat) -- server-side metadata beside
+    // the stats, never sim state.
+    std::deque<ChatLine> m_chat;
+    ModeRules m_rules = rulesFor(ModeKind::k_roam);
+    std::int64_t m_phase_ticks = 0;  // ticks elapsed in the CURRENT phase
+    std::array<std::int64_t, k_max_teams> m_team_scores{};
+    std::uint32_t m_round_index = 0;
+
+    // --- Round/queue algorithm over the data above (round-based modes only) ---
+    [[nodiscard]] bool roundBased() const { return m_rules.life == LifeKind::k_round_based; }
+    [[nodiscard]] bool isQueued(std::uint64_t agent_id) const;
+    [[nodiscard]] bool hasBody(std::uint64_t agent_id) const;
+    // The front of the queue that holds the duelist slots, front first.
+    [[nodiscard]] std::vector<std::uint64_t> duelists() const;
+    // Assigns the front entrants to teams 1..team_count and everyone behind
+    // them to spectators. Warmup-only, so a promotion never lands mid-round.
+    void promoteFromQueue();
+    // Every duelist slot filled by an entrant that actually has a body.
+    [[nodiscard]] bool duelistsPresent() const;
+    void beginRound();
+    // Ends a live round the moment at most one duelist is left in it (the
+    // first kill of a 1v1) or the round's time limit elapses, banking the
+    // survivor's round and flagging the match over at score_limit.
+    void endRoundIfDecided();
+    // The beaten duelists go to the back of the ladder; the winner stays on.
+    void rotateQueue(std::uint64_t winner);
+
+    // Ladder order, front first (see joinQueue). Humans only.
+    std::deque<std::uint64_t> m_queue;
+    // Entrants out of the current round, cleared at every round start.
+    std::vector<std::uint64_t> m_eliminated;
+    std::vector<MatchEventData> m_match_events;  // produced by the last tick()
+    // Set when a duelist reaches score_limit: the intermission that follows is
+    // the MATCH's, so it rotates the ladder and returns to warmup instead of
+    // starting another round.
+    bool m_match_over = false;
+    std::uint64_t m_match_winner = 0;  // stays on the ladder's front when it rotates
 };
 
 }  // namespace fpsz

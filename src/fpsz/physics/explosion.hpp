@@ -48,9 +48,15 @@ struct Explosion {
 // detonations. `source_owner` is the stable agent id of whoever fired
 // the spawning projectile; `damage_out` (optional) receives one
 // DamageEvent per agent the splash actually hurts.
+//
+// `friendly_fire` is the session rule (WorldState::friendly_fire): with it
+// off, a teammate takes the blast's IMPULSE but none of its damage (see
+// damageLands) -- the owner's own team is read off `agents`, so a boost from a
+// teammate's blast still works while the damage does not.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
-                         std::vector<DamageEvent>* damage_out = nullptr);
+                         std::vector<DamageEvent>* damage_out = nullptr,
+                         bool friendly_fire = false);
 
 }  // namespace fpsz

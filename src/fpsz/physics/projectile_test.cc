@@ -534,6 +534,49 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
 }
 
+// The direct-hit path consults the same friendly-fire rule the splash does:
+// with friendly fire off a teammate's round still lands (it despawns on
+// contact) but deals no damage at all.
+TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendlyFire) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    auto const shoot = [&](std::uint8_t shooter_team, std::uint8_t target_team,
+                           bool friendly_fire) {
+        std::vector<ProjectileState> rounds(1);
+        rounds[0].kind = ProjectileKind::k_chaingun_round;
+        rounds[0].owner = 7;
+        rounds[0].position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
+                                     10.0) *
+                mm,
+            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        rounds[0].prev_position = rounds[0].position;
+        rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+        std::vector<PlayerState> agents(2);
+        agents[0].agent_id = 2;
+        agents[0].team_id = target_team;
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+        // The shooter itself, far away -- only there to give owner 7 a team.
+        agents[1].agent_id = 7;
+        agents[1].team_id = shooter_team;
+        agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+        agents[1].prev_position = agents[1].position;
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
+                                    friendly_fire);
+        EXPECT_TRUE(rounds[0].should_despawn);  // the round always connects
+        return k_shield_max_hitpoints - agents[0].shield;
+    };
+
+    EXPECT_EQ(shoot(3, 3, /*friendly_fire=*/false), 0);
+    EXPECT_GT(shoot(3, 3, /*friendly_fire=*/true), 0);
+    EXPECT_GT(shoot(3, 1, /*friendly_fire=*/false), 0);
+    EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
+}
+
 // Regression: a projectile fired from the ego and overlapping the ego's
 // own capsule must NOT detonate/despawn on the owner within the first few
 // ticks (k_owner_collision_grace) -- the "disc fired downward while jetting

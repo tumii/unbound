@@ -157,6 +157,11 @@ class Renderer3d final : public Renderer {
         return clampToMap(point);
     }
 
+    [[nodiscard]] Vec3d flyCameraPosition() const override {
+        return Vec3d{m_fly.position.x, m_fly.position.y, m_fly.position.z};
+    }
+    [[nodiscard]] double flyCameraYaw() const override { return m_fly.yaw; }
+
     void onMouseWheel(float wheel_y, ViewMode view_mode) override {
         if (view_mode == ViewMode::k_first) return;  // fixed eye-height view
         double& dolly = view_mode == ViewMode::k_third ? m_third_distance : m_chase_distance;
@@ -173,17 +178,23 @@ class Renderer3d final : public Renderer {
 
     void drawFrame(FrameScene const& s, HudState const& hud) override {
         PlayerState const& snapshot = s.ego;
-        bool const playing = s.app_mode == AppMode::k_playing;
+        bool const playing = sceneShowsWorldState(s);
         Vec3 const ego_pos = toRenderVec3(snapshot.position);
-        SDL_FColor const player_color = toFColor(s.ego_body_color);
+        // Identity color from the roster, pulled toward the team hue when the
+        // agent is on one (render/visuals.hpp owns the palette and the blend).
+        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
 
         // --- Cameras this frame ---
+        // A spectator following an agent anchors the mouselook cameras on that
+        // agent instead of its own (absent) body; everything else is unchanged.
+        Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
+        SuitType const anchor_suit =
+            s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         app::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance);
-        app::updateThirdPersonCamera(&m_third, ego_pos, s.look_heading_yaw, s.look_view_pitch,
+        app::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
                                      m_third_distance);
-        app::updateFirstPersonCamera(&m_first, ego_pos,
-                                     app::firstPersonEyeHeightMm(snapshot.suit_type),
+        app::updateFirstPersonCamera(&m_first, anchor_pos, app::firstPersonEyeHeightMm(anchor_suit),
                                      s.look_heading_yaw, s.look_view_pitch);
         integrateFly(s);
         if (s.spawn_preview) {
@@ -193,9 +204,12 @@ class Renderer3d final : public Renderer {
 
         bool const spawn_preview = s.spawn_preview;
         bool const map_select = !playing;
-        Camera3D const& cam = spawn_preview                      ? m_spawn_preview
-                              : map_select                       ? m_map_camera
-                              : s.fly_active                     ? m_fly
+        // A follow camera outranks the view mode: a spectator's own view_mode
+        // has no body to frame.
+        Camera3D const& cam = spawn_preview     ? m_spawn_preview
+                              : map_select      ? m_map_camera
+                              : s.follow_active ? (s.follow_first_person ? m_first : m_third)
+                              : s.fly_active    ? m_fly
                               : s.view_mode == ViewMode::k_first ? m_first
                               : s.view_mode == ViewMode::k_third ? m_third
                                                                  : m_chase;
@@ -210,7 +224,8 @@ class Renderer3d final : public Renderer {
         drawSpeedGauge(hud, m_width, m_height);
         drawWeaponHud(hud, m_width, m_height);
 
-        if (s.view_mode != ViewMode::k_side && playing && !s.fly_active && !spawn_preview) {
+        if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
+            !spawn_preview) {
             app::drawCrosshair(m_width, m_height);
             app::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
         }
@@ -223,14 +238,16 @@ class Renderer3d final : public Renderer {
             }
         }
         if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
-        if (playing && s.debug_overlay && !spawn_preview) {
+        app::drawMatchHud(s.match, m_width, m_height);
+        if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
             app::drawDebugVectors3d(cam, m_width, m_height, snapshot);
         }
         if (playing) {
             for (RenderAgent const& agent : s.agents) {
+                if (insideFollowCamera(s, agent.state)) continue;
                 app::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
             }
-            if (s.view_mode != ViewMode::k_first && !spawn_preview) {
+            if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
                 app::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
             }
         }
@@ -244,6 +261,13 @@ class Renderer3d final : public Renderer {
     }
 
    private:
+    // The camera sits inside this agent's head: a spectator following it in
+    // first person, exactly as the ego's own capsule is skipped there.
+    [[nodiscard]] static bool insideFollowCamera(FrameScene const& s, PlayerState const& agent) {
+        return s.follow_active && s.follow_first_person &&
+               agent.agent_id == s.follow_state.agent_id;
+    }
+
     [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
         double const half_w = m_map->width_m * 1000.0 / 2.0;
         double const half_d = m_map->depth_m * 1000.0 / 2.0;
@@ -337,7 +361,9 @@ class Renderer3d final : public Renderer {
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward);
         if (playing) {
             for (RenderAgent const& agent : s.agents) {
-                SDL_FColor const color = toFColor(agent.body_color);
+                if (insideFollowCamera(s, agent.state)) continue;
+                SDL_FColor const color =
+                    teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 m_entity->addCapsule(app::suitMeshIndex(agent.state.suit_type),
                                      toRenderVec3(agent.state.position), color);
@@ -350,7 +376,8 @@ class Renderer3d final : public Renderer {
                 app::addSkiingGlow(*m_entity, agent.state, effect);
                 app::addThrusterPlume(*m_entity, agent.state, effect);
             }
-            if (s.view_mode != ViewMode::k_first && !spawn_preview) {
+            // A spectator (or a dead/unspawned ego) has no capsule to draw.
+            if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
                 m_entity->addCapsule(app::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
                 if (app::shieldDrawBorder(s.ego)) {
                     m_entity->addTranslucentCapsule(app::suitMeshIndex(s.ego.suit_type), ego_pos,

@@ -16,6 +16,7 @@ cc_library(
         "game_config_fields.hpp",
     ],
     visibility = ["//visibility:public"],
+    deps = ["//src/fpsz/world:game_mode"],
 )
 
 cc_test(

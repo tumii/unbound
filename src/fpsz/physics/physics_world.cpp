@@ -1105,6 +1105,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.shield = new_shield;
     out.last_damage = prev.last_damage;  // only applyDamage() ever moves this forward
     out.suit_type = Suit::suitType();
+    out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
     out.structure_supported = structure_supported_out;
     out.wall_supported = wall_supported_out;

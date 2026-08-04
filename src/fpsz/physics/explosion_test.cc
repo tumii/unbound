@@ -200,4 +200,73 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.last_damage, explosion.spawn_timestamp);
 }
 
+// --- Friendly fire ------------------------------------------------------
+// The blast is the shared damage path for the friendly-fire rule, and the one
+// that must keep hurting its own firer (a disc/rocket jump is self-damage, not
+// friendly fire). Two agents at the blast center: the firer (agent 1) and a
+// second agent whose team the cases below vary.
+namespace {
+
+struct BlastResult {
+    std::int32_t firer_shield = 0;
+    std::int32_t other_shield = 0;
+};
+
+BlastResult blastBetween(std::uint8_t firer_team, std::uint8_t other_team, bool friendly_fire) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+
+    PlayerState firer;
+    firer.agent_id = 1;
+    firer.team_id = firer_team;
+    PlayerState other;
+    other.agent_id = 2;
+    other.team_id = other_team;
+    std::vector<PlayerState> agents = {firer, other};
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1, &agents,
+                        &projectiles, /*damage_out=*/nullptr, friendly_fire);
+    return BlastResult{agents[0].shield, agents[1].shield};
+}
+
+}  // namespace
+
+TEST(FriendlyFireTest, SameTeamTakesNoDamageWhenFriendlyFireIsOff) {
+    BlastResult const result = blastBetween(2, 2, /*friendly_fire=*/false);
+    EXPECT_EQ(result.other_shield, k_shield_max_hitpoints);
+}
+
+TEST(FriendlyFireTest, SameTeamTakesDamageWhenFriendlyFireIsOn) {
+    BlastResult const result = blastBetween(2, 2, /*friendly_fire=*/true);
+    EXPECT_EQ(result.other_shield, k_shield_max_hitpoints - 200);
+}
+
+TEST(FriendlyFireTest, OpposingTeamsAlwaysTakeDamage) {
+    EXPECT_EQ(blastBetween(1, 2, /*friendly_fire=*/false).other_shield,
+              k_shield_max_hitpoints - 200);
+}
+
+// Team 0 is FFA -- the rule must never suppress there, however the two agents
+// line up.
+TEST(FriendlyFireTest, TeamZeroIsUnaffected) {
+    EXPECT_EQ(blastBetween(0, 0, /*friendly_fire=*/false).other_shield,
+              k_shield_max_hitpoints - 200);
+    EXPECT_EQ(blastBetween(0, 3, /*friendly_fire=*/false).other_shield,
+              k_shield_max_hitpoints - 200);
+    EXPECT_EQ(blastBetween(3, 0, /*friendly_fire=*/false).other_shield,
+              k_shield_max_hitpoints - 200);
+}
+
+// The load-bearing case: a rocket/disc jump is self-damage, never friendly
+// fire, so it lands with friendly fire off -- on a team or not.
+TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {
+    EXPECT_EQ(blastBetween(2, 2, /*friendly_fire=*/false).firer_shield,
+              k_shield_max_hitpoints - 200);
+    EXPECT_EQ(blastBetween(0, 0, /*friendly_fire=*/false).firer_shield,
+              k_shield_max_hitpoints - 200);
+}
+
 }  // namespace fpsz

@@ -50,7 +50,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 **Simulation core** (`src/fpsz/physics`, `sync`)
 - Pure `stepWorld(WorldState, WorldInput, map) -> WorldState` at 100 Hz;
   deterministic and replayable on one binary (`replay_test`). Multi-agent: ego
-  + bots + one joiner, all through the same kernel.
+  + bots + every joiner, all through the same kernel.
 - **Game-event stream** (`physics/events.hpp`): `stepWorld` optionally emits
   `WorldStepEvents` (damage {source, target, amount} + deaths {killer, victim})
   — a deterministic side-channel (never in snapshots, nullptr on the client/
@@ -110,6 +110,30 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   for free. Exceed it and the ride lets go ballistically. That one shape-agnostic
   rule covers convex seams and past-vertical pipe rides alike, so
   `classifyStructureSupport` answers pure geometry and `step()` owns the dynamics.
+- **The edge hold is a finite, energy-fed force, not a filter.** The attached
+  ride's off-line cancellation exerts at most `k_edge_hold_max_accel` (demand
+  past the cap passes through, so a hard downward-loaded attach sinks first
+  and levels as the carve rotates velocity onto the line) and drains suit
+  energy ∝ exerted accel (`k_edge_hold_cost_factor`; a fixed-point drain
+  accumulator in `PlayerState` keeps fractional drain honest — never a free
+  truncate-to-zero). At 0 energy the edge exerts nothing and the ride slides
+  under gravity — a grind's natural end is the energy pool, no timers. The
+  four `EdgeHoldEnergyTest` cases pin the self-terminating property
+  (`cost_factor` ≳ 0.5 light / 0.75 heavy, else regen outpaces the drain — a
+  real signal on retune, not a stale pin). Edge-balancing atop rails/pipe
+  copings is a deliberate feature that falls out of the attach spring.
+- **Speed-scaled, rate-capped carve** (`carveSpeedScale`,
+  `k_ski_carve_max_omega`): `skiSteerAccel`'s authority grows with speed so
+  turn rate `omega = a/v` does not collapse at ski speed, capped per tick so
+  no free direction snaps. **Jet-gated active hold**: attached + ski + jet
+  spends jet energy to null residual off-line velocity
+  (`k_jet_hold_level_rate` / `k_jet_hold_cost_factor`) — explicit-intent
+  height hold on a wall, on top of the passive edge.
+- **NW speed park** on the shipped map (in `maps/rolling_hills_source`, 173
+  structures): a launch ramp at the NW edge feeding west→east lanes — a
+  rounded-edge half-pipe, six walls yaw-stepped 0°→90°, and a 6 m pipe run
+  continuing in 270° segments whose gap rotates segment to segment
+  (`sweep_start_rad` aims each opening) — the attach/edge/balance testbed.
 - **Structure primitives** (`world/structure_primitive.hpp`, `.fpsmap`):
   yaw-only box / wedge / **thick-walled pipe**. A pipe's `radius_mm` is the ride
   surface; `thickness_mm` (default 300) extrudes the wall to the non-ride side
@@ -359,20 +383,106 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   correction smoothing** (mispredictions ease out, teleports snap).
 - **Remote-entity interpolation** (delayed-clock snapshot playback) + **own-shot
   prediction** (own projectiles from the predicted world, instant + full rate).
+- **Sub-tick render interpolation** (`core/interp.hpp`): agents (ego + bots)
+  glide between 100 Hz ticks in both render paths; the 3D path also
+  interpolates projectile heads.
+- **Reliable server→client event stream + remote-projectile reconstruction**
+  (`net/reliable_events`, `client/remote_projectile_reconstructor`): the host
+  broadcasts fire/despawn events (retransmitted until acked); the client
+  re-simulates remote projectiles from fire events against the map — remote
+  rounds render at full rate (closes the round-density display artifact in
+  real networked play; the simulated-ping local path does not carry the event
+  channel yet, see ISSUES). Remote fire/explosion sounds derive from the same
+  events instead of snapshot diffing.
+- **Two-tier snapshots** (lean ≈ 20 Hz, agents only; full ≈ 5 Hz, plus
+  projectiles/explosions) — own predicted shots are preserved across a lean
+  apply; the first snapshot to a joiner is always full.
 - **Delta-compressed snapshots** vs the client-acked baseline (`sync/byte_delta`),
   loss-safe (deltas name their base; no ack ⇒ fulls).
+- **Reliable message sub-stream** (`net/reliable_stream`, `k_reliable` /
+  `k_reliable_ack`) — payload-agnostic, bidirectional, and above `Channel`, so
+  it rides every transport. A sender outbox retries unacked payloads on a
+  caller-supplied tick count (no wall clock, deterministic in tests); the
+  receiver acks cumulatively, buffers reorder and drops duplicates. Payloads
+  are whole inner datagrams, so a message becomes reliable by routing it
+  through `ReliableStream::unwrap`/`send` instead of the raw `Channel` — one
+  dispatch path serves reliable and fire-and-forget traffic alike. Snapshots
+  and inputs stay fire-and-forget by design. **Hit confirms** ride it now;
+  chat and round transitions are next. A 30 % loss link delivers every payload
+  exactly once, in order (`reliable_stream_test`); a lossless one sends each
+  exactly once with no resend traffic.
 - **Latched input hand-off** (`sync/latched_input_buffer`) — sub-tick clicks
   never lost between the 240 fps sampler and the 100 Hz sim.
+- **Multi-joiner, peer-addressed transport.** The `Channel` seam is
+  peer-addressed on both sides — `sendTo(PeerId, …)` / `broadcast` /
+  `receive()` returning `Datagram{from, bytes}` (`net/peer.hpp` is the leaf
+  data header) — so a server channel tracks **N peers** and every arrival names
+  its sender; a client channel is the degenerate one-peer case
+  (`k_server_peer`), and `Channel::send` is the convenience that means "to my
+  peer". `UdpChannel` holds a peer table (admission still gated by the Hello
+  latch filter, capped at `k_max_peers`), `WebSocketChannel` holds N accepted
+  connections, `LoopbackLink` fans out to `addClient()` endpoints.
+  `GameHost` keeps one **`Joiner` record per client** — agent id, identity,
+  spawn marker, ack baseline + its own cached snapshot bytes, reliable event
+  sender, reliable sub-stream, liveness counter — so per-client delta
+  compression, chat routing, hit confirms, match events, ping/pong and
+  timeouts all generalize instead of being special-cased for joiner 0. Every
+  joiner registers on the duel ladder at its first spawn (`joinQueue`) and
+  leaves it on timeout, so a 3+ player ladder rotates. Pinned by
+  `GameHostTest.TwoClientsGetDistinctIdsAndNeitherStreamIsStarved`,
+  `ThreeClientsAreServedDistinctlyAndInFull`,
+  `DeltaBaselinesFollowEachClientsOwnAck`, `OneClientTimingOutLeavesTheOthersServed`,
+  `AReconnectResetsOnlyThatClientsStream`, `RoutesChatPerClientAcrossThreePlayers`,
+  `RegistersEveryJoinerOnTheDuelLadder`, plus the real-socket
+  `UdpSessionTest.ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams` and
+  `WsSessionTest.ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams`.
+- **`max_players` enforced at admission** (`k_join_refused` +
+  `JoinRefusalReason::k_server_full`): the count is the local ego (listen-server
+  only) plus every *connected* joiner, spawned or still in the picker, so the
+  browser's number and the refusal threshold are the same number. A refused
+  client is told why and stops retrying instead of Helloing into silence
+  (`GameHostTest.RefusesAJoinPastMaxPlayers`). 0 = no limit.
 - **Liveness**: client reconnects forever (incl. host restart); host drops
-  timed-out joiners (no ghost bodies).
-- **Transports behind one `Channel` interface**: `UdpChannel` (Hello-latch
-  admission, INADDR_ANY, out-of-band server-info query responder) and
+  timed-out joiners individually (no ghost bodies) — one client's drop or
+  reconnect resets only that client's baselines and streams.
+- **Transports behind one `Channel` interface** (the codebase's one sanctioned
+  runtime-polymorphism exception, still a single vtable): `UdpChannel`
+  (Hello-gated peer admission, INADDR_ANY, out-of-band server-info query
+  responder that answers without ever admitting a peer) and
   `WebSocketChannel` (full RFC 6455 server+client, non-blocking, own
   SHA-1/base64). `ws_session_test` drives a full session over WebSockets
   unchanged. `LoopbackLink` is the deterministic in-process test/sim link.
 - **Identity**: name + color are join metadata (`k_player_info`/`k_roster`,
   never in snapshots); rendered as nameplates above health bars, bots derive
   `bot_<suit>` locally.
+- **Stable per-player uid from config** (2026-08-03). `GameConfig::player_uid`
+  (`config` domain, 16 lowercase hex digits = a random 64-bit value) is minted
+  and persisted on first `loadGameConfigFromDomains` if absent, so a first run
+  never blocks a join. It rides `PlayerInfoData::uid` (net/messages.hpp) as
+  join metadata, same "never in a snapshot" rule as name/color, encoded as a
+  fixed 8 bytes (any bit pattern is wire-legal; only truncation is rejected on
+  decode). `GameServer::setAgentUid` (called from `addAgent`'s new `uid`
+  parameter, or directly for a late-arriving `k_player_info`) associates a live
+  agent_id with a uid; `removeAgent` archives that agent's `PlayerStats` under
+  its uid, and the next `addAgent`/`setAgentUid` announcing the same uid
+  adopts the archive as its starting stats — a reconnect resumes its
+  scoreboard row instead of starting at zero, while `GameServer::stats()`
+  itself stays keyed by (current) agent_id, so `GameHost::scores()` and
+  `app/session.cpp`'s local scoreboard needed no changes. uid == 0 ("no
+  stable identity") is a no-op: that agent's stats simply stay keyed by its
+  raw agent_id, exactly like before this landed. UNAUTHENTICATED by design:
+  the server never verifies a uid's owner, so a forged uid can adopt another
+  (currently disconnected) player's archived stats-row history, but cannot
+  touch a currently-connected player's live row (each connection accumulates
+  independently; adoption only happens once, at `setAgentUid`/`addAgent`
+  time, from the archive). A central identity/authentication service is the
+  mid-term fix (see ISSUES.md); this config field is the interim. Pinned by
+  `GameServerTest.ReconnectWithSameUidResumesArchivedStatsWhileADifferentUidStartsFresh`,
+  `MessagesTest.PlayerInfoAndRosterRoundTrip` (uid round-trip + truncation
+  rejection), and `GameConfigTest.PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue`
+  / `EnsureConfigDirSeedsDefaultsOnFreshCheckout` (generate-and-persist).
+  `app/main.cpp` does not yet parse `config.player_uid` into the announced
+  `PlayerIdentity` (see ISSUES.md) — everything up to that point is landed.
 - **Server browser query**: `k_server_info_request`/`k_server_info` answered
   out-of-band (name/map/player-count/max) without disturbing the session.
 - **Session clamp announcement** (`k_session_info`): the server owns whether the
@@ -388,6 +498,290 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   as `k_stats` on the roster cadence; every client renders a **Tab-held
   scoreboard** overlay (stats joined with the roster for names, bots named
   locally). Still not folded into the server-browser summary.
+- **Match state (game modes).** `world/game_mode.hpp` (`ModeKind`,
+  `ScoringKind`, `LifeKind`, `ModeRules`, `rulesFor`, `k_max_teams`,
+  `k_spectator_team`) and `physics/match_phase.hpp` (`MatchPhase`) are the
+  dependency-free leaf data model. `GameServer` holds a `ModeRules` (set via
+  `setModeRules`, default `rulesFor(k_roam)` so every existing call site is
+  unaffected) and drives the `k_warmup -> k_live -> k_intermission -> k_warmup`
+  phase clock purely from tick count (`advanceMatchPhase`, called from
+  `tick()`) — no wall-clock. `k_roam` is pinned `k_live` with the clock never
+  running at all, the load-bearing case: **today's free play is byte-for-byte
+  unaffected**, proven by `GameServerTest.RoamIsUnchangedByTheMatchClock`.
+  For every other mode: warmup ends once `warmup_s` has elapsed AND at least
+  one agent is present (a match must not go live against an empty server);
+  live ends on `score_limit` reached or `time_limit_s` elapsed (whichever
+  configured limit is nonzero); intermission always returns to warmup after
+  `intermission_s` and resets scores for the next match, incrementing
+  `roundIndex()`. (A `LifeKind::k_round_based` mode diverges from `live` on:
+  its intermission is a between-rounds pause — see "Duel ladder" below.) A per-team `ScoreTable` (`std::array<int64_t, k_max_teams>`,
+  `teamScores()`) is fed from the same `WorldStepEvents` stream `stats()`
+  consumes: `ScoringKind::k_kills` banks each non-suicide kill into the
+  **killer's own team**, so a `team_count == 0` preset (roam, arena) still lands
+  everything in bucket 0, the shared FFA tally. `WorldState` gains `phase`/`friendly_fire`,
+  **not serialized**, exactly the `constraint` precedent below: `stepWorld`
+  carries them forward unchanged tick to tick, `GameServer::setModeRules`
+  seeds them, and `GameClient::setMatchOverride` (mirroring
+  `setConstraintOverride` at every one of its call sites, including
+  `app/session.cpp`'s client thread) re-applies the announced pair after every
+  `applySnapshot` — the same pitfall, pinned by
+  `NetSessionTest.ClientReappliesAnnouncedMatchStateAfterEverySnapshot`. Wire:
+  `k_match_state` (mode/phase/`phase_ends_ns`/team scores/round index/
+  `team_count`, unreliable, roster cadence) and `k_sim_rules` (phase + `friendly_fire`,
+  unreliable, roster cadence **and** immediately on a phase flip — a late flip
+  is a mispredicted tick); both sent once more at `k_hello` so a joiner
+  predicts correctly before its first snapshot. Neither goes through
+  `net/reliable_stream`. `GameConfig` gains seven `server`-domain fields
+  (`game_mode` — the only enum among them, `team_count`, `score_limit`,
+  `time_limit_s`, `warmup_s`, `intermission_s`, `friendly_fire` — the last as
+  an `IntField` 0/1, since the descriptor table has no `BoolField` kind yet)
+  defaulting to `roam`/all-zero, i.e. today's behaviour;
+  `modeRulesFromConfig` turns them into the `ModeRules` every session path
+  (local, listen host, `--serve`) hands its server at startup — the preset for
+  `game_mode` with only deliberately non-zero options on top. The damage path is
+  untouched by phase (warmup is free play with damage, per the user's
+  2026-08-03 decision).
+
+- **Duel ladder (round-based life), server-side.** `GameServer` holds one
+  ordered ladder of **human** entrants (`joinQueue` / `leaveQueue` /
+  `queue()`): the front `team_count` entrants hold the duelist slots (teams
+  `1..n`), everyone behind them spectates. Registration is explicit and
+  opt-in, which is exactly how **bots never enter the queue** — they are only
+  ever placed in the world, never registered. `GameHost` registers its own ego
+  (when the pre-composed world has one) and **each joiner** on its first spawn.
+  Everything below engages **only** for `LifeKind::k_round_based`; for every
+  other mode `joinQueue` is pure bookkeeping that touches no team and runs no
+  promotion, so **roam and tdm are untouched** — pinned by
+  `GameServerTest.QueueIsInertForModesThatAreNotRoundBased`.
+  Flow, all on the tick clock: `warmup` promotes the ladder's front each tick
+  (a promotion can never land mid-round) and ends once `warmup_s` has elapsed
+  **and every duelist slot has a body**; a live round ends the moment at most
+  one duelist is left in it (the first kill of a 1v1) or `time_limit_s`
+  elapses — a timed-out round with two standing is a **draw** and scores
+  nothing. The survivor's team banks **one round** (`ScoringKind::k_rounds`),
+  `roundIndex()` increments and the phase goes to `intermission`, which is
+  both the pause and the **respawn window**: elimination is cleared the moment
+  the round ends, and the next round starts as soon as every duelist has
+  spawned again. Inside a round an eliminated duelist is refused a respawn
+  outright (`resetAgent` no-ops, like a spectator's — `isEliminated`). When a
+  team reaches `score_limit` the match is over: that intermission instead
+  **rotates the ladder** (the beaten duelist to the back, the winner stays on),
+  clears the scores, resets `roundIndex()` and returns to `warmup`, where the
+  next challenger is promoted. `k_round_based` is orthogonal to team count —
+  a three-team round-based tdm is expressible and tested. Wire:
+  `k_match_event` (28, server → clients, **through `net/reliable_stream`** —
+  these are one-shots nothing restates) carrying `world/match_event.hpp`'s
+  dependency-free `MatchEventKind` / `MatchEventData` (`k_round_start`,
+  `k_round_end`, `k_match_end`, `k_up_next`, `k_elimination`, plus the round
+  index and the ids involved); decode rejects an unknown kind, a truncated
+  payload or a team past `k_max_teams`. `GameServer::matchEvents()` holds the
+  set the last `tick()` produced (mirroring `events()`), forwarded by
+  `GameHost::matchEvents()` for the local ego and sent to the joiner in
+  `GameHost::tick()`.
+
+- **Duel: the client half.** What the ladder announces now reaches the screen.
+  Wire: `MatchStateData` gains the **ladder** (`queue`, front first, capped at
+  255 ids) — carried on the existing `k_match_state` broadcast rather than a
+  message of its own, because it is convergent state read only alongside the
+  phase/round it belongs to; `GameHost::matchState` fills it from
+  `GameServer::queue()`. Session: one `SnapshotBuffer<MatchViewState>`
+  (session.hpp) carries the whole match view to the render thread from **all
+  three** paths — local play and the listen host read their in-process server
+  (`matchStateFromServer` / `GameHost::matchState`) and drain
+  `matchEvents()` for the local ego, which never goes over the wire; a pure
+  client keeps the newest `k_match_state` sticky and decodes **`k_match_event`**
+  (28) off the reliable stream into a ring, both aged on the `nowNs()` epoch
+  like chat. Nothing is recomputed client-side: the session only re-expresses
+  `phase_ends_ns` as a remaining duration against its own world clock.
+  **Spawn-on-promotion** (the blocking item): a promoted duelist gets a team
+  slot but no body, so warmup/intermission would wait forever for it.
+  `app/duel_spawn.hpp` is the pure, headless-testable half —
+  `wantsPromotionSpawn(DuelSpawnState)` (round-based **and** bodiless **and**
+  not mid-round **and** on a numbered team) plus `DuelSpawnIntent`, which fires
+  **once per promotion**, re-armed only by a new (phase, round) epoch or by a
+  1 s retry (a spawn request is an unreliable datagram and warmup will not end
+  without us). Each path applies it its own way: `GameServer::resetAgent` local,
+  `GameHost::respawnLocal` on the host, `k_spawn_request` on a client — all
+  reusing the player's **last picked spawn**, and `main.cpp` leaves the
+  bird's-eye picker the moment a body appears without a pick of its own (a
+  deliberately-opened `map_edit_mode` map is left alone). HUD: `render/
+  visuals.hpp` owns the shared styling and the **pure banner selection** —
+  `matchBannerFor(MatchEventData, MatchBannerViewer)` resolves one announcement
+  per viewer (the round one duelist won is the round the other lost; a
+  promotion concerns nobody but the promoted player; a spectator gets the
+  neutral form), unit-tested in `render/renderer_test.cc`. `FrameScene::match`
+  (`MatchHudView`) carries the already-resolved HUD and `app::drawMatchHud`
+  draws it in **both** backends: an always-on top-**centre** panel (team scores
+  in `teamColor`, round index, phase + mm:ss clock — clear of the top-left
+  fps/ping + chat stack, the bottom-left status bars and the top-right loadout
+  panel), a spectator strip with queue place and who is up next, and the
+  transient banner at `k_match_banner_screen_y`, held then faded
+  (`k_match_banner_hold_s` / `k_match_banner_fade_s`).
+
+- **Teams in the sim.** `PlayerState::team_id` (`std::uint8_t`; `0` = no team /
+  FFA, `[1, k_max_teams]` a numbered team, `k_spectator_team` the spectator
+  sentinel) rides the snapshot — **wire format v5**, range-checked on decode
+  (anything past `k_max_teams` that isn't the sentinel throws). It has to ride
+  it: the damage path consults it. `damageLands` (`physics/physics_world.hpp`)
+  is the single friendly-fire rule both damage sites call —
+  `resolveProjectileCollisions`' direct hit and `applyExplosionForce`'s splash,
+  each taking `WorldState::friendly_fire` from `stepWorld` — so a client
+  predicts a friendly shot exactly as the server resolves it. Same numbered
+  team + friendly fire off ⇒ **no damage**, but the round still connects and the
+  blast still imparts its **impulse** (a teammate's boost keeps working); team 0
+  is never suppressed, and **self-damage is never friendly fire** (rocket/disc
+  jumps are unaffected), pinned by `FriendlyFireTest.*` in
+  `physics/explosion_test.cc` plus the direct-hit case in `projectile_test.cc`.
+  The owner's team is looked up on the live agents by owner id — see ISSUES.md
+  for the dead-firer edge. `GameServer` owns assignment: `assignTeam` validates
+  against the active `ModeRules::team_count` — a numbered team only up to
+  `team_count`, and team **0 only when `team_count == 0`**, so a mode with
+  teams has **no "no team" slot** to sit in — rejecting anything else without
+  changing a thing. `assignSpectator` is a **separate entry point**, the only
+  way to reach `k_spectator_team`; both keep the team per stable id, so it
+  survives death/respawn like the id itself. Wire: `k_team_request` (25,
+  client → server, through `net/reliable_stream`) carries a *kind* (join /
+  spectate) plus a team byte, and decode rejects a kind or team it cannot
+  mean — so a client can never claim the spectator slot as a numbered team.
+  The accepted assignment travels back on the snapshot. UI: the map/spawn
+  screen's Loadout panel gains a team block beside the suit pick (buttons plus
+  keys **F1-F4 = teams 1-4, F5 = no team, F8 = spectate**) publishing a
+  `TeamRequest` the local/host paths hand straight to `GameServer` and the
+  client sends reliably. The panel mirrors the server rule: numbered teams up
+  to `team_count`, "no team" only for a teamless mode — and `team_count` itself
+  comes from `main.cpp`'s `team_count_buffer`, **not** a client-side guess: for
+  local play and the listen host it's seeded straight from that app's own
+  `ModeRules` (accurate, since they own the `GameServer`); a pure client
+  instead overwrites it from `k_match_state`'s `team_count` field the moment
+  the first one arrives, since it has no `ModeRules` of its own. F5/F3 are also the
+  in-game fly camera / 3D debug overlay, so **both of those toggles are gated
+  to `k_playing`** — the map screen and the game never see the same press.
+  Rendering: `render/visuals.hpp` owns the one team palette
+  (`teamColor`/`teamTinted`, blended over the roster's identity color at
+  `k_team_tint_strength`) — both render paths tint capsules and nameplates from
+  it, never from a second table. The Tab scoreboard groups by team with a
+  per-team totals header (`ScoreEntryData`/`PlayerScore`/`ScoreRow` carry the
+  server's team so dead players still group); an all-team-0 board draws exactly
+  as before. Bots take no team and stay in roam by default -- overridden by
+  `bot_teams` below for local friendly-fire testing. **End-to-end proof** (a
+  team-having mode had never actually been run before 2026-08-03):
+  `GameHostTest.TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt`
+  drives a `tdm` `GameHost` through both team-assignment paths at once (the
+  local ego via `requestLocalTeam`, a real joiner via a wire `k_team_request`)
+  onto opposing teams, confirms a same-team hit is suppressed and an
+  opposing-team hit kills and banks into the killer's team only, and reads the
+  result back off `matchState()` — the literal `k_match_state` payload.
+
+- **Spectators (minimum safe form).** A spectator has **no body in the world at
+  all**: `assignSpectator` removes the agent (keeping the id → team mapping, so
+  the choice survives) and `resetAgent` refuses to build one back while that
+  mapping stands — so no respawn, spawn request or tick can conjure a
+  spectator body. Local play rebuilds its whole `GameServer` on respawn, so the
+  session thread carries the team across that rebuild by hand and swallows a
+  respawn request while spectating. The app learns it authoritatively via
+  `LocalPlayerView::is_spectator` (`publishWorld`'s `spectating` argument, fed
+  by `GameServer::teamOf` locally, `GameHost::localTeam()` on the host, and the
+  `k_stats` row for the ego on a pure client): bodiless **by choice** is kept
+  distinct from bodiless by death, so the death check leaves a spectator alone
+  instead of pinning it in the respawn picker, and the camera falls back to the
+  F5 free-fly (3D only — see ISSUES.md). Both render paths now honour
+  `FrameScene::ego_has_body` (capsule, nameplate, trail, debug vectors,
+  crosshair/attach indicator), which nothing read before, and the Tab
+  scoreboard drops spectator rows — their stats survive server-side and come
+  back when they pick a team. Leaving spectate is just picking a real team,
+  after which the ordinary spawn flow works again.
+
+- **Chat (all / team).** `world/chat.hpp` is the dependency-free leaf
+  (`ChatScope`, `ChatMessage`, `ChatLine`, `k_max_chat_text_bytes` = 128,
+  `k_max_chat_backlog` = 16, `sanitizeChatText`). Wire: `k_chat` (26, client →
+  server: scope + text) and `k_chat_line` (27, server → recipients:
+  `from_agent` + scope + text), **both through `net/reliable_stream`** like
+  `k_team_request` — a lost chat line is one nobody can ask to have repeated.
+  Chat text is the first free-form player-authored string on the wire, so it is
+  bounded at both ends: the encoder caps it, **decode throws** on an over-long
+  length byte, a truncated payload or a scope the enum has not got, and the
+  server re-sanitizes (control bytes dropped) before storing or forwarding —
+  the client's own bytes are never echoed verbatim, and the overlay passes text
+  to ImGui as text, never as a format string. Routing is authoritative:
+  `GameServer::postChat` appends to a 16-line ring and `chatVisibleTo` decides
+  recipients — a `k_all` line reaches everyone (**a spectator included**), a
+  `k_team` line only agents the server has on the author's team. A **spectator
+  team-chats to other spectators**: `k_spectator_team` is simply the team it is
+  on, so the one rule covers it with no special case. `GameHost::postLocalChat`
+  is the host ego's counterpart of the joiner's `k_chat`, `deliverChat` fans a
+  line out to the local overlay and/or the joiner, and a `k_hello` replays the
+  recent ring (all-scope lines, plus team lines only if the joiner already has
+  an id whose team is known) so a joiner is not talking into a void. App seam:
+  `ChatRequest` / `ChatLineTag` (session.hpp) — the overlay publishes what was
+  typed, the session thread republishes the whole recent ring, which a
+  top-left ImGui overlay (stacked directly under the fps/ping readout,
+  `app/view_tuning.hpp`'s `k_hud_corner_margin_px`, so it never overlaps the
+  bottom-left status bars) fades out by age (`k_chat_line_hold_s` /
+  `k_chat_line_fade_s`, held opaque while typing) at the same background
+  translucency every other HUD panel uses (`render/visuals.hpp`'s
+  `k_hud_panel_bg_alpha`, also shared by `drawStatusBars`/`drawWeaponHud`
+  now instead of a locally re-hardcoded 0.35). A line's SENDER NAME renders
+  in that sender's own roster identity colour (the one source of player
+  colours); its TEXT is coloured by scope via the pure
+  `chatLineColor(scope, sender_team, own_team)` (`render/visuals.hpp`,
+  unit-tested in `render/renderer_test.cc`) — white for all-chat, bright
+  green for the viewer's own team, yellow for a spectator's line (a
+  spectator's "team" is `k_spectator_team` itself). Input capture mirrors
+  `config_menu` exactly: `bind_chat` (**Y**, all) and `bind_chat_team`
+  (**U**, team) open one field that releases relative-mouse capture
+  (`apply_mouse_mode`), swallows every key event before it reaches gameplay or
+  the menu toggle, zeroes the polled movement/fire input, and drops
+  `FrameScene::allow_camera_input`; Enter sends, Escape cancels, and the
+  text event of the opening keypress is dropped so the field never starts out
+  holding "y".
+
+- **Spectator camera: free-fly + follow (the in-game spectator kind, 3D
+  backend).** A spectator starts in the F5 free-fly camera; **F6** attaches or
+  detaches a follow camera, **F7** steps to the next live agent (wrapping), and
+  `bind_toggle_view` (Z) flips that follow between third and first person — the
+  very `updateThirdPersonCamera`/`updateFirstPersonCamera` path the ego uses,
+  only anchored on `FrameScene::follow_state` instead of the ego. F6/F7 carry
+  the same `k_playing` gate as F5/F3, so the map screen's team keys never see
+  them. Free-fly and follow are mutually exclusive owners of the mouse; the
+  follow camera looks around with the ordinary mouselook yaw/pitch (pitch
+  clamped by the camera actually on screen). `app/spectate.hpp` holds the pure
+  half — `nextSpectateTarget` picks only alive, non-spectator agents in
+  agent-id order and wraps, `followedAgent` yields the followed state or
+  nothing — so the frame loop only applies it: a target that dies or leaves
+  rolls to the next one, and follow drops back to free-fly when nobody is left.
+  **HUD**: `HudState::has_player_state` says whether any agent backs the HUD at
+  all and `HudState::snapshot` carries the followed agent's own state, so a
+  follower sees that player's shield/armor/energy, speed and weapon bars (read
+  from their state, never a copy) and a free-flyer sees none of them rather
+  than the ego's stale ones. Scoreboard, nameplates and the ping/fps overlays
+  keep working in both. In first person the followed agent's own capsule and
+  nameplate are skipped, exactly as the ego's are. World state itself --
+  every OTHER agent, every projectile/explosion/trail -- draws whenever
+  `render_api/renderer.hpp`'s `sceneShowsWorldState(FrameScene)` (`app_mode
+  == k_playing`) is true, **never** gated on `FrameScene::ego_has_body`;
+  only the ego's OWN capsule/nameplate/trail/crosshair/debug-vectors are
+  `ego_has_body`-gated, in each backend. Pinned by `render_api:renderer_test`
+  so a future edit can't quietly re-couple the two.
+
+- **Friendly-fire test bots** (`GameConfig::bot_teams`, `IntField` 0/1 like
+  `friendly_fire`, default 0/off — today's untagged, randomly-placed three-bot
+  field is byte-for-byte unchanged). This is a **local-play debug toggle, not a
+  mode option**: it is plumbed straight from `GameConfig` to
+  `runDedicatedServer`/`runPhysicsThread`/`runHostThread` as its own `bool`
+  parameter (main.cpp reads `config.bot_teams` once, alongside `mode_rules`)
+  and on into `makeWorld`/`spawnBots` — it never touches `ModeRules`, whose
+  contract is "every option a *mode* can set" (no preset needs it). `k_friend_
+  bot_team`/`k_enemy_bot_team` live in `app/session.hpp` next to `spawnBots`,
+  not in the mode-taxonomy leaf `world/game_mode.hpp`. On, `spawnBots`
+  (`app/session.cpp`) spawns six bots instead of three — one light/medium/heavy
+  "friend" trio on `k_friend_bot_team` (the ego joins them at world-build time,
+  in `makeWorld`, so the pair is testable without a manual team pick) and one
+  "enemy" trio on `k_enemy_bot_team` (real ids `1`/`2` the damage path already
+  understands) — `friendly_fire` (existing, orthogonal) still decides whether
+  the friend trio's hits actually land. Names ("friend light" … "enemy heavy")
+  are `botName(SuitType, team_id)`, the one place suit+team map to text;
+  untagged bots still read `bot_<suit>`. Pinned by `MakeWorldTest.*` in
+  `session_test.cc` — unaffected by the `ModeRules`/`game_mode.hpp` move.
 
 **Sound** (`src/fpsz/audio`)
 - Sounds "render" on their own thread (`runSoundThread`, SDL **stereo** audio),
@@ -400,10 +794,16 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **3D placement.** A pure, unit-tested `spatialize(listener, source)` maps to
   `{gain, pan}`: gain is inverse-distance with a near-clamp and a linear taper to
   0 at a max-audible cutoff; pan is the bearing on the listener's right vector
-  (equal-power stereo). The ego's pose (position + facing yaw) is published each
-  frame from `main.cpp` (`SnapshotBuffer<ListenerPose>`, app-side, never
-  serialized) and read by the sound thread. Local ego-origin sounds stay full +
-  centered. `SoundMixer` renders interleaved L/R.
+  (equal-power stereo). The listener pose (position + facing yaw) is published
+  each frame from `main.cpp` (`SnapshotBuffer<ListenerPose>`, app-side, never
+  serialized) and read by the sound thread. Not spectating, it's the ego's own
+  pose, unchanged. Spectating, `fpsz::app::listenerPose` (`app/spectate.hpp`,
+  beside `followedAgent`) picks the actually-watched vantage instead: the
+  followed agent's own position at the spectator's view yaw while following,
+  or the free-fly camera's own pose while free-flying -- read straight off
+  `followedAgent`/`Renderer::flyCameraPosition()`/`flyCameraYaw()`, never a
+  copy. Local ego-origin sounds stay full + centered. `SoundMixer` renders
+  interleaved L/R.
 - **Per-weapon / per-load timbre.** `synthesize()` is a pure, unit-tested map:
   each `ProjectileKind` gets a distinct fire timbre, and explosion oomph (lower
   fundamental + longer decay + more amplitude/body/noise) scales from the
@@ -466,13 +866,37 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **Hit-confirm marker**: red X overlay for 500 ms on confirmed damage to
   another agent, at the crosshair in mouselook views, at the cursor in side/2D.
   Authoritative paths read it from the tick's damage events directly; a networked
-  client (no damage events of its own) gets a `k_hit_confirm` one-shot from the
-  host. Ping readout in the Timing tab.
+  client (no damage events of its own) gets a `k_hit_confirm` from the host over
+  the reliable sub-stream, so loss no longer costs a flash. Ping readout in the
+  Timing tab.
 
 **App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
   the three per-role sim thread mains + the dedicated server live in
   `app/session.{hpp,cpp}` (SDL-free).
+- **Abstract render seam** (`src/fpsz/render_api`): the SDL-free view contract
+  (`view_state.hpp`: `AppMode`/`PhysicsTickTiming`/`HudState`…) plus an
+  abstract `Renderer` interface with `create2dRenderer`/`create3dRenderer`
+  factories; `main.cpp` hands a per-frame `FrameScene` through it, and
+  `app:session` + the sim layer depend only on `render_api`, never a concrete
+  renderer. `app:main` links **both** backends deliberately — the runtime
+  2d↔3d swap (X/Z) needs both present; a build-time single-backend `select()`
+  was considered and dropped for that reason.
+- **Spawn flow**: spawn position+direction is remembered app-side across the
+  session; the map-select screen is reachable while alive (`bind_map`,
+  default M — edits the NEXT spawn/loadout non-destructively) and on death/
+  `bind_respawn` (default K; "K, K" quick-respawns, Enter or the "Spawn Here"
+  button also confirm). True top-down orthographic map camera; picks clamp to
+  the map's half-extents at the source. Confirming starts a
+  `respawn_delay_s` countdown with a spawn-preview camera anchored at the
+  chosen point + a translucent ghost sphere; markers render as screen-space
+  min-width rings in the player's own colors in both the 3D map and 2D
+  birds-eye views, and are server-synced join-metadata
+  (`k_spawn_marker`/`k_spawn_markers`) so every client sees every player's
+  marker (all-visible for now) and their countdown ghost. Suit/loadout picker
+  has clickable buttons beside the 1/2/3 keys. Spawning is structure-aware
+  (`spawnSurfaceHeight`: highest surface wins — atop a ramp works, under a
+  covered spot cannot happen).
 - **Config as data, single source of truth** (`config/GameConfig`): every field
   is declared once in a descriptor table (`config/game_config_fields.hpp`: key,
   `ConfigSection`, kind, constraints, member pointer). `parseGameConfig`/
@@ -527,7 +951,44 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   marked "restart to apply" at domain granularity. Works under both render
   backends. (Feel is playtest-pending — see ISSUES.md.)
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
-  one joiner slot over UDP. First step of the client/server split.
+  every joiner over UDP (up to `max_players`). First step of the client/server split.
+
+## Testing a team mode (tdm) by hand
+
+`tdm` needs no new mode logic (`team_count = 2` + kills scoring, both already
+covered above) but had never actually been played, so this is the manual
+smoke test for team switching, friendly fire, and the team scoreboard.
+
+1. Two machines (or two terminals on one, using `--connect 127.0.0.1`): one
+   runs the **listen host**, the other **joins**.
+2. On the host's `configs/default.server.cfg` (or whichever config set
+   `active.cfg` selects for the `server` domain; the config-menu Server tab
+   edits the same file, restart-to-apply), set:
+   ```
+   game_mode = tdm
+   friendly_fire = 0
+   ```
+   (`team_count`/`score_limit`/`time_limit_s`/`warmup_s`/`intermission_s` can
+   stay `0` — `0` means "keep the `tdm` preset's own value", which is already
+   `team_count = 2`, `score_limit = 50` kills, `warmup_s = 10`,
+   `intermission_s = 10`.) Launch it with `./play --host`.
+3. Join from the second machine/terminal: `./play --connect <host-ip>`.
+4. On **each** client's bird's-eye spawn screen, the Loadout panel now shows a
+   "Team (F1-F4 / F8)" block (not "Team (F5 / F8)" — if you see the latter,
+   `team_count` didn't arrive from the server yet, or you're still on `roam`).
+   Press **F1** on one client and **F2** on the other (or click the "team 1"/
+   "team 2" buttons) to land them on opposing teams, then spawn.
+5. **Team switching**: press F1/F2 again mid-session (or F8 to spectate, then
+   a numbered team again to return) — the capsule tint (`teamColor`) and the
+   Tab scoreboard's team grouping should update within one snapshot.
+6. **Friendly fire**: with `friendly_fire = 0`, shots between two players on
+   the *same* team should visibly connect (tracer/impact) but deal no damage;
+   put both clients on the same team to check. Shots across teams should
+   damage normally. Flip `friendly_fire = 1` on the host and restart the
+   match to check the opposite.
+7. **Team scoreboard**: hold **Tab** on either client. Rows should group by
+   team with a per-team kill total header; kills on the opposing team should
+   accumulate into that shooter's team's total, never the victim's team's.
 
 ## Known non-obvious constraints
 
@@ -536,8 +997,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   default) lets each client's view pick its heading; a side/2D client on an
   unclamped server keeps its local slice-direction heading but has no hard
   plane clamp (an explosion can push it off-plane and nothing snaps it back).
-- `max_players` is carried in server info but **not yet enforced** — the host
-  serves a **single joiner** today.
+- Admission has **no session token**: a forged Hello can still occupy a slot
+  (ISSUES.md, "Forged-Hello session hijack") — with N peers that is now a
+  slot-exhaustion shape as well as a hijack one, bounded by the transports'
+  `k_max_peers` cap.
 - The **WebSocket transport has no app consumer yet** (no browser JS client);
   it is proven by tests and ready for one.
 - **mp-units**: authoritative state (positions/velocities/time/mass/durations)
@@ -549,10 +1012,15 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   typed `MomentumF64` (kg·mm/s) — dividing by a suit's `KilogramF64` mass
   yields a velocity delta that mp-units validates dimensionally.
   Render/app/wire stay untyped by design, crossing via those helpers; the
-  `.fpsmap` stored format is unaffected. See
-  `docs/ANALYSIS-mpunits-expansion.md` for the scoping rationale and what's
-  deliberately NOT typed (render, wire structs, damage/hitpoints).
+  `.fpsmap` stored format is unaffected. Render, the wire structs and
+  damage/hitpoints are **deliberately not typed**: typing the wire would
+  couple `net` to mp-units (the six put/get helpers in `serialization.cpp`
+  are the single conversion choke point), and render is untyped by rule.
 - `WorldState::constraint` is **not serialized** — deserialized snapshots
   default to clamped, so both the local predicted-client path and a networked
   joiner re-apply the session clamp after every `applySnapshot` via
   `GameClient::setConstraintOverride` (fed from `k_session_info` on the wire).
+- `WorldState::phase`/`friendly_fire` are **not serialized**, same rule and same
+  fix: deserialized snapshots default to `k_live`/`false`, so a predicted
+  client re-applies the server-announced pair after every `applySnapshot` via
+  `GameClient::setMatchOverride` (fed from `k_sim_rules`).

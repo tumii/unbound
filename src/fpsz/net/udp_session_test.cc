@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -10,6 +11,7 @@
 #include "src/fpsz/core/types.hpp"
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/net/reliable_stream.hpp"
 #include "src/fpsz/net/udp_channel.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/world_state.hpp"
@@ -57,7 +59,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     for (int t = 0; t < 600 && !client; ++t) {
         host.poll();
         host.tick();
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
@@ -77,8 +79,8 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     ASSERT_TRUE(client.has_value()) << "client never spawned";
 
     EXPECT_GT(my_id, 1U);  // server-assigned, past the host ego (0) + bot (1)
-    ASSERT_TRUE(host.clientId().has_value());
-    EXPECT_EQ(*host.clientId(), my_id);
+    ASSERT_EQ(host.clientIds().size(), 1U);
+    EXPECT_EQ(host.clientIds().front(), my_id);
     // The Welcome world already contains the joiner and the host.
     EXPECT_TRUE(hasAgent(client->state(), my_id));
     EXPECT_TRUE(hasAgent(client->state(), k_ego_agent_id));
@@ -87,7 +89,7 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     int snapshots_applied = 0;
     std::int64_t last_applied_ns = -1;
     for (int t = 1; t <= 200; ++t) {
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) != MessageType::k_snapshot) continue;
             WorldState snap = decodeSnapshot(dg);
             std::int64_t const snap_ns = toNanos(snap.tick);
@@ -119,6 +121,88 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
     EXPECT_TRUE(hasAgent(client->state(), k_ego_agent_id));
 }
 
+// The reliable sub-stream over a real socket: the joiner announces its
+// identity and asks to spawn through k_reliable envelopes instead of bare
+// datagrams. The host unwraps them, dispatches the inner messages through its
+// normal path (so the joiner spawns and appears in the broadcast roster) and
+// acks cumulatively, which retires the joiner's outbox.
+TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> client_link;
+    try {
+        host_link.emplace(0);
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link,
+        [](SuitType suit, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = suit;
+            return p;
+        },
+        512, 5);
+
+    PlayerInfoData info;
+    info.name = "reliable-joiner";
+    info.color_r = 200;
+
+    // A Hello restarts the host's reliable sequence, so it stays a bare
+    // datagram; everything after the first Welcome rides the sub-stream.
+    ReliableStream client_stream;
+    bool connected = false;
+    bool queued = false;
+    bool spawned = false;
+    bool named_in_roster = false;
+    std::int64_t now_ticks = 0;
+    for (int t = 0; t < 800; ++t) {
+        if (!connected) client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, raw] : client_link->receive()) {
+            client_stream.unwrap(std::move(raw), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            switch (messageType(dg)) {
+                case MessageType::k_welcome:
+                    connected = true;
+                    if (decodeWelcomeAgentId(dg) != k_unspawned_agent_id) spawned = true;
+                    break;
+                case MessageType::k_roster:
+                    for (RosterEntryData const& entry : decodeRoster(dg)) {
+                        if (entry.info.name == info.name) named_in_roster = true;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (connected && !queued) {
+            client_stream.send(encodePlayerInfo(info));
+            client_stream.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_medium, 2000, 0}));
+            queued = true;
+        }
+        for (std::vector<std::byte>& out : client_stream.drainOutgoing(now_ticks++)) {
+            client_link->send(std::move(out));
+        }
+        if (spawned && named_in_roster && client_stream.unackedCount() == 0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    EXPECT_TRUE(spawned) << "the reliably-sent spawn request never reached the host";
+    EXPECT_TRUE(named_in_roster) << "the reliably-sent identity never reached the roster";
+    EXPECT_EQ(client_stream.unackedCount(), 0U) << "the host never acked the reliable payloads";
+    ASSERT_EQ(host.clientIds().size(), 1U);
+    EXPECT_TRUE(hasAgent(host.state(), host.clientIds().front()));
+}
+
 // A client that reconnects on a FRESH ephemeral port must be heard by the
 // host: a connect()ed socket would silently drop datagrams from any address
 // but the first; the recvfrom/re-latch design accepts the new peer.
@@ -146,7 +230,7 @@ TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
             link.send(encodeHello());
             host.poll();
             host.tick();
-            for (std::vector<std::byte> const& dg : link.receive()) {
+            for (auto const& [from, dg] : link.receive()) {
                 if (messageType(dg) == MessageType::k_welcome) return true;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -203,7 +287,7 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
         client_link->send(encodeHello());
         host.poll();
         host.tick();
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) == MessageType::k_welcome) welcomed = true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -216,7 +300,7 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
         browser_link->send(encodeServerInfoRequest());
         host.poll();  // pumps the transport (the responder answers inside receive())
         host.tick();
-        for (std::vector<std::byte> const& dg : browser_link->receive()) {
+        for (auto const& [from, dg] : browser_link->receive()) {
             if (messageType(dg) == MessageType::k_server_info) info = decodeServerInfo(dg);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -225,7 +309,10 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
     EXPECT_EQ(info->server_name, "queryable");
     EXPECT_EQ(info->map_name, "flatmap");
     EXPECT_EQ(info->max_players, 8);
-    EXPECT_EQ(info->player_count, 1);  // the listen-server host itself; joiner not spawned
+    // The listen-server host plus the joiner: a connected client holds its slot
+    // from the Hello on, spawned or still in the picker -- the same count
+    // admission refuses on.
+    EXPECT_EQ(info->player_count, 2);
 
     // The served client still hears the host (the query didn't re-latch).
     bool still_served = false;
@@ -233,7 +320,7 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
         client_link->send(encodeHello());
         host.poll();
         host.tick();
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) == MessageType::k_welcome) still_served = true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -272,7 +359,7 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
         client_link->send(encodeHello());
         host.poll();
         host.tick();
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) == MessageType::k_welcome) welcomed = true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -288,15 +375,102 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
         attacker_link->send({std::byte{0x7F}, std::byte{0x00}});
         host.poll();
         host.tick();
-        for (std::vector<std::byte> const& dg : client_link->receive()) {
+        for (auto const& [from, dg] : client_link->receive()) {
             if (messageType(dg) == MessageType::k_snapshot) ++snapshots_after_attack;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     EXPECT_GT(snapshots_after_attack, 0)
         << "the served client stopped hearing the host -- the attacker stole the session";
-    // And the attacker's spawn request never became an agent.
-    EXPECT_FALSE(host.clientId().has_value());
+    // And the attacker never got a slot of its own, nor an agent from its
+    // spawn request -- only the legit client holds one.
+    EXPECT_EQ(host.joinerCount(), 1U);
+    EXPECT_TRUE(host.clientIds().empty());
+}
+
+// Multi-joiner over real sockets: three independent client sockets join one
+// host, each gets its OWN agent id, and each keeps receiving its own snapshot
+// stream. This is the socket-level regression for the shared-slot bug (two
+// clients on one machine reading as one agent, each seeing half the updates).
+TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
+    std::optional<UdpChannel> host_link;
+    std::vector<UdpChannel> client_links;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        for (int i = 0; i < 3; ++i) {
+            client_links.emplace_back(0);
+            client_links.back().connectTo("127.0.0.1", host_link->localPort());
+        }
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link,
+        [](SuitType suit, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = suit;
+            return p;
+        },
+        512, 5);
+
+    std::vector<std::uint64_t> ids(client_links.size(), k_unspawned_agent_id);
+    std::vector<bool> spawn_requested(client_links.size(), false);
+    std::vector<int> snapshots(client_links.size(), 0);
+    auto const all_spawned = [&] {
+        return std::all_of(ids.begin(), ids.end(),
+                           [](std::uint64_t id) { return id != k_unspawned_agent_id; });
+    };
+    for (int t = 0; t < 1200 && !all_spawned(); ++t) {
+        for (std::size_t i = 0; i < client_links.size(); ++i) {
+            if (!spawn_requested[i]) client_links[i].send(encodeHello());
+        }
+        host.poll();
+        host.tick();
+        for (std::size_t i = 0; i < client_links.size(); ++i) {
+            for (auto const& [from, dg] : client_links[i].receive()) {
+                if (messageType(dg) != MessageType::k_welcome) continue;
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (id == k_unspawned_agent_id) {
+                    if (spawn_requested[i]) continue;
+                    client_links[i].send(encodeSpawnRequest(SpawnRequestData{
+                        SuitType::k_light, 1000 * static_cast<std::int64_t>(i), 0}));
+                    spawn_requested[i] = true;
+                } else {
+                    ids[i] = id;
+                }
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(all_spawned()) << "not every client spawned";
+    EXPECT_EQ(host.joinerCount(), 3U);
+    std::vector<std::uint64_t> sorted = ids;
+    std::sort(sorted.begin(), sorted.end());
+    EXPECT_EQ(std::unique(sorted.begin(), sorted.end()), sorted.end()) << "clients shared an id";
+    for (std::uint64_t const id : ids) EXPECT_TRUE(hasAgent(host.state(), id));
+
+    // Each client's own stream keeps flowing, in parallel.
+    for (int t = 0; t < 200; ++t) {
+        host.poll();
+        host.tick();
+        for (std::size_t i = 0; i < client_links.size(); ++i) {
+            for (auto const& [from, dg] : client_links[i].receive()) {
+                MessageType const type = messageType(dg);
+                if (type == MessageType::k_snapshot || type == MessageType::k_delta_snapshot) {
+                    ++snapshots[i];
+                }
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (std::size_t i = 0; i < snapshots.size(); ++i) {
+        EXPECT_GT(snapshots[i], 0) << "client " << i << " was starved of snapshots";
+    }
 }
 
 }  // namespace

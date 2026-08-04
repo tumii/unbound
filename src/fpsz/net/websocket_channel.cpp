@@ -144,46 +144,63 @@ WebSocketChannel::WebSocketChannel(std::uint16_t listen_port) {
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(listen_port);
     if (::bind(m_listen_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) fail("bind");
-    if (::listen(m_listen_fd, 1) < 0) fail("listen");
+    if (::listen(m_listen_fd, static_cast<int>(k_max_peers)) < 0) fail("listen");
     setNonBlocking(m_listen_fd);
 }
 
 WebSocketChannel::WebSocketChannel() : m_client_mode(true) {}
 
 WebSocketChannel::~WebSocketChannel() {
-    if (m_peer_fd >= 0) ::close(m_peer_fd);
+    for (Conn const& conn : m_conns) {
+        if (conn.fd >= 0) ::close(conn.fd);
+    }
     if (m_listen_fd >= 0) ::close(m_listen_fd);
 }
 
 WebSocketChannel::WebSocketChannel(WebSocketChannel&& other) noexcept
     : m_listen_fd(other.m_listen_fd),
-      m_peer_fd(other.m_peer_fd),
       m_client_mode(other.m_client_mode),
-      m_open(other.m_open),
-      m_handshake_in(std::move(other.m_handshake_in)),
-      m_recv_buffer(std::move(other.m_recv_buffer)),
+      m_conns(std::move(other.m_conns)),
+      m_next_peer_id(other.m_next_peer_id),
+      m_expected_accept(std::move(other.m_expected_accept)),
       m_mask_state(other.m_mask_state) {
     other.m_listen_fd = -1;
-    other.m_peer_fd = -1;
-    other.m_open = false;
+    other.m_conns.clear();
 }
 
 WebSocketChannel& WebSocketChannel::operator=(WebSocketChannel&& other) noexcept {
     if (this != &other) {
-        if (m_peer_fd >= 0) ::close(m_peer_fd);
+        for (Conn const& conn : m_conns) {
+            if (conn.fd >= 0) ::close(conn.fd);
+        }
         if (m_listen_fd >= 0) ::close(m_listen_fd);
         m_listen_fd = other.m_listen_fd;
-        m_peer_fd = other.m_peer_fd;
         m_client_mode = other.m_client_mode;
-        m_open = other.m_open;
-        m_handshake_in = std::move(other.m_handshake_in);
-        m_recv_buffer = std::move(other.m_recv_buffer);
+        m_conns = std::move(other.m_conns);
+        m_next_peer_id = other.m_next_peer_id;
+        m_expected_accept = std::move(other.m_expected_accept);
         m_mask_state = other.m_mask_state;
         other.m_listen_fd = -1;
-        other.m_peer_fd = -1;
-        other.m_open = false;
+        other.m_conns.clear();
     }
     return *this;
+}
+
+bool WebSocketChannel::hasPeer() const { return peerCount() > 0; }
+
+std::size_t WebSocketChannel::peerCount() const {
+    std::size_t count = 0;
+    for (Conn const& conn : m_conns) {
+        if (conn.fd >= 0 && conn.open) ++count;
+    }
+    return count;
+}
+
+WebSocketChannel::Conn* WebSocketChannel::connFor(PeerId peer) {
+    for (Conn& conn : m_conns) {
+        if (conn.id == peer && conn.fd >= 0) return &conn;
+    }
+    return nullptr;
 }
 
 std::uint16_t WebSocketChannel::localPort() const {
@@ -195,16 +212,22 @@ std::uint16_t WebSocketChannel::localPort() const {
 }
 
 void WebSocketChannel::connectTo(std::string const& host, std::uint16_t port) {
-    m_peer_fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (m_peer_fd < 0) fail("socket");
+    for (Conn const& conn : m_conns) {
+        if (conn.fd >= 0) ::close(conn.fd);
+    }
+    m_conns.clear();
+    Conn conn;
+    conn.id = k_server_peer;  // a client has exactly one counterpart
+    conn.fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (conn.fd < 0) fail("socket");
     int const on = 1;
-    ::setsockopt(m_peer_fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
-    setNonBlocking(m_peer_fd);  // even the TCP connect must not stall the sim thread
+    ::setsockopt(conn.fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+    setNonBlocking(conn.fd);  // even the TCP connect must not stall the sim thread
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
     if (::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) fail("inet_pton");
-    if (::connect(m_peer_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0 &&
+    if (::connect(conn.fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0 &&
         errno != EINPROGRESS) {
         fail("connect");
     }
@@ -214,212 +237,221 @@ void WebSocketChannel::connectTo(std::string const& host, std::uint16_t port) {
     // defeat caching proxies, not as authentication -- but we do verify the
     // server's echo so a non-WebSocket endpoint can't pass as connected.
     std::string const key_b64 = "ZnBzei13ZWJzb2NrZXQrKys=";
-    m_handshake_out = "GET / HTTP/1.1\r\nHost: " + host +
-                      "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                      "Sec-WebSocket-Key: " +
-                      key_b64 + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+    conn.handshake_out = "GET / HTTP/1.1\r\nHost: " + host +
+                         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                         "Sec-WebSocket-Key: " +
+                         key_b64 + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
     m_expected_accept = acceptKeyFor(key_b64);
-    m_handshake_in.clear();
+    m_conns.push_back(std::move(conn));
 }
 
-void WebSocketChannel::pumpClientHandshake() {
+void WebSocketChannel::pumpClientHandshake(Conn& conn) {
     // Phase 1: push the upgrade request out (also completes the TCP connect;
     // ENOTCONN/EAGAIN just mean "not yet").
-    if (!m_handshake_out.empty()) {
+    if (!conn.handshake_out.empty()) {
         ssize_t const n =
-            ::send(m_peer_fd, m_handshake_out.data(), m_handshake_out.size(), MSG_NOSIGNAL);
+            ::send(conn.fd, conn.handshake_out.data(), conn.handshake_out.size(), MSG_NOSIGNAL);
         if (n < 0) {
             if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR || errno == ENOTCONN ||
                 errno == EALREADY || errno == EINPROGRESS) {
                 return;
             }
-            return dropPeer();  // connection refused / reset
+            return dropConn(conn);  // connection refused / reset
         }
-        m_handshake_out.erase(0, static_cast<std::size_t>(n));
-        if (!m_handshake_out.empty()) return;
+        conn.handshake_out.erase(0, static_cast<std::size_t>(n));
+        if (!conn.handshake_out.empty()) return;
     }
     // Phase 2: collect the 101 response.
     char buf[512];
     for (;;) {
-        ssize_t const n = ::recv(m_peer_fd, buf, sizeof(buf), 0);
-        if (n == 0) return dropPeer();
+        ssize_t const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        if (n == 0) return dropConn(conn);
         if (n < 0) {
             if (errno == EWOULDBLOCK || errno == EAGAIN) break;
             if (errno == EINTR) continue;
-            return dropPeer();
+            return dropConn(conn);
         }
-        m_handshake_in.append(buf, static_cast<std::size_t>(n));
-        if (m_handshake_in.size() > k_max_handshake_bytes) return dropPeer();
+        conn.handshake_in.append(buf, static_cast<std::size_t>(n));
+        if (conn.handshake_in.size() > k_max_handshake_bytes) return dropConn(conn);
     }
-    std::size_t const end = m_handshake_in.find("\r\n\r\n");
+    std::size_t const end = conn.handshake_in.find("\r\n\r\n");
     if (end == std::string::npos) return;  // incomplete
-    if (m_handshake_in.find(" 101 ") == std::string::npos ||
-        m_handshake_in.find(m_expected_accept) == std::string::npos) {
-        return dropPeer();  // not a (correct) WebSocket server
+    if (conn.handshake_in.find(" 101 ") == std::string::npos ||
+        conn.handshake_in.find(m_expected_accept) == std::string::npos) {
+        return dropConn(conn);  // not a (correct) WebSocket server
     }
     // Anything past the header terminator is already frame bytes.
-    std::string const leftover = m_handshake_in.substr(end + 4);
-    m_recv_buffer.assign(reinterpret_cast<std::byte const*>(leftover.data()),
-                         reinterpret_cast<std::byte const*>(leftover.data()) + leftover.size());
-    m_handshake_in.clear();
-    m_open = true;
+    std::string const leftover = conn.handshake_in.substr(end + 4);
+    conn.recv_buffer.assign(reinterpret_cast<std::byte const*>(leftover.data()),
+                            reinterpret_cast<std::byte const*>(leftover.data()) + leftover.size());
+    conn.handshake_in.clear();
+    conn.open = true;
 }
 
-void WebSocketChannel::dropPeer() {
-    if (m_peer_fd >= 0) ::close(m_peer_fd);
-    m_peer_fd = -1;
-    m_open = false;
-    m_handshake_in.clear();
-    m_handshake_out.clear();
-    m_recv_buffer.clear();
+void WebSocketChannel::dropConn(Conn& conn) {
+    if (conn.fd >= 0) ::close(conn.fd);
+    conn.fd = -1;  // erased at the end of the receive pump
+    conn.open = false;
+    conn.handshake_in.clear();
+    conn.handshake_out.clear();
+    conn.recv_buffer.clear();
+}
+
+void WebSocketChannel::disconnect(PeerId peer) {
+    if (Conn* const conn = connFor(peer); conn != nullptr) dropConn(*conn);
+    std::erase_if(m_conns, [](Conn const& c) { return c.fd < 0; });
 }
 
 void WebSocketChannel::pumpAccept() {
     if (m_listen_fd < 0) return;
-    // Only accept while peerless: a live session must not be killable by any
-    // stray TCP connect (the UDP channel's Hello-filter equivalent). Rejoin
-    // still works because the old connection's close (browser refresh, app
-    // exit, crash RST) frees the slot first; a silently vanished peer is
-    // eventually cleared by TCP itself. A stalled never-handshaking
-    // connection parking the slot is an accepted prototype limit, same class
-    // as the forged-Hello session-token gap.
-    if (m_peer_fd >= 0) return;
-    int const fd = ::accept(m_listen_fd, nullptr, nullptr);
-    if (fd < 0) return;  // nothing pending
-    int const on = 1;
-    ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
-    setNonBlocking(fd);
-    m_peer_fd = fd;
+    // Accept up to the peer bound: past it a connect is left pending rather
+    // than admitted, so a flood can neither allocate unbounded state nor
+    // disturb the sessions already being served (the UDP channel's peer bound
+    // has the same job). A stalled never-handshaking connection holding a slot
+    // is an accepted prototype limit -- see ISSUES.md, "WebSocket handshake
+    // deadline".
+    while (m_conns.size() < k_max_peers) {
+        int const fd = ::accept(m_listen_fd, nullptr, nullptr);
+        if (fd < 0) return;  // nothing pending
+        int const on = 1;
+        ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+        setNonBlocking(fd);
+        Conn conn;
+        conn.id = PeerId{m_next_peer_id++};
+        conn.fd = fd;
+        m_conns.push_back(std::move(conn));
+    }
 }
 
-void WebSocketChannel::pumpServerHandshake() {
+void WebSocketChannel::pumpServerHandshake(Conn& conn) {
     char buf[1024];
     for (;;) {
-        ssize_t const n = ::recv(m_peer_fd, buf, sizeof(buf), 0);
-        if (n == 0) return dropPeer();  // closed mid-handshake
+        ssize_t const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        if (n == 0) return dropConn(conn);  // closed mid-handshake
         if (n < 0) {
             if (errno == EWOULDBLOCK || errno == EAGAIN) break;
             if (errno == EINTR) continue;
-            return dropPeer();
+            return dropConn(conn);
         }
-        m_handshake_in.append(buf, static_cast<std::size_t>(n));
-        if (m_handshake_in.size() > k_max_handshake_bytes) return dropPeer();
+        conn.handshake_in.append(buf, static_cast<std::size_t>(n));
+        if (conn.handshake_in.size() > k_max_handshake_bytes) return dropConn(conn);
     }
-    std::size_t const end = m_handshake_in.find("\r\n\r\n");
+    std::size_t const end = conn.handshake_in.find("\r\n\r\n");
     if (end == std::string::npos) return;  // incomplete
-    std::string const key = extractWebSocketKey(m_handshake_in);
-    if (key.empty()) return dropPeer();  // not a WebSocket upgrade: junk HTTP/TCP
+    std::string const key = extractWebSocketKey(conn.handshake_in);
+    if (key.empty()) return dropConn(conn);  // not a WebSocket upgrade: junk HTTP/TCP
     std::string const response =
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
         "Sec-WebSocket-Accept: " +
         acceptKeyFor(key) + "\r\n\r\n";
-    if (::send(m_peer_fd, response.data(), response.size(), 0) !=
+    if (::send(conn.fd, response.data(), response.size(), 0) !=
         static_cast<ssize_t>(response.size())) {
-        return dropPeer();  // tiny write failed: peer is not worth keeping
+        return dropConn(conn);  // tiny write failed: peer is not worth keeping
     }
     // A peer may pipeline its first frames right behind the upgrade request --
     // they're already ours, not the next handshake's.
-    std::string const leftover = m_handshake_in.substr(end + 4);
-    m_recv_buffer.assign(reinterpret_cast<std::byte const*>(leftover.data()),
-                         reinterpret_cast<std::byte const*>(leftover.data()) + leftover.size());
-    m_handshake_in.clear();
-    m_open = true;
+    std::string const leftover = conn.handshake_in.substr(end + 4);
+    conn.recv_buffer.assign(reinterpret_cast<std::byte const*>(leftover.data()),
+                            reinterpret_cast<std::byte const*>(leftover.data()) + leftover.size());
+    conn.handshake_in.clear();
+    conn.open = true;
 }
 
-void WebSocketChannel::parseFrames(std::vector<std::vector<std::byte>>* out) {
+void WebSocketChannel::parseFrames(Conn& conn, std::vector<Datagram>* out) {
+    std::vector<std::byte>& in = conn.recv_buffer;
     std::size_t pos = 0;
     for (;;) {
-        if (m_recv_buffer.size() - pos < 2) break;
-        std::uint8_t const b0 = std::to_integer<std::uint8_t>(m_recv_buffer[pos]);
-        std::uint8_t const b1 = std::to_integer<std::uint8_t>(m_recv_buffer[pos + 1]);
+        if (in.size() - pos < 2) break;
+        std::uint8_t const b0 = std::to_integer<std::uint8_t>(in[pos]);
+        std::uint8_t const b1 = std::to_integer<std::uint8_t>(in[pos + 1]);
         bool const fin = (b0 & 0x80) != 0;
         std::uint8_t const opcode = b0 & 0x0F;
         bool const masked = (b1 & 0x80) != 0;
         std::uint64_t len = b1 & 0x7F;
         std::size_t header = 2;
         if (len == 126) {
-            if (m_recv_buffer.size() - pos < 4) break;
-            len = (static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(m_recv_buffer[pos + 2]))
-                   << 8) |
-                  std::to_integer<std::uint8_t>(m_recv_buffer[pos + 3]);
+            if (in.size() - pos < 4) break;
+            len = (static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(in[pos + 2])) << 8) |
+                  std::to_integer<std::uint8_t>(in[pos + 3]);
             header = 4;
         } else if (len == 127) {
             // 64-bit lengths are far past our message cap: hostile or broken.
-            return dropPeer();
+            return dropConn(conn);
         }
-        if (!fin || opcode == 0x0 || len > k_max_message) return dropPeer();  // no fragmentation
+        if (!fin || opcode == 0x0 || len > k_max_message) return dropConn(conn);  // no fragments
         std::size_t const mask_bytes = masked ? 4 : 0;
-        if (m_recv_buffer.size() - pos < header + mask_bytes + len) break;  // incomplete frame
+        if (in.size() - pos < header + mask_bytes + len) break;  // incomplete frame
 
         std::uint8_t mask[4] = {0, 0, 0, 0};
         if (masked) {
             for (int i = 0; i < 4; ++i) {
-                mask[i] = std::to_integer<std::uint8_t>(m_recv_buffer[pos + header + i]);
+                mask[i] = std::to_integer<std::uint8_t>(in[pos + header + i]);
             }
         }
         std::size_t const payload_at = pos + header + mask_bytes;
         if (opcode == 0x2) {  // binary: a Channel message
             std::vector<std::byte> message(len);
             for (std::uint64_t i = 0; i < len; ++i) {
-                message[i] = m_recv_buffer[payload_at + i] ^ static_cast<std::byte>(mask[i % 4]);
+                message[i] = in[payload_at + i] ^ static_cast<std::byte>(mask[i % 4]);
             }
-            out->push_back(std::move(message));
+            out->push_back(Datagram{conn.id, std::move(message)});
         } else if (opcode == 0x9) {  // ping -> pong with the same payload
             std::vector<std::byte> payload(len);
             for (std::uint64_t i = 0; i < len; ++i) {
-                payload[i] = m_recv_buffer[payload_at + i] ^ static_cast<std::byte>(mask[i % 4]);
+                payload[i] = in[payload_at + i] ^ static_cast<std::byte>(mask[i % 4]);
             }
-            sendRaw(0xA, payload.data(), payload.size());
+            sendRaw(conn, 0xA, payload.data(), payload.size());
         } else if (opcode == 0x8) {  // close
-            return dropPeer();
+            return dropConn(conn);
         }
         // Text (0x1) and pong (0xA) frames are ignored.
         pos = payload_at + len;
     }
-    m_recv_buffer.erase(m_recv_buffer.begin(),
-                        m_recv_buffer.begin() + static_cast<std::ptrdiff_t>(pos));
+    in.erase(in.begin(), in.begin() + static_cast<std::ptrdiff_t>(pos));
 }
 
-std::vector<std::vector<std::byte>> WebSocketChannel::receive() {
-    std::vector<std::vector<std::byte>> out;
-    // Accept/handshake progress first; only a fully-open peer's bytes are
-    // ever parsed as frames.
-    pumpAccept();
-    if (m_peer_fd >= 0 && !m_open) {
+void WebSocketChannel::receiveInto(Conn& conn, std::vector<Datagram>* out) {
+    // Only a fully-open peer's bytes are ever parsed as frames.
+    if (!conn.open) {
         if (m_client_mode) {
-            pumpClientHandshake();
+            pumpClientHandshake(conn);
         } else {
-            pumpServerHandshake();
+            pumpServerHandshake(conn);
         }
     }
-    if (m_peer_fd < 0 || !m_open) return out;
+    if (conn.fd < 0 || !conn.open) return;
 
     char buf[4096];
     for (;;) {
-        ssize_t const n = ::recv(m_peer_fd, buf, sizeof(buf), 0);
-        if (n == 0) {
-            dropPeer();
-            return out;
-        }
+        ssize_t const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        if (n == 0) return dropConn(conn);
         if (n < 0) {
             if (errno == EWOULDBLOCK || errno == EAGAIN) break;
             if (errno == EINTR) continue;
-            dropPeer();
-            return out;
+            return dropConn(conn);
         }
-        m_recv_buffer.insert(m_recv_buffer.end(), reinterpret_cast<std::byte const*>(buf),
-                             reinterpret_cast<std::byte const*>(buf) + n);
-        if (m_recv_buffer.size() > k_max_recv_buffer) {
-            dropPeer();
-            return out;
-        }
+        conn.recv_buffer.insert(conn.recv_buffer.end(), reinterpret_cast<std::byte const*>(buf),
+                                reinterpret_cast<std::byte const*>(buf) + n);
+        if (conn.recv_buffer.size() > k_max_recv_buffer) return dropConn(conn);
     }
-    parseFrames(&out);
+    parseFrames(conn, out);
+}
+
+std::vector<Datagram> WebSocketChannel::receive() {
+    std::vector<Datagram> out;
+    // Accept first, then pump each connection by index: accepting can grow the
+    // vector, so no Conn reference may outlive it.
+    pumpAccept();
+    for (std::size_t i = 0; i < m_conns.size(); ++i) {
+        if (m_conns[i].fd >= 0) receiveInto(m_conns[i], &out);
+    }
+    std::erase_if(m_conns, [](Conn const& c) { return c.fd < 0; });
     return out;
 }
 
-void WebSocketChannel::sendRaw(std::uint8_t opcode, std::byte const* data, std::size_t size) {
-    if (m_peer_fd < 0 || !m_open) return;
+void WebSocketChannel::sendRaw(Conn& conn, std::uint8_t opcode, std::byte const* data,
+                               std::size_t size) {
+    if (conn.fd < 0 || !conn.open) return;
     std::vector<std::byte> frame;
     frame.reserve(size + 8);
     frame.push_back(static_cast<std::byte>(0x80 | opcode));  // FIN + opcode
@@ -449,17 +481,26 @@ void WebSocketChannel::sendRaw(std::uint8_t opcode, std::byte const* data, std::
     // already survives). But a PARTIAL write leaves half a frame in the TCP
     // stream -- the peer's parser would misread everything after it -- and a
     // broken pipe is dead anyway: both drop the peer.
-    ssize_t const n = ::send(m_peer_fd, frame.data(), frame.size(), MSG_NOSIGNAL);
+    ssize_t const n = ::send(conn.fd, frame.data(), frame.size(), MSG_NOSIGNAL);
     if (n < 0) {
-        if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) dropPeer();
+        if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) dropConn(conn);
     } else if (static_cast<std::size_t>(n) != frame.size()) {
-        dropPeer();  // truncated frame: the stream is unrecoverable
+        dropConn(conn);  // truncated frame: the stream is unrecoverable
     }
 }
 
-void WebSocketChannel::send(std::vector<std::byte> payload) {
+void WebSocketChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
     if (payload.size() > k_max_message) return;
-    sendRaw(0x2, payload.data(), payload.size());
+    if (Conn* const conn = connFor(peer); conn != nullptr) {
+        sendRaw(*conn, 0x2, payload.data(), payload.size());
+    }
+}
+
+void WebSocketChannel::broadcast(std::vector<std::byte> payload) {
+    if (payload.size() > k_max_message) return;
+    for (Conn& conn : m_conns) {
+        if (conn.fd >= 0) sendRaw(conn, 0x2, payload.data(), payload.size());
+    }
 }
 
 }  // namespace fpsz

@@ -58,6 +58,33 @@ struct SpawnMarker {
     Vec3d ghost_feet_mm;  // render-mm feet of the countdown ghost (spawning only)
 };
 
+// The always-on match HUD (team scores + phase clock), the spectator's queue
+// strip, and this frame's transient round banner -- all resolved by the shell
+// from the server's own broadcast, so a backend only lays them out. `show`
+// false (roam, or before the first announcement) draws nothing at all.
+struct MatchHudView {
+    bool show = false;
+    std::string phase_name;          // "warmup" / "live" / "intermission"
+    double phase_remaining_s = 0.0;  // 0 = no clock running
+    std::uint32_t round_index = 0;
+    bool round_based = false;
+    // Per-team score with the team's own colour, ordered team 1..team_count.
+    std::vector<std::int64_t> team_scores;
+    std::vector<RenderColor> team_colors;
+
+    // Spectator strip: 1-based place on the ladder (0 = not queued) and who
+    // takes the next duelist slot. Names are already joined from the roster.
+    bool spectating = false;
+    int queue_position = 0;
+    std::string up_next_name;
+
+    // Transient banner, resolved from the newest match announcement still
+    // within its hold+fade window (render/visuals.hpp owns the selection).
+    std::string banner_text;
+    RenderColor banner_color;
+    float banner_alpha = 0.0f;
+};
+
 // The whole SDL-free per-frame scene the renderer turns into pixels. The shell
 // fills it from the sim snapshots + its own view state each frame.
 struct FrameScene {
@@ -75,6 +102,13 @@ struct FrameScene {
     bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
+
+    // Spectator follow camera: a spectator has no body of its own, so the
+    // third/first-person cameras frame `follow_state` (one of `agents`)
+    // instead of the ego. Never set while the ego has a body.
+    bool follow_active = false;
+    bool follow_first_person = false;
+    PlayerState follow_state;
 
     // Ego.
     bool ego_has_body = false;
@@ -105,7 +139,21 @@ struct FrameScene {
     // Tab scoreboard (already joined + sorted by the shell).
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
+
+    // Always-on match HUD + this frame's round banner.
+    MatchHudView match;
 };
+
+// Whether the frame's WORLD state (agents, projectiles, explosions, trails)
+// draws at all -- gated only on being in actual gameplay, never on
+// `ego_has_body`: a spectator watches the same world as a player, just
+// without the ego-linked capsule/HUD widgets layered on top of it (each
+// render path gates those separately, per-widget, on `ego_has_body`). Both
+// backends share this one check so a future edit can't silently re-couple
+// the two.
+[[nodiscard]] constexpr bool sceneShowsWorldState(FrameScene const& scene) {
+    return scene.app_mode == AppMode::k_playing;
+}
 
 class Renderer {
    public:
@@ -136,6 +184,15 @@ class Renderer {
     // nullopt only when the pick can't be resolved at all (never, in practice --
     // both backends fall back to a clamped point).
     [[nodiscard]] virtual std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) = 0;
+
+    // The free-fly debug camera's own position + yaw (world mm / radians),
+    // last frame's -- so the shell can publish the sound listener from it
+    // while a bodiless spectator is free-flying. Only meaningful when
+    // `supportsMouselook()` is true (the 2D backend has no free-fly camera and
+    // returns the origin; the shell never asks it to, since fly_active there
+    // is never set).
+    [[nodiscard]] virtual Vec3d flyCameraPosition() const = 0;
+    [[nodiscard]] virtual double flyCameraYaw() const = 0;
 
     // One mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.
     virtual void onMouseWheel(float wheel_y, ViewMode view_mode) = 0;

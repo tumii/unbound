@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -15,6 +16,39 @@
 #include "src/fpsz/config/game_config_fields.hpp"
 
 namespace fpsz {
+
+ModeRules modeRulesFromConfig(GameConfig const& config) {
+    // Name -> ModeKind, in the same order as the descriptor table's enum
+    // choices (game_config_fields.cpp), which is what validates the string.
+    ModeKind kind = ModeKind::k_roam;
+    if (config.game_mode == "duel")
+        kind = ModeKind::k_duel;
+    else if (config.game_mode == "shootout")
+        kind = ModeKind::k_shootout;
+    else if (config.game_mode == "arena")
+        kind = ModeKind::k_arena;
+    else if (config.game_mode == "tdm")
+        kind = ModeKind::k_tdm;
+    else if (config.game_mode == "ctf")
+        kind = ModeKind::k_ctf;
+    else if (config.game_mode == "control")
+        kind = ModeKind::k_control;
+    else if (config.game_mode == "roughball")
+        kind = ModeKind::k_roughball;
+
+    ModeRules rules = rulesFor(kind);
+    if (config.team_count > 0) rules.team_count = static_cast<std::uint8_t>(config.team_count);
+    if (config.score_limit > 0) rules.score_limit = static_cast<std::uint32_t>(config.score_limit);
+    if (config.time_limit_s > 0)
+        rules.time_limit_s = static_cast<std::uint32_t>(config.time_limit_s);
+    if (config.warmup_s > 0) rules.warmup_s = static_cast<std::uint32_t>(config.warmup_s);
+    if (config.intermission_s > 0)
+        rules.intermission_s = static_cast<std::uint32_t>(config.intermission_s);
+    if (config.friendly_fire != 0) rules.friendly_fire = true;
+    // bot_teams is a local-play debug toggle (spawnBots), not a mode option --
+    // plumbed straight from GameConfig at the app layer, never through ModeRules.
+    return rules;
+}
 
 std::string_view configSectionName(ConfigSection section) {
     switch (section) {
@@ -61,6 +95,18 @@ std::string trim(std::string const& s) {
 
 void warn(std::vector<std::string>* warnings, std::string message) {
     if (warnings != nullptr) warnings->push_back(std::move(message));
+}
+
+// A fresh stable-per-player uid: 16 lowercase hex digits of a random 64-bit
+// value (see GameConfig::player_uid). Not cryptographic -- it only needs to
+// be unlikely to collide, not unguessable; the server never authenticates it.
+std::string generatePlayerUid() {
+    std::random_device rd;
+    std::mt19937_64 rng(static_cast<std::uint64_t>(rd()) << 32 ^ rd());
+    std::uint64_t const value = rng();
+    char buf[17];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(value));
+    return std::string(buf);
 }
 
 bool parseInt(std::string const& value, int min, int max, int* out) {
@@ -370,6 +416,24 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
     return parseGameConfig(contents.str(), warnings);
 }
 
+std::uint64_t parsePlayerUid(std::string const& hex) {
+    if (hex.empty() || hex.size() > 16) return 0;
+    std::uint64_t value = 0;
+    for (char c : hex) {
+        int digit;
+        if (c >= '0' && c <= '9')
+            digit = c - '0';
+        else if (c >= 'a' && c <= 'f')
+            digit = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F')
+            digit = c - 'A' + 10;
+        else
+            return 0;  // not hex -- treat the whole value as absent
+        value = (value << 4) | static_cast<std::uint64_t>(digit);
+    }
+    return value;
+}
+
 DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
                                         GameConfig const& base) {
     DomainParseResult result;
@@ -537,6 +601,9 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
     std::map<ConfigSection, std::string> const selection =
         config_set_override.has_value() ? std::map<ConfigSection, std::string>{}
                                         : readActiveSelection(dir);
+    // Where the k_player domain was actually read from, so a missing
+    // player_uid can be generated and written back to the SAME file below.
+    std::string player_domain_path;
 
     for (ConfigSection const domain : allConfigSections()) {
         std::string name =
@@ -547,6 +614,7 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
             name = "default";
         }
         std::string const path = dir + "/" + domainFileName(name, domain);
+        if (domain == ConfigSection::k_player) player_domain_path = path;
         std::ifstream file(path);
         if (!file) {
             warn(warnings, "config: '" + path + "' not found -- using defaults for '" +
@@ -559,6 +627,21 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
         for (std::string& w : result.warnings) warn(warnings, std::move(w));
         for (std::string& e : result.errors) warn(warnings, std::move(e));
         config = std::move(result.config);
+    }
+
+    // First run (or an old config predating this field): mint a uid and
+    // persist it, so identity is stable from the very next join onward
+    // instead of silently regenerating (and losing stats) every launch. A
+    // config-set override or an unwritable path just leaves it in-memory for
+    // this run -- never fatal, matching every other config fallback here.
+    if (config.player_uid.empty()) {
+        config.player_uid = generatePlayerUid();
+        if (!player_domain_path.empty()) {
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            std::ofstream out(player_domain_path, std::ios::trunc);
+            if (out) out << serializeGameConfigDomain(ConfigSection::k_player, config);
+        }
     }
     return config;
 }

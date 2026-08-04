@@ -1,27 +1,50 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
 #include <vector>
+
+#include "src/fpsz/net/peer.hpp"
 
 namespace fpsz {
 
 // Datagram-oriented transport seam (UDP-like: unreliable, unordered,
-// message-framed) between one server and one client. Both directions carry
+// message-framed) between a server and its clients. Both directions carry
 // nothing but byte blobs -- exactly what sync/serialization produces -- so any
 // implementation (LoopbackLink, UdpChannel, WebSocketChannel) is a drop-in;
 // the netcode above never knows which it is talking to.
+//
+// The seam is peer-addressed on BOTH sides, one interface for one and many: a
+// server channel tracks N peers, tags every arrival with its sender, and can
+// target one or all of them; a client channel is the degenerate case with the
+// single peer k_server_peer. That is what keeps two joiners from sharing a
+// slot -- the transport, not the protocol above it, is where "which client"
+// has to be answered.
 class Channel {
    public:
     virtual ~Channel() = default;
 
-    // Queue one datagram for delivery to the peer. Whole-message: the link may
-    // drop, delay, or reorder it, but never split or corrupt it (same guarantee
-    // a single UDP datagram gives).
-    virtual void send(std::vector<std::byte> payload) = 0;
+    // Queue one datagram for delivery to `peer` (unknown peer: silently
+    // dropped). Whole-message: the link may drop, delay, or reorder it, but
+    // never split or corrupt it (same guarantee a single UDP datagram gives).
+    virtual void sendTo(PeerId peer, std::vector<std::byte> payload) = 0;
 
-    // Take every datagram that has become deliverable to THIS endpoint since the
-    // last call, in delivery order, and remove them from the inbox.
-    virtual std::vector<std::vector<std::byte>> receive() = 0;
+    // Same, to every currently known peer.
+    virtual void broadcast(std::vector<std::byte> payload) = 0;
+
+    // Take every datagram that has become deliverable to THIS endpoint since
+    // the last call, in delivery order, each tagged with its sender, and remove
+    // them from the inbox.
+    virtual std::vector<Datagram> receive() = 0;
+
+    // Forget/close `peer`. A transport with a real connection (WebSocket)
+    // closes it; a connectionless one just stops tracking the address, so the
+    // same client can rejoin as a new peer.
+    virtual void disconnect(PeerId peer) = 0;
+
+    // One-peer convenience for client-side code: with a single peer, "to my
+    // peer" and "to everyone" are the same datagram.
+    void send(std::vector<std::byte> payload) { broadcast(std::move(payload)); }
 };
 
 }  // namespace fpsz

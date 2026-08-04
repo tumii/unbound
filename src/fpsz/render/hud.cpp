@@ -9,9 +9,11 @@
 #include <cstdio>
 #include <string_view>
 
+#include "src/fpsz/app/view_tuning.hpp"
 #include "src/fpsz/physics/sim_constants.hpp"
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
+#include "src/fpsz/render/visuals.hpp"
 
 namespace fpsz {
 
@@ -110,22 +112,26 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
     ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (ImGui::BeginTabBar("PlayerDebugTabs")) {
         if (ImGui::BeginTabItem("Player")) {
-            // "position: " and "velocity: " are both 10 characters, and
-            // each value field is a fixed width -- with the default
-            // (monospace) ImGui font, this keeps the x/y/z columns lined
-            // up between the two rows.
-            ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
-                        static_cast<long long>(snapshot.position.x.numerical_value_in(mm)),
-                        static_cast<long long>(snapshot.position.y.numerical_value_in(mm)),
-                        static_cast<long long>(snapshot.position.z.numerical_value_in(mm)));
-            ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
-                        static_cast<long long>(snapshot.velocity.x.numerical_value_in(mm / s)),
-                        static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
-                        static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
-            ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
-            std::string_view const current_weapon_name = weaponName(snapshot.current_weapon);
-            ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
-                        current_weapon_name.data());
+            if (!hud_state.has_player_state) {
+                ImGui::TextUnformatted("spectating: free fly");
+            } else {
+                // "position: " and "velocity: " are both 10 characters, and
+                // each value field is a fixed width -- with the default
+                // (monospace) ImGui font, this keeps the x/y/z columns lined
+                // up between the two rows.
+                ImGui::Text("position: x=%7lld y=%7lld z=%7lld mm",
+                            static_cast<long long>(snapshot.position.x.numerical_value_in(mm)),
+                            static_cast<long long>(snapshot.position.y.numerical_value_in(mm)),
+                            static_cast<long long>(snapshot.position.z.numerical_value_in(mm)));
+                ImGui::Text("velocity: x=%7lld y=%7lld z=%7lld mm/s",
+                            static_cast<long long>(snapshot.velocity.x.numerical_value_in(mm / s)),
+                            static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
+                            static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
+                ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
+                std::string_view const current_weapon_name = weaponName(snapshot.current_weapon);
+                ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
+                            current_weapon_name.data());
+            }
             if (hud_state.app_mode == AppMode::k_birds_eye_select_spawn) {
                 ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
             } else if (hud_state.app_mode == AppMode::k_birds_eye_select_direction) {
@@ -190,10 +196,6 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
     ImGui::End();
 }
 
-// Corner offset for the always-visible ping readout below.
-constexpr float k_ping_overlay_margin_x = 12.0f;
-constexpr float k_ping_overlay_margin_y = 12.0f;
-
 void drawPingOverlay(HudState const& hud_state) {
     char text[16];
     if (hud_state.ping.available) {
@@ -204,8 +206,8 @@ void drawPingOverlay(HudState const& hud_state) {
         std::snprintf(text, sizeof(text), "--- ms");
     }
     ImGui::GetForegroundDrawList()->AddText(
-        ImVec2(k_ping_overlay_margin_x, k_ping_overlay_margin_y), IM_COL32(255, 255, 255, 255),
-        text);
+        ImVec2(app::k_hud_corner_margin_px, app::k_hud_corner_margin_px),
+        IM_COL32(255, 255, 255, 255), text);
 }
 
 void drawFpsOverlay(HudState const& hud_state) {
@@ -222,11 +224,12 @@ void drawFpsOverlay(HudState const& hud_state) {
             color = IM_COL32(240, 210, 60, 255);
         }
     }
-    float const y = k_ping_overlay_margin_y + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::GetForegroundDrawList()->AddText(ImVec2(k_ping_overlay_margin_x, y), color, text);
+    float const y = app::k_hud_corner_margin_px + ImGui::GetTextLineHeightWithSpacing();
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(app::k_hud_corner_margin_px, y), color, text);
 }
 
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {
+    if (!hud_state.has_player_state) return;
     (void)window_width;
     PlayerState const& snapshot = hud_state.snapshot;
 
@@ -242,7 +245,7 @@ void drawStatusBars(HudState const& hud_state, int window_width, int window_heig
     ImGui::SetNextWindowPos(
         ImVec2(k_status_margin, static_cast<float>(window_height) - k_status_margin),
         ImGuiCond_Always, ImVec2(0.0f, 1.0f));  // pivot: bottom-left corner
-    ImGui::SetNextWindowBgAlpha(0.35f);
+    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("Status", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -288,6 +291,7 @@ void drawStatusBars(HudState const& hud_state, int window_width, int window_heig
 }
 
 void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height) {
+    if (!hud_state.has_player_state) return;
     PlayerState const& snapshot = hud_state.snapshot;
     double const vx = static_cast<double>(snapshot.velocity.x.numerical_value_in(mm / s));
     double const vy = static_cast<double>(snapshot.velocity.y.numerical_value_in(mm / s));
@@ -355,6 +359,7 @@ void drawSpeedGauge(HudState const& hud_state, int window_width, int window_heig
 }
 
 void drawWeaponHud(HudState const& hud_state, int window_width, int window_height) {
+    if (!hud_state.has_player_state) return;
     PlayerState const& snapshot = hud_state.snapshot;
 
     std::array<WeaponType, k_weapon_type_count> available_weapons{};
@@ -381,7 +386,7 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
     ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_weapon_hud_margin,
                                    static_cast<float>(window_height) - k_weapon_hud_margin),
                             ImGuiCond_Always, ImVec2(1.0f, 1.0f));  // pivot: bottom-right corner
-    ImGui::SetNextWindowBgAlpha(0.35f);
+    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("WeaponHud", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |

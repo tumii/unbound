@@ -16,6 +16,8 @@ This README is a hub. The living documentation is under [`docs/`](docs/):
   build/run it.
 - **[docs/ISSUES.md](docs/ISSUES.md)** — open known issues and smaller TODOs.
 - **[docs/GUIDELINES.md](docs/GUIDELINES.md)** — coding guidelines.
+- **[docs/KEYS.md](docs/KEYS.md)** — every key the game reads, and whether it
+  is rebindable.
 
 Design write-ups (game-design source of truth) live in [`csvs/`](csvs/).
 

@@ -317,7 +317,7 @@ struct ProjectileYieldProperties {
     bool has_explosion = false;
     MilliMeterF64 explosion_radius_mm = 0.0 * mm;
     MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
-    double explosion_peak_damage = 0.0;   // hitpoints, see ProjectileEntity::explosionPeakDamage()
+    double explosion_peak_damage = 0.0;  // hitpoints, see ProjectileEntity::explosionPeakDamage()
 };
 ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind);
 
@@ -434,9 +434,14 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 // (velocity knockback + armor/shield damage via applyDamage).
 // `damage_out` (optional) receives one DamageEvent per direct hit
 // {projectile owner, agent id, hitpoints removed} for attribution stats.
+//
+// `friendly_fire` is the session rule (WorldState::friendly_fire): with it
+// off, a round still despawns/bounces on a teammate but deals no damage (see
+// damageLands); the firer's team is read off `agents` by owner id.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
-                                 std::vector<DamageEvent>* damage_out = nullptr);
+                                 std::vector<DamageEvent>* damage_out = nullptr,
+                                 bool friendly_fire = false);
 
 // Builds the ProjectileState a just-fired shot becomes: `state` (the
 // *post*-step PlayerState, already carrying the resolved `current_weapon`

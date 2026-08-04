@@ -15,6 +15,7 @@ cc_library(
     hdrs = [
         "channel.hpp",
         "loopback_link.hpp",
+        "peer.hpp",
         "udp_channel.hpp",
         "websocket_channel.hpp",
     ],
@@ -42,6 +43,9 @@ cc_library(
     deps = [
         "//src/fpsz/physics:types",
         "//src/fpsz/sync:serialization",
+        "//src/fpsz/world:chat",
+        "//src/fpsz/world:game_mode",
+        "//src/fpsz/world:match_event",
     ],
 )
 
@@ -51,6 +55,9 @@ cc_test(
     deps = [
         ":messages",
         "//src/fpsz/physics:types",
+        "//src/fpsz/world:chat",
+        "//src/fpsz/world:game_mode",
+        "//src/fpsz/world:match_event",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -96,6 +103,30 @@ cc_test(
     ],
 )
 
+# The payload-agnostic reliable sub-stream over a Channel: sender outbox with
+# timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
+# transport-neutral -- what one-shot messages (hit confirms, later chat and
+# round transitions) ride instead of a fire-and-forget datagram.
+cc_library(
+    name = "reliable_stream",
+    srcs = ["reliable_stream.cpp"],
+    hdrs = ["reliable_stream.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":messages"],
+)
+
+cc_test(
+    name = "reliable_stream_test",
+    srcs = ["reliable_stream_test.cc"],
+    deps = [
+        ":messages",
+        ":net",
+        ":reliable_stream",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The full networked session: server + client exchanging serialized snapshots
 # and inputs across the loopback link.
 cc_test(
@@ -111,6 +142,7 @@ cc_test(
         "//src/fpsz/sync:serialization",
         "//src/fpsz/testing:net_test_util",
         "//src/fpsz/world",
+        "//src/fpsz/world:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -138,6 +170,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
+        ":reliable_stream",
         "//src/fpsz/client:game_client",
         "//src/fpsz/physics",
         "//src/fpsz/server:game_host",
@@ -157,6 +190,7 @@ cc_test(
     deps = [
         ":messages",
         ":net",
+        ":reliable_stream",
         "//src/fpsz/client:game_client",
         "//src/fpsz/physics",
         "//src/fpsz/server:game_host",

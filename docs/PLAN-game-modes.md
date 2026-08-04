@@ -24,10 +24,9 @@ not implemented** here.
    **server-side**, beside `GameServer::stats` and fed by the same
    `WorldStepEvents` stream. Only what `stepWorld` must *react to* reaches the
    sim: a **team id per agent** and the **match phase**.
-2. **A reliable message sub-stream** is built first (Phase 0) — chat lines and
-   round transitions are one-shot events that a fire-and-forget datagram cannot
-   carry. It also subsumes ISSUES.md's "Hit-confirm delivery is loss-tolerant
-   one-shot".
+2. **A reliable message sub-stream** carries the one-shot messages (chat lines,
+   round transitions) a fire-and-forget datagram cannot. Landed — see STATUS.md;
+   route new one-shot messages through `net/reliable_stream`.
 3. **Spectators get both cameras, toggled** — follow-cam on a duelist by
    default, a key detaches into the existing fly camera.
 4. **Three phases: `warmup` / `live` / `intermission`.** No countdown phase, no
@@ -40,8 +39,6 @@ Two seams, deliberately mirroring ones that already exist:
 **In the sim** (`physics`) — the smallest set that makes client prediction of a
 match correct, nothing more:
 
-- `PlayerState::team_id` (`std::uint8_t`; `0` = no team / FFA). Rides the
-  snapshot; delta compression makes a constant field free.
 - `MatchPhase` on `WorldState`, **not serialized** — exactly like
   `WorldState::constraint` today. The server announces it and the client
   re-applies it after every `applySnapshot` via a `setMatchOverride` mirroring
@@ -113,7 +110,6 @@ New `MessageType` values (net/messages.hpp):
 | `k_reliable_ack` | both | — | `seq` (cumulative) |
 | `k_match_state` | server → all | cadence | mode, phase, `phase_ends_ns`, team scores, round index |
 | `k_sim_rules` | server → all | cadence + on change | phase + `friendly_fire` (the announced, non-serialized sim state) |
-| `k_team_request` | client → server | yes | requested team, or spectate |
 | `k_chat` | client → server | yes | scope (`all`/`team`) + text |
 | `k_chat_line` | server → all | yes | `from_agent`, scope, text |
 | `k_match_event` | server → all | yes | round start/end, "you are up next", elimination |
@@ -142,101 +138,10 @@ mid-session mode change. Both are natural follow-ups on `k_match_event`.
 
 ## Phases
 
-### Phase 0 — reliable message sub-stream
-
-The netcode prerequisite. A thin layer over the existing `Channel`: sender keeps
-an outbox of unacked `(seq, payload)`, resends on a timeout, receiver acks
-cumulatively and delivers in order, dropping duplicates. Deliberately **not** a
-full reliable-ordered stream for everything — snapshots and inputs stay
-fire-and-forget, which is the whole point of the design.
-
-- New: `net/reliable_stream.{hpp,cpp}`, `k_reliable` / `k_reliable_ack`.
-- Works under **every** transport (`UdpChannel`, `WebSocketChannel`,
-  `LoopbackLink`) — it sits above `Channel`, so it must not assume datagram
-  loss semantics that WebSockets do not have.
-- Repoint `k_hit_confirm` at it and close that ISSUES entry.
-- Tests: loss/reorder/duplicate injection over `LoopbackLink`; a full session
-  over `UdpChannel` and `WebSocketChannel` (extend `udp_session_test` /
-  `ws_session_test`).
-- **Done when** an injected 30 % loss link still delivers every reliable
-  message exactly once, in order, and the existing session tests are unchanged.
-
-### Phase 1 — mode data model + server-side match state
-
-- `world/game_mode.hpp`, `physics/match_phase.hpp`, `rulesFor(ModeKind)`.
-- `GameServer` gains `ModeRules`, a `PhaseClock` and a per-team `ScoreTable`
-  fed from the event stream it already consumes for `stats()`.
-- The warmup → live → intermission → warmup machine, driven by tick count only
-  (no wall-clock — the server's clock is the tick, as everywhere else).
-- `k_match_state` + `k_sim_rules` broadcast; `GameClient::setMatchOverride`.
-- Config fields; `roam` is the default preset and behaves **exactly** as today
-  (phase pinned `live`, no scoring, no teams).
-- Tests: `game_server_test` phase transitions on score limit / time limit /
-  player count; a client applying `k_sim_rules` after `applySnapshot`.
-- **Done when** `roam` is indistinguishable from today's play and a scripted
-  server walks the phase machine.
-
-### Phase 2 — teams in the sim
-
-- `PlayerState::team_id` + serialization; `friendly_fire` consulted in the
-  damage path so prediction stays correct.
-- `k_team_request` → server assigns (validating against `team_count`), the
-  snapshot carries it.
-- Team selection UI: an ImGui screen reachable from the existing map/spawn
-  screen — team pick sits naturally beside the suit/loadout pick already there.
-- Rendering: team tint on nameplates and capsules. Note the existing rule —
-  identity colors come from the roster; team color must **not** duplicate a
-  color table, it belongs in `render/visuals.hpp` like every other shared
-  visual.
-- Tests: friendly-fire on/off damage in `physics`; team assignment rejection.
-- **Done when** two clients can pick teams and friendly fire respects the rule.
-
-### Phase 3 — chat
-
-- `k_chat` / `k_chat_line` over the Phase 0 stream; server validates scope
-  (a `team` line goes only to that team) and caps length like player names.
-- Server keeps a small ring of recent lines; a joiner gets it on connect so it
-  is not talking into a void.
-- Client: an ImGui chat overlay (recent lines fading out, a bound key opens the
-  input, a second bind for team-scope). Input capture must release mouselook
-  the same way `config_menu` does.
-- **Done when** two clients exchange all-chat and team-chat correctly, with a
-  spectator seeing all-chat.
-
-### Phase 4 — spectators
-
-`csvs/unbound - spectating.csv` names **three** kinds: in-game (a normal client
-flying as a ghost), out-of-game (a demo player on a delayed server-side stream,
-for casters), and overview (a minimap-level view). **Only in-game lands here**;
-the other two are demo-system work and are out of scope.
-
-- `k_spectator_team`: no body, no spawn, excluded from scoring and the
-  scoreboard's live rows.
-- Camera: follow-cam on a chosen target reusing the chase/first-person path,
-  a key cycles targets, a key detaches into the existing F5 fly camera and
-  back (the CSV's "fly around as ghost").
-- HUD: queue position and who is up next. The CSV's "hotkeys for players/
-  places/flags + mini stats, at launch" is the eventual bar — note it, do not
-  build it here.
-- **Done when** a third client joining a duel becomes a spectator, watches
-  either duelist, and can free-fly.
-
-### Phase 5 — duel
-
-- The queue: joining players land in spectators; the server promotes the top
-  two into the duelist slots at each `warmup`.
-- `LifeKind::k_round_based`: an eliminated duelist is out for the remainder of
-  the round, so a **round ends on the first kill** (or `time_limit_s`) and
-  `score_limit` counts **rounds won** — the match ends when a duelist reaches
-  it.
-- Flow: `warmup` until two duelists are present → `live` → round ends →
-  `intermission` (short, between rounds) → `live` again; on match end,
-  `intermission` rotates the queue and returns to `warmup`.
-- Per the CSV, duel is the **no-item** arena flavour: "you have to do with what
-  you spawn" — no pickups, nothing extra to build here.
-- `k_match_event` drives the on-screen round banners.
-- **Done when** three-plus clients can play a continuous duel ladder with
-  correct rotation, scores and chat.
+Phases 1-5 (mode data model, server-side match state, teams in the sim, chat,
+the bodiless spectator and its camera, and duel end to end) are landed — see
+STATUS.md "Match state", "Teams in the sim", "Chat", "Duel ladder" and "Duel:
+the client half". What is left is Phase 6 onward.
 
 ### Phase 6 — map-side mode data
 
@@ -250,15 +155,58 @@ Thin here, load-bearing for tdm/ctf later.
 - **Done when** a map with two team spawn zones puts each duelist on its own
   side, and every existing map still loads and plays unchanged.
 
+### Phase 7 — join flow: spectate first, then team → loadout → spawn
+
+Queued by the user 2026-08-03 (low priority, after the multi-joiner work).
+Replaces today's "spawn straight in, pick a team whenever" with one ordered
+funnel, and makes the team picker shape itself to the server.
+
+- **You always join as a spectator**, in the map overview, prompted through
+  **select team → loadout → spawn point**, in that order. Nothing spawns until
+  the funnel completes.
+- **The picker follows the server's `team_count`** (already broadcast in
+  `k_match_state`). With **no teams** it collapses to **F1 = play**, which puts
+  you on the "no team" team — this **retires F5 as a team key** (decision 8's
+  F5 = "no team" is superseded). **F8 = spectate** throughout.
+- **Switching team always destroys the current ego.** No carrying a body across
+  a team change; the funnel restarts at the loadout/spawn step.
+- **Team gates spawn zones** — the natural consumer of Phase 6's team-bound
+  `spawn_zone` list, so Phase 6 should land first or alongside.
+- **Loadouts may be restricted per team by server rules** — declare the seam
+  now, do not build per-team loadout tables until loadout data exists
+  (ISSUES.md's "Loadouts / HUD tabs are placeholders").
+- Update [KEYS.md](KEYS.md) with the retired/changed keys.
+
+### Phase 8 — spectator chat visibility
+
+Queued by the user 2026-08-03 (low priority). **Supersedes the routing choice
+made when chat landed** (spectator team-chat reached other spectators only,
+because `k_spectator_team` compared equal like any other team).
+
+- A spectator **reads both/all team chats**, each line coloured in **that
+  team's own colour** (`render/visuals.hpp`'s `teamColor`, the single source —
+  no second table). Requires the server to treat a spectator as a permitted
+  recipient of every team scope, which is a deliberate asymmetry: spectators
+  see everything, players see only their own team.
+- A spectator sending to **all** chat is tagged **`(spec)` in yellow** where a
+  team line carries its `(team)` tag.
+- `chatLineColor(scope, sender_team, own_team)` already exists and is unit
+  tested — extend it rather than adding a parallel path.
+
+## Decisions taken (user, 2026-08-03)
+
+5. **Bots take team ids, but never the duel queue** (revised by the user
+   2026-08-03, after playtest — supersedes the earlier "bots stay in `roam`,
+   no team slot"). A server option spawns a friendly and an enemy trio so
+   friendly fire is testable in local play. Phase 5's rotation stays human-only.
+   (ISSUES.md separately tracks bots appearing on the scoreboard.)
+6. **Warmup is free play with damage**, exactly as `roam`. No second sim rule
+   bit: the damage path is untouched by phase.
+7. **Both scoreboard surfaces.** The team-grouped Tab scoreboard, the small
+   persistent match HUD (team scores + phase clock, always on) and
+   `k_match_event`'s round banners are all landed (STATUS.md).
+
 ## Open questions
 
-1. **Bots.** Do bots take team slots, and can they enter the duel queue? The
-   simplest answer (bots stay in `roam`, are excluded from duel) keeps Phase 5
-   small. Relatedly, ISSUES.md already tracks bots appearing on the scoreboard.
-3. **Team balance.** Nothing enforces even teams. Irrelevant for duel and roam;
+1. **Team balance.** Nothing enforces even teams. Irrelevant for duel and roam;
    needs an answer before tdm.
-4. **Scoreboard vs match state.** The Tab scoreboard is per-agent today. Team
-   modes want a team-totals header above it — same overlay or a separate one?
-5. **Warmup respawn policy.** In warmup, is play free-for-all with damage
-   (a practice round) or is damage off? Assumed: free play with damage, as
-   roam.

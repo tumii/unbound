@@ -169,6 +169,22 @@ TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     EXPECT_TRUE(warnings.empty());
 }
 
+TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
+    std::vector<std::string> warnings;
+    EXPECT_TRUE(parseGameConfig("", &warnings).player_uid.empty());  // absent by default
+    GameConfig const config = parseGameConfig("player_uid = deadbeefcafef00d\n", &warnings);
+    EXPECT_EQ(config.player_uid, "deadbeefcafef00d");
+    EXPECT_TRUE(warnings.empty());
+
+    EXPECT_EQ(parsePlayerUid("deadbeefcafef00d"), 0xDEADBEEFCAFEF00DULL);
+    EXPECT_EQ(parsePlayerUid("DEADBEEFCAFEF00D"), 0xDEADBEEFCAFEF00DULL);  // case-insensitive
+    // Absent/malformed never throws -- both fall back to 0 ("no stable
+    // identity"), never blocking a join.
+    EXPECT_EQ(parsePlayerUid(""), 0u);
+    EXPECT_EQ(parsePlayerUid("not hex!"), 0u);
+    EXPECT_EQ(parsePlayerUid("deadbeefcafef00d1"), 0u);  // 17 chars, too long
+}
+
 TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
     std::string const text =
         "window_width = enormous\n"
@@ -317,7 +333,18 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     std::vector<std::string> warnings;
     GameConfig const merged = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
     EXPECT_TRUE(warnings.empty());
-    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(GameConfig{}));
+    // player_uid is the one field a fresh load does NOT leave at its literal
+    // default: an empty uid is minted and persisted on first load, so a
+    // reconnect has something stable to key stats on from the very start.
+    EXPECT_FALSE(merged.player_uid.empty()) << "a first run must mint a stable player uid";
+    EXPECT_EQ(merged.player_uid.size(), 16u);
+    GameConfig defaults;
+    defaults.player_uid = merged.player_uid;
+    EXPECT_EQ(serializeGameConfig(merged), serializeGameConfig(defaults));
+
+    // And it's PERSISTED: reloading the same dir must not mint a second one.
+    GameConfig const reloaded = loadGameConfigFromDomains(dir, std::nullopt, &warnings);
+    EXPECT_EQ(reloaded.player_uid, merged.player_uid);
 }
 
 // The migration tripwire: every field of a hand-tuned legacy fpsz.cfg must
@@ -338,6 +365,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     custom.render_mode = "3d";
     custom.view_mode = "first";
     custom.player_name = "Migration Enjoyer";
+    custom.player_uid = "abc123abc123abc1";  // already set -- migration must not regenerate it
     custom.player_color_r = 11;
     custom.player_color_g = 22;
     custom.player_color_b = 33;
@@ -441,6 +469,27 @@ TEST(GameConfigTest, DiscoverConfigNamesFindsMatchingDomainOnly) {
     EXPECT_NE(std::find(names.begin(), names.end(), "myname"), names.end());
     EXPECT_EQ(std::find(names.begin(), names.end(), "BadName"), names.end());
     EXPECT_EQ(std::find(names.begin(), names.end(), "other"), names.end());
+}
+
+// The server's match rules come from the named preset, with only deliberately
+// set options on top -- the default config must still be plain roam.
+TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
+    GameConfig config;
+    ModeRules const roam = modeRulesFromConfig(config);
+    EXPECT_EQ(roam.kind, ModeKind::k_roam);
+    EXPECT_EQ(roam.team_count, 0);
+    EXPECT_FALSE(roam.friendly_fire);
+
+    config.game_mode = "tdm";
+    config.team_count = 3;
+    config.score_limit = 7;
+    config.friendly_fire = 1;
+    ModeRules const tdm = modeRulesFromConfig(config);
+    EXPECT_EQ(tdm.kind, ModeKind::k_tdm);
+    EXPECT_EQ(tdm.team_count, 3);
+    EXPECT_EQ(tdm.score_limit, 7u);
+    EXPECT_TRUE(tdm.friendly_fire);
+    EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
 }  // namespace

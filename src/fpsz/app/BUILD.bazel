@@ -11,6 +11,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":attach_support",
+        ":duel_spawn",
         "//src/fpsz/audio:sound",
         "//src/fpsz/client:game_client",
         "//src/fpsz/client:remote_projectile_reconstructor",
@@ -19,6 +20,7 @@ cc_library(
         "//src/fpsz/net",
         "//src/fpsz/net:messages",
         "//src/fpsz/net:reliable_events",
+        "//src/fpsz/net:reliable_stream",
         "//src/fpsz/physics:types",
         "//src/fpsz/render_api",
         "//src/fpsz/server:game_host",
@@ -28,6 +30,7 @@ cc_library(
         "//src/fpsz/sync:latched_input_buffer",
         "//src/fpsz/sync:serialization",
         "//src/fpsz/world",
+        "//src/fpsz/world:chat",
     ],
 )
 
@@ -147,6 +150,55 @@ cc_test(
     ],
 )
 
+# Spectator camera state: which live agent a bodiless spectator follows and
+# which state its HUD panels read. Renderer-free, unit-tested.
+cc_library(
+    name = "spectate",
+    srcs = ["spectate.cpp"],
+    hdrs = ["spectate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/audio:sound",  # ListenerPose
+        "//src/fpsz/physics:types",
+        "//src/fpsz/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "spectate_test",
+    srcs = ["spectate_test.cc"],
+    deps = [
+        ":spectate",
+        "//src/fpsz/audio:sound",
+        "//src/fpsz/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spawn-on-promotion: the client-side rule that a round-based ladder's promoted
+# duelist must ask for a body. Renderer-free, unit-tested.
+cc_library(
+    name = "duel_spawn",
+    hdrs = ["duel_spawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/fpsz/physics:types",
+        "//src/fpsz/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "duel_spawn_test",
+    srcs = ["duel_spawn_test.cc"],
+    deps = [
+        ":duel_spawn",
+        "//src/fpsz/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by the render loop and the
 # app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
@@ -238,6 +290,8 @@ cc_library(
     deps = [
         ":hud_overlay_tuning",
         ":spawn_marker",
+        ":view_tuning",
+        "//src/fpsz/render",  # visuals.hpp: the shared HUD panel/banner styling
         "//src/fpsz/render_api",
         "//third_party/sdl3",
         "@imgui",
@@ -333,16 +387,19 @@ cc_binary(
         ":net_launch",
         ":session",
         ":spawn_marker",
+        ":spectate",
         ":view_tuning",
         "//src/fpsz/audio:sound",
         "//src/fpsz/audio:sound_player",
         "//src/fpsz/config",
         "//src/fpsz/input",
         "//src/fpsz/physics:types",
+        "//src/fpsz/render",
         "//src/fpsz/render_api",
         "//src/fpsz/serve",
         "//src/fpsz/sync",
         "//src/fpsz/world",
+        "//src/fpsz/world:game_mode",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",

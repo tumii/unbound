@@ -77,6 +77,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     WorldState next;
     next.slice = prev.slice;
     next.constraint = prev.constraint;  // session movement mode is carried forward unchanged
+    // Announced match state is server-driven, not stepWorld-driven -- carried
+    // forward unchanged like constraint (see WorldState::phase).
+    next.phase = prev.phase;
+    next.friendly_fire = prev.friendly_fire;
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp: an agent-derived clock
     // lets a respawn reset drag the world clock backwards, making clients
@@ -139,7 +143,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     auto const collision_start = std::chrono::steady_clock::now();
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
-    resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out);
+    resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,
+                                next.friendly_fire);
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
@@ -167,7 +172,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_peak_damage, p.owner, &next.agents,
-                            &next.projectiles, damage_out);
+                            &next.projectiles, damage_out, next.friendly_fire);
         next.explosions.push_back(explosion);
     }
     std::erase_if(next.explosions, [&](Explosion const& e) {

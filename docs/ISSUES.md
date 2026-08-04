@@ -10,122 +10,34 @@ nice-to-haves and backlog last) — not by the date an item was added.
 ## Correctness / robustness
 
 - **Forged-Hello session hijack.** `UdpChannel` only lets a `Hello`-typed
-  datagram (re)latch the served peer, but a *forged* Hello from a third party
-  can still displace it. Full fix: a per-session token carried in every
-  datagram, checked server-side.
-- **WebSocket peer-slot parking.** A stalled, never-handshaking TCP
-  connection can park `WebSocketChannel`'s single peer slot indefinitely:
-  accept only happens while peerless and nothing times out a pending
-  handshake. Fix: a handshake deadline that drops the pending fd. Same class
-  as the forged-Hello token gap.
-- **Zero-armor invincibility.** Exactly 0 armor reads as alive-but-unkillable (a
-  `<= 0` vs `< 0` threshold error). Deferred until after the mp-units Vec3
-  migration to avoid churn; low player impact.
-- **Hit-confirm delivery is loss-tolerant one-shot** (`k_hit_confirm`, host →
-  joiner): a dropped datagram silently loses that marker (cosmetic, accepted).
-  The Phase 3 event stream can subsume it later.
-- **Remote-shooter round density (display only).** A *remote* projectile whose
-  whole life fits between two 20 Hz snapshots never appears on screen. Server
-  physics/damage are complete; this is a sampling artifact. Fix later via a
-  higher snapshot rate or a fire-event stream (the same stream stats/sounds
-  want).
+  datagram open a peer slot, but a *forged* Hello from a third party still
+  opens one. With the multi-peer table it can no longer displace a served
+  client (each sender is its own peer), so the shape has shifted from hijack to
+  **slot exhaustion**: forged Hellos can fill the session up to
+  `UdpChannel::k_max_peers` / `max_players` and refuse real players. Full fix
+  unchanged: a per-session token carried in every datagram, checked
+  server-side.
+- **WebSocket handshake deadline.** A stalled, never-handshaking TCP
+  connection holds one of `WebSocketChannel::k_max_peers` accepted slots
+  indefinitely — nothing times out a pending handshake. (It no longer blocks
+  the whole server, which used to accept only while peerless, but it is still
+  free slot consumption.) Fix: a handshake deadline that drops the pending fd.
+  Same class as the forged-Hello token gap.
+- **Simulated-ping local mode lacks the reliable event channel.**
+  `runPhysicsThread` with `k_simulated_ping_ms > 0` doesn't carry `k_events`
+  (`LoopbackLink` needs a `ReliableEventSender` on the in-process host side),
+  so remote-projectile reconstruction + event-derived sounds are real-play
+  only; that mode still samples remote projectiles from snapshots (the old
+  round-density display artifact persists there, and only there).
 
 ## Physics / movement feel
 
-- **Attach does not brake at all, and the fresh grab latches almost anything**
-  (user 2026-07-31, high). Two halves of the same contact. **Constraint on the
-  fix: it must come out of the existing physics** (and our consistent
-  pseudo-physics), not a bolted-on special case. A dedicated "attach brake"
-  term is a bandaid and an antipattern here — reach for one only if the model
-  genuinely cannot be made to produce the feel. The carve rework (speed-
-  dependent `skiSteerAccel` / `carveSpeedScale`) was aimed at this effect and
-  did not deliver it; part (a) explains why it structurally could not.
-
-  **(a) "Press attach, no direction" has no braking mechanism in the model.**
-  This is not a weak brake, it is the absence of one. In that state the only
-  along-face decelerations are omnidirectional ski friction
-  (`skiFrictionCoeff` = **0.01 /s** — skis are near-frictionless *by design*,
-  that is what skiing is) and air drag (`airDragCoeff` = 2e-6 /mm). On a plumb
-  wall, against full gravity:
-
-  | v (m/s) | ski friction | air drag | net accel along wall |
-  |---------|--------------|----------|----------------------|
-  | 3       | 0.03 m/s²    | 0.02 m/s²| **+9.76 m/s² (down)** |
-  | 16      | 0.16 m/s²    | 0.51 m/s²| **+9.14 m/s² (down)** |
-
-  You *accelerate* while attached; the terminal slide down a plumb wall is
-  ~68 m/s. And the carve/edge machinery cannot help, because every piece of it
-  (`wallRideLine`, `skiSteerAccel`, `filterOffLineAccel`, the energy-fed edge
-  hold) is gated on a **movement key being held** — with no direction there is
-  no ride line, so none of it engages. Making the carve more speed-dependent
-  therefore cannot ever produce "grab and stop".
-
-  **The in-model diagnosis:** a supported body has exactly one friction
-  coefficient, the *ski* one, and it is being asked to describe two different
-  physical acts — sliding on skis (deliberately frictionless) and **gripping**
-  a surface. The model already distinguishes contact modes elsewhere (walk
-  support vs ski support, `resolveWallImpact` vs `resolveImpactVelocity`, the
-  energy-costed edge hold), so giving the *attachment* its own contact is a
-  refinement in the model's own vocabulary, not a special case.
-
-  **Proposed shape, in decreasing order of how naturally it falls out of what
-  exists:**
-  1. **Grip friction proportional to the attachment's own normal force.** The
-     attachment already meters exactly that force — `requiredAttachPull` vs
-     `k_attach_adhesion_max`. Ordinary Coulomb friction (`f = µN`) off that
-     quantity makes a hard, fast, face-curving grab brake hard *because it
-     presses hard*, and a gentle one barely brake — the speed dependence
-     becomes **emergent rather than fitted**, and one new coefficient (the grip
-     µ, distinct from the ski µ) carries it.
-  2. **Cost it in energy**, like the edge hold already costs its exerted accel
-     (`k_edge_hold_cost_factor`). Grip is then a resource, not a free brake:
-     at zero energy the attachment slides. This is also the balance lever.
-  3. Only if 1+2 cannot reach the feel: an explicit brake term. Bandaid — needs
-     its own justification.
-
-  **Sanity target for the retune, illustrative not pinned.** The user's
-  rough feel is 3 m/s ⇒ ~0.3 m of settle, 16 m/s ⇒ ~1 m. Useful because those
-  two points are **sub-linear in v** (d ∝ v^0.72): no constant-deceleration
-  brake can produce them (`d = v²/2a` would need 15 m/s² then 128 m/s²), and
-  neither can constant + linear damping (that family's d(16)/d(3) never drops
-  below 5.33; the target is 3.33). A **constant + quadratic** brake does — and
-  option 1 above is exactly that shape, since the pull the adhesion budget
-  meters grows with v² on a curving face. As a reference curve,
-  `a(v) = a_f + c·v²` with a_f ≈ 7.3 m/s², c ≈ 2.18 /m gives
-  `d(v) = ln(1 + (c/a_f)v²)/2c`:
-
-  | v (m/s) |  1   |  3   |  6   |  10  |  16  |  25  |  40  |
-  |---------|------|------|------|------|------|------|------|
-  | d (m)   | 0.06 | 0.30 | 0.57 | 0.79 | 1.00 | 1.20 | 1.42 |
-  | t (s)   | 0.09 | 0.26 | 0.33 | 0.36 | 0.37 | 0.38 | 0.39 |
-
-  Do not fit to these numbers — fit the *properties* they show, which are what
-  make the feel arcade-correct: settle distance grows only logarithmically (a
-  grab is always "about a metre", never a slide down the whole wall), and
-  settle time saturates (here at π/(2√(a_f·c)) ≈ 0.39 s), so every grab
-  stabilizes in well under half a second regardless of impact speed.
-
-  **(b) The fresh grab latches almost anything, including around a corner.**
-  There is deliberately no speed and no approach requirement — "only the impact
-  itself may refuse the grab" (physics_world.cpp `resolve_against_face`) — and
-  that refusal is dead code at the current constant: it triggers when
-  `dot(v_after, n) * tick > k_attach_stick_rebound_mm`, and with
-  `k_impact_bounce_fraction = 0.05`, a 10 ms tick and
-  `k_attach_stick_rebound_mm = 150`, refusal needs an incoming normal speed of
-  **300 m/s** — unreachable, so every non-overhanging face grabs at any speed
-  and any angle. Proposal, in order of confidence:
-  1. Re-derive the constant from a real cap on head-on grab speed: refusing
-     above v_n ≈ 12 m/s means `k_attach_stick_rebound_mm ≈ 6` (0.05·12 m/s·
-     10 ms), i.e. **single-digit mm, not 150**. Pick v_n by playtest; the point
-     is that the knob should be expressed as the speed it encodes.
-  2. Reinstate a mild **approach requirement** for a *fresh* grab (the
-     already-attached ride keeps none): the pre-impact velocity must actually
-     head into the face rather than merely brush it. A corner-clip currently
-     latches on a single tick where the capsule is within
-     `k_support_attach_mm` (100 mm) of a face it is travelling *past*.
-  Both are contact-site changes in the same lambda; (b) is what makes the
-  around-the-corner grab read as forgiving, (a) is what makes the grab that
-  *does* land feel weightless. Retune them together and playtest as one change.
+- **Attach does not brake, and the fresh grab latches almost anything** (user
+  2026-07-31, high). The full analysis + fix design (grip friction off the
+  attachment's own normal force, energy cost, re-derived
+  `k_attach_stick_rebound_mm`, mild fresh-grab approach requirement) is
+  [PLAN-attach-contact.md](PLAN-attach-contact.md) — both halves retuned
+  together, one playtest.
 
 - **Wall-ride steering — deferred edges.** The surface-relative attach ride
   (physics_world.cpp `step()`, gated on an attached steep structure face,
@@ -172,6 +84,23 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Netcode polish (deferred, non-blocking)
 
+- **A join refusal is console-only.** `k_join_refused` (server full) is printed
+  by the client's net thread and ends the connect attempt; no UI surface tells
+  the player, and the server browser cannot grey out a full server from it.
+  Fold into the Play tab / a connect-failure screen when that UI is touched.
+- **Per-client snapshot baselines are cached per joiner** (64 full snapshots
+  each). Fine at prototype player counts; if a server ever holds
+  `k_max_peers` clients, the cache is the first thing to bound or share.
+
+- **`reliable_events` reset is asymmetric across a respawn Welcome.**
+  `app/session.cpp` resets its `event_receiver` on **every** Welcome, while the
+  host resets its `ReliableEventSender` only on Hello — so a respawn Welcome
+  rewinds the client's delivered-seq while the server's ring keeps counting,
+  stranding the receiver. Not reachable through `net/reliable_stream` (its
+  reset points are paired: Hello host-side, post-outage Welcome client-side);
+  this is the older typed event channel only. Fix when the two reliable
+  mechanisms are folded together — their seq/ack/dedup semantics already match,
+  so it is a mechanical merge plus a batching mode on `ReliableStream`.
 - **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
   fits one datagram (≤64 KiB, realistically path MTU). A serialized snapshot
   that outgrows this is silently undeliverable — add chunking/fragmentation
@@ -182,6 +111,70 @@ nice-to-haves and backlog last) — not by the date an item was added.
   tick collapse to one.)
 - **Steer the client lead by the server's late-input counter** in addition to
   measured RTT.
+- **Spectator camera is 3D-backend only.** Follow-cam + free-fly are landed
+  (STATUS.md "Teams in the sim"), but on the **2D backend** there is neither a
+  fly nor a follow camera, so a spectator there gets the side camera parked at
+  the last live ego position — pick a team to play, or run the 3D backend to
+  spectate. The duel spectator strip (queue place + who is up next) is landed;
+  the spectating CSV's "hotkeys for players/places/flags + mini stats" tool bar
+  is still unbuilt.
+- **"No projectiles visible while spectating" (playtest report, 2026-08-03) —
+  root-caused, not a render bug.** Audited both render paths and the scene
+  fill: `FrameScene::projectiles`/`explosions` are populated unconditionally
+  every frame and both backends draw them whenever `sceneShowsWorldState`
+  (`app_mode == k_playing`) is true — never gated on `ego_has_body` (see
+  STATUS.md "Spectator camera"; pinned by `render_api:renderer_test`). The
+  actual explanation in local play: bots are still uncontrolled (no AI, no
+  fire input — `world_step.cpp`'s "missing input => default/no-keys, the
+  uncontrolled bots"), so the ONLY source of projectiles is the human ego's
+  own fire input; the moment that ego becomes a bodiless spectator, nobody
+  left in the world can fire, so there is nothing to render. Multiplayer
+  spectating (watching another human's shots) is unaffected — the client's
+  `RemoteProjectileReconstructor`/own-shot split (`app/session.cpp`) has no
+  spectator-specific filtering either. Real fix is bot AI (out of scope for a
+  render pass); until then, verify this one by spectating a session with a
+  second human shooter, not solo local play.
+- **A dead firer's splash ignores friendly fire.** `applyExplosionForce` reads
+  the owner's team off the live agents, so a blast from a projectile whose firer
+  has already been pruned falls back to team 0 and damages teammates. Fix by
+  stamping the owner's team onto `ProjectileState` at spawn (a wire field) if it
+  ever shows up in play.
+- **Duel client half — what it deliberately does NOT do yet.** The client half
+  is landed (STATUS.md "Duel: the client half"); these edges were left out.
+  (a) **A promotion spawns you at your last pick**, not at a team spawn zone —
+  a fresh joiner promoted before it has ever picked lands at the map origin.
+  Map-side `spawn_zone` (PLAN-game-modes.md Phase 6) is the real answer; until
+  then a duelist should pick a spawn once during warmup. (b) **The banner is
+  one line of text, centre screen** — no animation, no per-kind sound. (c) The
+  spectator strip shows queue place + who is up next only; the spectating
+  CSV's "hotkeys for players/places/flags + mini stats" bar is still unbuilt
+  (see the spectator-camera item above).
+- **The chat overlay's fade compares two different clocks.** `ChatLineTag::
+  received_at_ns` is `session.cpp`'s `nowNs()` (steady_clock **epoch**) but
+  `main.cpp`'s render loop ages it against `now_ns`, which is relative to the
+  loop's own `start_time` — so `age_s` comes out large-negative and a chat line
+  never fades, it just falls off the 16-line ring. The match banner (added with
+  the duel client half) sidesteps it by comparing against `frame_start`'s epoch,
+  like the hit marker does; fold chat onto the same clock when it is next
+  touched.
+- **Chat is host-ego + one joiner only, like every other served message.** The
+  routing is written against `teamOf` and fans out per recipient, so it
+  generalizes the moment `GameHost` serves more than one joiner — but until
+  then "team chat" on a listen server only ever has two participants. Related:
+  a joiner that Hellos before it has an id receives the all-scope backlog only
+  (its team is unknown at that moment), and chat has no mute.
+- **Chat rate limit — escalating cooldown** (user, 2026-08-03, low priority).
+  Sender-side, doubling on repeat: after a line is sent the sender is silent for
+  a cooldown `C` (starting at **1 s**); once `C` expires a window of the same
+  length `C` opens — send again inside that window and `C` **doubles** (2 s
+  silence, then a 2 s window, and so on); let the window pass without sending
+  and `C` **resets to 1 s**. So ordinary conversation never trips it and a
+  spammer backs off geometrically.
+  Note when building it: a sender-side-only limit is bypassable by a modified
+  client, so the same rule belongs on the **server** as the authority (the
+  client copy is then just the UI affordance that greys the input and shows the
+  remaining cooldown). Put the cooldown state machine in a pure, unit-testable
+  function — it is all timing logic and trivially testable without a session.
 - **`GameServer` retains an unread `StateHistory`** (`history()`): recorded
   every tick, never consumed — no lag-compensated hit-rewind exists yet.
   Build that consumer or stop retaining the history.
@@ -192,8 +185,14 @@ nice-to-haves and backlog last) — not by the date an item was added.
   top-players / summary line into `k_server_info` so the Play tab shows more
   than the player count. (Accumulation, `k_stats` broadcast, and the Tab
   scoreboard overlay are done.)
-- **`GameServer::m_stats` is never pruned** — kept for all ids ever seen. Bound
-  it if a dedicated server runs very long with many reconnects.
+- **`GameServer::m_stats` (and now `m_uid_archive`) are never pruned** — kept
+  for all agent ids ever seen, plus one archived row per uid-bearing player
+  that has disconnected (see "Stable per-player id from config" in STATUS.md).
+  The uid archive changed *what* grows unboundedly (a reconnect with the same
+  uid now reuses one continuously-updated row instead of minting a new one
+  every time), not *whether* it does: a long-lived dedicated server with many
+  distinct players (or many players who never got a stable uid) still
+  accumulates entries forever. Bound both maps if that matters.
 - Bots appear on the scoreboard (they have ids and take/deal damage); filter
   them out if that's unwanted.
 - **Dead bots show as "agent N" on the scoreboard.** Name resolution scans the
@@ -225,13 +224,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
   pan only (`spatialize`). One listener→source ray muffle (gain cut + one-pole
   low-pass) against structures/terrain, then optional reflections, is the next
   step; not started (cost-gated, stop-if-hard).
-- **Kill/death sounds** not wired yet — add from the sim event stream
-  (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing.
+- **Kill/death sounds** not wired yet — sound them from the sim event stream
+  (`WorldStepEvents.deaths`, which has attribution) rather than world-diffing;
+  for networked clients this needs a death kind on the reliable event channel
+  (`NetGameEvent` has none today).
 - **Look-ahead lead is authoritative-paths only** — the ~3-tick explosion
   sound lead (`lookAheadExplosions`) runs where `events()` exists (local,
-  host); the predicted networked client keeps `play_at_ns = now` until the
-  fire/impact event stream travels the wire
-  ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase 3).
+  host); the networked client plays a remote sound when its event arrives
+  (~RTT). Deterministic terrain-impact despawns could be led a few ticks
+  client-side by forward-simulating the reconstructed trajectory; agent-hit
+  despawns inherently arrive at RTT.
 - Sounds are **synthesized tones**, not samples; swap for asset-based audio
   when sound design starts.
 
@@ -245,15 +247,22 @@ follow-ups below remain.
 
 **Config fields not yet enforced / to fold in.**
 
-- **`max_players` is not enforced** — the host accepts a single joiner. Enforce
-  when multi-joiner `GameHost` lands. (Carried in server info from day one so
-  browsers can display it.)
 - **Session tuning constants** (`k_simulated_ping_ms`, `k_snapshot_hz`, interp
   delay, correction-smoother knobs) live at the top of `app/session.cpp`; fold
   into `GameConfig` as they become player-facing.
 - **Dash double-tap window is hardcoded** (`k_dash_double_tap_window`,
   input/input_sampler.hpp) — should become a user-adjustable GameConfig
   setting like the bindings.
+- **Not every key is configurable** (user 2026-08-03, low priority backlog).
+  Movement/view/weapon/menu keys are rebindable `Binding` fields, but the
+  scoreboard (Tab), suit pick (1/2/3), team pick (F1-F4/F5/F8), spawn confirm
+  (Enter), fly camera (F5), debug overlay (F3) and the spectator camera keys
+  are raw scancodes compared in `app/main.cpp` — invisible to the browser panel
+  and the in-game menu. Goal: **all** keys configurable through the one
+  descriptor-table path. [KEYS.md](KEYS.md) tracks the current assignments and
+  must be updated with any binding change. Note the F5/F3 gate described there:
+  those keys mean different things on the map screen and in play, so folding
+  them into bindings has to preserve the `app_mode` gating or they double-fire.
 - **`respawn_delay_s` is in the wrong domain** — it sits in `player`, but the
   respawn countdown is a rule of the match, not a per-client preference: every
   client setting its own would let one player respawn faster than another. It
@@ -281,12 +290,10 @@ follow-ups below remain.
   ~16 actions vs ~46 for a `sim_constants.hpp` edit. GUI affordance thresholds
   are no longer read as raw constants either — `isWalkableFace` /
   `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
-- **Bazel target-cut review — still pending (separate from the header fix
-  above).** `docs/ANALYSIS-bazel-targets.md` — `physics` still bundles data
-  headers with algorithm `.cpp`s in one cc_library, so a data-only consumer
-  still *links* the whole sim kernel (the header split fixed compile fanout, not
-  link granularity). Extract a `physics:data` leaf target, then repoint the
-  data-only consumers at it. Awaits a greenlight to execute.
+- **`//src/fpsz/physics` back-compat alias** (→ `:sim`) can be dropped once
+  `bazel query 'rdeps(//..., //src/fpsz/physics)'` shows no users, forcing
+  every consumer to name `:types` (data) or `:sim` (kernel) explicitly.
+  Optional; the alias is otherwise a harmless convenience.
 - **`physics_world.hpp` still includes `constants.hpp`** for the
   `k_impact_bounce_fraction` default args on `resolveImpactVelocity`/
   `resolveWallImpact`, so the sim-driver TUs (session/server/client/world_step)
@@ -337,12 +344,11 @@ follow-ups below remain.
     eye renders nothing. Needs an inside-facing draw (cull front / cull none
     for this shell) or a dedicated full-screen spawn-veil pass.
 
-- **Projectile/trail rendering rework (needs its own review/plan).** Trails
-  today are fading per-snapshot dots; the goal is real traces that start at
-  the firing position and track the actual trajectory (line/ribbon along the
-  path). Natural fit with the prediction-buffer plan's Phase 2/3: fire events
-  + re-simulated trajectories yield exact paths instead of sampled positions
-  — plan the two together rather than polishing the dot renderer.
+- **Projectile/trail rendering rework** — real traces from the fire position
+  along the actual trajectory instead of fading per-snapshot dots. Planned as
+  [PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase C (the
+  reconstructed trajectories + fire events it builds on are landed); do after
+  the netcode playtest below.
 - **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
   yet): holding a button (e.g. Shift) draws a translucent predicted flight
   path + landing point for the current weapon — a pure client-side visual
@@ -524,65 +530,30 @@ follow-ups below remain.
   one boundary sweep per tick, and every projectile a lighter version of the
   same — all allocating. Never profiled; measure before optimising — layer and
   region counts are both tiny today.
-- **Map overview functionality** (prerequisite for spawn flow below): from
-  the game state, generate a simple 2D overview — map with symbols for
-  agents, simplified projectiles — used as (a) a minimap, (b) a full map
-  overlay for tactical reading and respawn-location setting, (c) a
-  low-fidelity live "watch" view on the web interface.
-- **Spawn flow rework** (depends on map overview): spawn position+direction
-  is REMEMBERED and settable any time from the map screen (M overlays the
-  map in-game); dying (or pressing K) shows the map with a 3 s respawn
-  countdown — keeping the old position spawns after 3 s, picking a new one
-  resets the countdown.
-  **Done (2026-07-27):** spawn position+direction is remembered app-side
-  across the whole session (main.cpp's `remembered_spawn`). Three ways to
-  reuse it with no new click: Enter, the rebindable `bind_respawn` key
-  (default K — pressing it once opens the map, again with a remembered spawn
-  set confirms it, so "K, K" quick-respawns), or the mouse-only "Spawn Here"
-  ImGui button (bottom-center of the map screen; also confirms a freshly
-  two-click-picked point when one is mid-pick). A click still starts a fresh
-  pick. The map-select camera is a true top-down orthographic projection
-  (camera3d.hpp `Camera3D::orthographic` + a matching parallel-ray
-  `screenRay`/`worldToScreen` path). The suit/loadout picker has clickable,
-  vertically-stacked ImGui buttons (top-right) alongside the 1/2/3 keys.
-  **Done (2026-07-28):** the marker is now a screen-space overlay with a
-  minimum pixel ring width so it never thins out when zoomed/distant
-  (app/spawn_marker.hpp `spawnMarkerRing`, drawn by hud_overlays.cpp
-  `drawSpawnMarker3d` / `drawSpawnMarkerScreen`) in BOTH the 3D map view and
-  the 2D birds-eye view: PRIMARY-color (`player_color`) fill, SECONDARY-color
-  (`effect_color`) ring, player name over it. Superseded the old cyan marker.
-  A respawn countdown was added (`respawn_delay_s`, default 1 s): confirming
-  starts an on-screen "Spawning in N.N s" countdown and the RespawnRequest
-  fires at that previewed instant (the client/server resync point);
-  `respawn_delay_s = 0` restores instant respawn. Spawn locations are now
-  server-synced: a client announces its chosen spawn (`k_spawn_marker`), the
-  host persists it per-agent and rebroadcasts the set (`k_spawn_markers`) on
-  the roster cadence — join-metadata, never in snapshots — so every client
-  draws every OTHER player's spawn marker (name + their primary/secondary
-  colors from the roster). All-visible for now.
-  **Done (2026-07-28, part 2):** picked spawn positions are clamped to the
-  map's half-extents at the source (main.cpp `pick_world` wraps both the 3D
-  map-camera and 2D birds-eye picks) — an off-map click clamps to the nearest
-  edge instead of being silently remapped or rejected, so the marker shows
-  exactly where you spawn. The respawn countdown now runs in the 3D view: on
-  confirm the camera anchors at the chosen spawn looking along the pick
-  (`spawn_preview_camera`) and a secondary-colored translucent sphere marks
-  the spot (`k_spawn_ghost_sphere_*`), cleared when the spawn commits; the
-  `spawning_now` flag on the spawn-marker broadcast makes OTHER clients render
-  the same ghost sphere at a player's spawn during their countdown (2D backend
-  keeps the map-view countdown as a fallback). New `bind_map` (default M)
-  opens the SAME map-select screen WHILE ALIVE to change the NEXT spawn/
-  loadout without killing the ego: `map_edit_mode` gates confirm to be
-  non-destructive (updates `remembered_spawn`/`pending_suit_type`, re-broadcasts
-  the marker, returns to play — no RespawnRequest, no countdown).
-  **Remaining:** map overview/minimap/web view (still blocked on "Map overview
-  functionality" above); picking a NEW spot during an active countdown is not
-  treated as a re-pick/reset (the countdown is short — the confirm is
-  committed, further confirms ignored).
-  **Team-only spawn-marker visibility is deferred** (future, on the
-  minimap): today every player's marker is visible to everyone; filtering to
-  teammates belongs with the minimap work above, not the current all-visible
-  overlay.
+- **Map overview functionality**: from the game state, generate a simple 2D
+  overview — map with symbols for agents, simplified projectiles — used as
+  (a) a minimap, (b) a full map overlay for tactical reading and
+  respawn-location setting, (c) a low-fidelity live "watch" view on the web
+  interface. Blocks the two spawn-flow leftovers below.
+- **Spawn flow leftovers** (the flow itself is landed — see STATUS.md "Spawn
+  flow"): picking a NEW spot during an active countdown is not treated as a
+  re-pick/reset (the confirm is committed, further confirms ignored — the
+  countdown is short); team-only spawn-marker visibility (today all markers
+  are visible to everyone) belongs with the minimap work above.
+- **Tutorial "mission" map** (placeholder, user 2026-08-03): a simple guided
+  map teaching movement (ski/jet/attach) and gunplay — wanted alongside the
+  ship-v0 deliverable ([PLAN-ship-v0.md](PLAN-ship-v0.md)) but out of its
+  scope. Authoring only (PNG + manifest + structures); no scripting system
+  implied — signage/geometry can carry the teaching.
+- **Manifest prefabs section** (former map-format plan Phase 4): named groups
+  of primitives in a local frame, instanced with position/yaw (and optionally
+  a local mirror). The flat structure list suffices to ship; design prefab
+  semantics with real authored maps in hand. Acceptance sketch: instancing
+  round-trip tests; a house expressed as a prefab matches its hand-placed
+  primitive list.
+- **Structure-primitive backlog** (user 2026-07-20): full 3-axis orientation
+  (yaw+pitch+roll — today yaw-only; a field addition, not a redesign) and
+  "pipe corner" primitives connecting pipes of different orientations.
 
 ## Hygiene
 
@@ -592,9 +563,12 @@ follow-ups below remain.
 - **Weapon tuning pass**: cooldown/launch-speed numbers beyond the CSV's
   qualitative rate-of-fire tags are invented placeholders (e.g. the Mortar
   cooldown) — schedule a balance pass when tuning starts in earnest.
-- **Hermetic shader toolchain**: `glsl_shader` genrules invoke system `glslc`
-  and `python3` from PATH (tools/shaders/shader.bzl); wire up a hermetic Bazel
-  toolchain for shaderc/python so shader builds don't depend on host installs.
+- **Hermetic SDL3 + shader toolchain**: `//third_party/sdl3` is a stub linking
+  the system `-lSDL3`, and `glsl_shader` genrules invoke system `glslc` +
+  `python3` from PATH (tools/shaders/shader.bzl). Owned by
+  [PLAN-packaging.md](PLAN-packaging.md) Phase 1 (SDL3 from source, pinned
+  `glslc`, and `embed.py` rewritten as a host `cc_binary` to drop the
+  `python3` dependency).
 - **`layering_check` blocked on `fmt`'s own module layering.** Every `cc_test`
   now declares `@googletest//:gtest` directly (done), but
   `--features=layering_check //...` still fails immediately — even
@@ -608,6 +582,30 @@ follow-ups below remain.
 ## Playtest-confirm backlog
 
 Changes that landed but the user may not have re-verified since:
+- **Omni-ski energy phases**: the energy-fed edge hold (grind self-terminates
+  at 0 energy; a heavy downward attach sinks then levels), the speed-scaled
+  rate-capped carve (a fast wall-dive levels within a sane distance; ground
+  carving still costs speed to turn hard), the jet-gated active hold
+  (attached + ski + jet holds height and costs energy; ski-alone does not),
+  and edge-balancing atop rails/copings still working after all of it.
+- **NW speed park**: top speed reached by ramp end; each wall angle and both
+  pipe runs (incl. outside/top-of-pipe riding and the rotating-gap 270°
+  segments) attachable from a run.
+- **Compiled rolling-hills map feel**: the shipped `.fpsmap` now comes from
+  the PNG source, not the generator (normals differ up to ~2.3°) — confirm
+  ski feel is unchanged.
+- **Prediction-buffer netcode** (needs a real `--host` + `--connect` pair, not
+  simulated ping): agents glide sub-tick in both render paths with no
+  capsule/nameplate/effect decoupling; remote projectiles render at full rate
+  with correct trajectories and endings (no ghosts, no double own-shots); own
+  predicted shots don't flicker between lean/full snapshots; every remote
+  shot/blast produces a sound (~RTT delay is inherent, not a bug);
+  reconnect/rejoin still converges.
+- **Chat** (needs a real `--host` + `--connect` pair): Y/U open the field with
+  mouselook released and nothing leaking into movement or firing, Enter sends,
+  Escape cancels without sending, lines fade out at a readable pace, a team
+  line never shows up on the other team, and a spectator still sees all-chat.
+- **In-game config menu feel** (Escape; live rebinds/sensitivity/identity).
 - Remote-entity interpolation + own-shot prediction feel.
 - Correction smoothing feel on a jittery link.
 - Two-machine LAN play generally (the transport only became LAN-capable after

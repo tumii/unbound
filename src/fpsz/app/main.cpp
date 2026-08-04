@@ -4,12 +4,14 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -26,6 +28,7 @@
 #include "src/fpsz/app/net_launch.hpp"
 #include "src/fpsz/app/session.hpp"
 #include "src/fpsz/app/spawn_marker.hpp"
+#include "src/fpsz/app/spectate.hpp"
 #include "src/fpsz/app/view_tuning.hpp"
 #include "src/fpsz/audio/sound.hpp"
 #include "src/fpsz/audio/sound_player.hpp"
@@ -36,9 +39,11 @@
 #include "src/fpsz/physics/movement_constraint.hpp"
 #include "src/fpsz/physics/state.hpp"
 #include "src/fpsz/physics/suit.hpp"
+#include "src/fpsz/render/visuals.hpp"
 #include "src/fpsz/render_api/renderer.hpp"
 #include "src/fpsz/serve/config_server.hpp"
 #include "src/fpsz/sync/snapshot_buffer.hpp"
+#include "src/fpsz/world/game_mode.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
@@ -86,21 +91,6 @@ constexpr fpsz::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
         if (tag.agent_id == agent_id) return &tag;
     }
     return nullptr;
-}
-
-// Bot nameplate/scoreboard name -- derived locally on every machine, no
-// transmission. Mirrors app::botName (kept local so the shell needs no
-// render3d-tied helper).
-[[nodiscard]] char const* botName(fpsz::SuitType suit_type) {
-    switch (suit_type) {
-        case fpsz::SuitType::k_light:
-            return "bot_light";
-        case fpsz::SuitType::k_medium:
-            return "bot_medium";
-        case fpsz::SuitType::k_heavy:
-            return "bot_heavy";
-    }
-    return "bot";
 }
 
 }  // namespace
@@ -172,6 +162,8 @@ int main(int argc, char** argv) {
     SDL_Scancode open_menu_keys[2];
     SDL_Scancode respawn_keys[2];
     SDL_Scancode map_keys[2];
+    SDL_Scancode chat_keys[2];
+    SDL_Scancode chat_team_keys[2];
     auto const apply_bindings = [&] {
         resolveAction(config.bind_move_left, &bindings.move_left);
         resolveAction(config.bind_move_right, &bindings.move_right);
@@ -192,6 +184,8 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_open_menu, open_menu_keys);
         resolveBinding(config.bind_respawn, respawn_keys);
         resolveBinding(config.bind_map, map_keys);
+        resolveBinding(config.bind_chat, chat_keys);
+        resolveBinding(config.bind_chat_team, chat_team_keys);
     };
     apply_bindings();
     constexpr fpsz::WeaponType k_weapon_slots[5] = {
@@ -234,12 +228,22 @@ int main(int argc, char** argv) {
         server_constraint = fpsz::clampedTo(fpsz::Slice{});
     }
 
+    // The match rules this app hands its session, and what the local/host team
+    // picker offers (it owns the GameServer, so this IS the mode's own
+    // team_count). A pure CLIENT instead learns team_count from the server's
+    // k_match_state broadcast -- see team_count_buffer below.
+    fpsz::ModeRules const mode_rules = fpsz::modeRulesFromConfig(config);
+    // Local-play debug toggle (tags the test bots with real teams so friendly
+    // fire is testable without a second player): NOT a mode option, so it is
+    // plumbed straight from config to the bot spawner instead of via ModeRules.
+    bool const bot_teams = config.bot_teams != 0;
+
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
     if (net.mode == NetMode::k_serve) {
         fpsz::runDedicatedServer(
             &map, fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
-            net.port, server_constraint);
+            net.port, server_constraint, mode_rules, bot_teams);
         return 0;  // unreachable
     }
 
@@ -317,6 +321,19 @@ int main(int argc, char** argv) {
     // pure client has no such channel -- its clamp is fixed by the server's
     // announced session_constraint (SessionInfo).
     fpsz::SnapshotBuffer<fpsz::ConstraintRequest> constraint_buffer;
+    // Team-pick channel: the map/spawn screen publishes here; every session
+    // path routes it to the authoritative server (see TeamRequest in
+    // session.hpp), which validates it against the mode's team count.
+    fpsz::SnapshotBuffer<fpsz::TeamRequest> team_buffer;
+    // Chat channels (session.hpp's ChatRequest / ChatLineTag): the overlay
+    // publishes what the player typed; the session thread republishes the whole
+    // recent-lines ring the server delivered back.
+    fpsz::SnapshotBuffer<fpsz::ChatRequest> chat_buffer;
+    fpsz::SnapshotBuffer<std::vector<fpsz::ChatLineTag>> chat_lines_buffer;
+    // The server's match state (scores, phase clock, ladder) plus its recent
+    // announcements, republished by the session thread every tick: what the
+    // always-on match HUD and the round banners read. Never recomputed here.
+    fpsz::SnapshotBuffer<fpsz::MatchViewState> match_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::ProjectileState>> projectile_buffer;
     fpsz::SnapshotBuffer<std::vector<fpsz::Explosion>> explosion_buffer;
     fpsz::SnapshotBuffer<fpsz::PhysicsTickTiming> timing_buffer;
@@ -334,6 +351,13 @@ int main(int argc, char** argv) {
     // thread publishes it here, the render loop reads it to gate the view
     // toggles. Defaults to clamped until the first announcement arrives.
     fpsz::SnapshotBuffer<fpsz::SessionInfo> session_info_buffer;
+    // The mode's team_count as the team-pick panel must offer it: seeded from
+    // this app's own ModeRules (accurate for local play and the listen host,
+    // which own the GameServer) and overwritten by the client thread once a
+    // k_match_state arrives -- a pure client has no ModeRules of its own,
+    // only a config guess (see ISSUES.md).
+    fpsz::SnapshotBuffer<std::uint8_t> team_count_buffer;
+    team_count_buffer.publish(mode_rules.team_count);
     // Measured/simulated round-trip for the HUD's ping readout (session.cpp);
     // stays default (unavailable) for the listen-server host, which renders
     // its own server with zero latency -- the HUD shows "local" for it.
@@ -367,39 +391,45 @@ int main(int argc, char** argv) {
     // identity_buffer below), so the render loop can detect a config-menu edit
     // by diffing it against the live `config` fields every frame.
     fpsz::PlayerIdentity local_identity{
-        config.player_name,    config.player_color_r, config.player_color_g, config.player_color_b,
-        config.effect_color_r, config.effect_color_g, config.effect_color_b};
+        config.player_name,    config.player_color_r,
+        config.player_color_g, config.player_color_b,
+        config.effect_color_r, config.effect_color_g,
+        config.effect_color_b, fpsz::parsePlayerUid(config.player_uid)};
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
-            physics_thread = std::jthread(
-                fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &constraint_buffer, &projectile_buffer, &explosion_buffer,
-                &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
-                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity);
+            physics_thread =
+                std::jthread(fpsz::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
+                             &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
+                             &chat_buffer, &chat_lines_buffer, &match_buffer, &projectile_buffer,
+                             &explosion_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+                             &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
+                             initial_state, active_slice, local_identity, mode_rules, bot_teams);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 fpsz::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &constraint_buffer, &projectile_buffer, &explosion_buffer,
+                &identity_buffer, &constraint_buffer, &team_buffer, &chat_buffer,
+                &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &timing_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
                 &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
                 active_slice, local_identity,
                 fpsz::ServeSettings{config.server_name, config.map_path, config.max_players},
-                net.port, server_constraint);
+                net.port, server_constraint, mode_rules, bot_teams);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
             // has no per-hit damage events of its own), published to hit_buffer.
             physics_thread = std::jthread(
                 fpsz::runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-                &identity_buffer, &projectile_buffer, &explosion_buffer, &roster_buffer,
-                &stats_buffer, &spawn_marker_buffer, &spawn_markers_buffer, &session_info_buffer,
-                &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, net.host_address,
-                net.port, local_identity);
+                &identity_buffer, &team_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
+                &projectile_buffer, &explosion_buffer, &roster_buffer, &stats_buffer,
+                &spawn_marker_buffer, &spawn_markers_buffer, &session_info_buffer,
+                &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
+                net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -422,6 +452,13 @@ int main(int argc, char** argv) {
     // gameplay input and mouselook capture are suppressed while open (see
     // apply_mouse_mode and the input-sampling block below).
     fpsz::app::ConfigMenuState config_menu;
+    // Chat input capture (bind_chat / bind_chat_team): while the field owns the
+    // keyboard it releases mouselook and swallows every key exactly as the
+    // settings menu does, so nothing typed leaks into gameplay input.
+    bool chat_input_open = false;
+    fpsz::ChatScope chat_scope = fpsz::ChatScope::k_all;
+    std::array<char, fpsz::k_max_chat_text_bytes + 1> chat_draft{};
+    std::uint64_t next_chat_request_id = 1;
     fpsz::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
     // The last CONFIRMED spawn point + facing (client intent, not sim state --
     // the sim only ever sees the RespawnRequest a confirm publishes). Persists
@@ -433,6 +470,13 @@ int main(int argc, char** argv) {
     // Persists across respawns (only changed by pressing 1/2/3), not
     // reset every time the bird's-eye flow is entered.
     fpsz::SuitType pending_suit_type = fpsz::SuitType::k_light;
+    // The team pick, same map-screen lifetime as the suit above (persists
+    // across respawns). 0 = no team / FFA; `spectate` is its own choice, never
+    // a team number. Published to the session on change -- the server validates
+    // it against the mode's team count and may reject it, so this is intent,
+    // not truth (the truth arrives as PlayerState::team_id).
+    std::uint8_t pending_team = 0;
+    bool pending_spectate = false;
     // Unlike pending_suit_type, takes effect immediately -- there's no
     // "next respawn" commit point for a weapon swap, since switching
     // mid-air is fine. This is only a *request*: step() (physics thread)
@@ -441,6 +485,7 @@ int main(int argc, char** argv) {
     // weapon.hpp's weaponAvailableForSuit.
     fpsz::WeaponType desired_weapon = fpsz::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
+    std::uint64_t next_team_request_id = 1;
     std::uint64_t next_identity_request_id = 1;
     std::uint64_t next_spawn_marker_request_id = 1;
     // Respawn countdown (config.respawn_delay_s): a confirm remembers the spawn,
@@ -475,6 +520,14 @@ int main(int argc, char** argv) {
     // and cleared by the first genuinely-alive snapshot, so the
     // stale window is skipped without ever masking a real death.
     bool awaiting_respawn = false;
+    // The server's accepted spectate state (LocalPlayerView::is_spectator), not
+    // the local pick: a spectator has no body at all, so the death check must
+    // leave it alone and the camera falls back to free-fly.
+    bool spectating = false;
+    // The spectator camera, render-only: free-fly (the F5 camera) until F6
+    // follows a live agent; F7 steps to the next one, bind_toggle_view flips
+    // that follow between third and first person.
+    fpsz::app::SpectateState spectate;
 
     // Debug free-fly camera, 3D path only. Controls (while active):
     //   F5           toggle fly mode (grabs the mouse via relative mode)
@@ -525,6 +578,12 @@ int main(int argc, char** argv) {
     double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
     double look_view_pitch = 0.0;   // radians, clamped per view_mode (mouselook_pitch.hpp)
     std::uint64_t next_constraint_request_id = 1;
+    // Which camera is actually on screen: a following spectator's IS the
+    // third/first-person one, whatever the (bodiless) ego's view_mode says.
+    auto const active_view_mode = [&] {
+        if (!spectate.following) return view_mode;
+        return spectate.first_person ? fpsz::ViewMode::k_first : fpsz::ViewMode::k_third;
+    };
 
     // Whether the current session lets the client's view drive a free heading.
     // LOCAL play always may (the toggle publishes the constraint itself). A
@@ -555,9 +614,14 @@ int main(int argc, char** argv) {
         // The config menu is one more owner of "release the mouse": modal,
         // so it always wins over fly/mouselook while open (restored on
         // close via the call sites below).
-        bool const want_relative = !config_menu.open && respawn_fire_at_ns < 0 &&
-                                   (fly_active || (view_mode != fpsz::ViewMode::k_side &&
-                                                   app_mode == fpsz::AppMode::k_playing));
+        // The spectator's follow camera is a third owner: it looks around with
+        // the mouse exactly as a mouselook view does, whatever view_mode says.
+        // An open chat field releases the mouse for the same reason the menu
+        // does: a text field owns the keyboard, and the cursor must be usable.
+        bool const want_relative =
+            !config_menu.open && !chat_input_open && respawn_fire_at_ns < 0 &&
+            (fly_active || ((view_mode != fpsz::ViewMode::k_side || spectate.following) &&
+                            app_mode == fpsz::AppMode::k_playing));
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
     };
@@ -680,6 +744,39 @@ int main(int argc, char** argv) {
         apply_mouse_mode();  // playing again: mouselook may re-grab
     };
 
+    // Publishes a team pick to the session (which routes it to the
+    // authoritative server -- see TeamRequest). Local intent only: a rejected
+    // pick simply never comes back as PlayerState::team_id.
+    auto const request_team = [&](std::uint8_t team, bool spectate) {
+        pending_team = spectate ? 0 : team;
+        pending_spectate = spectate;
+        team_buffer.publish(fpsz::TeamRequest{next_team_request_id++, pending_team, spectate});
+    };
+
+    // Chat input capture. Opening arms an empty field for `scope`; closing
+    // always restores the mouse the same way the settings menu's close does.
+    // send_chat_line publishes what was typed (nothing at all when it is
+    // blank) -- the server sanitizes it and decides who receives it.
+    auto const open_chat_input = [&](fpsz::ChatScope scope) {
+        chat_input_open = true;
+        chat_scope = scope;
+        chat_draft.fill('\0');
+        apply_mouse_mode();
+    };
+    auto const close_chat_input = [&] {
+        chat_input_open = false;
+        chat_draft.fill('\0');
+        apply_mouse_mode();
+    };
+    auto const send_chat_line = [&] {
+        std::string_view const text(chat_draft.data(), std::strlen(chat_draft.data()));
+        if (!text.empty()) {
+            chat_buffer.publish(
+                fpsz::ChatRequest{next_chat_request_id++, chat_scope, std::string(text)});
+        }
+        close_chat_input();
+    };
+
     // Confirms a spawn at `point` facing `direction`: shared tail of the
     // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
     // confirm. Remembers the spawn and announces its marker. In map-edit mode
@@ -790,9 +887,11 @@ int main(int argc, char** argv) {
                 if (render3d) {
                     apply_mouse_mode();  // grab the mouse if we entered mouselook
                 } else {
-                    // 2D has no mouselook/fly camera: force the side view (which
-                    // re-clamps the local sim onto the slice) and drop fly mode.
+                    // 2D has no mouselook/fly/follow camera: force the side view
+                    // (which re-clamps the local sim onto the slice) and drop
+                    // fly + spectator follow.
                     fly_active = false;
+                    spectate = fpsz::app::SpectateState{};
                     leave_mouselook();
                 }
                 std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
@@ -809,11 +908,44 @@ int main(int argc, char** argv) {
         // gate reads it below; a clamped session keeps the toggles blocked.
         client_session_unclamped = session_info_buffer.read().unclamped;
 
+        // Spectator camera key presses, consumed once this frame's agent
+        // snapshot has been read (the target list is what they act on).
+        bool spectate_follow_requested = false;
+        bool spectate_cycle_requested = false;
+
         SDL_Event event;
+        bool chat_opened_this_frame = false;
         while (SDL_PollEvent(&event)) {
+            // The keypress that OPENS the chat field also produces a text event
+            // for that same key: drop it before ImGui sees it, or the field
+            // starts out holding the bind's own letter.
+            if (chat_opened_this_frame && event.type == SDL_EVENT_TEXT_INPUT) continue;
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
+            }
+            // The chat field owns the keyboard while open: ImGui above has
+            // already had the event, and nothing further in this loop may see
+            // it -- so no keystroke leaks into gameplay input, and Escape
+            // cancels the line instead of toggling the settings menu.
+            if (chat_input_open &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                 event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
+                    close_chat_input();  // cancelled: nothing is sent
+                }
+                continue;
+            }
+            // bind_chat / bind_chat_team open that field (all-chat and
+            // team-chat share one input, differing only in scope).
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                (matchesBinding(event.key.scancode, chat_keys) ||
+                 matchesBinding(event.key.scancode, chat_team_keys))) {
+                open_chat_input(matchesBinding(event.key.scancode, chat_team_keys)
+                                    ? fpsz::ChatScope::k_team
+                                    : fpsz::ChatScope::k_all);
+                chat_opened_this_frame = true;
+                continue;
             }
             // An in-progress keybind capture (config menu) eats the very next
             // key/mouse-button press instead of it reaching gameplay/menu
@@ -875,10 +1007,22 @@ int main(int argc, char** argv) {
             // entering doesn't snap the view). Fly overrides third-person
             // mouselook while active. The camera itself + its WASD/mouse
             // integration live in the 3D backend (fed fly_active via FrameScene).
+            // Gated to k_playing: on the map screen F5 is the "no team" pick
+            // and F3 is team 3, and neither may also drive an in-game camera.
             if (!config_menu.open && renderer->supportsMouselook() &&
-                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F5) {
+                app_mode == fpsz::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
                 apply_mouse_mode();
+            }
+            // F6 / F7, spectators only: F6 swaps between following a live agent
+            // and the free-fly camera (F5's), F7 steps to the next agent and
+            // wraps. Same k_playing gate as F5/F3 -- the map screen's team keys
+            // must never see these presses.
+            if (!config_menu.open && spectating && renderer->supportsMouselook() &&
+                app_mode == fpsz::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN) {
+                if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
+                if (event.key.scancode == SDL_SCANCODE_F7) spectate_cycle_requested = true;
             }
             // bind_toggle_view (default Z): flips first <-> third live, mid-
             // life, no respawn. From side it enters the last-used mouselook view
@@ -887,20 +1031,29 @@ int main(int argc, char** argv) {
             // Entering mouselook is gated on a free-heading session.
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_view_keys)) {
-                switch (view_mode) {
-                    case fpsz::ViewMode::k_side:
-                        if (!mouselook_blocked()) {
-                            if (!renderer->supportsMouselook())
-                                pending_backend_swap = true;  // 2D -> 3D on entry
-                            enter_mouselook(last_mouselook);
-                        }
-                        break;
-                    case fpsz::ViewMode::k_third:
-                        switch_mouselook(fpsz::ViewMode::k_first);
-                        break;
-                    case fpsz::ViewMode::k_first:
-                        switch_mouselook(fpsz::ViewMode::k_third);
-                        break;
+                if (spectate.following) {
+                    // Same first <-> third meaning, applied to the followed
+                    // agent: a spectator has no view_mode of its own to flip.
+                    // Third person clamps pitch tighter, so re-clamp on the way.
+                    spectate.first_person = !spectate.first_person;
+                    look_view_pitch =
+                        fpsz::app::clampMouselookPitch(look_view_pitch, active_view_mode());
+                } else {
+                    switch (view_mode) {
+                        case fpsz::ViewMode::k_side:
+                            if (!mouselook_blocked()) {
+                                if (!renderer->supportsMouselook())
+                                    pending_backend_swap = true;  // 2D -> 3D on entry
+                                enter_mouselook(last_mouselook);
+                            }
+                            break;
+                        case fpsz::ViewMode::k_third:
+                            switch_mouselook(fpsz::ViewMode::k_first);
+                            break;
+                        case fpsz::ViewMode::k_first:
+                            switch_mouselook(fpsz::ViewMode::k_third);
+                            break;
+                    }
                 }
             }
             // bind_toggle_slice_view (default X): the side-view key. From a
@@ -918,9 +1071,10 @@ int main(int argc, char** argv) {
                 }
             }
             // F3 toggles the 3D debug overlay (force widget + at-ego ground
-            // normal), 3D backend only.
+            // normal), 3D backend only; k_playing only, like F5 above.
             if (!config_menu.open && renderer->supportsMouselook() &&
-                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F3) {
+                app_mode == fpsz::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_F3) {
                 debug3d_visible = !debug3d_visible;
             }
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
@@ -932,6 +1086,19 @@ int main(int argc, char** argv) {
                 } else if (event.key.scancode == SDL_SCANCODE_3) {
                     pending_suit_type = fpsz::SuitType::k_heavy;
                 }
+                // Team keys, same map-screen-only gate as the suit keys above:
+                // F1..F4 pick teams 1..k_max_teams, F5 leaves the team, F8 asks
+                // to spectate. The panel below labels each with its key. F5 is
+                // the in-game fly camera too, which is why that toggle is gated
+                // to k_playing -- the two never see the same press.
+                for (std::uint8_t team = 1; team <= fpsz::k_max_teams; ++team) {
+                    if (event.key.scancode ==
+                        static_cast<SDL_Scancode>(SDL_SCANCODE_F1 + (team - 1))) {
+                        request_team(team, false);
+                    }
+                }
+                if (event.key.scancode == SDL_SCANCODE_F5) request_team(0, false);
+                if (event.key.scancode == SDL_SCANCODE_F8) request_team(0, true);
             }
             // Confirm-without-clicking: reuse the remembered spawn instead of
             // picking a new one. Only live at the very start of the picker
@@ -965,7 +1132,7 @@ int main(int argc, char** argv) {
                 // 2D zoom or 3D gameplay-camera dolly, owned by the backend
                 // (first-person is a fixed eye-height view -- the 3D backend
                 // ignores the notch there).
-                renderer->onMouseWheel(wheel_y, view_mode);
+                renderer->onMouseWheel(wheel_y, active_view_mode());
             }
             if (!config_menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
@@ -1030,8 +1197,11 @@ int main(int argc, char** argv) {
         // the menu as the cursor moved to click its widgets (the accumulated
         // delta is drained by apply_mouse_mode on close instead, so no snap on
         // re-entry). Pitch is view/aim only -- the sim never consumes it.
-        if (renderer->supportsMouselook() && view_mode != fpsz::ViewMode::k_side && !fly_active &&
-            !config_menu.open && app_mode == fpsz::AppMode::k_playing) {
+        // A following spectator steers the same look state, so the pitch clamp
+        // follows the camera actually on screen.
+        if (renderer->supportsMouselook() &&
+            (view_mode != fpsz::ViewMode::k_side || spectate.following) && !fly_active &&
+            !config_menu.open && !chat_input_open && app_mode == fpsz::AppMode::k_playing) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
@@ -1041,7 +1211,7 @@ int main(int argc, char** argv) {
                 fpsz::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
             look_heading_yaw -= rel_dx * mouse_sensitivity;  // drag right -> turn right
             look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
-            look_view_pitch = fpsz::app::clampMouselookPitch(look_view_pitch, view_mode);
+            look_view_pitch = fpsz::app::clampMouselookPitch(look_view_pitch, active_view_mode());
         }
 
         // Aiming: a pure screen/camera projection resolved by the backend from
@@ -1066,10 +1236,11 @@ int main(int argc, char** argv) {
         fpsz::PlayerInputState input =
             fpsz::sampleInput(fpsz::tickFromNanos(now_ns), aim_world_position, desired_weapon,
                               bindings, active_slice, mouselook);
-        if (config_menu.open) {
-            // Modal gate: the menu owns keyboard/mouse focus, so none of the
-            // live-polled device state reaches the sim while it's open (the
-            // sim itself keeps running -- bots, projectiles, respawn timers).
+        if (config_menu.open || chat_input_open) {
+            // Modal gate: the menu (or the chat field) owns keyboard/mouse
+            // focus, so none of the live-polled device state reaches the sim
+            // while it is open (the sim itself keeps running -- bots,
+            // projectiles, respawn timers).
             input.move_left = false;
             input.move_right = false;
             input.move_forward = false;
@@ -1110,9 +1281,56 @@ int main(int argc, char** argv) {
         // we're playing and dead and not mid-respawn, the ego died -> send
         // it to the same bird's-eye picker. Level check + latch, not a
         // falling edge -- see awaiting_respawn's declaration for why.
+        // A spectator is bodiless by choice, never by death: it must not be
+        // pushed into the picker (it opens the same screen with bind_map/
+        // bind_respawn to pick a team when it wants a body back).
+        if (local_view.is_spectator != spectating) {
+            spectating = local_view.is_spectator;
+            // No body to frame: fall back to the free-fly camera, the one
+            // camera that needs no ego (3D backend only -- see ISSUES.md).
+            // F6 picks the follow camera up from there.
+            spectate = fpsz::app::SpectateState{};
+            if (renderer->supportsMouselook()) fly_active = spectating;
+            if (spectating) {
+                map_edit_mode = false;
+                app_mode = fpsz::AppMode::k_playing;
+            }
+            apply_mouse_mode();
+        }
+        // Spectator camera: F6 attaches/detaches, F7 steps to the next live
+        // agent, and a target that died or left is replaced by the next one --
+        // dropping back to free fly when nobody is left to watch. Free fly and
+        // follow are mutually exclusive owners of the mouse.
+        if (spectating && renderer->supportsMouselook()) {
+            if (spectate_follow_requested) {
+                spectate.following = !spectate.following;
+                if (spectate.following && !spectate.target_id) {
+                    spectate.target_id = fpsz::app::nextSpectateTarget(bots, std::nullopt);
+                }
+            }
+            if (spectate.following && spectate_cycle_requested) {
+                spectate.target_id = fpsz::app::nextSpectateTarget(bots, spectate.target_id);
+            }
+            if (spectate.following && fpsz::app::followedAgent(bots, spectate) == nullptr) {
+                spectate.target_id = fpsz::app::nextSpectateTarget(bots, spectate.target_id);
+                spectate.following = spectate.target_id.has_value();
+            }
+            if (fly_active == spectate.following) {
+                fly_active = !spectate.following;
+                apply_mouse_mode();  // the other camera takes the mouse over
+            }
+        }
         if (local_view.has_body && snapshot.armor > 0) {
             awaiting_respawn = false;
-        } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn &&
+            // A body can also arrive without a pick of our own -- a duel
+            // promotion respawns us server-side -- so leave the picker the
+            // moment one does. A map opened deliberately while alive
+            // (map_edit_mode) is not a respawn picker and stays put.
+            if (app_mode != fpsz::AppMode::k_playing && !map_edit_mode) {
+                app_mode = fpsz::AppMode::k_playing;
+                apply_mouse_mode();
+            }
+        } else if (app_mode == fpsz::AppMode::k_playing && !awaiting_respawn && !spectating &&
                    respawn_fire_at_ns < 0) {
             // Not during a spawn countdown (app_mode is k_playing then, but the
             // 3D spawn-preview owns the frame -- see respawn_fire_at_ns).
@@ -1125,17 +1343,30 @@ int main(int argc, char** argv) {
         if (local_view.has_body) {
             last_ego_pos_mm = feetMm(snapshot);
         }
-        // Publish the listener pose for the sound thread's 3D placement: the
-        // ego's world position + the heading it faces (the mouselook yaw, or the
-        // slice direction in side view). Panning/attenuation track this.
+        // Publish the listener pose for the sound thread's 3D placement. Not
+        // spectating: the ego's own world position + the heading it faces (the
+        // mouselook yaw, or the slice direction in side view) -- unchanged.
+        // Spectating: fpsz::app::listenerPose picks the followed agent's
+        // position (at the spectator's own view yaw) or the free-fly camera's
+        // own pose instead, so audio comes from where the spectator is
+        // actually watching, not the ego's last live spot. Panning/
+        // attenuation track this.
         {
             double const facing_yaw =
                 view_mode != fpsz::ViewMode::k_side
                     ? look_heading_yaw
                     : std::atan2(active_slice.direction.y, active_slice.direction.x);
-            listener_buffer.publish(fpsz::ListenerPose{
+            fpsz::ListenerPose const ego_pose{
                 fpsz::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
-                facing_yaw});
+                facing_yaw};
+            fpsz::ListenerPose const fly_pose{[&] {
+                                                  fpsz::Vec3d const p =
+                                                      renderer->flyCameraPosition();
+                                                  return fpsz::SoundVec3{p.x, p.y, p.z};
+                                              }(),
+                                              renderer->flyCameraYaw()};
+            listener_buffer.publish(fpsz::app::listenerPose(bots, spectate, spectating,
+                                                            look_heading_yaw, fly_pose, ego_pose));
         }
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
@@ -1175,6 +1406,93 @@ int main(int argc, char** argv) {
         if (fpsz::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
 
+        // Chat overlay (top-left, stacked under the fps/ping readout so it
+        // never competes with the bottom-left status bars): the recent lines
+        // the server delivered, fading out with age, plus the input field
+        // while it is open. Every string here is player-authored, so it only
+        // ever reaches ImGui as TEXT, never as a format string.
+        {
+            auto const chat_lines_shared = chat_lines_buffer.readShared();
+            std::vector<fpsz::ChatLineTag> const& chat_lines = *chat_lines_shared;
+            // The viewer's own team for chatLineColor's scope check -- a
+            // spectator's "team" is k_spectator_team itself (spectators
+            // team-chat among themselves), matching how the server scopes a
+            // k_team line's recipients.
+            std::uint8_t const own_team = spectating ? fpsz::k_spectator_team : snapshot.team_id;
+            auto const line_alpha = [&](fpsz::ChatLineTag const& line) {
+                if (chat_input_open) return 1.0f;
+                double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
+                if (age_s <= fpsz::app::k_chat_line_hold_s) return 1.0f;
+                double const fade =
+                    1.0 - (age_s - fpsz::app::k_chat_line_hold_s) / fpsz::app::k_chat_line_fade_s;
+                return static_cast<float>(std::clamp(fade, 0.0, 1.0));
+            };
+            bool const any_visible =
+                chat_input_open ||
+                std::any_of(chat_lines.begin(), chat_lines.end(),
+                            [&](fpsz::ChatLineTag const& l) { return line_alpha(l) > 0.0f; });
+            if (any_visible) {
+                float const chat_top_y = fpsz::app::k_hud_corner_margin_px +
+                                         2.0f * ImGui::GetTextLineHeightWithSpacing();
+                ImGui::SetNextWindowPos(ImVec2(fpsz::app::k_hud_corner_margin_px, chat_top_y),
+                                        ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(ImVec2(fpsz::app::k_chat_panel_width_px, 0.0f),
+                                         ImGuiCond_Always);
+                ImGui::SetNextWindowBgAlpha(fpsz::k_hud_panel_bg_alpha);
+                ImGui::Begin("Chat", nullptr,
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
+                                 (chat_input_open ? 0 : ImGuiWindowFlags_NoInputs));
+                for (fpsz::ChatLineTag const& line : chat_lines) {
+                    float const alpha = line_alpha(line);
+                    if (alpha <= 0.0f) continue;
+                    fpsz::PlayerTag const* tag = findTag(roster, line.from_agent);
+                    std::string const speaker =
+                        tag != nullptr ? tag->name
+                                       : std::string("player ") + std::to_string(line.from_agent);
+                    // Sender's name: their own roster identity colour (the one
+                    // source of player colours, never a second table here).
+                    ImVec4 const name_color =
+                        tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
+                                                static_cast<float>(tag->color_g) / 255.0f,
+                                                static_cast<float>(tag->color_b) / 255.0f, alpha)
+                                       : ImVec4(0.8f, 0.8f, 0.8f, alpha);
+                    // Line text: coloured by scope (chatLineColor,
+                    // render/visuals.hpp) -- a k_team line's sender is always
+                    // on the viewer's own team (the server never delivers one
+                    // from elsewhere), so `own_team` doubles as the sender's.
+                    SDL_FColor const line_fcolor =
+                        fpsz::chatLineColor(line.scope, own_team, own_team);
+                    ImVec4 const line_color{line_fcolor.r, line_fcolor.g, line_fcolor.b, alpha};
+                    if (line.scope == fpsz::ChatScope::k_team) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, line_color);
+                        ImGui::TextUnformatted("(team)");
+                        ImGui::PopStyleColor();
+                        ImGui::SameLine();
+                    }
+                    ImGui::PushStyleColor(ImGuiCol_Text, name_color);
+                    ImGui::TextUnformatted(speaker.c_str());
+                    ImGui::PopStyleColor();
+                    ImGui::SameLine();
+                    ImGui::PushStyleColor(ImGuiCol_Text, line_color);
+                    ImGui::TextWrapped("%s", line.text.c_str());
+                    ImGui::PopStyleColor();
+                }
+                if (chat_input_open) {
+                    ImGui::TextUnformatted(chat_scope == fpsz::ChatScope::k_team ? "team:"
+                                                                                 : "all:");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (!ImGui::IsAnyItemActive()) ImGui::SetKeyboardFocusHere();
+                    if (ImGui::InputText("##chat_input", chat_draft.data(), chat_draft.size(),
+                                         ImGuiInputTextFlags_EnterReturnsTrue)) {
+                        send_chat_line();
+                    }
+                }
+                ImGui::End();
+            }
+        }
+
         // Map-select loadout picker: a clickable alternative to the 1/2/3
         // keys (both stay live -- the key handler above sets the same
         // pending_suit_type this does). Suit names come from the suit
@@ -1207,6 +1525,42 @@ int main(int argc, char** argv) {
                 ImGui::PopID();
                 if (selected) ImGui::PopStyleColor();
             }
+            // Team pick, beside the suit pick: same clickable-button-plus-key
+            // convention. The server validates the choice against the mode's
+            // team count, so an unavailable team simply never takes.
+            // A mode WITH teams has no "no team" slot (the server rejects team
+            // 0 there), so that control only exists for a teamless mode --
+            // which in turn has no numbered teams to offer. `team_count` comes
+            // from team_count_buffer, not mode_rules directly: local play and
+            // the listen host seed it from their own (accurate) ModeRules, but
+            // a pure client's ModeRules is only a config guess -- the buffer is
+            // overwritten by the server's k_match_state once it arrives (see
+            // ISSUES.md).
+            std::uint8_t const team_count = team_count_buffer.read();
+            ImGui::Separator();
+            ImGui::TextUnformatted(team_count > 0 ? "Team (F1-F4 / F8):" : "Team (F5 / F8):");
+            for (std::uint8_t team = 0; team <= team_count; ++team) {
+                if (team == 0 && team_count > 0) continue;
+                // Captured BEFORE the button: request_team flips the pending
+                // pick, and a style push/pop pair must never straddle that.
+                bool const selected = !pending_spectate && pending_team == team;
+                if (selected) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                }
+                std::string const label =
+                    team == 0 ? std::string("F5: no team")
+                              : "F" + std::to_string(team) + ": team " + std::to_string(team);
+                ImGui::PushID(0x100 + team);
+                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) request_team(team, false);
+                ImGui::PopID();
+                if (selected) ImGui::PopStyleColor();
+            }
+            bool const spectate_selected = pending_spectate;
+            if (spectate_selected) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+            }
+            if (ImGui::Button("F8: spectate", ImVec2(120.0f, 0.0f))) request_team(0, true);
+            if (spectate_selected) ImGui::PopStyleColor();
             ImGui::End();
         }
 
@@ -1278,10 +1632,13 @@ int main(int argc, char** argv) {
             config.effect_color_r != local_identity.effect_r ||
             config.effect_color_g != local_identity.effect_g ||
             config.effect_color_b != local_identity.effect_b) {
-            local_identity = fpsz::PlayerIdentity{config.player_name,    config.player_color_r,
-                                                  config.player_color_g, config.player_color_b,
-                                                  config.effect_color_r, config.effect_color_g,
-                                                  config.effect_color_b};
+            // The uid is not menu-editable, but it must survive a name/color
+            // edit -- rebuilding without it would silently drop the identity.
+            local_identity = fpsz::PlayerIdentity{
+                config.player_name,    config.player_color_r,
+                config.player_color_g, config.player_color_b,
+                config.effect_color_r, config.effect_color_g,
+                config.effect_color_b, fpsz::parsePlayerUid(config.player_uid)};
             player_color =
                 rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
             player_effect_color =
@@ -1298,9 +1655,17 @@ int main(int argc, char** argv) {
             master_volume_buffer.publish(volume_gain(local_master_volume_percent));
         }
 
+        // The agent a spectator follows, if any: the follow camera's anchor and
+        // the source of every per-player HUD panel this frame.
+        fpsz::PlayerState const* const followed =
+            spectating ? fpsz::app::followedAgent(bots, spectate) : nullptr;
+
         // --- HUD snapshot for the backend's overlays ---
         fpsz::HudState hud_state;
-        hud_state.snapshot = snapshot;
+        // A bodiless spectator never shows the ego's stale bars: it shows the
+        // followed agent's own state, or nothing at all while free-flying.
+        hud_state.has_player_state = !spectating || followed != nullptr;
+        hud_state.snapshot = followed != nullptr ? *followed : snapshot;
         hud_state.app_mode = app_mode;
         hud_state.pending_suit_type = pending_suit_type;
         hud_state.fps = fps;
@@ -1319,7 +1684,7 @@ int main(int argc, char** argv) {
         scene.view_mode = view_mode;
         scene.fly_active = fly_active;
         scene.debug_overlay = debug3d_visible;
-        scene.allow_camera_input = !config_menu.open;
+        scene.allow_camera_input = !config_menu.open && !chat_input_open;
         scene.look_heading_yaw = look_heading_yaw;
         scene.look_view_pitch = look_view_pitch;
 
@@ -1333,6 +1698,10 @@ int main(int argc, char** argv) {
             agent.position = fpsz::lerpPoint(agent.prev_position, agent.position, agent_frac);
             return agent;
         };
+
+        scene.follow_active = followed != nullptr;
+        scene.follow_first_person = spectate.first_person;
+        if (followed != nullptr) scene.follow_state = interpolate_agent(*followed);
 
         scene.ego_has_body = local_view.has_body;
         scene.ego = interpolate_agent(snapshot);
@@ -1351,7 +1720,7 @@ int main(int argc, char** argv) {
             } else {
                 agent.body_color = k_bot_body_color;
                 agent.effect_color = k_bot_effect_color;
-                agent.name = botName(other.suit_type);
+                agent.name = fpsz::botName(other.suit_type, other.team_id);
             }
             scene.agents.push_back(std::move(agent));
         }
@@ -1435,21 +1804,93 @@ int main(int argc, char** argv) {
                 if (fpsz::PlayerTag const* tag = findTag(roster, id); tag != nullptr)
                     return tag->name;
                 for (fpsz::PlayerState const& b : bots) {
-                    if (b.agent_id == id) return botName(b.suit_type);
+                    if (b.agent_id == id) return fpsz::botName(b.suit_type, b.team_id);
                 }
                 return "agent " + std::to_string(id);
             };
             scene.scoreboard.reserve(stats_shared->size());
             for (fpsz::PlayerScore const& s : *stats_shared) {
-                scene.scoreboard.push_back(fpsz::ScoreRow{name_for(s.agent_id), s.kills, s.deaths,
-                                                          s.damage_dealt, s.damage_taken,
+                // A spectator is not playing: no live row (its stats survive
+                // server-side and come back when it picks a team again).
+                if (s.team_id == fpsz::k_spectator_team) continue;
+                scene.scoreboard.push_back(fpsz::ScoreRow{name_for(s.agent_id), s.team_id, s.kills,
+                                                          s.deaths, s.damage_dealt, s.damage_taken,
                                                           s.top_speed_mm_s});
             }
+            // Team first (so the draw can group and total contiguously), then
+            // the usual kills-then-damage order inside each team.
             std::sort(scene.scoreboard.begin(), scene.scoreboard.end(),
                       [](fpsz::ScoreRow const& a, fpsz::ScoreRow const& b) {
+                          if (a.team_id != b.team_id) return a.team_id < b.team_id;
                           return a.kills != b.kills ? a.kills > b.kills
                                                     : a.damage_dealt > b.damage_dealt;
                       });
+        }
+
+        // Always-on match HUD + this frame's round banner. Every number here
+        // is the server's own (session.cpp's MatchViewState); the shell only
+        // resolves team colours, roster names and the banner's fade.
+        {
+            auto const match_shared = match_buffer.readShared();
+            fpsz::MatchViewState const& match = *match_shared;
+            fpsz::MatchHudView& view = scene.match;
+            view.show = match.round_based || match.team_count > 0;
+            switch (match.phase) {
+                case fpsz::MatchPhase::k_warmup:
+                    view.phase_name = "warmup";
+                    break;
+                case fpsz::MatchPhase::k_live:
+                    view.phase_name = "live";
+                    break;
+                case fpsz::MatchPhase::k_intermission:
+                    view.phase_name = "intermission";
+                    break;
+            }
+            view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
+            view.round_index = match.round_index;
+            view.round_based = match.round_based;
+            for (std::uint8_t team = 1; team <= match.team_count; ++team) {
+                view.team_scores.push_back(match.team_scores[team]);
+                SDL_FColor const c =
+                    fpsz::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+                view.team_colors.push_back(fpsz::RenderColor{c.r, c.g, c.b, 1.0f});
+            }
+            view.spectating = spectating;
+            for (std::size_t i = 0; i < match.queue.size(); ++i) {
+                if (match.queue[i] != match.local_agent_id) continue;
+                view.queue_position = static_cast<int>(i) + 1;
+                break;
+            }
+            if (match.queue.size() > match.team_count) {
+                std::uint64_t const up_next = match.queue[match.team_count];
+                fpsz::PlayerTag const* tag = findTag(roster, up_next);
+                view.up_next_name =
+                    tag != nullptr ? tag->name : "player " + std::to_string(up_next);
+            }
+            // Banners age on the session's own steady_clock epoch (nowNs), the
+            // same convention the hit marker compares against.
+            std::int64_t const banner_now_ns =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
+            fpsz::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
+            for (fpsz::MatchEventTag const& tag : match.events) {
+                fpsz::MatchBanner const banner = fpsz::matchBannerFor(tag.event, viewer);
+                if (banner.kind == fpsz::MatchBannerKind::k_none) continue;
+                double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
+                double const fade =
+                    age_s <= fpsz::k_match_banner_hold_s
+                        ? 1.0
+                        : 1.0 - (age_s - fpsz::k_match_banner_hold_s) / fpsz::k_match_banner_fade_s;
+                if (fade <= 0.0) continue;
+                // Newest wins: later entries simply overwrite earlier ones.
+                view.banner_text = banner.text;
+                if (banner.shows_round) {
+                    view.banner_text += " " + std::to_string(tag.event.round_index + 1);
+                }
+                view.banner_color =
+                    fpsz::RenderColor{banner.color.r, banner.color.g, banner.color.b, 1.0f};
+                view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
+            }
         }
 
         renderer->drawFrame(scene, hud_state);
