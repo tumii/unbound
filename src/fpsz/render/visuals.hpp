@@ -137,6 +137,39 @@ inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
     return SDL_FColor{mix(base.r, tint->r), mix(base.g, tint->g), mix(base.b, tint->b), base.a};
 }
 
+// --- Spawn zones (map overview) --------------------------------------------
+// The picker paints every authored spawn zone (world/spawn_zone.hpp) in its
+// team's own hue from the palette above -- NOT a second table. An UNBOUND zone
+// (team 0, which serves every team) has no team hue to take, so it gets this
+// neutral slate; deliberately not a fifth team colour, because it is not a
+// team.
+inline constexpr SDL_FColor k_spawn_zone_unbound_color{0.78f, 0.80f, 0.86f, 1.0f};
+// A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
+// other team comes up is map knowledge -- but sunk toward the dark overview
+// ground by this factor, so the zones that ARE yours read first.
+inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
+// The fill is drawn OPAQUE: a zone is a small landmark on a whole-map overview
+// and a wash at that scale reads as haze. Its outline is the same hue lifted
+// toward white, so the exact footprint edge stays crisp against the fill.
+inline constexpr float k_spawn_zone_outline_lift = 0.45f;
+
+// `zone_team`'s fill colour for a viewer that may (`serves_viewer`) or may not
+// spawn there. Alpha is always 1: opacity is the point.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(std::uint8_t zone_team,
+                                                         bool serves_viewer) {
+    SDL_FColor const hue = teamColor(zone_team).value_or(k_spawn_zone_unbound_color);
+    float const k = serves_viewer ? 1.0f : k_spawn_zone_foreign_dim;
+    return SDL_FColor{hue.r * k, hue.g * k, hue.b * k, 1.0f};
+}
+
+// The footprint outline for that same fill: its own colour lifted toward white.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(std::uint8_t zone_team,
+                                                                bool serves_viewer) {
+    SDL_FColor const fill = spawnZoneColor(zone_team, serves_viewer);
+    auto const lift = [](float c) { return c + (1.0f - c) * k_spawn_zone_outline_lift; };
+    return SDL_FColor{lift(fill.r), lift(fill.g), lift(fill.b), 1.0f};
+}
+
 // --- Shield visuals --------------------------------------------------------
 // k_shield_max_hitpoints/k_shield_regen_delay (the sim's own shield
 // thresholds/timing) stay in physics/constants.hpp -- those are simulation
@@ -210,24 +243,36 @@ inline constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
 // --- Chat line colouring ----------------------------------------------------
 // The SENDER'S NAME renders in that sender's own roster identity colour --
 // never a second colour table here. The LINE TEXT is coloured by scope
-// instead: neutral white for all-chat, bright green for the viewer's own
-// team, yellow for a spectator's line (spectators team-chat among
-// themselves via k_spectator_team, world/game_mode.hpp -- from the reader's
-// side that is just another "team" line). The server never delivers a
-// k_team line whose sender is on a DIFFERENT real team than the viewer (a
-// team line never leaves the sender's team), so that combination can't
-// occur from a live call site; the function still resolves it (to the same
-// neutral white as all-chat) so it stays total and testable.
+// instead: neutral white for all-chat, that team's own colour (teamColor,
+// above -- the one team palette, no second table) for a team line, yellow
+// for a spectator's line (a spectator sending is tagged "(spec)", the
+// spectator-to-spectator team-chat equivalent).
+//
+// DELIBERATE ASYMMETRY (reverses the routing chat launched with): a
+// SPECTATOR is a permitted recipient of EVERY team's chat -- GameServer::
+// chatVisibleTo lets a spectator viewer through regardless of the line's
+// team -- while a PLAYER still only ever receives its own team's line. This
+// function mirrors that on the colour side: `own_team == k_spectator_team`
+// (the viewer is spectating) unlocks every sender_team's colour, where a
+// player only resolves its own. Do not simplify this back into a plain
+// `sender_team == own_team` equality check -- that was the pre-reversal
+// behaviour and would silently re-hide spectator visibility.
 inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
 inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
-inline constexpr SDL_FColor k_chat_own_team_color{0.35f, 0.95f, 0.35f, 1.0f};
 
 inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
                                           std::uint8_t own_team) {
-    if (scope == ChatScope::k_all) return k_chat_all_color;
-    if (sender_team == k_spectator_team) return k_chat_spectator_color;
-    if (sender_team == own_team) return k_chat_own_team_color;
-    return k_chat_all_color;
+    if (scope == ChatScope::k_all) {
+        // A spectator's all-chat line is tagged "(spec)" in this same yellow.
+        return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
+    }
+    bool const viewer_may_read_every_team = own_team == k_spectator_team;  // the asymmetry
+    if (sender_team != own_team && !viewer_may_read_every_team) {
+        return k_chat_all_color;  // never delivered live: a team line never leaves its team
+    }
+    if (std::optional<SDL_FColor> const team_color = teamColor(sender_team)) return *team_color;
+    // Sender has no numbered team (team 0, or spectator-to-spectator team chat).
+    return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
 }
 
 // --- Match banners ----------------------------------------------------------
@@ -263,6 +308,19 @@ inline constexpr double k_match_banner_fade_s = 1.0;
 // banner clears the Tab scoreboard (0.12) and the crosshair alike.
 inline constexpr float k_match_banner_screen_y = 0.24f;
 inline constexpr float k_match_banner_text_scale = 2.0f;
+
+// --- Join funnel prompt -----------------------------------------------------
+// Styling for the map/spawn screen's "what am I waiting for" window (the text
+// itself is app/join_prompt.hpp's pure mapping). Placed BELOW the match
+// banner's 0.24 and well clear of every corner panel -- top-left fps/ping +
+// chat, top-centre match HUD, top-right loadout, bottom the spawn confirm --
+// and opaque enough to read over the bird's-eye map.
+inline constexpr float k_join_prompt_screen_y = 0.38f;
+inline constexpr float k_join_prompt_title_scale = 1.9f;
+inline constexpr float k_join_prompt_bg_alpha = 0.72f;
+inline constexpr SDL_FColor k_join_prompt_step_color = k_banner_alert_color;
+inline constexpr SDL_FColor k_join_prompt_resting_color = k_banner_neutral_color;
+inline constexpr SDL_FColor k_join_prompt_hint_color{0.78f, 0.82f, 0.88f, 1.0f};
 
 // One resolved banner. `text` is the fixed label; `shows_round` asks the draw
 // site to append the round number, which only a round-start banner names.

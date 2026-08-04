@@ -46,11 +46,6 @@ required, so a Windows client and a Linux server interoperate by design.
 - UDP snapshot fragmentation bound (ISSUES) — check snapshot size against MTU
   before shipping bigger maps.
 
-## 6. In flight, coordinate
-
-- **Game modes** ([PLAN-game-modes.md](PLAN-game-modes.md)) is being executed
-  by another agent (reliable stream + mode data landing now). Decide which
-  phases gate the ship (roam alone may suffice for v0).
 
 ## Open questions (user)
 

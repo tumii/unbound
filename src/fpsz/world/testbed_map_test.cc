@@ -100,6 +100,19 @@ GameMap buildTestbedFixture() {
     divider.half_width_mm = 600.0;
     map.regions.push_back(divider);
 
+    SpawnZone team1;
+    team1.footprint.shape = RegionShape::k_circle;
+    team1.footprint.center_x_mm = -24000.0;
+    team1.footprint.center_y_mm = 10000.0;
+    team1.footprint.radius_mm = 4000.0;
+    team1.team_id = 1;
+    map.spawn_zones.push_back(team1);
+
+    SpawnZone team2 = team1;
+    team2.footprint.center_x_mm = 24000.0;
+    team2.team_id = 2;
+    map.spawn_zones.push_back(team2);
+
     buildRegionIndex(&map);
     return map;
 }
@@ -180,6 +193,28 @@ TEST(TestbedIntegrationFixture, NearestBoundariesAgreeAtTheSideWall) {
         EXPECT_NEAR(a[i].normal_x, b[i].normal_x, 1e-6);
         EXPECT_NEAR(a[i].normal_y, b[i].normal_y, 1e-6);
     }
+}
+
+// The map-side mode data: one spawn zone per duelist team, baked from the
+// manifest and separated by the solid side wall (each zone's own half).
+TEST(TestbedIntegrationFixture, TeamSpawnZonesAgreeWithTheSource) {
+    GameMap const in_test = buildTestbedFixture();
+    GameMap const& baked = bakedTestbed();
+
+    ASSERT_EQ(baked.spawn_zones.size(), in_test.spawn_zones.size());
+    for (std::size_t i = 0; i < in_test.spawn_zones.size(); ++i) {
+        SpawnZone const& a = in_test.spawn_zones[i];
+        SpawnZone const& b = baked.spawn_zones[i];
+        EXPECT_EQ(a.team_id, b.team_id) << i;
+        EXPECT_EQ(a.footprint.shape, b.footprint.shape) << i;
+        EXPECT_DOUBLE_EQ(a.footprint.center_x_mm, b.footprint.center_x_mm) << i;
+        EXPECT_DOUBLE_EQ(a.footprint.center_y_mm, b.footprint.center_y_mm) << i;
+        EXPECT_DOUBLE_EQ(a.footprint.radius_mm, b.footprint.radius_mm) << i;
+    }
+    ASSERT_EQ(baked.spawn_zones.size(), 2u);
+    EXPECT_LT(baked.spawn_zones[0].footprint.center_x_mm, 15000.0);  // west of the side wall
+    EXPECT_GT(baked.spawn_zones[1].footprint.center_x_mm, 15000.0);  // east of it
+    EXPECT_TRUE(baked.objectives.empty());
 }
 
 }  // namespace

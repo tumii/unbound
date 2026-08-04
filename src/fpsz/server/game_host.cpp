@@ -7,6 +7,7 @@
 
 #include "src/fpsz/core/units.hpp"
 #include "src/fpsz/net/messages.hpp"
+#include "src/fpsz/server/spawn_select.hpp"
 #include "src/fpsz/sync/byte_delta.hpp"
 #include "src/fpsz/sync/serialization.hpp"
 
@@ -28,9 +29,7 @@ constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
                    SpawnFactory spawn_factory, std::size_t history_capacity,
                    int snapshot_period_ticks)
-    : m_map_half_width_mm(map.width_m * 1000.0 / 2.0),
-      m_map_half_depth_mm(map.depth_m * 1000.0 / 2.0),
-      m_server(std::move(map), std::move(initial), history_capacity),
+    : m_server(std::move(map), std::move(initial), history_capacity),
       m_link(client_link),
       m_spawn_factory(std::move(spawn_factory)),
       m_snapshot_period_ticks(snapshot_period_ticks < 1 ? 1 : snapshot_period_ticks) {
@@ -160,6 +159,16 @@ void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
 
 void GameHost::respawnLocal(PlayerState spawn) {
+    // The host's ego picks its spot in the same picker a joiner uses, so it
+    // answers to the same authoritative zone rule: re-place the requested
+    // column and rebuild the state when the map moved it.
+    double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
+    double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
+    SpawnPoint const point =
+        selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm, y_mm);
+    if (point.x_mm != x_mm || point.y_mm != y_mm) {
+        spawn = m_spawn_factory(spawn.suit_type, point.x_mm, point.y_mm);
+    }
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
 
@@ -224,16 +233,17 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     switch (type) {
         case MessageType::k_spawn_request: {
             SpawnRequestData const request = decodeSpawnRequest(datagram);
-            // The requested spot is client-supplied intent: clamp it to the map
-            // before it reaches the spawn factory, so a hostile or buggy client
-            // can't spawn at absurd coordinates. Map grids are centered on
-            // world (0,0) (see sampleGround), so the valid range is +-half the
-            // extent.
-            double const x_mm = std::clamp(static_cast<double>(request.x_mm), -m_map_half_width_mm,
-                                           m_map_half_width_mm);
-            double const y_mm = std::clamp(static_cast<double>(request.y_mm), -m_map_half_depth_mm,
-                                           m_map_half_depth_mm);
-            PlayerState spawn = m_spawn_factory(request.suit, x_mm, y_mm);
+            // The requested spot is client-supplied intent: selectSpawn clamps
+            // it to the map (so a hostile or buggy client can't spawn at absurd
+            // coordinates) and holds it to the zones this joiner's team may use.
+            // A joiner with no id yet spawns on the team it picked in the
+            // funnel (team 0 if it somehow picked none).
+            std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
+                                                       : joiner->pending_team.value_or(0);
+            SpawnPoint const point =
+                selectSpawn(m_server.map(), team, static_cast<double>(request.x_mm),
+                            static_cast<double>(request.y_mm));
+            PlayerState spawn = m_spawn_factory(request.suit, point.x_mm, point.y_mm);
             if (!joiner->agent_id) {
                 // The identity (and its uid, if any) usually arrives before the
                 // first spawn request -- see app/session.cpp's join order --
@@ -241,6 +251,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                 joiner->agent_id = m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
                 m_roster_dirty = true;  // this joiner's identity now has an id
+                // The funnel's team pick, held until there was an id to hang it
+                // on. Applied BEFORE joinQueue, so a ladder mode's own
+                // spectators-until-promoted rule still has the last word.
+                if (joiner->pending_team) {
+                    (void)m_server.assignTeam(*joiner->agent_id, *joiner->pending_team);
+                }
                 // A joiner is a human entrant: on a ladder mode it lands in
                 // spectators until a warmup promotes it.
                 m_server.joinQueue(*joiner->agent_id);
@@ -292,11 +308,17 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             m_spawn_markers_dirty = true;
             break;
         case MessageType::k_team_request: {
-            // A joiner's team pick (reliable). Only meaningful once it has an
-            // id; the accepted assignment reaches it on the next snapshot, a
-            // rejected one leaves it where it was.
+            // A joiner's team pick (reliable). The accepted assignment reaches
+            // it on the next snapshot, a rejected one leaves it where it was.
+            // Before its first spawn it has no id yet -- the funnel picks the
+            // team first -- so the pick is held until addAgent mints one.
             TeamRequestData const request = decodeTeamRequest(datagram);
-            if (!joiner->agent_id) break;
+            if (!joiner->agent_id) {
+                joiner->pending_team = request.kind == TeamRequestKind::k_spectate
+                                           ? std::optional<std::uint8_t>{}
+                                           : std::optional<std::uint8_t>{request.team_id};
+                break;
+            }
             if (request.kind == TeamRequestKind::k_spectate) {
                 m_server.assignSpectator(*joiner->agent_id);
             } else {
@@ -304,6 +326,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             }
             break;
         }
+        case MessageType::k_suicide_request:
+            // "Die and re-pick" (reliable). The kill lands on the next tick
+            // through the ordinary death path; a joiner with no body yet has
+            // nothing to kill and is simply ignored.
+            if (joiner->agent_id) (void)m_server.killAgent(*joiner->agent_id);
+            break;
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes

@@ -145,7 +145,8 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **Map format** (`world/map_data`, `.fpsmap`): a single **unversioned DEV
   format** (magic `FPSZMAPD`) — the repo is the version of record, no in-file
   version or backward-compat readers (see GUIDELINES). Header + extent + N
-  height/normal layers + a flat structure list + a flat region list (below).
+  height/normal layers + a flat structure list + a flat region list (below) +
+  a flat **spawn-zone** list and a flat **objective** list (below).
   Layer heights are **total everywhere** — no reserved sentinel value, so a
   layer authored down to height 0 is an ordinary surface. `MapLayer` also
   carries an optional per-cell `kinds` array (`{k_surface, k_hole}`, empty ==
@@ -160,9 +161,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   pair must carry identical masks), a `regions` array (below), compile-time
   mirroring (shared-seam terrain + structure/region reflection, `"mirror":
   false` opt-out per structure/region) and `ground_relative` placement.
-  `ManifestSpec::placements`/`region_placements` must each be exactly as long
-  as `structures`/`regions` — `bakeMap` fails loudly on a mismatch rather than
-  faulting or silently defaulting. `map_export` is the inverse (any `.fpsmap`
+  a `spawn_zones` array and an `objectives` array (below).
+  `ManifestSpec::placements`/`region_placements`/`zone_placements` must each be
+  exactly as long as `structures`/`regions`/`spawn_zones` — `bakeMap` fails
+  loudly on a mismatch rather than faulting or silently defaulting. `map_export` is the inverse (any `.fpsmap`
   → PNG + manifest source; a layer with any hole also exports its kind-mask
   PNG). The game/server load `.fpsmap` unchanged; the tools' stb_image /
   nlohmann-json deps are visibility-restricted and never enter the sim graph.
@@ -178,6 +180,80 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   (`region_index_offsets`/`region_index_ids`, a conservative AABB-overlap
   superset) are the only place a vertical face lives — every wall, shaft
   lining and divider in the game is one of these, never a per-cell record.
+- **Map-side mode data: spawn zones and objectives.**
+  `world/spawn_zone.hpp` (a leaf beside `region.hpp`, plain data) holds
+  `SpawnZone` (a `PlanShape` footprint + a `team_id`) and `MapObjective`
+  (`ObjectiveKind::k_flag_stand`, a team, a point in mm). `team_id` 0 is
+  **unbound** — any team may use that zone; otherwise it is a real id in
+  `[1, k_max_teams]`, so `k_spectator_team` can never be authored. A zone's
+  extent uses the map's ONE footprint vocabulary: `PlanShape` (`region.hpp`) is
+  the shape tag + that shape's fields, `planShapeOf`/`setPlanShape` are the only
+  adapters to `Region`'s inline copy of them, and `planShapeAabbMm` /
+  `planShapeAnchorMm` / `pointInPlanShape` are the single implementation every
+  footprint query goes through (a polygon indexes the same shared
+  `region_points` pool). Authoring: manifest `spawn_zones` (`shape` + its
+  fields, `team`, `mirror`) and `objectives` (`kind`, `team`, `position_mm`).
+  **Mirroring is opt-IN for a zone** (opt-out for structures/regions): a
+  reflected copy keeps its team binding, so a team's zone would otherwise
+  appear on both halves of a mirrored map. `map_compile` validates loudly —
+  team id in range, non-degenerate/simple footprint, reaching the map extent,
+  and the zone's **anchor inside its own footprint** (the guarantee that a
+  resolved spawn really lands in its zone). **Objectives carry no logic**: the
+  list exists so ctf/control can be added without a format change, and every
+  map's is empty.
+- **Team spawn selection is server-side.** `server/spawn_select.{hpp,cpp}`'s
+  `selectSpawn(map, team_id, x_mm, y_mm)` is the algorithm half of that data,
+  pure and unit-tested: it clamps the client-picked point to the map extent
+  (which is the whole answer, bit for bit, when the map declares no zone that
+  team may use — every map but `testbed` declares none), keeps the point when
+  it already lies inside a matching zone, and otherwise pulls it to the anchor
+  of the nearest matching zone. `GameHost` calls it for every `k_spawn_request`
+  (with the joiner's server-side team; a joiner with no id yet is team 0) and
+  in `respawnLocal`, so the host's ego answers to the same rule. Never in the
+  sim: selection happens between ticks and only the resolved column reaches
+  `SpawnFactory` (which resolves surface height and rounds to fixed point).
+  `maps/testbed` is the demo — one circular zone per duelist team, on opposite
+  sides of its solid side wall.
+- **The picker paints the zones it will send you to.** `render3d/
+  spawn_zone_mesh.{hpp,cpp}` (pure, gtested) turns every authored zone into a
+  drawable fill: the footprint goes through THE one tessellator
+  (`regionBoundaryLoop`, via a carrier `Region` that borrows the `PlanShape` —
+  only x/y is read back), then is draped over layer 0 as a centroid-out fan of
+  radial rings, each vertex sampled on the real ground with its own normal, so
+  the overlay bends with the terrain instead of cutting one flat chord. **Both**
+  paths consume that ONE build (no second tessellator): the 3D map camera
+  uploads it once at construction and draws it through
+  `render3d/spawn_zone_renderer.{hpp,cpp}` (entity shaders — one flat colour per
+  zone, lit by the shared key light, so the ground's relief still reads under
+  the paint), the 2D bird's-eye projects the same triangles' x/y and strokes the
+  same boundary loop. Colour comes from `render/visuals.hpp`'s ONE team palette
+  (`spawnZoneColor` = `teamColor`, **opaque** by intent — a zone is a small
+  landmark on a whole-map overview and a wash reads as haze there); an
+  **unbound** zone (team 0) takes a neutral slate instead, deliberately not a
+  fifth team colour. Zones the viewer may not use still draw, dimmed — and the
+  "may I use it" rule is `world/spawn_zone.hpp`'s `zoneTeamServes`, the same one
+  `selectSpawn` answers to, never a second copy. `FrameScene` carries only the
+  on/off and the picking team (`show_spawn_zones` / `spawn_zone_team`, from the
+  join funnel, falling back to the server's own team for a mid-life re-pick):
+  the geometry is static map data, built once per map, never per frame.
+  The fill is an ALWAYS-ON-TOP overlay, and has to be: on a multi-layer map the
+  zone lies on the cave floor under slabs the overview camera sees through, so
+  its own world height cannot win. The 3D pass owns a pipeline of its own — the
+  entity shaders with depth test AND depth write off, drawn after terrain and
+  structures, before the markers — and the 2D bird's-eye gets the same result
+  from draw order (no depth buffer there). That defeats depth, so BOTH are gated
+  to the map-select camera and never run in a gameplay view.
+- **The picker refuses an out-of-zone pick instead of moving it.**
+  `server/spawn_select.hpp`'s `spawnPickAllowed` (pure, gtested, beside
+  `selectSpawn` so the two cannot drift) is the rule: legal anywhere when the
+  map declares no zone this team may use, else only inside a matching zone. A
+  click that fails it places NO pick and latches the funnel's own prompt surface
+  (`app/join_prompt.hpp`'s `spawnPickPromptFor`) with "you must select a spawn
+  within your team's spawnzone"; the no-click confirms (Enter, "Spawn Here"
+  reusing the remembered spawn) go through the same gate, so a spawn that went
+  out of zone on a team switch is refused too. The SERVER is unchanged:
+  `selectSpawn` still relocates a stale or malformed request, the safety net
+  that keeps a player from ever landing unspawned or in an enemy zone.
 - **The renderer draws the same analytic curve the sim queries.**
   `world/volume_sample.{hpp,cpp}`'s `regionBoundaryLoop` tessellates a
   region's plan-view boundary into a closed loop at a fixed arc length (a
@@ -644,8 +720,9 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   spectate) plus a team byte, and decode rejects a kind or team it cannot
   mean — so a client can never claim the spectator slot as a numbered team.
   The accepted assignment travels back on the snapshot. UI: the map/spawn
-  screen's Loadout panel gains a team block beside the suit pick (buttons plus
-  keys **F1-F4 = teams 1-4, F5 = no team, F8 = spectate**) publishing a
+  screen's Loadout panel gains a team block above the suit pick (buttons plus
+  keys **F1-F4 = teams 1-4 with teams, F1 = play without them, F8 = spectate**;
+  F5 is not a team key — see the join funnel above) publishing a
   `TeamRequest` the local/host paths hand straight to `GameServer` and the
   client sends reliably. The panel mirrors the server rule: numbered teams up
   to `team_count`, "no team" only for a teamless mode — and `team_count` itself
@@ -653,9 +730,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   local play and the listen host it's seeded straight from that app's own
   `ModeRules` (accurate, since they own the `GameServer`); a pure client
   instead overwrites it from `k_match_state`'s `team_count` field the moment
-  the first one arrives, since it has no `ModeRules` of its own. F5/F3 are also the
-  in-game fly camera / 3D debug overlay, so **both of those toggles are gated
-  to `k_playing`** — the map screen and the game never see the same press.
+  the first one arrives, since it has no `ModeRules` of its own. F3 is also the
+  3D debug overlay and F5 the in-game fly camera, so **both of those toggles are
+  gated to `k_playing`** — the map screen and the game never see the same press,
+  and the picker keeps the cursor.
   Rendering: `render/visuals.hpp` owns the one team palette
   (`teamColor`/`teamTinted`, blended over the roster's identity color at
   `k_team_tint_strength`) — both render paths tint capsules and nameplates from
@@ -705,9 +783,15 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   to ImGui as text, never as a format string. Routing is authoritative:
   `GameServer::postChat` appends to a 16-line ring and `chatVisibleTo` decides
   recipients — a `k_all` line reaches everyone (**a spectator included**), a
-  `k_team` line only agents the server has on the author's team. A **spectator
-  team-chats to other spectators**: `k_spectator_team` is simply the team it is
-  on, so the one rule covers it with no special case. `GameHost::postLocalChat`
+  `k_team` line only agents the server has on the author's team, **except a
+  DELIBERATE ASYMMETRY for spectators** (2026-08-04, reversing the original
+  "spectator team-chat reaches other spectators only" rule): a spectating
+  viewer is a permitted recipient of EVERY team's `k_team` line, so it reads
+  both/all sides, while a player still only ever reads its own team's — see
+  the comment on `GameServer::chatVisibleTo`. A spectator's OWN team chat
+  (its "team" is `k_spectator_team`) still reaches only other spectators; the
+  asymmetry only widens what a spectator reads, not who reads a spectator.
+  `GameHost::postLocalChat`
   is the host ego's counterpart of the joiner's `k_chat`, `deliverChat` fans a
   line out to the local overlay and/or the joiner, and a `k_hello` replays the
   recent ring (all-scope lines, plus team lines only if the joiner already has
@@ -724,9 +808,16 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   in that sender's own roster identity colour (the one source of player
   colours); its TEXT is coloured by scope via the pure
   `chatLineColor(scope, sender_team, own_team)` (`render/visuals.hpp`,
-  unit-tested in `render/renderer_test.cc`) — white for all-chat, bright
-  green for the viewer's own team, yellow for a spectator's line (a
-  spectator's "team" is `k_spectator_team` itself). Input capture mirrors
+  unit-tested in `render/renderer_test.cc`) — white for all-chat, **that
+  sender's own team colour** for a `k_team` line (`teamColor`, the single
+  team palette — no second colour table, and this now applies identically
+  whether the reader is a teammate or a spectator reading a team it is not
+  on), yellow for a spectator's line (a spectator's "team" is
+  `k_spectator_team` itself; tagged `(spec)` in the overlay next to a team
+  line's `(team)` tag). The overlay looks each line's SENDER's team up from
+  the stats roster (`main.cpp`'s chat block, `team_of_sender`) rather than
+  assuming it equals the viewer's own team, since a spectator now receives
+  lines from every team. Input capture mirrors
   `config_menu` exactly: `bind_chat` (**Y**, all) and `bind_chat_team`
   (**U**, team) open one field that releases relative-mouse capture
   (`apply_mouse_mode`), swallows every key event before it reaches gameplay or
@@ -882,11 +973,55 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   renderer. `app:main` links **both** backends deliberately — the runtime
   2d↔3d swap (X/Z) needs both present; a build-time single-backend `select()`
   was considered and dropped for that reason.
+- **Join funnel: spectate first, then team -> loadout -> spawn**
+  (`app/join_flow.hpp`, pure + unit-tested). EVERY session path joins bodiless:
+  local play and the listen host `assignSpectator` their own ego before the
+  first tick, a joining client has no body until its first spawn request. The
+  app walks one ordered funnel — `JoinStage` `k_pick_team` -> `k_pick_loadout`
+  -> `k_pick_spawn` -> `k_playing`, with `k_watching` parked beside it (F8) —
+  and `canRequestSpawn` is the single gate every spawn confirm consults, so
+  **nothing spawns before a team is chosen**. The picker SHAPES ITSELF to the
+  server's announced `team_count` (`k_match_state` -> `team_count_buffer`, never
+  local config): with teams it offers exactly those, with none it collapses to
+  `F1 = play` (the no-team team). That is what makes team 0 unreachable as a
+  played team in a team mode — the bug it fixes. `F8 = spectate` throughout;
+  **F5 is no longer a team key** (see KEYS.md). Switching team **destroys the
+  body server-side** — `GameServer::assignTeam` removes it whenever it changes
+  an existing assignment, so a client cannot keep one by not cooperating — and
+  the funnel rewinds to the loadout step. A joiner's team pick arriving before
+  it has an agent id is held on its `GameHost::Joiner` and applied at
+  `addAgent`, which is also the team `selectSpawn` places that first spawn with.
+  Per-team loadout restriction is a declared SEAM only (`suitAllowedForTeam`) —
+  loadout data is still a placeholder.
+  **Funnel prompts**: the step the funnel is waiting on is stated outright, not
+  left to be inferred from greyed-out controls. `app/join_prompt.hpp` is the
+  pure, unit-tested mapping — `joinPromptFor(JoinStage, has_teams)` → a
+  `JoinPrompt` (title, step N of 3, the key list, the click alternative, an
+  optional aside, and a `JoinPromptTone`): "CHOOSE YOUR TEAM" / "CHOOSE YOUR
+  LOADOUT" / "CHOOSE YOUR SPAWN POINT", `k_watching` → the calmer "SPECTATING"
+  resting form, `k_playing` → **no prompt at all**. The key hints
+  (`k_team_keys_hint` / `k_play_key_hint` / `k_spectate_key_hint` /
+  `k_suit_keys_hint` / `k_spawn_confirm_key_hint`) live there once and the
+  picker panel's own headings read the SAME constants, so the prompt and the
+  buttons can never advertise different keys. `app::drawJoinPrompt`
+  (`hud_overlays_common`) draws it: a large-title, translucent, `NoInputs`
+  window centred at `render/visuals.hpp`'s `k_join_prompt_screen_y` (0.38) —
+  below the match banner's 0.24 and clear of the top-left fps/ping + chat, the
+  top-centre match HUD, the top-right loadout panel and the bottom spawn
+  confirm; taking no input, so a map click still reaches the spawn picker under
+  it. Submitted from `main.cpp` with the shell's other ImGui windows, so BOTH
+  backends show it, and stood down while a spawn countdown runs (that has its
+  own message).
 - **Spawn flow**: spawn position+direction is remembered app-side across the
   session; the map-select screen is reachable while alive (`bind_map`,
-  default M — edits the NEXT spawn/loadout non-destructively) and on death/
-  `bind_respawn` (default K; "K, K" quick-respawns, Enter or the "Spawn Here"
-  button also confirm). True top-down orthographic map camera; picks clamp to
+  default M — edits the NEXT spawn/loadout non-destructively), on death, and via
+  `bind_respawn` (default K), which is **die and re-pick**: a
+  server-authoritative suicide (`SuicideRequest` → `GameServer::killAgent` on
+  every path — local, listen host, and `k_suicide_request` over the reliable
+  stream from a joining client) that drains the ego's armor so the NEXT tick's
+  `stepWorld` kills it through the ORDINARY death path (one `DeathEvent`,
+  killer == victim, counted by stats/ladder/announcements alike), then opens the
+  same screen M opens. Enter or the "Spawn Here" button confirm. True top-down orthographic map camera; picks clamp to
   the map's half-extents at the source. Confirming starts a
   `respawn_delay_s` countdown with a spawn-preview camera anchored at the
   chosen point + a translucent ghost sphere; markers render as screen-space
@@ -909,12 +1044,22 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   text file. The config directory resolves `--config-dir` > `FPSZ_CONFIG_DIR` >
   `configs/`; a `default.<domain>.cfg` per domain is checked in (`hud`/
   `loadouts` are placeholders). `active.cfg` selects which named config each
-  domain loads (absent/partial = `default`); `--config-set <name>` overrides all
-  six at once. A legacy single `fpsz.cfg` auto-migrates on first run (split six
-  ways + backup kept). A stray cross-domain key inside a domain file is a hard
-  error, not warn-and-default. `main.cpp` assembles the six into one merged
-  `GameConfig` via `loadGameConfigFromDomains` — its in-memory shape is
-  unchanged.
+  domain loads (absent/partial = `default`). `--config <name>` **writes
+  through** to `active.cfg` (`writeActiveSelectionForName`, selecting `name`
+  for all six domains) before anything loads — there is no separate in-memory
+  override path, so the running session, the in-game settings menu, and the
+  `--configure` browser panel always agree on the same selection. An invalid
+  name is rejected early and leaves any existing `active.cfg` untouched. A
+  domain whose named file is missing falls back to `default.<domain>.cfg`
+  before giving up on schema defaults; the `player` domain additionally mints
+  and persists a **fresh** `player_uid` whenever it falls back this way, so
+  each named config gets its own stable identity from its first launch
+  instead of inheriting `default`'s — the point of running several setups
+  (distinct player identities) on one PC. A legacy single `fpsz.cfg`
+  auto-migrates on first run (split six ways + backup kept). A stray
+  cross-domain key inside a domain file is a hard error, not warn-and-default.
+  `main.cpp` assembles the six into one merged `GameConfig` via
+  `loadGameConfigFromDomains` — its in-memory shape is unchanged.
 - **Browser panel** (`serve/ConfigServer`, `--configure`): loopback-only HTTP
   server, tabbed UI whose controls **render from `GET /schema`** (typed inputs:
   number w/ min-max, color picker, enum select, in-browser key capture) rather
@@ -989,6 +1134,13 @@ smoke test for team switching, friendly fire, and the team scoreboard.
 7. **Team scoreboard**: hold **Tab** on either client. Rows should group by
    team with a per-team kill total header; kills on the opposing team should
    accumulate into that shooter's team's total, never the victim's team's.
+8. **Team spawn zones** (the `testbed` map only — every other map declares
+   none and places exactly as before): run the host with `map = testbed`. Pick
+   a spawn point anywhere; once the server has you on team 1 you land in the
+   west zone (world x = -24 m, y = 10 m, r = 4 m) and team 2 in the east one
+   (x = +24 m), whatever you picked, with the solid side wall between them. A
+   point already inside your own team's zone is honoured as picked. The picker
+   does not draw the zones yet (ISSUES.md).
 
 ## Known non-obvious constraints
 

@@ -53,6 +53,9 @@ class Renderer2d final : public Renderer {
         m_camera = makeDefaultCamera(width, height);
         m_birds_eye = makeBirdsEyeCamera(map, width, height);
         m_min_ppm = minPixelsPerMm(map, Slice{}, width);
+        // Zones are static map data: tessellated once, here (the same build the
+        // 3D path drapes over the ground).
+        m_spawn_zone_fills = render3d::buildSpawnZoneFills(map);
     }
 
     ~Renderer2d() override {
@@ -161,7 +164,8 @@ class Renderer2d final : public Renderer {
             drawExplosions(m_renderer, m_camera, s.slice, s.explosions, s.snapshot_ns);
         } else {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
-            drawBirdsEyeView(m_renderer, m_birds_eye, *m_map, live_pick, s.mouse_x, s.mouse_y);
+            drawBirdsEyeView(m_renderer, m_birds_eye, *m_map, live_pick, s.mouse_x, s.mouse_y,
+                             s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
@@ -229,6 +233,7 @@ class Renderer2d final : public Renderer {
     Camera m_camera;
     BirdsEyeCamera m_birds_eye;
     double m_min_ppm = 0.0;
+    std::vector<render3d::SpawnZoneFill> m_spawn_zone_fills;
 
     std::deque<TrailEntry> m_trail;
     std::int64_t m_last_trail_tick_ns = -1;

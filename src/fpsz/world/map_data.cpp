@@ -45,6 +45,15 @@ namespace {
 //   per offset: uint32
 //   uint32    region_index_id_count
 //   per id: uint32
+//   uint32    spawn_zone_count
+//   per zone:
+//     uint8   shape, uint8 team_id
+//     8x double  center_x/y_mm, radius_mm, ax/ay/bx/by_mm, half_width_mm
+//     uint32  first_point, point_count   (into the region point pool)
+//   uint32    objective_count
+//   per objective:
+//     uint8   kind, uint8 team_id
+//     3x double  x/y/z_mm
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a
@@ -160,6 +169,32 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, static_cast<std::uint32_t>(map.region_index_ids.size()));
     for (std::uint32_t v : map.region_index_ids) writeRaw(out, v);
 
+    writeRaw(out, static_cast<std::uint32_t>(map.spawn_zones.size()));
+    for (SpawnZone const& z : map.spawn_zones) {
+        PlanShape const& s = z.footprint;
+        writeRaw(out, static_cast<std::uint8_t>(s.shape));
+        writeRaw(out, z.team_id);
+        writeRaw(out, s.center_x_mm);
+        writeRaw(out, s.center_y_mm);
+        writeRaw(out, s.radius_mm);
+        writeRaw(out, s.ax_mm);
+        writeRaw(out, s.ay_mm);
+        writeRaw(out, s.bx_mm);
+        writeRaw(out, s.by_mm);
+        writeRaw(out, s.half_width_mm);
+        writeRaw(out, s.first_point);
+        writeRaw(out, s.point_count);
+    }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.objectives.size()));
+    for (MapObjective const& o : map.objectives) {
+        writeRaw(out, static_cast<std::uint8_t>(o.kind));
+        writeRaw(out, o.team_id);
+        writeRaw(out, o.x_mm);
+        writeRaw(out, o.y_mm);
+        writeRaw(out, o.z_mm);
+    }
+
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
 }
 
@@ -273,6 +308,40 @@ GameMap loadMap(std::string const& path) {
     map.region_index_ids.resize(id_count);
     for (std::uint32_t& v : map.region_index_ids) readRaw(in, v);
 
+    std::uint32_t zone_count = 0;
+    readRaw(in, zone_count);
+    map.spawn_zones.resize(zone_count);
+    for (SpawnZone& z : map.spawn_zones) {
+        PlanShape& s = z.footprint;
+        std::uint8_t shape = 0;
+        readRaw(in, shape);
+        s.shape = static_cast<RegionShape>(shape);
+        readRaw(in, z.team_id);
+        readRaw(in, s.center_x_mm);
+        readRaw(in, s.center_y_mm);
+        readRaw(in, s.radius_mm);
+        readRaw(in, s.ax_mm);
+        readRaw(in, s.ay_mm);
+        readRaw(in, s.bx_mm);
+        readRaw(in, s.by_mm);
+        readRaw(in, s.half_width_mm);
+        readRaw(in, s.first_point);
+        readRaw(in, s.point_count);
+    }
+
+    std::uint32_t objective_count = 0;
+    readRaw(in, objective_count);
+    map.objectives.resize(objective_count);
+    for (MapObjective& o : map.objectives) {
+        std::uint8_t kind = 0;
+        readRaw(in, kind);
+        o.kind = static_cast<ObjectiveKind>(kind);
+        readRaw(in, o.team_id);
+        readRaw(in, o.x_mm);
+        readRaw(in, o.y_mm);
+        readRaw(in, o.z_mm);
+    }
+
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     return map;
 }
@@ -379,28 +448,53 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
     return best_mm * mm;
 }
 
-RegionAabbMm regionAabbMm(Region const& region, std::vector<RegionPoint> const& points) {
-    switch (region.shape) {
+RegionAabbMm planShapeAabbMm(PlanShape const& shape, std::vector<RegionPoint> const& points) {
+    switch (shape.shape) {
         case RegionShape::k_circle:
-            return {region.center_x_mm - region.radius_mm, region.center_x_mm + region.radius_mm,
-                    region.center_y_mm - region.radius_mm, region.center_y_mm + region.radius_mm};
+            return {shape.center_x_mm - shape.radius_mm, shape.center_x_mm + shape.radius_mm,
+                    shape.center_y_mm - shape.radius_mm, shape.center_y_mm + shape.radius_mm};
         case RegionShape::k_wall:
-            return {std::min(region.ax_mm, region.bx_mm) - region.half_width_mm,
-                    std::max(region.ax_mm, region.bx_mm) + region.half_width_mm,
-                    std::min(region.ay_mm, region.by_mm) - region.half_width_mm,
-                    std::max(region.ay_mm, region.by_mm) + region.half_width_mm};
+            return {std::min(shape.ax_mm, shape.bx_mm) - shape.half_width_mm,
+                    std::max(shape.ax_mm, shape.bx_mm) + shape.half_width_mm,
+                    std::min(shape.ay_mm, shape.by_mm) - shape.half_width_mm,
+                    std::max(shape.ay_mm, shape.by_mm) + shape.half_width_mm};
         case RegionShape::k_polygon: {
             RegionAabbMm box{
                 std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
                 std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
-            for (std::uint32_t i = 0; i < region.point_count; ++i) {
-                RegionPoint const& p = points.at(region.first_point + i);
+            for (std::uint32_t i = 0; i < shape.point_count; ++i) {
+                RegionPoint const& p = points.at(shape.first_point + i);
                 box.min_x_mm = std::min(box.min_x_mm, p.x_mm);
                 box.max_x_mm = std::max(box.max_x_mm, p.x_mm);
                 box.min_y_mm = std::min(box.min_y_mm, p.y_mm);
                 box.max_y_mm = std::max(box.max_y_mm, p.y_mm);
             }
             return box;
+        }
+    }
+    return {};
+}
+
+RegionAabbMm regionAabbMm(Region const& region, std::vector<RegionPoint> const& points) {
+    return planShapeAabbMm(planShapeOf(region), points);
+}
+
+RegionPoint planShapeAnchorMm(PlanShape const& shape, std::vector<RegionPoint> const& points) {
+    switch (shape.shape) {
+        case RegionShape::k_circle:
+            return {shape.center_x_mm, shape.center_y_mm};
+        case RegionShape::k_wall:
+            return {0.5 * (shape.ax_mm + shape.bx_mm), 0.5 * (shape.ay_mm + shape.by_mm)};
+        case RegionShape::k_polygon: {
+            if (shape.point_count == 0) return {};
+            RegionPoint sum;
+            for (std::uint32_t i = 0; i < shape.point_count; ++i) {
+                RegionPoint const& p = points.at(shape.first_point + i);
+                sum.x_mm += p.x_mm;
+                sum.y_mm += p.y_mm;
+            }
+            double const n = static_cast<double>(shape.point_count);
+            return {sum.x_mm / n, sum.y_mm / n};
         }
     }
     return {};

@@ -133,6 +133,15 @@ struct FrameScene {
     bool have_live_pick = false;  // mid-pick (birds-eye select-direction)
     Vec3d live_pick_point;        // the already-chosen spawn point
 
+    // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
+    // zones, painted in their teams' colours so the server's relocation
+    // (selectSpawn) is never a surprise. The GEOMETRY is static map data both
+    // backends build once at construction -- the shell only says whether the
+    // overlay shows and which team is picking (its own zones read at full
+    // strength, the rest dimmed; see render/visuals.hpp).
+    bool show_spawn_zones = false;
+    std::uint8_t spawn_zone_team = 0;
+
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;
 

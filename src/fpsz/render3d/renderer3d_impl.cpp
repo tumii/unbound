@@ -29,6 +29,7 @@
 #include "src/fpsz/render3d/entity_renderer.hpp"
 #include "src/fpsz/render3d/gpu_context.hpp"
 #include "src/fpsz/render3d/heightfield_pick.hpp"
+#include "src/fpsz/render3d/spawn_zone_renderer.hpp"
 #include "src/fpsz/render3d/star_renderer.hpp"
 #include "src/fpsz/render3d/structure_renderer.hpp"
 #include "src/fpsz/render3d/terrain_renderer.hpp"
@@ -76,6 +77,9 @@ class Renderer3d final : public Renderer {
                              app::capsuleDimsForSuit(SuitType::k_medium),
                              app::capsuleDimsForSuit(SuitType::k_heavy)});
         m_star.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format);
+        // Zones are static map data: tessellated + uploaded once, here.
+        m_spawn_zones.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
+                              map);
 
         // Debug free-fly camera defaults (south of + above center, tilted down).
         m_fly.position = {0.0, -200'000.0, 300'000.0};
@@ -99,6 +103,7 @@ class Renderer3d final : public Renderer {
         // GpuContext's dtor waits for GPU idle and shuts down the ImGui SDLGPU3
         // + platform backends; reset the passes first (order mirrors teardown).
         m_star.reset();
+        m_spawn_zones.reset();
         m_entity.reset();
         m_structure.reset();
         m_terrain.reset();
@@ -419,6 +424,14 @@ class Renderer3d final : public Renderer {
                                m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z,
                                                    map_select);
+                               // Zone overlay: drawn after the terrain and
+                               // structures it must cover, before the markers.
+                               // Gated to the map-select camera here too -- the
+                               // pass ignores depth, so it may never run in a
+                               // gameplay view.
+                               if (map_select && s.show_spawn_zones) {
+                                   m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team);
+                               }
                                m_entity->render(cmd, pass);
                            });
     }
@@ -511,6 +524,7 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::StructureRenderer> m_structure;
     std::optional<render3d::EntityRenderer> m_entity;
     std::optional<render3d::StarRenderer> m_star;
+    std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
 
     Camera3D m_chase;
     Camera3D m_third;

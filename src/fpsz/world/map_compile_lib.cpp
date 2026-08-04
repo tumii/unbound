@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "json.hpp"
+#include "src/fpsz/world/game_mode.hpp"
+#include "src/fpsz/world/volume_sample.hpp"
 #include "stb_image.h"
 
 namespace fpsz {
@@ -114,9 +116,59 @@ RegionExtent parseRegionExtent(std::string const& text) {
     fail("region.extent: unknown value \"" + text + "\" (expected layer_gap|layer_offset|z_span)");
 }
 
+// The footprint half of a region/zone record: "shape" plus that shape's own
+// fields, one authoring vocabulary for both. `ctx` names the owning record in
+// error messages ("region", "spawn_zone").
+PlanShape parsePlanShape(json const& j, std::string const& ctx, std::vector<RegionPoint>* points) {
+    PlanShape out;
+    std::string const shape_ctx = ctx + ".shape";
+    out.shape =
+        parseRegionShape(readString(requireMember(j, "shape", ctx.c_str()), shape_ctx.c_str()));
+    switch (out.shape) {
+        case RegionShape::k_circle: {
+            json const& c = requireMember(j, "center_mm", ctx.c_str());
+            if (!c.is_array() || c.size() != 2) fail(ctx + ".center_mm: expected [x, y]");
+            out.center_x_mm = readNumber(c[0], (ctx + ".center_mm").c_str());
+            out.center_y_mm = readNumber(c[1], (ctx + ".center_mm").c_str());
+            out.radius_mm = readNumber(requireMember(j, "radius_mm", ctx.c_str()),
+                                       (ctx + ".radius_mm").c_str());
+            break;
+        }
+        case RegionShape::k_wall: {
+            json const& from = requireMember(j, "from_mm", ctx.c_str());
+            json const& to = requireMember(j, "to_mm", ctx.c_str());
+            if (!from.is_array() || from.size() != 2) fail(ctx + ".from_mm: expected [x, y]");
+            if (!to.is_array() || to.size() != 2) fail(ctx + ".to_mm: expected [x, y]");
+            out.ax_mm = readNumber(from[0], (ctx + ".from_mm").c_str());
+            out.ay_mm = readNumber(from[1], (ctx + ".from_mm").c_str());
+            out.bx_mm = readNumber(to[0], (ctx + ".to_mm").c_str());
+            out.by_mm = readNumber(to[1], (ctx + ".to_mm").c_str());
+            out.half_width_mm = readNumber(requireMember(j, "half_width_mm", ctx.c_str()),
+                                           (ctx + ".half_width_mm").c_str());
+            break;
+        }
+        case RegionShape::k_polygon: {
+            json const& pts = requireMember(j, "points_mm", ctx.c_str());
+            if (!pts.is_array() || pts.size() < 3) {
+                fail(ctx + ".points_mm: must have at least 3 points");
+            }
+            out.first_point = static_cast<std::uint32_t>(points->size());
+            out.point_count = static_cast<std::uint32_t>(pts.size());
+            for (json const& p : pts) {
+                if (!p.is_array() || p.size() != 2) fail(ctx + ".points_mm: expected [x, y] pairs");
+                RegionPoint rp;
+                rp.x_mm = readNumber(p[0], (ctx + ".points_mm").c_str());
+                rp.y_mm = readNumber(p[1], (ctx + ".points_mm").c_str());
+                points->push_back(rp);
+            }
+            break;
+        }
+    }
+    return out;
+}
+
 Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
     Region out;
-    out.shape = parseRegionShape(readString(requireMember(r, "shape", "region"), "region.shape"));
     out.sign = parseRegionSign(readString(requireMember(r, "sign", "region"), "region.sign"));
     out.extent =
         parseRegionExtent(readString(requireMember(r, "extent", "region"), "region.extent"));
@@ -126,46 +178,43 @@ Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
     out.base_layer = static_cast<std::uint32_t>(base_layer);
     out.z_min_mm = optNumber(r, "z_min_mm", 0.0, "region.z_min_mm");
     out.z_max_mm = optNumber(r, "z_max_mm", 0.0, "region.z_max_mm");
+    setPlanShape(&out, parsePlanShape(r, "region", points));
+    return out;
+}
 
-    switch (out.shape) {
-        case RegionShape::k_circle: {
-            json const& c = requireMember(r, "center_mm", "region");
-            if (!c.is_array() || c.size() != 2) fail("region.center_mm: expected [x, y]");
-            out.center_x_mm = readNumber(c[0], "region.center_mm");
-            out.center_y_mm = readNumber(c[1], "region.center_mm");
-            out.radius_mm = readNumber(requireMember(r, "radius_mm", "region"), "region.radius_mm");
-            break;
-        }
-        case RegionShape::k_wall: {
-            json const& from = requireMember(r, "from_mm", "region");
-            json const& to = requireMember(r, "to_mm", "region");
-            if (!from.is_array() || from.size() != 2) fail("region.from_mm: expected [x, y]");
-            if (!to.is_array() || to.size() != 2) fail("region.to_mm: expected [x, y]");
-            out.ax_mm = readNumber(from[0], "region.from_mm");
-            out.ay_mm = readNumber(from[1], "region.from_mm");
-            out.bx_mm = readNumber(to[0], "region.to_mm");
-            out.by_mm = readNumber(to[1], "region.to_mm");
-            out.half_width_mm =
-                readNumber(requireMember(r, "half_width_mm", "region"), "region.half_width_mm");
-            break;
-        }
-        case RegionShape::k_polygon: {
-            json const& pts = requireMember(r, "points_mm", "region");
-            if (!pts.is_array() || pts.size() < 3) {
-                fail("region.points_mm: must have at least 3 points");
-            }
-            out.first_point = static_cast<std::uint32_t>(points->size());
-            out.point_count = static_cast<std::uint32_t>(pts.size());
-            for (json const& p : pts) {
-                if (!p.is_array() || p.size() != 2) fail("region.points_mm: expected [x, y] pairs");
-                RegionPoint rp;
-                rp.x_mm = readNumber(p[0], "region.points_mm");
-                rp.y_mm = readNumber(p[1], "region.points_mm");
-                points->push_back(rp);
-            }
-            break;
-        }
+std::uint8_t parseTeamId(json const& owner, char const* ctx) {
+    std::string const team_ctx = std::string(ctx) + ".team";
+    std::int64_t const team =
+        owner.contains("team") ? readInteger(owner.at("team"), team_ctx.c_str()) : 0;
+    if (team < 0 || team > static_cast<std::int64_t>(k_max_teams)) {
+        fail(std::string(ctx) + ".team: " + std::to_string(team) + " is not a team id in [0, " +
+             std::to_string(static_cast<int>(k_max_teams)) + "] (0 = any team)");
     }
+    return static_cast<std::uint8_t>(team);
+}
+
+SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
+    SpawnZone out;
+    out.footprint = parsePlanShape(z, "spawn_zone", points);
+    out.team_id = parseTeamId(z, "spawn_zone");
+    return out;
+}
+
+ObjectiveKind parseObjectiveKind(std::string const& text) {
+    if (text == "flag_stand") return ObjectiveKind::k_flag_stand;
+    fail("objective.kind: unknown value \"" + text + "\" (expected flag_stand)");
+}
+
+MapObjective parseObjective(json const& o) {
+    MapObjective out;
+    out.kind =
+        parseObjectiveKind(readString(requireMember(o, "kind", "objective"), "objective.kind"));
+    out.team_id = parseTeamId(o, "objective");
+    double pos[3];
+    readVec3Mm(requireMember(o, "position_mm", "objective"), "objective.position_mm", pos);
+    out.x_mm = pos[0];
+    out.y_mm = pos[1];
+    out.z_mm = pos[2];
     return out;
 }
 
@@ -308,52 +357,63 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     return out;
 }
 
-// Reflects a region's footprint across x = 0 (or y = 0 via reflectRegionY);
-// z/layer span (extent, base_layer, z_min/max_mm) is invariant under a
-// horizontal reflection. A polygon's reflected vertices append to *points in
-// reverse authored order -- reflection flips orientation, so reversing the
-// winding here keeps the copy consistently wound.
-Region reflectRegionX(Region r, std::vector<RegionPoint>* points) {
-    switch (r.shape) {
+// Reflects a plan-view footprint across x = 0 (or y = 0 via reflectPlanShapeY).
+// A polygon's reflected vertices append to *points in reverse authored order --
+// reflection flips orientation, so reversing the winding here keeps the copy
+// consistently wound.
+PlanShape reflectPlanShapeX(PlanShape s, std::vector<RegionPoint>* points) {
+    switch (s.shape) {
         case RegionShape::k_circle:
-            r.center_x_mm = -r.center_x_mm;
+            s.center_x_mm = -s.center_x_mm;
             break;
         case RegionShape::k_wall:
-            r.ax_mm = -r.ax_mm;
-            r.bx_mm = -r.bx_mm;
+            s.ax_mm = -s.ax_mm;
+            s.bx_mm = -s.bx_mm;
             break;
         case RegionShape::k_polygon: {
             std::uint32_t const first = static_cast<std::uint32_t>(points->size());
-            for (std::uint32_t i = r.point_count; i > 0; --i) {
-                RegionPoint const& p = points->at(r.first_point + i - 1);
+            for (std::uint32_t i = s.point_count; i > 0; --i) {
+                RegionPoint const& p = points->at(s.first_point + i - 1);
                 points->push_back({-p.x_mm, p.y_mm});
             }
-            r.first_point = first;
+            s.first_point = first;
             break;
         }
     }
+    return s;
+}
+
+PlanShape reflectPlanShapeY(PlanShape s, std::vector<RegionPoint>* points) {
+    switch (s.shape) {
+        case RegionShape::k_circle:
+            s.center_y_mm = -s.center_y_mm;
+            break;
+        case RegionShape::k_wall:
+            s.ay_mm = -s.ay_mm;
+            s.by_mm = -s.by_mm;
+            break;
+        case RegionShape::k_polygon: {
+            std::uint32_t const first = static_cast<std::uint32_t>(points->size());
+            for (std::uint32_t i = s.point_count; i > 0; --i) {
+                RegionPoint const& p = points->at(s.first_point + i - 1);
+                points->push_back({p.x_mm, -p.y_mm});
+            }
+            s.first_point = first;
+            break;
+        }
+    }
+    return s;
+}
+
+// A region's z/layer span (extent, base_layer, z_min/max_mm) is invariant
+// under a horizontal reflection, so only its footprint moves.
+Region reflectRegionX(Region r, std::vector<RegionPoint>* points) {
+    setPlanShape(&r, reflectPlanShapeX(planShapeOf(r), points));
     return r;
 }
 
 Region reflectRegionY(Region r, std::vector<RegionPoint>* points) {
-    switch (r.shape) {
-        case RegionShape::k_circle:
-            r.center_y_mm = -r.center_y_mm;
-            break;
-        case RegionShape::k_wall:
-            r.ay_mm = -r.ay_mm;
-            r.by_mm = -r.by_mm;
-            break;
-        case RegionShape::k_polygon: {
-            std::uint32_t const first = static_cast<std::uint32_t>(points->size());
-            for (std::uint32_t i = r.point_count; i > 0; --i) {
-                RegionPoint const& p = points->at(r.first_point + i - 1);
-                points->push_back({p.x_mm, -p.y_mm});
-            }
-            r.first_point = first;
-            break;
-        }
-    }
+    setPlanShape(&r, reflectPlanShapeY(planShapeOf(r), points));
     return r;
 }
 
@@ -388,6 +448,36 @@ std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axe
         }
         if (axes.y) out.push_back(reflectRegionY(r, points));
         if (axes.x && axes.y) out.push_back(reflectRegionY(rx, points));
+    }
+    return out;
+}
+
+// Spawn zones follow the region convention across a mirror seam, with the
+// opt-in flipped (ZonePlacement): a reflected copy keeps its team binding, so
+// only a zone the author marked "mirror": true is copied at all.
+std::vector<SpawnZone> placeSpawnZones(ManifestSpec const& spec, MirrorAxes const& axes,
+                                       std::vector<RegionPoint>* points) {
+    std::vector<SpawnZone> out;
+    for (std::size_t i = 0; i < spec.spawn_zones.size(); ++i) {
+        SpawnZone const& z = spec.spawn_zones[i];
+        out.push_back(z);
+        if (!spec.zone_placements[i].mirror) continue;
+
+        SpawnZone zx = z;
+        if (axes.x) {
+            zx.footprint = reflectPlanShapeX(z.footprint, points);
+            out.push_back(zx);
+        }
+        if (axes.y) {
+            SpawnZone zy = z;
+            zy.footprint = reflectPlanShapeY(z.footprint, points);
+            out.push_back(zy);
+        }
+        if (axes.x && axes.y) {
+            SpawnZone zxy = z;
+            zxy.footprint = reflectPlanShapeY(zx.footprint, points);
+            out.push_back(zxy);
+        }
     }
     return out;
 }
@@ -487,13 +577,39 @@ bool regionContains(Region const& outer, Region const& inner,
            ob.max_y_mm >= ib.max_y_mm;
 }
 
+// A footprint is well formed (non-degenerate for its shape, a simple polygon)
+// and reaches the map at all. `where` names the record in the message.
+void validatePlanShape(GameMap const& map, PlanShape const& s, std::string const& where) {
+    switch (s.shape) {
+        case RegionShape::k_circle:
+            if (!(s.radius_mm > 0.0)) fail("bake: " + where + " radius_mm must be > 0");
+            break;
+        case RegionShape::k_wall:
+            if (!(s.half_width_mm > 0.0)) fail("bake: " + where + " half_width_mm must be > 0");
+            break;
+        case RegionShape::k_polygon: {
+            if (s.point_count < 3) fail("bake: " + where + " must have at least 3 points");
+            std::vector<RegionPoint> const pts(
+                map.region_points.begin() + s.first_point,
+                map.region_points.begin() + s.first_point + s.point_count);
+            if (!isSimplePolygon(pts)) fail("bake: " + where + " polygon is self-intersecting");
+            break;
+        }
+    }
+
+    RegionAabbMm const box = planShapeAabbMm(s, map.region_points);
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
+    bool const overlaps_map = box.min_x_mm <= half_w_mm && box.max_x_mm >= -half_w_mm &&
+                              box.min_y_mm <= half_h_mm && box.max_y_mm >= -half_h_mm;
+    if (!overlaps_map) fail("bake: " + where + " lies entirely outside the map extent");
+}
+
 // base_layer/z-span/shape validity, plus a redundant-void-authoring warning.
 // Regions are additive this phase -- nothing here touches kind_mask parsing,
 // the pixel-0 sentinel, or the hole-mask-pair validation.
 void validateRegions(GameMap const& map) {
     std::size_t const layer_count = map.layers.size();
-    double const half_w_mm = map.width_m * 1000.0 / 2.0;
-    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
 
     for (std::size_t i = 0; i < map.regions.size(); ++i) {
         Region const& r = map.regions[i];
@@ -511,27 +627,7 @@ void validateRegions(GameMap const& map) {
             }
         }
 
-        switch (r.shape) {
-            case RegionShape::k_circle:
-                if (!(r.radius_mm > 0.0)) fail("bake: " + where + " radius_mm must be > 0");
-                break;
-            case RegionShape::k_wall:
-                if (!(r.half_width_mm > 0.0)) fail("bake: " + where + " half_width_mm must be > 0");
-                break;
-            case RegionShape::k_polygon: {
-                if (r.point_count < 3) fail("bake: " + where + " must have at least 3 points");
-                std::vector<RegionPoint> const pts(
-                    map.region_points.begin() + r.first_point,
-                    map.region_points.begin() + r.first_point + r.point_count);
-                if (!isSimplePolygon(pts)) fail("bake: " + where + " polygon is self-intersecting");
-                break;
-            }
-        }
-
-        RegionAabbMm const box = regionAabbMm(r, map.region_points);
-        bool const overlaps_map = box.min_x_mm <= half_w_mm && box.max_x_mm >= -half_w_mm &&
-                                  box.min_y_mm <= half_h_mm && box.max_y_mm >= -half_h_mm;
-        if (!overlaps_map) fail("bake: " + where + " lies entirely outside the map extent");
+        validatePlanShape(map, planShapeOf(r), where);
     }
 
     for (std::size_t i = 0; i < map.regions.size(); ++i) {
@@ -544,6 +640,40 @@ void validateRegions(GameMap const& map) {
                           << " (void) lies entirely inside region " << j
                           << " (void) of the same interval; redundant\n";
             }
+        }
+    }
+}
+
+// Spawn zones and objectives: a well-formed footprint that reaches the map, a
+// real team binding, and an anchor the selection actually lands on -- a zone
+// whose representative point falls outside its own footprint would spawn a
+// player next to it rather than in it, so it is rejected here.
+void validateSpawnZones(GameMap const& map) {
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        SpawnZone const& z = map.spawn_zones[i];
+        std::string const where = "spawn_zone " + std::to_string(i);
+        if (z.team_id > k_max_teams) {
+            fail("bake: " + where + " names team " + std::to_string(static_cast<int>(z.team_id)) +
+                 ", outside [0, " + std::to_string(static_cast<int>(k_max_teams)) + "]");
+        }
+        validatePlanShape(map, z.footprint, where);
+        RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
+        if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
+            fail("bake: " + where + " has its anchor outside its own footprint");
+        }
+    }
+
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
+    for (std::size_t i = 0; i < map.objectives.size(); ++i) {
+        MapObjective const& o = map.objectives[i];
+        std::string const where = "objective " + std::to_string(i);
+        if (o.team_id > k_max_teams) {
+            fail("bake: " + where + " names team " + std::to_string(static_cast<int>(o.team_id)) +
+                 ", outside [0, " + std::to_string(static_cast<int>(k_max_teams)) + "]");
+        }
+        if (std::abs(o.x_mm) > half_w_mm || std::abs(o.y_mm) > half_h_mm) {
+            fail("bake: " + where + " stands outside the map extent");
         }
     }
 }
@@ -701,20 +831,58 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     return j;
 }
 
+// The footprint half of a region/zone record -- the inverse of parsePlanShape.
+void planShapeToJson(PlanShape const& s, std::vector<RegionPoint> const& points, json* j) {
+    switch (s.shape) {
+        case RegionShape::k_circle:
+            (*j)["shape"] = "circle";
+            (*j)["center_mm"] = {s.center_x_mm, s.center_y_mm};
+            (*j)["radius_mm"] = s.radius_mm;
+            break;
+        case RegionShape::k_wall:
+            (*j)["shape"] = "wall";
+            (*j)["from_mm"] = {s.ax_mm, s.ay_mm};
+            (*j)["to_mm"] = {s.bx_mm, s.by_mm};
+            (*j)["half_width_mm"] = s.half_width_mm;
+            break;
+        case RegionShape::k_polygon: {
+            (*j)["shape"] = "polygon";
+            json pts = json::array();
+            for (std::uint32_t i = 0; i < s.point_count; ++i) {
+                RegionPoint const& p = points.at(s.first_point + i);
+                pts.push_back({p.x_mm, p.y_mm});
+            }
+            (*j)["points_mm"] = pts;
+            break;
+        }
+    }
+}
+
+json spawnZoneToJson(SpawnZone const& z, std::vector<RegionPoint> const& points,
+                     ZonePlacement const& placement) {
+    json j;
+    planShapeToJson(z.footprint, points, &j);
+    j["team"] = static_cast<std::int64_t>(z.team_id);
+    if (placement.mirror) j["mirror"] = true;
+    return j;
+}
+
+json objectiveToJson(MapObjective const& o) {
+    json j;
+    switch (o.kind) {
+        case ObjectiveKind::k_flag_stand:
+            j["kind"] = "flag_stand";
+            break;
+    }
+    j["team"] = static_cast<std::int64_t>(o.team_id);
+    j["position_mm"] = {o.x_mm, o.y_mm, o.z_mm};
+    return j;
+}
+
 json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
                   RegionPlacement const& placement) {
     json j;
-    switch (r.shape) {
-        case RegionShape::k_circle:
-            j["shape"] = "circle";
-            break;
-        case RegionShape::k_wall:
-            j["shape"] = "wall";
-            break;
-        case RegionShape::k_polygon:
-            j["shape"] = "polygon";
-            break;
-    }
+    planShapeToJson(planShapeOf(r), points, &j);
     j["sign"] = r.sign == RegionSign::k_void ? "void" : "solid";
     switch (r.extent) {
         case RegionExtent::k_layer_gap:
@@ -731,26 +899,6 @@ json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
     if (r.extent != RegionExtent::k_layer_gap) {
         j["z_min_mm"] = r.z_min_mm;
         j["z_max_mm"] = r.z_max_mm;
-    }
-    switch (r.shape) {
-        case RegionShape::k_circle:
-            j["center_mm"] = {r.center_x_mm, r.center_y_mm};
-            j["radius_mm"] = r.radius_mm;
-            break;
-        case RegionShape::k_wall:
-            j["from_mm"] = {r.ax_mm, r.ay_mm};
-            j["to_mm"] = {r.bx_mm, r.by_mm};
-            j["half_width_mm"] = r.half_width_mm;
-            break;
-        case RegionShape::k_polygon: {
-            json pts = json::array();
-            for (std::uint32_t i = 0; i < r.point_count; ++i) {
-                RegionPoint const& p = points.at(r.first_point + i);
-                pts.push_back({p.x_mm, p.y_mm});
-            }
-            j["points_mm"] = pts;
-            break;
-        }
     }
     if (!placement.mirror) j["mirror"] = false;
     return j;
@@ -809,6 +957,23 @@ ManifestSpec parseManifest(std::string const& json_text) {
             placement.mirror = optBool(r, "mirror", true, "region.mirror");
             spec.region_placements.push_back(placement);
         }
+    }
+
+    if (doc.contains("spawn_zones")) {
+        json const& zones = doc.at("spawn_zones");
+        if (!zones.is_array()) fail("manifest.spawn_zones must be an array");
+        for (json const& z : zones) {
+            spec.spawn_zones.push_back(parseSpawnZone(z, &spec.region_points));
+            ZonePlacement placement;
+            placement.mirror = optBool(z, "mirror", false, "spawn_zone.mirror");
+            spec.zone_placements.push_back(placement);
+        }
+    }
+
+    if (doc.contains("objectives")) {
+        json const& objectives = doc.at("objectives");
+        if (!objectives.is_array()) fail("manifest.objectives must be an array");
+        for (json const& o : objectives) spec.objectives.push_back(parseObjective(o));
     }
 
     return spec;
@@ -879,6 +1044,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     if (spec.region_placements.size() != spec.regions.size()) {
         fail("bake: " + std::to_string(spec.region_placements.size()) + " region placements for " +
              std::to_string(spec.regions.size()) + " regions");
+    }
+    if (spec.zone_placements.size() != spec.spawn_zones.size()) {
+        fail("bake: " + std::to_string(spec.zone_placements.size()) + " zone placements for " +
+             std::to_string(spec.spawn_zones.size()) + " spawn zones");
     }
 
     std::uint32_t const width = images[0].width;
@@ -1030,6 +1199,9 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points);
     validateRegions(map);
+    map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
+    map.objectives = spec.objectives;
+    validateSpawnZones(map);
     buildRegionIndex(&map);  // must run last: the mirrored grid is the final extent
 
     return map;
@@ -1170,6 +1342,22 @@ std::string serializeManifest(ManifestSpec const& spec) {
         }
         doc["regions"] = regions;
     }
+
+    if (!spec.spawn_zones.empty()) {
+        json zones = json::array();
+        for (std::size_t i = 0; i < spec.spawn_zones.size(); ++i) {
+            ZonePlacement const placement =
+                i < spec.zone_placements.size() ? spec.zone_placements[i] : ZonePlacement{};
+            zones.push_back(spawnZoneToJson(spec.spawn_zones[i], spec.region_points, placement));
+        }
+        doc["spawn_zones"] = zones;
+    }
+
+    if (!spec.objectives.empty()) {
+        json objectives = json::array();
+        for (MapObjective const& o : spec.objectives) objectives.push_back(objectiveToJson(o));
+        doc["objectives"] = objectives;
+    }
     return doc.dump(2);
 }
 
@@ -1209,6 +1397,9 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.placements.assign(map.structures.size(), StructurePlacement{});
     spec.regions = map.regions;
     spec.region_placements.assign(map.regions.size(), RegionPlacement{});
+    spec.spawn_zones = map.spawn_zones;
+    spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
+    spec.objectives = map.objectives;
     spec.region_points = map.region_points;
 
     std::ofstream file((std::filesystem::path(out_dir) / (name + ".json")).string(),

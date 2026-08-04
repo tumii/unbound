@@ -137,7 +137,7 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
 
     // POST /config splits the edit across the six active (here: "default")
     // domain files; the merged view round-trips through the normal loader.
-    GameConfig const loaded = loadGameConfigFromDomains(config_dir, std::nullopt);
+    GameConfig const loaded = loadGameConfigFromDomains(config_dir);
     EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
     EXPECT_EQ(loaded.window_width, 1280);  // typo kept the default
 
@@ -238,7 +238,7 @@ TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
         auto const active = httpRequest(port, "POST", "/configs/active", "input = myname\n");
         ASSERT_TRUE(active.has_value());
         EXPECT_NE(active->find("200 OK"), std::string::npos);
-        GameConfig const merged = loadGameConfigFromDomains(config_dir, std::nullopt);
+        GameConfig const merged = loadGameConfigFromDomains(config_dir);
         EXPECT_EQ(merged.bind_jump.primary, "F1");
 
         // A name that fails the grammar, or an unknown domain, or a name

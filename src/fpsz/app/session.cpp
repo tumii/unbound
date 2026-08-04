@@ -702,26 +702,24 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
     explosion_buffer->publish(world.explosions);
 }
 
-void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                      SnapshotBuffer<LocalPlayerView>* state_buffer,
-                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      SnapshotBuffer<IdentityRequest>* identity_buffer,
-                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                      SnapshotBuffer<TeamRequest>* team_buffer,
-                      SnapshotBuffer<ChatRequest>* chat_buffer,
-                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                      SnapshotBuffer<MatchViewState>* match_buffer,
-                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SnapshotBuffer<NetworkPing>* ping_buffer,
-                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      bool bot_teams) {
+void runPhysicsThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules, bool bot_teams) {
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
@@ -763,6 +761,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     GameServer server(*map, makeWorld(initial_state, initial_slice, *map, bot_rng, bot_teams),
                       k_history_capacity);
     server.setModeRules(mode_rules);
+    // Every session joins bodiless: makeWorld's ego is removed again right
+    // here, and the app's join funnel (team -> loadout -> spawn) is what builds
+    // the first body. Nothing else may.
+    server.assignSpectator(k_ego_agent_id);
     std::uint64_t last_processed_request_id = 0;
     // The session's current movement mode, driven by the constraint_buffer
     // channel below and preserved across respawn rebuilds. Starts clamped to
@@ -771,10 +773,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::uint64_t last_constraint_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
+    std::uint64_t last_suicide_request_id = 0;
     // The ego's accepted team, mirrored from the server. Local play rebuilds
     // the whole GameServer on respawn, so this is what carries the choice (and
-    // the spectator sentinel) across that rebuild.
-    std::uint8_t session_team = 0;
+    // the spectator sentinel) across that rebuild. Starts spectating: a session
+    // has no body until the join funnel picks a team.
+    std::uint8_t session_team = k_spectator_team;
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -848,12 +852,17 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             WorldState world =
                 makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng, bot_teams);
             world.constraint = session_constraint;
+            // The team outlives the body everywhere else (it is kept per stable
+            // id); a whole-server rebuild has to carry it across by hand --
+            // stamped on the ego BEFORE the server reads the world, so the
+            // rebuild is never mistaken for a team switch (which destroys the
+            // body it just built).
+            for (PlayerState& agent : world.agents) {
+                if (agent.agent_id == k_ego_agent_id) agent.team_id = session_team;
+            }
             server = GameServer(*map, std::move(world), k_history_capacity);
             server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
-            // The team outlives the body everywhere else (it is kept per stable
-            // id); a whole-server rebuild has to re-apply it by hand.
-            (void)server.assignTeam(k_ego_agent_id, session_team);
-            scheduled_explosions.clear();  // fresh world: projectile ids reset
+            scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
             publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
                          projectile_buffer, explosion_buffer);
@@ -883,6 +892,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 (void)server.assignTeam(k_ego_agent_id, team_request.team_id);
             }
             session_team = server.teamOf(k_ego_agent_id);
+        }
+
+        // Suicide ("die and re-pick"): local play is its own authority, so the
+        // kill goes straight into the GameServer and lands on the next tick
+        // through the ordinary death path.
+        SuicideRequest const suicide_request = suicide_buffer->read();
+        if (suicide_request.request_id != 0 &&
+            suicide_request.request_id != last_suicide_request_id) {
+            last_suicide_request_id = suicide_request.request_id;
+            (void)server.killAgent(k_ego_agent_id);
         }
 
         // Chat: local play is its own server, so the line takes the same
@@ -1045,6 +1064,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<IdentityRequest>* identity_buffer,
                    SnapshotBuffer<ConstraintRequest>* constraint_buffer,
                    SnapshotBuffer<TeamRequest>* team_buffer,
+                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
                    SnapshotBuffer<ChatRequest>* chat_buffer,
                    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
                    SnapshotBuffer<MatchViewState>* match_buffer,
@@ -1084,6 +1104,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
+    // The host's own ego joins bodiless like anyone else: makeWorld's ego is
+    // removed again here and the join funnel (team -> loadout -> spawn) is what
+    // builds the first body.
+    host.requestLocalSpectate();
     host.setLocalIdentity(toPlayerInfoData(local_identity));
     // Server-browser visibility: answered out-of-band at the transport, so a
     // Play-tab query never touches the served session. The host counts as a
@@ -1096,6 +1120,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_constraint_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
+    std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_marker_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
@@ -1153,6 +1178,15 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             } else {
                 (void)host.requestLocalTeam(team_request.team_id);
             }
+        }
+
+        // Suicide: the host is the authority for its own ego, so this takes the
+        // same GameServer death path a joiner's k_suicide_request does.
+        SuicideRequest const suicide_request = suicide_buffer->read();
+        if (suicide_request.request_id != 0 &&
+            suicide_request.request_id != last_suicide_request_id) {
+            last_suicide_request_id = suicide_request.request_id;
+            (void)host.killLocal();
         }
 
         // Chat: the host is the authority here too -- postLocalChat routes the
@@ -1246,6 +1280,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<TeamRequest>* team_buffer,
+                     SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer,
                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
                      SnapshotBuffer<MatchViewState>* match_buffer,
@@ -1353,6 +1388,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
+    std::uint64_t last_suicide_request_id = 0;
     // The ego's team as the host has it, learned from the authoritative
     // scoreboard rows -- a spectator has no body, so no snapshot carries it.
     std::uint8_t session_team = 0;
@@ -1786,6 +1822,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                   : TeamRequestKind::k_join_team;
                 data.team_id = team_request.spectate ? 0 : team_request.team_id;
                 reliable.send(encodeTeamRequest(data));
+            }
+
+            // Suicide: a one-shot like the team pick (a dropped datagram would
+            // leave the player alive with the picker open), so it rides the
+            // reliable sub-stream too. The server owns the kill; the death
+            // reaches us as the next snapshot's missing body.
+            SuicideRequest const suicide_request = suicide_buffer->read();
+            if (suicide_request.request_id != 0 &&
+                suicide_request.request_id != last_suicide_request_id) {
+                last_suicide_request_id = suicide_request.request_id;
+                reliable.send(encodeSuicideRequest());
             }
 
             // Chat: a one-shot like the team pick, so it rides the reliable

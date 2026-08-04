@@ -28,12 +28,39 @@ enum class RegionExtent : std::uint8_t {
     k_z_span = 2,        // absolute world [z_min_mm, z_max_mm]
 };
 
-// One vertex of a polygon region's footprint. Polygon regions index into the
-// shared pool on GameMap::region_points rather than owning their own vector,
-// so Region stays flat.
+// One vertex of a polygon footprint. Polygon shapes index into the shared pool
+// on GameMap::region_points rather than owning their own vector, so every
+// record that names a footprint stays flat.
 struct RegionPoint {
     double x_mm = 0.0;
     double y_mm = 0.0;
+};
+
+// A plan-view footprint on its own: the shape tag plus the fields that shape
+// reads, with no vertical span and no solid/void meaning. THE map's one
+// footprint vocabulary -- anything else placed on the ground plane (a spawn
+// zone, say) names its extent with this rather than a second geometry
+// language. A polygon's vertices live outside the record, indexed by
+// [first_point, first_point + point_count) into GameMap::region_points.
+struct PlanShape {
+    RegionShape shape = RegionShape::k_circle;
+
+    // k_circle: center + radius.
+    double center_x_mm = 0.0;
+    double center_y_mm = 0.0;
+    double radius_mm = 0.0;
+
+    // k_wall: a thick segment from (ax_mm, ay_mm) to (bx_mm, by_mm),
+    // half_width_mm to either side plus round caps at the ends.
+    double ax_mm = 0.0;
+    double ay_mm = 0.0;
+    double bx_mm = 0.0;
+    double by_mm = 0.0;
+    double half_width_mm = 0.0;
+
+    // k_polygon: vertex range into GameMap::region_points, a simple polygon.
+    std::uint32_t first_point = 0;
+    std::uint32_t point_count = 0;
 };
 
 // An analytic plan-view shape that overrides base solidity (from layer
@@ -74,5 +101,40 @@ struct Region {
     std::uint32_t first_point = 0;
     std::uint32_t point_count = 0;
 };
+
+// A region's footprint alone. Region spells the same fields inline (its record
+// is flat, and on-disk), so this is the one adapter between the two -- every
+// footprint query takes a PlanShape and reads a Region through here.
+[[nodiscard]] constexpr PlanShape planShapeOf(Region const& r) {
+    return PlanShape{
+        .shape = r.shape,
+        .center_x_mm = r.center_x_mm,
+        .center_y_mm = r.center_y_mm,
+        .radius_mm = r.radius_mm,
+        .ax_mm = r.ax_mm,
+        .ay_mm = r.ay_mm,
+        .bx_mm = r.bx_mm,
+        .by_mm = r.by_mm,
+        .half_width_mm = r.half_width_mm,
+        .first_point = r.first_point,
+        .point_count = r.point_count,
+    };
+}
+
+// The inverse of planShapeOf: writes a footprint back onto a region, leaving
+// its sign/extent/z span untouched.
+constexpr void setPlanShape(Region* r, PlanShape const& s) {
+    r->shape = s.shape;
+    r->center_x_mm = s.center_x_mm;
+    r->center_y_mm = s.center_y_mm;
+    r->radius_mm = s.radius_mm;
+    r->ax_mm = s.ax_mm;
+    r->ay_mm = s.ay_mm;
+    r->bx_mm = s.bx_mm;
+    r->by_mm = s.by_mm;
+    r->half_width_mm = s.half_width_mm;
+    r->first_point = s.first_point;
+    r->point_count = s.point_count;
+}
 
 }  // namespace fpsz

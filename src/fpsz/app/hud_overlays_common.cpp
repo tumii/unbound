@@ -216,4 +216,46 @@ void drawMatchHud(fpsz::MatchHudView const& match, int window_width, int window_
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
+void drawJoinPrompt(JoinPrompt const& prompt, int window_width, int window_height) {
+    if (!prompt.show) return;
+
+    SDL_FColor const accent = prompt.tone == JoinPromptTone::k_step
+                                  ? fpsz::k_join_prompt_step_color
+                                  : fpsz::k_join_prompt_resting_color;
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f,
+               static_cast<float>(window_height) * fpsz::k_join_prompt_screen_y),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowBgAlpha(fpsz::k_join_prompt_bg_alpha);
+    // NoInputs: the window floats over the bird's-eye map, and a spawn pick is a
+    // click on that map -- it must never be the prompt that swallows it.
+    ImGui::Begin("JoinPrompt", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
+    ImGui::SetWindowFontScale(fpsz::k_join_prompt_title_scale);
+    ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.title);
+    ImGui::SetWindowFontScale(1.0f);
+    if (prompt.step > 0) {
+        ImGui::TextColored(
+            ImVec4(fpsz::k_join_prompt_hint_color.r, fpsz::k_join_prompt_hint_color.g,
+                   fpsz::k_join_prompt_hint_color.b, 1.0f),
+            "step %u of %u", static_cast<unsigned>(prompt.step),
+            static_cast<unsigned>(k_join_prompt_step_count));
+    }
+    ImGui::Separator();
+    // A prompt with no key to press (the out-of-zone refusal) is all action.
+    if (prompt.keys[0] != '\0') {
+        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.keys);
+        ImGui::SameLine();
+    }
+    ImGui::TextUnformatted(prompt.action);
+    if (prompt.aside_keys[0] != '\0') {
+        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.aside_keys);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(prompt.aside_action);
+    }
+    ImGui::End();
+}
+
 }  // namespace fpsz::app

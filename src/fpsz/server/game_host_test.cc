@@ -514,6 +514,46 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     EXPECT_EQ(*joiner_body(), 1);
 }
 
+// The join funnel picks a team BEFORE the spawn point, so the pick reaches the
+// host while the joiner still has no agent id. The host holds it and applies it
+// at addAgent -- and that team, not 0, is what places the first spawn.
+TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+
+    ReliableStream peer_stream;
+    std::int64_t peer_now_ticks = 0;
+    auto const pump = [&] {
+        for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(++peer_now_ticks)) {
+            link.client().send(std::move(dg));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+    };
+
+    link.client().send(encodeHello());
+    for (int t = 0; t < 20; ++t) pump();
+    // The funnel's order: team first, spawn second.
+    peer_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    for (int t = 0; t < 20; ++t) pump();
+    EXPECT_EQ(host.state().agents.size(), 1u) << "a team pick alone must not spawn anyone";
+
+    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+    for (int t = 0; t < 20; ++t) pump();
+    ASSERT_EQ(host.state().agents.size(), 2u);
+    PlayerState const& joiner = host.state().agents.back();
+    EXPECT_NE(joiner.agent_id, k_ego_agent_id);
+    EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
+}
+
 // End-to-end team mode: the whole path from server config's rules through
 // team assignment, friendly-fire suppression, per-team kill scoring, and the
 // k_match_state broadcast -- exercised together for the first time (a real
@@ -853,12 +893,16 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
     host_says(ChatScope::k_all, "everyone hears this");
     EXPECT_TRUE(peer_heard("everyone hears this"));
 
-    // A spectating joiner still sees all-chat -- and not the host's team chat.
+    // A spectating joiner sees all-chat AND every team's chat -- the
+    // deliberate asymmetry (GameServer::chatVisibleTo): a spectator is a
+    // permitted recipient of every team scope, unlike a player who is gated
+    // to its own.
     peer_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
     for (int i = 0; i < 4; ++i) pump();
-    host_says(ChatScope::k_team, "still team only");
+    host_says(ChatScope::k_team, "now visible to the spectator");
     host_says(ChatScope::k_all, "a spectator hears this");
-    EXPECT_FALSE(peer_heard("still team only"));
+    EXPECT_TRUE(peer_heard("now visible to the spectator"))
+        << "a spectator reads every team's chat";
     EXPECT_TRUE(peer_heard("a spectator hears this")) << "a spectator must see all-chat";
 }
 
@@ -1337,6 +1381,78 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
         EXPECT_EQ(client.match_state->team_count, 2);
         EXPECT_EQ(client.match_state->queue, expected_ladder)
             << "the ladder must reach a client in the server's own registration order";
+    }
+}
+
+// "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body
+// (and nobody else's) through the server's ordinary death path, counting a
+// death; the joiner then respawns through the picker like any other death.
+TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+    auto const has_body = [&](std::uint64_t id) {
+        return std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                           [&](PlayerState const& a) { return a.agent_id == id; });
+    };
+    ASSERT_TRUE(has_body(my_id));
+
+    ReliableStream peer_stream;
+    peer_stream.send(encodeSuicideRequest());
+    for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(1)) {
+        link.client().send(std::move(dg));
+    }
+    link.advance();
+    host.poll();
+    host.tick();
+
+    EXPECT_FALSE(has_body(my_id)) << "the server owns the kill";
+    EXPECT_TRUE(has_body(k_ego_agent_id)) << "nobody else dies with it";
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == my_id) EXPECT_EQ(e.deaths, 1);
+        if (e.agent_id == k_ego_agent_id) EXPECT_EQ(e.kills, 0);
+    }
+
+    // And the ordinary spawn path brings it back.
+    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 1000, 0}));
+    link.advance();
+    host.poll();
+    host.tick();
+    EXPECT_TRUE(has_body(my_id));
+}
+
+// The host's own suicide takes the same authoritative path (no local body
+// removal), leaving its joiner untouched.
+TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    ASSERT_TRUE(host.killLocal());
+    EXPECT_FALSE(host.killLocal()) << "already dying";
+    host.tick();
+
+    auto const has_body = [&](std::uint64_t id) {
+        return std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                           [&](PlayerState const& a) { return a.agent_id == id; });
+    };
+    EXPECT_FALSE(has_body(k_ego_agent_id));
+    EXPECT_TRUE(has_body(my_id));
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) EXPECT_EQ(e.deaths, 1);
     }
 }
 

@@ -452,5 +452,13 @@ TEST(MessagesTest, JoinRefusalRoundTripsAndRejectsAnUnknownReason) {
     EXPECT_THROW(decodeJoinRefused({datagram[0]}), std::runtime_error);  // truncated
 }
 
+// The suicide request carries nothing but its type -- who is asking is the
+// transport's PeerId.
+TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {
+    std::vector<std::byte> const datagram = encodeSuicideRequest();
+    ASSERT_EQ(messageType(datagram), MessageType::k_suicide_request);
+    EXPECT_EQ(datagram.size(), 1u);
+}
+
 }  // namespace
 }  // namespace fpsz

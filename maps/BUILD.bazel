@@ -24,8 +24,9 @@ genrule(
 )
 
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
-# as one vertical cavern side, a half-height divider, and a converging rim --
-# every region/renderer feature exactly once. See maps/testbed_source/gen_testbed.py.
+# as one vertical cavern side, a half-height divider, a converging rim, and one
+# spawn zone per duelist team -- every map feature exactly once. See
+# maps/testbed_source/gen_testbed.py.
 genrule(
     name = "testbed_fpsmap_gen",
     srcs = glob(["testbed_source/**"]),

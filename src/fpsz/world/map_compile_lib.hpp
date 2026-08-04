@@ -60,6 +60,15 @@ struct RegionPlacement {
     bool mirror = true;  // false opts this region out of mirror copying
 };
 
+// One spawn zone's placement flag, parallel to ManifestSpec::spawn_zones.
+// Mirroring is OPT-IN here (it is opt-out for structures/regions): a team
+// binding is not symmetric, so reflecting a team's zone onto the other half of
+// a mirrored map would put that team on both sides. Only an unbound (team 0)
+// zone usually wants it.
+struct ZonePlacement {
+    bool mirror = false;
+};
+
 // A parsed manifest: geometry and per-layer decode parameters, no pixel data.
 struct ManifestSpec {
     std::string name;
@@ -73,7 +82,10 @@ struct ManifestSpec {
     std::vector<StructurePlacement> placements;  // one per structure, same order
     std::vector<Region> regions;
     std::vector<RegionPlacement> region_placements;  // one per region, same order
-    std::vector<RegionPoint> region_points;          // shared pool, polygon regions index into it
+    std::vector<SpawnZone> spawn_zones;
+    std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
+    std::vector<MapObjective> objectives;        // no logic reads these yet; every map's is empty
+    std::vector<RegionPoint> region_points;      // shared pool, polygon footprints index into it
 };
 
 // One decoded heightmap image: raw 16-bit samples, row-major with row 0 at the

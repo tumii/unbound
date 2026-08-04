@@ -75,9 +75,9 @@ engine decision resolved 2026-07: no external engine).
    heightmap** (buildings/half-pipes/caves; needs the map-representation
    review — see ISSUES backlog) to experience in first person.
 6. **Game modes** — the general construct (modes + options, teams, scoring,
-   phases, spectators, chat, map-side mode data), landing `roam` and `duel`
-   first; see [PLAN-game-modes.md](PLAN-game-modes.md) and the gametypes CSV
-   above.
+   phases, spectators, chat, map-side mode data) is **landed**, with `roam`,
+   `duel` and `tdm` playable; see STATUS.md and the gametypes CSV above. The
+   remaining modes are a scoring rule plus map-side objects each (ISSUES.md).
 7. **More weapons / suits** — explicitly last; the current set suffices for
    testing until then.
 

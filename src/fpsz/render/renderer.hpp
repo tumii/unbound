@@ -12,6 +12,7 @@
 #include "src/fpsz/physics/suit.hpp"
 #include "src/fpsz/physics/weapon.hpp"
 #include "src/fpsz/render/visuals.hpp"
+#include "src/fpsz/render3d/spawn_zone_mesh.hpp"
 #include "src/fpsz/world/map_data.hpp"
 
 namespace fpsz {
@@ -158,7 +159,24 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 // a yellow crosshair with a preview line out to the current mouse position. The
 // remembered/selected spawn marker (and other players') is a screen-space
 // overlay drawn by the caller, so it is NOT drawn here.
+// `zones` (null = none) paints the map's spawn zones over the terrain, under
+// the pick crosshair -- see drawSpawnZonesBirdsEye.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y);
+                      Vec3d const* spawn_point, float mouse_x, float mouse_y,
+                      std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
+                      std::uint8_t viewer_team = 0);
+
+// Paints each authored spawn zone's plan-view footprint over the birds-eye
+// terrain: an OPAQUE fill in its team's colour (render/visuals.hpp's palette,
+// dimmed for a zone `viewer_team` may not use) plus its outline. `fills` is the
+// SAME geometry the 3D path drapes over the ground (render3d/spawn_zone_mesh.hpp
+// -- one tessellation for both paths), built once per map by the caller; only
+// its plan-view x/y is read here. Call after drawBirdsEyeView, before the
+// screen-space markers: this view has no depth buffer, so draw ORDER is what
+// makes the zones an always-on-top overlay (the 3D path's own pipeline turns
+// depth off for the same reason). Picker screen only, like that pass.
+void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+                            std::vector<render3d::SpawnZoneFill> const& fills,
+                            std::uint8_t viewer_team);
 
 }  // namespace fpsz

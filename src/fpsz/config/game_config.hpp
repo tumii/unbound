@@ -167,11 +167,9 @@ struct GameConfig {
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
     // open, gameplay input and mouselook capture are suppressed.
     Binding bind_open_menu{"Escape", ""};
-    // Opens the map-select (respawn) screen while playing -- same screen K
-    // has always opened. Pressed AGAIN once there (app_mode already
-    // k_birds_eye_select_spawn) with a remembered spawn set, it confirms that
-    // remembered spawn instead of opening anything -- so double-tapping this
-    // key quick-respawns at the last spot with no mouse click.
+    // "Die and re-pick": kills the ego (server-authoritatively, an ordinary
+    // death) and opens the map-select screen bind_map opens, at whichever join
+    // step is then owed. With no body it only opens the screen.
     Binding bind_respawn{"K", ""};
     // Opens the SAME map-select screen while alive and playing, WITHOUT killing
     // the ego: confirming there updates the NEXT spawn point/loadout (and
@@ -287,13 +285,24 @@ std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir)
 void writeActiveSelection(std::string const& dir,
                           std::map<ConfigSection, std::string> const& selection);
 
-// Loads all six domains from `dir` into one merged GameConfig. Each domain
-// resolves its file via `dir`/active.cfg, unless `config_set_override` names
-// one config for all six domains at once (the `--config-set` CLI flag).
-// Missing/malformed per-domain files warn and keep that domain's defaults,
-// same spirit as loadGameConfig.
+// The `--config <name>` CLI flag's write-through: selects `name` for all six
+// domains in `dir`/active.cfg (writeActiveSelection), so every path that
+// resolves config purely off active.cfg -- the loaded session, the in-game
+// settings menu, the browser panel -- agrees on the same selection from then
+// on. An invalid `name` (isValidConfigName) leaves any existing active.cfg
+// untouched and returns false, so a typo can never clobber the user's prior
+// selection.
+bool writeActiveSelectionForName(std::string const& dir, std::string const& name);
+
+// Loads all six domains from `dir` into one merged GameConfig, each domain
+// resolved via `dir`/active.cfg. A resolved name whose file is missing falls
+// back to `default.<domain>.cfg`, and if that's missing too, to schema
+// defaults; malformed files warn and keep that domain's defaults, same
+// spirit as loadGameConfig. The k_player domain mints and persists a FRESH
+// player_uid (rather than inheriting default's) whenever it falls back to
+// default.player.cfg, so a newly-named config gets its own stable identity
+// from its first launch onward instead of sharing default's.
 GameConfig loadGameConfigFromDomains(std::string const& dir,
-                                     std::optional<std::string> const& config_set_override,
                                      std::vector<std::string>* warnings = nullptr);
 
 }  // namespace fpsz

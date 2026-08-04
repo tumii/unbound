@@ -58,6 +58,7 @@ enum class MessageType : std::uint8_t {
     k_chat_line = 27,            // server -> recipients: from_agent + scope + text (reliable)
     k_match_event = 28,          // server -> clients: one match announcement (reliable)
     k_join_refused = 29,         // server -> client: your join was declined, and why
+    k_suicide_request = 30,      // client -> server: kill my body now (reliable, no payload)
     k_num_messages,              // always keep unnumbered at back
 };
 
@@ -261,6 +262,12 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 // One-shot by nature -- nothing later restates it, so it must not be dropped.
 // Decode rejects an unknown kind byte or a truncated payload outright.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
+// A client asking the server to kill its own body ("die and re-pick"): payload-
+// free, since who is asking is the transport's PeerId. Send it through
+// net/reliable_stream -- a one-shot whose loss would leave the player alive and
+// staring at the picker. The server applies it through the ordinary death path
+// (GameServer::killAgent), so a suicide counts exactly like any other death.
+std::vector<std::byte> encodeSuicideRequest();
 // The server's answer to a join it will not serve (see JoinRefusalReason).
 // Unreliable like the Hello it answers: the client keeps Helloing, so a lost
 // refusal is simply re-sent on the next attempt. Decode rejects an unknown
