@@ -1,0 +1,1643 @@
+#include "src/unbound/physics/physics_world.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdlib>
+#include <vector>
+
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+// A tiny flat map, just enough for step()-level tests that don't care
+// about terrain shape.
+GameMap makeFlatTestMap() {
+    GameMap map;
+    map.width_m = 100.0;
+    map.depth_m = 100.0;
+    map.cell_size_m = 50.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
+    return map;
+}
+
+// A linear, tilted plane: height(x,y) = 0.05*x + 0.08*y (meters, x/y in
+// meters). The gradient has *both* x and y components, so a slice along
+// pure x will experience a real sideways (y-direction) slope force --
+// exactly the case that drifted the player off the line before the
+// position/velocity projection fix.
+GameMap makeTiltedTestMap() {
+    GameMap map;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
+    // Steep on purpose: a gentle slope's per-tick tangential nudge from
+    // gravity is small enough that stiction (intentionally strong below
+    // 3 m/s, to kill residual creep) can legitimately hold the player at
+    // rest -- that's correct behavior, not a bug, but it would make this
+    // test's "did it actually move" sanity check meaningless.
+    constexpr double k_slope_x = 1.5;
+    constexpr double k_slope_y = 2.0;
+    double const normal_len = std::sqrt(k_slope_x * k_slope_x + k_slope_y * k_slope_y + 1.0);
+    for (int iy = 0; iy < 3; ++iy) {
+        double const y = -100.0 + iy * 100.0;
+        for (int ix = 0; ix < 3; ++ix) {
+            double const x = -100.0 + ix * 100.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope_x * x + k_slope_y * y);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope_x / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = static_cast<float>(-k_slope_y / normal_len);
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+// A linear plane tilted purely in x: height(x,y) = kSlope*x. Unlike
+// MakeTiltedTestMap (whose gradient has both x and y components, on
+// purpose, to test the slice-projection fix), a slice exactly along x
+// here experiences a slope force *entirely* within the slice -- no
+// cross-coupling into y to muddy an uphill-vs-downhill comparison.
+GameMap makeXTiltedTestMap() {
+    GameMap map;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
+    constexpr double k_slope = 0.3;
+    double const normal_len = std::sqrt(k_slope * k_slope + 1.0);
+    for (int iy = 0; iy < 3; ++iy) {
+        for (int ix = 0; ix < 3; ++ix) {
+            double const x = -100.0 + ix * 100.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+// A smooth, parabolic half-pipe: height(x,y) = kUShapeCoeff*x^2 (meters),
+// flat in y -- for testing energy conservation as gravity carries the
+// player through a direction change rather than just down one constant
+// slope. Deliberately curved rather than a sharp V: a kinked trough has
+// a *discontinuous* normal right at the bottom, exactly where speed (and
+// therefore the impact dissipated by resolveImpactVelocity if the
+// integrator's straight-line step over one tick doesn't land exactly on
+// the new slope) peaks -- a real half-pipe doesn't have a seam, and
+// testing against one would conflate "skiing friction is too high" with
+// "the test track itself has an artificial energy sink".
+constexpr double k_u_shape_coeff = 0.0125;  // height(40m) = 20m
+
+GameMap makeUShapedTestMap() {
+    GameMap map;
+    map.width_m = 160.0;
+    map.depth_m = 20.0;
+    map.cell_size_m = 2.0;
+    constexpr int k_grid_width = 81;  // -80..80m in 2m steps
+    constexpr int k_grid_height = 3;
+    MapLayer layer;
+    layer.grid_width = k_grid_width;
+    layer.grid_height = k_grid_height;
+    layer.heights_m.resize(k_grid_width * k_grid_height);
+    layer.normals_xyz_m.resize(k_grid_width * k_grid_height * 3);
+    for (int iy = 0; iy < k_grid_height; ++iy) {
+        for (int ix = 0; ix < k_grid_width; ++ix) {
+            double const x = -80.0 + ix * 2.0;
+            double const slope = 2.0 * k_u_shape_coeff * x;  // dheight/dx
+            double const normal_len = std::sqrt(slope * slope + 1.0);
+            std::size_t const idx = static_cast<std::size_t>(iy) * k_grid_width + ix;
+            layer.heights_m[idx] = static_cast<float>(k_u_shape_coeff * x * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+double speedMag(Vec3<Speed> const& v) { return magnitude(v).numerical_value_in(mm / s); }
+
+Vec3<double> cross(Vec3<double> const& a, Vec3<double> const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+// Builds a velocity hitting `normal` at sin(impact angle)=sin_impact
+// (0=grazing, 1=head-on), moving in the `tangent` direction tangentially.
+// `normal` and `tangent` must be orthogonal unit vectors; speed is mm/s.
+// (sin_impact, not `s`, to avoid shadowing the `s` second-unit symbol.)
+Vec3<Speed> makeImpactVelocity(Vec3<double> const& normal, Vec3<double> const& tangent,
+                               double speed, double sin_impact) {
+    double const cos_theta = std::sqrt(std::max(0.0, 1.0 - sin_impact * sin_impact));
+    return tangent * (speed * cos_theta * mm / s) - normal * (speed * sin_impact * mm / s);
+}
+
+struct Surface {
+    Vec3<double> normal;
+    Vec3<double> tangent;  // orthogonal to normal
+};
+
+std::vector<Surface> testSurfaces() {
+    Vec3<double> const diagonal_normal = normalized(Vec3<double>{1.0, 2.0, 3.0});
+    return {
+        {Vec3<double>{0, 0, 1}, Vec3<double>{1, 0, 0}},              // flat ground
+        {Vec3<double>{1, 0, 0}, Vec3<double>{0, 0, 1}},              // a vertical wall
+        {normalized(Vec3<double>{1, 0, 1}), Vec3<double>{0, 1, 0}},  // 45-degree slope
+        {diagonal_normal,
+         normalized(cross(diagonal_normal, Vec3<double>{0, 1, 0}))},  // arbitrary 3D
+    };
+}
+
+}  // namespace
+
+// The bug this guards against: summing speed deltas directly across
+// orthogonal velocity components can produce a resultant speed *larger*
+// than the incoming speed at intermediate impact angles -- i.e. landing
+// could make you faster. This sweeps angles, speeds, and surface orientations
+// (including non-axis-aligned 3D normals, which can't be checked visually
+// in this 2D-rendered PoC) to verify that never happens.
+TEST(ResolveImpactVelocityTest, NeverIncreasesSpeed) {
+    std::vector<double> const speeds = {10.0, 100.0, 1000.0, 5000.0, 20000.0};
+
+    for (Surface const& surface : testSurfaces()) {
+        for (double speed : speeds) {
+            for (int i = 0; i <= 20; ++i) {
+                double const s = static_cast<double>(i) / 20.0;  // sweep 0..1
+                Vec3<Speed> const incoming =
+                    makeImpactVelocity(surface.normal, surface.tangent, speed, s);
+                Vec3<Speed> const result = resolveImpactVelocity(incoming, surface.normal);
+
+                double const incoming_speed = speedMag(incoming);
+                double const result_speed = speedMag(result);
+                EXPECT_LE(result_speed, incoming_speed + 1e-6)
+                    << "speed increased after impact: s=" << s
+                    << " incoming_speed=" << incoming_speed << " result_speed=" << result_speed;
+            }
+        }
+    }
+}
+
+TEST(ResolveImpactVelocityTest, HeadOnImpactRetainsExactlyTheBounceFraction) {
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<Speed> const incoming{0 * mm / s, 0 * mm / s,
+                               -1000.0 * mm / s};  // straight down: pure perpendicular impact
+
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
+
+    EXPECT_NEAR(speedMag(result), 1000.0 * k_impact_bounce_fraction, 1e-6);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.y, 1e-6 * mm / s);
+    EXPECT_GT(result.z, 0.0 * mm / s);  // bounced back outward, along +normal
+}
+
+TEST(ResolveImpactVelocityTest, NotMovingIntoSurfaceIsUnchanged) {
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<Speed> const incoming{500.0 * mm / s, 0.0 * mm / s,
+                               100.0 * mm / s};  // moving away from the surface
+
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
+
+    EXPECT_DOUBLE_EQ(result.x.numerical_value_in(mm / s), incoming.x.numerical_value_in(mm / s));
+    EXPECT_DOUBLE_EQ(result.y.numerical_value_in(mm / s), incoming.y.numerical_value_in(mm / s));
+    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), incoming.z.numerical_value_in(mm / s));
+}
+
+TEST(ResolveImpactVelocityTest, GrazingImpactPreservesMostSpeed) {
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<double> const tangent{1, 0, 0};
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 5000.0, 0.02);  // near-grazing
+
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
+
+    EXPECT_GT(speedMag(result), 5000.0 * 0.95);
+}
+
+TEST(ResolveImpactVelocityTest, PreservesTangentialDirection) {
+    Vec3<double> const normal{0, 0, 1};
+    Vec3<double> const tangent{0, 1, 0};
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 4000.0, 0.5);
+
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
+
+    EXPECT_GT(result.y, 0.0 * mm / s);  // still along +tangent, not flipped/rotated
+    EXPECT_QUANTITY_NEAR(0 * mm / s, result.x, 1e-6 * mm / s);
+}
+
+TEST(ResolveImpactVelocityTest, WorksForArbitraryThreeDimensionalNormals) {
+    Vec3<double> const normal = normalized(Vec3<double>{1.0, 2.0, 3.0});
+    Vec3<double> const tangent = normalized(cross(normal, Vec3<double>{0, 1, 0}));
+    Vec3<Speed> const incoming = makeImpactVelocity(normal, tangent, 8000.0, 0.6);
+
+    Vec3<Speed> const result = resolveImpactVelocity(incoming, normal);
+
+    EXPECT_LE(speedMag(result), 8000.0 + 1e-6);
+    EXPECT_GT(speedMag(result), 0.0);
+}
+
+// Regression test: a wall hit must never touch vertical (falling)
+// motion. resolveImpactVelocity's tangential plane for a horizontal
+// normal spans both the other horizontal axis *and* all of z, so
+// feeding it the raw 3D velocity would bleed horizontal impact energy
+// into fall speed -- this is the bug behind "sticks to the wall instead
+// of falling".
+TEST(ResolveWallImpactTest, NeverChangesVerticalSpeed) {
+    Vec3<double> const wall_normal{1, 0, 0};
+    std::vector<double> const fall_speeds = {0.0, -10.0, -500.0, -5000.0};
+    std::vector<double> const inward_speeds = {1.0, 100.0, 2000.0, 20000.0};
+
+    for (double vz : fall_speeds) {
+        for (double inward : inward_speeds) {
+            // moving into the wall, falling at vz
+            Vec3<Speed> const incoming{-inward * mm / s, 0.0 * mm / s, vz * mm / s};
+            Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
+            EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), vz)
+                << "inward=" << inward << " vz=" << vz;
+        }
+    }
+}
+
+TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
+    Vec3<double> const wall_normal{1, 0, 0};
+    // into the wall, sliding in y, falling
+    Vec3<Speed> const incoming{-2000.0 * mm / s, 300.0 * mm / s, -500.0 * mm / s};
+
+    Vec3<Speed> const result = resolveWallImpact(incoming, wall_normal);
+
+    // inward speed reduced (bounced/dissipated), not increased
+    EXPECT_GT(result.x, -2000.0 * mm / s);
+    EXPECT_DOUBLE_EQ(result.z.numerical_value_in(mm / s), -500.0);
+    double const rx = result.x.numerical_value_in(mm / s);
+    double const ry = result.y.numerical_value_in(mm / s);
+    EXPECT_LE(std::sqrt(rx * rx + ry * ry), std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
+}
+
+// Regression test: kZeroVelocityThreshold must stay well
+// below gravity's per-tick contribution (kGravity *
+// kPhysicsTickSeconds = 98.1 mm/s), or free-fall starting from rest gets
+// hard-zeroed back to 0 every tick before it can build up any speed --
+// falling in a sawtooth of ~1mm steps forever instead of accelerating.
+TEST(StepTest, FreeFallAcceleratesFromRest) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // 5m up, clear of the ground
+    PlayerInputState const input;                           // nothing held
+
+    for (int i = 0; i < 5; ++i) {
+        state = step(state, input, map, LightSuit{});
+    }
+
+    // 5 ticks of ~-98.1 mm/s each ~= -490 mm/s; generous margin for drag.
+    EXPECT_LT(state.velocity.z, -300 * mm / s);
+}
+
+// Regression test: stiction's extra deceleration doesn't vanish as v->0
+// (that's the point), so naively integrating it for a full tick could
+// decelerate *past* zero into the opposite direction -- then do the same
+// thing in reverse next tick, forever. That shows up as speed toggling
+// at high frequency around zero instead of settling. With the fix
+// (clamping so a tick can't remove more speed than currently exists),
+// this should settle to exactly zero quickly.
+TEST(StepTest, StictionSettlesWithoutOscillating) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.velocity = Vec3<ExactSpeed>{50 * mm / s, 0 * mm / s,
+                                      0 * mm / s};  // small residual creep, no input held
+    PlayerInputState const input;
+
+    for (int i = 0; i < 50; ++i) {
+        state = step(state, input, map, LightSuit{});
+    }
+
+    EXPECT_EQ(state.velocity.x, 0 * mm / s);
+    EXPECT_EQ(state.velocity.y, 0 * mm / s);
+    EXPECT_EQ(state.velocity.z, 0 * mm / s);
+}
+
+// Slice.direction reorients what "left/right" means in world space (so
+// the playable slice through the map can be any angle, not just along
+// the x-axis) without changing the physics itself -- this checks
+// running actually follows it.
+TEST(StepTest, RunningFollowsSliceDirection) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input;
+    input.move_right = true;
+
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};  // "right" now means world +y
+
+    for (int i = 0; i < 50; ++i) {
+        state = step(state, input, map, LightSuit{}, slice);
+    }
+
+    EXPECT_GT(state.position.y, 1000 * mm);
+    EXPECT_QUANTITY_NEAR(0 * mm, state.position.x, 1.0 * mm);
+}
+
+// Regression test for "ego moves visually below or above ground since
+// the ground it is experiencing is not the drawn one": on a plane tilted
+// in *both* x and y, an x-aligned slice still has a real y-direction
+// slope force pushing the player sideways. Without projecting back onto
+// the line every tick, that drifts the player off it -- and the 2D
+// renderer (which only ever draws the ground along the ideal line) goes
+// out of sync with where the player actually is. The slice must be a
+// hard constraint, not just a preferred control direction.
+TEST(StepTest, PositionStaysExactlyOnAngledSlice) {
+    GameMap const map = makeTiltedTestMap();
+    PlayerState state;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 50 * mm};  // just above the tilted surface at (0,0)
+    PlayerInputState const input;  // nothing held -- gravity + the slope do the work
+
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};  // along x, through the origin
+
+    for (int i = 0; i < 200; ++i) {
+        state = step(state, input, map, LightSuit{}, slice);
+        EXPECT_EQ(state.position.y, 0 * mm) << "tick " << i;
+        EXPECT_EQ(state.velocity.y, 0 * mm / s) << "tick " << i;
+    }
+
+    // Sanity check that the slope actually did something (the player
+    // should have slid some distance along x), so this isn't just
+    // trivially passing because nothing moved at all.
+    EXPECT_NE(state.position.x, 0 * mm);
+}
+
+// "Forces primary, gravity always applies, making it harder to go up
+// than down": running uphill
+// (same leg-drive accel as running downhill) must cover less ground in
+// the same time, since gravity's tangential component continuously
+// opposes it, while the same component assists running downhill.
+TEST(StepTest, RunningUphillCoversLessGroundThanDownhill) {
+    GameMap const map = makeXTiltedTestMap();
+    // height(x,y) = 0.3*x, so +x is uphill, -x is downhill.
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+
+    PlayerState uphill;
+    uphill.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState run_uphill;
+    run_uphill.move_right = true;  // along +slice.direction == +x == uphill
+
+    PlayerState downhill;
+    downhill.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState run_downhill;
+    run_downhill.move_left = true;  // -x == downhill
+
+    for (int i = 0; i < 150; ++i) {
+        uphill = step(uphill, run_uphill, map, LightSuit{}, slice);
+        downhill = step(downhill, run_downhill, map, LightSuit{}, slice);
+    }
+
+    EXPECT_LT(mp_units::abs(uphill.position.x), mp_units::abs(downhill.position.x));
+}
+
+// Regression test: skiing must never stiction-stand. Starting from rest
+// with only the ski key held (no movement key, so this is the
+// omnidirectional case, which always gets near-zero friction -- no
+// drive is held, so there's no exploit to gate against), stiction's
+// strong v->0 decel must not be able to overpower gravity's slope pull
+// and hold the player at rest forever -- that would contradict skiing's
+// "no stiction etc." requirement.
+TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
+    GameMap const map = makeXTiltedTestMap();  // height = 0.3*x
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input;
+    input.ski_key_held = true;  // omnidirectional: no movement key held
+
+    for (int i = 0; i < 300; ++i) {
+        state = step(state, input, map, LightSuit{});
+    }
+
+    double const speed =
+        std::sqrt(static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) +
+                  static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) +
+                  static_cast<double>(state.velocity.z.numerical_value_in(mm / s)) *
+                      static_cast<double>(state.velocity.z.numerical_value_in(mm / s)));
+    EXPECT_GT(speed, 100.0) << "stiction held the skiing player at rest";
+}
+
+// Regression: skiing with no direction held -- just gravity -- through a
+// half-pipe should be nearly energy-conserving, like a real frictionless
+// slide, not stalled by full ground friction the moment speed drops
+// below skiMinSpeed ("omni skiing downhill never gets above 0.x m/s",
+// "dead stop going uphill under 8m/s"). Drop from one side and check
+// (a) speed near the bottom is clearly non-trivial and (b) the climb up
+// the far side nearly reaches the starting height (some loss to air
+// drag/the small ski friction coefficient is expected, but it shouldn't
+// be dramatic).
+TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
+    GameMap const map = makeUShapedTestMap();  // height = 0.0125*x^2, bottom at x=0
+    double const start_height_m = 20.0;
+    Millimeters const start_x_mm =
+        static_cast<Millimeters>(-std::sqrt(start_height_m / k_u_shape_coeff) * 1000.0);
+
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{start_x_mm * mm, 0 * mm,
+                                            static_cast<Millimeters>(start_height_m * 1000.0) * mm};
+    PlayerInputState input;
+    input.ski_key_held = true;  // omnidirectional: no movement key held
+
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+
+    double max_speed_near_bottom = 0.0;
+    double max_height_on_far_side_mm = 0.0;
+    for (int i = 0; i < 3000; ++i) {
+        state = step(state, input, map, LightSuit{}, slice);
+        double const speed =
+            std::sqrt(static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.x.numerical_value_in(mm / s)) +
+                      static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.y.numerical_value_in(mm / s)) +
+                      static_cast<double>(state.velocity.z.numerical_value_in(mm / s)) *
+                          static_cast<double>(state.velocity.z.numerical_value_in(mm / s)));
+        if (mp_units::abs(state.position.x) < 3000 * mm) {
+            max_speed_near_bottom = std::max(max_speed_near_bottom, speed);
+        }
+        if (state.position.x > 5000 * mm) {  // clearly on the far side
+            max_height_on_far_side_mm =
+                std::max(max_height_on_far_side_mm,
+                         static_cast<double>(state.position.z.numerical_value_in(mm)));
+        }
+    }
+
+    EXPECT_GT(max_speed_near_bottom, 1000.0) << "speed at the bottom should clearly exceed 1 m/s";
+    // Should climb most of the way back up -- allow real loss to air
+    // drag/ski friction, but it shouldn't be left far short.
+    EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
+}
+
+// --- Dash double-tap window: lives on PlayerInputState (input handling
+// owns it), not as a suit accessor -- step() must actually consult
+// input.dash_double_tap_window, not a hardcoded/suit-derived value. ---
+
+TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // grounded
+    state.timestamp = tickFromNanos(200'000'000);  // 200ms after the first jet press
+    state.last_jet_press = tickFromNanos(0);
+    state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
+
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.move_right = true;                          // a direction must be held too
+    input.dash_double_tap_window = 300'000'000 * ns;  // 300ms -- 200ms elapsed is within it
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9);
+}
+
+// Same elapsed time (200ms) as above, but a window too small to cover
+// it -- confirms step() actually reads the input's own field rather than
+// some other (e.g. hardcoded) value, since shrinking just that field is
+// what flips the outcome.
+TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.timestamp = tickFromNanos(200'000'000);
+    state.last_jet_press = tickFromNanos(0);
+    state.prev_jet_held = false;
+
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.move_right = true;
+    input.dash_double_tap_window = 50'000'000 * ns;  // 50ms -- the 200ms elapsed exceeds this
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_LT(next.velocity.x, LightSuit::dashImpulse() * 0.5);
+}
+
+// --- Weapon switching/cooldown/firing: step() owns all of this (not
+// main.cpp's render loop), so render frame rate can never affect it --
+// see suit.hpp's weaponAvailableForSuit and PlayerState's
+// current_weapon/weapon_cooldown_remaining/prev_fire_held/
+// fire_requested_this_tick fields. ---
+
+TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.current_weapon, WeaponType::k_melee);  // the default
+
+    PlayerInputState input;
+    input.desired_weapon = WeaponType::k_chaingun;  // sidearm: every suit has it
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_weapon, WeaponType::k_chaingun);
+}
+
+TEST(WeaponSwitchTest, IgnoresDesiredWeaponNotAvailableForSuit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerInputState input;
+    input.desired_weapon = WeaponType::k_mortar;  // large slot -- Light has no such slot
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_weapon, WeaponType::k_melee);  // unchanged
+}
+
+// The chaingun is the one automatic weapon: holding fire_held should
+// fire it repeatedly, once per its own cooldown, with no rising-edge
+// gating needed.
+TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.current_weapon = WeaponType::k_chaingun;
+
+    PlayerInputState input;
+    input.fire_held = true;
+    input.desired_weapon = WeaponType::k_chaingun;
+
+    int fire_count = 0;
+    for (int i = 0; i < 30; ++i) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) ++fire_count;
+    }
+
+    // Chaingun's cooldown (66'666'667ns) recovers in ~7 ticks at full
+    // (active-weapon) decay rate, so 30 ticks of continuous holding
+    // should fire it more than once -- proof it actually auto-repeats
+    // rather than firing only on the first tick.
+    EXPECT_GT(fire_count, 1);
+}
+
+// Regression test for the rising-edge gate itself: melee has a *zero*
+// cooldown, so if firing were gated on "cooldown ready" alone (the bug
+// this guards against), holding the mouse down would fire it every
+// single tick, indistinguishable from an automatic weapon. It must only
+// fire once per press.
+TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.current_weapon = WeaponType::k_melee;
+    ASSERT_FALSE(state.prev_fire_held);
+
+    PlayerInputState input;
+    input.fire_held = true;
+    input.desired_weapon = WeaponType::k_melee;
+
+    int fire_count = 0;
+    for (int i = 0; i < 10; ++i) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) ++fire_count;
+    }
+
+    EXPECT_EQ(fire_count, 1);
+}
+
+// Releasing and re-pressing produces a second rising edge, so a second
+// shot is allowed -- confirms the gate tracks fire_held's edge, not just
+// "never fire again after the first shot ever".
+TEST(WeaponFireTest, SemiAutoWeaponFiresAgainOnNextRisingEdge) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.current_weapon = WeaponType::k_melee;
+
+    PlayerInputState held_input;
+    held_input.fire_held = true;
+    held_input.desired_weapon = WeaponType::k_melee;
+    state = step(state, held_input, map, LightSuit{});
+    ASSERT_TRUE(state.fire_requested_this_tick);
+
+    PlayerInputState released_input;
+    released_input.fire_held = false;
+    released_input.desired_weapon = WeaponType::k_melee;
+    state = step(state, released_input, map, LightSuit{});
+    ASSERT_FALSE(state.fire_requested_this_tick);
+
+    state = step(state, held_input, map, LightSuit{});
+    EXPECT_TRUE(state.fire_requested_this_tick);
+}
+
+// --- Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints,
+// genuinely global (unlike armor/energy), regen gated by a 3s no-damage
+// window then an exponential hp/s rate. ---
+
+TEST(ShieldRegenRateHpPerSecondTest, MonotonicallyIncreasesWithElapsedTime) {
+    EXPECT_LT(shieldRegenRateHpPerSecond(0.0), shieldRegenRateHpPerSecond(1.0));
+    EXPECT_LT(shieldRegenRateHpPerSecond(1.0), shieldRegenRateHpPerSecond(2.0));
+}
+
+TEST(ShieldRegenRateHpPerSecondTest, MatchesTheTunedFormulaAtASamplePoint) {
+    // e^(1 + 1.5t) -- retuned slower than the CSV's literal 4.5 slope
+    // (see shieldRegenRateHpPerSecond's comment); spot-check at t=1.
+    EXPECT_NEAR(shieldRegenRateHpPerSecond(1.0), std::exp(1.0 + 1.5), 1e-9);
+}
+
+// Regression pin for the "2s more to fill" tuning request: integrating
+// the rate from an empty shield should take roughly 3.5s after the gate
+// opens to reach the max, not the previous (faster) curve's ~1.5s.
+TEST(ShieldRegenRateHpPerSecondTest,
+     EmptyShieldTakesRoughlyThreeAndAHalfSecondsToFillAfterGateOpens) {
+    double shield_hp = 0.0;
+    constexpr double k_dt_seconds = 0.001;
+    double seconds_since_gate_opened = 0.0;
+    while (shield_hp < static_cast<double>(k_shield_max_hitpoints) &&
+           seconds_since_gate_opened < 10.0) {
+        shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * k_dt_seconds;
+        seconds_since_gate_opened += k_dt_seconds;
+    }
+    EXPECT_NEAR(seconds_since_gate_opened, 3.5, 0.3);
+}
+
+TEST(StepTest, ShieldDoesNotRegenBeforeTheNoDamageWindowElapses) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = 100;
+    state.timestamp = tickFromNanos(2'000'000'000);  // 2s since last_damage
+    state.last_damage = tickFromNanos(0);            // < the 3s gate
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.shield, 100);
+}
+
+TEST(StepTest, ShieldRegeneratesOnceTheNoDamageWindowElapsesAndClampsAtMax) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = k_shield_max_hitpoints - 1;
+    // Comfortably past the 3s gate, where the curve's rate is already
+    // enormous -- a single tick should be enough to clamp at the max.
+    state.timestamp = tickFromNanos(10'000'000'000);
+    state.last_damage = tickFromNanos(0);
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.shield, k_shield_max_hitpoints);
+}
+
+TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = 100;
+    state.timestamp = tickFromNanos(10'000'000'000);
+    state.last_damage = tickFromNanos(0);
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.last_damage, tickFromNanos(0));  // only applyDamage() ever moves this forward
+}
+
+// --- applyDamage: shield absorbs first, overflow reaches armor (floored
+// at 0), and it's what gates shield regen via last_damage. ---
+
+TEST(ApplyDamageTest, FullyAbsorbedByShieldWhenWithinRemainingShield) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+
+    applyDamage(state, 60, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.shield, 40);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_EQ(state.last_damage, tickFromNanos(1'000'000'000));
+}
+
+TEST(ApplyDamageTest, OverflowPastShieldReachesArmor) {
+    PlayerState state;
+    state.shield = 50;
+    state.armor = 500;
+
+    applyDamage(state, 80, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.shield, 0);
+    EXPECT_EQ(state.armor, 470);  // 30 overflow
+}
+
+TEST(ApplyDamageTest, ArmorFloorsAtZeroRatherThanGoingNegative) {
+    PlayerState state;
+    state.shield = 0;
+    state.armor = 10;
+
+    applyDamage(state, 1000, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.armor, 0);
+}
+
+TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+    state.last_damage = std::nullopt;  // never damaged
+
+    applyDamage(state, 0, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.shield, 100);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_FALSE(state.last_damage.has_value());  // a no-op must not open the gate
+}
+
+// --- resolveAgentCollisions ---
+
+namespace {
+
+// An agent standing (feet at this position) with the given suit.
+PlayerState agentAt(SuitType suit_type, double feet_x_mm) {
+    PlayerState state;
+    state.suit_type = suit_type;
+    state.position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(feet_x_mm) * mm, 0 * mm, 0 * mm};
+    return state;
+}
+
+}  // namespace
+
+TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrically) {
+    // Two light agents (radius 300mm each -> 600mm combined) with feet
+    // 400mm apart overlap by 200mm; equal masses split the push evenly, so
+    // each moves out 100mm and they end up exactly touching (600mm apart).
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 400.0)};
+
+    resolveAgentCollisions(&agents);
+
+    EXPECT_QUANTITY_NEAR(-100 * mm, agents[0].position.x, 1 * mm);
+    EXPECT_QUANTITY_NEAR(500 * mm, agents[1].position.x, 1 * mm);
+    EXPECT_QUANTITY_NEAR(600 * mm, agents[1].position.x - agents[0].position.x, 1 * mm);
+}
+
+TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
+    // a moving into b (+x) with b at rest -- after resolution they must no
+    // longer be approaching along the contact normal.
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 400.0)};
+    agents[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    resolveAgentCollisions(&agents);
+
+    // a slowed (it was driving into b), b pushed forward.
+    EXPECT_LT(agents[0].velocity.x, 2000 * mm / s);
+    EXPECT_GT(agents[1].velocity.x, 0 * mm / s);
+}
+
+TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
+    // Light (100kg) vs heavy (700kg) overlapping: the inverse-mass split
+    // makes the light body absorb the bulk of the positional correction.
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_heavy, 500.0)};
+    Millimeters const light_start = agents[0].position.x.numerical_value_in(mm);
+    Millimeters const heavy_start = agents[1].position.x.numerical_value_in(mm);
+
+    resolveAgentCollisions(&agents);
+
+    Millimeters const light_moved =
+        std::abs(agents[0].position.x.numerical_value_in(mm) - light_start);
+    Millimeters const heavy_moved =
+        std::abs(agents[1].position.x.numerical_value_in(mm) - heavy_start);
+    EXPECT_GT(light_moved, heavy_moved * 3);  // 7:1 inverse-mass ratio, comfortably > 3x
+}
+
+TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
+    std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
+                                       agentAt(SuitType::k_light, 5000.0)};
+
+    resolveAgentCollisions(&agents);
+
+    EXPECT_EQ(agents[0].position.x, 0 * mm);
+    EXPECT_EQ(agents[1].position.x, 5000 * mm);
+}
+
+// --- Surface-relative wall-ride steering (step(), unclamped, attached to a
+// vertical structure face). With no left/right key gravity acts along the
+// face in full (plain omnidirectional slide -- a body already climbing on
+// momentum alone keeps doing so, never wrangled toward a default). With a
+// left/right key held, the anisotropic edge filter (filterOffLineAccel) also
+// diminishes the OFF-line share of every tangential accel, not just ski
+// friction -- so what the steering keys change is now both the DIRECTION the
+// ride is carved into and how cleanly it commits to that line. These still
+// pin the resulting ordering of the along-ride speed change (up-the-face <
+// no key < down-the-face), never a literal magnitude (the 45 deg line is
+// hand-tuned). ---
+
+namespace {
+
+constexpr std::uint16_t k_yaw_plus_y_wall = 16384;  // quarter turn: heading +y
+
+StructurePrimitive wallBox() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = 2500.0;  // -x face at x=1900
+    s.center_y_mm = 0.0;
+    s.center_z_mm = 5000.0;
+    s.half_x_mm = 600.0;
+    s.half_y_mm = 50000.0;  // long along the ride axis
+    s.half_z_mm = 5000.0;   // tall
+    return s;
+}
+
+GameMap makeWallMap() {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 2000.0;  // wide enough to hold the far-out wall box
+    map.depth_m = 2000.0;
+    map.structures.push_back(wallBox());
+    return map;
+}
+
+// A light agent pressed on the wall's -x face (x=1650, face at 1900), already
+// attached and skiing along +y at `vy` mm/s -- the same fixture the wall-ride
+// tests in surface_contact_test.cc use.
+PlayerState attachedWallRider(double vy) {
+    PlayerState rider;
+    rider.suit_type = SuitType::k_light;
+    rider.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 2000 * mm};
+    rider.prev_position = rider.position;
+    rider.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+    // Funded so the energy-fed edge hold is paid for (a drained pool would let
+    // the ride sink -- that gate is exercised separately below). No jet key is
+    // ever held in these tests, so energy never engages the jets.
+    rider.energy = LightSuit::energyMax();
+    rider.structure_supported = true;
+    rider.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    return rider;
+}
+
+// Speed along the ride surface: the velocity with the face-normal (-x)
+// component removed -- what the attach hysteresis and the gravity filter act on.
+double rideSpeedMmS(PlayerState const& a) {
+    Vec3<Speed> const v{a.velocity};
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const tangential = v - n * dot(v, n);
+    return magnitude(tangential).numerical_value_in(mm / s);
+}
+
+// Rides a few ticks holding the given left/right input and returns the change in
+// ride-surface speed, asserting the body never let go of the wall mid-run.
+double rideSpeedDelta(bool move_left, bool move_right) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_left = move_left;
+    in.move_right = move_right;
+    in.view_yaw = k_yaw_plus_y_wall;
+    double const speed0 = rideSpeedMmS(a);
+    for (int t = 0; t < 30; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        EXPECT_TRUE(a.structure_supported) << "detached mid-ride at tick " << t;
+    }
+    return rideSpeedMmS(a) - speed0;
+}
+
+}  // namespace
+
+TEST(WallRideSteeringTest, NoDirectionRidesOnTheFullAlongFaceGravity) {
+    // A plumb face puts all of gravity in the tangent plane and nothing cancels
+    // it, so an unsteered ride simply picks up fall speed along the wall.
+    double const delta_none = rideSpeedDelta(false, false);
+    EXPECT_GT(delta_none, 0.0);
+    // It is genuinely gravity-driven, not a trickle: 0.3 s of falling on top of
+    // 9 m/s of lateral ride, less the ski friction and drag paid on the way.
+    double const g = k_gravity.numerical_value_in(mm / (s * s));
+    double const fall = g * 30 * k_physics_tick.numerical_value_in(s);
+    double const free_ride = std::sqrt(9000.0 * 9000.0 + fall * fall) - 9000.0;
+    EXPECT_NEAR(delta_none, free_ride, 0.35 * free_ride);
+}
+
+// The spec's central example, now reachable: forward/back alone (no left/
+// right) engages the ride line too, at the roll-corrected horizontal
+// baseline -- so holding W across a plumb wall commits to a horizontal line,
+// and the edge filter diminishes gravity's off-line (vertical) pull to near
+// zero. No-key still free-slides (NoDirectionRidesOnTheFullAlongFaceGravity
+// above), so this is genuinely the filter at work, not a change to that case.
+TEST(WallRideSteeringTest, ForwardKeyAloneHoldsAltitudeOnAVerticalWall) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;  // W only -- no left/right
+    in.view_yaw = k_yaw_plus_y_wall;
+    Millimeters const z0 = a.position.z.numerical_value_in(mm);
+    for (int t = 0; t < 100; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+    }
+    Millimeters const drift_mm = std::abs(a.position.z.numerical_value_in(mm) - z0);
+    // Unfiltered, 1 s of full tangential gravity would drop ~0.5*g*t^2 =
+    // ~4900 mm; the filter caps the off-line accel at 5% of that, and the
+    // carve (steering toward the horizontal line) suppresses it further still
+    // -- measured ~193 mm over this run. 300 mm leaves headroom for the
+    // fixture's exact numbers to drift without chasing a moving target;
+    // thousands (an unfiltered fall) would not pass.
+    EXPECT_LT(drift_mm, 300);
+}
+
+TEST(WallRideSteeringTest, RightKeyAnglesDownTheFaceAndGainsMoreSpeed) {
+    EXPECT_GT(rideSpeedDelta(false, true), rideSpeedDelta(false, false));
+}
+
+TEST(WallRideSteeringTest, LeftKeyAnglesUpTheFaceAndGainsLessSpeed) {
+    EXPECT_LT(rideSpeedDelta(true, false), rideSpeedDelta(false, false));
+}
+
+// The carve (skiSteerAccel) is perpendicular to velocity by construction and
+// step() rescales it to never exceed the pre-carve speed -- switching the
+// held line costs no speed of its own, only the ordinary per-tick friction/
+// drag a few ticks pays anyway. This is the spec's "transition period":
+// forward -> forward-right must not destroy a large share of the speed.
+TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    for (int t = 0; t < 30; ++t) {  // ride "forward" (no steering key) first
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported);
+    }
+    double const speed_before_switch =
+        magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+
+    in.move_right = true;  // switch onto forward-right
+    for (int t = 0; t < 5; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported);
+    }
+    double const speed_after_switch = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    // 90%: generous enough to absorb 5 ticks of friction/drag at ride speed,
+    // tight enough that a speed-destroying snap (the bandaid this design
+    // avoids) would fail it.
+    EXPECT_GT(speed_after_switch, 0.90 * speed_before_switch);
+}
+
+// --- Speed-scaled carve guardrails (Phase 7): the carve force scales with speed
+// so a fast dive can flatten, held sane on the ground by a per-tick angular cap
+// and a kinetic-energy scrub. Exercised on flat terrain (directional ski), where
+// the carve is the ONLY thing rotating the heading -- gravity is into the ground,
+// friction and drag are anti-parallel -- so per-tick heading change isolates it. ---
+
+namespace {
+
+constexpr std::uint16_t k_yaw_plus_x = 0;      // heading +x
+constexpr std::uint16_t k_yaw_45 = 8192;       // heading 45 deg (between +x and +y)
+constexpr std::uint16_t k_yaw_plus_y = 16384;  // heading +y
+
+// A light terrain skier moving along +x at `vx` mm/s on flat ground.
+PlayerState flatSkier(double vx) {
+    PlayerState a;
+    a.suit_type = SuitType::k_light;
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.prev_position = a.position;
+    a.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    a.energy = LightSuit::energyMax();
+    return a;
+}
+
+// Total speed lost carving `ticks` ticks at `vx` mm/s along +x toward the axis
+// picked by `yaw` (the turn hardness). Straight (yaw=+x) isolates the friction/
+// drag floor; a cross axis adds the carve's kinetic-energy scrub on top.
+double terrainCarveSpeedLoss(double vx, std::uint16_t yaw, int ticks) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(vx);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;  // walk_direction = heading forward => the steer axis
+    in.view_yaw = yaw;
+    double const speed0 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    return speed0 - magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
+}
+
+}  // namespace
+
+TEST(CarveGuardrailTest, RateLimitCapsPerTickRotationUnderExtremeDemand) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(60000.0);  // 60 m/s: (speed/ref)^2 = 36, a huge carve force
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
+
+    double const theta_max =
+        (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
+    double prev_heading = 0.0;  // velocity starts along +x
+    bool cap_engaged = false;
+    for (int t = 0; t < 20; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        Vec3<Speed> const v{a.velocity};
+        double const heading =
+            std::atan2(v.y.numerical_value_in(mm / s), v.x.numerical_value_in(mm / s));
+        double const delta = std::abs(heading - prev_heading);
+        EXPECT_LE(delta, theta_max * 1.02) << "tick " << t << " rotated past the cap";
+        if (delta > theta_max * 0.9) cap_engaged = true;
+        prev_heading = heading;
+    }
+    EXPECT_TRUE(cap_engaged);  // the extreme demand really does push into the cap
+}
+
+TEST(CarveGuardrailTest, HardTurnScrubsMoreSpeedThanASofterOne) {
+    // Above the reference speed the carve force is strong; the harder the turn,
+    // the more kinetic energy it bleeds -- monotonically in turn hardness.
+    double const straight = terrainCarveSpeedLoss(20000.0, k_yaw_plus_x, 10);  // no carve: floor
+    double const gentle = terrainCarveSpeedLoss(20000.0, k_yaw_45, 10);        // 45 deg carve
+    double const hard = terrainCarveSpeedLoss(20000.0, k_yaw_plus_y, 10);      // 90 deg carve
+    EXPECT_GT(gentle, straight);
+    EXPECT_GT(hard, gentle);
+}
+
+TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
+    // No movement key => omnidirectional ski, steering_ski never engages, so the
+    // carve block is skipped entirely: not one lateral mm/s appears even at a
+    // speed where the scaled carve would be violent if it ran.
+    GameMap const map = makeFlatTestMap();
+    PlayerState a = flatSkier(40000.0);  // 40 m/s, well above the reference
+    PlayerInputState in;
+    in.ski_key_held = true;  // skiing, but NO movement/steer key held
+    for (int t = 0; t < 30; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        EXPECT_EQ(a.velocity.y.numerical_value_in(mm / s), 0) << "lateral drift at tick " << t;
+    }
+}
+
+// The motivating fix: a fast dive down a plumb wall flattens within a bounded
+// number of ticks. A fixed carve at this speed (omega ~ 1/speed) would need an
+// order of magnitude longer -- the speed scale plus the omega cap bound it.
+TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
+    GameMap const map = makeWallMap();
+    PlayerState a;
+    a.suit_type = SuitType::k_light;
+    a.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 8000 * mm};
+    a.prev_position = a.position;
+    a.velocity =
+        Vec3<ExactSpeed>{0 * (mm / s), 8000 * (mm / s), -28000 * (mm / s)};  // ~29 m/s dive
+    a.energy = LightSuit::energyMax();
+    a.structure_supported = true;
+    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;  // horizontal ride line
+    in.view_yaw = k_yaw_plus_y_wall;
+
+    int level_tick = -1;
+    for (int t = 0; t < 90 && level_tick < 0; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        if (Speed{a.velocity.z} > -6000.0 * mm / s) level_tick = t;
+    }
+    ASSERT_GE(level_tick, 0) << "the dive never flattened";
+    EXPECT_LT(level_tick, 90);
+}
+
+// --- Energy-fed edge hold (Phase 5): the ski edge exerts a finite, energy-fed
+// counter-force, so the wall grind has a felt, energy-bounded duration and a
+// hard load sinks before the line wins, all on the same pool as the jets. ---
+
+namespace {
+
+int const k_regen_per_tick =
+    static_cast<int>(LightSuit::energyRegenPerSecond() * k_physics_tick.numerical_value_in(s));
+
+// Rides a plumb wall for `ticks` holding the given movement key, funded, and
+// returns the net energy the hold cost (regen added back in), so the two runs
+// are compared on gross drain rather than the regen-offset net change.
+int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    a.energy = LightSuit::energyMax();
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = move_forward;
+    in.move_right = move_right;
+    in.view_yaw = k_yaw_plus_y_wall;
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    return k_regen_per_tick * ticks - (a.energy - LightSuit::energyMax());
+}
+
+}  // namespace
+
+// A horizontal line across a plumb wall exerts ~1 g, so its drain lands near
+// jet-hover cost (energyDrainPerSecond over the same span) -- never above a full
+// 1 g hover.
+TEST(EdgeHoldEnergyTest, PlumbWallForwardHoldDrainsLikeJetHover) {
+    int const ticks = 40;
+    int const cost = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
+    double const hover =
+        LightSuit::energyDrainPerSecond() * ticks * k_physics_tick.numerical_value_in(s);
+    EXPECT_GT(cost, 0.7 * hover);
+    EXPECT_LE(cost, hover);
+}
+
+// Drain scales with the off-line demand: a down-angled line (right key, 45 deg
+// down the face) puts part of gravity on-line, so it costs strictly less than
+// the horizontal hold -- but still more than nothing.
+TEST(EdgeHoldEnergyTest, DownAngledLineDrainsLessThanHorizontalHold) {
+    int const ticks = 40;
+    int const horizontal = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
+    int const down_angled = wallHoldEnergyCost(/*move_forward=*/false, /*move_right=*/true, ticks);
+    EXPECT_GT(horizontal, down_angled);
+    EXPECT_GT(down_angled, 0);
+}
+
+// The truncation trap: the per-tick horizontal hold drain is fractional.
+// Accumulating it in milli-energy is what keeps the fractional part from being
+// silently truncated away each tick into a free hold -- so the gross drain must
+// exceed floor(per-tick) * ticks. The per-tick amount is derived from the
+// constants (not hardcoded) so this survives a cost_factor retune.
+TEST(EdgeHoldEnergyTest, FractionalDrainIsNotTruncatedAway) {
+    int const ticks = 20;
+    int const cost = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
+    // Plumb wall => exerted ~= (1 - offline_fraction) * g, so exerted_ratio is
+    // that fraction; per-tick drain = drainRate * ratio * cost_factor * dt.
+    double const per_tick = LightSuit::energyDrainPerSecond() *
+                            (1.0 - k_ski_offline_accel_fraction) * k_edge_hold_cost_factor *
+                            k_physics_tick.numerical_value_in(s);
+    int const naive_floor = static_cast<int>(per_tick);  // what per-tick truncation would keep
+    ASSERT_GT(per_tick - naive_floor, 0.01) << "pick a tick count where the drain is fractional";
+    EXPECT_GT(cost, naive_floor * ticks);
+}
+
+// The pool bounds the grind: on a plumb wall the drain beats regen, the pool
+// empties, and with nothing left to fund the edge the ride sinks under gravity
+// -- the requested natural, timer-free end of a wall grind.
+TEST(EdgeHoldEnergyTest, PlumbWallHoldDepletesThePoolThenTheRideSinks) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(9000.0);
+    a.energy = 120;  // a small pool, so it empties within the run
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    bool depleted = false;
+    for (int t = 0; t < 120; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        if (a.energy == 0) depleted = true;
+    }
+    EXPECT_TRUE(depleted) << "drain must beat regen on a plumb wall";
+    EXPECT_LT(a.velocity.z, -1000 * mm / s) << "an emptied pool must let the ride sink";
+}
+
+// A heavy body dropped onto the wall with real downward speed does NOT clamp
+// level in a tick: the edge holds gravity but never erases the existing fall
+// speed, so the ride keeps sinking while the (free) carve rotates the velocity
+// toward the horizontal line, and vz climbs back toward level only over many
+// ticks. The sink-then-level signature.
+TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) {
+    GameMap const map = makeWallMap();
+    PlayerState a;
+    a.suit_type = SuitType::k_heavy;
+    a.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 3000 * mm};
+    a.prev_position = a.position;
+    Speed const vz0 = -2200.0 * mm / s;
+    a.velocity = Vec3<ExactSpeed>{0 * (mm / s), 1500 * (mm / s), -2200 * (mm / s)};
+    a.energy = HeavySuit::energyMax();
+    a.structure_supported = true;
+    a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+
+    Speed vz_after_three{};
+    int deep_sink_ticks = 0;  // ticks still falling faster than half the arrival speed
+    for (int t = 0; t < 150; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, HeavySuit{}, freeHeading());
+        Speed const vz{a.velocity.z};
+        if (t == 2) vz_after_three = vz;
+        if (vz < vz0 * 0.5) ++deep_sink_ticks;
+    }
+    Speed const vz_final{a.velocity.z};
+    // No instant clamp: three ticks in, it is still falling near its arrival
+    // speed, and it stays a deep sink for many ticks after.
+    EXPECT_LT(vz_after_three, vz0 * 0.8);
+    EXPECT_GT(deep_sink_ticks, 15);
+    // The carve then levels it: vz has climbed most of the way back to zero...
+    EXPECT_GT(vz_final, vz0 * 0.25);
+    // ...but asymptotically, never overshooting up off the wall.
+    EXPECT_LT(vz_final, 50 * mm / s);
+}
+
+// Terrain invariance: the hold only runs on an attached structure face, so a
+// flat-terrain ski ride stays on the pure regen path and never touches the drain
+// accumulator (the byte-identical-terrain tripwire, at step granularity).
+TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a;
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.energy = 100;
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    for (int t = 0; t < 50; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{});
+    }
+    EXPECT_EQ(a.edge_hold_drain_millis, 0);
+    EXPECT_GT(a.energy, 100);  // pure regen, no hold drain
+}
+
+// --- Jet-gated active hold (Phase 8): ski + jet (and NOT jump) held on an
+// attached face spends jet energy to actively null the off-line (downward, on a
+// plumb wall) velocity, so the ride tracks its line instead of drifting -- the
+// velocity-space complement to the edge-hold, which only cancels acceleration.
+// Gated exactly on ski AND jet; jump routes to the surface-frame thrust
+// maneuver; an empty pool exerts nothing (the jetting gate). ---
+
+namespace {
+
+// A rider pressed on the plumb -x wall, riding +y with an initial DOWNWARD
+// drift vz -- the residual the edge-hold's acceleration-cancel leaves behind.
+PlayerState divingWallRider(double vy, double vz) {
+    PlayerState a = attachedWallRider(vy);
+    a.velocity = Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
+                                  static_cast<std::int64_t>(vz) * (mm / s)};
+    return a;
+}
+
+// Rides the plumb wall `ticks` ticks with the given ski/jet keys and a
+// horizontal ride line (forward key), returning the final downward speed vz.
+Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
+    GameMap const map = makeWallMap();
+    PlayerState a = divingWallRider(9000.0, -4000.0);
+    a.energy = energy;
+    PlayerInputState in;
+    in.ski_key_held = ski;
+    in.jet_modifier_held = jet;
+    in.move_forward = true;  // horizontal line
+    in.view_yaw = k_yaw_plus_y_wall;
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    return Speed{a.velocity.z};
+}
+
+}  // namespace
+
+// The core mechanic: ski + jet drives the downward drift toward zero within a
+// short run and drains energy for it; ski-alone (edge-hold + carve) levels far
+// slower, so it is still sinking well behind.
+TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
+    int const ticks = 25;
+    Speed const vz_jet = wallRideFinalVz(/*ski=*/true, /*jet=*/true, LightSuit::energyMax(), ticks);
+    Speed const vz_ski =
+        wallRideFinalVz(/*ski=*/true, /*jet=*/false, LightSuit::energyMax(), ticks);
+    EXPECT_GT(vz_jet, -1500 * mm / s);          // jet-hold nearly levels the drift
+    EXPECT_LT(vz_ski, vz_jet - 1000 * mm / s);  // ski-alone lags well behind
+
+    // ...and the hold costs energy: ski + jet ends below where ski-alone (net
+    // regen) does over the same run.
+    GameMap const map = makeWallMap();
+    auto end_energy = [&](bool jet) {
+        PlayerState a = divingWallRider(9000.0, -4000.0);
+        a.energy = LightSuit::energyMax();
+        PlayerInputState in;
+        in.ski_key_held = true;
+        in.jet_modifier_held = jet;
+        in.move_forward = true;
+        in.view_yaw = k_yaw_plus_y_wall;
+        for (int t = 0; t < ticks; ++t) {
+            in.timestamp = a.timestamp;
+            a = step(a, in, map, LightSuit{}, freeHeading());
+        }
+        return a.energy;
+    };
+    EXPECT_LT(end_energy(/*jet=*/true), end_energy(/*jet=*/false));
+}
+
+// The gate: the active leveling engages only when BOTH ski and jet are held.
+// Ski-alone (edge-hold path) and jet-alone (hover / thrust vectoring, no ski to
+// attach-ride) both leave the drift far less leveled than ski + jet.
+TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
+    int const ticks = 25;
+    int const full = LightSuit::energyMax();
+    Speed const both = wallRideFinalVz(/*ski=*/true, /*jet=*/true, full, ticks);
+    Speed const ski_only = wallRideFinalVz(/*ski=*/true, /*jet=*/false, full, ticks);
+    Speed const jet_only = wallRideFinalVz(/*ski=*/false, /*jet=*/true, full, ticks);
+    EXPECT_GT(both, ski_only + 1000 * mm / s);
+    EXPECT_GT(both, jet_only + 1000 * mm / s);
+}
+
+// The zero-energy gate: jetting requires prev.energy > 0, so at an empty pool the
+// jet-hold cannot engage and ski + jet resolves on the exact same non-jetting
+// path as ski-alone -- byte-identical velocity out. (Mirrors the edge-hold's own
+// zero-energy gate.)
+TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
+    GameMap const map = makeWallMap();
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.move_forward = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    auto one_step = [&](bool jet) {
+        PlayerState a = divingWallRider(9000.0, -4000.0);
+        a.energy = 0;  // empty: the jetting gate is closed
+        PlayerInputState i = in;
+        i.jet_modifier_held = jet;
+        i.timestamp = a.timestamp;
+        return step(a, i, map, LightSuit{}, freeHeading());
+    };
+    PlayerState const with_jet = one_step(/*jet=*/true);
+    PlayerState const no_jet = one_step(/*jet=*/false);
+    EXPECT_EQ(with_jet.velocity.z.numerical_value_in(mm / s),
+              no_jet.velocity.z.numerical_value_in(mm / s));
+    EXPECT_EQ(with_jet.velocity.y.numerical_value_in(mm / s),
+              no_jet.velocity.y.numerical_value_in(mm / s));
+}
+
+// Reconciliation: holding jump alongside ski + jet routes past the hold into the
+// existing surface-frame thrust branch (not the hold). With view +x, "right" is
+// the tangential -y direction, so the branch thrusts the body along the face --
+// a nonzero along-face speed the hold (no tangential thrust) would never build.
+TEST(JetHoldTest, JumpRoutesToSurfaceThrustManeuverNotTheHold) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(0.0);  // resting on the wall
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.jet_modifier_held = true;
+    in.jump_key_held = true;  // jump held => the surface maneuver, not the hold
+    in.move_right = true;     // view +x makes right the tangential -y direction
+    in.view_yaw = 0;
+    for (int t = 0; t < 20; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+    }
+    // The surface-frame thrust drove the resting body well along the face; the
+    // hold applies no tangential thrust, so it would have left vy near zero.
+    EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -1200);
+}
+
+// The anisotropic ski edge filter itself: a pure decompose-and-scale with no
+// case for "this looks like gravity" -- exercised directly (like
+// RotateVelocityOntoFaceTest/RequiredAttachPullTest below) so the altitude-
+// hold property the spec's example relies on is pinned independent of
+// step()'s dir_x gating.
+TEST(FilterOffLineAccelTest, PassesNormalAndOnLineComponentsThroughUnscaled) {
+    Vec3<double> const normal{0.0, 0.0, 1.0};
+    Vec3<double> const line{1.0, 0.0, 0.0};
+    // x is on-line, z is normal, y is the off-line remainder.
+    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
+                                   4000.0 * (mm / (s * s))};
+    Vec3<Acceleration> const filtered = filterOffLineAccel(accel, normal, line, 0.1);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 300.0, 1e-6);
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
+}
+
+// The spec's own example: on a plumb wall, gravity is entirely tangential and
+// perpendicular to a horizontal ride line, so it IS the off-line remainder --
+// diminished to k_ski_offline_accel_fraction of itself with no gravity-aware
+// branch anywhere in filterOffLineAccel. This is what "holding forward holds
+// altitude" reduces to once a body actually commits to a horizontal line.
+TEST(FilterOffLineAccelTest, DiminishesGravityPerpendicularToAHorizontalLine) {
+    Vec3<double> const wall_normal{-1.0, 0.0, 0.0};
+    Vec3<double> const horizontal_line{0.0, 1.0, 0.0};
+    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
+    Vec3<Acceleration> const filtered = filterOffLineAccel(
+        gravity_accel, wall_normal, horizontal_line, k_ski_offline_accel_fraction);
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)),
+                (-k_gravity * k_ski_offline_accel_fraction).numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
+}
+
+// --- edgeHoldFilter: the ski edge as a finite, energy-fed counter-force.
+// Grip cap, residual pass-through, the zero-energy gate, and the exerted
+// magnitude the drain is charged on -- pinned directly, independent of step(). ---
+
+TEST(EdgeHoldFilterTest, BelowTheCapMatchesThePlainFilterAndReportsFullDemand) {
+    Vec3<double> const normal{0.0, 0.0, 1.0};
+    Vec3<double> const line{1.0, 0.0, 0.0};
+    // x on-line, z normal, y the off-line remainder (3000).
+    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
+                                   4000.0 * (mm / (s * s))};
+    Acceleration exerted{};
+    Vec3<Acceleration> const filtered =
+        edgeHoldFilter(accel, normal, line, 0.1, 100000.0 * (mm / (s * s)), &exerted);
+    Vec3<Acceleration> const plain = filterOffLineAccel(accel, normal, line, 0.1);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)),
+                plain.x.numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)),
+                plain.y.numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)),
+                plain.z.numerical_value_in(mm / (s * s)), 1e-6);
+    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 3000.0 * 0.9,
+                1e-6);  // |off_line|*(1-frac)
+}
+
+TEST(EdgeHoldFilterTest, AboveTheCapExertsExactlyTheCapAndLetsTheResidualPass) {
+    Vec3<double> const normal{0.0, 0.0, 1.0};
+    Vec3<double> const line{1.0, 0.0, 0.0};
+    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
+                                   4000.0 * (mm / (s * s))};
+    Acceleration exerted{};
+    Acceleration const cap = 1000.0 * (mm / (s * s));  // below the 2700 demand
+    Vec3<Acceleration> const filtered = edgeHoldFilter(accel, normal, line, 0.1, cap, &exerted);
+    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 1000.0, 1e-6);
+    // Off-line residual is the full |off_line| minus the exerted cap: 3000-1000.
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);  // on-line untouched
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);  // normal untouched
+}
+
+TEST(EdgeHoldFilterTest, ZeroCapIsTheEnergyGateAndExertsNothing) {
+    Vec3<double> const normal{0.0, 0.0, 1.0};
+    Vec3<double> const line{1.0, 0.0, 0.0};
+    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
+                                   4000.0 * (mm / (s * s))};
+    Acceleration exerted{};
+    Vec3<Acceleration> const filtered =
+        edgeHoldFilter(accel, normal, line, 0.05, 0.0 * (mm / (s * s)), &exerted);
+    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 0.0, 1e-9);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 3000.0, 1e-6);  // full off-line passes
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
+}
+
+TEST(EdgeHoldFilterTest, ADownLineRideHasNoOffLineDemandSoCostsNothing) {
+    // Accel entirely on-line + normal: nothing to hold against, so the edge
+    // exerts (and the caller charges) nothing -- why a down-the-fall-line ride
+    // is free while a horizontal line across the same face is not.
+    Vec3<double> const normal{0.0, 0.0, 1.0};
+    Vec3<double> const line{1.0, 0.0, 0.0};
+    Vec3<Acceleration> const accel{5000.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
+                                   4000.0 * (mm / (s * s))};
+    Acceleration exerted{};
+    Vec3<Acceleration> const filtered =
+        edgeHoldFilter(accel, normal, line, 0.05, k_edge_hold_max_accel, &exerted);
+    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 0.0, 1e-9);
+    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 5000.0, 1e-6);
+    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
+    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
+}
+
+// Roll special case: on a considerably rolled/steep face (not just a plumb
+// wall), the plain view-heading projection would pick up a large z component
+// (forward could unintentionally mean "up/down the face"); wallRideLine's
+// no-left/right baseline must instead stay horizontal. Exercised directly
+// (wallRideLine is exported for exactly this) rather than through step()'s
+// dir_x-gated carve.
+TEST(WallRideLineTest, NoDirectionBaselineIsHorizontalOnARolledFace) {
+    Vec3<double> const rolled_normal = normalized(Vec3<double>{3.0, 1.0, 1.0});
+    ASSERT_LT(rolled_normal.z, k_walk_support_cos);  // genuinely steep
+    ASSERT_GT(std::abs(rolled_normal.x), 1e-3);      // and genuinely rolled, not plumb
+    ASSERT_GT(std::abs(rolled_normal.y), 1e-3);
+
+    constexpr std::uint16_t k_yaw_plus_x = 0;
+    Vec3<double> const baseline = wallRideLine(k_yaw_plus_x, rolled_normal, Vec3<Speed>{}, 0.0);
+    EXPECT_NEAR(baseline.z, 0.0, 1e-9);
+    EXPECT_NEAR(magnitude(baseline), 1.0, 1e-9);
+}
+
+// --- Surface following + adhesion budget: the two pure pieces of the attached
+// ride's dynamics, exercised directly so the properties they must have (speed
+// preservation, sign of the required pull) are pinned independently of any
+// particular geometry step() might feed them. ---
+
+namespace {
+
+// The concave-pipe frame used below: outward normal and surface tangent at
+// `theta` radians up a pipe whose axis lies along y, measured from the bottom.
+Vec3<double> pipeNormalAt(double theta) { return {-std::sin(theta), 0.0, std::cos(theta)}; }
+Vec3<double> pipeTangentAt(double theta) { return {std::cos(theta), 0.0, std::sin(theta)}; }
+
+}  // namespace
+
+TEST(RotateVelocityOntoFaceTest, PreservesSpeedExactlyAcrossANormalChange) {
+    Vec3<Speed> const v = pipeTangentAt(0.4) * (11000.0 * mm / s);
+    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, pipeNormalAt(0.4), pipeNormalAt(0.55));
+    EXPECT_NEAR(magnitude(rotated).numerical_value_in(mm / s),
+                magnitude(v).numerical_value_in(mm / s), 1e-6);
+    // ...and it really did land on the new tangent plane.
+    EXPECT_NEAR(dot(rotated, pipeNormalAt(0.55)).numerical_value_in(mm / s), 0.0, 1e-6);
+}
+
+TEST(RotateVelocityOntoFaceTest, IsIdentityWhenTheFaceDoesNotTurn) {
+    Vec3<Speed> const v{3000.0 * mm / s, -7000.0 * mm / s, 500.0 * mm / s};
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, n, n);
+    EXPECT_NEAR((rotated.x - v.x).numerical_value_in(mm / s), 0.0, 1e-9);
+    EXPECT_NEAR((rotated.y - v.y).numerical_value_in(mm / s), 0.0, 1e-9);
+    EXPECT_NEAR((rotated.z - v.z).numerical_value_in(mm / s), 0.0, 1e-9);
+}
+
+// The two channels never mix: a body leaving the face keeps exactly that much
+// leaving speed (a blast can still peel a rider off), and pressing into a face
+// never buys ride speed.
+TEST(RotateVelocityOntoFaceTest, LeavesTheNormalChannelAlone) {
+    Vec3<double> const from = pipeNormalAt(0.3);
+    Vec3<double> const to = pipeNormalAt(0.36);
+    Vec3<Speed> const v = pipeTangentAt(0.3) * (9000.0 * mm / s) + from * (700.0 * mm / s);
+    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, from, to);
+    EXPECT_NEAR(dot(rotated, to).numerical_value_in(mm / s), 700.0, 1e-6);
+    EXPECT_NEAR(magnitude(rotated).numerical_value_in(mm / s),
+                magnitude(v).numerical_value_in(mm / s), 1e-6);
+}
+
+// The per-tick property that matters: following a curving face for a whole ride
+// must not bleed speed the way a per-tick impact resolution would.
+TEST(RotateVelocityOntoFaceTest, RepeatedTicksOnACurvingFaceDoNotBleedSpeed) {
+    double const speed0 = 12000.0;
+    double const d_theta = 0.02;  // ~1.1 deg of face rotation per tick
+    Vec3<Speed> v = pipeTangentAt(0.0) * (speed0 * mm / s);
+    for (int t = 0; t < 100; ++t) {
+        v = rotateVelocityOntoFace(v, pipeNormalAt(t * d_theta), pipeNormalAt((t + 1) * d_theta));
+    }
+    EXPECT_NEAR(magnitude(v).numerical_value_in(mm / s), speed0, 1e-3);
+}
+
+TEST(RequiredAttachPullTest, FlatFaceNeedsNoPull) {
+    Vec3<double> const wall{-1.0, 0.0, 0.0};
+    Vec3<Speed> const along{0.0 * mm / s, 14000.0 * mm / s, 0.0 * mm / s};
+    EXPECT_NEAR(requiredAttachPull(along, wall, wall).numerical_value_in(mm / (s * s)), 0.0, 1e-6);
+}
+
+// A face curving INTO the body (a concave pipe) is pushed around the turn by its
+// own reaction: the faster the ride, the less pull the attachment owes.
+TEST(RequiredAttachPullTest, ConcaveCurvatureCreditsTheBudget) {
+    Vec3<double> const from = pipeNormalAt(0.5);
+    Vec3<double> const to = pipeNormalAt(0.52);
+    Acceleration const slow = requiredAttachPull(pipeTangentAt(0.5) * (4000.0 * mm / s), from, to);
+    Acceleration const fast = requiredAttachPull(pipeTangentAt(0.5) * (12000.0 * mm / s), from, to);
+    EXPECT_LT(fast, slow);
+}
+
+// Past vertical, the adhesion budget is now tuned above 1 g -- the most gravity
+// can pull a body off any face (a ceiling) -- so gravity alone no longer peels a
+// past-vertical concave ride: it holds even at a crawl, and speed only helps.
+// Energy exhaustion (the edge hold), not gravity, is the end of such a ride now;
+// only a convex crest's curvature still exceeds the budget (next test).
+TEST(RequiredAttachPullTest, PastVerticalConcaveRideHoldsEvenAtACrawl) {
+    double const theta = 2.498;  // ~143 deg up the pipe: normal.z ~= -0.8
+    Vec3<double> const from = pipeNormalAt(theta);
+    Vec3<double> const to = pipeNormalAt(theta + 0.004);
+    ASSERT_LT(to.z, -0.7);
+    ASSERT_GT(k_attach_adhesion_max, k_gravity);  // above the 1 g peel bound
+    EXPECT_LT(requiredAttachPull(pipeTangentAt(theta) * (2000.0 * mm / s), from, to),
+              k_attach_adhesion_max);
+    EXPECT_LT(requiredAttachPull(pipeTangentAt(theta) * (12000.0 * mm / s), from, to),
+              k_attach_adhesion_max);
+}
+
+// A face curving AWAY (a convex crest, a box seam) has to be pulled around, and
+// past the budget the attachment simply lets go -- shape-agnostic, no arc radius
+// anywhere in the rule.
+TEST(RequiredAttachPullTest, ConvexCrestExceedsTheBudgetAtSpeed) {
+    // Mirror of the concave frame: the outward normal turns the other way.
+    Vec3<double> const from{0.0, 0.0, 1.0};
+    Vec3<double> const to = normalized(Vec3<double>{0.04, 0.0, 1.0});
+    Vec3<Speed> const slow{2000.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
+    Vec3<Speed> const fast{20000.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
+    EXPECT_LT(requiredAttachPull(slow, from, to), k_attach_adhesion_max);
+    EXPECT_GT(requiredAttachPull(fast, from, to), k_attach_adhesion_max);
+}
+
+}  // namespace unbound

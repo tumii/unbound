@@ -1,0 +1,112 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The authoritative sim, headless -- deliberately has NO SDL/render dependency
+# (deps below are physics + sync + world only), which is what proves the same
+# stepWorld kernel runs server-side.
+cc_library(
+    name = "game_server",
+    srcs = ["game_server.cpp"],
+    hdrs = ["game_server.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/sync:state_history",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+    ],
+)
+
+# Team-aware spawn placement over the map's authored spawn zones -- the
+# algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
+cc_library(
+    name = "spawn_select",
+    srcs = ["spawn_select.cpp"],
+    hdrs = ["spawn_select.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world"],
+)
+
+cc_test(
+    name = "spawn_select_test",
+    srcs = ["spawn_select_test.cc"],
+    deps = [
+        ":spawn_select",
+        # The picker's refusal prompt: this test is where the pick-validity rule
+        # and the wording the player sees are checked against each other.
+        "//src/unbound/app:join_prompt",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Listen-server wrapper: GameServer + the wire protocol to serve one remote
+# joiner. Pulls in net (Channel) + net:messages; still no SDL/render.
+cc_library(
+    name = "game_host",
+    srcs = ["game_host.cpp"],
+    hdrs = ["game_host.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_server",
+        ":spawn_select",
+        "//src/unbound/core",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+    ],
+)
+
+cc_test(
+    name = "game_server_test",
+    srcs = ["game_server_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "game_host_test",
+    srcs = ["game_host_test.cc"],
+    deps = [
+        ":game_host",
+        ":spawn_select",
+        "//src/unbound/core",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:sim",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

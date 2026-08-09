@@ -1,0 +1,1134 @@
+#include "src/unbound/world/volume_sample.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <random>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
+
+namespace unbound {
+namespace {
+
+// ---------------------------------------------------------------------------
+// Layer-0 bit-identity vs sampleGround.
+// ---------------------------------------------------------------------------
+
+constexpr std::uint32_t k_grid = 5;
+constexpr std::size_t k_cells = k_grid * k_grid;
+constexpr double k_cell_size_m = 4.0;
+
+// Varied heights and tilted normals: a bilinear blend is distinguishable from any nearest-cell or
+// reordered-lerp arithmetic, which is the whole point of this pin.
+GameMap makeTerrainMap() {
+    GameMap map;
+    map.cell_size_m = k_cell_size_m;
+    map.width_m = (k_grid - 1) * k_cell_size_m;
+    map.depth_m = (k_grid - 1) * k_cell_size_m;
+
+    MapLayer layer;
+    layer.grid_width = k_grid;
+    layer.grid_height = k_grid;
+    layer.heights_m.resize(k_cells);
+    layer.normals_xyz_m.resize(k_cells * 3);
+    for (std::size_t i = 0; i < k_cells; ++i) {
+        layer.heights_m[i] =
+            static_cast<float>(0.37 * static_cast<double>(i) - 0.11 * static_cast<double>(i % 3));
+        double const nx = 0.13 * static_cast<double>(i % 5) - 0.26;
+        double const ny = 0.07 * static_cast<double>(i % 7) - 0.21;
+        double const len = std::sqrt(nx * nx + ny * ny + 1.0);
+        layer.normals_xyz_m[i * 3 + 0] = static_cast<float>(nx / len);
+        layer.normals_xyz_m[i * 3 + 1] = static_cast<float>(ny / len);
+        layer.normals_xyz_m[i * 3 + 2] = static_cast<float>(1.0 / len);
+    }
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Cell centres, off-grid fractions, the exact edges, and well past them
+// (clamping).
+std::vector<double> sweepAxisMm() {
+    return {-40'000.0, -8000.0, -7999.9, -6000.0, -4000.0, -3777.5, -1.0,    0.0,
+            0.5,       1234.5,  4000.0,  5333.25, 7999.5,  8000.0,  40'000.0};
+}
+
+TEST(VolumeSampleTerrain, BearingFaceMatchesSampleGroundBitExact) {
+    GameMap const map = makeTerrainMap();
+    for (double const x : sweepAxisMm()) {
+        for (double const y : sweepAxisMm()) {
+            GroundSample const ground = sampleGround(map, x * mm, y * mm);
+            FootprintDisc disc;
+            disc.x_mm = x * mm;
+            disc.y_mm = y * mm;
+            disc.radius_mm = 0.0 * mm;
+            BearingFace const face = bearingFace(map, disc, ground.height_mm);
+            ASSERT_TRUE(face.found) << x << ", " << y;
+            EXPECT_EQ(face.face.origin, FaceOrigin::k_layer) << x << ", " << y;
+            EXPECT_EQ(face.face.index, 0u) << x << ", " << y;
+            EXPECT_EQ(face.height_mm.numerical_value_in(mm),
+                      ground.height_mm.numerical_value_in(mm))
+                << x << ", " << y;
+            EXPECT_EQ(face.normal_x, ground.normal_x) << x << ", " << y;
+            EXPECT_EQ(face.normal_y, ground.normal_y) << x << ", " << y;
+            EXPECT_EQ(face.normal_z, ground.normal_z) << x << ", " << y;
+
+            // layerSurfaceAt itself must also match, independent of bearingFace.
+            LayerSurface const direct = layerSurfaceAt(map, 0, x * mm, y * mm);
+            EXPECT_EQ(direct.height_mm.numerical_value_in(mm),
+                      ground.height_mm.numerical_value_in(mm))
+                << x << ", " << y;
+        }
+    }
+}
+
+// A non-zero footprint radius on a region-free single layer must not change
+// anything either: there is only ever one face to bear.
+TEST(VolumeSampleTerrain, BearingFaceWithRadiusStillMatchesOnSingleLayer) {
+    GameMap const map = makeTerrainMap();
+    for (double const x : {-6000.0, -1.0, 1234.5, 5333.25}) {
+        for (double const y : {-3777.5, 0.5, 4000.0}) {
+            GroundSample const ground = sampleGround(map, x * mm, y * mm);
+            FootprintDisc disc;
+            disc.x_mm = x * mm;
+            disc.y_mm = y * mm;
+            disc.radius_mm = 600.0 * mm;
+            BearingFace const face = bearingFace(map, disc, ground.height_mm);
+            ASSERT_TRUE(face.found);
+            EXPECT_EQ(face.height_mm.numerical_value_in(mm),
+                      ground.height_mm.numerical_value_in(mm));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Interval well-formedness (property test, deterministic pseudo-random
+// columns over every fixture).
+// ---------------------------------------------------------------------------
+
+void assertIntervalsWellFormed(GameMap const& map, double x_mm, double y_mm) {
+    std::vector<SolidInterval> const intervals = solidIntervals(map, x_mm * mm, y_mm * mm);
+    for (std::size_t i = 0; i < intervals.size(); ++i) {
+        SolidInterval const& iv = intervals[i];
+        // Only the first interval may be unbounded below; only the last may be
+        // unbounded above.
+        if (i > 0) ASSERT_TRUE(iv.lower.has_value()) << x_mm << ", " << y_mm << " @ " << i;
+        if (i + 1 < intervals.size()) {
+            ASSERT_TRUE(iv.upper.has_value()) << x_mm << ", " << y_mm << " @ " << i;
+        }
+        // Non-empty: a bounded interval's upper must sit strictly above its
+        // lower.
+        if (iv.lower.has_value() && iv.upper.has_value()) {
+            EXPECT_GT(iv.upper->height_mm.numerical_value_in(mm),
+                      iv.lower->height_mm.numerical_value_in(mm))
+                << x_mm << ", " << y_mm << " @ " << i;
+        }
+        // Sorted + disjoint: this interval's upper is strictly below the next
+        // interval's lower.
+        if (i + 1 < intervals.size() && iv.upper.has_value() &&
+            intervals[i + 1].lower.has_value()) {
+            EXPECT_LT(iv.upper->height_mm.numerical_value_in(mm),
+                      intervals[i + 1].lower->height_mm.numerical_value_in(mm))
+                << x_mm << ", " << y_mm << " @ " << i;
+        }
+        // Provenance in range.
+        for (std::optional<IntervalBound> const& b : {iv.lower, iv.upper}) {
+            if (!b.has_value()) continue;
+            if (b->face.origin == FaceOrigin::k_layer) {
+                EXPECT_LT(b->face.index, map.layers.size()) << x_mm << ", " << y_mm;
+            } else {
+                EXPECT_LT(b->face.index, map.regions.size()) << x_mm << ", " << y_mm;
+            }
+            EXPECT_TRUE(std::isfinite(b->height_mm.numerical_value_in(mm)));
+        }
+    }
+}
+
+TEST(VolumeSampleProperty, IntervalsAreWellFormedOnEveryFixture) {
+    std::vector<GameMap> fixtures;
+    fixtures.push_back(flatSlabWithShaft());
+    fixtures.push_back(hillyGroundWithRoundShaft());
+    fixtures.push_back(convergingGap());
+    fixtures.push_back(halfHeightDivider());
+    fixtures.push_back(twoStackedGaps());
+    fixtures.push_back(verticalSideCavern());
+    fixtures.push_back(tiltedSlabWithSolidGapWall());
+    fixtures.push_back(twoStackedGapsWithLegacyHole());
+    fixtures.push_back(thickSlabWithShaft());
+
+    std::mt19937 rng(0xC0FFEE);
+    for (GameMap const& map : fixtures) {
+        double const half_w_mm = map.width_m * 1000.0 / 2.0;
+        double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+        std::uniform_real_distribution<double> dist_x(-half_w_mm, half_w_mm);
+        std::uniform_real_distribution<double> dist_y(-half_d_mm, half_d_mm);
+        for (int i = 0; i < 200; ++i) {
+            assertIntervalsWellFormed(map, dist_x(rng), dist_y(rng));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Support continuity is one-directional (the shipped shaft-rim regression,
+// stated as the fundamental).
+// ---------------------------------------------------------------------------
+
+// prev_face exists to hold support UP while a footprint overhangs a rim. It
+// must never drag support DOWN: whatever the previous face was, preferring it
+// can only ever raise the reported bearing height, never lower it below what
+// the centre column alone would pick. Every fixture, every face already in the
+// map, pseudo-random columns and heights.
+TEST(VolumeSampleProperty, PrevFaceContinuityNeverLowersSupportOnAnyFixture) {
+    std::vector<GameMap> fixtures;
+    fixtures.push_back(flatSlabWithShaft());
+    fixtures.push_back(thickSlabWithShaft());
+    fixtures.push_back(hillyGroundWithRoundShaft());
+    fixtures.push_back(halfHeightDivider());
+    fixtures.push_back(twoStackedGaps());
+    fixtures.push_back(verticalSideCavern());
+    fixtures.push_back(tiltedSlabWithSolidGapWall());
+
+    std::mt19937 rng(0x5A1FE10);
+    for (GameMap const& map : fixtures) {
+        double const half_w_mm = map.width_m * 1000.0 / 2.0;
+        double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+        std::uniform_real_distribution<double> dist_x(-half_w_mm, half_w_mm);
+        std::uniform_real_distribution<double> dist_y(-half_d_mm, half_d_mm);
+        std::uniform_real_distribution<double> dist_z(-2000.0, 45'000.0);
+
+        std::vector<FaceId> faces;
+        for (std::size_t i = 0; i < map.layers.size(); ++i) {
+            faces.push_back(FaceId{FaceOrigin::k_layer, static_cast<std::uint32_t>(i)});
+        }
+        for (std::size_t i = 0; i < map.regions.size(); ++i) {
+            faces.push_back(FaceId{FaceOrigin::k_region, static_cast<std::uint32_t>(i)});
+        }
+
+        for (int i = 0; i < 300; ++i) {
+            FootprintDisc const disc{dist_x(rng) * mm, dist_y(rng) * mm, 300.0 * mm};
+            MilliMeterF64 const z = dist_z(rng) * mm;
+            BearingFace const plain = bearingFace(map, disc, z);
+            if (!plain.found) continue;
+            for (FaceId const& prev : faces) {
+                BearingFace const carried = bearingFace(map, disc, z, prev);
+                ASSERT_TRUE(carried.found);
+                EXPECT_GE(carried.height_mm.numerical_value_in(mm),
+                          plain.height_mm.numerical_value_in(mm))
+                    << "prev face (" << static_cast<int>(prev.origin) << ", " << prev.index
+                    << ") lowered support at (" << disc.x_mm << ", " << disc.y_mm << ") z " << z;
+            }
+        }
+    }
+}
+
+// The same rule at the exact geometry that shipped it: a body high above a
+// mountain-thick slab, its centre just clear of a shaft's rim but one footprint
+// sample still over the opening. The cave floor tens of metres below is still a
+// qualifying face through that sample -- it must not be the one bearing the
+// body, which is standing over the slab's own top.
+TEST(VolumeSampleBearing, AShaftFloorNeverBearsABodyWhoseCentreIsOverTheSlab) {
+    GameMap const map = thickSlabWithShaft();
+    constexpr double k_shaft_radius_mm = 5000.0;
+    constexpr double k_slab_top_mm = 40'000.0;
+    constexpr double k_radius_mm = 300.0;
+    FaceId const floor_face{FaceOrigin::k_layer, 0};
+
+    // Inside the shaft the floor genuinely is the only face -- that is what the
+    // body carries out over the rim.
+    BearingFace const in_shaft = bearingFace(
+        map, FootprintDisc{0.0 * mm, 0.0 * mm, k_radius_mm * mm}, (k_slab_top_mm + 2000.0) * mm);
+    ASSERT_TRUE(in_shaft.found);
+    EXPECT_EQ(in_shaft.face, floor_face);
+
+    // Just past the rim, with the ring still overhanging the opening.
+    for (double const x_mm : {k_shaft_radius_mm + 1.0, k_shaft_radius_mm + 100.0,
+                              k_shaft_radius_mm + k_radius_mm - 1.0}) {
+        BearingFace const past_rim =
+            bearingFace(map, FootprintDisc{x_mm * mm, 0.0 * mm, k_radius_mm * mm},
+                        (k_slab_top_mm + 2000.0) * mm, floor_face);
+        ASSERT_TRUE(past_rim.found) << x_mm;
+        EXPECT_EQ(past_rim.face, (FaceId{FaceOrigin::k_layer, 2})) << x_mm;
+        EXPECT_DOUBLE_EQ(past_rim.height_mm.numerical_value_in(mm), k_slab_top_mm) << x_mm;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Region semantics.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleRegion, VoidCircleVanishesSlabInsideOnlyNotOutside) {
+    GameMap const map = flatSlabWithShaft();
+    // Inside the shaft (radius 3000mm around origin): the slab is gone
+    // entirely, only bedrock remains, open forever above it.
+    std::vector<SolidInterval> const inside = solidIntervals(map, 0.0 * mm, 0.0 * mm);
+    ASSERT_EQ(inside.size(), 1u);
+    EXPECT_FALSE(inside[0].lower.has_value());
+    ASSERT_TRUE(inside[0].upper.has_value());
+    EXPECT_DOUBLE_EQ(inside[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_EQ(inside[0].upper->face.origin, FaceOrigin::k_layer);
+    EXPECT_EQ(inside[0].upper->face.index, 0u);
+
+    // Well outside the shaft (corner of the 9x9, 2m-cell grid: half-extent
+    // 8000mm, radius 3000mm reaches nowhere near it): the slab is intact.
+    std::vector<SolidInterval> const outside = solidIntervals(map, 7000.0 * mm, 7000.0 * mm);
+    ASSERT_EQ(outside.size(), 2u);
+    EXPECT_FALSE(outside[0].lower.has_value());
+    EXPECT_DOUBLE_EQ(outside[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    ASSERT_TRUE(outside[1].lower.has_value());
+    ASSERT_TRUE(outside[1].upper.has_value());
+    EXPECT_DOUBLE_EQ(outside[1].lower->height_mm.numerical_value_in(mm), 3000.0);
+    EXPECT_DOUBLE_EQ(outside[1].upper->height_mm.numerical_value_in(mm), 4000.0);
+    EXPECT_FALSE(outside.size() > 2);
+}
+
+// A solid wall region fills part of a void gap, splitting a cavern into a
+// bounded lower interval and an unbounded upper one -- the divider stands
+// independent of either face, stopping at its own height with open air above.
+TEST(VolumeSampleRegion, SolidWallFillsPartOfVoidGap) {
+    GameMap const map = halfHeightDivider();
+    // On the wall's centerline (world y=0, within its half_width of x): the
+    // floor and the divider fuse into one bounded interval up to 2500mm, then
+    // open air until the (unbounded) cavern roof at 5000mm.
+    std::vector<SolidInterval> const on_wall = solidIntervals(map, 0.0 * mm, 0.0 * mm);
+    ASSERT_EQ(on_wall.size(), 2u);
+    EXPECT_FALSE(on_wall[0].lower.has_value());
+    ASSERT_TRUE(on_wall[0].upper.has_value());
+    EXPECT_DOUBLE_EQ(on_wall[0].upper->height_mm.numerical_value_in(mm), 2500.0);
+    EXPECT_EQ(on_wall[0].upper->face.origin, FaceOrigin::k_region);
+    ASSERT_TRUE(on_wall[1].lower.has_value());
+    EXPECT_DOUBLE_EQ(on_wall[1].lower->height_mm.numerical_value_in(mm), 5000.0);
+    EXPECT_FALSE(on_wall[1].upper.has_value());
+
+    // Off the wall's footprint (y=2000, well past half_width=200mm): the base
+    // cavern is untouched -- floor to 0, roof from 5000 up, open gap between.
+    std::vector<SolidInterval> const off_wall = solidIntervals(map, 0.0 * mm, 2000.0 * mm);
+    ASSERT_EQ(off_wall.size(), 2u);
+    EXPECT_DOUBLE_EQ(off_wall[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(off_wall[1].lower->height_mm.numerical_value_in(mm), 5000.0);
+}
+
+// A later region re-carving an earlier fill: a solid region adds a slab, a
+// void region applied AFTER it (stored order) removes part of that slab, and
+// the net result reflects the later region -- not merged/undone silently.
+TEST(VolumeSampleRegion, LaterVoidRecarvesEarlierSolidFill) {
+    GameMap map;
+    map.cell_size_m = 2.0;
+    map.width_m = 16.0;
+    map.depth_m = 16.0;
+    MapLayer floor;
+    floor.grid_width = 9;
+    floor.grid_height = 9;
+    floor.heights_m.assign(81, 0.0f);
+    floor.normals_xyz_m.assign(81 * 3, 0.0f);
+    for (std::size_t i = 0; i < 81; ++i) floor.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(floor));
+
+    Region fill;
+    fill.shape = RegionShape::k_circle;
+    fill.sign = RegionSign::k_solid;
+    fill.extent = RegionExtent::k_z_span;
+    fill.center_x_mm = 0.0;
+    fill.center_y_mm = 0.0;
+    fill.radius_mm = 3000.0;
+    fill.z_min_mm = 0.0;
+    fill.z_max_mm = 5000.0;
+    map.regions.push_back(fill);
+
+    Region recarve;
+    recarve.shape = RegionShape::k_circle;
+    recarve.sign = RegionSign::k_void;
+    recarve.extent = RegionExtent::k_z_span;
+    recarve.center_x_mm = 0.0;
+    recarve.center_y_mm = 0.0;
+    recarve.radius_mm = 1000.0;
+    recarve.z_min_mm = 2000.0;
+    recarve.z_max_mm = 3000.0;
+    map.regions.push_back(recarve);
+
+    buildRegionIndex(&map);
+
+    // At the center: inside both regions. The void recarve (stored second)
+    // punches a hole in the solid fill's middle, splitting it in two.
+    std::vector<SolidInterval> const center = solidIntervals(map, 0.0 * mm, 0.0 * mm);
+    ASSERT_EQ(center.size(), 2u);
+    EXPECT_FALSE(center[0].lower.has_value());
+    EXPECT_DOUBLE_EQ(center[0].upper->height_mm.numerical_value_in(mm), 2000.0);
+    EXPECT_DOUBLE_EQ(center[1].lower->height_mm.numerical_value_in(mm), 3000.0);
+    EXPECT_DOUBLE_EQ(center[1].upper->height_mm.numerical_value_in(mm), 5000.0);
+
+    // At radius 1500 (inside the fill circle, outside the recarve circle):
+    // the fill stands whole, untouched by the recarve.
+    std::vector<SolidInterval> const ring = solidIntervals(map, 1500.0 * mm, 0.0 * mm);
+    ASSERT_EQ(ring.size(), 1u);
+    EXPECT_FALSE(ring[0].lower.has_value());
+    EXPECT_DOUBLE_EQ(ring[0].upper->height_mm.numerical_value_in(mm), 5000.0);
+}
+
+// ---------------------------------------------------------------------------
+// Boundary normals: both signs, mirror symmetry, shaft-inward.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleBoundary, HalfHeightDividerNormalsAreMirrorSymmetric) {
+    GameMap const map = halfHeightDivider();
+
+    FootprintCylinder south;
+    south.x_mm = 0.0 * mm;
+    south.y_mm = -1000.0 * mm;
+    south.radius_mm = 100.0 * mm;
+    south.z_bottom_mm = 500.0 * mm;
+    south.z_top_mm = 1500.0 * mm;
+    std::vector<BoundaryContact> const south_hits = nearestBoundaries(map, south);
+    ASSERT_EQ(south_hits.size(), 1u);
+    EXPECT_NEAR(south_hits[0].normal_y, -1.0, 1e-9);
+    EXPECT_NEAR(south_hits[0].normal_x, 0.0, 1e-9);
+    // Positive signed distance: query is on the divider's solid side only if
+    // literally inside the capsule; here the query sits outside it (clear).
+    EXPECT_LT(south_hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);
+
+    FootprintCylinder north = south;
+    north.y_mm = 1000.0 * mm;
+    std::vector<BoundaryContact> const north_hits = nearestBoundaries(map, north);
+    ASSERT_EQ(north_hits.size(), 1u);
+    EXPECT_NEAR(north_hits[0].normal_y, 1.0, 1e-9);
+    EXPECT_NEAR(north_hits[0].normal_x, 0.0, 1e-9);
+
+    // Mirror symmetric: same magnitude, opposite sign.
+    EXPECT_NEAR(south_hits[0].normal_y, -north_hits[0].normal_y, 1e-9);
+    EXPECT_NEAR(south_hits[0].signed_distance_mm.numerical_value_in(mm),
+                north_hits[0].signed_distance_mm.numerical_value_in(mm), 1e-6);
+}
+
+TEST(VolumeSampleBoundary, ShaftInteriorNormalPointsTowardAxis) {
+    GameMap const map = flatSlabWithShaft();
+    // A point inside the shaft's void circle (radius 3000 about the origin):
+    // the rock is OUTSIDE the circle, so the outward-from-solid normal points
+    // INWARD, back toward the axis.
+    FootprintCylinder cyl;
+    cyl.x_mm = 500.0 * mm;
+    cyl.y_mm = 0.0 * mm;
+    cyl.radius_mm = 50.0 * mm;
+    cyl.z_bottom_mm = 3200.0 * mm;
+    cyl.z_top_mm = 3800.0 * mm;
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+    // From (500, 0) the axis (0,0) lies in the -x direction.
+    EXPECT_NEAR(hits[0].normal_x, -1.0, 1e-9);
+    EXPECT_NEAR(hits[0].normal_y, 0.0, 1e-9);
+    EXPECT_LT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);  // clear, not penetrating
+}
+
+TEST(VolumeSampleBoundary, OutsideShaftNormalPointsOutwardAndPenetrationIsPositive) {
+    GameMap const map = flatSlabWithShaft();
+    // A point just outside the shaft rim (radius 3000): in the rock, the
+    // "solid" side for a void region -- signed distance is positive there.
+    FootprintCylinder cyl;
+    cyl.x_mm = 3200.0 * mm;
+    cyl.y_mm = 0.0 * mm;
+    cyl.radius_mm = 400.0 * mm;
+    cyl.z_bottom_mm = 3200.0 * mm;
+    cyl.z_top_mm = 3800.0 * mm;
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+    // Still the void's inward convention (see ShaftInteriorNormalPointsToward
+    // Axis) -- outside the rim is the region's SOLID side, so the normal still
+    // points inward, toward the axis, away from the rock the body is in.
+    EXPECT_NEAR(hits[0].normal_x, -1.0, 1e-9);
+    EXPECT_GT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);
+}
+
+// ---------------------------------------------------------------------------
+// Support continuity at a rim (the decision-3 payoff).
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleBearing, ContinuousOverSlabThenCleanTransitionAtRim) {
+    GameMap const map = flatSlabWithShaft();
+    FaceId const slab_top{FaceOrigin::k_layer, 2};
+    MilliMeterF64 const z = 4000.0 * mm;  // the slab's own height
+    double const radius_mm = 800.0;
+
+    // Walk from well outside the shaft rim (fully over solid slab) in toward
+    // the axis (fully clear of it, over open shaft): support must start on
+    // the slab, stay on it continuously while any part of the 800mm-radius
+    // disc still overlaps it, then transition away exactly once and never
+    // return to it.
+    bool saw_slab = false;
+    bool left_slab = false;
+    std::optional<FaceId> prev;
+    for (double x = 6000.0; x >= 0.0; x -= 100.0) {
+        FootprintDisc disc;
+        disc.x_mm = x * mm;
+        disc.y_mm = 0.0 * mm;
+        disc.radius_mm = radius_mm * mm;
+        BearingFace const face = bearingFace(map, disc, z, prev);
+        ASSERT_TRUE(face.found) << x;
+
+        if (face.face == slab_top) {
+            saw_slab = true;
+            // Continuity: while bearing the slab, height is exactly the
+            // slab's own (flat) height every time.
+            EXPECT_DOUBLE_EQ(face.height_mm.numerical_value_in(mm), 4000.0) << x;
+            ASSERT_FALSE(left_slab) << "flickered back onto the slab at x=" << x;
+        } else if (saw_slab) {
+            // Once it stops bearing the slab it must never bear it again as
+            // we keep moving further in over the shaft.
+            left_slab = true;
+        }
+        prev = face.face;
+    }
+    EXPECT_TRUE(saw_slab);
+    EXPECT_TRUE(left_slab);
+}
+
+// ---------------------------------------------------------------------------
+// Converging geometry.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleConverging, GapShrinksMonotonicallyToFullySolid) {
+    GameMap const map = convergingGap();
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+
+    double prev_gap_mm = std::numeric_limits<double>::infinity();
+    bool saw_fully_solid = false;
+    for (double x = -half_w_mm; x <= half_w_mm + 1.0; x += 500.0) {
+        double const xc = std::min(x, half_w_mm);
+        std::vector<SolidInterval> const intervals = solidIntervals(map, xc * mm, 0.0 * mm);
+        if (intervals.size() == 1 && !intervals[0].lower.has_value() &&
+            !intervals[0].upper.has_value()) {
+            // Fully solid (zero gap): only reachable once the ceiling has
+            // descended all the way to the floor, at/after the east edge.
+            EXPECT_NEAR(xc, half_w_mm, 1.0) << xc;
+            saw_fully_solid = true;
+            continue;
+        }
+        ASSERT_EQ(intervals.size(), 2u) << xc;
+        double const gap_mm = intervals[1].lower->height_mm.numerical_value_in(mm) -
+                              intervals[0].upper->height_mm.numerical_value_in(mm);
+        EXPECT_GE(gap_mm, -1e-6) << xc;
+        EXPECT_LE(gap_mm, prev_gap_mm + 1e-6) << xc;
+        // Not fully solid yet, so the gap must not have shrunk to nothing.
+        EXPECT_GT(gap_mm, 1e-6) << xc;
+        prev_gap_mm = gap_mm;
+    }
+    EXPECT_TRUE(saw_fully_solid);
+}
+
+// ---------------------------------------------------------------------------
+// Rest tolerance vs. quantized (integer-mm) z -- Phase 1b gap 1.
+// ---------------------------------------------------------------------------
+
+// A body resting on the slab top has its authoritative z rounded to a whole
+// millimetre while the face itself sits at a fractional height; without the
+// tolerance band the rounded-down case falls through to bedrock, tens of
+// metres below on this fixture.
+TEST(VolumeSampleBearing, QuantizedZStillRestsOnSlabTopNotFloorBelow) {
+    // Fractional parts both below and above .5, so both rounding directions
+    // are covered -- below .5 (rounds down, z ends up a hair UNDER the face,
+    // the failing direction) is the one that mattered.
+    for (double const frac_mm : {0.05, 0.2, 0.35, 0.49, 0.5, 0.6, 0.75, 0.95}) {
+        GameMap map = flatSlabWithShaft();
+        double const true_height_mm = 4000.0 + frac_mm;
+        for (float& h : map.layers[2].heights_m) h = static_cast<float>(true_height_mm / 1000.0);
+
+        double const z_mm = std::round(true_height_mm);  // the sim's stored integer z
+
+        FootprintDisc disc;
+        disc.x_mm = 7000.0 * mm;  // well outside the 3000mm shaft: solid slab underfoot
+        disc.y_mm = 7000.0 * mm;
+        disc.radius_mm = 0.0 * mm;
+        BearingFace const face = bearingFace(map, disc, z_mm * mm, std::nullopt, 2.0 * mm);
+        ASSERT_TRUE(face.found) << frac_mm;
+        EXPECT_EQ(face.face.origin, FaceOrigin::k_layer) << frac_mm;
+        EXPECT_EQ(face.face.index, 2u) << frac_mm;  // the slab top, not the floor beneath
+    }
+}
+
+// bearingFace's own region branch picks the SPAN'S BOTTOM for a void carve
+// (the floor left standing below it), never the top -- a second, independent
+// spot the same span-orientation mistake could hide, since bearingFace
+// resolves the span itself rather than reusing solidIntervals' bound.
+TEST(VolumeSampleBearing, ChosenVoidRegionFaceReportsSpanBottomNotTop) {
+    GameMap map;
+    map.cell_size_m = 2.0;
+    map.width_m = 16.0;
+    map.depth_m = 16.0;
+    MapLayer floor;
+    floor.grid_width = 9;
+    floor.grid_height = 9;
+    floor.heights_m.assign(81, 0.0f);
+    floor.normals_xyz_m.assign(81 * 3, 0.0f);
+    for (std::size_t i = 0; i < 81; ++i) floor.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(floor));
+
+    Region pillar;
+    pillar.shape = RegionShape::k_circle;
+    pillar.sign = RegionSign::k_solid;
+    pillar.extent = RegionExtent::k_z_span;
+    pillar.center_x_mm = 0.0;
+    pillar.center_y_mm = 0.0;
+    pillar.radius_mm = 3000.0;
+    pillar.z_min_mm = 0.0;
+    pillar.z_max_mm = 5000.0;
+    map.regions.push_back(pillar);
+
+    Region notch;
+    notch.shape = RegionShape::k_circle;
+    notch.sign = RegionSign::k_void;
+    notch.extent = RegionExtent::k_z_span;
+    notch.center_x_mm = 0.0;
+    notch.center_y_mm = 0.0;
+    notch.radius_mm = 3000.0;
+    notch.z_min_mm = 2000.0;
+    notch.z_max_mm = 3000.0;
+    map.regions.push_back(notch);
+
+    buildRegionIndex(&map);
+
+    FootprintDisc disc;
+    disc.x_mm = 0.0 * mm;
+    disc.y_mm = 0.0 * mm;
+    disc.radius_mm = 0.0 * mm;
+    BearingFace const face = bearingFace(map, disc, 2000.0 * mm);
+    ASSERT_TRUE(face.found);
+    EXPECT_EQ(face.face.origin, FaceOrigin::k_region);
+    // The notch's bottom (2000), not its top (3000) -- the floor a body
+    // resting in the notch actually stands on.
+    EXPECT_DOUBLE_EQ(face.height_mm.numerical_value_in(mm), 2000.0);
+    EXPECT_DOUBLE_EQ(face.normal_z, 1.0);  // k_z_span never coincides with a layer: flat cut
+}
+
+// ---------------------------------------------------------------------------
+// Region bound normal at a coincident layer surface -- Phase 1b gap 2.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleRegion, SolidLayerGapWallTopReportsCoincidentCeilingNormal) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    double const x_mm = 3000.0, y_mm = 0.0;  // inside both the shaft and the wall strips
+
+    LayerSurface const mid = layerSurfaceAt(map, 1, x_mm * mm, y_mm * mm);
+    ASSERT_NE(mid.normal_x, 0.0);  // sanity: the fixture really is tilted
+
+    std::vector<SolidInterval> const intervals = solidIntervals(map, x_mm * mm, y_mm * mm);
+    // The shaft removed the natural (taller) slab, so the wall's own top --
+    // coincident with the mid layer -- is the tallest thing left: one
+    // interval, unbounded below, open sky above.
+    ASSERT_EQ(intervals.size(), 1u);
+    EXPECT_FALSE(intervals[0].lower.has_value());
+    ASSERT_TRUE(intervals[0].upper.has_value());
+    EXPECT_EQ(intervals[0].upper->face.origin, FaceOrigin::k_region);
+    EXPECT_NEAR(intervals[0].upper->height_mm.numerical_value_in(mm),
+                mid.height_mm.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(intervals[0].upper->normal_x, mid.normal_x, 1e-9);
+    EXPECT_NEAR(intervals[0].upper->normal_y, mid.normal_y, 1e-9);
+    EXPECT_NEAR(intervals[0].upper->normal_z, mid.normal_z, 1e-9);
+    // Not the flat +z a region bound defaults to -- the whole point of gap 2.
+    EXPECT_GT(std::abs(intervals[0].upper->normal_x), 1e-3);
+}
+
+// The same coincident-normal fix, through the actual consumer path: bearingFace
+// resolves its chosen region face independently of solidIntervals (see
+// ChosenVoidRegionFaceReportsSpanBottomNotTop), so gap 2 must be fixed there
+// too, not just in solidIntervals' own bound construction.
+TEST(VolumeSampleBearing, ChosenSolidRegionFaceReportsCoincidentNormal) {
+    GameMap const map = tiltedSlabWithSolidGapWall();
+    LayerSurface const mid = layerSurfaceAt(map, 1, 3000.0 * mm, 0.0 * mm);
+
+    FootprintDisc disc;
+    disc.x_mm = 3000.0 * mm;
+    disc.y_mm = 0.0 * mm;
+    disc.radius_mm = 0.0 * mm;
+    BearingFace const face = bearingFace(map, disc, mid.height_mm);
+    ASSERT_TRUE(face.found);
+    EXPECT_EQ(face.face.origin, FaceOrigin::k_region);
+    EXPECT_NEAR(face.height_mm.numerical_value_in(mm), mid.height_mm.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(face.normal_x, mid.normal_x, 1e-9);
+    EXPECT_GT(std::abs(face.normal_x), 1e-3);  // not the flat +z default
+}
+
+// ---------------------------------------------------------------------------
+// NaN legacy layer keeps its parity slot -- Phase 1b gap 3.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleParity, NaNLayerKeepsSlotInsteadOfShiftingPairing) {
+    GameMap const map = twoStackedGapsWithLegacyHole();
+
+    // East half: layer 3 is untouched, full twoStackedGaps parity intact --
+    // two slabs, the topmost exposed to open sky.
+    std::vector<SolidInterval> const east = solidIntervals(map, 3000.0 * mm, 0.0 * mm);
+    ASSERT_EQ(east.size(), 3u);
+    EXPECT_FALSE(east[0].lower.has_value());
+    EXPECT_DOUBLE_EQ(east[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(east[1].lower->height_mm.numerical_value_in(mm), 3000.0);
+    EXPECT_DOUBLE_EQ(east[1].upper->height_mm.numerical_value_in(mm), 3500.0);
+    EXPECT_DOUBLE_EQ(east[2].lower->height_mm.numerical_value_in(mm), 6500.0);
+    EXPECT_DOUBLE_EQ(east[2].upper->height_mm.numerical_value_in(mm), 7000.0);
+
+    // West half: layer 3 (index 3, the second slab's ceiling role) is NaN.
+    // Its slot must stay a ceiling slot -- the pair it would have formed with
+    // layer 4 contributes nothing, NOT a promoted pairing of layer 4 with
+    // whatever comes next (there is nothing next here, so a promotion bug
+    // would instead read as an unpaired trailing ground layer at 7000mm,
+    // "rock above it forever" -- the exact opposite of the true open-sky
+    // reading). The first slab (parity slots 1/2) is untouched.
+    std::vector<SolidInterval> const west = solidIntervals(map, -3000.0 * mm, 0.0 * mm);
+    ASSERT_EQ(west.size(), 2u);
+    EXPECT_FALSE(west[0].lower.has_value());
+    EXPECT_DOUBLE_EQ(west[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(west[1].lower->height_mm.numerical_value_in(mm), 3000.0);
+    EXPECT_DOUBLE_EQ(west[1].upper->height_mm.numerical_value_in(mm), 3500.0);
+}
+
+// ---------------------------------------------------------------------------
+// NaN-neighbour zero-weight lattice point (DEFECT, fixed here).
+// ---------------------------------------------------------------------------
+
+// A legacy NaN (hole) cell diagonally adjacent to a query that lands EXACTLY
+// on a valid neighbouring lattice point (fx == fy == 0, so the hole corner's
+// bilinear weight is exactly zero) must not poison the result: IEEE
+// arithmetic makes `0.0 * NaN` NaN, not 0, so a naive `a + (b - a) * t` blend
+// still propagates the hole into an exact-lattice-point query it never
+// actually touches -- the case cave.fpsmap hits at every rim column
+// diagonally touching a shaft.
+TEST(VolumeSampleTerrain, ExactLatticePointAdjacentToNaNHoleIsNotContaminated) {
+    GameMap map;
+    map.cell_size_m = 2.0;
+    map.width_m = 2.0;  // 2x2 grid, 1 cell each way
+    map.depth_m = 2.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {1.5f, 2.5f, 3.5f, std::numeric_limits<float>::quiet_NaN()};
+    layer.normals_xyz_m.assign(4 * 3, 0.0f);
+    for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+
+    // World (-1000, -1000) mm is the (0,0) lattice point exactly -- frac 0 on
+    // both axes -- while (1,1) (diagonally opposite) is the NaN hole. The
+    // hole's bilinear weight at this query is exactly zero on both axes.
+    LayerSurface const s = layerSurfaceAt(map, 0, -1000.0 * mm, -1000.0 * mm);
+    ASSERT_TRUE(std::isfinite(s.height_mm.numerical_value_in(mm)));
+    EXPECT_DOUBLE_EQ(s.height_mm.numerical_value_in(mm), 1500.0);
+
+    // The two lattice points that are NOT diagonally opposite the hole (each
+    // shares an edge, so one of their two weights is nonzero on the hole) are
+    // exact non-blended reads too and must also come back finite.
+    LayerSurface const s10 = layerSurfaceAt(map, 0, 1000.0 * mm, -1000.0 * mm);
+    EXPECT_DOUBLE_EQ(s10.height_mm.numerical_value_in(mm), 2500.0);
+    LayerSurface const s01 = layerSurfaceAt(map, 0, -1000.0 * mm, 1000.0 * mm);
+    EXPECT_DOUBLE_EQ(s01.height_mm.numerical_value_in(mm), 3500.0);
+
+    // The hole's own lattice point is genuinely NaN -- the fix must not mask
+    // an actual hole query, only a zero-weight neighbour of one.
+    LayerSurface const s11 = layerSurfaceAt(map, 0, 1000.0 * mm, 1000.0 * mm);
+    EXPECT_FALSE(std::isfinite(s11.height_mm.numerical_value_in(mm)));
+}
+
+// ---------------------------------------------------------------------------
+// Curved-surface joins.
+// ---------------------------------------------------------------------------
+
+TEST(VolumeSampleCurved, ShaftBoundaryMeetsCurvedFloorAndCeilingAtInterpolatedHeight) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    // Shaft: circle center (2000, -1000), radius 2500, base_layer 1 (floor is
+    // layer 0, ceiling layer 1, slab top layer 2). A wide cylinder centered on
+    // the shaft's own center reaches its rim in every direction.
+    FootprintCylinder cyl;
+    cyl.x_mm = 2000.0 * mm;
+    cyl.y_mm = -1000.0 * mm;
+    cyl.radius_mm = 2600.0 * mm;
+    cyl.z_bottom_mm = -10'000.0 * mm;
+    cyl.z_top_mm = 10'000.0 * mm;
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+
+    double const bx = hits[0].point_x_mm.numerical_value_in(mm);
+    double const by = hits[0].point_y_mm.numerical_value_in(mm);
+    // The boundary point must actually sit on the circle (radius 2500 from
+    // its center) -- sanity on the closest-point computation itself.
+    EXPECT_NEAR(std::hypot(bx - 2000.0, by - (-1000.0)), 2500.0, 1e-6);
+
+    LayerSurface const floor_at_boundary = layerSurfaceAt(map, 1, bx * mm, by * mm);
+    LayerSurface const ceiling_at_boundary = layerSurfaceAt(map, 2, bx * mm, by * mm);
+    EXPECT_NEAR(hits[0].z_bottom_mm.numerical_value_in(mm),
+                floor_at_boundary.height_mm.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(hits[0].z_top_mm.numerical_value_in(mm),
+                ceiling_at_boundary.height_mm.numerical_value_in(mm), 1e-6);
+
+    // The boundary's resolved span must NOT equal the (different) height at
+    // the cylinder's own center -- proof this used the boundary point, not
+    // the query center, to resolve the curved surfaces.
+    LayerSurface const floor_at_center = layerSurfaceAt(map, 1, cyl.x_mm, cyl.y_mm);
+    EXPECT_GT(std::abs(floor_at_boundary.height_mm.numerical_value_in(mm) -
+                       floor_at_center.height_mm.numerical_value_in(mm)),
+              1e-6);
+}
+
+// ---------------------------------------------------------------------------
+// Coverage gap: RegionShape::k_polygon. Every other shape (circle, wall) is
+// exercised against solidIntervals/nearestBoundaries/bearingFace above;
+// polygon only ever appears in region_test's serialization round-trip, never
+// through the query layer. This is exactly the class of hole Phase 1b found
+// with region-origin faces ("no test ever drove bearingFace to choose a
+// region-origin face") -- polygon is the shape most likely to hide the same
+// kind of bug, since it is the only one with a WINDING-dependent outward
+// normal (polygonBoundary computes area2 to tell CCW from CW).
+// ---------------------------------------------------------------------------
+
+GameMap flatFloorMapForPolygon() {
+    GameMap map;
+    map.cell_size_m = 2.0;
+    map.width_m = 16.0;
+    map.depth_m = 16.0;
+    MapLayer floor;
+    floor.grid_width = 9;
+    floor.grid_height = 9;
+    floor.heights_m.assign(81, 0.0f);
+    floor.normals_xyz_m.assign(81 * 3, 0.0f);
+    for (std::size_t i = 0; i < 81; ++i) floor.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(floor));
+    return map;
+}
+
+// A CCW-authored square pit (void, k_z_span) carved into the floor:
+// solidIntervals must vanish inside it and stay intact outside, exactly the
+// circle-region behavior VoidCircleVanishesSlabInsideOnlyNotOutside pins.
+TEST(VolumeSampleRegion, VoidPolygonVanishesSlabInsideOnlyNotOutside) {
+    GameMap map = flatFloorMapForPolygon();
+    Region pit;
+    pit.shape = RegionShape::k_polygon;
+    pit.sign = RegionSign::k_void;
+    pit.extent = RegionExtent::k_z_span;
+    pit.z_min_mm = -1000.0;
+    pit.z_max_mm = 1000.0;
+    pit.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    pit.point_count = 4;
+    // CCW (positive shoelace area): (-2000,-2000) -> (2000,-2000) -> (2000,2000)
+    // -> (-2000,2000).
+    map.region_points.push_back({-2000.0, -2000.0});
+    map.region_points.push_back({2000.0, -2000.0});
+    map.region_points.push_back({2000.0, 2000.0});
+    map.region_points.push_back({-2000.0, 2000.0});
+    map.regions.push_back(pit);
+    buildRegionIndex(&map);
+
+    // Center of the pit: floor is gone, only the void's own bounds remain --
+    // no interval at all here (both floor top and the void's z-span cancel
+    // to open air with nothing below at this column's only layer).
+    std::vector<SolidInterval> const inside = solidIntervals(map, 0.0 * mm, 0.0 * mm);
+    ASSERT_EQ(inside.size(), 1u);
+    EXPECT_FALSE(inside[0].lower.has_value());
+    ASSERT_TRUE(inside[0].upper.has_value());
+    EXPECT_DOUBLE_EQ(inside[0].upper->height_mm.numerical_value_in(mm), -1000.0);
+    EXPECT_EQ(inside[0].upper->face.origin, FaceOrigin::k_region);
+
+    // Well outside the pit: floor intact at 0.
+    std::vector<SolidInterval> const outside = solidIntervals(map, 6000.0 * mm, 6000.0 * mm);
+    ASSERT_EQ(outside.size(), 1u);
+    EXPECT_DOUBLE_EQ(outside[0].upper->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_EQ(outside[0].upper->face.origin, FaceOrigin::k_layer);
+}
+
+// The outward normal on a CCW polygon edge must point away from the
+// interior -- checked on all four sides of the same square used above, not
+// just one, since a sign bug could easily flip only some edges (e.g. an
+// off-by-one in the edge-vs-vertex indexing).
+TEST(VolumeSampleBoundary, CcwPolygonEdgeNormalsPointOutwardOnEverySide) {
+    GameMap map = flatFloorMapForPolygon();
+    Region wall;
+    wall.shape = RegionShape::k_polygon;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_z_span;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    wall.point_count = 4;
+    map.region_points.push_back({-2000.0, -2000.0});  // CCW, as above
+    map.region_points.push_back({2000.0, -2000.0});
+    map.region_points.push_back({2000.0, 2000.0});
+    map.region_points.push_back({-2000.0, 2000.0});
+    map.regions.push_back(wall);
+    buildRegionIndex(&map);
+
+    struct Probe {
+        double x_mm, y_mm, expect_nx, expect_ny;
+    };
+    // A point just outside each edge's midpoint; the outward normal must
+    // point straight away from the square along that axis.
+    constexpr Probe k_probes[] = {
+        {0.0, -2100.0, 0.0, -1.0},  // south edge
+        {2100.0, 0.0, 1.0, 0.0},    // east edge
+        {0.0, 2100.0, 0.0, 1.0},    // north edge
+        {-2100.0, 0.0, -1.0, 0.0},  // west edge
+    };
+    for (Probe const& p : k_probes) {
+        FootprintCylinder cyl;
+        cyl.x_mm = p.x_mm * mm;
+        cyl.y_mm = p.y_mm * mm;
+        cyl.radius_mm = 200.0 * mm;
+        cyl.z_bottom_mm = 100.0 * mm;
+        cyl.z_top_mm = 900.0 * mm;
+        std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+        ASSERT_EQ(hits.size(), 1u) << p.x_mm << ", " << p.y_mm;
+        EXPECT_NEAR(hits[0].normal_x, p.expect_nx, 1e-9) << p.x_mm << ", " << p.y_mm;
+        EXPECT_NEAR(hits[0].normal_y, p.expect_ny, 1e-9) << p.x_mm << ", " << p.y_mm;
+        // Solid region: outside is clear (negative signed distance).
+        EXPECT_LT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);
+    }
+}
+
+// The same square, wound CLOCKWISE instead (vertices reversed) -- exercises
+// polygonBoundary's ccw==false branch, which nothing else in this file
+// reaches. A sign bug isolated to that branch (e.g. the wrong operand
+// negated) would invert every outward normal for a CW-authored polygon while
+// leaving every CCW test above green -- exactly the kind of defect a single
+// winding order can hide.
+TEST(VolumeSampleBoundary, CwPolygonEdgeNormalsAlsoPointOutward) {
+    GameMap map = flatFloorMapForPolygon();
+    Region wall;
+    wall.shape = RegionShape::k_polygon;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_z_span;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    wall.point_count = 4;
+    // CW: same square, vertices in reverse order.
+    map.region_points.push_back({-2000.0, -2000.0});
+    map.region_points.push_back({-2000.0, 2000.0});
+    map.region_points.push_back({2000.0, 2000.0});
+    map.region_points.push_back({2000.0, -2000.0});
+    map.regions.push_back(wall);
+    buildRegionIndex(&map);
+
+    FootprintCylinder cyl;
+    cyl.x_mm = 0.0 * mm;
+    cyl.y_mm = -2100.0 * mm;  // south edge again
+    cyl.radius_mm = 200.0 * mm;
+    cyl.z_bottom_mm = 100.0 * mm;
+    cyl.z_top_mm = 900.0 * mm;
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+    EXPECT_NEAR(hits[0].normal_x, 0.0, 1e-9);
+    EXPECT_NEAR(hits[0].normal_y, -1.0, 1e-9);  // still outward (south), not inverted
+}
+
+// bearingFace choosing a POLYGON region-origin face: Phase 1b's own finding
+// ("no test ever drove bearingFace to choose a region-origin face") was
+// found and fixed only against circles (see ChosenVoidRegionFaceReportsSpan
+// BottomNotTop / ChosenSolidRegionFaceReportsCoincidentNormal) -- polygon
+// never got the same check.
+TEST(VolumeSampleBearing, ChosenPolygonRegionFaceReportsCorrectHeight) {
+    GameMap map = flatFloorMapForPolygon();
+    Region block;
+    block.shape = RegionShape::k_polygon;
+    block.sign = RegionSign::k_solid;
+    block.extent = RegionExtent::k_z_span;
+    block.z_min_mm = 0.0;
+    block.z_max_mm = 3000.0;
+    block.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    block.point_count = 4;
+    map.region_points.push_back({-2000.0, -2000.0});
+    map.region_points.push_back({2000.0, -2000.0});
+    map.region_points.push_back({2000.0, 2000.0});
+    map.region_points.push_back({-2000.0, 2000.0});
+    map.regions.push_back(block);
+    buildRegionIndex(&map);
+
+    FootprintDisc disc;
+    disc.x_mm = 0.0 * mm;
+    disc.y_mm = 0.0 * mm;
+    disc.radius_mm = 0.0 * mm;
+    BearingFace const face = bearingFace(map, disc, 3000.0 * mm);
+    ASSERT_TRUE(face.found);
+    EXPECT_EQ(face.face.origin, FaceOrigin::k_region);
+    EXPECT_DOUBLE_EQ(face.height_mm.numerical_value_in(mm), 3000.0);
+    EXPECT_DOUBLE_EQ(face.normal_z, 1.0);  // k_z_span: flat top, never a layer's tilt
+}
+
+// ---------------------------------------------------------------------------
+// Degenerate inputs: zero-radius circle, and a wall-shape query landing
+// exactly on its own centerline skeleton (distance 0, the direction used to
+// build the boundary point is otherwise undefined).
+// ---------------------------------------------------------------------------
+
+// A zero-radius circle region is a single point, not "vanishingly small
+// disc" -- solidIntervals must only carve exactly at the center, and
+// nearestBoundaries' closest point must degenerate to that same point
+// without dividing by a zero distance.
+TEST(VolumeSampleRegion, ZeroRadiusCircleOnlyCarvesItsExactCenter) {
+    GameMap map = flatFloorMapForPolygon();
+    Region point;
+    point.shape = RegionShape::k_circle;
+    point.sign = RegionSign::k_void;
+    point.extent = RegionExtent::k_z_span;
+    point.center_x_mm = 0.0;
+    point.center_y_mm = 0.0;
+    point.radius_mm = 0.0;
+    point.z_min_mm = -500.0;
+    point.z_max_mm = 500.0;
+    map.regions.push_back(point);
+    buildRegionIndex(&map);
+
+    std::vector<SolidInterval> const at_center = solidIntervals(map, 0.0 * mm, 0.0 * mm);
+    ASSERT_EQ(at_center.size(), 1u);
+    EXPECT_DOUBLE_EQ(at_center[0].upper->height_mm.numerical_value_in(mm), -500.0);
+
+    // A hair off-center: the point region cannot reach it, floor intact.
+    std::vector<SolidInterval> const off_center = solidIntervals(map, 10.0 * mm, 0.0 * mm);
+    ASSERT_EQ(off_center.size(), 1u);
+    EXPECT_DOUBLE_EQ(off_center[0].upper->height_mm.numerical_value_in(mm), 0.0);
+
+    FootprintCylinder cyl;
+    cyl.x_mm = 50.0 * mm;
+    cyl.y_mm = 0.0 * mm;
+    cyl.radius_mm = 200.0 * mm;
+    cyl.z_bottom_mm = -400.0 * mm;
+    cyl.z_top_mm = 400.0 * mm;
+    std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
+    ASSERT_EQ(hits.size(), 1u);
+    // Closest point on a zero-radius circle is always its center.
+    EXPECT_DOUBLE_EQ(hits[0].point_x_mm.numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(hits[0].point_y_mm.numerical_value_in(mm), 0.0);
+    EXPECT_TRUE(std::isfinite(hits[0].normal_x));
+    EXPECT_TRUE(std::isfinite(hits[0].normal_y));
+}
+
+// A wall-shape query exactly on the segment's own centerline (unsigned
+// distance to the skeleton is 0): wallBoundary's normal falls back to the
+// segment's left-hand perpendicular rather than an undefined direction. Not
+// asserting a specific side (the contract only promises deterministic, not
+// which), but it must be finite, unit-length, and reproducible.
+TEST(VolumeSampleBoundary, WallQueryOnItsOwnCenterlineGetsADeterministicNormal) {
+    GameMap map = flatFloorMapForPolygon();
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_z_span;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.ax_mm = -3000.0;
+    wall.ay_mm = 0.0;
+    wall.bx_mm = 3000.0;
+    wall.by_mm = 0.0;
+    wall.half_width_mm = 300.0;
+    map.regions.push_back(wall);
+    buildRegionIndex(&map);
+
+    FootprintCylinder cyl;
+    cyl.x_mm = 0.0 * mm;  // dead center of the segment
+    cyl.y_mm = 0.0 * mm;
+    cyl.radius_mm = 50.0 * mm;
+    cyl.z_bottom_mm = 100.0 * mm;
+    cyl.z_top_mm = 900.0 * mm;
+    std::vector<BoundaryContact> const first = nearestBoundaries(map, cyl);
+    std::vector<BoundaryContact> const second = nearestBoundaries(map, cyl);
+    ASSERT_EQ(first.size(), 1u);
+    ASSERT_EQ(second.size(), 1u);
+    double const len = std::hypot(first[0].normal_x, first[0].normal_y);
+    EXPECT_NEAR(len, 1.0, 1e-9);
+    // Deterministic: two calls with identical input must agree exactly.
+    EXPECT_EQ(first[0].normal_x, second[0].normal_x);
+    EXPECT_EQ(first[0].normal_y, second[0].normal_y);
+}
+
+// ---------------------------------------------------------------------------
+// regionBoundaryLoop -- the renderer's boundary-loop wall mesh fundamentals.
+// ---------------------------------------------------------------------------
+
+TEST(RegionBoundaryLoopTest, CircleLoopCloses) {
+    GameMap const map = flatSlabWithShaft();
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, map.regions[0], 500.0);
+    ASSERT_GE(loop.size(), 4u);
+    EXPECT_EQ(loop.front().x_mm, loop.back().x_mm);
+    EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
+}
+
+// Halving the arc length should roughly double the vertex count -- curvature
+// tessellation is resolution-independent, not tied to the grid.
+TEST(RegionBoundaryLoopTest, CircleVertexCountScalesWithArcLength) {
+    GameMap const map = flatSlabWithShaft();
+    std::vector<BoundaryLoopVertex> const coarse = regionBoundaryLoop(map, map.regions[0], 1000.0);
+    std::vector<BoundaryLoopVertex> const fine = regionBoundaryLoop(map, map.regions[0], 500.0);
+    ASSERT_GE(coarse.size(), 4u);
+    ASSERT_GE(fine.size(), 4u);
+    EXPECT_NEAR(static_cast<double>(fine.size() - 1) / static_cast<double>(coarse.size() - 1), 2.0,
+                0.25);
+}
+
+// A larger radius at the same arc length needs more vertices.
+TEST(RegionBoundaryLoopTest, CircleVertexCountScalesWithRadius) {
+    GameMap map = flatSlabWithShaft();
+    Region small = map.regions[0];
+    Region big = small;
+    big.radius_mm = small.radius_mm * 4.0;
+    std::vector<BoundaryLoopVertex> const small_loop = regionBoundaryLoop(map, small, 500.0);
+    std::vector<BoundaryLoopVertex> const big_loop = regionBoundaryLoop(map, big, 500.0);
+    ASSERT_GE(small_loop.size(), 4u);
+    ASSERT_GE(big_loop.size(), 4u);
+    EXPECT_GT(big_loop.size(), small_loop.size());
+}
+
+// The seam property: a wall extruded between a boundary loop vertex's
+// z_bottom/z_top must meet the exact same layer heights the slab surfaces
+// report at that point -- the whole reason for resolving the span per vertex
+// rather than once at the region's center.
+TEST(RegionBoundaryLoopTest, WallZMatchesLayerSurfaceAtBoundaryPoint) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    Region const& shaft = map.regions[0];
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, shaft, 500.0);
+    ASSERT_GE(loop.size(), 4u);
+    for (BoundaryLoopVertex const& v : loop) {
+        LayerSurface const floor = layerSurfaceAt(map, shaft.base_layer, v.x_mm, v.y_mm);
+        LayerSurface const ceiling = layerSurfaceAt(map, shaft.base_layer + 1, v.x_mm, v.y_mm);
+        EXPECT_NEAR(v.z_bottom_mm.numerical_value_in(mm), floor.height_mm.numerical_value_in(mm),
+                    1e-6);
+        EXPECT_NEAR(v.z_top_mm.numerical_value_in(mm), ceiling.height_mm.numerical_value_in(mm),
+                    1e-6);
+    }
+}
+
+// A void region's own shape-normal points outward (away from center, per
+// circleBoundary's convention) -- the visible wall face is the caller's own
+// flip of that per Region::sign, exercised in the render3d wall mesh tests.
+TEST(RegionBoundaryLoopTest, CircleNormalsPointAwayFromCenter) {
+    GameMap const map = flatSlabWithShaft();
+    Region const& shaft = map.regions[0];
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, shaft, 500.0);
+    ASSERT_GE(loop.size(), 4u);
+    for (BoundaryLoopVertex const& v : loop) {
+        double const dx = v.x_mm.numerical_value_in(mm) - shaft.center_x_mm;
+        double const dy = v.y_mm.numerical_value_in(mm) - shaft.center_y_mm;
+        double const len = std::hypot(dx, dy);
+        ASSERT_GT(len, 1e-6);
+        EXPECT_NEAR(v.normal_x, dx / len, 1e-6);
+        EXPECT_NEAR(v.normal_y, dy / len, 1e-6);
+    }
+}
+
+TEST(RegionBoundaryLoopTest, WallShapeLoopCloses) {
+    GameMap const map = halfHeightDivider();
+    std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, map.regions[0], 500.0);
+    ASSERT_GE(loop.size(), 4u);
+    EXPECT_EQ(loop.front().x_mm, loop.back().x_mm);
+    EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
+    for (BoundaryLoopVertex const& v : loop) {
+        double const len = std::hypot(v.normal_x, v.normal_y);
+        EXPECT_NEAR(len, 1.0, 1e-6);
+    }
+}
+
+TEST(PointInRegionFootprintTest, MatchesCircleMembership) {
+    GameMap const map = flatSlabWithShaft();
+    Region const& r = map.regions[0];
+    EXPECT_TRUE(pointInRegionFootprint(map, r, r.center_x_mm, r.center_y_mm));
+    EXPECT_FALSE(pointInRegionFootprint(map, r, r.center_x_mm + r.radius_mm * 2.0, r.center_y_mm));
+}
+
+}  // namespace
+}  // namespace unbound

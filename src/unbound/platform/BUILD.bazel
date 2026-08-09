@@ -1,0 +1,56 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The OS seam. Every platform-specific call in the codebase lives behind these
+# headers, so nothing above this package is ever #ifdef'd. One header, one
+# implementation per OS, picked by the target platform -- link-time selection,
+# never a virtual shim interface. A select() with no default arm is deliberate:
+# an unsupported target OS fails at analysis with the missing arm named, rather
+# than compiling into something that cannot work.
+
+# Data leaf: the socket type surface, named by the transports (their handle
+# members) without pulling in the shim functions below.
+cc_library(
+    name = "socket_types",
+    hdrs = ["socket_types.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "socket",
+    srcs = select({
+        "@platforms//os:linux": ["socket_posix.cpp"],
+    }),
+    hdrs = ["socket.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":socket_types"],
+)
+
+cc_library(
+    name = "process",
+    srcs = select({
+        "@platforms//os:linux": ["process_posix.cpp"],
+    }),
+    hdrs = ["process.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Run-tree data resolution: portable std::filesystem on top of :process, since
+# only the executable's own path underneath it is OS-specific.
+cc_library(
+    name = "paths",
+    srcs = ["paths.cpp"],
+    hdrs = ["paths.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":process"],
+)
+
+cc_test(
+    name = "paths_test",
+    srcs = ["paths_test.cc"],
+    deps = [
+        ":paths",
+        ":process",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -1,0 +1,882 @@
+#include "src/unbound/server/game_server.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/match_phase.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The headless GameServer must (a) run the same deterministic kernel -- two
+// servers fed identical inputs produce byte-identical snapshots every tick;
+// (b) assign stable ids and route each agent's buffered input to it; and
+// (c) emit snapshots that decode back to the authoritative state.
+namespace unbound {
+namespace {
+
+// Fixtures (flat map, agents) come from testing/net_test_util.hpp, shared
+// across the netcode suites.
+constexpr std::int64_t k_tick_ns = k_test_tick_ns;
+
+// A firing, moving input for the shooter aimed down the slice toward the target.
+PlayerInputState shooterInput(int t) {
+    PlayerInputState in;
+    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+    in.move_right = (t / 10) % 2 == 0;
+    in.jet_modifier_held = (t % 3) != 0;
+    in.fire_held = (t % 5) < 2;
+    in.desired_weapon = WeaponType::k_chaingun;
+    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.dash_double_tap_window = 250'000'000 * ns;
+    return in;
+}
+
+TEST(GameServerTest, TwoServersWithIdenticalInputsProduceIdenticalSnapshots) {
+    GameServer a(makeFlatMap(), Slice{}, 512);
+    GameServer b(makeFlatMap(), Slice{}, 512);
+    // Same join order -> same ids on both.
+    std::uint64_t const shooter_a = a.addAgent(makeAgent(0.0, 5000.0));
+    a.addAgent(makeAgent(6000.0, 5000.0));
+    std::uint64_t const shooter_b = b.addAgent(makeAgent(0.0, 5000.0));
+    b.addAgent(makeAgent(6000.0, 5000.0));
+    ASSERT_EQ(shooter_a, shooter_b);
+
+    for (int t = 1; t <= 200; ++t) {
+        a.setInput(shooter_a, shooterInput(t));
+        b.setInput(shooter_b, shooterInput(t));
+        a.tick();
+        b.tick();
+        ASSERT_EQ(a.snapshot(), b.snapshot()) << "server snapshots diverged at tick " << t;
+    }
+}
+
+TEST(GameServerTest, AssignsStableIdsFromOneAndRoutesInputByAgent) {
+    GameServer server(makeFlatMap(), Slice{}, 128);
+    std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 3000.0));
+    std::uint64_t const bystander = server.addAgent(makeAgent(6000.0, 3000.0));
+    EXPECT_EQ(shooter, 1u);  // server ids start at 1 (0 is the client-local ego)
+    EXPECT_EQ(bystander, 2u);
+
+    // Only the shooter fires; run past the owner self-collision grace so its
+    // rounds exist as real projectiles owned by its id.
+    for (int t = 1; t <= 40; ++t) {
+        server.setInput(shooter, shooterInput(t));
+        server.tick();
+    }
+    WorldState const& world = server.state();
+    ASSERT_FALSE(world.projectiles.empty());
+    for (ProjectileState const& p : world.projectiles) {
+        EXPECT_EQ(p.owner, shooter);  // every shot is owned by the firer's stable id
+    }
+}
+
+// The tick-tag contract: a queued input applies at EXACTLY the tick its
+// timestamp names -- not on arrival, not in arrival order -- and a tag
+// at/before the current tick is dropped as late, never misapplied.
+TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
+    GameServer server(makeFlatMap(), Slice{}, 128);
+    std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 3000.0));
+
+    auto tagged = [](int t, bool fire) {
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.desired_weapon = WeaponType::k_chaingun;
+        in.fire_held = fire;
+        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+        in.dash_double_tap_window = 250'000'000 * ns;
+        return in;
+    };
+    // The whole burst is queued up-front (the client leads the server), with a
+    // lone fire click tagged for tick 3.
+    server.queueInput(shooter, tagged(1, false));
+    server.queueInput(shooter, tagged(2, false));
+    server.queueInput(shooter, tagged(3, true));
+    server.queueInput(shooter, tagged(4, false));
+
+    server.tick();  // -> tick 1 (weapon switch requested)
+    EXPECT_TRUE(server.state().projectiles.empty());
+    server.tick();  // -> tick 2
+    EXPECT_TRUE(server.state().projectiles.empty());
+    server.tick();  // -> tick 3: the tagged fire edge lands here and only here
+    EXPECT_EQ(server.state().projectiles.size(), 1u);
+    EXPECT_EQ(server.lateInputsDropped(), 0);
+
+    // A tag for an already-produced tick is late: dropped and counted.
+    server.queueInput(shooter, tagged(2, true));
+    EXPECT_EQ(server.lateInputsDropped(), 1);
+    server.tick();  // -> tick 4: the held-false tag applies; no second shot
+    EXPECT_EQ(server.state().projectiles.size(), 1u);
+}
+
+// Regression for "the host's dead ego lingers as a corpse": stepWorld used to
+// retain the k_ego_agent_id agent through death (the app once detected death
+// via the retained body's armor). Death is signaled by absence now, so the ego
+// is pruned like everyone else -- and respawn re-adds it under the same id.
+TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
+    WorldState initial;
+    PlayerState ego = makeAgent(0.0, 5000.0, k_ego_agent_id);
+    ego.armor = 0;  // already dead: the next tick's prune must remove it
+    initial.agents = {ego};
+    GameServer server(makeFlatMap(), initial, 64);
+
+    server.tick();
+    EXPECT_TRUE(server.state().agents.empty()) << "dead ego was retained as a corpse";
+
+    server.resetAgent(k_ego_agent_id, makeAgent(1000.0, 5000.0, k_ego_agent_id));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents.front().agent_id, k_ego_agent_id);
+    // Respawned on the server clock (see the netcode clock discipline).
+    EXPECT_EQ(toNanos(server.state().agents.front().timestamp), toNanos(server.state().tick));
+}
+
+TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
+    GameServer server(makeFlatMap(), Slice{}, 128);
+    std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 4000.0));
+    server.addAgent(makeAgent(6000.0, 4000.0));
+    for (int t = 1; t <= 60; ++t) {
+        server.setInput(shooter, shooterInput(t));
+        server.tick();
+    }
+
+    WorldState const decoded = deserializeWorldState(server.snapshot());
+    WorldState const& authoritative = server.state();
+    EXPECT_EQ(toNanos(decoded.tick), toNanos(authoritative.tick));
+    ASSERT_EQ(decoded.agents.size(), authoritative.agents.size());
+    for (std::size_t i = 0; i < decoded.agents.size(); ++i) {
+        EXPECT_EQ(decoded.agents[i].agent_id, authoritative.agents[i].agent_id);
+        EXPECT_EQ(toMillimeters(decoded.agents[i].position.x),
+                  toMillimeters(authoritative.agents[i].position.x));
+        EXPECT_EQ(toMillimeters(decoded.agents[i].position.z),
+                  toMillimeters(authoritative.agents[i].position.z));
+        EXPECT_EQ(decoded.agents[i].armor, authoritative.agents[i].armor);
+    }
+    EXPECT_EQ(decoded.projectiles.size(), authoritative.projectiles.size());
+}
+
+// The event stream -> stats chain end to end: a projectile owned by 7 kills
+// agent 2, and the server's authoritative stats attribute the damage and kill
+// to 7, the death to 2, and sample a moving agent's top speed. Attacker (7)
+// differs from victim (2), so no owner grace applies to the hit.
+TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);  // origin
+    victim.agent_id = 2;
+    victim.armor = 1;  // one hit kills it
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);  // far away, just moving
+    attacker.agent_id = 7;
+    attacker.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.agents = {victim, attacker};
+    ProjectileState round;  // owned by 7, overlapping the victim at the origin
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+
+    auto const& stats = server.stats();
+    ASSERT_EQ(stats.count(7), 1u);
+    ASSERT_EQ(stats.count(2), 1u);
+    EXPECT_GE(stats.at(7).kills, 1);
+    EXPECT_GT(stats.at(7).damage_dealt, 0);
+    EXPECT_EQ(stats.at(7).damage_taken, 0);
+    EXPECT_GT(stats.at(7).top_speed_mm_s, 0);  // the attacker was moving
+    EXPECT_GE(stats.at(2).deaths, 1);
+    EXPECT_GT(stats.at(2).damage_taken, 0);
+    EXPECT_EQ(stats.at(2).kills, 0);
+
+    bool victim_present = false;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == 2) victim_present = true;
+    }
+    EXPECT_FALSE(victim_present) << "victim should be pruned after death";
+}
+
+// Stable per-player uid (config/game_config.hpp `player_uid`, carried as
+// PlayerInfoData::uid): a departing agent's stats are archived under its uid,
+// and the NEXT agent to announce that same uid resumes them at a fresh agent
+// id instead of starting at zero -- how a reconnect keeps its scoreboard row.
+// A different uid (or no uid at all) must never see someone else's totals.
+TEST(GameServerTest, ReconnectWithSameUidResumesArchivedStatsWhileADifferentUidStartsFresh) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.agent_id = 2;
+    victim.armor = 100;  // survives every hit, stays on the field
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;  // owned by 7, overlapping the victim at the origin
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    server.setAgentUid(7, 555);  // the attacker's identity, learned at join
+    for (int t = 0; t < 5; ++t) server.tick();
+
+    ASSERT_EQ(server.stats().count(7), 1u);
+    std::int64_t const damage_before = server.stats().at(7).damage_dealt;
+    ASSERT_GT(damage_before, 0);
+
+    server.removeAgent(7);  // disconnect: archived under uid 555
+
+    // Reconnect with the SAME uid: a fresh connection gets a fresh agent id
+    // (7 stays retired), but its stats resume from the archive.
+    std::uint64_t const returning_id = server.addAgent(makeAgent(50000.0, 0.0), 555);
+    EXPECT_NE(returning_id, 7u);
+    ASSERT_EQ(server.stats().count(returning_id), 1u);
+    EXPECT_EQ(server.stats().at(returning_id).damage_dealt, damage_before);
+
+    // A DIFFERENT uid must not see the departed player's totals.
+    std::uint64_t const stranger_id = server.addAgent(makeAgent(50000.0, 0.0), 909);
+    EXPECT_EQ(server.stats().count(stranger_id), 0u);
+
+    // Absent uid (0, the default): joining must not break, and it must not
+    // collide with any uid-keyed archive either.
+    std::uint64_t const anon_id = server.addAgent(makeAgent(50000.0, 0.0));
+    EXPECT_TRUE(hasAgent(server.state(), anon_id));
+    EXPECT_EQ(server.stats().count(anon_id), 0u);
+}
+
+// The single most important acceptance property of the match clock: a
+// GameServer that never calls setModeRules -- exactly every
+// existing call site -- must reproduce today's free play exactly: phase
+// pinned live, no scoring, no round, no clock, even though a kill happens.
+TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.agent_id = 2;
+    victim.armor = 1;
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    EXPECT_EQ(server.modeRules().kind, ModeKind::k_roam);
+    for (int t = 0; t < 30; ++t) {
+        server.tick();
+        EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+    }
+    for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0);
+    EXPECT_EQ(server.roundIndex(), 0u);
+    EXPECT_EQ(server.phaseEndsNs(), 0);
+    EXPECT_FALSE(server.state().friendly_fire);
+}
+
+// warmup -> live -> intermission, driven by a kill reaching score_limit.
+TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.agent_id = 2;
+    victim.armor = 1;
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_arena;  // FFA kill scoring, team_count == 0
+    rules.scoring = ScoringKind::k_kills;
+    rules.life = LifeKind::k_continuous;
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup);
+
+    bool reached_intermission = false;
+    for (int t = 0; t < 30 && !reached_intermission; ++t) {
+        server.tick();
+        reached_intermission = server.state().phase == MatchPhase::k_intermission;
+    }
+    EXPECT_TRUE(reached_intermission);
+    EXPECT_GE(server.teamScores()[0], 1);
+    EXPECT_EQ(server.roundIndex(), 1u);
+}
+
+// live -> intermission driven purely by time_limit_s elapsing, in ticks (no
+// wall-clock).
+TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.addAgent(makeAgent(0.0, 5000.0));
+    ModeRules rules;
+    rules.kind = ModeKind::k_arena;
+    rules.scoring = ScoringKind::k_none;
+    rules.score_limit = 0;
+    rules.time_limit_s = 1;  // 100 ticks at 100 Hz
+    rules.warmup_s = 0;
+    rules.intermission_s = 1;
+    server.setModeRules(rules);
+
+    bool reached_intermission = false;
+    for (int t = 0; t < 200 && !reached_intermission; ++t) {
+        server.tick();
+        reached_intermission = server.state().phase == MatchPhase::k_intermission;
+    }
+    EXPECT_TRUE(reached_intermission);
+    EXPECT_EQ(server.roundIndex(), 1u);
+}
+
+// warmup -> live requires BOTH warmup_s elapsed AND at least one player
+// present -- a match must never go live against an empty server.
+TEST(GameServerTest, PhaseTransitionsOnPlayerCount) {
+    GameServer server(makeFlatMap(), Slice{}, 64);  // no agents yet
+    ModeRules rules;
+    rules.kind = ModeKind::k_arena;
+    rules.scoring = ScoringKind::k_none;
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    rules.intermission_s = 1;
+    server.setModeRules(rules);
+
+    for (int t = 0; t < 10; ++t) server.tick();
+    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup)
+        << "must not go live with no players present";
+
+    server.addAgent(makeAgent(0.0, 5000.0));
+    server.tick();
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+}
+
+// --- Team assignment ----------------------------------------------------
+// The server owns team ids: it validates every request against the mode's own
+// team_count, keeps the assignment per stable id (so it survives death), and
+// only ever reaches k_spectator_team through the separate spectate entry point.
+TEST(GameServerTest, TeamAssignmentIsValidatedAgainstTheModesTeamCount) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_duel));  // team_count == 2
+
+    EXPECT_TRUE(server.assignTeam(id, 1));
+    EXPECT_EQ(server.teamOf(id), 1);
+
+    // Out of range for this mode -- rejected, and nothing moves.
+    EXPECT_TRUE(server.assignTeam(id, 2));
+    EXPECT_FALSE(server.assignTeam(id, 3));
+    EXPECT_FALSE(server.assignTeam(id, k_max_teams));
+    EXPECT_FALSE(server.assignTeam(id, k_spectator_team));
+    EXPECT_EQ(server.teamOf(id), 2);
+}
+
+// A mode WITH teams has no "no team" slot to sit in; a mode WITHOUT them has
+// team 0 as its only legal value. Both directions are the server's call.
+TEST(GameServerTest, TeamZeroIsLegalExactlyWhenTheModeHasNoTeams) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+
+    server.setModeRules(rulesFor(ModeKind::k_duel));  // team_count == 2
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_FALSE(server.assignTeam(id, 0)) << "a mode with teams has no 'no team' option";
+    EXPECT_EQ(server.teamOf(id), 1);
+
+    server.setModeRules(rulesFor(ModeKind::k_roam));  // team_count == 0
+    EXPECT_TRUE(server.assignTeam(id, 0));
+    EXPECT_EQ(server.teamOf(id), 0);
+    EXPECT_FALSE(server.assignTeam(id, 1)) << "a teamless mode has no numbered team either";
+}
+
+TEST(GameServerTest, AssignedTeamReachesTheAgentAndSurvivesRespawn) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].team_id, 2);
+
+    // A fresh body for the same id (respawn) keeps the team, like the id.
+    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].team_id, 2);
+}
+
+// A team SWITCH destroys the body, server-side: the client is never asked, so
+// one that keeps predicting its old body simply gets corrected away. A first
+// assignment (no previous team on record) destroys nothing.
+TEST(GameServerTest, SwitchingTeamDestroysTheBody) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_EQ(server.state().agents.size(), 1u) << "the first assignment keeps the body";
+
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    EXPECT_TRUE(server.state().agents.empty()) << "no body survives a team change";
+    EXPECT_EQ(server.teamOf(id), 2) << "the assignment itself stands";
+    server.tick();
+    EXPECT_TRUE(server.state().agents.empty()) << "and no tick conjures one back";
+
+    // The funnel's spawn step is what builds a new one, on the new team.
+    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].team_id, 2);
+
+    // Re-picking the SAME team is not a switch: the body stays put.
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    EXPECT_EQ(server.state().agents.size(), 1u);
+}
+
+// Spectating is its own request: it must never be reachable by asking for a
+// numbered team, and it never yields one.
+TEST(GameServerTest, SpectateNeverYieldsANumberedTeam) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_duel));
+
+    server.assignSpectator(id);
+    EXPECT_EQ(server.teamOf(id), k_spectator_team);
+    EXPECT_GT(server.teamOf(id), k_max_teams);
+}
+
+// A spectator has NO body in the world at all: assignSpectator removes it, no
+// respawn can build one back, and picking a real team makes it spawnable again.
+TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setModeRules(rulesFor(ModeKind::k_duel));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+
+    server.assignSpectator(id);
+    EXPECT_TRUE(server.state().agents.empty());
+
+    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    EXPECT_TRUE(server.state().agents.empty()) << "a spectator is never spawned";
+    server.tick();
+    EXPECT_TRUE(server.state().agents.empty()) << "and no tick conjures one";
+
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].agent_id, id);
+    EXPECT_EQ(server.state().agents[0].team_id, 1);
+}
+
+// Chat scope routing is the server's call: an all-line reaches everyone; a
+// player's team line reaches only that team. A SPECTATOR is a deliberate
+// exception (reversing the routing chat originally landed with) -- it is a
+// permitted recipient of EVERY team's chat, while a player still only ever
+// reads its own.
+TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnlyExceptForSpectators) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const red = server.addAgent(makeAgent(0.0, 1000.0));
+    std::uint64_t const red_mate = server.addAgent(makeAgent(0.0, 2000.0));
+    std::uint64_t const blue = server.addAgent(makeAgent(0.0, 3000.0));
+    std::uint64_t const watcher = server.addAgent(makeAgent(0.0, 4000.0));
+    server.setModeRules(rulesFor(ModeKind::k_duel));  // team_count == 2
+    ASSERT_TRUE(server.assignTeam(red, 1));
+    ASSERT_TRUE(server.assignTeam(red_mate, 1));
+    ASSERT_TRUE(server.assignTeam(blue, 2));
+    server.assignSpectator(watcher);
+
+    ChatLine const all_line = server.postChat(red, ChatScope::k_all, "hello everyone");
+    EXPECT_TRUE(server.chatVisibleTo(all_line, red));
+    EXPECT_TRUE(server.chatVisibleTo(all_line, red_mate));
+    EXPECT_TRUE(server.chatVisibleTo(all_line, blue));
+    EXPECT_TRUE(server.chatVisibleTo(all_line, watcher)) << "a spectator must see all-chat";
+
+    ChatLine const red_line = server.postChat(red, ChatScope::k_team, "push left");
+    EXPECT_TRUE(server.chatVisibleTo(red_line, red));
+    EXPECT_TRUE(server.chatVisibleTo(red_line, red_mate));
+    EXPECT_FALSE(server.chatVisibleTo(red_line, blue)) << "team chat must never cross teams";
+    EXPECT_TRUE(server.chatVisibleTo(red_line, watcher))
+        << "a spectator reads every team's chat, unlike a player";
+
+    ChatLine const blue_line = server.postChat(blue, ChatScope::k_team, "rotate right");
+    EXPECT_FALSE(server.chatVisibleTo(blue_line, red)) << "red reads only its own team's chat";
+    EXPECT_TRUE(server.chatVisibleTo(blue_line, blue));
+    EXPECT_TRUE(server.chatVisibleTo(blue_line, watcher)) << "the spectator reads blue's chat too";
+
+    // A spectator's own team chat (its "team" is k_spectator_team) still
+    // reaches only other spectators -- the asymmetric rule only widens what a
+    // SPECTATOR reads, it never widens who reads a spectator.
+    ChatLine const watcher_line = server.postChat(watcher, ChatScope::k_team, "nice shot");
+    EXPECT_TRUE(server.chatVisibleTo(watcher_line, watcher));
+    EXPECT_FALSE(server.chatVisibleTo(watcher_line, red));
+    EXPECT_FALSE(server.chatVisibleTo(watcher_line, blue));
+}
+
+// The recent-line ring: sanitized text, bounded length, oldest lines dropped.
+TEST(GameServerTest, ChatRingSanitizesAndKeepsOnlyTheRecentLines) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, "hi\nthere").text, "hithere");
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, std::string(k_max_chat_text_bytes + 10, 'x'))
+                  .text.size(),
+              k_max_chat_text_bytes);
+
+    for (std::size_t i = 0; i < k_max_chat_backlog + 5; ++i) {
+        (void)server.postChat(id, ChatScope::k_all, "line " + std::to_string(i));
+    }
+    ASSERT_EQ(server.recentChat().size(), k_max_chat_backlog);
+    EXPECT_EQ(server.recentChat().back().text, "line " + std::to_string(k_max_chat_backlog + 4))
+        << "newest line kept";
+    EXPECT_EQ(server.recentChat().front().text, "line 5") << "oldest lines fall off";
+}
+
+// --- The match queue and round-based life -------------------------------
+// A round-based mode runs a ladder: joiners land in spectators, warmup
+// promotes the front of the queue into the duelist slots, a round ends on the
+// first kill, and the beaten duelist rotates to the back when the match ends.
+// None of it may engage for a mode that is not round-based.
+
+// A spawnable duelist body: one point of armor, so a single burst decides it.
+PlayerState makeDuelist(double x_mm) {
+    PlayerState p = makeAgent(x_mm, 0.0);
+    p.armor = 1;
+    p.shield = 0;
+    return p;
+}
+
+// Duel rules with the clocks wound to zero, so the phase machine advances on
+// events rather than on hundreds of filler ticks.
+ModeRules instantDuelRules(std::uint32_t score_limit) {
+    ModeRules rules = rulesFor(ModeKind::k_duel);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    rules.score_limit = score_limit;
+    return rules;
+}
+
+// Fires `shooter`'s chaingun at `victim` until the victim's body is gone, then
+// stops firing -- buffered input coasts, and a burst left running would carry
+// on down the line into whoever stands behind the victim. Deterministic (fixed
+// positions, fixed input); returns false if the budget runs out.
+bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
+                     int max_ticks) {
+    PlayerInputState in;
+    in.desired_weapon = WeaponType::k_chaingun;
+    in.fire_held = true;
+    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    in.dash_double_tap_window = 250'000'000 * ns;
+    for (int t = 0; t < max_ticks; ++t) {
+        in.timestamp = server.state().tick;
+        server.setInput(shooter, in);
+        server.tick();
+        if (!hasAgent(server.state(), victim)) {
+            server.setInput(shooter, PlayerInputState{});
+            return true;
+        }
+    }
+    server.setInput(shooter, PlayerInputState{});
+    return false;
+}
+
+// Ticks until the phase is `want`, so a test never pins an exact tick count.
+bool tickUntilPhase(GameServer& server, MatchPhase want, int max_ticks) {
+    for (int t = 0; t < max_ticks; ++t) {
+        server.tick();
+        if (server.state().phase == want) return true;
+    }
+    return false;
+}
+
+// Three entrants, one ladder: two duel, one waits; the loser rotates out at
+// the end of the match and the waiting challenger takes its slot.
+TEST(GameServerTest, DuelQueuePromotesTwoAndRotatesTheLoserOut) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(1));  // one round decides this match
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.joinQueue(c);
+
+    // Entering the ladder is entering the spectators: no bodies, no teams.
+    EXPECT_TRUE(server.state().agents.empty());
+    EXPECT_EQ(server.queue().size(), 3u);
+    EXPECT_EQ(server.teamOf(c), k_spectator_team);
+
+    // Warmup promotes the front two and leaves the third watching.
+    server.tick();
+    EXPECT_EQ(server.teamOf(a), 1);
+    EXPECT_EQ(server.teamOf(b), 2);
+    EXPECT_EQ(server.teamOf(c), k_spectator_team);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup) << "no duelist has spawned yet";
+
+    // Both duelists spawn -> the round goes live.
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    EXPECT_EQ(server.roundIndex(), 0u);
+
+    // The first kill decides the round -- and, at score_limit 1, the match.
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    EXPECT_EQ(server.teamScores()[1], 1) << "rounds won, not kills";
+    EXPECT_EQ(server.roundIndex(), 1u);
+
+    // The match-end intermission rotates: the winner stays on, the loser goes
+    // to the back, and the waiting challenger is promoted at the next warmup.
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 8));
+    EXPECT_EQ(server.queue().front(), a);
+    EXPECT_EQ(server.queue().back(), b);
+    server.tick();
+    EXPECT_EQ(server.teamOf(a), 1);
+    EXPECT_EQ(server.teamOf(c), 2) << "the next challenger is up";
+    EXPECT_EQ(server.teamOf(b), k_spectator_team) << "the loser watches";
+    for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0) << "fresh match";
+}
+
+// score_limit counts ROUNDS won, so the match runs until one duelist has that
+// many -- an intermission between rounds, not a new match.
+TEST(GameServerTest, MatchEndsWhenADuelistReachesTheRoundScoreLimit) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    server.setModeRules(instantDuelRules(2));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();  // warmup promotes both into the duelist slots
+    ASSERT_EQ(server.teamOf(a), 1);
+    ASSERT_EQ(server.teamOf(b), 2);
+
+    for (int round = 1; round <= 2; ++round) {
+        server.resetAgent(a, makeDuelist(0.0));
+        server.resetAgent(b, makeDuelist(3000.0));
+        ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8)) << "round " << round;
+        ASSERT_TRUE(tickUntilKilled(server, a, b, 400)) << "round " << round;
+        EXPECT_EQ(server.teamScores()[1], round);
+        EXPECT_EQ(server.roundIndex(), static_cast<std::uint32_t>(round));
+    }
+    // Two rounds banked = the score limit: this intermission ends the MATCH.
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 8));
+    EXPECT_EQ(server.roundIndex(), 0u);
+    for (std::int64_t score : server.teamScores()) EXPECT_EQ(score, 0);
+}
+
+// LifeKind::k_round_based is orthogonal to team count: a three-team round-based
+// mode is expressible, and an eliminated player stays out of the CURRENT round
+// only -- refused a respawn until the round it lost has ended.
+TEST(GameServerTest, EliminatedPlayerCannotRespawnUntilTheRoundEnds) {
+    GameServer server(makeFlatMap(), Slice{}, 1024);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.life = LifeKind::k_round_based;  // a round-based tdm, not a duel
+    rules.scoring = ScoringKind::k_rounds;
+    rules.team_count = 3;  // three slots, so one kill does not end the round
+    rules.score_limit = 5;
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    rules.time_limit_s = 1;  // 100 ticks: the round ends on the clock, no kill
+    server.setModeRules(rules);
+
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.joinQueue(c);
+    server.tick();  // warmup promotes all three
+    ASSERT_EQ(server.teamOf(c), 3);
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    server.resetAgent(c, makeDuelist(6000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+
+    ASSERT_TRUE(tickUntilKilled(server, a, b, 90));
+    EXPECT_TRUE(server.isEliminated(b));
+    EXPECT_EQ(server.state().phase, MatchPhase::k_live) << "two are still in it";
+
+    server.resetAgent(b, makeDuelist(3000.0));
+    EXPECT_FALSE(hasAgent(server.state(), b)) << "eliminated: no respawn inside the round";
+
+    // Nobody else dies, so the round ends on its time limit -- a draw between
+    // the survivors, scoring nothing -- and b is spawnable again.
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
+    for (std::int64_t score : server.teamScores())
+        EXPECT_EQ(score, 0) << "a timed-out round is a draw";
+    EXPECT_FALSE(server.isEliminated(b));
+    server.resetAgent(b, makeDuelist(3000.0));
+    EXPECT_TRUE(hasAgent(server.state(), b));
+}
+
+// The announcements a ladder makes about itself: a promotion, a round start,
+// an elimination naming its killer, a round end and a match end.
+TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(1));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+
+    std::vector<MatchEventData> seen;
+    auto const drain = [&] {
+        for (MatchEventData const& e : server.matchEvents()) seen.push_back(e);
+    };
+    auto const first = [&](MatchEventKind kind) -> MatchEventData const* {
+        for (MatchEventData const& e : seen) {
+            if (e.kind == kind) return &e;
+        }
+        return nullptr;
+    };
+
+    server.tick();  // promotion
+    drain();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    for (int t = 0; t < 4; ++t) {
+        server.tick();
+        drain();
+    }
+    ASSERT_EQ(server.state().phase, MatchPhase::k_live);
+    PlayerInputState in;
+    in.desired_weapon = WeaponType::k_chaingun;
+    in.fire_held = true;
+    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    in.dash_double_tap_window = 250'000'000 * ns;
+    for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
+        in.timestamp = server.state().tick;
+        server.setInput(a, in);
+        server.tick();
+        drain();
+    }
+    ASSERT_EQ(server.state().phase, MatchPhase::k_intermission);
+
+    ASSERT_NE(first(MatchEventKind::k_up_next), nullptr);
+    EXPECT_EQ(first(MatchEventKind::k_up_next)->subject_agent, a);
+    EXPECT_EQ(first(MatchEventKind::k_up_next)->winner_team, 1);
+
+    ASSERT_NE(first(MatchEventKind::k_round_start), nullptr);
+    EXPECT_EQ(first(MatchEventKind::k_round_start)->subject_agent, a);
+    EXPECT_EQ(first(MatchEventKind::k_round_start)->other_agent, b);
+
+    ASSERT_NE(first(MatchEventKind::k_elimination), nullptr);
+    EXPECT_EQ(first(MatchEventKind::k_elimination)->subject_agent, b);
+    EXPECT_EQ(first(MatchEventKind::k_elimination)->other_agent, a) << "named its killer";
+
+    ASSERT_NE(first(MatchEventKind::k_round_end), nullptr);
+    EXPECT_EQ(first(MatchEventKind::k_round_end)->subject_agent, a);
+    EXPECT_EQ(first(MatchEventKind::k_round_end)->winner_team, 1);
+    EXPECT_EQ(first(MatchEventKind::k_round_end)->round_index, 1u);
+
+    ASSERT_NE(first(MatchEventKind::k_match_end), nullptr) << "score_limit 1: one round decides it";
+    EXPECT_EQ(first(MatchEventKind::k_match_end)->subject_agent, a);
+}
+
+// The load-bearing regression: the ladder must be completely inert for a mode
+// that is not round-based. Registering every player still leaves roam's free
+// play and tdm's continuous respawn exactly as they were.
+TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
+    for (ModeKind kind : {ModeKind::k_roam, ModeKind::k_tdm}) {
+        GameServer server(makeFlatMap(), Slice{}, 256);
+        ModeRules rules = rulesFor(kind);
+        rules.warmup_s = 0;  // so tdm reaches live inside this test's tick budget
+        server.setModeRules(rules);
+        std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
+        std::uint64_t const b = server.addAgent(makeAgent(3000.0, 1000.0));
+        std::uint64_t const c = server.addAgent(makeAgent(6000.0, 1000.0));
+        if (kind == ModeKind::k_tdm) {
+            ASSERT_TRUE(server.assignTeam(a, 1));
+            ASSERT_TRUE(server.assignTeam(b, 2));
+            ASSERT_TRUE(server.assignTeam(c, 1));
+        }
+        server.joinQueue(a);
+        server.joinQueue(b);
+        server.joinQueue(c);
+        // Nobody was moved to the spectators and nobody lost a body.
+        EXPECT_EQ(server.state().agents.size(), 3u);
+        EXPECT_EQ(server.teamOf(c), kind == ModeKind::k_tdm ? 1 : 0);
+
+        for (int t = 0; t < 40; ++t) {
+            server.tick();
+            EXPECT_TRUE(server.matchEvents().empty()) << "no round announcements outside a ladder";
+            EXPECT_FALSE(server.isEliminated(a));
+            EXPECT_EQ(server.state().agents.size(), 3u);
+        }
+        // roam stays pinned live; tdm still runs its own warmup -> live clock.
+        EXPECT_EQ(server.state().phase, MatchPhase::k_live);
+        // A dead player is respawnable at once -- continuous life, unchanged.
+        server.resetAgent(a, makeAgent(500.0, 1000.0));
+        EXPECT_TRUE(hasAgent(server.state(), a));
+    }
+}
+
+// A suicide (bind_respawn's "die and re-pick") is a death like any other: one
+// DeathEvent on the ordinary stream, attributed to the victim itself, counted
+// as a death and never as a kill, and the body pruned by the same tick.
+TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+
+    EXPECT_FALSE(server.killAgent(id + 100)) << "no such body";
+    ASSERT_TRUE(server.killAgent(id));
+    EXPECT_FALSE(server.killAgent(id)) << "already dying: not a second death";
+
+    server.tick();
+    ASSERT_EQ(server.events().deaths.size(), 1u);
+    EXPECT_EQ(server.events().deaths.front().victim, id);
+    EXPECT_EQ(server.events().deaths.front().killer, id) << "a suicide kills itself";
+    EXPECT_FALSE(hasAgent(server.state(), id)) << "the body must be pruned";
+    ASSERT_EQ(server.stats().count(id), 1u);
+    EXPECT_EQ(server.stats().at(id).deaths, 1);
+    EXPECT_EQ(server.stats().at(id).kills, 0);
+}
+
+// ...and it costs the same as any other death inside a live round: the duelist
+// that kills itself is eliminated, so the round ends exactly as a shot would
+// have ended it.
+TEST(GameServerTest, SuicideEliminatesTheDuelistFromTheRound) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(1));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+
+    ASSERT_TRUE(server.killAgent(b));
+    server.tick();
+    bool eliminated_b = false;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_elimination && e.subject_agent == b) eliminated_b = true;
+    }
+    EXPECT_TRUE(eliminated_b) << "a suicide is an elimination like any other death";
+    EXPECT_NE(server.state().phase, MatchPhase::k_live) << "the round ended on it";
+    EXPECT_EQ(server.stats().at(a).kills, 0) << "nobody is credited with a suicide";
+}
+
+}  // namespace
+}  // namespace unbound

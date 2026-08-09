@@ -1,0 +1,224 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The behavioural rendering seam: an abstract Renderer the app shell drives,
+// with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
+// time (see //src/unbound/render_api:backend). Everything here is SDL-free -- the
+// shell hands the renderer plain view/scene data (this header + view_state.hpp
+// + physics:types + world) and gets back an aim point / spawn pick; no SDL,
+// ImGui or GPU type ever crosses this boundary.
+
+namespace unbound {
+
+// SDL-free RGBA color (channels 0..1). The backends convert to SDL_FColor /
+// SDL_Color at their own call sites.
+struct RenderColor {
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+};
+
+// Presentation view: `side` is the 2D slice / 3D chase view; `third`/`first`
+// are the 3D mouselook views. The shell owns this (it feeds the sim heading);
+// the renderer only reads it to pick a camera and gate the reticle overlays.
+enum class ViewMode { k_side, k_third, k_first };
+
+// One non-ego agent to draw, with its colors + nameplate text already resolved
+// from the roster by the shell (so both backends draw a plain list, no lookup).
+struct RenderAgent {
+    PlayerState state;
+    RenderColor body_color;
+    RenderColor effect_color;
+    std::string name;
+};
+
+// A spawn-selection marker on the map-select screen: the ring overlay (own
+// remembered spawn + every peer's server-synced spawn) plus, when `spawning`,
+// the countdown ghost sphere at that spot.
+struct SpawnMarker {
+    Vec3d origin;
+    Vec3d direction;
+    RenderColor fill;  // primary color
+    RenderColor ring;  // secondary / effect color
+    std::string name;
+    bool spawning = false;
+    Vec3d ghost_feet_mm;  // render-mm feet of the countdown ghost (spawning only)
+};
+
+// The always-on match HUD (team scores + phase clock), the spectator's queue
+// strip, and this frame's transient round banner -- all resolved by the shell
+// from the server's own broadcast, so a backend only lays them out. `show`
+// false (roam, or before the first announcement) draws nothing at all.
+struct MatchHudView {
+    bool show = false;
+    std::string phase_name;          // "warmup" / "live" / "intermission"
+    double phase_remaining_s = 0.0;  // 0 = no clock running
+    std::uint32_t round_index = 0;
+    bool round_based = false;
+    // Per-team score with the team's own colour, ordered team 1..team_count.
+    std::vector<std::int64_t> team_scores;
+    std::vector<RenderColor> team_colors;
+
+    // Spectator strip: 1-based place on the ladder (0 = not queued) and who
+    // takes the next duelist slot. Names are already joined from the roster.
+    bool spectating = false;
+    int queue_position = 0;
+    std::string up_next_name;
+
+    // Transient banner, resolved from the newest match announcement still
+    // within its hold+fade window (render/visuals.hpp owns the selection).
+    std::string banner_text;
+    RenderColor banner_color;
+    float banner_alpha = 0.0f;
+};
+
+// The whole SDL-free per-frame scene the renderer turns into pixels. The shell
+// fills it from the sim snapshots + its own view state each frame.
+struct FrameScene {
+    // Timing (raw ns, render-side): the current snapshot's tick, the loop's
+    // steady now, and when the current tick first arrived (sub-tick lerp).
+    std::int64_t now_ns = 0;
+    std::int64_t snapshot_ns = 0;
+    std::int64_t snapshot_arrival_ns = -1;
+
+    Slice slice;
+    AppMode app_mode = AppMode::k_playing;
+    ViewMode view_mode = ViewMode::k_side;
+    bool fly_active = false;         // 3D debug free-fly camera (overrides mouselook)
+    bool debug_overlay = true;       // F3 / 2D debug-vector gate
+    bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
+    double look_heading_yaw = 0.0;
+    double look_view_pitch = 0.0;
+
+    // Spectator follow camera: a spectator has no body of its own, so the
+    // third/first-person cameras frame `follow_state` (one of `agents`)
+    // instead of the ego. Never set while the ego has a body.
+    bool follow_active = false;
+    bool follow_first_person = false;
+    PlayerState follow_state;
+
+    // Ego.
+    bool ego_has_body = false;
+    PlayerState ego;
+    RenderColor ego_body_color;
+    RenderColor ego_effect_color;
+    std::string ego_name;
+
+    std::vector<RenderAgent> agents;
+    std::vector<ProjectileState> projectiles;
+    std::vector<Explosion> explosions;
+
+    // Cursor (pixels): the map-select direction preview + hit-marker placement.
+    float mouse_x = 0.0f;
+    float mouse_y = 0.0f;
+
+    // Respawn / map-select overlay.
+    bool spawn_preview = false;  // 3D countdown: preview camera + own ghost
+    Vec3d spawn_preview_point;   // ego feet position at the chosen spawn
+    double spawn_preview_heading = 0.0;
+    std::vector<SpawnMarker> spawn_markers;
+    bool have_live_pick = false;  // mid-pick (birds-eye select-direction)
+    Vec3d live_pick_point;        // the already-chosen spawn point
+
+    // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
+    // zones, painted in their teams' colours so the server's relocation
+    // (selectSpawn) is never a surprise. The GEOMETRY is static map data both
+    // backends build once at construction -- the shell only says whether the
+    // overlay shows and which team is picking (its own zones read at full
+    // strength, the rest dimmed; see render/visuals.hpp).
+    bool show_spawn_zones = false;
+    std::uint8_t spawn_zone_team = 0;
+
+    // Hit-confirmation marker this frame (placed at the aim point).
+    bool show_hit_marker = false;
+
+    // Tab scoreboard (already joined + sorted by the shell).
+    bool show_scoreboard = false;
+    std::vector<ScoreRow> scoreboard;
+
+    // Always-on match HUD + this frame's round banner.
+    MatchHudView match;
+};
+
+// Whether the frame's WORLD state (agents, projectiles, explosions, trails)
+// draws at all -- gated only on being in actual gameplay, never on
+// `ego_has_body`: a spectator watches the same world as a player, just
+// without the ego-linked capsule/HUD widgets layered on top of it (each
+// render path gates those separately, per-widget, on `ego_has_body`). Both
+// backends share this one check so a future edit can't silently re-couple
+// the two.
+[[nodiscard]] constexpr bool sceneShowsWorldState(FrameScene const& scene) {
+    return scene.app_mode == AppMode::k_playing;
+}
+
+class Renderer {
+   public:
+    virtual ~Renderer() = default;
+
+    // True only for a backend that has the 3D mouselook cameras. The shell
+    // gates the third/first-person view toggles on this.
+    [[nodiscard]] virtual bool supportsMouselook() const = 0;
+
+    // Start the ImGui/backend frame (NewFrame lifecycle). Call before the shell
+    // draws its own ImGui (settings menu, loadout, respawn) and before
+    // drawFrame.
+    virtual void beginFrame() = 0;
+
+    // Update this frame's cameras from the scene, draw the HUD overlays + world,
+    // then present. Runs ImGui::Render() internally (after the shell's own ImGui
+    // is already submitted this frame) and composites the HUD over the world.
+    virtual void drawFrame(FrameScene const& scene, HudState const& hud) = 0;
+
+    // Mouse pixel -> world aim point, using the given view mode and last frame's
+    // cameras (one-frame lag -- the sim derives launch direction from this point
+    // minus the ego, so the camera never leaks into the sim).
+    [[nodiscard]] virtual Vec3d aimWorldPosition(ViewMode view_mode, bool fly_active,
+                                                 Slice const& slice, float mouse_x,
+                                                 float mouse_y) = 0;
+
+    // Mouse pixel -> spawn point on the map, clamped to the map half-extents.
+    // nullopt only when the pick can't be resolved at all (never, in practice --
+    // both backends fall back to a clamped point).
+    [[nodiscard]] virtual std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) = 0;
+
+    // The free-fly debug camera's own position + yaw (world mm / radians),
+    // last frame's -- so the shell can publish the sound listener from it
+    // while a bodiless spectator is free-flying. Only meaningful when
+    // `supportsMouselook()` is true (the 2D backend has no free-fly camera and
+    // returns the origin; the shell never asks it to, since fly_active there
+    // is never set).
+    [[nodiscard]] virtual Vec3d flyCameraPosition() const = 0;
+    [[nodiscard]] virtual double flyCameraYaw() const = 0;
+
+    // One mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.
+    virtual void onMouseWheel(float wheel_y, ViewMode view_mode) = 0;
+
+    // The active slice changed (respawn / leaving a mouselook view): re-clamp
+    // any slice-dependent camera state (the 2D zoom floor). No trail reset.
+    virtual void onSliceChanged(Slice const& slice) = 0;
+
+    // Drop the presentation-only motion/projectile trail history (on respawn).
+    virtual void clearTrails() = 0;
+};
+
+// Backend factories. Each is DEFINED only in its own backend library, so a
+// single-backend build links exactly one; the shell guards the unlinked call
+// behind the matching UNBOUND_HAVE_2D / UNBOUND_HAVE_3D define. `window` is the
+// native SDL window handle as an opaque pointer (kept SDL-free here).
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height);
+std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height);
+
+}  // namespace unbound

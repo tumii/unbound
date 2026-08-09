@@ -1,0 +1,1143 @@
+#include "src/unbound/physics/physics_world.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/movement.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/volume.hpp"
+#include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/physics/weapon.hpp"
+
+namespace unbound {
+
+namespace {
+
+Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
+
+// Read the stored affine position (mm int64) as a typed length vector for
+// the integrator math, and round typed length/speed results back into the
+// authoritative mm-int64 stored forms.
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
+
+Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.y.numerical_value_in(mm / s)) * (mm / s),
+            roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
+}
+
+Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
+    return {roundToMm(v.x.numerical_value_in(mm)) * mm, roundToMm(v.y.numerical_value_in(mm)) * mm,
+            roundToMm(v.z.numerical_value_in(mm)) * mm};
+}
+
+// Snap an attachment normal onto the fixed-point grid it is stored and wired on,
+// so a locally-simulated agent and one rebuilt from a snapshot classify support
+// identically (same discipline as position/velocity rounding).
+Vec3<double> toStoredNormal(Vec3<double> const& n) {
+    auto q = [](double v) { return std::round(v * k_attach_normal_scale) / k_attach_normal_scale; };
+    return {q(n.x), q(n.y), q(n.z)};
+}
+
+// Unwrap typed accel/direction vectors down to raw Vec3d for the
+// debug-overlay layer (PlayerDebugInfo), which is render-side display, not
+// physics -- kept untyped (mm/s^2 doubles) like the trail layer.
+Vec3d toVec3d(Vec3<Acceleration> const& a) {
+    return {a.x.numerical_value_in(mm / (s * s)), a.y.numerical_value_in(mm / (s * s)),
+            a.z.numerical_value_in(mm / (s * s))};
+}
+Vec3d toVec3d(Vec3<double> const& v) { return {v.x, v.y, v.z}; }
+
+// Cross product of two plain-direction vectors -- Vec3 exposes no cross operator
+// (dot/magnitude cover the physics elsewhere); the only use is building the
+// wall-ride tangent frame below.
+Vec3<double> cross(Vec3<double> const& a, Vec3<double> const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+// World +z projected onto a face's tangent plane (its `outward_normal`),
+// normalized: "up the face". Well-defined for any non-horizontal (steep) face,
+// which is the only place the wall ride runs.
+Vec3<double> faceUpDir(Vec3<double> const& outward_normal) {
+    return normalized(Vec3<double>{0.0, 0.0, 1.0} - outward_normal * outward_normal.z);
+}
+
+// The face-tangent "forward" for a surface-relative wall ride. On a
+// considerably rolled/steep face (normal.z < k_walk_support_cos, the same
+// walkable-slope cutoff structure support uses), the plain view-heading
+// projection can pick up a large z component -- forward would unintentionally
+// mean "straight up/down the face" -- so forward instead defaults to the
+// horizontal ("zero z") direction lying in the tangent plane, sign matched to
+// the view heading (falling back to tangential velocity, then an arbitrary but
+// deterministic pick, when heading is ~perpendicular to it). A milder face
+// keeps the plain projection, with its own degenerate fallbacks.
+Vec3<double> faceForwardDir(Vec3<double> const& heading_dir, Vec3<Speed> const& tangential_velocity,
+                            Vec3<double> const& outward_normal) {
+    if (outward_normal.z < k_walk_support_cos) {
+        Vec3<double> const horizontal =
+            normalized(Vec3<double>{outward_normal.y, -outward_normal.x, 0.0});
+        double sign_ref = dot(horizontal, heading_dir);
+        if (std::abs(sign_ref) < 1e-9) sign_ref = dot(horizontal, normalized(tangential_velocity));
+        return sign_ref < 0.0 ? -horizontal : horizontal;
+    }
+    Vec3<double> const on_face = heading_dir - outward_normal * dot(heading_dir, outward_normal);
+    if (dot(on_face, on_face) > 1e-9) return normalized(on_face);
+    Vec3<double> const vel_dir = normalized(tangential_velocity);
+    if (dot(vel_dir, vel_dir) > 1e-9) return vel_dir;
+    return faceUpDir(outward_normal);
+}
+
+// Runtime SuitType -> collision shape / mass, so an agent's capsule and
+// mass can be resolved from the one `suit_type` its PlayerState carries
+// (ego + bots are a mix of suits). Local per-call-site dispatch, per this
+// project's "dispatch at call sites" convention -- projectile.cpp/
+// explosion.cpp keep their own copies for the same reason.
+Capsule collisionVolumeForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::collisionVolume();
+        case SuitType::k_medium:
+            return MediumSuit::collisionVolume();
+        case SuitType::k_heavy:
+            return HeavySuit::collisionVolume();
+    }
+    return LightSuit::collisionVolume();
+}
+
+KilogramF64 massForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::mass();
+        case SuitType::k_medium:
+            return MediumSuit::mass();
+        case SuitType::k_heavy:
+            return HeavySuit::mass();
+    }
+    return LightSuit::mass();
+}
+
+}  // namespace
+
+Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_normal,
+                          Vec3<Speed> const& tangential_velocity, double dir_x) {
+    double const heading = yawFromQuantum(view_yaw);
+    Vec3<double> const heading_dir{std::cos(heading), std::sin(heading), 0.0};
+    Vec3<double> const forward = faceForwardDir(heading_dir, tangential_velocity, outward_normal);
+    if (dir_x == 0.0) return forward;
+    Vec3<double> up_perp = cross(outward_normal, forward);
+    if (dot(up_perp, faceUpDir(outward_normal)) < 0.0) up_perp = -up_perp;
+    double const toward_up = dir_x < 0.0 ? 1.0 : -1.0;  // left up, right down
+    return normalized(forward * k_wall_steer_cos + up_perp * (toward_up * k_wall_steer_sin));
+}
+
+void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
+    // slice.origin/direction are the render layer's raw Vec3d (mm / unit
+    // vector); origin gets lifted to typed length, direction is a
+    // dimensionless Vec3<double>.
+    Vec3<double> const slice_dir{slice.direction.x, slice.direction.y, slice.direction.z};
+    Length const origin_x = slice.origin.x * mm;
+    Length const origin_y = slice.origin.y * mm;
+    Length const along =
+        dot(Vec3<Length>{pos->x - origin_x, pos->y - origin_y, 0.0 * mm}, slice_dir);
+    pos->x = origin_x + slice_dir.x * along;
+    pos->y = origin_y + slice_dir.y * along;
+
+    Speed const v_along = dot(Vec3<Speed>{vel->x, vel->y, 0.0 * mm / s}, slice_dir);
+    vel->x = slice_dir.x * v_along;
+    vel->y = slice_dir.y * v_along;
+}
+
+Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                                  double bounce_fraction) {
+    Speed const v_normal = dot(velocity, normal);
+    if (v_normal >= 0.0 * (m / s)) return velocity;
+
+    Speed const speed = magnitude(velocity);
+    Speed const inward_speed = -v_normal;
+    // sin(impact angle), clamped to [0,1]: floating-point rounding in the
+    // division can otherwise push this a hair past 1.0 for a near-exact
+    // head-on hit, which would make (1-s) go slightly negative below.
+    // Named impact_sin, not `s`, to avoid shadowing the `s` second-unit
+    // symbol used in the `m / s` unit expressions below.
+    double const impact_sin =
+        speed > 1e-9 * (m / s)
+            ? std::min(1.0, (inward_speed / speed).numerical_value_in(mp_units::one))
+            : 1.0;
+
+    Vec3<Speed> const tangential_velocity = velocity - normal * v_normal;
+    Speed const tangential_speed = magnitude(tangential_velocity);
+    Vec3<double> const tangential_dir = normalized(tangential_velocity);
+
+    // Redistribute *energy* (v^2), not raw speed: bounce_speed is a
+    // direct velocity (a restitution-coefficient-style "5% of impact
+    // speed bounces back"), but the leftover budget for transfer vs.
+    // dissipation must be tracked in energy terms. Summing speed deltas
+    // directly across what were orthogonal components can produce a
+    // resultant speed *larger* than the incoming speed -- see the unit
+    // tests in physics_world_test.cc.
+    Speed const bounce_speed = bounce_fraction * impact_sin * inward_speed;
+    auto const inward_energy = inward_speed * inward_speed;
+    auto const remaining_energy =
+        std::max(0.0 * (m / s) * (m / s), inward_energy - bounce_speed * bounce_speed);
+    auto const transfer_energy = remaining_energy * (1.0 - impact_sin);
+
+    // Guard against sqrt of a tiny negative due to floating-point noise
+    // (most visible right at a head-on hit, where tangential_speed is
+    // itself ~0).
+    Speed const new_tangential_speed = mp_units::sqrt(
+        std::max(0.0 * (m / s) * (m / s), tangential_speed * tangential_speed + transfer_energy));
+
+    return tangential_dir * new_tangential_speed + normal * bounce_speed;
+}
+
+Vec3<Speed> rotateVelocityOntoFace(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                   Vec3<double> const& to_normal) {
+    Speed const v_normal = dot(velocity, from_normal);
+    Vec3<Speed> const tangential = velocity - from_normal * v_normal;
+    Speed const tangential_speed = magnitude(tangential);
+    if (tangential_speed < k_zero_velocity_threshold) return velocity;
+
+    Vec3<Speed> const on_face = tangential - to_normal * dot(tangential, to_normal);
+    Speed const on_face_speed = magnitude(on_face);
+    // Degenerate only if the face turned a full 90 deg in one tick, where there
+    // is no rotation to speak of -- leave the velocity alone rather than blow up.
+    if (on_face_speed < k_zero_velocity_threshold) return velocity;
+
+    double const rescale = (tangential_speed / on_face_speed).numerical_value_in(mp_units::one);
+    return on_face * rescale + to_normal * v_normal;
+}
+
+Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
+                                Vec3<double> const& to_normal) {
+    Vec3<Speed> const tangential = velocity - from_normal * dot(velocity, from_normal);
+    // How far outside the new tangent plane one tick of that tangential motion
+    // would carry the body, as an acceleration. Positive = the face curves away
+    // and the attachment has to pull; negative = it curves in and the surface
+    // pushes for free.
+    Acceleration const curvature_pull = dot(tangential, to_normal) / k_physics_tick;
+    return curvature_pull - k_gravity * to_normal.z;  // dot(gravity, to_normal)
+}
+
+Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                      Vec3<double> const& line_dir, double off_line_fraction) {
+    Acceleration const normal_component = dot(accel, normal);
+    Vec3<Acceleration> const tangential = accel - normal * normal_component;
+    Acceleration const on_line = dot(tangential, line_dir);
+    Vec3<Acceleration> const off_line = tangential - line_dir * on_line;
+    return normal * normal_component + line_dir * on_line + off_line * off_line_fraction;
+}
+
+Vec3<Acceleration> edgeHoldFilter(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
+                                  Vec3<double> const& line_dir, double off_line_fraction,
+                                  Acceleration max_hold_accel, Acceleration* exerted_out) {
+    Acceleration const normal_component = dot(accel, normal);
+    Vec3<Acceleration> const tangential = accel - normal * normal_component;
+    Acceleration const on_line = dot(tangential, line_dir);
+    Vec3<Acceleration> const off_line = tangential - line_dir * on_line;
+    Acceleration const demand = magnitude(off_line) * (1.0 - off_line_fraction);
+    Acceleration const exerted = std::min(demand, max_hold_accel);
+    *exerted_out = exerted;
+    // Subtract only what the edge exerts along the off-line direction: the
+    // residual (demand - exerted, plus the always-passed off_line_fraction) is
+    // what makes a load past grip sink. normalized() is zero when off_line is,
+    // so a pure on-line/normal accel is returned unchanged.
+    return accel - normalized(off_line) * exerted;
+}
+
+Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
+                              double bounce_fraction) {
+    Vec3<Speed> const horizontal_velocity{velocity.x, velocity.y, 0.0 * mm / s};
+    Vec3<Speed> const resolved =
+        resolveImpactVelocity(horizontal_velocity, wall_normal, bounce_fraction);
+    return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
+}
+
+double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
+    return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
+}
+
+std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
+    if (damage <= 0) return 0;
+    std::int32_t const shield_absorbed = std::min(state.shield, damage);
+    state.shield -= shield_absorbed;
+    std::int32_t const overflow = damage - shield_absorbed;
+    std::int32_t const armor_before = state.armor;
+    state.armor = std::max(0, state.armor - overflow);
+    state.last_damage = now;
+    return shield_absorbed + (armor_before - state.armor);
+}
+
+void resolveAgentCollisions(std::vector<PlayerState>* agents) {
+    std::size_t const n = agents->size();
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            PlayerState& a = (*agents)[i];
+            PlayerState& b = (*agents)[j];
+            Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
+            Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
+            // position is at the feet; the capsule center is half a body up.
+            Vec3<Length> const center_a =
+                toLengthVec(a.position) +
+                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
+            Vec3<Length> const center_b =
+                toLengthVec(b.position) +
+                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
+            Vec3<Length> bottom_a{};
+            Vec3<Length> top_a{};
+            Vec3<Length> bottom_b{};
+            Vec3<Length> top_b{};
+            capsuleAxisEndpoints(center_a, volume_a, bottom_a, top_a);
+            capsuleAxisEndpoints(center_b, volume_b, bottom_b, top_b);
+
+            Vec3<double> normal{};
+            Length penetration{};
+            if (!capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
+                                       volume_b.radiusMm(), &normal, &penetration)) {
+                continue;
+            }
+
+            // Split the push-apart by inverse mass (lighter body yields more),
+            // so neither stays embedded and a heavy suit shoves a light one
+            // rather than the reverse. normal points from b toward a.
+            KilogramF64 const mass_a = massForSuitType(a.suit_type);
+            KilogramF64 const mass_b = massForSuitType(b.suit_type);
+            double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
+            double const inv_b = 1.0 / mass_b.numerical_value_in(kg);
+            double const frac_a = inv_a / (inv_a + inv_b);
+            a.position =
+                toExactLengthPoint(toLengthVec(a.position) + normal * penetration * frac_a);
+            b.position =
+                toExactLengthPoint(toLengthVec(b.position) - normal * penetration * (1.0 - frac_a));
+
+            // Exchange the normal-direction velocities (near-inelastic, same
+            // low bounce fraction as terrain contacts -- agents shouldn't
+            // ping off each other springily).
+            Vec3<Speed> velocity_a{a.velocity};
+            Vec3<Speed> velocity_b{b.velocity};
+            resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
+                                 k_impact_bounce_fraction);
+            a.velocity = toExactSpeedVec(velocity_a);
+            b.velocity = toExactSpeedVec(velocity_b);
+        }
+    }
+}
+
+template <SuitEntityType Suit>
+PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+                 Suit const& suit, MovementConstraint const& constraint) {
+    // Unwrapped once here, used throughout: velocity/position/energy
+    // aren't quantity-typed yet, so the rest of this function stays in
+    // plain double space.
+    double const dt_seconds = k_physics_tick.numerical_value_in(s);
+
+    // Capsule geometry, reused by the column classification, the face-support
+    // classification and the push-out sweeps below. position is at the feet; the
+    // axis centre is half a body up.
+    Capsule const volume = suit.collisionVolume();
+    Length const cap_radius = volume.radiusMm();
+    Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+
+    // The stand/ski surface is the top of the solid interval bearing the body --
+    // on a region-free one-layer map that is the terrain, unchanged.
+    VolumeContact const contact0 = classifyVolumeContact(
+        map, FootprintDisc{prev.position.x, prev.position.y, cap_radius}, prev.position.z);
+    Vec3<double> normal0 = contact0.ground ? contact0.ground->normal : Vec3<double>{0.0, 0.0, 1.0};
+    double const ground0_height_mm =
+        contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
+
+    bool const jetting = input.jet_modifier_held && prev.energy > 0;
+    // Grounded is "at the top of the bearing interval", within the tolerance the
+    // classification itself rests on.
+    bool grounded = contact0.ground.has_value() &&
+                    static_cast<double>(prev.position.z.numerical_value_in(mm)) <=
+                        ground0_height_mm + k_ground_epsilon_mm;
+
+    Vec3<Speed> const prev_v{prev.velocity};
+
+    // Skiable face support: an analytic face under/behind the capsule -- a
+    // structure primitive (a roof to stand on, a pipe wall to carve) or a region
+    // boundary (a shaft wall) -- can be the stand/ski surface, not just a
+    // push-out obstacle. One classification for both, one set of constants. A
+    // structure bears the body when it wins the nearest-below competition
+    // against terrain (the higher support surface bears; a structure breaks
+    // ties); a region boundary is vertical, so it only ever bears a body no
+    // floor already bears. No structures and no regions => terrain path
+    // byte-unchanged.
+    FaceSupport const face0 =
+        classifyFaceSupport(map, toLengthVec(prev.position), volume, input.ski_key_held,
+                            FaceAttachState{prev.structure_supported, prev.wall_supported},
+                            /*allow_region=*/!grounded);
+    bool structure_support_active = false;
+    bool wall_support_active = false;
+    Length attach_gap{};
+    if (face0.supported && (!grounded || (face0.kind == SupportedFaceKind::k_structure &&
+                                          face0.height_mm >= ground0_height_mm))) {
+        normal0 = face0.normal;
+        grounded = true;
+        attach_gap = face0.gap_mm * mm;
+        if (face0.kind == SupportedFaceKind::k_structure) {
+            structure_support_active = true;
+        } else {
+            wall_support_active = true;
+        }
+    }
+    // Either kind of non-terrain face attachment drives the same ride.
+    bool const face_support_active = structure_support_active || wall_support_active;
+    // A steep face (a wall/pipe, not a walkable terrain slope or roof) is where
+    // the surface-relative ride rules apply, and where there is nothing to push
+    // off, so leg drive is suppressed. normal0 is a face's only when
+    // face_support_active, so terrain slopes never trip this.
+    bool const steep_face_support = face_support_active && normal0.z < k_walk_support_cos;
+
+    // Shared direction-key resolution: left/right + up/down (jump/ski
+    // keys, while jetting or dashing) -- used for thrust vectoring,
+    // walking/skiing, jump's directional boost, and picking the dash
+    // direction.
+    double dir_x = 0.0;
+    if (input.move_left && !input.move_right) dir_x = -1.0;
+    if (input.move_right && !input.move_left) dir_x = 1.0;
+    double dir_z = 0.0;
+    if (input.jump_key_held && !input.ski_key_held) dir_z = 1.0;
+    if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
+    // Forward/back: only meaningful unclamped (clamped ignores heading/W/S
+    // entirely, see the walk_direction split below), but computed here,
+    // ahead of that split, because the wall-ride line engage check below
+    // needs it too.
+    double dir_f = 0.0;
+    if (input.move_forward && !input.move_back) dir_f = 1.0;
+    if (input.move_back && !input.move_forward) dir_f = -1.0;
+    bool const movement_key_held = dir_x != 0.0 || dir_f != 0.0;
+
+    // Surface-relative ride line for a steep structure face held this tick
+    // (unclamped): the view-forward tangent (or, on a considerably rolled face,
+    // the horizontal default -- see faceForwardDir), rotated up/down the face by
+    // a left/right key; forward/back alone hold that same (roll-corrected)
+    // baseline unrotated -- W/S don't drive or climb on their own while
+    // attached (see the walk_direction split below), only pick the line, same
+    // as A/D. With NO movement key at all there is no line: the ride is a
+    // plain omnidirectional slide, not carved toward anything (a body already
+    // climbing/riding on momentum alone, e.g. up a pipe's curve, keeps doing so
+    // instead of being wrangled toward a default). The grab itself is decided
+    // at the contact in the structure sweep below, not here.
+    bool const attached_face = steep_face_support && !constraint.clamped();
+    // Jet-gated active hold: ski + jet held, jump NOT held, engages an
+    // energy-funded velocity leveling that nulls the off-line drift onto the ride
+    // line (below). Holding jump routes to the into/off-face thrust maneuver
+    // instead. `jetting` already implies jet held and energy > 0, so an empty
+    // pool exerts nothing -- the ride falls to the non-jetting edge-hold path.
+    bool const jet_hold = attached_face && jetting && input.ski_key_held && !input.jump_key_held;
+    Vec3<double> wall_line{};
+    if (attached_face && (movement_key_held || jet_hold)) {
+        Vec3<Speed> const attach_tangential = prev_v - normal0 * dot(prev_v, normal0);
+        wall_line = wallRideLine(input.view_yaw, normal0, attach_tangential, dir_x);
+    }
+
+    // The horizontal accel direction ("walk direction") depends on the session
+    // movement constraint (see MovementConstraint).
+    //
+    //  * CLAMPED: "left/right" runs along slice.direction (not always world x),
+    //    so the playable slice can be reoriented; move_forward/move_back and
+    //    view_yaw are ignored -- the heading IS the slice direction.
+    //
+    //  * UNCLAMPED (free heading): the horizontal heading comes from the input's
+    //    quantized view_yaw. Forward/back (W/S) accelerate along (cos h, sin h);
+    //    strafe (A/D) is that heading rotated to ego's left/right. view_pitch is
+    //    NOT consumed -- pitch is aim/camera only, it never tilts thrust (jets
+    //    are the vertical channel). Momentum is left world-space: only this
+    //    accel direction follows the heading, the velocity is never rotated.
+    // `slice_dir` (clamped only) is also reused by the directional ski branch.
+    Vec3<double> slice_dir{};
+    Vec3<double> walk_direction{};
+    if (constraint.clamped()) {
+        Slice const& slice = constraint.slice();
+        // slice.direction is the render-layer's legacy Vec3d direction; lift it
+        // into a typed dimensionless Vec3<double> for the typed accel math.
+        slice_dir = Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
+        walk_direction = slice_dir * dir_x;
+    } else {
+        double const heading = yawFromQuantum(input.view_yaw);
+        double const cos_h = std::cos(heading);
+        double const sin_h = std::sin(heading);
+        Vec3<double> const forward_dir{cos_h, sin_h, 0.0};  // (cos h, sin h)
+        Vec3<double> const right_dir{sin_h, -cos_h, 0.0};   // heading rotated -90deg = ego's right
+        // dir_x is +1 for move_right, -1 for move_left, so right_dir*dir_x sends
+        // move_left to ego's left; dir_f is +1/-1 for forward/back.
+        walk_direction = forward_dir * dir_f + right_dir * dir_x;
+    }
+
+    // Dash: hold a direction and double-tap jet within the window for an
+    // instant impulse in that direction -- dashing with the jets, since
+    // it spends jet energy anyway. Rising-edge + last-press-timestamp
+    // tracking lives in PlayerState so step() stays a pure function of
+    // (prev, input, map).
+    bool const jet_rising = input.jet_modifier_held && !prev.prev_jet_held;
+    std::optional<TickPoint> new_last_jet_press = prev.last_jet_press;
+    bool dash_double_tap = false;
+    if (jet_rising) {
+        if (prev.last_jet_press &&
+            prev.timestamp - *prev.last_jet_press <= input.dash_double_tap_window) {
+            dash_double_tap = true;
+        }
+        new_last_jet_press = prev.timestamp;
+    }
+    bool const dash_triggered =
+        dash_double_tap && (dir_x != 0.0 || dir_z != 0.0) && prev.energy >= suit.dashEnergyCost();
+
+    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
+    // While actually resting on the ground (not jetting -- thrust is
+    // doing its own thing there, even if technically within ground
+    // epsilon), the ground's reaction force exactly cancels gravity's
+    // into-the-surface component, the same way a ball resting on a slope
+    // doesn't accelerate down through it -- only the tangential
+    // component continues to accelerate the player. This is what makes
+    // uphill harder and downhill easier than flat ground (where it's
+    // exactly zero: gravity is entirely normal there), without relying
+    // on the ground-impact resolution further down (which still exists,
+    // but now only matters for *actual* impacts, e.g. landing a jump
+    // with real inward velocity to dissipate, not every resting tick).
+    bool const resting_on_ground = grounded && !jetting;
+    Vec3<Acceleration> const gravity_accel_for_mode =
+        resting_on_ground ? gravity_accel - normal0 * dot(gravity_accel, normal0) : gravity_accel;
+    Vec3<Acceleration> thrust_accel{};
+    Vec3<Acceleration> movement_accel{};
+    bool jump_rising_edge = false;
+
+    Vec3<Acceleration> accel = gravity_accel_for_mode;
+
+    // Central mode dispatch: pick exactly one of jetting/ski/ground/
+    // airborne, then delegate that mode's acceleration to its own
+    // contained, independently-tested function (movement.hpp). Jump and
+    // dash are layered on afterward, as impulses additive to whichever
+    // mode produced the base velocity -- see step()'s own doc comment.
+    bool effective_skiing = false;
+    // Unclamped carve: set when skiing with a movement key held, so the
+    // speed-preserving steering term is applied after integration below.
+    bool steering_ski = false;
+    Vec3<double> steer_axis{};
+    if (jetting) {
+        if (jet_hold) {
+            // The jets cancel gravity outright (like hover); the velocity-space
+            // leveling after integration nulls the residual off-line drift onto
+            // wall_line, so the ride actively tracks its line instead of sliding
+            // down it. This is the "no into/off-face maneuver" behavior of the
+            // branch below -- holding jump instead commands that maneuver.
+            thrust_accel =
+                Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
+            accel = accel + thrust_accel;
+        } else if (dir_x == 0.0 && dir_z == 0.0) {
+            // Only-jet, no direction held: cancel gravity exactly (hover).
+            thrust_accel =
+                Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
+            accel = accel + thrust_accel;
+        } else if (face_support_active) {
+            // Attached + jetting: thrust and "down" are re-expressed in the
+            // face's frame, not world space. Forward is walk_direction projected
+            // onto the tangent plane (the same projection as the non-jetting
+            // wall-ride's axis_on_face); the ski key (dir_z < 0) becomes "into
+            // the face" (-normal0) and the jump key (dir_z > 0) "off the face"
+            // (+normal0), each replacing world -z/+z -- this is the user's
+            // "rotating down" onto the surface. Straight forward+ski on a flat
+            // wall falls out to the 1/sqrt(2) forward / 1/sqrt(2) into-face
+            // split (unit tangent + unit normal, normalized). Gravity is fully
+            // cancelled here, not just its off-line part: the thrust now governs
+            // the into/off-face channel directly and the push-out holds the
+            // normal constraint, so any residual gravity would only fight the
+            // thrust and drift the body off or through the face.
+            Vec3<double> const tangent = walk_direction - normal0 * dot(walk_direction, normal0);
+            Vec3<double> const forward =
+                dot(tangent, tangent) > 1e-9 ? normalized(tangent) : Vec3<double>{};
+            Vec3<double> const surface_dir = normalized(forward + normal0 * dir_z);
+            thrust_accel = surface_dir * suit.thrustAccel();
+            accel = thrust_accel;
+        } else {
+            // Thrust vectoring: direction keys (left/right + up/down,
+            // while jetting) set the thrust direction directly.
+            Vec3<double> const dir =
+                normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
+            thrust_accel = dir * suit.thrustAccel();
+            accel = accel + thrust_accel;
+        }
+    } else if (grounded) {
+        jump_rising_edge = input.jump_key_held && !prev.prev_jump_held;
+
+        // The skiMinSpeed() gate exists only to stop a
+        // leg-drive exploit: holding ski+direction from a dead stop
+        // would otherwise get near-zero friction *and* full drive at
+        // once, trivializing the "build up momentum first" point of
+        // skiing. With no direction held, there's no drive to exploit,
+        // so omnidirectional skiing (sliding down/up a slope on gravity
+        // alone, e.g. through a half-pipe) always gets near-zero
+        // friction, at any speed -- otherwise it'd fight full ground
+        // friction the entire time below the threshold, which is way
+        // more dissipative than skiing is supposed to be and starves it
+        // of the speed gravity should be giving it.
+        Vec3<Speed> const v_tangential = prev_v - normal0 * dot(prev_v, normal0);
+        Speed const tangential_speed = magnitude(v_tangential);
+        bool const walking = dot(walk_direction, walk_direction) > 1e-9;
+        // `attached_face` (a steep structure face the body is riding, unclamped)
+        // is a ride at any speed -- steering surface-relative even slowly and with
+        // no direction key -- until the ski key is released or the body leaves the
+        // detach band. Terrain keeps its leg-drive speed gate; only a held
+        // structure face bypasses it.
+        effective_skiing = input.ski_key_held &&
+                           (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
+
+        if (effective_skiing) {
+            // Clamped (the 2D test view) skis along the fixed slice. Attached to
+            // a structure face: surface-relative steering along `wall_line`
+            // (built above). Otherwise unclamped -- steering (any movement key)
+            // skis directionally along the held heading axis, with no key held it
+            // free-slides wherever the slope's tangent carries it (movement.hpp).
+            if (constraint.clamped()) {
+                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, slice_dir);
+            } else if (attached_face) {
+                // Omni ride: the attachment constrains the normal direction only.
+                // Friction is omnidirectional; with any movement key held the edge
+                // filter below (not this term) carves the tangential accel --
+                // gravity included -- onto `wall_line`.
+                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+                if (movement_key_held) {
+                    steer_axis = wall_line;
+                    steering_ski = true;
+                }
+            } else if (walking) {
+                steer_axis = normalized(walk_direction);
+                steering_ski = true;
+                movement_accel = skiDirectionalAccel(suit, prev_v, normal0, steer_axis);
+            } else {
+                movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
+            }
+        } else {
+            movement_accel =
+                groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_key_held);
+        }
+        // Leg drive is independent of which friction mode is active above, so
+        // crossing the ski-engage threshold doesn't yank it away as a hard cliff
+        // (see walkDriveAccel) -- but a steep structure grind has no ground to
+        // push off, so drive is suppressed there and the ride only ever bleeds.
+        if (!steep_face_support) {
+            movement_accel = movement_accel + walkDriveAccel(suit, prev_v, normal0, walk_direction);
+        }
+        accel = accel + movement_accel;
+    }
+
+    // Aerodynamic drag always applies (even grounded), independent of
+    // ground friction: quadratic in speed, suit-dependent coefficient.
+    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit, prev_v);
+    accel = accel + air_drag_accel;
+
+    // Anisotropic ski edge: with any movement key held while attached, EVERY
+    // tangential acceleration (gravity's along-face pull, friction, drag) is
+    // filtered against `wall_line`, not just ski friction -- the carving edge
+    // biting the surface. Forward/back alone rides the roll-corrected
+    // horizontal baseline (no rotation); on a line perpendicular to gravity's
+    // tangential pull this diminishes that pull to near zero with no explicit
+    // gravity-cancel special case -- it falls out of the filter (see
+    // FilterOffLineAccelTest / AltitudeHold test below).
+    Acceleration edge_hold_exerted = 0.0 * (mm / (s * s));
+    if (attached_face && movement_key_held) {
+        if (jetting) {
+            // The jetting-attached branch already pays jet drain and cancels
+            // gravity outright, so its edge stays the free, unbounded filter.
+            accel = filterOffLineAccel(accel, normal0, wall_line, k_ski_offline_accel_fraction);
+        } else {
+            // Non-jetting ride: the edge is a finite, energy-fed hold. At zero
+            // energy the grip cap is zero, so it exerts nothing and gravity
+            // takes the ride (mirrors the jetting gate on prev.energy).
+            Acceleration const grip_cap = prev.energy > 0 ? k_edge_hold_max_accel : 0.0 * k_gravity;
+            accel = edgeHoldFilter(accel, normal0, wall_line, k_ski_offline_accel_fraction,
+                                   grip_cap, &edge_hold_exerted);
+        }
+    }
+
+    // Gap-tracking: an attached body that is near a face but not touching it
+    // gets pulled toward it, so a curving surface is followed inside the detach
+    // band instead of flickering out of it. Only ever acts on a real gap, so it
+    // never fights the push-out -- that stays the hard constraint.
+    if (face_support_active && !jetting && attach_gap > 0.0 * mm) {
+        Acceleration const track_pull = k_attach_track_spring * attach_gap;
+        accel = accel - normal0 * track_pull;
+    }
+
+    // Euler integration, now dimensionally checked: Speed + Acceleration *
+    // Duration is a Speed (the compiler rejects any unit slip here).
+    Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
+
+    // Jet-gated active hold: an energy-funded velocity-space pull nulling the
+    // component of velocity off the ride line (on a plumb wall with a horizontal
+    // line, the downward drift the edge-hold's acceleration-cancel leaves behind)
+    // -- so the ride tracks its line rather than sliding down it. Purely
+    // tangential (off-line ⊥ normal0), so it never fights the push-out. Drains
+    // proportional to the correction (energy block below); at empty energy the
+    // jetting gate already zeroes it.
+    Speed jet_hold_correction = 0.0 * mm / s;
+    if (jet_hold) {
+        Vec3<Speed> const v_tangential = new_v - normal0 * dot(new_v, normal0);
+        Speed const v_on_line = dot(v_tangential, wall_line);
+        Vec3<Speed> const v_off_line = v_tangential - wall_line * v_on_line;
+        double const level_fraction = std::min(
+            1.0, (k_jet_hold_level_rate * k_physics_tick).numerical_value_in(mp_units::one));
+        Vec3<Speed> const correction = v_off_line * (-level_fraction);
+        jet_hold_correction = magnitude(correction);
+        new_v = new_v + correction;
+    }
+
+    // Carve steering: rotate the ski line toward the held axis. skiSteerAccel's
+    // authority scales with speed, so here the rotation is (1) rate-limited --
+    // capped at k_ski_carve_max_omega * dt so no tick snaps -- and (2) scrubbed:
+    // speed bleeds with turn hardness (edging into a carve costs speed), which
+    // also absorbs the perpendicular add's second-order gain so a carve never
+    // speeds you up. The scrub is what keeps the shared carve from being free
+    // ground mobility.
+    if (steering_ski) {
+        Vec3<Acceleration> const steer_accel = skiSteerAccel(suit, prev_v, normal0, steer_axis);
+        Speed const speed_before = magnitude(new_v);
+        Vec3<Speed> steer_dv = steer_accel * k_physics_tick;
+        Speed const perp = magnitude(steer_dv);
+        double const max_turn =
+            (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
+        Speed const perp_cap = speed_before * std::tan(max_turn);
+        if (perp > perp_cap && perp > k_zero_velocity_threshold) {
+            steer_dv = steer_dv * (perp_cap / perp).numerical_value_in(mp_units::one);
+        }
+        Speed const turn_perp = std::min(perp, perp_cap);
+        new_v = new_v + steer_dv;
+        Speed const carved_speed = magnitude(new_v);
+        if (carved_speed > k_zero_velocity_threshold) {
+            double const turn_angle = std::atan2(turn_perp.numerical_value_in(mm / s),
+                                                 speed_before.numerical_value_in(mm / s));
+            double const bleed = std::min(k_ski_carve_turn_bleed * turn_angle, 1.0);
+            Speed const target = std::min(carved_speed, speed_before * (1.0 - bleed));
+            new_v = new_v * (target / carved_speed).numerical_value_in(mp_units::one);
+        }
+    }
+
+    if (jump_rising_edge) {
+        new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
+    }
+    if (dash_triggered) {
+        Vec3<double> const world_dir =
+            normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
+        Vec3<double> const dash_dir =
+            grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
+        new_v = new_v + dash_dir * suit.dashImpulse();
+    }
+
+    Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
+
+    // Map edges are solid walls: clamp position and resolve the impact,
+    // but never let it touch vertical (falling) motion -- see
+    // resolveWallImpact.
+    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
+    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
+    if (new_pos.x < -half_width) {
+        new_pos.x = -half_width;
+        new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0});
+    } else if (new_pos.x > half_width) {
+        new_pos.x = half_width;
+        new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0});
+    }
+    if (new_pos.y < -half_depth) {
+        new_pos.y = -half_depth;
+        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0});
+    } else if (new_pos.y > half_depth) {
+        new_pos.y = half_depth;
+        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
+    }
+
+    Vec3<Length> const start_feet = toLengthVec(prev.position);
+
+    // A face is grabbable while the ski key is held on an unclamped session, as
+    // long as it isn't overhanging -- there is no speed or approach requirement;
+    // only the impact itself may refuse the grab. Structure faces and region
+    // boundaries are grabbed on identical terms.
+    bool const grab_wanted = input.ski_key_held && !constraint.clamped();
+    bool grab_committed = false;
+    bool attach_refused = false;
+
+    // A contacted face only decelerates motion heading INTO it (every helper
+    // no-ops when the velocity is along or away from the normal), so a resting
+    // body keeps whatever jet/slide/blast velocity carries it off. A grabbable
+    // face instead resolves like a terrain landing (resolveImpactVelocity, the
+    // spec's identical energy model) and latches the attach -- unless the
+    // resulting outward rebound would separate the body more than
+    // k_attach_stick_rebound_mm in one tick, in which case the grab is refused
+    // and the ordinary obstacle bounce stands.
+    auto const resolve_against_face = [&](Vec3<double> const& n) {
+        if (grab_wanted && n.z >= -k_attach_overhang_slack) {
+            Vec3<Speed> const grabbed = resolveImpactVelocity(new_v, n);
+            if (dot(grabbed, n) * k_physics_tick <= k_attach_stick_rebound_mm * mm) {
+                new_v = grabbed;
+                grab_committed = true;
+                return;
+            }
+            attach_refused = true;
+        }
+        if (std::abs(n.z) < k_structure_wall_max_normal_z) {
+            new_v = resolveWallImpact(new_v, n);
+        } else {
+            new_v = resolveImpactVelocity(new_v, n);
+        }
+    };
+
+    // Region boundaries are the map's own analytic vertical faces: sweep the
+    // footprint from its pre-step feet to new_pos and stop where it first
+    // reaches one, so lateral motion into a slab's interior is blocked where it
+    // crosses rather than resolved vertically by the ground/ceiling clamps
+    // below. Closed form rather than substepped, so ski speed cannot tunnel it.
+    if (mapHasRegionBoundaries(map)) {
+        // The boundary probe must cover every z the footprint occupies during
+        // the sweep, not just its start pose.
+        Length const climb = new_pos.z - start_feet.z;
+        Length const drop = std::min(climb, Length{});
+        Length const rise = std::max(climb, Length{});
+        FootprintCylinder const swept =
+            bodyCylinder(Vec3<Length>{start_feet.x, start_feet.y, start_feet.z + drop}, cap_radius,
+                         volume.heightMm() + rise - drop);
+        BoundarySweep const sweep = sweepBoundaries(map, swept, new_pos.x, new_pos.y);
+        // A vertical face constrains horizontal motion only, so the crossing
+        // clips x/y and leaves z to the clamps below -- clipping the fall too
+        // would stall a body sliding down the boundary.
+        if (sweep.hit && sweep.travel > 0.0) {
+            new_pos.x = start_feet.x + (new_pos.x - start_feet.x) * sweep.travel;
+            new_pos.y = start_feet.y + (new_pos.y - start_feet.y) * sweep.travel;
+        }
+        for (BoundaryPush const& push :
+             boundaryPushOuts(map, bodyCylinder(new_pos, cap_radius, volume.heightMm()))) {
+            new_pos = new_pos + push.normal * push.penetration;
+            resolve_against_face(push.normal);
+        }
+    }
+
+    // Solid structures (boxes/wedges/pipes the heightfield can't express) are
+    // push-out obstacles: sweep the capsule from its pre-step feet to new_pos,
+    // stop at the first structure it touches, and resolve out of each contacted
+    // face (map order, deterministic). Swept, not a single end-of-tick overlap,
+    // so a ski-speed body can't tunnel a thin wall. This is also where a ski GRAB
+    // is decided -- at ski speed the real contact happens mid-tick, so a
+    // start-of-tick band test would miss almost every approach. No structures =>
+    // the sweep never runs and terrain behavior is unchanged.
+    if (!map.structures.empty()) {
+        Vec3<Length> bottom_start{};
+        Vec3<Length> top_start{};
+        Vec3<Length> bottom_end{};
+        Vec3<Length> top_end{};
+        capsuleAxisEndpoints(start_feet + center_offset, volume, bottom_start, top_start);
+        capsuleAxisEndpoints(new_pos + center_offset, volume, bottom_end, top_end);
+
+        double hit_t = 0.0;
+        std::vector<SurfaceContact> const contacts = sweptStructureContacts(
+            map.structures, bottom_start, top_start, bottom_end, top_end, cap_radius, &hit_t);
+        if (!contacts.empty() && hit_t > 0.0) {
+            // Genuine mid-sweep hit: the body was clear at tick start and ran
+            // into a face. Stop at first contact (no tunnelling), push out of
+            // each contacted face, and cancel the into-face velocity.
+            new_pos = start_feet + (new_pos - start_feet) * hit_t;
+            for (SurfaceContact const& c : contacts) {
+                new_pos = new_pos + c.normal * c.penetration;
+                resolve_against_face(c.normal);
+            }
+        } else if (!contacts.empty()) {
+            // Already overlapping at tick start (resting on a top, wedged on an
+            // edge): snapping back to the start pose would trap the body every
+            // tick. Let the tick's motion proceed, then de-penetrate at the END
+            // pose and cancel only into-face velocity -- jets, explosions, and
+            // tangential motion all carry it off. One-tick approximation: a face
+            // first entered later this same tick is caught on the next.
+            Vec3<Length> bottom_now{};
+            Vec3<Length> top_now{};
+            capsuleAxisEndpoints(new_pos + center_offset, volume, bottom_now, top_now);
+            for (SurfaceContact const& c :
+                 queryStructureContacts(map.structures, bottom_now, top_now, cap_radius)) {
+                new_pos = new_pos + c.normal * c.penetration;
+                resolve_against_face(c.normal);
+            }
+        }
+    }
+
+    // A cavern that closes by its own layers converging is a wedge, and a wedge
+    // has no push-out: resolving it along a face normal still leaves the
+    // tangential slide that carried the body in. So where the void between the
+    // bearing layer and the one above it closes to less than the body, the
+    // tick's lateral motion is clipped at that crossing and the motion the body
+    // cannot spend is cancelled -- ahead of the vertical clamps below, which
+    // therefore only ever run on a column the body fits in as well as it did at
+    // tick start. A void bounded by a REGION needs none of this: a region's
+    // boundary is a vertical face the sweep above already blocks. A single-layer
+    // map has no layer above the bearing one, so both depths are zero and this
+    // never engages.
+    if (contact0.face.has_value() && contact0.face->origin == FaceOrigin::k_layer) {
+        MilliMeterF64 const depth_start =
+            pinchDepth(map, contact0.face->index, start_feet.x, start_feet.y, volume.heightMm());
+        MilliMeterF64 const depth_end =
+            pinchDepth(map, contact0.face->index, new_pos.x, new_pos.y, volume.heightMm());
+        PinchClip const clip = clipPinch(depth_start, depth_end);
+        if (clip.blocked) {
+            Length const lateral_x = new_pos.x - start_feet.x;
+            Length const lateral_y = new_pos.y - start_feet.y;
+            new_pos.x = start_feet.x + lateral_x * clip.travel;
+            new_pos.y = start_feet.y + lateral_y * clip.travel;
+            // The blocked direction is the lateral motion itself: the pinch grew
+            // along it and along nothing else this tick, so that is exactly the
+            // component the body may no longer spend.
+            double const lateral_mm =
+                std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
+            if (lateral_mm > 0.0) {
+                new_v = resolveWallImpact(
+                    new_v, Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                        -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
+            }
+        }
+    }
+
+    // Classified at the START-of-tick z, so the faces are the ones bounding the
+    // gap the body was travelling in: a fast fall then lands on the slab top it
+    // crossed instead of resolving against whatever it ended up inside. A column
+    // holding a single interval (all terrain) classifies the same either way.
+    // The face that bore the body at the start column keeps bearing it here, so
+    // that same start-of-tick z cannot read a body carried onto HIGHER ground as
+    // being under the slab it is walking on -- which would make the interval
+    // beneath the slab its support and push it a body height into the rock.
+    VolumeContact const contact1 = classifyVolumeContact(
+        map, FootprintDisc{new_pos.x, new_pos.y, cap_radius}, prev.position.z, contact0.face);
+    // A ceiling is the underside of the interval above: it stops the head from
+    // below and is never stood on. Resolved before the ground snap, so a gap
+    // shorter than the body leaves it standing on the floor rather than pushed
+    // under it.
+    if (contact1.ceiling) {
+        MilliMeterF64 const head_room = contact1.ceiling->height_mm - volume.heightMm();
+        if (new_pos.z > head_room) {
+            new_pos.z = head_room;
+            new_v = resolveImpactVelocity(new_v, contact1.ceiling->normal);
+        }
+    }
+    if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
+        new_pos.z = contact1.ground->height_mm;
+        new_v = resolveImpactVelocity(new_v, contact1.ground->normal);
+    }
+
+    // The wall/ground impact resolution above operates on the real 3D
+    // normal, which generally isn't aligned with the slice -- so it (and
+    // the slope/gravity interaction further up) can nudge the player
+    // slightly off the line. Project back onto it once, here, rather
+    // than after every individual step: the drift from a single tick is
+    // far too small (sub-mm) to matter for sampling a terrain that only
+    // varies over meters, so it's not worth re-sampling ground1 against
+    // a "corrected" position just for this tick. Skipped entirely when
+    // unclamped -- free heading has no line to hold the player to.
+    if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
+
+    // Hard-zero near-stationary velocity so floating-point residue can't
+    // linger indefinitely.
+    if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
+        new_v = Vec3<Speed>{};
+    }
+
+    // End-of-tick support: classify against the settled pose so out.grounded and
+    // the attachment latch reflect where the body ended up (and feed next tick's
+    // hysteresis). was_attached counts this tick's committed attach -- both the
+    // start-of-tick classification and a grab taken mid-sweep -- not just prev's,
+    // so the latch agrees with the contact that just happened and rides the wider
+    // held-ride band instead of re-running the fresh path. A refused grab skips
+    // the classification outright: the body is still inside the attach band right
+    // after the push-out, so the band test would otherwise re-latch the very grab
+    // the contact just rejected. Terrain-only => all false and out.grounded is the
+    // pure terrain check, byte-unchanged.
+    //
+    // This is also where the ride's own dynamics resolve, because it is the first
+    // point that knows the face's normal at BOTH ends of the tick's motion: the
+    // attachment must supply the pull that following the rotation implies, or it
+    // lets go and the body carries on ballistically. Surviving that, the velocity
+    // is rotated onto the new tangent plane speed-preservingly, so the next tick
+    // starts tangent to the face it is actually on. Jetting drives the normal
+    // channel itself, and a clamped session's velocity belongs to the slice.
+    bool const on_ground_out =
+        contact1.ground.has_value() &&
+        new_pos.z.numerical_value_in(mm) <=
+            contact1.ground->height_mm.numerical_value_in(mm) + k_ground_epsilon_mm;
+    bool structure_supported_out = false;
+    bool wall_supported_out = false;
+    Vec3<double> attach_normal_out{};
+    if (!(attach_refused && !grab_committed)) {
+        // A region boundary is vertical: a floor underfoot wins, so at most one
+        // of the two latches is ever set.
+        FaceSupport const face1 = classifyFaceSupport(
+            map, new_pos, volume, input.ski_key_held,
+            FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
+                            wall_support_active || grab_committed || prev.wall_supported},
+            /*allow_region=*/!on_ground_out);
+        if (face1.supported) {
+            bool const was_active = face1.kind == SupportedFaceKind::k_structure
+                                        ? structure_support_active
+                                        : wall_support_active;
+            bool const riding = was_active && !jetting && !constraint.clamped();
+            bool const held = !riding || requiredAttachPull(new_v, normal0, face1.normal) <=
+                                             k_attach_adhesion_max;
+            if (held) {
+                if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, face1.normal);
+                if (face1.kind == SupportedFaceKind::k_structure) {
+                    structure_supported_out = true;
+                } else {
+                    wall_supported_out = true;
+                }
+                attach_normal_out = toStoredNormal(face1.normal);
+            }
+        }
+    }
+
+    std::int32_t new_energy = prev.energy;
+    std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
+    if (dash_triggered) new_energy -= suit.dashEnergyCost();
+    if (jetting) {
+        new_energy -= static_cast<std::int32_t>(suit.energyDrainPerSecond() * dt_seconds);
+        // Jet-hold's leveling costs on top of the flat jet drain, proportional to
+        // the off-line velocity it nulled this tick; accumulated in milli-energy
+        // (reusing the edge-hold accumulator -- the two holds never run the same
+        // tick) so a sub-unit tick can't truncate to a free hold.
+        if (jet_hold) {
+            new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
+                k_jet_hold_cost_factor * jet_hold_correction.numerical_value_in(mm / s) * 1000.0));
+            std::int32_t const drained = new_edge_hold_millis / 1000;
+            new_edge_hold_millis -= drained * 1000;
+            new_energy -= drained;
+        }
+    } else {
+        new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
+        // Edge-hold drain competes with regen (shared pool with the jets, which
+        // is the point of the mechanic). Cost scales with exerted grip; the
+        // fractional per-tick amount is accumulated in milli-energy so a
+        // sub-unit tick can't truncate to a free hold.
+        double const exerted_ratio =
+            (edge_hold_exerted / k_gravity).numerical_value_in(mp_units::one);
+        new_edge_hold_millis +=
+            static_cast<std::int32_t>(std::llround(suit.energyDrainPerSecond() * exerted_ratio *
+                                                   k_edge_hold_cost_factor * dt_seconds * 1000.0));
+        std::int32_t const drained = new_edge_hold_millis / 1000;
+        new_edge_hold_millis -= drained * 1000;
+        new_energy -= drained;
+    }
+    new_energy = std::clamp(new_energy, 0, suit.energyMax());
+
+    // Shield regen: gated by a hard no-damage window, then an exponential
+    // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
+    // `double` before narrowing to int32_t: the rate genuinely reaches
+    // astronomically large values a few seconds into the curve, which
+    // would be UB to truncate directly.
+    // No recorded damage yet means "infinitely long ago", i.e. the gate
+    // is open; otherwise gate on the elapsed time since the last hit.
+    double new_shield_hp = static_cast<double>(prev.shield);
+    NanosecondI64 const time_since_damage =
+        prev.last_damage ? prev.timestamp - *prev.last_damage : k_shield_regen_delay;
+    if (time_since_damage >= k_shield_regen_delay) {
+        // value_cast to a double rep before asking for seconds: a direct
+        // ns->s read on the int64 rep would be a lossy (truncating) unit
+        // conversion mp-units rejects at compile time.
+        double const seconds_since_gate_opened =
+            mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
+                .numerical_value_in(s);
+        new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
+    }
+    new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
+    std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
+
+    // Weapon switching: instant, validated against the equipped suit's
+    // slots (see weapon.hpp's weaponAvailableForSuit) -- there's no
+    // "next respawn" commit point the way suit changes have, since
+    // swapping weapons mid-air is fine.
+    WeaponType new_current_weapon = prev.current_weapon;
+    if (input.desired_weapon != prev.current_weapon &&
+        weaponAvailableForSuit<Suit>(input.desired_weapon)) {
+        new_current_weapon = input.desired_weapon;
+    }
+
+    // Passive reload: every weapon's cooldown decays this tick -- the
+    // equipped one at full speed, every other at half speed -- regardless
+    // of whether anything fires. Tick-driven (dt_seconds, not
+    // wall-clock), so recovery is identical at any render frame rate;
+    // harmless to keep decaying a slot the current suit can't even reach.
+    std::array<NanosecondI64, k_weapon_type_count> new_cooldowns = prev.weapon_cooldown_remaining;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        double const reload_rate = static_cast<WeaponType>(i) == new_current_weapon ? 1.0 : 0.5;
+        NanosecondI64 const recovered =
+            static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
+        new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
+    }
+
+    // Fire decision: the chaingun is full-auto (fires every tick
+    // fire_held is true, cooldown permitting); every other weapon is
+    // semi-auto and only fires on fire_held's rising edge (mirroring the
+    // jump/jet rising-edge pattern above) -- holding the mouse down on a
+    // single-shot weapon doesn't auto-repeat. Resets that weapon's own
+    // cooldown entry immediately so the next tick's decay starts from a
+    // full cooldown, not zero.
+    bool const fire_rising_edge = input.fire_held && !prev.prev_fire_held;
+    bool const is_automatic_weapon = new_current_weapon == WeaponType::k_chaingun;
+    std::size_t const firing_weapon_index = static_cast<std::size_t>(new_current_weapon);
+    bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
+                                new_cooldowns[firing_weapon_index] <= 0 * ns;
+    if (fire_requested) {
+        new_cooldowns[firing_weapon_index] =
+            firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
+    }
+
+    PlayerState out;
+    out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
+    // Identity/bookkeeping the physics never touches but that must survive
+    // every tick -- step() rebuilds `out` from scratch, so anything not copied
+    // here silently resets (see PlayerState).
+    out.agent_id = prev.agent_id;
+    out.projectiles_spawned = prev.projectiles_spawned;
+    out.position = toExactLengthPoint(new_pos);
+    // The other end of this tick's swept capsule path (where the agent was
+    // before this step), so resolveProjectileCollisions can sweep it.
+    out.prev_position = prev.position;
+    out.velocity = toExactSpeedVec(new_v);
+    out.energy = new_energy;
+    out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage
+                             // (resolveProjectileCollisions/applyExplosionForce own that)
+    out.shield = new_shield;
+    out.last_damage = prev.last_damage;  // only applyDamage() ever moves this forward
+    out.suit_type = Suit::suitType();
+    out.team_id = prev.team_id;  // server-owned; the physics never changes it
+    out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
+    out.structure_supported = structure_supported_out;
+    out.wall_supported = wall_supported_out;
+    out.attach_normal = attach_normal_out;
+    out.edge_hold_drain_millis = new_edge_hold_millis;
+    out.jetting = jetting;
+    out.skiing = effective_skiing;
+    out.prev_jump_held = input.jump_key_held;
+    out.prev_jet_held = input.jet_modifier_held;
+    out.last_jet_press = new_last_jet_press;
+    out.current_weapon = new_current_weapon;
+    out.weapon_cooldown_remaining = new_cooldowns;
+    out.prev_fire_held = input.fire_held;
+    out.fire_requested_this_tick = fire_requested;
+    out.fired_weapon = new_current_weapon;
+    out.attach_refused = attach_refused;
+    out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
+    out.debug.movement_accel = toVec3d(movement_accel);
+    out.debug.air_drag_accel = toVec3d(air_drag_accel);
+    out.debug.thrust_accel = toVec3d(thrust_accel);
+    out.debug.net_accel = toVec3d(accel);
+    out.debug.ground_normal = toVec3d(normal0);
+    out.debug.ground_height_mm =
+        contact1.ground ? contact1.ground->height_mm.numerical_value_in(mm) : 0.0;
+    return out;
+}
+
+template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                     LightSuit const&, MovementConstraint const&);
+template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                      MediumSuit const&, MovementConstraint const&);
+template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                     HeavySuit const&, MovementConstraint const&);
+
+}  // namespace unbound

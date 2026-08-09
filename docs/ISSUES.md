@@ -9,6 +9,65 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Correctness / robustness
 
+- **Duel: the SECOND player never gets a body** (playtest 2026-08-08, HIGH —
+  ship-gating; `duel` is unplayable). Root-caused by reading, not yet
+  reproduced in a test: two server-side mechanisms each swallow a spawn
+  silently.
+  (a) A joiner's **first** `SpawnRequest` is consumed minting its id —
+  `game_host.cpp`'s `k_spawn_request` calls `addAgent` (which builds a body),
+  then `joinQueue`, which on a round-based mode calls `assignSpectator` →
+  `removeAgent`. The body that request paid for is destroyed in the same
+  handler, and the Welcome sent back carries an id with nothing in the world.
+  (b) Every **later** `SpawnRequest` from an agent still on `k_spectator_team`
+  is dropped by `resetAgent`'s first line with **no reply of any kind** — the
+  client cannot tell "refused" from "lost datagram", so the picker just sits
+  there. The only way out of spectator is `promoteFromQueue`, which runs on
+  `k_warmup` ticks alone.
+  Suspect the client half too: `join_funnel.team` is the team the player
+  *picked*, but a ladder promotion assigns `slot = queue index + 1`, so the two
+  can disagree — and `picking_team()` (app/main.cpp) validates the click
+  against the funnel's team while the server's `selectSpawn` holds it to the
+  real one. On testbed the two zones are 48 m apart.
+  **Wanted, and the reason to do this properly: an automated test.**
+  `server/game_host_test.cc` already drives real joiners over a real
+  `UdpChannel` headlessly and `GameServer` is pure, so "two clients join a
+  `duel`, both walk the funnel, both end up with bodies, the round goes live"
+  is expressible with no window and no human. Write that test FIRST — it is
+  the regression net for the whole ladder.
+
+- **The join funnel is not the only way into a body, and K/M are not reliable
+  from every live state** (playtest 2026-08-08, HIGH — redesign, not a patch).
+  Two halves:
+  (a) **`--host` does not land you in the funnel** (playtest). Mechanism NOT
+  yet identified — and note what is already RULED OUT: the ego is *deliberately*
+  made bodiless on both paths, so "the host starts with a body" is not the
+  cause. `runPhysicsThread` calls `server.assignSpectator(k_ego_agent_id)` and
+  `runHostThread` calls `host.requestLocalSpectate()` immediately after
+  `makeWorld`, each with a comment saying the funnel is what builds the first
+  body.
+  Strongest remaining lead: that removal makes the local ego a **server-side
+  spectator**, and `is_spectator` is exactly the flag app/main.cpp uses to tell
+  "asked to watch (F8)" from "has not finished the funnel" — the distinction
+  this file documents under the spectator-camera item. `runHostThread` publishes
+  `host.localTeam() == k_spectator_team` as `LocalPlayerView::is_spectator`, so
+  a fresh host looks like a player who chose to watch, which is not a funnel
+  state at all. Confirm by instrumenting `is_spectator` / `app_mode` on a
+  `--host` start before designing the fix.
+  Wanted regardless: **joining always lands you in the funnel**, host and
+  client alike, walking team → loadout → spawn — and the two bodiless-by-intent
+  cases must be distinguishable without overloading one boolean.
+  (b) **K and M must work correctly from ANY living game state.** Today both
+  run through `app_mode` / `awaiting_suicide` / `map_edit_mode` interlocks in
+  main.cpp that accreted one case at a time. Re-derive the rule rather than
+  adding another gate: M opens the map screen at whichever funnel step is
+  owed; K asks the server to kill the ego and then does the same — from
+  playing, spectating, mid spawn-countdown, during warmup, as a queued
+  duelist, and while already on the map screen.
+  What makes this a redesign rather than a patch: the intent ("everyone walks
+  the funnel") is already in the code and is not being honoured, so the answer
+  is to re-derive the bodiless/funnel state machine, not to add another gate to
+  main.cpp's spawn/respawn block.
+
 - **Forged-Hello session hijack.** `UdpChannel` only lets a `Hello`-typed
   datagram open a peer slot, but a *forged* Hello from a third party still
   opens one. With the multi-peer table it can no longer displace a served
@@ -134,6 +193,13 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectator-specific filtering either. Real fix is bot AI (out of scope for a
   render pass); until then, verify this one by spectating a session with a
   second human shooter, not solo local play.
+  **Re-reported 2026-08-08** ("sometimes no projectiles as spec"), so treat the
+  above as the leading explanation, not a closed case. Re-verify only AFTER the
+  bot-count config lands (ISSUES "Bots are unconditional"): with `bots = 0` the
+  "nobody left who can fire" explanation becomes trivially checkable, and if
+  projectiles still vanish while spectating a second human shooter, it is a
+  genuine defect and wants its own entry. Grouped with the ship-v0 rough edges
+  ([PLAN-ship-v0.md](PLAN-ship-v0.md) §4) until then.
 - **A dead firer's splash ignores friendly fire.** `applyExplosionForce` reads
   the owner's team off the live agents, so a blast from a projectile whose firer
   has already been pruned falls back to team 0 and damages teammates. Fix by
@@ -157,12 +223,11 @@ nice-to-haves and backlog last) — not by the date an item was added.
   the duel client half) sidesteps it by comparing against `frame_start`'s epoch,
   like the hit marker does; fold chat onto the same clock when it is next
   touched.
-- **Chat is host-ego + one joiner only, like every other served message.** The
-  routing is written against `teamOf` and fans out per recipient, so it
-  generalizes the moment `GameHost` serves more than one joiner — but until
-  then "team chat" on a listen server only ever has two participants. Related:
-  a joiner that Hellos before it has an id receives the all-scope backlog only
-  (its team is unknown at that moment), and chat has no mute.
+- **Chat has no mute**, and a joiner that Hellos before it has an id receives
+  the all-scope backlog only (its team is unknown at that moment). (The old
+  "host-ego + one joiner only" caveat here is **stale**: `GameHost` keeps a
+  `Joiner` record per peer and fans every served message out over
+  `m_joiners`, chat included, so team chat generalizes as written.)
 - **Chat rate limit — escalating cooldown** (user, 2026-08-03, low priority).
   Sender-side, doubling on repeat: after a line is sent the sender is silent for
   a cooldown `C` (starting at **1 s**); once `C` expires a window of the same
@@ -178,6 +243,15 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **`GameServer` retains an unread `StateHistory`** (`history()`): recorded
   every tick, never consumed — no lag-compensated hit-rewind exists yet.
   Build that consumer or stop retaining the history.
+- **Netcode simplification pass — FAR BACK IN THE BACKLOG, functionality
+  first** (user 2026-08-08). The message set, its ordering guarantees and the
+  reliability layers have grown one feature at a time and want a review for
+  simplification: `net/messages.hpp`'s message zoo, what is broadcast vs sent
+  per joiner vs cadence-rebroadcast for self-healing, and above all the **two
+  parallel reliable mechanisms** (`net/reliable_events` and
+  `net/reliable_stream`) whose seq/ack/dedup semantics already match — the
+  merge is described in the asymmetric-reset item above. Explicitly NOT
+  scheduled: nothing here is a defect, and it must not displace ship-v0 work.
 
 ## Game modes (the plan is landed; these are its leftovers)
 
@@ -263,6 +337,35 @@ follow-ups below remain.
 
 **Config fields not yet enforced / to fold in.**
 
+- **Bots are unconditional and uncounted — needs a real config field**
+  (user 2026-08-08, **HIGH, ship-v0 gating**). `spawnBots` (app/session.cpp)
+  always puts three bots (light/medium/heavy) into the world; the existing
+  `GameConfig::bot_teams` only decides whether they are *tagged* into
+  friend/enemy trios. **There is no way to ask for none.** Wanted: a count
+  where **`0` means no bots**, and a non-zero number means that many bots
+  spawn **on team X if team X exists**. Two consequences make it ship-gating:
+  (a) a `duel` currently always has three uninvited bots in the arena — the
+  ladder seats exactly two and nothing keeps bots out of the world the
+  duelists fight in, so this may itself be part of the duel breakage above;
+  (b) it subsumes the `bot_teams` debug toggle plus the `k_friend_bot_team` /
+  `k_enemy_bot_team` constants, and with them the "`bot_teams` friendly fire
+  needs a team mode" item under "Map & world" — delete that one when this
+  lands.
+- **A live edit to `respawn_delay_s` desyncs a listen-host from its joiners**
+  (2026-08-08, with the move of that field to the `server` domain). `GameHost::
+  setRespawnDelay` is called once at host-thread start and the value is
+  announced from `m_respawn_delay_s`, but `fieldAppliesLive` marks the field
+  live, so an in-game menu edit changes the HOST's own countdown immediately
+  (app/main.cpp reads `config.respawn_delay_s` per confirm) while joiners keep
+  the announced one — the same "one player respawns faster than another" the
+  domain move existed to remove, narrowed to "after a live edit". Related: the
+  menu annotates the field "(live)" even on a joined CLIENT, where an edit does
+  nothing at all (the announced value always wins). Three honest ways out, pick
+  one: re-announce on change (needs a live channel to the host thread, like
+  `constraint_buffer`), drop it from `fieldAppliesLive` so the whole `server`
+  domain reads "restart to apply", or make the annotation context-aware. Not
+  urgent — nobody retunes respawn delay mid-match — but it is a real divergence
+  and should not be rediscovered from scratch.
 - **Session tuning constants** (`k_simulated_ping_ms`, `k_snapshot_hz`, interp
   delay, correction-smoother knobs) live at the top of `app/session.cpp`; fold
   into `GameConfig` as they become player-facing.
@@ -279,14 +382,6 @@ follow-ups below remain.
   must be updated with any binding change. Note the F5/F3 gate described there:
   those keys mean different things on the map screen and in play, so folding
   them into bindings has to preserve the `app_mode` gating or they double-fire.
-- **`respawn_delay_s` is in the wrong domain** — it sits in `player`, but the
-  respawn countdown is a rule of the match, not a per-client preference: every
-  client setting its own would let one player respawn faster than another. It
-  belongs in `server`, announced to joiners like `server_clamp` so the whole
-  session shares one value. Moving it means the domain change, dropping the
-  client-side read at `app/main.cpp`'s respawn scheduling in favour of the
-  announced value, and folding it into `SessionInfo`. Deferred — no refactor
-  yet.
 
 **Front-end placeholders.**
 
@@ -314,8 +409,8 @@ follow-ups below remain.
   ~16 actions vs ~46 for a `sim_constants.hpp` edit. GUI affordance thresholds
   are no longer read as raw constants either — `isWalkableFace` /
   `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
-- **`//src/fpsz/physics` back-compat alias** (→ `:sim`) can be dropped once
-  `bazel query 'rdeps(//..., //src/fpsz/physics)'` shows no users, forcing
+- **`//src/unbound/physics` back-compat alias** (→ `:sim`) can be dropped once
+  `bazel query 'rdeps(//..., //src/unbound/physics)'` shows no users, forcing
   every consumer to name `:types` (data) or `:sim` (kernel) explicitly.
   Optional; the alias is otherwise a harmless convenience.
 - **`physics_world.hpp` still includes `constants.hpp`** for the
@@ -622,6 +717,37 @@ follow-ups below remain.
   bypasses `selectSpawn` -- the safety net for a pick made before the team was
   known is missing there. Harmless today (zones only matter for team modes,
   which need a host), but "the server places you" is true for hosted play only.
+- **Spawn zones are far too small, and two of the three maps have none at all**
+  (playtest 2026-08-08). Today: `testbed` authors two 4 m-radius circles at
+  (±24 m, +10 m) for teams 1/2, and **`cave` and `rolling_hills` declare no
+  `spawn_zones` key whatsoever** — so on those two, `selectSpawn`'s `matched`
+  stays false and any picked point is accepted, which is why the smallness has
+  only been felt on testbed. Wanted, per map (map extents: testbed 80x80 m,
+  cave 400x400 m, rolling_hills 1600x1600 m; manifests in `maps/*_source/`,
+  `PlanShape` already supports circle / wall / polygon so squares and triangles
+  are authorable without a format change):
+  - **rolling_hills** — two **squares** (polygon footprints), one in the
+    northern 20% band, one in the southern, teams 1 and 2. Seed: half-side
+    160 m centred at (0, ±640 m); confirm which sign is "north" against the
+    bird's-eye view before authoring.
+  - **cave** — a **corner triangle** in the NW and one in the SE. Legs must be
+    fitted to the actual walkable floor, not to the map's bounding box — a
+    corner of a cave map can be solid rock, and the bake only validates the
+    zone's *anchor*, so a zone whose interior is rock will happily bake and
+    then spawn people inside a wall.
+  - **testbed** — several **circles** per team rather than one, spread over
+    the map, radius well past today's 4 m.
+  - **Minimum 2 m between spawning bodies** (user's "2m between spawning
+    boxes"): this is a `selectSpawn` rule, not an authoring one — two players
+    spawning at once must never be placed within 2 m of each other or of a
+    body already standing there, and each zone must be large enough to satisfy
+    that for its team's plausible headcount. Pure and unit-testable in
+    `server/spawn_select_test.cc`.
+  Squares and triangles are convex, so they do not hit the untested
+  concave-polygon fan noted above — but they WILL be the first polygon
+  footprints any shipped map uses, which exercises `regionBoundaryLoop`'s and
+  `spawn_zone_mesh`'s polygon paths for the first time. Check the overlay
+  renders correctly in both backends.
 - **A mirrored map cannot mirror a team's spawn zone** (2026-08-04). Zone
   mirroring is opt-in and the reflected copy keeps its team binding, so a
   symmetric two-base map must author both teams' zones by hand. A ctf-shaped
@@ -669,7 +795,7 @@ follow-ups below remain.
 - **`layering_check` blocked on `fmt`'s own module layering.** Every `cc_test`
   now declares `@googletest//:gtest` directly (done), but
   `--features=layering_check //...` still fails immediately — even
-  `//src/fpsz/physics:types` alone — because `fmt` (pulled in via mp-units)
+  `//src/unbound/physics:types` alone — because `fmt` (pulled in via mp-units)
   doesn't declare its transitive STL includes (`<string>`, `<new>`, ...) as
   module deps of its own target. Needs a patched/hermetic `fmt` build (Phase 0
   territory); `.bazelrc` left without the feature until that lands.

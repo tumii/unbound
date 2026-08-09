@@ -11,5 +11,5 @@ cc_library(
     name = "json",
     hdrs = ["json.hpp"],
     includes = ["."],
-    visibility = ["//src/fpsz/world:__pkg__"],
+    visibility = ["//src/unbound/world:__pkg__"],
 )

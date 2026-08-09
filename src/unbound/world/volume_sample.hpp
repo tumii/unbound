@@ -1,0 +1,336 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+namespace unbound {
+
+// Which analytic surface produced a solid-interval bound or a bearing face:
+// a layer's baked heightfield, or a region's boundary. `index` is the layer
+// index or the GameMap::regions[] index, per `origin`. A region's top vs.
+// bottom bound is not distinguished here -- the bound's own normal_z sign
+// (+1 upper/standable, -1 lower/ceiling) already says which, and a region
+// never contributes more than one bound of each polarity to a given column.
+enum class FaceOrigin : std::uint8_t {
+    k_layer = 0,
+    k_region = 1,
+};
+
+struct FaceId {
+    FaceOrigin origin = FaceOrigin::k_layer;
+    std::uint32_t index = 0;
+
+    friend bool operator==(FaceId const&, FaceId const&) = default;
+};
+
+// A layer's own horizontal surface at one world column: bilinear height +
+// baked normal, read straight from the grid (never recomputed).
+struct LayerSurface {
+    MilliMeterF64 height_mm = 0.0 * mm;
+    double normal_x = 0.0;
+    double normal_y = 0.0;
+    double normal_z = 1.0;
+};
+
+// Bilinear height + normal of `layer_index` at world (x_mm, y_mm), on the
+// same centered/clamped grid convention sampleGround uses. Heights are total
+// (no NO-SURFACE hole in the new doctrine), so this is always defined for a
+// valid layer index; an out-of-range index or an empty grid returns the
+// degenerate default (0 height, +z normal) rather than a nullopt, since there
+// is no such layer to have an opinion.
+//
+// A legacy baked layer can still carry a NaN height (the retired hole
+// sentinel); the bilinear blend then yields NaN here too. This function does
+// not filter it -- solidIntervals and bearingFace, the only callers that
+// build solid geometry from it, treat a non-finite result as that layer
+// being absent at this column, never propagate it into a bound.
+LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMeterF64 x_mm,
+                            MilliMeterF64 y_mm);
+
+// One bound of a solid z-interval: its height, the face that produced it, and
+// that face's outward unit normal. A layer bound carries the layer's real
+// baked normal (which can tilt on sloped terrain); a region bound is always
+// exactly +z (top) or -z (bottom) -- regions are analytic flat-capped volumes,
+// never tilted.
+struct IntervalBound {
+    MilliMeterF64 height_mm = 0.0 * mm;
+    FaceId face;
+    double normal_x = 0.0;
+    double normal_y = 0.0;
+    double normal_z = 1.0;
+};
+
+// One z-interval a body cannot occupy at a column: rock, a slab, or a region
+// fill. `upper` is a standable surface (the top of the interval, approached
+// from above); `lower` is a ceiling (the bottom, approached from below).
+// `nullopt` means unbounded that direction: the lowest interval always has
+// `lower == nullopt` (bedrock going to -infinity); an unpaired trailing
+// ceiling layer (see solidIntervals) has `upper == nullopt` (rock going to
+// +infinity, nothing above it to close it off).
+struct SolidInterval {
+    std::optional<IntervalBound> lower;
+    std::optional<IntervalBound> upper;
+};
+
+// The column's solid z-intervals at world (x_mm, y_mm): sorted ascending,
+// disjoint, touching/overlapping runs merged into one (a merge drops the
+// interior bounds entirely -- where a ceiling has descended exactly onto its
+// floor there is no zero-thickness face left to stand on, just solid rock).
+//
+// Base solidity is layer parity: for finite heights h[0], h[1], ... (bottom
+// to top; a non-finite legacy height drops that layer from the sequence, see
+// layerSurfaceAt), the solid set is (-inf, h[0]], then [h[1], h[2]],
+// [h[3], h[4]], ... pairing each odd (ceiling) layer with the next (ground)
+// layer above it -- the slab between them. Void is everything else: the cave
+// interior between a ground and the ceiling above it. A trailing unpaired odd
+// layer (an odd layer count, e.g. a floor + a lone ceiling with no roof
+// closing it) leaves [h[last], +inf) solid: an unclosed ceiling has rock
+// above it forever, the reading that keeps twoStackedGaps' and
+// flatSlabWithShaft's topmost ground exposed to open sky while an unclosed
+// cave roof stays buried.
+//
+// Regions then override that base set inside their plan-view footprint, over
+// the vertical span their extent resolves to at THIS column (k_layer_gap /
+// k_layer_offset read the relevant layer's height here, not at the region's
+// own center) -- a k_void region subtracts its span from the accumulated
+// solid set, a k_solid region adds it, both APPLIED IN GameMap::regions'
+// STORED ORDER, so a later region can re-carve or re-fill what an earlier one
+// did; that order is the authoring contract, not an implementation detail.
+// Candidate regions are read from the per-cell region index (a conservative
+// superset), then each is confirmed with an exact point-in-shape test --
+// the index alone is never enough to decide membership.
+//
+// Pure -- a function of (map, position) only. Owned by value; not written
+// through a caller-supplied scratch buffer (GUIDELINES: measure before
+// optimizing, and region/layer counts per column are tiny).
+std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
+                                          MilliMeterF64 y_mm);
+
+// A circular footprint plus a body's full vertical extent -- what
+// nearestBoundaries needs to decide which regions the body's cylinder can
+// possibly reach, both horizontally (via the region index) and vertically
+// (via the resolved z-span test).
+struct FootprintCylinder {
+    MilliMeterF64 x_mm = 0.0 * mm;
+    MilliMeterF64 y_mm = 0.0 * mm;
+    MilliMeterF64 radius_mm = 0.0 * mm;
+    MilliMeterF64 z_bottom_mm = 0.0 * mm;
+    MilliMeterF64 z_top_mm = 0.0 * mm;
+};
+
+// One vertical face a footprint cylinder can touch: the closest point on a
+// region's plan-view boundary curve, the resolved z-span of that region AT
+// THAT POINT (not at the cylinder's center -- what makes a shaft's rim meet a
+// curved floor/ceiling exactly, see hillyGroundWithRoundShaft), the signed
+// distance from the cylinder's axis to that point, and the outward unit
+// normal.
+//
+// Sign convention: `signed_distance_mm` is POSITIVE when (x_mm, y_mm) is on
+// the region's SOLID side (rock; the body would need to be pushed out along
+// `normal` by this much), NEGATIVE when on the open/void side (clear by this
+// much). `normal` always points away from the solid side toward the body.
+// For a k_void region (a shaft) the rock is OUTSIDE the footprint, so normal
+// points INWARD, toward the shape's own interior/axis; for a k_solid region
+// (a divider) the rock IS the footprint, so normal points OUTWARD, away from
+// its interior. Both signs are real and both are tested -- getting this
+// backwards silently inverts every push-out in the game.
+struct BoundaryContact {
+    FaceId face;
+    MilliMeterF64 point_x_mm = 0.0 * mm;
+    MilliMeterF64 point_y_mm = 0.0 * mm;
+    MilliMeterF64 z_bottom_mm = 0.0 * mm;
+    MilliMeterF64 z_top_mm = 0.0 * mm;
+    MilliMeterF64 signed_distance_mm = 0.0 * mm;
+    double normal_x = 1.0;
+    double normal_y = 0.0;
+};
+
+// Every region boundary `cylinder` can touch: candidate regions are read from
+// the per-cell index over the cells the cylinder's horizontal AABB overlaps
+// (a conservative superset), each confirmed by resolving its z-span at the
+// closest boundary point and testing it against
+// [z_bottom_mm, z_top_mm] (closed at both ends). Geometry only -- whether a
+// returned face actually supports or grabs the body is the sim's
+// classification job, not this probe's. Pure -- a function of (map,
+// cylinder) only.
+std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
+                                               FootprintCylinder const& cylinder);
+
+// How far a horizontal sweep gets before the footprint first reaches a region
+// boundary: `travel` is the fraction of the sweep at which that happens (0 when
+// the footprint already touches one at the start), meaningless when `hit` is
+// false.
+struct BoundarySweep {
+    bool hit = false;
+    double travel = 1.0;
+};
+
+// Sweeps `start` horizontally to (end_x_mm, end_y_mm) -- its z span and radius
+// held -- and reports the earliest fraction at which its disc touches any
+// region boundary curve.
+//
+// Closed form per shape, never substepped: the disc touches a shape's boundary
+// exactly while its centre's distance to that shape's SKELETON (a circle's
+// centre point, a wall's centre segment, a polygon's own edges) lies in the
+// band [half_width - radius, half_width + radius], so the first contact is the
+// earliest root of a distance-equals-threshold equation -- a quadratic against
+// an endpoint, a linear solve against a side. A body at any speed is caught.
+//
+// Sign-free by construction: the boundary curve is the same whichever side the
+// body is on, which is what makes a solid region block from both sides. The one
+// asymmetry is deliberate: a region whose solid the body's centre already
+// starts more than `radius` deep inside is skipped, because that body is
+// embedded rather than in lateral contact and depenetrating it is the interval
+// rule's job (bearingFace), not a lateral push that could be arbitrarily large.
+//
+// A candidate region's vertical extent is resolved at the boundary points
+// nearest the sweep's start, middle and end, and the region is in play when any
+// of the three overlaps the cylinder's z span -- an extent that follows a
+// curved layer varies along the sweep, so one probe point is not enough.
+// Pure -- a function of (map, sweep) only.
+BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
+                              MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm);
+
+// A circular plan-view footprint at one height -- what bearingFace needs:
+// which face bears the body is a question about the disc's footprint, not
+// its full vertical extent.
+struct FootprintDisc {
+    MilliMeterF64 x_mm = 0.0 * mm;
+    MilliMeterF64 y_mm = 0.0 * mm;
+    MilliMeterF64 radius_mm = 0.0 * mm;
+};
+
+// The face bearing a body whose footprint is `disc`, resting at height z_mm.
+// `found` is always true in practice -- layer 0's own (-inf, h0] interval
+// always contributes an upper bound somewhere, so there is always some face
+// to fall back to.
+struct BearingFace {
+    bool found = false;
+    FaceId face;
+    MilliMeterF64 height_mm = 0.0 * mm;
+    double normal_x = 0.0;
+    double normal_y = 0.0;
+    double normal_z = 1.0;
+};
+
+// Footprint-aware support selection (the volume doctrine's decision 3): WHICH
+// face bears the body is decided by the footprint, the HEIGHT/normal reported
+// is always the bilinear CENTER sample of that one face.
+//
+// Per-column rule (applied at each sample point): a body whose z lies strictly
+// INSIDE a solid interval -- above its lower bound, more than
+// `rest_tolerance_mm` below its upper -- is depenetrated along the
+// LEAST-PENETRATION direction, the smaller of the two translations that free
+// it. Nearer the top: that interval's own top bears the body and it resolves
+// up. Nearer the bottom: the interval is skipped, so the support is whatever
+// lies below it and the interval's own underside becomes the ceiling that
+// presses the body out the way it came -- a head poking into a mountain must
+// not be lifted the mountain's whole thickness. An interval unbounded below
+// (bedrock) can only ever resolve up. A body that fits between NEITHER bound is
+// a pinch, not a lift: blocking it is the caller's lateral job (physics'
+// pinchDepth), and this query only ever reports a face.
+//
+// Otherwise the support is the highest upper bound at or below
+// z + `rest_tolerance_mm`, "the top of the interval the body is resting on or
+// fallen onto". A column of unbounded rock (no interval has an upper bound at
+// all) has no support face and reports none. The footprint samples alone
+// reproduce the old bearing-layer hint's effect without a hint: a body walking
+// uphill has its trailing footprint samples still at or below the rising
+// surface, so the surface keeps qualifying.
+//
+// `rest_tolerance_mm` exists for a different reason: authoritative z is a
+// whole millimetre (the fixed-point sim grid) while a face's height is
+// continuous, so a body resting on a face sits a rounded fraction of a
+// millimetre either side of it. Without the band, a face a hair above z
+// stops qualifying and support falls through to whatever is next below --
+// on a multi-layer map, that can be tens of metres down. Pass the same
+// tolerance the caller uses to call a body grounded (physics passes its own
+// ground epsilon); the default here is a safe standalone value for a caller
+// with no opinion, not a claim about any particular sim's epsilon.
+//
+// Footprint rule: `disc`'s center plus 8 points evenly spaced around its
+// radius (0, 45, ... 315 degrees; skipped when radius_mm <= 0) are each run
+// through the per-column rule above, so a face bears while ANY of those 9
+// samples is currently resting on/embedded in it. `prev_face`, the face
+// already bearing the body last tick, is preferred when it is among the
+// qualifying set AND its height at the disc's centre is no LOWER than the
+// centre sample's own pick (continuity across the tick, replacing the old
+// `bearing_layer` parameter -- same purpose, never serialized); otherwise the
+// center sample's own pick is used. This is what makes support continuous
+// while any part of a capsule overhangs a rim, and a clean stop the instant
+// every sample clears the solid: the qualifying set changes, prev_face falls
+// out of it, and the center pick takes over.
+//
+// The height condition is what keeps continuity one-directional: it may hold
+// support UP while a footprint overhangs a rim, never drag it DOWN. Without
+// it, a body flying over a shaft's rim keeps the cave floor seen through the
+// shaft as its bearing face for as long as one ring sample still overhangs the
+// opening -- tens of metres below the mountain top it is actually over, which
+// makes the caller's ceiling clamp slam it into the cave.
+//
+// The reported height/normal is always layerSurfaceAt/the region's own top,
+// evaluated at the disc's CENTER -- never a max over the footprint -- so on a
+// region-free single-layer map (only one face ever exists) this is bit-for-
+// bit sampleGround: same grid, same blend, same center point. The tolerance
+// only ever changes WHICH face is picked, never the height/normal reported for
+// it, so it cannot perturb that bit-identity.
+//
+// Pure -- a function of (map, disc, z_mm, prev_face, rest_tolerance_mm) only.
+BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMeterF64 z_mm,
+                        std::optional<FaceId> prev_face = std::nullopt,
+                        MilliMeterF64 rest_tolerance_mm = 2.0 * mm);
+
+// True iff (x_mm, y_mm) lies inside `region`'s plan-view footprint -- the same
+// analytic point-in-shape test solidIntervals/nearestBoundaries use
+// internally, exposed so a renderer's surface clip tests exactly the geometry
+// the sim carved rather than a second implementation of the same curve.
+[[nodiscard]] bool pointInRegionFootprint(GameMap const& map, Region const& region, double x_mm,
+                                          double y_mm);
+
+// The same analytic test over a bare footprint -- what a spawn zone (or
+// anything else placed on the ground plane) is tested against, so there is
+// exactly one point-in-shape implementation in the game. `map` is read only
+// for the shared polygon vertex pool.
+[[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
+                                    double y_mm);
+
+// One vertex of a region's plan-view boundary loop: the point, the shape's own
+// outward unit normal there (interior -> exterior, BEFORE any void/solid sign
+// flip -- see BoundaryContact for that convention; a wall mesh extruding the
+// visible face flips it per Region::sign itself), and the vertical span
+// resolveRegionSpan resolves AT THAT EXACT POINT (not at the region's own
+// plan-view center) -- what makes an extruded wall meet a curved slab exactly,
+// the seam property this loop exists to give the renderer.
+struct BoundaryLoopVertex {
+    MilliMeterF64 x_mm = 0.0 * mm;
+    MilliMeterF64 y_mm = 0.0 * mm;
+    double normal_x = 1.0;
+    double normal_y = 0.0;
+    MilliMeterF64 z_bottom_mm = 0.0 * mm;
+    MilliMeterF64 z_top_mm = 0.0 * mm;
+};
+
+// Tessellates `region`'s plan-view boundary into a CLOSED loop (last vertex ==
+// first) at approximately `arc_length_mm` spacing along curved geometry --
+// straight geometry (a wall shape's flat sides, a polygon's authored edges) is
+// emitted as single segments, never resampled, since a straight edge has no
+// curvature to refine. A circle emits max(3, ceil(2*pi*radius/arc_length_mm))
+// points around its circumference; a wall shape emits its two straight sides
+// plus its two round caps tessellated the same way; a polygon emits its own
+// vertices verbatim, one normal per outgoing edge (flat-faceted).
+//
+// Every vertex's span is resolveRegionSpan evaluated AT THAT POINT, the same
+// call the sim's solidIntervals/nearestBoundaries make. A degenerate/
+// unresolvable span anywhere on the loop (see resolveRegionSpan) makes the
+// whole loop unusable as a watertight seam, so this returns an EMPTY vector in
+// that case rather than a loop with a placeholder height -- callers should
+// treat empty as "nothing to draw for this region", not an error.
+[[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
+                                                                 Region const& region,
+                                                                 double arc_length_mm);
+
+}  // namespace unbound

@@ -1,0 +1,41 @@
+#ifndef UNBOUND_APP_CLI_ARGS_HPP
+#define UNBOUND_APP_CLI_ARGS_HPP
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+// Argv parsing, shared by BOTH binaries: the client reads every mode, the
+// dedicated server reads the port and config selection off the same parse.
+// Dependency-free on purpose -- nothing here touches the OS or the config
+// files, so it is portable and directly unit-testable.
+namespace unbound::app {
+
+// Modes, selected by argv:
+//   unbound-client               -> local single-player (with session.cpp's simulated ping)
+//   unbound-client --host        -> listen-server: play locally AND serve joiners
+//   unbound-client --connect IP  -> join a host at IP (default port from the config)
+//   unbound-client --serve       -> dedicated headless server (no window, no local player)
+//   unbound-client --configure   -> browser config panel first; its start action decides
+// `unbound-server` is that same --serve role as its own SDL-free binary, and
+// ignores the modes it cannot play.
+// The map is loaded locally on both ends (not sent); only agent state crosses.
+enum class NetMode { k_local, k_host, k_client, k_serve };
+
+struct NetConfig {
+    NetMode mode = NetMode::k_local;
+    std::string host_address = "127.0.0.1";
+    std::uint16_t port = 7777;
+    bool configure_first = false;
+    // --config-dir override; empty means "unset" (caller falls back to
+    // UNBOUND_CONFIG_DIR, then the resolved "configs" default).
+    std::string config_dir;
+    // --config override: one saved-config name for all six domains.
+    std::optional<std::string> config_name;
+};
+
+[[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
+
+}  // namespace unbound::app
+
+#endif  // UNBOUND_APP_CLI_ARGS_HPP

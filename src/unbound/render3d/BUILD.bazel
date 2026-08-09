@@ -1,0 +1,408 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//tools/shaders:shader.bzl", "glsl_shader")
+
+# The 3D render path's GPU backend (docs/PLAN-3d-render.md, item 0c): owns the
+# SDL_GPUDevice, claims the window, and drives the ImGui SDLGPU3 backend for a
+# clear-color-plus-HUD frame. Real geometry pipelines land in later items.
+cc_library(
+    name = "render3d",
+    srcs = ["gpu_context.cpp"],
+    hdrs = ["gpu_context.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+        "@imgui//:imgui_sdlgpu3",
+    ],
+)
+
+# The 3D (SDL_GPU) backend behind the render_api Renderer seam: owns the scene
+# passes + cameras + 3D HUD overlays, hiding the seven sub-passes from the
+# shell. `defines` lets the shell compile in the 3D factory + hot-swap leg only
+# when this backend is actually linked.
+cc_library(
+    name = "renderer3d",
+    srcs = ["renderer3d_impl.cpp"],
+    defines = ["UNBOUND_HAVE_3D"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_renderer",
+        ":heightfield_pick",
+        ":render3d",
+        ":spawn_zone_renderer",
+        ":star_renderer",
+        ":structure_renderer",
+        ":terrain_renderer",
+        "//src/unbound/app:entity_effects",
+        "//src/unbound/app:entity_visual_tuning",
+        "//src/unbound/app:hud_overlays",
+        "//src/unbound/app:hud_overlays_common",
+        "//src/unbound/app:projectile_tracer",
+        "//src/unbound/app:suit_render",
+        "//src/unbound/app:view_cameras",
+        "//src/unbound/app:view_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/render",
+        "//src/unbound/render_api",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+    ],
+)
+
+# Terrain shaders (docs/PLAN-3d-render.md, item 1c): MVP transform + height/
+# slope palette with distance fog, matching the 2D birds-eye view.
+glsl_shader(
+    name = "terrain_vert",
+    src = "shaders/terrain.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "terrain_frag",
+    src = "shaders/terrain.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Terrain draw pass (docs/PLAN-3d-render.md, item 1c): uploads the mesh once,
+# owns the graphics pipeline, and records per-chunk indexed draws.
+cc_library(
+    name = "terrain_renderer",
+    srcs = ["terrain_renderer.cpp"],
+    hdrs = ["terrain_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":region_wall_mesh",
+        ":terrain_frag",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure region wall mesh builder: extrudes every region's own plan-view
+# boundary loop (world/volume_sample.hpp's regionBoundaryLoop) between the
+# interpolated heights of the faces it connects -- the renderer's half of the
+# analytic-region doctrine, sharing terrain_mesh's surface clip vertices along
+# the seam. Standard-library only -- no SDL, no mp-units, no I/O -- exercised
+# entirely by gtest.
+cc_library(
+    name = "region_wall_mesh",
+    srcs = ["region_wall_mesh.cpp"],
+    hdrs = ["region_wall_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "region_wall_mesh_test",
+    srcs = ["region_wall_mesh_test.cc"],
+    deps = [
+        ":region_wall_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Structure fragment shader: terrain-like height palette + key light + fog,
+# but no grid/contour lines. Reuses the terrain vertex shader.
+glsl_shader(
+    name = "structure_frag",
+    src = "shaders/structure.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Pure structure mesh builder: turns a GameMap's structure primitives into one
+# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
+# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "structure_mesh",
+    srcs = ["structure_mesh.cpp"],
+    hdrs = ["structure_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "structure_mesh_test",
+    srcs = ["structure_mesh_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Structure draw pass: uploads the structure mesh once, owns the pipeline
+# (terrain vertex shader + structure fragment shader), records one indexed draw.
+cc_library(
+    name = "structure_renderer",
+    srcs = ["structure_renderer.cpp"],
+    hdrs = ["structure_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_frag",
+        ":structure_mesh",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
+# the one tessellator (regionBoundaryLoop), draped over the ground as a filled
+# disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
+# same triangles), so no backend tessellates a footprint of its own.
+# Standard-library + world only -- no SDL, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "spawn_zone_mesh",
+    srcs = ["spawn_zone_mesh.cpp"],
+    hdrs = ["spawn_zone_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "spawn_zone_mesh_test",
+    srcs = ["spawn_zone_mesh_test.cc"],
+    deps = [
+        ":spawn_zone_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spawn-zone draw pass: uploads the zone fills once and records one flat-colour
+# indexed draw per zone (entity shaders), for the map-select camera only.
+cc_library(
+    name = "spawn_zone_renderer",
+    srcs = ["spawn_zone_renderer.cpp"],
+    hdrs = ["spawn_zone_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_frag",
+        ":entity_vert",
+        ":spawn_zone_mesh",
+        ":terrain_mesh",
+        "//src/unbound/render",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
+# transform, flat RGBA color lit by the same directional key light as the
+# terrain (alpha feeds the translucent pass).
+glsl_shader(
+    name = "entity_vert",
+    src = "shaders/entity.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "entity_frag",
+    src = "shaders/entity.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Entity draw pass (docs/PLAN-3d-render.md, item 2b): uploads the shared
+# per-suit capsule + unit sphere meshes once, owns the opaque/translucent
+# pipelines, and records per-entity draws (translucents depth-sorted).
+cc_library(
+    name = "entity_renderer",
+    srcs = ["entity_renderer.cpp"],
+    hdrs = ["entity_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_frag",
+        ":entity_vert",
+        ":primitives",
+        ":terrain_mesh",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure ray/heightfield picking (docs/PLAN-3d-render.md, item 3b): raymarches a
+# screen ray against the map heightfield so the 3D respawn view can turn a mouse
+# pixel into a spawn point on the terrain. Standard-library + world only -- no
+# SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "heightfield_pick",
+    srcs = ["heightfield_pick.cpp"],
+    hdrs = ["heightfield_pick.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "heightfield_pick_test",
+    srcs = ["heightfield_pick_test.cc"],
+    deps = [
+        ":camera3d",
+        ":heightfield_pick",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure camera math (docs/PLAN-3d-render.md, item 1b): view/projection matrices,
+# picking rays, and screen projection. Standard-library only -- no SDL, no
+# mp-units, no I/O -- so it is exercised entirely by gtest.
+cc_library(
+    name = "camera3d",
+    srcs = ["camera3d.cpp"],
+    hdrs = ["camera3d.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "camera3d_test",
+    srcs = ["camera3d_test.cc"],
+    deps = [
+        ":camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure terrain mesh builder: turns every layer of a GameMap heightfield --
+# slabs, holes and shaft walls -- into per-chunk vertex/index buffers, and
+# reports the shading palette's height range. Standard-library only -- no SDL,
+# no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "terrain_mesh",
+    srcs = ["terrain_mesh.cpp"],
+    hdrs = ["terrain_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "terrain_mesh_test",
+    srcs = ["terrain_mesh_test.cc"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure primitive mesh generators (docs/PLAN-3d-render.md, item 2a): capsule,
+# UV sphere, and unit billboard quad, in the same TerrainVertex layout as the
+# terrain mesh. Standard-library only -- no SDL, no mp-units, no I/O --
+# exercised entirely by gtest.
+cc_library(
+    name = "primitives",
+    srcs = ["primitives.cpp"],
+    hdrs = ["primitives.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+    ],
+)
+
+cc_test(
+    name = "primitives_test",
+    srcs = ["primitives_test.cc"],
+    deps = [
+        ":primitives",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Star field shaders: a fixed point-list sky the vertex shader positions at
+# camera_position + direction * k_star_distance_mm each frame (see
+# shaders/star.vert) -- a relative-speed cue against the terrain/entities.
+glsl_shader(
+    name = "star_vert",
+    src = "shaders/star.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "star_frag",
+    src = "shaders/star.frag",
+    visibility = ["//visibility:public"],
+)
+
+# Star field draw pass: uploads ~400 fixed pseudo-random directions once and
+# records one SDL_GPU_PRIMITIVETYPE_POINTLIST draw per frame.
+cc_library(
+    name = "star_renderer",
+    srcs = ["star_renderer.cpp"],
+    hdrs = ["star_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":star_frag",
+        ":star_vert",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "star_renderer_test",
+    srcs = ["star_renderer_test.cc"],
+    deps = [
+        ":star_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
+# vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
+# Real render3d geometry/pipelines land in later plan items.
+
+glsl_shader(
+    name = "basic_vert",
+    src = "shaders/basic.vert",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "basic_frag",
+    src = "shaders/basic.frag",
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "shader_embed_test",
+    srcs = ["shader_embed_test.cc"],
+    deps = [
+        ":basic_frag",
+        ":basic_vert",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

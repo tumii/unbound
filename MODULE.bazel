@@ -1,10 +1,15 @@
 module(
-    name = "fpsz",
+    name = "unbound",
     version = "0.0.1",
 )
 
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+# The OS constraints //src/unbound/platform select()s its per-OS implementations
+# on. Present transitively already; named here so the main module can see it.
+bazel_dep(name = "platforms", version = "1.0.0")
+
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2", repo_name = "googletest")
 
 # {fmt} backs mp-units' text formatting (MP_UNITS_API_STD_FORMAT=0 in

@@ -1,0 +1,40 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# Test-only support: EXPECT_QUANTITY_EQ / EXPECT_QUANTITY_NEAR for asserting
+# on mp-units quantities directly (no `.numerical_value_in(...)` unwrapping
+# in the test source). Depended on by the physics test targets.
+cc_library(
+    name = "quantity_matchers",
+    testonly = True,
+    hdrs = ["quantity_matchers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@googletest//:gtest",
+        "@mp-units",
+    ],
+)
+
+# Shared fixtures for the netcode test suites (flat map, agent/input factories,
+# world signature) -- previously copy-pasted into every client/server/net test.
+# Tiny in-C++ GameMap builders exercising one volume-doctrine property each
+# (a flat slab with a round shaft, a hilly floor, a converging gap, ...) --
+# fundamentals, not bug coordinates pinned on a shipped map.
+cc_library(
+    name = "map_fixtures",
+    testonly = True,
+    hdrs = ["map_fixtures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world"],
+)
+
+cc_library(
+    name = "net_test_util",
+    testonly = True,
+    hdrs = ["net_test_util.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+    ],
+)

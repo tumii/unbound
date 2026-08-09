@@ -13,18 +13,48 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   physics. Shaders: GLSL → SPIR-V via system `glslc`, embedded as C++ arrays
   (`tools/shaders/shader.bzl` `glsl_shader` macro → `k_<name>_spv[]`).
 - `bazel build //...`, `bazel test //...`. Run the client via `./play` from the
-  repo root (map paths are relative). Lint/format run via the pre-commit hook —
-  do not run clang-format/clang-tidy by hand.
+  repo root. Lint/format run via the pre-commit hook — do not run
+  clang-format/clang-tidy by hand.
+- **Two binaries**: `//src/unbound/app:main` (the client — game, listen-server,
+  browser launcher, config panel) and `//src/unbound/app:server_main` → the
+  **dedicated headless server**, which links **no SDL, no ImGui, no shaders**
+  (`bazel query 'somepath(//src/unbound/app:server_main, //third_party/sdl3)'` is
+  empty, and `ldd` on it names only libstdc++/libm/libgcc/libc — keep both
+  true). It is a thin `main()` over the same `runDedicatedServer` in the
+  SDL-free `app:session` that the client's `--serve` runs, so the two serve
+  identically. The client keeps `--serve` so the launcher's "start a server"
+  button is unchanged. Run it with
+  `./bazel-bin/src/unbound/app/server_main [--port N] [--config <name>]`; it takes
+  the same config/map resolution as the client and runs until killed.
 - **Map assets are build products, not checked in.** `maps/<name>_source/` (JSON
   manifest + 16-bit PNG layers) is the source of truth; `//maps` bakes it with
   `map_compile`. Tests take the baked output as a data dep, so they always run
-  against the geometry the source describes. `./play` reads a relative path, so
-  materialize them once after a source change:
+  against the geometry the source describes. Both binaries resolve the map
+  through the run-tree search below, so materialize them once after a source
+  change:
   `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`
   (`/maps/*.fpsmap` is gitignored). `map_compile`'s visibility is limited to
   `//maps` so its stb/json deps stay out of the game graph.
 - Modes: `./play` (local), `--host`, `--connect IP [--port N]`, `--serve`
-  (dedicated headless server), `--configure` (browser launcher).
+  (dedicated headless server), `--configure` (browser launcher). Argv parsing
+  is `app:cli_args` — dependency-free, unit-tested, and shared by both
+  binaries; `app:launch` (the panel's child-process spawner) is client-only.
+- **`src/unbound/platform/` is the OS seam**: every platform-specific call in the
+  codebase lives behind `socket.hpp` (+ the `socket_types.hpp` data leaf),
+  `process.hpp` and `paths.hpp`. One header, one implementation `.cpp` per OS,
+  chosen by a Bazel `select()` on `@platforms//os` with **no default arm**, so
+  an unsupported target OS fails at analysis naming the missing file. No
+  virtual shim interface and no `#ifdef` above the package. Only the POSIX arm
+  exists today; a Windows arm is purely additive.
+- **Assets resolve relative to the executable**, via
+  `platform::resolveRuntimePath`: `<exe_dir>/<p>`, then `./<p>`, then a
+  compiled-in `UNBOUND_INSTALL_PREFIX` (empty by default). First match wins; no
+  match returns `<p>` unchanged, so a first run still *creates* `configs/` in
+  the working directory. This is why an unzipped tree works from any CWD **and**
+  why `./play` from the repo root still finds `./maps` (the `./play` symlink
+  resolves into `bazel-out`, which has no `maps/` beside it, so it falls to the
+  CWD arm). Config keeps its own chain **in front**: `--config-dir` >
+  `UNBOUND_CONFIG_DIR` > the resolved `configs`.
 - **`physics` dep split** (`:types` = data/interface headers, `:sim` = the
   kernel `.cpp`s, `:physics` = back-compat alias to `:sim`): every SDL-gated
   target (`render`, `input`, `app:hud_overlay_tuning/suit_render/
@@ -33,21 +63,21 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `physicsPropertiesForProjectile`/`yieldPropertiesForProjectile`, declared in
   `:types`' `projectile.hpp` but defined in `projectile.cpp` (a `:sim` source),
   so the linker requires the kernel lib even though the call sites are pure
-  data lookups. `bazel query 'rdeps(//src/..., //src/fpsz/physics:sim)'`
+  data lookups. `bazel query 'rdeps(//src/..., //src/unbound/physics:sim)'`
   therefore still lists app-layer targets (`main`, `hud_overlays`,
   `entity_effects`, `suit_render`, `view_cameras`, `session`, ...) —
   transitively through `render`/`audio:sound`/`server`, not because they call
   the kernel directly.
 - **`layering_check`**: every `cc_test` that includes `gtest/gtest.h` now
   declares `@googletest//:gtest` directly (mechanical, done). The feature
-  itself is **not** on in `.bazelrc` — even `//src/fpsz/physics:types` alone
+  itself is **not** on in `.bazelrc` — even `//src/unbound/physics:types` alone
   fails under `--features=layering_check` because `fmt` (pulled in via
   mp-units) doesn't declare its own transitive STL includes as a module; that
   needs a hermetic/patched `fmt`, out of scope without touching third_party.
 
 ## What works today
 
-**Simulation core** (`src/fpsz/physics`, `sync`)
+**Simulation core** (`src/unbound/physics`, `sync`)
 - Pure `stepWorld(WorldState, WorldInput, map) -> WorldState` at 100 Hz;
   deterministic and replayable on one binary (`replay_test`). Multi-agent: ego
   + bots + every joiner, all through the same kernel.
@@ -143,7 +173,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   solid (`capsuleArcOverlap` pushes out of the nearest of the two shells / end
   cap; the ride face stays at `radius_mm` so Phase 2 support is unchanged).
 - **Map format** (`world/map_data`, `.fpsmap`): a single **unversioned DEV
-  format** (magic `FPSZMAPD`) — the repo is the version of record, no in-file
+  format** (magic `UNBNDMAP`) — the repo is the version of record, no in-file
   version or backward-compat readers (see GUIDELINES). Header + extent + N
   height/normal layers + a flat structure list + a flat region list (below) +
   a flat **spawn-zone** list and a flat **objective** list (below).
@@ -450,7 +480,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - `StateHistory` ring (rollback), versioned little-endian serialization with
   bounds-checked, range-checked decode.
 
-**Netcode** (`src/fpsz/net`, `server`, `client`, `app/session`)
+**Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
 - Server-authoritative + client prediction/reconciliation. **Tick-tagged
   input**: the client stamps each input with the tick it produces, the server
   applies it at exactly that tick — a correct prediction reconciles as a
@@ -561,13 +591,17 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `PlayerIdentity` (see ISSUES.md) — everything up to that point is landed.
 - **Server browser query**: `k_server_info_request`/`k_server_info` answered
   out-of-band (name/map/player-count/max) without disturbing the session.
-- **Session clamp announcement** (`k_session_info`): the server owns whether the
-  session is clamped (`server_clamp = none | y0`, default `none`/unclamped) and
-  announces it — at join and on the roster cadence, so late joiners and
-  reconnects converge. The client feeds it to `GameClient::setConstraintOverride`
-  (snapshots omit the constraint) and gates its third/first view toggles on it:
-  an unclamped session lets each client's view drive a free heading, a clamped
-  one locks the heading and keeps the old shared y=0 slice.
+- **Session info announcement** (`k_session_info`, `SessionInfoData`): the
+  server owns whether the session is clamped (`server_clamp = none | y0`,
+  default `none`/unclamped) and the shared respawn countdown
+  (`respawn_delay_s`, `server` domain), and announces both together — at join
+  and on the roster cadence, so late joiners and reconnects converge. The
+  client feeds the clamp to `GameClient::setConstraintOverride` (snapshots
+  omit the constraint) and gates its third/first view toggles on it: an
+  unclamped session lets each client's view drive a free heading, a clamped
+  one locks the heading and keeps the old shared y=0 slice. The respawn delay
+  replaces the client's own `config.respawn_delay_s` at its respawn scheduling
+  (`app/main.cpp`), so every client in a session counts down the same amount.
 - **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
   kills/deaths/damage dealt/taken/top-speed authoritatively from the event
   stream (keyed by stable id, persist across respawn). The host broadcasts them
@@ -874,7 +908,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   untagged bots still read `bot_<suit>`. Pinned by `MakeWorldTest.*` in
   `session_test.cc` — unaffected by the `ModeRules`/`game_mode.hpp` move.
 
-**Sound** (`src/fpsz/audio`)
+**Sound** (`src/unbound/audio`)
 - Sounds "render" on their own thread (`runSoundThread`, SDL **stereo** audio),
   fed a `SoundQueue` the session threads push into — the audio counterpart of the
   render loop. Tones are synthesized (no asset files). Events carry an
@@ -888,7 +922,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   (equal-power stereo). The listener pose (position + facing yaw) is published
   each frame from `main.cpp` (`SnapshotBuffer<ListenerPose>`, app-side, never
   serialized) and read by the sound thread. Not spectating, it's the ego's own
-  pose, unchanged. Spectating, `fpsz::app::listenerPose` (`app/spectate.hpp`,
+  pose, unchanged. Spectating, `unbound::app::listenerPose` (`app/spectate.hpp`,
   beside `followedAgent`) picks the actually-watched vantage instead: the
   followed agent's own position at the spectator's view yaw while following,
   or the free-fly camera's own pose while free-flying -- read straight off
@@ -913,8 +947,8 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   device ⇒ silent, still playable. Not yet: occlusion/reflections, kill/death
   sounds, asset samples.
 
-**3D renderer** (`src/fpsz/render3d`, selected by `render_mode = 3d` in
-`fpsz.cfg`; `2d` is the default and permanent)
+**3D renderer** (`src/unbound/render3d`, selected by `render_mode = 3d` in
+`unbound.cfg`; `2d` is the default and permanent)
 - Custom renderer on **SDL_GPU** (Vulkan on Linux); one render pass per frame
   (color + D32 depth) with scene draws before the ImGui HUD (`GpuContext`).
   Feature parity with the 2D view, playtest-verified.
@@ -961,11 +995,11 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   the reliable sub-stream, so loss no longer costs a flash. Ping readout in the
   Timing tab.
 
-**App & front end** (`src/fpsz/app`, `render`, `config`, `serve`, `input`)
+**App & front end** (`src/unbound/app`, `render`, `config`, `serve`, `input`)
 - `main.cpp` is the app shell (SDL/ImGui window, input sampling, render loop);
   the three per-role sim thread mains + the dedicated server live in
   `app/session.{hpp,cpp}` (SDL-free).
-- **Abstract render seam** (`src/fpsz/render_api`): the SDL-free view contract
+- **Abstract render seam** (`src/unbound/render_api`): the SDL-free view contract
   (`view_state.hpp`: `AppMode`/`PhysicsTickTiming`/`HudState`…) plus an
   abstract `Renderer` interface with `create2dRenderer`/`create3dRenderer`
   factories; `main.cpp` hands a per-frame `FrameScene` through it, and
@@ -1041,7 +1075,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
   config is split across six domains — `graphics`, `input`, `player`, `server`,
   `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
-  text file. The config directory resolves `--config-dir` > `FPSZ_CONFIG_DIR` >
+  text file. The config directory resolves `--config-dir` > `UNBOUND_CONFIG_DIR` >
   `configs/`; a `default.<domain>.cfg` per domain is checked in (`hud`/
   `loadouts` are placeholders). `active.cfg` selects which named config each
   domain loads (absent/partial = `default`). `--config <name>` **writes
@@ -1055,7 +1089,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   and persists a **fresh** `player_uid` whenever it falls back this way, so
   each named config gets its own stable identity from its first launch
   instead of inheriting `default`'s — the point of running several setups
-  (distinct player identities) on one PC. A legacy single `fpsz.cfg`
+  (distinct player identities) on one PC. A legacy single `unbound.cfg`
   auto-migrates on first run (split six ways + backup kept). A stray
   cross-domain key inside a domain file is a hard error, not warn-and-default.
   `main.cpp` assembles the six into one merged `GameConfig` via
@@ -1092,9 +1126,12 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   domain: the render loop republishes it to the sound thread's
   `SnapshotBuffer<float>` on change (`audio/sound_player.*`), so the menu
   annotates that one field "(live)" inside the section's "restart to apply"
-  header. The rest of launch-only `graphics`/`server` (window/backend/net) are
-  marked "restart to apply" at domain granularity. Works under both render
-  backends. (Feel is playtest-pending — see ISSUES.md.)
+  header. `respawn_delay_s` (`server` domain) is the same kind of exception:
+  local play and a listen-host read it off `config` at confirm time; a joined
+  client instead uses the host's `k_session_info` announcement (see above),
+  never its own local value. The rest of launch-only `graphics`/`server` (window/
+  backend/net) are marked "restart to apply" at domain granularity. Works
+  under both render backends. (Feel is playtest-pending — see ISSUES.md.)
 - **Dedicated server** (`--serve`): headless, no window, no local ego — bots +
   every joiner over UDP (up to `max_players`). First step of the client/server split.
 

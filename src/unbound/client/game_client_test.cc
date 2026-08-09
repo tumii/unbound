@@ -1,0 +1,180 @@
+#include "src/unbound/client/game_client.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The client predicts locally and reconciles against server snapshots. Two
+// properties: (1) after reconciling to a *current* snapshot it is
+// authoritative-identical to the server (its mispredicted view of a
+// server-driven bot is corrected), exercising both serialized channels; and
+// (2) reconciling to a *lagging* snapshot rolls back to it and replays the
+// client's logged inputs forward -- exactly the rollback the netcode needs.
+namespace unbound {
+namespace {
+
+// Fixtures (flat map, agents, input patterns, worldSignature) come from
+// testing/net_test_util.hpp, shared across the netcode suites.
+constexpr std::int64_t k_tick_ns = k_test_tick_ns;
+
+TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    std::uint64_t const bot = server.addAgent(makeAgent(6000.0, 5000.0));
+    GameClient client(makeFlatMap(), ego, server.state(), 512);
+
+    int const ticks = 150;
+    int const snapshot_cadence = 10;
+    for (int t = 1; t <= ticks; ++t) {
+        // predict() stamps the input with the tick it produces; the stamped
+        // input is what crosses the wire.
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        // Input channel over the wire: client serializes its input, server decodes.
+        server.setInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
+        server.setInput(bot, botInput(t));
+        server.tick();
+
+        if (t % snapshot_cadence == 0) {
+            // Snapshot channel over the wire: server serializes, client decodes.
+            client.applySnapshot(deserializeWorldState(server.snapshot()));
+            EXPECT_EQ(worldSignature(client.state()), worldSignature(server.state()))
+                << "client not authoritative-equal to server after reconcile at tick " << t;
+        }
+    }
+}
+
+TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    std::uint64_t const bot = server.addAgent(makeAgent(6000.0, 5000.0));
+    GameClient client(map, ego, server.state(), 512);
+
+    int const now = 120;           // client predicts this far ahead
+    int const snapshot_tick = 80;  // server has only processed this far
+
+    for (int t = 1; t <= now; ++t) (void)client.predict(egoInput(t));
+    WorldState const predicted = client.state();
+
+    for (int t = 1; t <= snapshot_tick; ++t) {
+        server.setInput(ego, egoInput(t));
+        server.setInput(bot, botInput(t));
+        server.tick();
+    }
+    WorldState const snapshot = server.state();
+
+    // Independent expectation: from the authoritative snapshot, replay the
+    // client's own inputs (ego real, every other agent no-input) forward to now.
+    WorldState expected = snapshot;
+    for (int t = snapshot_tick + 1; t <= now; ++t) {
+        WorldInput wi;
+        wi.agent_inputs = {egoInput(t), PlayerInputState{}};
+        expected = stepWorld(expected, wi, map);
+    }
+
+    client.applySnapshot(snapshot);
+
+    EXPECT_EQ(worldSignature(client.state()), worldSignature(expected));
+    EXPECT_EQ(toNanos(client.tick()), static_cast<std::int64_t>(now) * k_tick_ns);
+    // Reconciliation actually corrected the mispredicted bot (and whatever the
+    // ego's shots did to it), so the state changed from the raw prediction.
+    EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
+}
+
+// The sticky constraint override: WorldState::constraint is deliberately not
+// serialized, so a deserialized snapshot always reads clamped; the override
+// must survive every applySnapshot so an unclamped (free-heading) session's
+// prediction never silently re-clamps.
+TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(makeFlatMap(), ego, server.state(), 512);
+
+    server.setConstraint(freeHeading());
+    client.setConstraintOverride(freeHeading());
+    EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
+
+    for (int t = 1; t <= 20; ++t) {
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        server.queueInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
+        server.tick();
+    }
+    // Without the override, this reconcile would re-clamp (documented
+    // landmine); with it, the movement mode survives the round trip.
+    client.applySnapshot(deserializeWorldState(server.snapshot()));
+    EXPECT_FALSE(client.state().constraint.clamped());
+    EXPECT_EQ(worldSignature(client.state()), worldSignature(server.state()));
+
+    // A clamped override carrying a plane re-points the world slice (the
+    // clamped plane's source of truth) exactly like GameServer::setConstraint
+    // -- the app's third -> side re-clamp through the ego's position.
+    Slice const reclamp{Vec3d{1000.0, 2000.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    server.setConstraint(clampedTo(reclamp));
+    client.setConstraintOverride(clampedTo(reclamp));
+    EXPECT_TRUE(client.state().constraint.clamped());
+    EXPECT_EQ(client.state().slice.direction.x, reclamp.direction.x);
+    EXPECT_EQ(client.state().slice.direction.y, reclamp.direction.y);
+}
+
+// The un-overridden default documents the landmine itself: a snapshot round
+// trip silently resets an unclamped world to clamped.
+TEST(GameClientTest, WithoutOverrideSnapshotsReclampByDefault) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(makeFlatMap(), ego, server.state(), 512);
+    server.setConstraint(freeHeading());
+    EXPECT_FALSE(server.state().constraint.clamped());
+
+    server.tick();
+    client.applySnapshot(deserializeWorldState(server.snapshot()));
+    EXPECT_TRUE(client.state().constraint.clamped());
+}
+
+// Two-tier snapshots: a LEAN (agents-only) snapshot updates agents but must
+// NOT erase the client's own predicted projectiles ("reapply own shots"); a
+// FULL snapshot adopts projectiles as server truth (the correction substrate).
+TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    ProjectileState shot;
+    shot.id = 42;
+    shot.owner = 0;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.spawn_timestamp = tickFromNanos(0);
+    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.prev_position = shot.position;
+    initial.projectiles.push_back(shot);
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    ASSERT_EQ(client.state().projectiles.size(), 1u);
+
+    SnapshotSections sections{};
+    WorldState const lean = deserializeWorldState(
+        serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
+    ASSERT_EQ(sections, SnapshotSections::k_agents_only);
+    ASSERT_TRUE(lean.projectiles.empty());  // the wire carried no projectile bodies
+    client.applySnapshot(lean, /*full=*/false);
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+
+    // A full snapshot adopts server truth -- here an authoritative world with no
+    // projectiles -- so the predicted shot is correctly dropped.
+    WorldState empty_authoritative = client.state();
+    empty_authoritative.projectiles.clear();
+    client.applySnapshot(empty_authoritative, /*full=*/true);
+    EXPECT_TRUE(client.state().projectiles.empty()) << "full apply should adopt server truth";
+}
+
+}  // namespace
+}  // namespace unbound

@@ -1,0 +1,256 @@
+#include "src/unbound/render3d/primitives.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "gtest/gtest.h"
+
+namespace unbound::render3d {
+namespace {
+
+// --- small local vector helpers (mirrors terrain_mesh_test.cc's approach:
+// this test stays independent of camera3d.hpp's Vec3). ------------------
+
+struct Vec3d {
+    double x = 0.0, y = 0.0, z = 0.0;
+};
+Vec3d toVec3d(std::array<float, 3> const& a) {
+    return {static_cast<double>(a[0]), static_cast<double>(a[1]), static_cast<double>(a[2])};
+}
+Vec3d sub(Vec3d const& a, Vec3d const& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3d cross(Vec3d const& a, Vec3d const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+double dot(Vec3d const& a, Vec3d const& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+double length(Vec3d const& a) { return std::sqrt(dot(a, a)); }
+
+// Every index is in range and every vertex is referenced by at least one
+// triangle -- cheap sanity check shared by all shapes below.
+void expectNoOrphansAndInRange(MeshData const& mesh) {
+    ASSERT_EQ(mesh.indices.size() % 3, 0u);
+    std::vector<bool> referenced(mesh.vertices.size(), false);
+    for (std::uint32_t idx : mesh.indices) {
+        ASSERT_LT(idx, mesh.vertices.size());
+        referenced[idx] = true;
+    }
+    for (std::size_t i = 0; i < referenced.size(); ++i) {
+        EXPECT_TRUE(referenced[i]) << "vertex " << i << " is never referenced by a triangle";
+    }
+}
+
+// Per-triangle: normals are unit length, and the geometric face normal
+// (cross of edges in index order) agrees with the average of the three
+// stored vertex normals -- i.e. winding is CCW as seen from outside.
+void expectNormalsUnitAndWindingOutward(MeshData const& mesh) {
+    for (TerrainVertex const& v : mesh.vertices) {
+        EXPECT_NEAR(length(toVec3d(v.normal)), 1.0, 1e-5);
+    }
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        std::uint32_t const i0 = mesh.indices[t];
+        std::uint32_t const i1 = mesh.indices[t + 1];
+        std::uint32_t const i2 = mesh.indices[t + 2];
+        Vec3d const p0 = toVec3d(mesh.vertices[i0].position);
+        Vec3d const p1 = toVec3d(mesh.vertices[i1].position);
+        Vec3d const p2 = toVec3d(mesh.vertices[i2].position);
+        Vec3d const face_normal = cross(sub(p1, p0), sub(p2, p0));
+
+        Vec3d const n0 = toVec3d(mesh.vertices[i0].normal);
+        Vec3d const n1 = toVec3d(mesh.vertices[i1].normal);
+        Vec3d const n2 = toVec3d(mesh.vertices[i2].normal);
+        Vec3d const avg_normal{(n0.x + n1.x + n2.x) / 3.0, (n0.y + n1.y + n2.y) / 3.0,
+                               (n0.z + n1.z + n2.z) / 3.0};
+
+        EXPECT_GT(dot(face_normal, avg_normal), 0.0) << "triangle=" << (t / 3);
+    }
+}
+
+// --- Capsule -----------------------------------------------------------
+
+TEST(BuildCapsuleTest, VertexAndIndexCountsMatchClosedForm) {
+    constexpr int k_rings = 4;
+    constexpr int k_segments = 10;
+    MeshData const mesh = buildCapsule(500.0f, 1200.0f, k_rings, k_segments);
+
+    EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>(2 * (k_rings * k_segments + 1)));
+    EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(12 * k_rings * k_segments));
+}
+
+TEST(BuildCapsuleTest, PolesAtHalfHeightPlusRadius) {
+    constexpr float k_radius = 500.0f;
+    constexpr float k_height = 1200.0f;
+    MeshData const mesh = buildCapsule(k_radius, k_height, 5, 8);
+
+    double const expected_pole_z = k_height / 2.0 + k_radius;
+    // Vertex 0 is the top pole, pushed first by buildCapsule.
+    EXPECT_NEAR(mesh.vertices.front().position[0], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.front().position[1], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.front().position[2], expected_pole_z, 1e-3);
+
+    // The bottom pole is the first vertex of the second cap's block:
+    // 1 (top pole) + rings*segments (top ring vertices).
+    std::size_t const bottom_pole_idx = 1 + static_cast<std::size_t>(5) * 8;
+    TerrainVertex const& bottom_pole = mesh.vertices[bottom_pole_idx];
+    EXPECT_NEAR(bottom_pole.position[0], 0.0, 1e-4);
+    EXPECT_NEAR(bottom_pole.position[1], 0.0, 1e-4);
+    EXPECT_NEAR(bottom_pole.position[2], -expected_pole_z, 1e-3);
+}
+
+TEST(BuildCapsuleTest, CylinderSectionVerticesAtExactRadiusFromAxis) {
+    constexpr float k_radius = 500.0f;
+    constexpr float k_height = 1200.0f;
+    MeshData const mesh = buildCapsule(k_radius, k_height, 5, 8);
+
+    double const half_h = k_height / 2.0;
+    int checked = 0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        // A "cylinder section" vertex is one at z == +-half_h (the shared
+        // cap-equator / cylinder-rim ring).
+        if (std::abs(v.position[2] - half_h) < 1e-3 || std::abs(v.position[2] + half_h) < 1e-3) {
+            double const horiz = std::sqrt(static_cast<double>(v.position[0]) * v.position[0] +
+                                           static_cast<double>(v.position[1]) * v.position[1]);
+            EXPECT_NEAR(horiz, k_radius, 1e-3);
+            ++checked;
+        }
+    }
+    EXPECT_EQ(checked, 2 * 8);  // both rims, `segments` vertices each
+}
+
+TEST(BuildCapsuleTest, NormalsUnitLengthAndOutward) {
+    MeshData const mesh = buildCapsule(500.0f, 1200.0f, 5, 8);
+    expectNormalsUnitAndWindingOutward(mesh);
+
+    // Outward per the plan's exact spec: dot(normal, vertex_pos - nearest
+    // cap-center-or-axis-point) > 0.
+    double const half_h = 1200.0f / 2.0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        Vec3d const n = toVec3d(v.normal);
+        Vec3d nearest;
+        if (p.z > half_h) {
+            nearest = {0.0, 0.0, half_h};  // top cap center
+        } else if (p.z < -half_h) {
+            nearest = {0.0, 0.0, -half_h};  // bottom cap center
+        } else {
+            nearest = {0.0, 0.0, p.z};  // nearest point on the z axis
+        }
+        EXPECT_GT(dot(n, sub(p, nearest)), 0.0);
+    }
+}
+
+TEST(BuildCapsuleTest, WindingIsCounterClockwiseFromOutside) {
+    MeshData const mesh = buildCapsule(500.0f, 1200.0f, 5, 8);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+TEST(BuildCapsuleTest, NoOrphanOrOutOfRangeIndices) {
+    MeshData const mesh = buildCapsule(500.0f, 1200.0f, 5, 8);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildCapsuleTest, InvalidParamsReturnEmptyMesh) {
+    EXPECT_TRUE(buildCapsule(0.0f, 1000.0f, 4, 8).vertices.empty());
+    EXPECT_TRUE(buildCapsule(-1.0f, 1000.0f, 4, 8).vertices.empty());
+    EXPECT_TRUE(buildCapsule(500.0f, 1000.0f, 0, 8).vertices.empty());
+    EXPECT_TRUE(buildCapsule(500.0f, 1000.0f, 4, 2).vertices.empty());
+}
+
+TEST(BuildCapsuleTest, ZeroHeightDegeneratesToSphereLikeShapeWithoutCrashing) {
+    MeshData const mesh = buildCapsule(500.0f, 0.0f, 4, 8);
+    expectNoOrphansAndInRange(mesh);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+// --- UV sphere -----------------------------------------------------------
+
+TEST(BuildUvSphereTest, VertexAndIndexCountsMatchClosedForm) {
+    constexpr int k_rings = 6;
+    constexpr int k_segments = 12;
+    MeshData const mesh = buildUvSphere(750.0f, k_rings, k_segments);
+
+    EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>((k_rings - 1) * k_segments + 2));
+    EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(6 * k_segments * (k_rings - 1)));
+}
+
+TEST(BuildUvSphereTest, PolesAtPlusMinusRadius) {
+    constexpr float k_radius = 750.0f;
+    MeshData const mesh = buildUvSphere(k_radius, 6, 12);
+
+    // North pole is vertex 0, south pole is the last vertex pushed.
+    EXPECT_NEAR(mesh.vertices.front().position[0], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.front().position[1], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.front().position[2], k_radius, 1e-3);
+
+    EXPECT_NEAR(mesh.vertices.back().position[0], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.back().position[1], 0.0, 1e-4);
+    EXPECT_NEAR(mesh.vertices.back().position[2], -k_radius, 1e-3);
+}
+
+TEST(BuildUvSphereTest, AllVertexPositionsAtExactRadius) {
+    constexpr float k_radius = 750.0f;
+    MeshData const mesh = buildUvSphere(k_radius, 6, 12);
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        EXPECT_NEAR(length(p), k_radius, 1e-2);
+    }
+}
+
+TEST(BuildUvSphereTest, NormalsUnitLengthOutwardAndWindingCorrect) {
+    MeshData const mesh = buildUvSphere(750.0f, 6, 12);
+    expectNormalsUnitAndWindingOutward(mesh);
+
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const p = toVec3d(v.position);
+        Vec3d const n = toVec3d(v.normal);
+        EXPECT_GT(dot(n, p), 0.0);  // outward from the origin-centered sphere
+    }
+}
+
+TEST(BuildUvSphereTest, NoOrphanOrOutOfRangeIndices) {
+    MeshData const mesh = buildUvSphere(750.0f, 6, 12);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildUvSphereTest, MinimalTwoRingsProducesTwoFansOnlyMesh) {
+    // rings=2 => no middle bands, just north-pole and south-pole fans onto
+    // the single equator ring.
+    MeshData const mesh = buildUvSphere(100.0f, 2, 6);
+    EXPECT_EQ(mesh.vertices.size(), 6u + 2u);
+    EXPECT_EQ(mesh.indices.size(), 2u * 6u * 3u);
+    expectNoOrphansAndInRange(mesh);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+TEST(BuildUvSphereTest, InvalidParamsReturnEmptyMesh) {
+    EXPECT_TRUE(buildUvSphere(0.0f, 6, 12).vertices.empty());
+    EXPECT_TRUE(buildUvSphere(-5.0f, 6, 12).vertices.empty());
+    EXPECT_TRUE(buildUvSphere(100.0f, 1, 12).vertices.empty());
+    EXPECT_TRUE(buildUvSphere(100.0f, 6, 2).vertices.empty());
+}
+
+// --- Billboard quad --------------------------------------------------------
+
+TEST(BuildBillboardQuadTest, FourVerticesSixIndicesInXzPlaneWithPlusYNormal) {
+    MeshData const mesh = buildBillboardQuad();
+    ASSERT_EQ(mesh.vertices.size(), 4u);
+    ASSERT_EQ(mesh.indices.size(), 6u);
+
+    for (TerrainVertex const& v : mesh.vertices) {
+        EXPECT_FLOAT_EQ(v.position[1], 0.0f);  // lies in the XZ plane (y = 0)
+        EXPECT_GE(v.position[0], -0.5f);
+        EXPECT_LE(v.position[0], 0.5f);
+        EXPECT_GE(v.position[2], -0.5f);
+        EXPECT_LE(v.position[2], 0.5f);
+
+        EXPECT_FLOAT_EQ(v.normal[0], 0.0f);
+        EXPECT_FLOAT_EQ(v.normal[1], 1.0f);
+        EXPECT_FLOAT_EQ(v.normal[2], 0.0f);
+    }
+
+    expectNoOrphansAndInRange(mesh);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+}  // namespace
+}  // namespace unbound::render3d

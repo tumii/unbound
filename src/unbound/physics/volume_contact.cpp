@@ -1,0 +1,211 @@
+#include "src/unbound/physics/volume_contact.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/constants.hpp"
+
+namespace unbound {
+
+namespace {
+
+// A sweep that stops at a boundary lands the body exactly ON it, so its
+// penetration there is zero up to float error. That contact must still be
+// reported: it is what cancels the into-face velocity, and without it a body at
+// ski speed would arrive at the boundary with its speed intact and cross it the
+// next tick. A micron of slack is far below anything the sim can express.
+constexpr double k_boundary_touch_mm = 1e-3;
+
+Vec3<double> toNormal(IntervalBound const& bound) {
+    return Vec3<double>{bound.normal_x, bound.normal_y, bound.normal_z};
+}
+
+}  // namespace
+
+VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
+                                    MilliMeterF64 z_mm, std::optional<FaceId> prev_face) {
+    // The same tolerance step() calls a body grounded within: a face the sim
+    // treats as underfoot must classify as the support, never as a ceiling.
+    BearingFace const bearing = bearingFace(map, disc, z_mm, prev_face, k_ground_epsilon_mm * mm);
+
+    VolumeContact contact;
+    if (!bearing.found) return contact;
+    contact.face = bearing.face;
+    contact.ground = VolumePlane{
+        bearing.height_mm, Vec3<double>{bearing.normal_x, bearing.normal_y, bearing.normal_z}};
+
+    // The ceiling is the lowest interval bottom at or above the bearing face --
+    // the underside of whatever closes over the void the body is in. This is why
+    // the bearing face must be the one actually under the BODY: a face carried in
+    // from a column the body has left puts the clamp against an interval far
+    // below it, and that clamp is a fall, not a depenetration (see bearingFace's
+    // one-directional continuity rule). Read at the disc's centre, the same
+    // column the height comes from. Its normal already points down out of
+    // solidIntervals, i.e. at the body beneath it.
+    double const ground_mm = bearing.height_mm.numerical_value_in(mm);
+    for (SolidInterval const& interval : solidIntervals(map, disc.x_mm, disc.y_mm)) {
+        if (!interval.lower.has_value()) continue;
+        if (interval.lower->height_mm.numerical_value_in(mm) < ground_mm - k_ground_epsilon_mm) {
+            continue;
+        }
+        contact.ceiling = VolumePlane{interval.lower->height_mm, toNormal(*interval.lower)};
+        break;
+    }
+    return contact;
+}
+
+MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
+                         MilliMeterF64 y_mm, MilliMeterF64 body_height) {
+    std::size_t const ceiling_layer = floor_layer + 1;
+    if (ceiling_layer >= map.layers.size()) return 0.0 * mm;
+    double const floor_mm =
+        layerSurfaceAt(map, floor_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
+    double const ceiling_mm =
+        layerSurfaceAt(map, ceiling_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
+    if (!std::isfinite(floor_mm) || !std::isfinite(ceiling_mm)) return 0.0 * mm;
+    return body_height - (ceiling_mm - floor_mm) * mm;
+}
+
+PinchClip clipPinch(MilliMeterF64 start_depth, MilliMeterF64 end_depth) {
+    MilliMeterF64 const allowed = std::max(start_depth, 0.0 * mm);
+    if (end_depth <= allowed) return PinchClip{};
+    // end_depth > allowed >= start_depth, so the span is strictly positive.
+    double const span_mm = (end_depth - start_depth).numerical_value_in(mm);
+    double const travel = (allowed - start_depth).numerical_value_in(mm) / span_mm;
+    return PinchClip{true, std::clamp(travel, 0.0, 1.0)};
+}
+
+bool insideSolid(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, MilliMeterF64 z_mm,
+                 MilliMeterF64 tolerance_mm) {
+    double const z = z_mm.numerical_value_in(mm);
+    double const tolerance = tolerance_mm.numerical_value_in(mm);
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        double const bottom = interval.lower.has_value()
+                                  ? interval.lower->height_mm.numerical_value_in(mm)
+                                  : -std::numeric_limits<double>::infinity();
+        double const top = interval.upper.has_value()
+                               ? interval.upper->height_mm.numerical_value_in(mm)
+                               : std::numeric_limits<double>::infinity();
+        if (z > bottom + tolerance && z < top - tolerance) return true;
+    }
+    return false;
+}
+
+FootprintCylinder bodyCylinder(Vec3<Length> const& feet, Length radius, Length rise) {
+    Length const inset = k_ground_epsilon_mm * mm;
+    FootprintCylinder cylinder;
+    cylinder.x_mm = feet.x;
+    cylinder.y_mm = feet.y;
+    cylinder.radius_mm = radius;
+    cylinder.z_bottom_mm = feet.z + inset;
+    cylinder.z_top_mm = feet.z + rise - inset;
+    return cylinder;
+}
+
+namespace {
+
+// True iff `top_mm` is the standable top of the solid at (x_mm, y_mm) -- an
+// interval upper bound there, i.e. open above rather than buried under more
+// rock. A solid region's top only ever bears a body where it is exposed.
+bool topIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, double top_mm) {
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        if (!interval.upper.has_value()) continue;
+        if (std::abs(interval.upper->height_mm.numerical_value_in(mm) - top_mm) <=
+            k_ground_epsilon_mm) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder) {
+    double const radius_mm = cylinder.radius_mm.numerical_value_in(mm);
+    double const feet_mm = cylinder.z_bottom_mm.numerical_value_in(mm);
+    std::vector<BoundaryPush> pushes;
+    for (BoundaryContact const& contact : nearestBoundaries(map, cylinder)) {
+        double const depth_mm = contact.signed_distance_mm.numerical_value_in(mm);
+        if (depth_mm >= radius_mm) continue;  // embedded: the bearing face lifts it out
+        double const penetration_mm = depth_mm + radius_mm;
+        if (penetration_mm < -k_boundary_touch_mm) continue;
+        // Least penetration, applied to a solid region's own volume: a body
+        // dipped into its EXPOSED top is landing on it, and lifting it onto that
+        // top is the shorter move -- the interval clamp makes it, so ejecting
+        // sideways here would be the larger resolution AND would deny the top as
+        // a standable surface. A buried top is never a landing, so it keeps
+        // resolving laterally.
+        double const lift_mm = contact.z_top_mm.numerical_value_in(mm) - feet_mm;
+        if (map.regions[contact.face.index].sign == RegionSign::k_solid && lift_mm >= 0.0 &&
+            lift_mm < penetration_mm &&
+            topIsExposedAt(map, contact.point_x_mm, contact.point_y_mm,
+                           contact.z_top_mm.numerical_value_in(mm))) {
+            continue;
+        }
+        pushes.push_back(BoundaryPush{Vec3<double>{contact.normal_x, contact.normal_y, 0.0},
+                                      std::max(0.0, penetration_mm) * mm});
+    }
+    return pushes;
+}
+
+bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool ski_held,
+                      bool was_attached) {
+    // Walking support grounds only in true contact -- the terrain-tight epsilon,
+    // so a body never hovers with gravity cancelled above a face (that would
+    // jitter, the very thing this classification must avoid). Skiing support
+    // uses the wider attach/detach band instead: a discrete curved surface can
+    // sit a few mm off, and there gravity runs tangentially down the face, so
+    // the band cannot float the body the way a horizontal roof would. Distance
+    // and angle are independent conditions.
+    bool const walk_support =
+        outward_normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
+    bool const in_band = gap_mm <= (was_attached ? k_support_detach_mm : k_support_attach_mm);
+    // A fresh grip refuses anything past vertical; a continued ride has no angle
+    // cap, since step()'s adhesion budget decides whether it can still hold.
+    bool const angle_ok = was_attached || outward_normal.z >= -k_attach_overhang_slack;
+    return walk_support || (ski_held && in_band && angle_ok);
+}
+
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
+                                bool ski_held, FaceAttachState const& was_attached,
+                                bool allow_region) {
+    FaceSupport support;
+    if (!map.structures.empty()) {
+        Vec3<Length> bottom{};
+        Vec3<Length> top{};
+        capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
+                             volume, bottom, top);
+        StructureSupport const structure = classifyStructureSupport(
+            map.structures, bottom, top, volume.radiusMm(), ski_held, was_attached.structure);
+        if (structure.supported) {
+            return FaceSupport{true, SupportedFaceKind::k_structure, structure.normal,
+                               structure.height_mm, structure.gap_mm};
+        }
+    }
+    if (!allow_region || !mapHasRegionBoundaries(map)) return support;
+
+    FootprintCylinder const cylinder = bodyCylinder(feet, volume.radiusMm(), volume.heightMm());
+    double const radius_mm = volume.radiusMm().numerical_value_in(mm);
+    double best_gap_mm = 0.0;
+    for (BoundaryContact const& contact : nearestBoundaries(map, cylinder)) {
+        double const depth_mm = contact.signed_distance_mm.numerical_value_in(mm);
+        if (depth_mm >= radius_mm) continue;  // embedded, not riding
+        // gap is the clearance left once the body's own radius is spent; the
+        // mirror of boundaryPushOuts' penetration.
+        double const gap_mm = -(depth_mm + radius_mm);
+        Vec3<double> const normal{contact.normal_x, contact.normal_y, 0.0};
+        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached.region)) continue;
+        if (support.supported && gap_mm >= best_gap_mm) continue;
+
+        best_gap_mm = gap_mm;
+        support = FaceSupport{true, SupportedFaceKind::k_region, normal,
+                              feet.z.numerical_value_in(mm), std::max(0.0, gap_mm)};
+    }
+    return support;
+}
+
+bool mapHasRegionBoundaries(GameMap const& map) { return !map.regions.empty(); }
+
+}  // namespace unbound
