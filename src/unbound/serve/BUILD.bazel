@@ -1,0 +1,31 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The browser-served config UI (plan item 14): a tiny loopback-only HTTP
+# server embedding the page; the browser edits the same `key = value` text as
+# unbound.cfg and "Save & Start" returns control to the native game. The later
+# lobby/HUD-configuration web UIs extend this same seam.
+cc_library(
+    name = "serve",
+    srcs = ["config_server.cpp"],
+    hdrs = ["config_server.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
+    ],
+)
+
+cc_test(
+    name = "config_server_test",
+    srcs = ["config_server_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":serve",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

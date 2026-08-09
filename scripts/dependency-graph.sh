@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the package-level dependency graph for src/fpsz.
+# Regenerates the package-level dependency graph for src/unbound.
 #
 # Emits two artifacts into the repo's git-ignored generated/ directory:
 #   generated/packages.dot / generated/packages.svg
@@ -34,7 +34,7 @@ def pkg(label):
         return label[1:].split('/')[0].split('//')[0]
     if label.startswith('//third_party/'):
         return label.split('/')[3].split(':')[0]
-    if label.startswith('//src/fpsz/'):
+    if label.startswith('//src/unbound/'):
         return label.split('/')[4].split(':')[0]
     return label
 

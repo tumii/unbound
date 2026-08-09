@@ -1,0 +1,391 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/match_event.hpp"
+
+// Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
+// entity/HUD-overlay code in app/main.cpp.
+//
+// Both render paths are permanent, so the colors/timings/pixel sizes both
+// paths draw identically must have exactly one definition --
+// GUIDELINES.md's "separate data from algorithm" / "data, one source of
+// truth". This header holds ONLY that: constexpr constants and small pure
+// lookup functions, no drawing code. It may use SDL types (render/ already
+// links SDL) but never ImGui -- consumers convert to ImU32
+// (IM_COL32(c.r, c.g, c.b, c.a)) or SDL_Color/SDL_FColor at the call site.
+//
+// What does NOT live here (deliberately local to each consumer):
+//   * Per-suit capsule dimensions / max armor -- one source of truth already
+//     (suit.hpp's table), each file bridges runtime SuitType -> that table
+//     with its own small dispatch switch (see main.cpp's capsuleDimsForSuit).
+//   * hud.cpp's weaponHudColor -- its RGB values are close to but NOT
+//     byte-identical to colorForProjectileKind's (e.g. mortar green (60,200,
+//     80) vs (64,204,89)), a deliberate HUD-legibility retune, so it is not
+//     the same data and stays private to hud.cpp.
+//   * Values that differ by design between the 2D and 3D paths (e.g. the 3D
+//     shield shell's inflate scale/alpha, the 3D nameplate's distance-scaled
+//     bar width) -- those are 3D-only tuning constants in main.cpp.
+
+namespace unbound {
+
+// --- Projectile palette -----------------------------------------------
+// Tracer/explosion color per projectile body. Ground truth: projectile
+// colors come from here, never re-hardcoded.
+inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
+            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};  // yellow tracer
+        case ProjectileKind::k_disc:
+            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};  // blue
+        case ProjectileKind::k_grenade:
+            return SDL_FColor{1.0f, 0.55f, 0.1f, 1.0f};  // orange
+        case ProjectileKind::k_mortar:
+            return SDL_FColor{0.25f, 0.8f, 0.35f, 1.0f};  // green
+        case ProjectileKind::k_test_ball:
+            return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};  // original red
+    }
+    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
+}
+
+// --- Explosions ----------------------------------------------------------
+// Explosions expand linearly to their physics radius and fade 1 -> 0 over a
+// punchy, short visual lifetime -- purely cosmetic, distinct from (and much
+// shorter than) the trail lifetime below.
+inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
+
+// --- Trails (ego + projectile) --------------------------------------------
+// Every trail shows the last N ms of its subject's path as one continuous
+// streak, fading from the head (newest, k_trail_start_alpha) to the window's
+// oldest edge (0) by age. The window is per projectile kind -- rapid small
+// rounds get a short one, slow heavy projectiles a long one -- so both render
+// paths must read THIS table, never a re-hardcoded duration.
+inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
+            return 100'000'000;  // 100ms: dense, short
+        case ProjectileKind::k_disc:
+            return 250'000'000;  // 250ms
+        case ProjectileKind::k_test_ball:
+            return 300'000'000;  // 300ms
+        case ProjectileKind::k_grenade:
+            return 500'000'000;  // 500ms: long arc
+        case ProjectileKind::k_mortar:
+            return 500'000'000;  // 500ms: long arc
+    }
+    return 300'000'000;
+}
+// Jet/ego motion trail window.
+inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
+// History deques must retain at least the longest window above so a trail can
+// always fade smoothly to its oldest edge; entries beyond this are pruned.
+inline constexpr std::int64_t k_trail_history_retention_ns = 500'000'000;  // 500ms
+inline constexpr float k_trail_start_alpha = 0.5f;
+// Fallback trail color when no per-player effect color is supplied (drawTrail's
+// default). The ego's trail is normally drawn in the player's configured effect
+// color; this green matches drawPlayer's default body color.
+inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
+
+// --- Skiing / jet "effect color" glow -------------------------------------
+// When an agent is skiing, its capsule's bottom cap glows in the player's
+// configured effect color (the jet trail uses the same color) -- drawn as a
+// filled bottom-cap arc (2D) or a translucent sphere at the bottom cap (3D) at
+// this opacity, over the body so the base color still reads through.
+inline constexpr float k_effect_glow_alpha = 0.7f;
+// Effect color for bots (agents with no roster entry) -- a neutral light gray,
+// the effect-color analogue of main.cpp's k_bot_color body tint.
+inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
+
+// --- Team tint ------------------------------------------------------------
+// The one team palette: capsules and nameplates in BOTH render paths tint from
+// here, never from a second table. Identity (the roster's per-player color)
+// still comes from the roster -- a team only pulls it toward the team hue, so
+// two teammates stay individually recognizable.
+//
+// Team 0 is "no team" (FFA) and the spectator sentinel has no body to draw, so
+// both return nullopt: the consumer keeps the plain identity color.
+inline constexpr float k_team_tint_strength = 0.6f;
+
+inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
+    switch (team_id) {
+        case 1:
+            return SDL_FColor{0.95f, 0.30f, 0.25f, 1.0f};  // red
+        case 2:
+            return SDL_FColor{0.25f, 0.55f, 1.00f, 1.0f};  // blue
+        case 3:
+            return SDL_FColor{0.95f, 0.80f, 0.20f, 1.0f};  // gold
+        case 4:
+            return SDL_FColor{0.35f, 0.85f, 0.45f, 1.0f};  // green
+        default:
+            return std::nullopt;
+    }
+}
+static_assert(k_max_teams == 4, "the team palette must cover every numbered team");
+
+// `base` pulled k_team_tint_strength of the way toward its team's hue -- the
+// single blend both paths use, for capsule bodies and nameplate text alike.
+inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
+    std::optional<SDL_FColor> const tint = teamColor(team_id);
+    if (!tint) return base;
+    auto const mix = [](float from, float to) { return from + (to - from) * k_team_tint_strength; };
+    return SDL_FColor{mix(base.r, tint->r), mix(base.g, tint->g), mix(base.b, tint->b), base.a};
+}
+
+// --- Spawn zones (map overview) --------------------------------------------
+// The picker paints every authored spawn zone (world/spawn_zone.hpp) in its
+// team's own hue from the palette above -- NOT a second table. An UNBOUND zone
+// (team 0, which serves every team) has no team hue to take, so it gets this
+// neutral slate; deliberately not a fifth team colour, because it is not a
+// team.
+inline constexpr SDL_FColor k_spawn_zone_unbound_color{0.78f, 0.80f, 0.86f, 1.0f};
+// A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
+// other team comes up is map knowledge -- but sunk toward the dark overview
+// ground by this factor, so the zones that ARE yours read first.
+inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
+// The fill is drawn OPAQUE: a zone is a small landmark on a whole-map overview
+// and a wash at that scale reads as haze. Its outline is the same hue lifted
+// toward white, so the exact footprint edge stays crisp against the fill.
+inline constexpr float k_spawn_zone_outline_lift = 0.45f;
+
+// `zone_team`'s fill colour for a viewer that may (`serves_viewer`) or may not
+// spawn there. Alpha is always 1: opacity is the point.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(std::uint8_t zone_team,
+                                                         bool serves_viewer) {
+    SDL_FColor const hue = teamColor(zone_team).value_or(k_spawn_zone_unbound_color);
+    float const k = serves_viewer ? 1.0f : k_spawn_zone_foreign_dim;
+    return SDL_FColor{hue.r * k, hue.g * k, hue.b * k, 1.0f};
+}
+
+// The footprint outline for that same fill: its own colour lifted toward white.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(std::uint8_t zone_team,
+                                                                bool serves_viewer) {
+    SDL_FColor const fill = spawnZoneColor(zone_team, serves_viewer);
+    auto const lift = [](float c) { return c + (1.0f - c) * k_spawn_zone_outline_lift; };
+    return SDL_FColor{lift(fill.r), lift(fill.g), lift(fill.b), 1.0f};
+}
+
+// --- Shield visuals --------------------------------------------------------
+// k_shield_max_hitpoints/k_shield_regen_delay (the sim's own shield
+// thresholds/timing) stay in physics/constants.hpp -- those are simulation
+// data, referenced directly by both render paths, not restated here.
+
+// Blue capsule border / shell: solid while a shield remains, blinking while
+// it regenerates. rgba is the 2D border's exact color (drawn opaque); the 3D
+// shell reuses the same rgb at its own translucency (a 3D-only tuning
+// choice, see main.cpp).
+inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
+// Semi-transparent overlay filling the health-bar frame left-to-right by
+// shield / k_shield_max_hitpoints, drawn after the health fill so it
+// overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
+// SDL_SetRenderDrawColor's Uint8 channels.
+inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
+inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
+
+// --- HUD overlay panel background ------------------------------------------
+// Every fixed ImGui overlay panel (status bars, weapon HUD, chat) shares this
+// one translucency so the world stays readable behind all of them alike --
+// never a second, heavier magic number re-hardcoded at a new panel's call
+// site.
+inline constexpr float k_hud_panel_bg_alpha = 0.35f;
+
+// --- Health/shield status bar (shared by drawCapsuleStatusBars (2D) and
+// drawNameplate3d (3D)) ------------------------------------------------
+// Pixel sizes of the bar itself (width is NOT shared -- 2D sizes it off the
+// capsule's on-screen radius with its own minimum, 3D off perspective depth
+// with its own clamp range; both stay local tuning constants).
+inline constexpr float k_status_bar_height_px = 10.0f;
+inline constexpr float k_status_bar_border_px = 2.0f;  // white frame thickness (outset)
+inline constexpr float k_status_bar_gap_px = 7.0f;     // above the capsule's top / world anchor
+
+// White border frame, dark backing, green health fill -- the three-rect
+// stack both paths draw identically.
+inline constexpr SDL_Color k_status_bar_border_color{255, 255, 255, 255};
+inline constexpr SDL_Color k_status_bar_backing_color{20, 20, 24, 230};
+inline constexpr SDL_Color k_health_fill_color{60, 200, 80, 255};
+
+// --- Debug force-vector overlay (shared by renderer.cpp's drawDebugVectors
+// (2D) and main.cpp's 3D corner force widget / at-ego ground-normal line)
+// ---------------------------------------------------------------------
+// Below this magnitude (mm/s^2), an acceleration arrow is skipped rather
+// than drawn as visual noise near zero.
+inline constexpr double k_debug_vector_min_accel_mm_per_s2 = 50.0;
+
+// Arrowhead geometry for the labeled force/normal arrows (screen pixels).
+inline constexpr float k_debug_arrow_head_length_px = 9.0f;
+inline constexpr float k_debug_arrow_head_width_px = 4.5f;
+
+// One named force's color + label, styled identically in both paths.
+struct DebugForceStyle {
+    SDL_Color color;
+    char const* label;
+};
+inline constexpr DebugForceStyle k_debug_gravity_style{{255, 80, 80, 255}, "gravity"};
+inline constexpr DebugForceStyle k_debug_movement_style{{255, 180, 60, 255}, "movement"};
+inline constexpr DebugForceStyle k_debug_air_drag_style{{100, 160, 255, 255}, "air drag"};
+inline constexpr DebugForceStyle k_debug_thrust_style{{80, 255, 120, 255}, "thrust"};
+inline constexpr DebugForceStyle k_debug_net_style{{255, 255, 255, 255}, "net"};
+// Ground-normal line: gray, unlabeled.
+inline constexpr SDL_Color k_debug_ground_normal_color{160, 160, 160, 255};
+
+// Ground-normal line is only drawn near the ground (the closer to a real
+// contact, the more it matters), running from the ground itself through the
+// capsule's full height and this far further -- true world scale, not a
+// force-scaled arrow.
+inline constexpr double k_ground_normal_show_distance_mm = 2000.0;        // 2m
+inline constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
+
+// --- Chat line colouring ----------------------------------------------------
+// The SENDER'S NAME renders in that sender's own roster identity colour --
+// never a second colour table here. The LINE TEXT is coloured by scope
+// instead: neutral white for all-chat, that team's own colour (teamColor,
+// above -- the one team palette, no second table) for a team line, yellow
+// for a spectator's line (a spectator sending is tagged "(spec)", the
+// spectator-to-spectator team-chat equivalent).
+//
+// DELIBERATE ASYMMETRY (reverses the routing chat launched with): a
+// SPECTATOR is a permitted recipient of EVERY team's chat -- GameServer::
+// chatVisibleTo lets a spectator viewer through regardless of the line's
+// team -- while a PLAYER still only ever receives its own team's line. This
+// function mirrors that on the colour side: `own_team == k_spectator_team`
+// (the viewer is spectating) unlocks every sender_team's colour, where a
+// player only resolves its own. Do not simplify this back into a plain
+// `sender_team == own_team` equality check -- that was the pre-reversal
+// behaviour and would silently re-hide spectator visibility.
+inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
+inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
+
+inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
+                                          std::uint8_t own_team) {
+    if (scope == ChatScope::k_all) {
+        // A spectator's all-chat line is tagged "(spec)" in this same yellow.
+        return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
+    }
+    bool const viewer_may_read_every_team = own_team == k_spectator_team;  // the asymmetry
+    if (sender_team != own_team && !viewer_may_read_every_team) {
+        return k_chat_all_color;  // never delivered live: a team line never leaves its team
+    }
+    if (std::optional<SDL_FColor> const team_color = teamColor(sender_team)) return *team_color;
+    // Sender has no numbered team (team 0, or spectator-to-spectator team chat).
+    return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
+}
+
+// --- Match banners ----------------------------------------------------------
+// The transient centre-screen announcement one MatchEventData shows to ONE
+// viewer: the same event reads differently per viewer (the round its team won
+// is the round the other team lost, and a promotion concerns nobody but the
+// player promoted), so the selection is a pure function of the event plus who
+// is watching -- shared by both render paths, never re-decided per backend.
+enum class MatchBannerKind : std::uint8_t {
+    k_none = 0,
+    k_round_start,
+    k_round_won,
+    k_round_lost,
+    k_round_draw,
+    k_round_over,
+    k_match_won,
+    k_match_lost,
+    k_match_over,
+    k_up_next,
+    k_eliminated,
+    k_opponent_down,
+};
+
+inline constexpr SDL_FColor k_banner_neutral_color{1.0f, 1.0f, 1.0f, 1.0f};
+inline constexpr SDL_FColor k_banner_good_color{0.35f, 0.95f, 0.35f, 1.0f};
+inline constexpr SDL_FColor k_banner_bad_color{0.95f, 0.35f, 0.30f, 1.0f};
+inline constexpr SDL_FColor k_banner_alert_color{0.95f, 0.85f, 0.2f, 1.0f};
+// A banner holds fully opaque this long, then fades out over this long -- the
+// chat overlay's ageing rule, at a banner's much shorter reading time.
+inline constexpr double k_match_banner_hold_s = 2.5;
+inline constexpr double k_match_banner_fade_s = 1.0;
+// Centre-screen placement (fraction of viewport height) and text scale, so the
+// banner clears the Tab scoreboard (0.12) and the crosshair alike.
+inline constexpr float k_match_banner_screen_y = 0.24f;
+inline constexpr float k_match_banner_text_scale = 2.0f;
+
+// --- Join funnel prompt -----------------------------------------------------
+// Styling for the map/spawn screen's "what am I waiting for" window (the text
+// itself is app/join_prompt.hpp's pure mapping). Placed BELOW the match
+// banner's 0.24 and well clear of every corner panel -- top-left fps/ping +
+// chat, top-centre match HUD, top-right loadout, bottom the spawn confirm --
+// and opaque enough to read over the bird's-eye map.
+inline constexpr float k_join_prompt_screen_y = 0.38f;
+inline constexpr float k_join_prompt_title_scale = 1.9f;
+inline constexpr float k_join_prompt_bg_alpha = 0.72f;
+inline constexpr SDL_FColor k_join_prompt_step_color = k_banner_alert_color;
+inline constexpr SDL_FColor k_join_prompt_resting_color = k_banner_neutral_color;
+inline constexpr SDL_FColor k_join_prompt_hint_color{0.78f, 0.82f, 0.88f, 1.0f};
+
+// One resolved banner. `text` is the fixed label; `shows_round` asks the draw
+// site to append the round number, which only a round-start banner names.
+struct MatchBanner {
+    MatchBannerKind kind = MatchBannerKind::k_none;
+    SDL_FColor color = k_banner_neutral_color;
+    char const* text = "";
+    bool shows_round = false;
+};
+
+// Who is watching: the agent id the announcement is measured against and the
+// team the server has it on (0 = none, k_spectator_team = spectating).
+struct MatchBannerViewer {
+    std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
+};
+
+inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
+    return team_id >= 1 && team_id <= k_max_teams;
+}
+
+// The banner `event` shows `viewer`, or a k_none banner when that event is not
+// this viewer's business (someone else's promotion or elimination).
+[[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
+                                                          MatchBannerViewer const& viewer) {
+    bool const own_team = isNumberedTeam(viewer.team_id);
+    bool const subject_is_viewer = event.subject_agent == viewer.agent_id;
+    switch (event.kind) {
+        case MatchEventKind::k_round_start:
+            return MatchBanner{MatchBannerKind::k_round_start, k_banner_neutral_color, "ROUND",
+                               true};
+        case MatchEventKind::k_round_end:
+            if (event.winner_team == 0) {
+                return MatchBanner{MatchBannerKind::k_round_draw, k_banner_alert_color,
+                                   "ROUND DRAW"};
+            }
+            if (subject_is_viewer || (own_team && viewer.team_id == event.winner_team)) {
+                return MatchBanner{MatchBannerKind::k_round_won, k_banner_good_color, "ROUND WON"};
+            }
+            if (own_team) {
+                return MatchBanner{MatchBannerKind::k_round_lost, k_banner_bad_color, "ROUND LOST"};
+            }
+            return MatchBanner{MatchBannerKind::k_round_over, k_banner_neutral_color, "ROUND OVER"};
+        case MatchEventKind::k_match_end:
+            if (subject_is_viewer || (own_team && viewer.team_id == event.winner_team)) {
+                return MatchBanner{MatchBannerKind::k_match_won, k_banner_good_color, "MATCH WON"};
+            }
+            if (own_team) {
+                return MatchBanner{MatchBannerKind::k_match_lost, k_banner_bad_color, "MATCH LOST"};
+            }
+            return MatchBanner{MatchBannerKind::k_match_over, k_banner_neutral_color, "MATCH OVER"};
+        case MatchEventKind::k_up_next:
+            if (!subject_is_viewer) break;
+            return MatchBanner{MatchBannerKind::k_up_next, k_banner_alert_color, "YOU ARE UP NEXT"};
+        case MatchEventKind::k_elimination:
+            if (subject_is_viewer) {
+                return MatchBanner{MatchBannerKind::k_eliminated, k_banner_bad_color, "ELIMINATED"};
+            }
+            if (event.other_agent == viewer.agent_id && event.other_agent != event.subject_agent) {
+                return MatchBanner{MatchBannerKind::k_opponent_down, k_banner_good_color,
+                                   "OPPONENT DOWN"};
+            }
+            break;
+    }
+    return MatchBanner{};
+}
+
+}  // namespace unbound

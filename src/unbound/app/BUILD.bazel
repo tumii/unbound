@@ -1,0 +1,503 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+# The session layer: the three per-net-role simulation thread mains (local /
+# host / joining client) plus the types they exchange with the render loop.
+# SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
+# SDL-free header), so a session could be driven headlessly.
+cc_library(
+    name = "session",
+    srcs = ["session.cpp"],
+    hdrs = ["session.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":attach_support",
+        ":duel_spawn",
+        "//src/unbound/audio:sound",
+        "//src/unbound/client:game_client",
+        "//src/unbound/client:remote_projectile_reconstructor",
+        "//src/unbound/client:snapshot_interpolator",
+        "//src/unbound/core",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/render_api",
+        "//src/unbound/server:game_host",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync",
+        "//src/unbound/sync:byte_delta",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+    ],
+)
+
+cc_test(
+    name = "session_test",
+    srcs = ["session_test.cc"],
+    deps = [
+        ":session",
+        "//src/unbound/physics",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure geometry for the 3D projectile tracer streak (renderer-free, unit-tested).
+cc_library(
+    name = "projectile_tracer",
+    visibility = ["//visibility:public"],
+    srcs = ["projectile_tracer.cpp"],
+    hdrs = ["projectile_tracer.hpp"],
+    deps = [
+        "//src/unbound/render3d:camera3d",
+    ],
+)
+
+cc_test(
+    name = "projectile_tracer_test",
+    srcs = ["projectile_tracer_test.cc"],
+    deps = [
+        ":projectile_tracer",
+        "//src/unbound/render3d:camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure screen-space ring geometry for the spawn-selection marker (min pixel
+# width so it never thins out); renderer-free, unit-tested.
+cc_library(
+    name = "spawn_marker",
+    hdrs = ["spawn_marker.hpp"],
+)
+
+cc_test(
+    name = "spawn_marker_test",
+    srcs = ["spawn_marker_test.cc"],
+    deps = [
+        ":spawn_marker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Shared third/first-person mouselook pitch clamp (data/algorithm leaf: main.cpp
+# must not name a concrete renderer's internals like view_cameras, see the
+# `main` cc_binary comment below).
+cc_library(
+    name = "mouselook_pitch",
+    hdrs = ["mouselook_pitch.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":view_tuning",
+        "//src/unbound/render_api",
+    ],
+)
+
+cc_test(
+    name = "mouselook_pitch_test",
+    srcs = ["mouselook_pitch_test.cc"],
+    deps = [
+        ":mouselook_pitch",
+        "//src/unbound/render_api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
+# shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
+cc_library(
+    name = "mouse_sensitivity",
+    hdrs = ["mouse_sensitivity.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "mouse_sensitivity_test",
+    srcs = ["mouse_sensitivity_test.cc"],
+    deps = [
+        ":mouse_sensitivity",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure predicate: latched onto ANY supporting face (structure or shaft wall).
+# Shared by the two attach-feedback call sites (HUD arrow, attach sound loop)
+# so both honor either latch alike; renderer-free, unit-tested.
+cc_library(
+    name = "attach_support",
+    hdrs = ["attach_support.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "attach_support_test",
+    srcs = ["attach_support_test.cc"],
+    deps = [
+        ":attach_support",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spectator camera state: which live agent a bodiless spectator follows and
+# which state its HUD panels read. Renderer-free, unit-tested.
+cc_library(
+    name = "spectate",
+    srcs = ["spectate.cpp"],
+    hdrs = ["spectate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",  # ListenerPose
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "spectate_test",
+    srcs = ["spectate_test.cc"],
+    deps = [
+        ":spectate",
+        "//src/unbound/audio:sound",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spawn-on-promotion: the client-side rule that a round-based ladder's promoted
+# duelist must ask for a body. Renderer-free, unit-tested.
+cc_library(
+    name = "duel_spawn",
+    hdrs = ["duel_spawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "duel_spawn_test",
+    srcs = ["duel_spawn_test.cc"],
+    deps = [
+        ":duel_spawn",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The join funnel: joined-as-spectator -> team -> loadout -> spawn, the
+# ordering rule that gates every spawn intent. Renderer-free, unit-tested.
+cc_library(
+    name = "join_flow",
+    hdrs = ["join_flow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+# The funnel's on-screen prompt: a pure JoinStage -> text/tone mapping.
+cc_library(
+    name = "join_prompt",
+    hdrs = ["join_prompt.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":join_flow"],
+)
+
+cc_test(
+    name = "join_prompt_test",
+    srcs = ["join_prompt_test.cc"],
+    deps = [
+        ":join_prompt",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "join_flow_test",
+    srcs = ["join_flow_test.cc"],
+    deps = [
+        ":join_flow",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Tuning-constant leaves: plain constexpr data shared by the render loop and the
+# app-layer helper modules -- camera/view, HUD overlays, 3D entity visuals.
+cc_library(
+    name = "view_tuning",
+    hdrs = ["view_tuning.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party/sdl3"],
+)
+
+cc_library(
+    name = "hud_overlay_tuning",
+    hdrs = ["hud_overlay_tuning.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@imgui",
+    ],
+)
+
+cc_library(
+    name = "entity_visual_tuning",
+    visibility = ["//visibility:public"],
+    hdrs = ["entity_visual_tuning.hpp"],
+    deps = [
+        "//src/unbound/render",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
+cc_library(
+    name = "suit_render",
+    visibility = ["//visibility:public"],
+    srcs = ["suit_render.cpp"],
+    hdrs = ["suit_render.hpp"],
+    deps = [
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:entity_renderer",
+    ],
+)
+
+# Per-frame 3D camera placement + map-select terrain pick.
+cc_library(
+    name = "view_cameras",
+    visibility = ["//visibility:public"],
+    srcs = ["view_cameras.cpp"],
+    hdrs = ["view_cameras.hpp"],
+    deps = [
+        ":suit_render",
+        ":view_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:entity_renderer",
+        "//src/unbound/render3d:heightfield_pick",
+        "//src/unbound/world",
+    ],
+)
+
+# 3D entity-pass per-agent effects (skiing glow, thruster plume).
+cc_library(
+    name = "entity_effects",
+    visibility = ["//visibility:public"],
+    srcs = ["entity_effects.cpp"],
+    hdrs = ["entity_effects.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        ":suit_render",
+        "//src/unbound/physics:types",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:entity_renderer",
+        "//third_party/sdl3",
+    ],
+)
+
+# Backend-agnostic ImGui HUD overlays (hit marker, spawn-selection ring,
+# scoreboard): render3d-free, so BOTH renderer backends draw them without
+# pulling the other's package.
+cc_library(
+    name = "hud_overlays_common",
+    srcs = ["hud_overlays_common.cpp"],
+    hdrs = ["hud_overlays_common.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_overlay_tuning",
+        ":join_prompt",
+        ":spawn_marker",
+        ":view_tuning",
+        "//src/unbound/render",  # visuals.hpp: the shared HUD panel/banner styling
+        "//src/unbound/render_api",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# 3D-camera ImGui HUD overlays (crosshair, nameplate, attach arrow, debug force
+# widget + ground normal).
+cc_library(
+    name = "hud_overlays",
+    visibility = ["//visibility:public"],
+    srcs = ["hud_overlays.cpp"],
+    hdrs = ["hud_overlays.hpp"],
+    deps = [
+        ":attach_support",
+        ":entity_visual_tuning",
+        ":hud_overlay_tuning",
+        ":hud_overlays_common",
+        ":suit_render",
+        "//src/unbound/physics:types",
+        "//src/unbound/render",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:entity_renderer",
+        "//src/unbound/world",
+        "@imgui",
+    ],
+)
+
+# Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
+# dedicated server reads its port and config selection off the same parse the
+# client does.
+cc_library(
+    name = "cli_args",
+    srcs = ["cli_args.cpp"],
+    hdrs = ["cli_args.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "cli_args_test",
+    srcs = ["cli_args_test.cc"],
+    deps = [
+        ":cli_args",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The config panel's process launcher: a panel start action -> a detached child
+# of this binary. Client-only; the dedicated server spawns nothing.
+cc_library(
+    name = "launch",
+    srcs = ["launch.cpp"],
+    hdrs = ["launch.hpp"],
+    deps = [
+        "//src/unbound/platform:process",
+        "//src/unbound/serve",
+    ],
+)
+
+# GameConfig binding names -> live SDL scancodes / mouse masks.
+cc_library(
+    name = "binding_resolve",
+    srcs = ["binding_resolve.cpp"],
+    hdrs = ["binding_resolve.hpp"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/input",
+        "//third_party/sdl3",
+    ],
+)
+
+# Schema-driven ImGui config menu: walks the game_config_fields.hpp
+# descriptor table into widgets, the two-slot keybind capture (fed raw SDL
+# key/mouse-button events), and per-domain load/save-as controls.
+cc_library(
+    name = "config_menu",
+    srcs = ["config_menu.cpp"],
+    hdrs = ["config_menu.hpp"],
+    deps = [
+        "//src/unbound/config",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+cc_test(
+    name = "config_menu_test",
+    srcs = ["config_menu_test.cc"],
+    deps = [
+        ":config_menu",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The app shell: SDL/ImGui window, input sampling, event loop, and the
+# per-frame FrameScene it hands to the abstract render_api Renderer. It names
+# ONLY the interface (render_api) + the select()ed concrete backend(s) -- never
+# a concrete renderer's internals -- so a backend is a build-time choice and
+# "rendering is replaceable" is enforced by the build graph. Default `both`
+# links the 2D + 3D backends for the runtime X/Z hot-swap; `2d`/`3d` are slim
+# single-backend builds (the shell compiles the swap out via UNBOUND_HAVE_2D/3D).
+cc_binary(
+    name = "main",
+    srcs = ["main.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":binding_resolve",
+        ":config_menu",
+        ":hud_overlay_tuning",
+        ":hud_overlays_common",
+        ":join_flow",
+        ":join_prompt",
+        ":mouse_sensitivity",
+        ":cli_args",
+        ":launch",
+        ":mouselook_pitch",
+        ":session",
+        ":spawn_marker",
+        ":spectate",
+        ":view_tuning",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_player",
+        "//src/unbound/config",
+        "//src/unbound/input",
+        "//src/unbound/physics:types",
+        "//src/unbound/platform:paths",
+        "//src/unbound/platform:process",
+        "//src/unbound/render",
+        "//src/unbound/render_api",
+        "//src/unbound/serve",
+        "//src/unbound/server:spawn_select",
+        "//src/unbound/sync",
+        "//src/unbound/world",
+        "//src/unbound/world:game_mode",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+    ] + select({
+        "//src/unbound/render_api:backend_2d": ["//src/unbound/render:renderer2d"],
+        "//src/unbound/render_api:backend_3d": ["//src/unbound/render3d:renderer3d"],
+        "//conditions:default": [
+            "//src/unbound/render:renderer2d",
+            "//src/unbound/render3d:renderer3d",
+        ],
+    }),
+)
+
+# The dedicated headless server: config + map + runDedicatedServer, and
+# deliberately NOTHING from the render/window stack -- `bazel query
+# 'somepath(//src/unbound/app:server_main, //third_party/sdl3)'` must stay empty,
+# which is what makes this shippable to a VPS or a container.
+cc_binary(
+    name = "server_main",
+    srcs = ["server_main.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cli_args",
+        ":session",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/platform:paths",
+        "//src/unbound/world",
+    ],
+)

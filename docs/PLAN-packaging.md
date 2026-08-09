@@ -1,6 +1,6 @@
 # Plan: self-contained packaging & multi-platform distributables
 
-How `fpsz` becomes downloadable artifacts. Feeds
+How `unbound` becomes downloadable artifacts. Feeds
 [PLAN-ship-v0.md](PLAN-ship-v0.md) §1–2 (which owns *when* this gates the
 ship); this plan owns *how*. Targets in priority order: **Linux x86-64**,
 **Windows x86-64**, then evaluated-not-committed: Linux ARM64 and Android.
@@ -13,12 +13,12 @@ executable). The dedicated server has no business linking a GPU stack:
 
 | Artifact | Contents | Links |
 |---|---|---|
-| `fpsz-client` | game + listen-server + browser launcher + config panel | SDL3, ImGui, shaders, everything |
-| `fpsz-server` | dedicated headless authoritative server | sockets + sim only — **no SDL, no ImGui, no shaders** |
+| `unbound-client` | game + listen-server + browser launcher + config panel | SDL3, ImGui, shaders, everything |
+| `unbound-server` | dedicated headless authoritative server | sockets + sim only — **no SDL, no ImGui, no shaders** |
 
 The client keeps its own `--serve` mode (it costs nothing — the code is
 already linked) so the browser launcher's "start a server" button keeps
-working unchanged. `fpsz-server` is for headless deploys: a VPS, a container,
+working unchanged. `unbound-server` is for headless deploys: a VPS, a container,
 a spare box, eventually an ARM SBC.
 
 ## What the code already gets right
@@ -32,10 +32,9 @@ Verified in this pass, and it makes packaging much cheaper than it looks:
   `serve/config_server.cpp` — no web asset tree to ship.
 - **No runtime asset files at all** beyond `maps/*.fpsmap` and `configs/*.cfg`
   — no fonts (ImGui's built-in), no textures, no meshes.
-- **`app:session` is SDL-free in the build graph** (`bazel query
-  'somepath(//src/fpsz/app:session, //third_party/sdl3)'` → empty), and
-  `runDedicatedServer` lives in it. The server split is an extraction, not a
-  rewrite.
+- **The server split was an extraction, not a rewrite** — `runDedicatedServer`
+  already lived in the SDL-free `app:session`, so `app:server_main` is a thin
+  main() over it and inherits the SDL-free property.
 - **Cross-machine bit-determinism is deliberately not required** (TARGET:
   snapshots are truth). This is the single biggest de-risker here — a Windows
   client and a Linux server interoperate **by design**, with no need to match
@@ -44,29 +43,29 @@ Verified in this pass, and it makes packaging much cheaper than it looks:
 
 ## The platform coupling, exhaustively
 
-This is the entire port surface — five files:
+The entire port surface, now **behind `src/unbound/platform/`** — the five files
+that used to hold it name the shim instead, so Phase 2 writes `.cpp` arms here
+and touches nothing else:
 
-| File | Coupling | Windows counterpart |
+| Shim | POSIX (landed) | Windows counterpart to write |
 |---|---|---|
-| `net/udp_channel.cpp` | BSD sockets, `fcntl` non-blocking | Winsock2: `SOCKET`, `closesocket`, `ioctlsocket`, `WSAStartup`, `WSAGetLastError` |
-| `net/websocket_channel.cpp` | BSD sockets, `TCP_NODELAY` | same |
-| `serve/config_server.cpp` | BSD sockets, `sys/time` | same |
-| `app/net_launch.cpp` | `posix_spawn` + `environ` | `CreateProcessW` |
-| `app/main.cpp` | `readlink("/proc/self/exe")`, `std::system("xdg-open")`, `SIGCHLD` ignore | `GetModuleFileNameW`, `ShellExecuteW`, n/a |
+| `socket.hpp` — `initSockets`, `closeSocket`, `setNonBlocking`, `setReceiveTimeout`, `lastSocketError` | no-op init, `close`, `fcntl(O_NONBLOCK)`, `timeval` `SO_RCVTIMEO`, `errno` | `WSAStartup`/`WSACleanup`, `closesocket`, `ioctlsocket(FIONBIO)`, `DWORD` ms `SO_RCVTIMEO`, `WSAGetLastError` |
+| `socket_types.hpp` — handle/length/ssize types, `k_send_no_signal`, `SocketError` | `int` fd, `socklen_t`, `MSG_NOSIGNAL` | `SOCKET`, `int`, `0` (no SIGPIPE) — the `#ifdef` arms are already written |
+| `process.hpp` — `executablePath`, `spawnSelf`, `openUrl` | `readlink("/proc/self/exe")`, `posix_spawn`+`environ`+`SIGCHLD` ignore, `xdg-open` | `GetModuleFileNameW`, `CreateProcessW`, `ShellExecuteW`; SIGCHLD has no counterpart and needs none |
+| `paths.hpp` — `executableDir`, `resolveRuntimePath` | portable `std::filesystem`; only `executablePath` underneath it is per-OS | nothing to write |
 
-Everything else — threads, `std::filesystem`, chrono, the sim, the wire
-format — is already standard C++20.
+Everything above the seam — threads, `std::filesystem`, chrono, the sim, the
+wire format — is already standard C++20. Note the one asymmetry Phase 2 must
+not miss: **Winsock needs a process-lifetime `WSAStartup`**, which is why
+`initSockets()` exists and is called from every socket owner's constructor.
 
 ## Binding decisions
 
-1. **A `src/fpsz/platform/` leaf package** holds the shims: `socket.hpp`
-   (handle type, startup/shutdown, close, set-non-blocking, last-error),
-   `process.hpp` (`spawnSelf`, `executablePath`, `openUrl`), `paths.hpp`
-   (asset/config resolution). Per GUIDELINES: **no runtime polymorphism** —
-   one header, one implementation `.cpp` per OS, chosen by a Bazel `select()`
-   on `@platforms//os`. Data (handle types, error enums) stays in the leaf
-   header apart from the algorithms, so `net`/`serve`/`app` name it without
-   cycling.
+1. **A `src/unbound/platform/` leaf package** holds the shims — *landed, see
+   STATUS.md*. What Phase 2 must honour: one header, one implementation `.cpp`
+   per OS, chosen by a Bazel `select()` on `@platforms//os` with no default
+   arm, so an unsupported OS fails at analysis naming the missing arm. No
+   runtime polymorphism, and no `#ifdef` above this package.
 2. **SDL *is* the "GPU/windowing driver layer"** TARGET.md exempts from
    static linking. Ship it **beside the binary** (`libSDL3.so.0` with
    `$ORIGIN` rpath on Linux, `SDL3.dll` on Windows) rather than statically —
@@ -76,16 +75,13 @@ format — is already standard C++20.
    an ambiguity in TARGET.md's "static-link everything but the GPU/windowing
    driver layer" in favour of the reading that made it exempt — flagging
    rather than editing, since TARGET changes need explicit confirmation.*
-3. **Assets resolve relative to the executable**, not the CWD. Search order:
-   `<exe_dir>/maps`, then `./maps` (preserves today's repo-root workflow),
-   then a compiled-in install prefix. Same for `configs/`, keeping the
-   existing `--config-dir` > `FPSZ_CONFIG_DIR` > default chain in front.
-   User-writable config should move to the OS location
-   (`%APPDATA%`/`$XDG_CONFIG_HOME`) when the install dir is read-only —
-   decide in Phase 3, not before.
-4. **Split `app/net_launch` in two**: `cli_args` (pure argument parsing,
-   portable, needed by *both* binaries) and `launch` (process spawning,
-   platform-shimmed, client only). It currently holds both.
+3. **Assets resolve relative to the executable**, not the CWD — *landed, see
+   STATUS.md*. Still open for **Phase 3**: user-writable config should move to
+   the OS location (`%APPDATA%`/`$XDG_CONFIG_HOME`) when the install dir is
+   read-only. Deliberately not done before then — today a first run seeds
+   `configs/` in the working directory, which is wrong for a read-only install
+   and right for everything else.
+4. **Split `app/net_launch`** into `cli_args` + `launch` — *landed*.
 5. **Remote server admin is an SSH tunnel, not a network-exposed panel**
    (user asked; see "Remote administration" below). `ConfigServer` stays
    loopback-bound.
@@ -95,11 +91,11 @@ format — is already standard C++20.
 
 ## Remote administration of a headless server
 
-Linking the panel into `fpsz-server` is **free** — `serve/ConfigServer` deps
+Linking the panel into `unbound-server` is **free** — `serve/ConfigServer` deps
 are `config` + `net` + `net:messages`, no SDL. But two things stand in the
 way of just exposing it, and the second is the important one:
 
-- It binds `INADDR_LOOPBACK` explicitly (`config_server.cpp:662`, one line),
+- It binds `INADDR_LOOPBACK` explicitly (`config_server.cpp`, one line),
   is blocking, one-connection-at-a-time, plain HTTP, and has **no
   authentication of any kind**.
 - Its `POST /start` endpoint **spawns processes**. Bound to a public
@@ -153,22 +149,12 @@ a real audience.
 
 ## Phases — each ships alone, gated
 
-### Phase 0 — platform seam + binary split (Linux only, verifiable today)
+### Phase 0 — platform seam + binary split — **LANDED** (see STATUS.md)
 
-No new platforms. Do the whole restructuring where it can be tested now:
-
-- Create `src/fpsz/platform/` with the three shim headers + a Linux
-  implementation; repoint the five files above at it. Behaviour identical.
-- Split `net_launch` into `cli_args` + `launch`.
-- Add `app:server_main` → the **`fpsz-server`** binary (config load + map load
-  + `runDedicatedServer`). Retire `server:server` (today a 1000-tick
-  smoke/benchmark, not a real server) or demote it to a `cc_test` benchmark.
-- Exe-relative asset resolution (decision 3).
-
-*Acceptance:* `bazel test //...` green; `./play` and `--configure` behave
-identically; `bazel query 'somepath(//src/fpsz/app:server_main,
-//third_party/sdl3)'` is **empty**; `fpsz-server` runs from an arbitrary CWD
-with a maps/ dir beside it; `ldd fpsz-server` names no SDL.
+`src/unbound/platform/` holds the shims, the five coupled files are repointed at
+them, `unbound-server` exists and links no SDL, and assets resolve relative to the
+executable. Phase 2 adds Windows `.cpp` arms to the existing `select()`s and
+writes no new seam.
 
 ### Phase 1 — hermetic toolchain
 
@@ -236,10 +222,9 @@ and the machine needs no day-to-day interaction.
 Then:
 - Bazel toolchain + `.bazelrc` platform config; `NOMINMAX` /
   `WIN32_LEAN_AND_MEAN` where Windows headers land.
-- Windows implementations of the Phase 0 shims (Winsock2, `CreateProcessW`,
-  `GetModuleFileNameW`, `ShellExecuteW`). Note `WSAStartup`/`WSACleanup` need
-  a process-lifetime hook the POSIX path doesn't — put it in the shim's
-  init, called by both binaries.
+- Windows arms for the `src/unbound/platform/` shims — see the coupling table
+  above for the exact call-for-call mapping. Purely additive: a
+  `*_windows.cpp` per existing `select()`, no seam changes.
 - **Verify the SDL_GPU y-up NDC claim on D3D12.** GUIDELINES states NDC is
   y-up on every backend because SDL flips internally; that has only ever been
   exercised on Vulkan. If it is wrong on D3D12 the image is mirrored — a
@@ -248,17 +233,17 @@ Then:
   "Windows first-run friction" above).
 
 *Acceptance:* both binaries build and run on Windows; `bazel test //...`
-green there; **a Windows client joins a Linux `fpsz-server` and plays** —
+green there; **a Windows client joins a Linux `unbound-server` and plays** —
 which is also the first real proof of the snapshot-authority doctrine across
 toolchains.
 
 ### Phase 3 — distribution artifacts
 
-- **Linux client**: tarball with `fpsz-client`, `libSDL3.so.0`, `maps/`,
+- **Linux client**: tarball with `unbound-client`, `libSDL3.so.0`, `maps/`,
   `configs/`, `$ORIGIN` rpath. Build in an old-glibc container to set a sane
   version floor (this is the usual reason a Linux game binary won't start).
   AppImage is a reasonable second format once the tarball works.
-- **Windows client**: zip with `fpsz-client.exe`, `SDL3.dll`, `maps/`,
+- **Windows client**: zip with `unbound-client.exe`, `SDL3.dll`, `maps/`,
   `configs/`. Installer only if wanted.
 - **Server (both)**: same layout minus SDL and minus the map-authoring tools;
   a Dockerfile is then nearly free and is probably the primary way anyone
@@ -325,12 +310,12 @@ port work** — that ordering is the whole recommendation.
 
 ## Open questions
 
-1. **Does `fpsz-server` link the config panel at all for v0?** Decision 5
+1. **Does `unbound-server` link the config panel at all for v0?** Decision 5
    settles *how* it would be reached (SSH tunnel, loopback bind kept), but not
    whether the panel is worth linking before it has server-flavoured actions —
    today's `local | host | connect | serve` start actions are a game front
    door, and only "serve" means anything headless. The cheapest honest answer
-   is to leave it out of `fpsz-server` until that action set exists; the
+   is to leave it out of `unbound-server` until that action set exists; the
    server reads its `configs/` files either way.
 2. **Version stamping vs. matched-pair shipping** (Phase 3): take the `VXYZ`
    stamp GUIDELINES anticipates, or keep the dev magic and state in the

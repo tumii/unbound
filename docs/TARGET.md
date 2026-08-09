@@ -5,7 +5,7 @@ user confirmation** — it is the north star, not a running log.
 
 ## The game
 
-`fpsz` — a **jetpack shooter in the Starsiege: Tribes lineage** (fast skiing +
+`unbound` — a **jetpack shooter in the Starsiege: Tribes lineage** (fast skiing +
 jetting movement, projectile combat, suits). Two render paths share one
 unchanged simulation: the original **2D slice view** (permanent — the
 movement/gunplay/netcode test bench, not a scaffold to delete) and a

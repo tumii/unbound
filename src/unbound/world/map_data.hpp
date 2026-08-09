@@ -1,0 +1,129 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+namespace unbound {
+
+// Ground height + the unit vector perpendicular to the ground at a
+// sample point. Baked into the map file ahead of time so actors (ego,
+// vehicles, bouncing objects) never need to search for or compute their
+// nearest surface at runtime. Height is typed (the physics interface);
+// the normal stays a plain unit vector.
+struct GroundSample {
+    MilliMeterF64 height_mm = 0.0 * mm;
+    double normal_x = 0.0;
+    double normal_y = 0.0;
+    double normal_z = 1.0;
+};
+
+// A cell's role within its layer. The heightfield stores one horizontal surface
+// per cell; the one thing it cannot express is a NO-SURFACE hole (a gap in a
+// slab). Vertical faces are never cell kinds -- every vertical face in the game
+// is a region's boundary (world/region.hpp), extruded by the renderer from the
+// same analytic curve the sim queries. Layer 0 is always k_surface.
+enum class CellKind : std::uint8_t {
+    k_surface = 0,  // ordinary horizontal surface at height_m (normal points up)
+    k_hole = 1,     // NO-SURFACE gap; height_m is NaN
+};
+
+// One heightmap layer: a regular grid of baked height + normal samples
+// covering the map's full horizontal extent, row-major (y outer, x
+// inner). A single heightmap can't represent multiple floors/overhangs
+// (only one height per (x, y)), so a map is a *list* of layers instead.
+struct MapLayer {
+    std::uint32_t grid_width = 0;
+    std::uint32_t grid_height = 0;
+    std::vector<float> heights_m;      // grid_width * grid_height
+    std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
+    std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
+};
+
+// An entire map: physical extent + one or more height layers + the structure
+// primitives (verticals/overhangs the single-valued heightfield cannot hold).
+struct GameMap {
+    double width_m = 0.0;
+    double depth_m = 0.0;
+    double cell_size_m = 0.0;
+    std::vector<MapLayer> layers;
+    std::vector<StructurePrimitive> structures;
+
+    std::vector<Region> regions;
+    std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints
+
+    // Map-side mode data: where each team may spawn (empty = no opinion, the
+    // player's picked point stands) and where a mode's objectives stand.
+    std::vector<SpawnZone> spawn_zones;
+    std::vector<MapObjective> objectives;
+
+    // Per-cell region index (a bake product, not hand-populated): the ascending
+    // ids of regions overlapping grid cell c's square live at
+    // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
+    // Grid geometry matches every layer's grid -- layers share one
+    // width/height/cell size by construction, so layer 0's grid stands for all
+    // of them. Empty (offsets size 0) until buildRegionIndex populates it.
+    std::vector<std::uint32_t> region_index_offsets;
+    std::vector<std::uint32_t> region_index_ids;
+};
+
+// Axis-aligned bounding box (world millimetres) of a region's plan-view
+// shape. Exact for k_circle/k_wall/k_polygon (their true footprint extent),
+// not a further approximation -- the conservative step is using this box in
+// place of the exact shape when testing cell overlap (buildRegionIndex).
+struct RegionAabbMm {
+    double min_x_mm = 0.0;
+    double max_x_mm = 0.0;
+    double min_y_mm = 0.0;
+    double max_y_mm = 0.0;
+};
+
+[[nodiscard]] RegionAabbMm planShapeAabbMm(PlanShape const& shape,
+                                           std::vector<RegionPoint> const& points);
+
+[[nodiscard]] RegionAabbMm regionAabbMm(Region const& region,
+                                        std::vector<RegionPoint> const& points);
+
+// A footprint's representative interior point: a circle's center, a wall
+// segment's midpoint, a polygon's vertex average. Inside the footprint for
+// every shape a bake accepts (map_compile validates that it is, so a spawn
+// resolved to an anchor really lands in its zone).
+[[nodiscard]] RegionPoint planShapeAnchorMm(PlanShape const& shape,
+                                            std::vector<RegionPoint> const& points);
+
+// Rebuilds GameMap::region_index_offsets/region_index_ids from
+// GameMap::regions (and region_points) against layer 0's grid. Conservative:
+// a cell is included whenever its square overlaps a region's AABB
+// (regionAabbMm), even where the exact shape does not reach that cell -- a
+// false positive costs a wasted lookup downstream, never a missed region.
+// Call after mutating regions/region_points; map_compile and
+// testing/map_fixtures.hpp both do.
+void buildRegionIndex(GameMap* map);
+
+// Loads a .fpsmap file written by SaveMap(). Throws std::runtime_error on
+// any read/format error.
+GameMap loadMap(std::string const& path);
+
+// Writes a GameMap to disk in the .fpsmap binary format. Used by map
+// generation tools, not by the running game.
+void saveMap(GameMap const& map, std::string const& path);
+
+// Bilinear-samples layer 0's height and normal at world (x, y), given in
+// millimeters. World (0, 0) is the map's horizontal center; out-of-range
+// coordinates clamp to the map edge.
+GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
+
+// Highest surface a spawn at world (x, y) should stand on: layer-0 terrain or
+// the top of any structure covering that point, whichever is higher. The
+// highest surface always wins -- a spot under a roof cannot be spawned on,
+// pick an uncovered one. Box/wedge tops are exact; an arc uses its outer
+// shell as a full ring (sweep ignored -- a spawn over a missing top quarter
+// starts at ring height and drops in). Spawn-time only, never the hot path.
+MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
+
+}  // namespace unbound

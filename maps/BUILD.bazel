@@ -11,16 +11,16 @@ genrule(
     name = "cave_fpsmap_gen",
     srcs = glob(["cave_source/**"]),
     outs = ["cave.fpsmap"],
-    cmd = "$(location //src/fpsz/world:map_compile) $(location cave_source/cave.json) $@",
-    tools = ["//src/fpsz/world:map_compile"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location cave_source/cave.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
     name = "rolling_hills_fpsmap_gen",
     srcs = glob(["rolling_hills_source/**"]),
     outs = ["rolling_hills_1600x1600.fpsmap"],
-    cmd = "$(location //src/fpsz/world:map_compile) $(location rolling_hills_source/rolling_hills.json) $@",
-    tools = ["//src/fpsz/world:map_compile"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location rolling_hills_source/rolling_hills.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
 )
 
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
@@ -31,8 +31,8 @@ genrule(
     name = "testbed_fpsmap_gen",
     srcs = glob(["testbed_source/**"]),
     outs = ["testbed.fpsmap"],
-    cmd = "$(location //src/fpsz/world:map_compile) $(location testbed_source/testbed.json) $@",
-    tools = ["//src/fpsz/world:map_compile"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location testbed_source/testbed.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
 )
 
 # Exposed so tests can drive the simulation against the real geometry the game

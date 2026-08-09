@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selects a C/C++ compiler for the fpsz Bazel build and writes the choice
+# Selects a C/C++ compiler for the unbound Bazel build and writes the choice
 # to .bazelrc.local (git-ignored, try-import'd by .bazelrc).
 #
 # Preference order:

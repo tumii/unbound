@@ -1,0 +1,1145 @@
+#include "src/unbound/physics/projectile.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <type_traits>
+
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+GameMap makeFlatGroundMap() {
+    GameMap map;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
+    return map;
+}
+
+// Raw mm value of a typed dimension, for the fixed-point placement math below.
+double asMm(MilliMeterF64 v) { return v.numerical_value_in(mm); }
+
+double speed(Vec3<ExactSpeed> const& v) {
+    double const x = static_cast<double>(v.x.numerical_value_in(mm / s));
+    double const y = static_cast<double>(v.y.numerical_value_in(mm / s));
+    double const z = static_cast<double>(v.z.numerical_value_in(mm / s));
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+// Convenience for the single-ego tests: resolve one (stationary this tick)
+// ego against the projectiles. Sets prev_position = position (the ego isn't
+// moving in these unit tests), wraps it in a one-element agents list for the
+// multi-agent resolveProjectileCollisions, and writes the mutated ego back.
+void resolveEgoCollisions(PlayerState& ego, TickPoint now,
+                          std::vector<ProjectileState>& projectiles) {
+    ego.prev_position = ego.position;
+    std::vector<PlayerState> agents = {ego};
+    resolveProjectileCollisions(&agents, now, &projectiles);
+    ego = agents[0];
+}
+
+}  // namespace
+
+// --- stepProjectile ---
+// Most of these exercise k_test_ball (the default ProjectileState::kind),
+// whose behavior doesn't depend on now at all, so 0 is used throughout
+// unless a test is specifically about time-gated weapon behavior below.
+
+TEST(StepProjectileTest, FreeFallAcceleratesFromRest) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // 5m up, clear of the ground
+
+    for (int i = 0; i < 5; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+    }
+
+    // 5 ticks of ~-98.1 mm/s each ~= -490 mm/s; generous margin for drag.
+    EXPECT_LT(state.velocity.z, -300 * mm / s);
+}
+
+// Regression test: id is the projectile's stable identity across ticks
+// (e.g. for per-ball trail rendering) -- it must survive repeated
+// stepProjectile calls, not silently reset to the default-constructed
+// 0 after the first tick.
+TEST(StepProjectileTest, PreservesIdAcrossTicks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.id = 42;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    for (int i = 0; i < 3; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_EQ(state.id, 42u) << "tick " << i;
+    }
+}
+
+// Regression: owner (the firer's stable agent id) must survive stepping too --
+// the owner self-collision grace depends on it, and a dropped owner is
+// masked whenever the sole firer is the ego (id 0).
+TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.owner = 7;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    for (int i = 0; i < 3; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_EQ(state.owner, 7u) << "tick " << i;
+    }
+}
+
+// Regression test: prev_position must track where the ball *was*
+// before this tick (the other end of this tick's swept path), not its
+// spawn point or its own post-step position.
+TEST(StepProjectileTest, PrevPositionTracksWhereItWasBeforeThisTick) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const after_first_tick = stepProjectile(state, map, tickFromNanos(0));
+    EXPECT_EQ(after_first_tick.prev_position.x, state.position.x);
+    EXPECT_EQ(after_first_tick.prev_position.y, state.position.y);
+    EXPECT_EQ(after_first_tick.prev_position.z, state.position.z);
+
+    ProjectileState const after_second_tick =
+        stepProjectile(after_first_tick, map, tickFromNanos(0));
+    EXPECT_EQ(after_second_tick.prev_position.z, after_first_tick.position.z);
+}
+
+TEST(StepProjectileTest, RestsCloseToGroundHeightPlusRadius) {
+    // Starting already at rest exactly on the surface: a bouncy ball
+    // never perfectly stops on perfectly flat ground (each tick's
+    // gravity nudge re-triggers a tiny bounce -- a real, if oddly
+    // perpetual, consequence of high restitution + discrete ticks, not
+    // a bug), but it should stay within a small band of the resting
+    // height throughout, never sinking through the floor or flying away.
+    GameMap const map = makeFlatGroundMap();
+    TestBall const ball;
+    double const radius_mm = asMm(ball.collisionVolume().radius_mm);
+    ProjectileState state;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, static_cast<Millimeters>(radius_mm) * mm};
+
+    for (int i = 0; i < 50; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_QUANTITY_NEAR(radius_mm * mm, state.position.z, 50.0 * mm) << "tick " << i;
+    }
+}
+
+TEST(StepProjectileTest, GroundBounceMatchesRestitutionForHeadOnImpact) {
+    GameMap const map = makeFlatGroundMap();
+    TestBall const ball;
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    for (int i = 0; i < 200; ++i) {
+        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+        if (state.velocity.z < 0 * mm / s && next.velocity.z > 0 * mm / s) {
+            // This tick's clamp+bounce just fired: a purely vertical
+            // drop on flat ground is a head-on hit (no tangential
+            // component to redirect into), so the formula reduces to an
+            // exact reflection scaled by the ball's restitution.
+            double const ratio = static_cast<double>(next.velocity.z.numerical_value_in(mm / s)) /
+                                 -static_cast<double>(state.velocity.z.numerical_value_in(mm / s));
+            EXPECT_NEAR(ratio, ball.restitution(), 0.05);
+            return;
+        }
+        state = next;
+    }
+    FAIL() << "ball never bounced off the ground";
+}
+
+TEST(StepProjectileTest, WallBounceMatchesRestitution) {
+    GameMap const map = makeFlatGroundMap();  // 200m wide: wall at x=+-100000mm
+    TestBall const ball;
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{
+        99000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
+    state.velocity =
+        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading toward the +x wall
+
+    for (int i = 0; i < 50; ++i) {
+        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+        if (state.velocity.x > 0 * mm / s && next.velocity.x < 0 * mm / s) {
+            double const ratio = static_cast<double>(next.velocity.x.numerical_value_in(mm / s)) /
+                                 -static_cast<double>(state.velocity.x.numerical_value_in(mm / s));
+            EXPECT_NEAR(ratio, ball.restitution(), 0.05);
+            return;
+        }
+        state = next;
+    }
+    FAIL() << "ball never bounced off the wall";
+}
+
+// --- stepProjectile: non-bouncing weapons despawn on impact instead ---
+
+TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_chaingun_round;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};  // about to hit the ground next tick
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    EXPECT_TRUE(next.should_despawn);
+    // Unlike a bouncing weapon, velocity isn't reflected -- it's left as
+    // whatever the gravity/drag integration produced (don't care about
+    // its exact sign, just that it wasn't bounced back positive the way
+    // GroundBounceMatchesRestitutionForHeadOnImpact's TestBall is).
+    EXPECT_LE(next.velocity.z, 0 * mm / s);
+}
+
+TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    EXPECT_TRUE(next.should_despawn);
+}
+
+// Discs are self-propelled: gravity never bends their trajectory (unique to
+// the disc), while every ballistic kind still drops.
+TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState disc;
+    disc.kind = ProjectileKind::k_disc;
+    disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 10'000 * mm};
+    disc.velocity = Vec3<ExactSpeed>{30'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState const disc_next = stepProjectile(disc, map, tickFromNanos(0));
+    EXPECT_EQ(disc_next.velocity.z, 0 * mm / s);
+    EXPECT_EQ(toMillimeters(disc_next.position.z), 10'000);
+
+    ProjectileState grenade = disc;
+    grenade.kind = ProjectileKind::k_grenade;
+    ProjectileState const grenade_next = stepProjectile(grenade, map, tickFromNanos(0));
+    EXPECT_LT(grenade_next.velocity.z, 0 * mm / s);
+}
+
+// --- stepProjectile: grenade fuse/bounce-window ---
+
+TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    TickPoint const now = tickFromNanos(500'000'000);  // 0.5s -- still within the 1s bounce window
+    ProjectileState const next = stepProjectile(state, map, now);
+
+    EXPECT_FALSE(next.should_despawn);
+    EXPECT_GT(next.velocity.z, 0 * mm / s);  // bounced back up
+}
+
+TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    TickPoint const now = tickFromNanos(1'500'000'000);  // 1.5s -- past the 1s bounce window
+    ProjectileState const next = stepProjectile(state, map, now);
+
+    EXPECT_TRUE(next.should_despawn);
+}
+
+TEST(StepProjectileTest, GrenadeHardFuseFiresMidAirWithNoImpactAtAll) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, 50'000 * mm};  // high in the air, nowhere near the ground
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    TickPoint const now = tickFromNanos(2'000'000'000);  // exactly the 2s hard fuse
+    ProjectileState const next = stepProjectile(state, map, now);
+
+    EXPECT_TRUE(next.should_despawn);
+}
+
+// --- isProjectileExpired ---
+
+TEST(IsProjectileExpiredTest, FalseBeforeLifetimeElapsed) {
+    TestBall const ball;
+    ProjectileState p;
+    p.spawn_timestamp = tickFromNanos(1'000'000'000);
+    EXPECT_FALSE(isProjectileExpired(p, p.spawn_timestamp + ball.lifetime() - 1 * ns));
+}
+
+TEST(IsProjectileExpiredTest, TrueAfterLifetimeElapsed) {
+    TestBall const ball;
+    ProjectileState p;
+    p.spawn_timestamp = tickFromNanos(1'000'000'000);
+    EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp + ball.lifetime()));
+}
+
+// --- resolveProjectileCollisions ---
+
+TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThem) {
+    std::vector<ProjectileState> balls(2);
+    balls[0].position = Vec3Point<ExactLength>{-100 * mm, 0 * mm, 1000 * mm};
+    balls[0].prev_position = balls[0].position;  // already overlapping at the start
+    balls[0].velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};  // approaching +x
+    balls[1].position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 1000 * mm};
+    balls[1].prev_position = balls[1].position;
+    balls[1].velocity = Vec3<ExactSpeed>{-1000 * mm / s, 0 * mm / s, 0 * mm / s};  // approaching -x
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+
+    double const momentum_before =
+        static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)) +
+        static_cast<double>(balls[1].velocity.x.numerical_value_in(mm / s));
+
+    // Same position for "prev" and "current" -- already overlapping at
+    // both ends of a zero-length sweep, exactly like the un-swept case.
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
+
+    double const momentum_after =
+        static_cast<double>(balls[0].velocity.x.numerical_value_in(mm / s)) +
+        static_cast<double>(balls[1].velocity.x.numerical_value_in(mm / s));
+    EXPECT_NEAR(momentum_before, momentum_after, 5.0);  // mm/s, rounding tolerance
+    // No longer approaching: ball 0 should now be moving slower/away in
+    // +x than ball 1, i.e. they're separating along the contact normal.
+    EXPECT_GT(balls[1].velocity.x - balls[0].velocity.x, -1.0 * mm / s);
+}
+
+// The direct verification that dropping the Projectile template
+// parameter actually works per-pair: a chaingun round and a grenade
+// (different radius/mass/restitution) overlapping in the *same* vector
+// must each use their own properties, not one cached/shared value.
+TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnPropertiesIndependently) {
+    ChaingunRound const round;
+    GrenadeProjectile const grenade;
+    double const combined_radius =
+        asMm(round.collisionVolume().radius_mm + grenade.collisionVolume().radius_mm);
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_grenade;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    // They were approaching; after resolution they must be separating
+    // (or at least not still closing), proving the overlap was actually
+    // detected and resolved using each one's own (different) radius --
+    // using either one's radius for both would still detect *some*
+    // overlap here, so the real check is in the next assertion: the
+    // masses used must be each weapon's own (chaingun 1.0kg, grenade
+    // 1.2kg), not a single shared value, which the momentum split below
+    // confirms.
+    EXPECT_GE(projectiles[1].velocity.x - projectiles[0].velocity.x, -1.0 * mm / s);
+    // Lighter chaingun round (1.0kg) should come away with a larger
+    // *signed* velocity change than the heavier grenade (1.2kg) from the
+    // same impulse -- only true if each element's own mass was actually
+    // used. (Combined restitution here is min(0.0, 0.5) = 0.0, a fully
+    // inelastic collision, so both end up at the *same* final velocity
+    // -- comparing post-collision speed *magnitude* against a shared
+    // baseline would wrongly read as "equal" for both; the actual,
+    // mass-dependent difference only shows up in how far each one's own
+    // signed velocity moved from where it started.)
+    double const round_velocity_change = std::abs(
+        static_cast<double>(projectiles[0].velocity.x.numerical_value_in(mm / s)) - 2000.0);
+    double const grenade_velocity_change = std::abs(
+        static_cast<double>(projectiles[1].velocity.x.numerical_value_in(mm / s)) - (-2000.0));
+    EXPECT_GT(round_velocity_change, grenade_velocity_change);
+}
+
+// Two small rounds (chaingun) on a head-on collision course pass straight
+// through each other -- the small-small cut (see isSmall / the pair loop):
+// velocities and positions come out exactly as they went in, no deflection.
+TEST(ResolveProjectileCollisionsTest, TwoSmallRoundsPassThroughEachOther) {
+    ChaingunRound const round;
+    double const combined = 2.0 * asMm(round.collisionVolume().radius_mm);
+
+    std::vector<ProjectileState> rounds(2);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    rounds[0].prev_position = rounds[0].position;  // already overlapping, zero-length sweep
+    rounds[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    rounds[1].kind = ProjectileKind::k_chaingun_round;
+    rounds[1].position = Vec3Point<ExactLength>{static_cast<Millimeters>(combined / 2.0 - 5.0) * mm,
+                                                0 * mm, 1000 * mm};
+    rounds[1].prev_position = rounds[1].position;
+    rounds[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    resolveEgoCollisions(ego, tickFromNanos(0), rounds);
+
+    EXPECT_EQ(rounds[0].velocity.x, 2000 * mm / s);  // untouched -- passed through
+    EXPECT_EQ(rounds[1].velocity.x, -2000 * mm / s);
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_FALSE(rounds[1].should_despawn);
+}
+
+// The cut is small-small ONLY: a small round overlapping a large ball still
+// deflects (its velocity changes), so chaingun fire still ricochets off discs/
+// test balls.
+TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
+    ChaingunRound const round;
+    TestBall const ball;
+    double const combined =
+        asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    EXPECT_LT(projectiles[0].velocity.x, 2000 * mm / s);  // the light round was knocked back
+}
+
+TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
+    LightSuit const suit;
+    TestBall const ball;
+    std::vector<ProjectileState> balls(1);
+    // Ego capsule spans z=[0, suit.heightMm()]; place the ball
+    // overlapping its midsection, approaching from +x.
+    balls[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + ball.collisionVolume().radius_mm) - 50.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    balls[0].prev_position = balls[0].position;
+    balls[0].velocity = Vec3<ExactSpeed>{-10000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
+
+    EXPECT_LT(speed(ego.velocity),
+              speed(Vec3<ExactSpeed>{10000 * mm / s, 0 * mm / s, 0 * mm / s}) * 0.2);
+    EXPECT_GT(speed(ego.velocity), 0.0);
+    EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
+    // Direct-hit damage applies on the bounce path too, not just despawn.
+    // Kinetic-energy based: this 5kg ball at only 10 m/s carries
+    // ½·5·10² = 250 J -> well under 1 hitpoint, so it floors to the minimum 1.
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
+}
+
+// A non-bouncing weapon hitting the ego despawns instead of bouncing
+// (and doesn't impart velocity to the ego the way TestBall does above).
+TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    // Past the owner self-collision grace (a round contacting the ego
+    // within the first ~0.1s after firing is ignored -- see
+    // k_owner_collision_grace); this test is about the despawn-on-contact
+    // *mechanics*, so it runs well after that window (round spawned at t=0).
+    TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
+    resolveEgoCollisions(ego, now, rounds);
+
+    EXPECT_TRUE(rounds[0].should_despawn);
+    EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
+    // Direct-hit damage = the round's own mass, floored at 1 (0.25kg
+    // rounds to 0, which the floor bumps to 1 hitpoint), applied to
+    // shield even though this kind never explodes.
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
+    EXPECT_EQ(ego.last_damage, now);
+}
+
+// A direct hit reports a DamageEvent {projectile owner, agent id, hitpoints
+// removed} into the optional out-vector -- the attribution the server turns
+// into stats. Owner (7) differs from the target (2), so no owner grace applies.
+TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].source_owner, 7u);
+    EXPECT_EQ(damage[0].target_agent, 2u);
+    EXPECT_GT(damage[0].amount, 0);
+    EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
+}
+
+// The direct-hit path consults the same friendly-fire rule the splash does:
+// with friendly fire off a teammate's round still lands (it despawns on
+// contact) but deals no damage at all.
+TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendlyFire) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    auto const shoot = [&](std::uint8_t shooter_team, std::uint8_t target_team,
+                           bool friendly_fire) {
+        std::vector<ProjectileState> rounds(1);
+        rounds[0].kind = ProjectileKind::k_chaingun_round;
+        rounds[0].owner = 7;
+        rounds[0].position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
+                                     10.0) *
+                mm,
+            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        rounds[0].prev_position = rounds[0].position;
+        rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+        std::vector<PlayerState> agents(2);
+        agents[0].agent_id = 2;
+        agents[0].team_id = target_team;
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+        // The shooter itself, far away -- only there to give owner 7 a team.
+        agents[1].agent_id = 7;
+        agents[1].team_id = shooter_team;
+        agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+        agents[1].prev_position = agents[1].position;
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
+                                    friendly_fire);
+        EXPECT_TRUE(rounds[0].should_despawn);  // the round always connects
+        return k_shield_max_hitpoints - agents[0].shield;
+    };
+
+    EXPECT_EQ(shoot(3, 3, /*friendly_fire=*/false), 0);
+    EXPECT_GT(shoot(3, 3, /*friendly_fire=*/true), 0);
+    EXPECT_GT(shoot(3, 1, /*friendly_fire=*/false), 0);
+    EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
+}
+
+// Regression: a projectile fired from the ego and overlapping the ego's
+// own capsule must NOT detonate/despawn on the owner within the first few
+// ticks (k_owner_collision_grace) -- the "disc fired downward while jetting
+// up instantly explodes on yourself" bug -- but must once past that window.
+// (Terrain and other bodies still detonate immediately; those are handled
+// elsewhere and aren't graced.)
+TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnItsOwnerWithinGrace) {
+    LightSuit const suit;
+    DiscProjectile const disc;
+    ProjectileState disc_state;
+    disc_state.kind = ProjectileKind::k_disc;
+    disc_state.spawn_timestamp = tickFromNanos(0);
+    // Overlapping the ego's own capsule, as a shot fired back through
+    // yourself would be on its first tick.
+    disc_state.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + disc.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    disc_state.prev_position = disc_state.position;
+    disc_state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    // Within the grace window (one tick after firing): no self-detonation,
+    // no self-damage -- the disc passes through its owner.
+    std::vector<ProjectileState> within = {disc_state};
+    resolveEgoCollisions(ego, tickFromNanos(10'000'000), within);
+    EXPECT_FALSE(within[0].should_despawn);
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
+
+    // Past the grace window: the very same overlap does detonate/despawn.
+    std::vector<ProjectileState> past = {disc_state};
+    resolveEgoCollisions(ego, tickFromNanos(200'000'000), past);
+    EXPECT_TRUE(past[0].should_despawn);
+}
+
+// Multi-agent: the owner grace is scoped to the *firer* only. A fresh shot
+// (owner = agent id 0) passes through agent 0's own capsule within the grace
+// window, but hits any OTHER agent (a bot with agent id 1) immediately.
+TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents) {
+    LightSuit const suit;
+    DiscProjectile const disc;
+    Millimeters const surface_offset =
+        static_cast<Millimeters>(asMm(suit.radiusMm() + disc.collisionVolume().radius_mm) - 10.0);
+    Millimeters const mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+
+    // A fresh disc fired by agent 0, sitting overlapping the capsule centered
+    // at `center` (owner supplied so we can point it at either agent).
+    auto disc_overlapping = [&](Vec3Point<ExactLength> const& center) {
+        ProjectileState d;
+        d.kind = ProjectileKind::k_disc;
+        d.owner = 0;  // fired by the ego (agent 0)
+        d.spawn_timestamp = tickFromNanos(0);
+        d.position = Vec3Point<ExactLength>{center.x + surface_offset * mm, center.y,
+                                            center.z + mid_height * mm};
+        d.prev_position = d.position;
+        d.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50000 * mm / s};
+        return d;
+    };
+
+    Vec3Point<ExactLength> const ego_pos{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const bot_pos{5000 * mm, 0 * mm, 0 * mm};  // 5m along the slice
+    auto make_agents = [&] {
+        std::vector<PlayerState> agents(2);  // [0] = ego (owner, id 0), [1] = bot (id 1)
+        agents[0].agent_id = 0;
+        agents[0].position = ego_pos;
+        agents[0].prev_position = ego_pos;
+        agents[1].agent_id = 1;
+        agents[1].position = bot_pos;
+        agents[1].prev_position = bot_pos;
+        return agents;
+    };
+
+    // Overlapping the NON-owner bot, fresh -> detonates immediately (no grace).
+    {
+        std::vector<PlayerState> agents = make_agents();
+        std::vector<ProjectileState> projectiles = {disc_overlapping(bot_pos)};
+        resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+        EXPECT_TRUE(projectiles[0].should_despawn);
+    }
+    // Overlapping its OWN owner (agent 0), same fresh age -> passes through.
+    {
+        std::vector<PlayerState> agents = make_agents();
+        std::vector<ProjectileState> projectiles = {disc_overlapping(ego_pos)};
+        resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+        EXPECT_FALSE(projectiles[0].should_despawn);
+    }
+}
+
+// A fast non-bouncing round that sweeps through a NEAR capsule and a FARTHER
+// one in the same tick must resolve against the near one -- even when the far
+// agent sits earlier in the (arbitrarily ordered) agents vector. Regression:
+// resolving against the first overlapping agent by vector index lets a fast
+// round "hit the capsule behind" a nearer one.
+TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstInVector) {
+    LightSuit const suit;
+    Millimeters const mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+
+    // Two agents on the x axis; the FAR one is deliberately placed at index 0
+    // and the NEAR one at index 1, so a vector-index-first resolver would pick
+    // the wrong (far) agent. Neither is the owner (ids 1 and 2 vs owner 0), so
+    // no grace is involved.
+    std::vector<PlayerState> agents(2);
+    agents[0].agent_id = 1;  // far
+    agents[0].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+    agents[1].agent_id = 2;  // near
+    agents[1].position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    agents[1].prev_position = agents[1].position;
+
+    // A chaingun round swept from x=0 to x=4000 in one tick, at capsule-center
+    // height -- it passes through the near agent (x=1000) before the far one
+    // (x=3000).
+    ProjectileState round;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.owner = 0;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid_height * mm};
+    round.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, mid_height * mm};
+    round.velocity = Vec3<ExactSpeed>{800000 * mm / s, 0 * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> projectiles = {round};
+
+    resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_LT(agents[1].shield, k_shield_max_hitpoints);  // near agent took the hit
+    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints);  // far agent untouched
+}
+
+// A grenade detonates via proximity to the ego even with zero actual
+// geometric (contact) overlap -- the soft proximity radius (500mm) and
+// the hard contact radius (combined ~370mm for a Light suit) are
+// independently exercised, not accidentally the same check. Past the
+// bounce window, per the proximity check's gating -- see the next test
+// for why it must be gated at all.
+TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualContact) {
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    double const contact_distance = asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm);
+    double const proximity_distance = asMm(suit.radiusMm() + grenade.proximityRadiusMm());
+    ASSERT_LT(contact_distance, proximity_distance);  // sanity-check the two radii really differ
+
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_grenade;
+    projectiles[0].spawn_timestamp = tickFromNanos(0);
+    // Between the two radii: outside actual contact range, but inside
+    // the softer proximity range.
+    double const placement_distance = (contact_distance + proximity_distance) / 2.0;
+    projectiles[0].position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(placement_distance) * mm, 0 * mm,
+                               static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    projectiles[0].prev_position = projectiles[0].position;  // stationary -- not flying into
+                                                             // contact, just sitting nearby
+    projectiles[0].velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    // Confirm there's genuinely no contact-level overlap at this distance.
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_FALSE(
+        sphereCapsuleOverlap(Vec3<Length>{placement_distance * mm, 0 * mm, suit.heightMm() / 2.0},
+                             grenade.collisionVolume().radius_mm, ego_capsule_bottom,
+                             ego_capsule_top, suit.radiusMm(), &normal, &penetration));
+
+    TickPoint const now = tickFromNanos(2'000'000'000);  // well past the 1s bounce window
+    resolveEgoCollisions(ego, now, projectiles);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    // Proximity detonation is "got close", not an actual hit -- no
+    // direct-hit (mass-based) damage from this path. (The explosion
+    // itself, applied separately via applyExplosionForce once main.cpp
+    // sees should_despawn, is what deals damage here.)
+    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
+}
+
+// Regression test for the "grenade instantly explodes" bug: a grenade
+// necessarily spawns close to whoever just fired it (within the
+// spawn-clearance margin, a few hundred mm), which is itself well
+// inside the proximity radius below (combined ~800mm for a Light suit)
+// -- so on its very first tick, with no bounce-window gate, the
+// proximity check would immediately detonate every grenade before it
+// ever left the firer's vicinity. Confirms a freshly-spawned grenade
+// sitting right next to the ego does *not* despawn.
+TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInstantlyDetonate) {
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    // The actual spawn-time distance from the ego's capsule surface
+    // used by main.cpp's fire handler: just outside the ego's own
+    // radius by roughly the grenade's radius plus a small clearance
+    // margin -- comfortably inside the ~800mm proximity radius.
+    double const spawn_distance_from_ego_surface = asMm(grenade.collisionVolume().radius_mm) + 20.0;
+
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_grenade;
+    projectiles[0].spawn_timestamp = tickFromNanos(0);
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm()) + spawn_distance_from_ego_surface) * mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    projectiles[0].prev_position = projectiles[0].position;  // just spawned, hasn't moved yet
+    projectiles[0].velocity =
+        Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};  // moving away from the ego
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    TickPoint const spawn_tick_now_ns = tickFromNanos(10'000'000);  // one tick (10ms) after spawn
+    resolveEgoCollisions(ego, spawn_tick_now_ns, projectiles);
+
+    EXPECT_FALSE(projectiles[0].should_despawn);
+}
+
+TEST(ResolveProjectileCollisionsTest, NoOverlapLeavesEverythingUnchanged) {
+    std::vector<ProjectileState> balls(1);
+    balls[0].position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 1000 * mm};
+    balls[0].prev_position = balls[0].position;
+    balls[0].velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState const ball_before = balls[0];
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ego.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, 0 * mm / s};
+    Vec3<ExactSpeed> const ego_velocity_before = ego.velocity;
+
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
+
+    EXPECT_EQ(balls[0].position.x, ball_before.position.x);
+    EXPECT_EQ(balls[0].velocity.x, ball_before.velocity.x);
+    EXPECT_EQ(ego.velocity.x, ego_velocity_before.x);
+}
+
+// The tunneling regression: a ball moving at a realistic launch speed
+// (~130 m/s, i.e. ~1300mm per 10ms tick) can cross from clearly in front
+// of the ego to clearly behind it without the two ever overlapping at
+// either the start-of-tick or end-of-tick position alone -- exactly the
+// bug this is guarding against. Without resolveProjectileCollisions
+// sweeping the path between prev and current, the ball would pass
+// straight through untouched.
+TEST(ResolveProjectileCollisionsTest, FastBallDoesNotTunnelThroughEgo) {
+    LightSuit const suit;
+    TestBall const ball;
+    PlayerState ego;
+    ego.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // capsule spans z=[0, suit.heightMm()]
+    ego.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<ProjectileState> balls(1);
+    Millimeters const ego_mid_height = static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0);
+    balls[0].prev_position =
+        Vec3Point<ExactLength>{-700 * mm, 0 * mm, ego_mid_height * mm};  // started clear on -x
+    balls[0].position = Vec3Point<ExactLength>{700 * mm, 0 * mm,
+                                               ego_mid_height * mm};  // already past the ego on +x
+    balls[0].velocity = Vec3<ExactSpeed>{140'000 * mm / s, 0 * mm / s, 0 * mm / s};  // ~140 m/s
+
+    // Sanity check: confirms the bug would otherwise occur -- a discrete
+    // check at either the start or end position alone sees no overlap
+    // (700mm > the combined radius), even though the path between them
+    // passes directly through the capsule's axis.
+    Vec3<Length> const ego_capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
+    Vec3<Length> const ego_capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    double const ball_radius_mm = asMm(ball.collisionVolume().radius_mm);
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{-700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm(), &normal,
+        &penetration));
+    ASSERT_FALSE(sphereCapsuleOverlap(
+        Vec3<Length>{700 * mm, 0 * mm, static_cast<double>(ego_mid_height) * mm},
+        ball_radius_mm * mm, ego_capsule_bottom, ego_capsule_top, suit.radiusMm(), &normal,
+        &penetration));
+
+    resolveEgoCollisions(ego, tickFromNanos(0), balls);
+
+    // Caught: the ball bounced (velocity changed sign/magnitude
+    // substantially) instead of sailing through at ~140 m/s, and it
+    // ends this tick on the near (-x) side of the ego, not clipped
+    // through to where its original, untouched end position was (+x).
+    EXPECT_LT(balls[0].velocity.x, 0 * mm / s);
+    EXPECT_LT(balls[0].position.x, 0 * mm);
+}
+
+namespace {
+
+// --- ProjectileEntityType: every concrete projectile must satisfy the
+// CRTP+concept contract. ---
+
+static_assert(ProjectileEntityType<TestBall>);
+static_assert(ProjectileEntityType<ChaingunRound>);
+static_assert(ProjectileEntityType<DiscProjectile>);
+static_assert(ProjectileEntityType<GrenadeProjectile>);
+static_assert(ProjectileEntityType<MortarShell>);
+
+// --- Every projectile is a real Sphere, not Capsule's old
+// {radius, 0.0} sentinel hack. ---
+
+static_assert(std::is_same_v<decltype(TestBall::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(ChaingunRound::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(DiscProjectile::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(GrenadeProjectile::collisionVolume()), Sphere>);
+static_assert(std::is_same_v<decltype(MortarShell::collisionVolume()), Sphere>);
+
+// --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
+// assumption) numbers, same regression-pin spirit as suit_test.cc. Each
+// weapon's own cooldown/launch-speed numbers are pinned in weapon_test.cc
+// instead, against the WeaponType that fires this projectile. ---
+
+TEST(TestBallTest, MatchesChosenConstants) {
+    EXPECT_EQ(TestBall::projectileKind(), ProjectileKind::k_test_ball);
+    EXPECT_EQ(TestBall::mass(), 5.0 * kg);
+    EXPECT_EQ(TestBall::collisionVolume().radius_mm, 150.0 * mm);
+    EXPECT_EQ(TestBall::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
+    EXPECT_EQ(TestBall::restitution(), 0.9);
+    EXPECT_TRUE(TestBall::bouncesOnImpact());
+    EXPECT_EQ(TestBall::lifetime(), 3'000'000'000 * ns);
+    EXPECT_EQ(TestBall::airDragCoeff(), 2e-7 / mm);
+    EXPECT_FALSE(TestBall::hasExplosion());
+    EXPECT_EQ(TestBall::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+}
+
+TEST(ChaingunRoundTest, MatchesChosenConstants) {
+    EXPECT_EQ(ChaingunRound::projectileKind(), ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(ChaingunRound::mass(), 0.25 * kg);
+    EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
+    EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
+    EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden
+    EXPECT_FALSE(ChaingunRound::bouncesOnImpact());
+    EXPECT_EQ(ChaingunRound::lifetime(), 1'500'000'000 * ns);
+    EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8 / mm);
+    EXPECT_FALSE(ChaingunRound::hasExplosion());
+    EXPECT_EQ(ChaingunRound::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+}
+
+TEST(DiscProjectileTest, MatchesChosenConstants) {
+    EXPECT_EQ(DiscProjectile::projectileKind(), ProjectileKind::k_disc);
+    EXPECT_EQ(DiscProjectile::mass(), 6.0 * kg);
+    EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 130.0 * mm);
+    EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
+    EXPECT_EQ(DiscProjectile::restitution(), 0.0);
+    EXPECT_FALSE(DiscProjectile::bouncesOnImpact());
+    EXPECT_EQ(DiscProjectile::lifetime(), 5'000'000'000 * ns);
+    EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8 / mm);
+    EXPECT_TRUE(DiscProjectile::hasExplosion());
+    EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 3000.0 * mm);
+    EXPECT_EQ(DiscProjectile::explosionPeakImpulse(), 4'000'000.0 * kg * mm / s);
+    EXPECT_EQ(DiscProjectile::explosionPeakDamage(), 500.0);
+}
+
+TEST(GrenadeProjectileTest, MatchesChosenConstants) {
+    EXPECT_EQ(GrenadeProjectile::projectileKind(), ProjectileKind::k_grenade);
+    EXPECT_EQ(GrenadeProjectile::mass(), 1.2 * kg);
+    EXPECT_EQ(GrenadeProjectile::collisionVolume().radius_mm, 70.0 * mm);
+    EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
+    EXPECT_EQ(GrenadeProjectile::restitution(), 0.5);
+    EXPECT_TRUE(GrenadeProjectile::bouncesOnImpact());
+    EXPECT_EQ(GrenadeProjectile::lifetime(), 3'000'000'000 * ns);  // fuse() + 1s margin
+    EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
+    EXPECT_TRUE(GrenadeProjectile::hasExplosion());
+    EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 4000.0 * mm);
+    EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0 * kg * mm / s);
+    EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
+    EXPECT_EQ(GrenadeProjectile::bounceWindow(), 1'000'000'000 * ns);
+    EXPECT_EQ(GrenadeProjectile::fuse(), 2'000'000'000 * ns);
+    EXPECT_EQ(GrenadeProjectile::proximityRadiusMm(), 500.0 * mm);
+}
+
+TEST(MortarShellTest, MatchesChosenConstants) {
+    EXPECT_EQ(MortarShell::projectileKind(), ProjectileKind::k_mortar);
+    EXPECT_EQ(MortarShell::mass(), 10.0 * kg);
+    EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
+    EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
+    EXPECT_EQ(MortarShell::restitution(), 0.2);
+    EXPECT_TRUE(MortarShell::bouncesOnImpact());
+    EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuse() + 1s margin
+    EXPECT_EQ(MortarShell::airDragCoeff(), 1.5e-6 / mm);
+    EXPECT_TRUE(MortarShell::hasExplosion());
+    EXPECT_EQ(MortarShell::explosionRadiusMm(), 6000.0 * mm);
+    EXPECT_EQ(MortarShell::explosionPeakImpulse(), 10'000'000.0 * kg * mm / s);
+    EXPECT_EQ(MortarShell::explosionPeakDamage(), 1000.0);
+    EXPECT_EQ(MortarShell::bounceWindow(), 500'000'000 * ns);
+    EXPECT_EQ(MortarShell::fuse(), 20'000'000'000 * ns);
+    EXPECT_EQ(MortarShell::proximityRadiusMm(), 900.0 * mm);
+}
+
+// --- Lookup functions: must be exact pass-throughs to each CRTP class's
+// own accessors, for every ProjectileKind. ---
+
+TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
+    ProjectilePhysicsProperties const ball_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
+    EXPECT_EQ(ball_props.radius_mm, TestBall::collisionVolume().radius_mm);
+    EXPECT_EQ(ball_props.mass, TestBall::mass());
+    EXPECT_EQ(ball_props.restitution, TestBall::restitution());
+    EXPECT_EQ(ball_props.air_drag_coeff, TestBall::airDragCoeff());
+
+    ProjectilePhysicsProperties const round_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(round_props.radius_mm, ChaingunRound::collisionVolume().radius_mm);
+    EXPECT_EQ(round_props.mass, ChaingunRound::mass());
+
+    ProjectilePhysicsProperties const disc_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_disc);
+    EXPECT_EQ(disc_props.radius_mm, DiscProjectile::collisionVolume().radius_mm);
+    EXPECT_EQ(disc_props.mass, DiscProjectile::mass());
+
+    ProjectilePhysicsProperties const grenade_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_grenade);
+    EXPECT_EQ(grenade_props.radius_mm, GrenadeProjectile::collisionVolume().radius_mm);
+    EXPECT_EQ(grenade_props.mass, GrenadeProjectile::mass());
+
+    ProjectilePhysicsProperties const mortar_props =
+        physicsPropertiesForProjectile(ProjectileKind::k_mortar);
+    EXPECT_EQ(mortar_props.radius_mm, MortarShell::collisionVolume().radius_mm);
+    EXPECT_EQ(mortar_props.mass, MortarShell::mass());
+}
+
+TEST(IsSmallTest, OnlyChaingunRoundIsSmall) {
+    EXPECT_TRUE(isSmall(ProjectileKind::k_chaingun_round));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_test_ball));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_disc));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_grenade));
+    EXPECT_FALSE(isSmall(ProjectileKind::k_mortar));
+}
+
+TEST(YieldPropertiesForProjectileTest, NonExplodingKindsReportNoExplosion) {
+    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_test_ball).has_explosion);
+    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).has_explosion);
+}
+
+TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
+    ProjectileYieldProperties const disc_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_disc);
+    EXPECT_TRUE(disc_props.has_explosion);
+    EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
+    EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
+    EXPECT_EQ(disc_props.explosion_peak_damage, DiscProjectile::explosionPeakDamage());
+    EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
+    EXPECT_FALSE(disc_props.bounces_on_impact);
+
+    ProjectileYieldProperties const grenade_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    EXPECT_TRUE(grenade_props.has_explosion);
+    EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
+    EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
+    EXPECT_EQ(grenade_props.explosion_peak_damage, GrenadeProjectile::explosionPeakDamage());
+    EXPECT_TRUE(grenade_props.bounces_on_impact);
+
+    ProjectileYieldProperties const mortar_props =
+        yieldPropertiesForProjectile(ProjectileKind::k_mortar);
+    EXPECT_TRUE(mortar_props.has_explosion);
+    EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
+    EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
+    EXPECT_EQ(mortar_props.explosion_peak_damage, MortarShell::explosionPeakDamage());
+    EXPECT_TRUE(mortar_props.bounces_on_impact);
+}
+
+TEST(FusePropertiesTest, ReturnsGrenadesBounceWindowFuseAndProximityTrio) {
+    FuseProperties const fuse = fuseProperties(ProjectileKind::k_grenade);
+    EXPECT_EQ(fuse.bounce_window, 1'000'000'000 * ns);
+    EXPECT_EQ(fuse.fuse, 2'000'000'000 * ns);
+    EXPECT_EQ(fuse.proximity_radius_mm, 500.0 * mm);
+}
+
+TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
+    FuseProperties const fuse = fuseProperties(ProjectileKind::k_mortar);
+    EXPECT_EQ(fuse.bounce_window, 500'000'000 * ns);
+    EXPECT_EQ(fuse.fuse, 20'000'000'000 * ns);  // per a manual tuning pass
+    EXPECT_EQ(fuse.proximity_radius_mm, 900.0 * mm);
+}
+
+// Regression test for the bug this exact scenario triggered: a fused
+// kind's lifetime() backstop must always stay past its own fuse(),
+// however that fuse gets retuned, or isProjectileExpired silently removes
+// it (no explosion at all) before the fuse ever gets a chance to fire.
+TEST(FusePropertiesTest, LifetimeBackstopAlwaysOutlivesItsOwnFuse) {
+    EXPECT_GT(GrenadeProjectile::lifetime(), fuseProperties(ProjectileKind::k_grenade).fuse);
+    EXPECT_GT(MortarShell::lifetime(), fuseProperties(ProjectileKind::k_mortar).fuse);
+}
+
+// --- stepProjectile vs. structures ---
+
+namespace {
+StructurePrimitive wallBox(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+}  // namespace
+
+TEST(StepProjectileTest, BouncesOffAStructureWallWithRestitution) {
+    GameMap map = makeFlatGroundMap();
+    // A vertical wall box whose -x face is at x=2500.
+    map.structures.push_back(wallBox(3000, 0, 1000, 500, 2000, 2000));
+    TestBall const ball;
+
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 1000 * mm};
+    state.velocity = Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    for (int i = 0; i < 50; ++i) {
+        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+        if (state.velocity.x > 0 * mm / s && next.velocity.x < 0 * mm / s) {
+            double const ratio = static_cast<double>(next.velocity.x.numerical_value_in(mm / s)) /
+                                 -static_cast<double>(state.velocity.x.numerical_value_in(mm / s));
+            EXPECT_NEAR(ratio, ball.restitution(), 0.05);
+            return;
+        }
+        state = next;
+    }
+    FAIL() << "ball never bounced off the structure wall";
+}
+
+TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
+    GameMap map = makeFlatGroundMap();
+    map.structures.push_back(wallBox(3000, 0, 1000, 500, 2000, 2000));  // -x face at x=2500
+
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
+    state.velocity =
+        Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in a tick
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+    EXPECT_TRUE(next.should_despawn);
+    EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
+}
+
+TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
+    GameMap map = makeFlatGroundMap();
+    // Box top at z=2000, footprint x in [-2000, 2000].
+    map.structures.push_back(wallBox(0, 0, 1000, 2000, 2000, 1000));
+    double const radius_mm = asMm(TestBall{}.collisionVolume().radius_mm);
+
+    // Drop a ball onto the top and let it settle to a resting contact (the
+    // hit_t == 0 state the old snap-back froze in place).
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<Millimeters>(std::llround(2000.0 + radius_mm + 200.0)) * mm};
+    for (int i = 0; i < 80; ++i) state = stepProjectile(state, map, tickFromNanos(0));
+    double const z_settled = static_cast<double>(state.position.z.numerical_value_in(mm));
+    ASSERT_GT(z_settled, 2000.0 + radius_mm - 50.0);   // on the top, not sunk through
+    ASSERT_LT(z_settled, 2000.0 + radius_mm + 150.0);  // and not flying away (high-restitution
+                                                       // micro-bounce, as on flat ground)
+
+    // An explosion-like lateral kick: the resting contact must not freeze it --
+    // it slides across the top and off the +x edge.
+    state.velocity.x = 20'000 * (mm / s);
+    for (int i = 0; i < 60; ++i) state = stepProjectile(state, map, tickFromNanos(0));
+    EXPECT_GT(static_cast<double>(state.position.x.numerical_value_in(mm)),
+              2000.0);  // left the box footprint
+}
+
+}  // namespace
+}  // namespace unbound

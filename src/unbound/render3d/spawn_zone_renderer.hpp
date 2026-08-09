@@ -1,0 +1,77 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/world/map_data.hpp"
+
+// Spawn-zone draw pass for the 3D map-select camera. PICKER-ONLY: the pipeline
+// defeats the depth buffer (see below), so drawing it in a gameplay view would
+// paint zones through the world. The caller draws it on the map/spawn screen
+// and nowhere else.
+//
+// Owns one graphics pipeline of its own -- the ENTITY shaders (per-draw MVP +
+// one flat RGBA, lit by the shared key light) but NOT the entity depth state:
+// depth test and depth write are both off, so the fill wins against terrain and
+// structures whatever their height. That is what makes it an overlay: on a
+// multi-layer map the zone lies on the cave floor, under slabs the overview
+// camera looks straight through, and its own world height cannot save it.
+// The map-select camera is orthographic, so nothing else about the fill's depth
+// matters. Plus one vertex + one index buffer holding every
+// buildSpawnZoneFills(map) fill, uploaded once at construction -- zones are
+// static map data, so nothing here is rebuilt per frame. render() records one
+// indexed draw per zone, each with its team's own colour from
+// render/visuals.hpp's palette.
+//
+// The fill is OPAQUE by intent (a zone must be unmistakable on a whole-map
+// overview); it drapes on the ground carrying the ground's own normal, so the
+// key light still shows the relief underneath it as shading.
+//
+// Render-layer code is untyped -- no mp-units cross into render3d.
+
+namespace unbound::render3d {
+
+class SpawnZoneRenderer {
+   public:
+    // Builds + uploads the zone fills and creates the pipeline matching
+    // `color_format`/`depth_format`. A map with no spawn zones yields an empty
+    // renderer whose render() is a no-op. Throws on any GPU-object failure.
+    // `device` must outlive this renderer.
+    SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
+                      SDL_GPUTextureFormat depth_format, GameMap const& map);
+    ~SpawnZoneRenderer();
+
+    SpawnZoneRenderer(SpawnZoneRenderer const&) = delete;
+    SpawnZoneRenderer& operator=(SpawnZoneRenderer const&) = delete;
+    SpawnZoneRenderer(SpawnZoneRenderer&&) = delete;
+    SpawnZoneRenderer& operator=(SpawnZoneRenderer&&) = delete;
+
+    // Records every zone's fill into `pass`, as an overlay over whatever is
+    // already there. `mvp` is 16 floats, column-major
+    // (projection * view -- the fills are already in world space, so the
+    // entity shader's model matrix is the identity). `viewer_team` is the team
+    // doing the picking: the zones it may spawn in draw at full strength, the
+    // rest dimmed (render/visuals.hpp owns both).
+    void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
+                std::uint8_t viewer_team);
+
+   private:
+    // One zone's index range within the shared buffers, drawn with a base
+    // vertex offset (fill indices are fill-local, as in TerrainRenderer).
+    struct ZoneDraw {
+        std::uint32_t first_index = 0;
+        std::uint32_t num_indices = 0;
+        std::int32_t vertex_offset = 0;
+        std::uint8_t team_id = 0;
+    };
+
+    SDL_GPUDevice* m_device = nullptr;
+    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;
+    SDL_GPUBuffer* m_vertex_buffer = nullptr;
+    SDL_GPUBuffer* m_index_buffer = nullptr;
+    std::vector<ZoneDraw> m_zones;
+};
+
+}  // namespace unbound::render3d

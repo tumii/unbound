@@ -1,0 +1,106 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
+
+namespace unbound {
+
+// Wire-neutral event taxonomy -- one enum for all game events the server
+// reliably streams to each client.
+enum class NetEventKind : std::uint8_t {
+    k_fire = 0,
+    k_explosion = 1,
+    k_despawn = 2,
+};
+
+// A single game event in its wire-neutral form. velocity is meaningful only
+// for k_fire (launch velocity); zero otherwise.
+struct NetGameEvent {
+    NetEventKind kind = NetEventKind::k_fire;
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    ProjectileKind projectile_kind = ProjectileKind::k_test_ball;
+    Vec3Point<ExactLength> position;
+    Vec3<ExactSpeed> velocity;
+};
+
+// Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
+// vector of NetGameEvents, in fires -> explosions -> despawns order.
+[[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
+
+// --- Reliable delivery: server side ---
+
+// Holds unacked events in a ring with monotonic sequence numbers. The server
+// calls push/pushStepEvents to enqueue, unacked() to build each outgoing
+// batch (all unacked, up to a cap), and onAck() when the client acks.
+class ReliableEventSender {
+   public:
+    void push(NetGameEvent event);
+    void pushStepEvents(WorldStepEvents const& events);
+
+    // Drop ring entries with seq <= acked_seq (the client confirmed delivery).
+    void onAck(std::uint64_t acked_seq);
+
+    // The front of the ring (oldest-first), up to max_events entries.
+    [[nodiscard]] std::vector<std::pair<std::uint64_t, NetGameEvent>> unacked(
+        std::size_t max_events = k_max_ring) const;
+
+    [[nodiscard]] std::uint64_t nextSeq() const { return m_next_seq; }
+
+    // Clear the ring and reset the sequence counter -- used when a fresh client
+    // connects so it doesn't receive a backlog of pre-join events.
+    void reset();
+
+    static constexpr std::size_t k_max_ring = 4096;
+
+   private:
+    std::deque<std::pair<std::uint64_t, NetGameEvent>> m_ring;
+    std::uint64_t m_next_seq = 1;
+};
+
+// --- Reliable delivery: client side ---
+
+// Tracks the highest contiguous delivered seq, buffers out-of-order arrivals,
+// and deduplicates.
+class ReliableEventReceiver {
+   public:
+    // Ingest a batch of (seq, event) pairs (possibly out of order, with
+    // duplicates). Returns newly-delivered events in strict seq order.
+    [[nodiscard]] std::vector<NetGameEvent> ingest(
+        std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch);
+
+    // The highest contiguous seq delivered -- the value the client should ack.
+    [[nodiscard]] std::uint64_t ackSeq() const { return m_delivered_seq; }
+
+   private:
+    std::uint64_t m_delivered_seq = 0;
+    std::map<std::uint64_t, NetGameEvent> m_buffer;
+};
+
+// --- Serialization ---
+
+// Encode a batch of (seq, event) pairs into a byte payload (no message-type
+// tag; the caller prepends that).
+[[nodiscard]] std::vector<std::byte> encodeEvents(
+    std::vector<std::pair<std::uint64_t, NetGameEvent>> const& batch);
+
+// Decode a payload produced by encodeEvents. Malformed input yields an empty
+// vector, never UB.
+[[nodiscard]] std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
+    std::vector<std::byte> const& payload);
+
+// Encode / decode the event ack (client -> server: highest contiguous seq).
+[[nodiscard]] std::vector<std::byte> encodeEventAck(std::uint64_t seq);
+[[nodiscard]] std::uint64_t decodeEventAck(std::vector<std::byte> const& payload);
+
+}  // namespace unbound

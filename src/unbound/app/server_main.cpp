@@ -1,0 +1,70 @@
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <string>
+#include <vector>
+
+#include "src/unbound/app/cli_args.hpp"
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/platform/paths.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// `unbound-server`: the dedicated authoritative server as its own executable --
+// the same runDedicatedServer the client's --serve mode runs, with no SDL,
+// ImGui or shader anywhere in its link. Config and map resolve exactly as the
+// client resolves them, so a server tree is the client tree minus the window.
+int main(int argc, char** argv) {
+    // A bootstrap parse just for the flags needed before the config loads; the
+    // real one below needs config.net_port as its default port.
+    unbound::app::NetConfig const early_args = unbound::app::parseNetConfig(argc, argv, 0);
+
+    std::string config_dir = early_args.config_dir;
+    if (config_dir.empty()) {
+        char const* const env_dir = std::getenv("UNBOUND_CONFIG_DIR");
+        config_dir = (env_dir != nullptr && env_dir[0] != '\0')
+                         ? env_dir
+                         : unbound::platform::resolveRuntimePath("configs");
+    }
+    std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
+    if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
+
+    if (early_args.config_name.has_value()) {
+        std::string const& name = *early_args.config_name;
+        if (unbound::writeActiveSelectionForName(config_dir, name)) {
+            std::printf("[config] --config %s -> active.cfg (all domains)\n", name.c_str());
+        } else {
+            std::printf("[config] --config '%s' is not a valid config name -- ignoring\n",
+                        name.c_str());
+        }
+    }
+
+    std::vector<std::string> config_warnings;
+    unbound::GameConfig const config =
+        unbound::loadGameConfigFromDomains(config_dir, &config_warnings);
+    for (std::string const& warning : config_warnings) {
+        std::printf("[config] %s\n", warning.c_str());
+    }
+
+    std::string const map_path = unbound::platform::resolveRuntimePath(config.map_path);
+    unbound::GameMap map;
+    try {
+        map = unbound::loadMap(map_path);
+    } catch (std::exception const& e) {
+        std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
+        std::printf("Expected a maps/ directory beside the executable or in the working dir.\n");
+        return 1;
+    }
+    std::printf("[server] map '%s'\n", map_path.c_str());
+
+    unbound::app::NetConfig const args =
+        unbound::app::parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
+    unbound::MovementConstraint const session_constraint =
+        config.server_clamp == "y0" ? unbound::clampedTo(unbound::Slice{}) : unbound::freeHeading();
+
+    unbound::runDedicatedServer(
+        &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
+        args.port, session_constraint, unbound::modeRulesFromConfig(config), config.respawn_delay_s,
+        config.bot_teams != 0);
+    return 0;  // unreachable: runDedicatedServer runs until the process is killed
+}

@@ -1,0 +1,276 @@
+#include "src/unbound/serve/config_server.hpp"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <thread>
+
+#include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
+
+// The browser config panel, driven by a raw HTTP client: GET the config text,
+// POST an edit (typos reported, file written), POST /start ends serving --
+// the exact flow the embedded page's JS performs.
+namespace unbound {
+namespace {
+
+// One request against 127.0.0.1:port; returns the full response (or nullopt).
+std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
+                                       std::string const& target, std::string const& body = {}) {
+    int const fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return std::nullopt;
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
+        ::close(fd);
+        return std::nullopt;
+    }
+    std::ostringstream request;
+    request << method << " " << target << " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            << "Content-Length: " << body.size() << "\r\n\r\n"
+            << body;
+    std::string const text = request.str();
+    if (::send(fd, text.data(), text.size(), 0) != static_cast<ssize_t>(text.size())) {
+        ::close(fd);
+        return std::nullopt;
+    }
+    std::string response;
+    char buf[4096];
+    for (;;) {
+        ssize_t const n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;  // Connection: close -- EOF ends the response
+        response.append(buf, static_cast<std::size_t>(n));
+    }
+    ::close(fd);
+    return response;
+}
+
+std::string tempConfigDir(char const* name) {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    std::string const dir = std::string(tmp != nullptr ? tmp : "/tmp") + "/" + name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    return dir;
+}
+
+TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
+    std::string const config_dir = tempConfigDir("config_server_test_dir");
+
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    // Launcher records every start action instead of playing; the panel keeps
+    // serving until it's quit.
+    std::vector<StartAction> launched;
+    std::thread serve_thread([&] {
+        server->servePanel(config_dir, [&](StartAction const& action) {
+            launched.push_back(action);
+            return "launched (test)";
+        });
+    });
+
+    // The page itself, with its tabs.
+    auto const page = httpRequest(port, "GET", "/");
+    ASSERT_TRUE(page.has_value());
+    EXPECT_NE(page->find("200 OK"), std::string::npos);
+    for (char const* tab : {"player", "settings", "hud", "input", "loadouts", "play", "serve"}) {
+        EXPECT_NE(page->find(tab), std::string::npos) << "missing tab: " << tab;
+    }
+
+    // No file yet: GET /config serves the serialized defaults.
+    auto const defaults = httpRequest(port, "GET", "/config");
+    ASSERT_TRUE(defaults.has_value());
+    EXPECT_NE(defaults->find("player_name = player"), std::string::npos);
+
+    // GET /schema: the same descriptor table the UI renders itself from --
+    // one field per key, typed, with its constraints and default.
+    auto const schema = httpRequest(port, "GET", "/schema");
+    ASSERT_TRUE(schema.has_value());
+    EXPECT_NE(schema->find("200 OK"), std::string::npos);
+    EXPECT_NE(schema->find("application/json"), std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"window_width")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("kind":"int")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("min":320,"max":16384,"default":1280)"), std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"player_color","section":"player","kind":"color")"),
+              std::string::npos);
+    EXPECT_NE(schema->find(R"("default":"#4CCC7F")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"render_mode")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("kind":"enum")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("choices":["2d","3d"])"), std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"bind_jump","section":"input","kind":"keybind")"),
+              std::string::npos);
+    // The input domain carries non-key settings too, min/max included so the
+    // browser renders them as bounded number inputs.
+    EXPECT_NE(schema->find(R"("key":"mouse_dpi","section":"input","kind":"int",)"
+                           R"("min":100,"max":32000,"default":800)"),
+              std::string::npos);
+    EXPECT_NE(schema->find(R"("key":"mouse_cm_per_360","section":"input","kind":"double",)"
+                           R"("min":1,"max":200,"default":30)"),
+              std::string::npos);
+    EXPECT_NE(schema->find(R"("default":"Up, Left Ctrl")"), std::string::npos);
+
+    // Save an edit (with one typo: the warning must come back, and the file
+    // must be written regardless -- load warns-and-defaults on the bad key).
+    std::string const edited =
+        "player_name = Config Panel Enjoyer\n"
+        "window_width = enormous\n";
+    auto const saved = httpRequest(port, "POST", "/config", edited);
+    ASSERT_TRUE(saved.has_value());
+    EXPECT_NE(saved->find("saved"), std::string::npos);
+    EXPECT_NE(saved->find("window_width"), std::string::npos);  // the typo warning
+
+    // POST /config splits the edit across the six active (here: "default")
+    // domain files; the merged view round-trips through the normal loader.
+    GameConfig const loaded = loadGameConfigFromDomains(config_dir);
+    EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
+    EXPECT_EQ(loaded.window_width, 1280);  // typo kept the default
+
+    // Unknown endpoint is a 404, not a crash; a garbage start action is a 400
+    // that keeps the panel serving.
+    auto const missing = httpRequest(port, "GET", "/nope");
+    ASSERT_TRUE(missing.has_value());
+    EXPECT_NE(missing->find("404"), std::string::npos);
+    auto const bad_start = httpRequest(port, "POST", "/start", "fly me to the moon");
+    ASSERT_TRUE(bad_start.has_value());
+    EXPECT_NE(bad_start->find("400"), std::string::npos);
+
+    // The Play tab's server query against a dead port comes back "offline"
+    // (nobody answers the k_server_info_request), not an error or a hang.
+    auto const query = httpRequest(port, "POST", "/query", "127.0.0.1:9");
+    ASSERT_TRUE(query.has_value());
+    EXPECT_NE(query->find("offline"), std::string::npos);
+
+    // A start action launches a child but the panel KEEPS serving -- so we can
+    // fire several from one session (dedicated server, then join it twice).
+    auto const serve = httpRequest(port, "POST", "/start", "serve");
+    ASSERT_TRUE(serve.has_value());
+    EXPECT_NE(serve->find("launched (test)"), std::string::npos);
+    (void)httpRequest(port, "POST", "/start", "connect 10.1.2.3:7878");
+    (void)httpRequest(port, "POST", "/start", "connect 10.1.2.3:7878");
+
+    // Quitting ends the serve loop.
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    EXPECT_NE(quit->find("panel closed"), std::string::npos);
+    serve_thread.join();
+
+    ASSERT_EQ(launched.size(), 3u);
+    EXPECT_EQ(launched[0].mode, StartAction::Mode::k_serve);
+    EXPECT_EQ(launched[1].mode, StartAction::Mode::k_connect);
+    EXPECT_EQ(launched[1].address, "10.1.2.3:7878");
+    EXPECT_EQ(launched[2].mode, StartAction::Mode::k_connect);
+}
+
+// Runs `body` against a freshly bound panel over `config_dir`, then quits it
+// -- the shared setup for the per-domain endpoint tests below, which don't
+// need the full browser-flow test's server/query/start choreography.
+void withPanel(std::string const& config_dir, std::function<void(std::uint16_t port)> const& body) {
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::thread serve_thread([&] {
+        server->servePanel(config_dir, [](StartAction const&) { return "launched (test)"; });
+    });
+    body(port);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+}
+
+TEST(ConfigServerTest, GetConfigsListsDiscoveredNamesPerDomain) {
+    std::string const config_dir = tempConfigDir("config_server_test_configs_list");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const listing = httpRequest(port, "GET", "/configs");
+        ASSERT_TRUE(listing.has_value());
+        EXPECT_NE(listing->find("200 OK"), std::string::npos);
+        EXPECT_NE(listing->find("application/json"), std::string::npos);
+        // Every domain is present with at least "default", even before
+        // anything has been saved -- discoverConfigNames always includes it.
+        for (char const* domain : {"graphics", "input", "player", "server", "hud", "loadouts"}) {
+            EXPECT_NE(listing->find(std::string("\"") + domain + "\":["), std::string::npos)
+                << "missing domain: " << domain;
+        }
+        EXPECT_NE(listing->find("\"default\""), std::string::npos);
+    });
+}
+
+TEST(ConfigServerTest, NamedDomainConfigRoundTripsSaveAndRead) {
+    std::string const config_dir = tempConfigDir("config_server_test_named_roundtrip");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "bind_jump = F1, \nbind_ski = F2, \n";
+        auto const saved = httpRequest(port, "POST", "/configs/input/myname", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+
+        // The name now shows up in the domain's discovery list.
+        auto const listing = httpRequest(port, "GET", "/configs");
+        ASSERT_TRUE(listing.has_value());
+        EXPECT_NE(listing->find("\"myname\""), std::string::npos);
+
+        // GET reads back the exact text just written.
+        auto const read_back = httpRequest(port, "GET", "/configs/input/myname");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        EXPECT_NE(read_back->find("bind_jump = F1"), std::string::npos);
+
+        // Selecting it as active and loading the merged view carries the value.
+        auto const active = httpRequest(port, "POST", "/configs/active", "input = myname\n");
+        ASSERT_TRUE(active.has_value());
+        EXPECT_NE(active->find("200 OK"), std::string::npos);
+        GameConfig const merged = loadGameConfigFromDomains(config_dir);
+        EXPECT_EQ(merged.bind_jump.primary, "F1");
+
+        // A name that fails the grammar, or an unknown domain, or a name
+        // that was never saved, all 404 rather than crash.
+        auto const bad_name = httpRequest(port, "GET", "/configs/input/Bad_Name!");
+        ASSERT_TRUE(bad_name.has_value());
+        EXPECT_NE(bad_name->find("404"), std::string::npos);
+        auto const bad_domain = httpRequest(port, "GET", "/configs/nonsense/myname");
+        ASSERT_TRUE(bad_domain.has_value());
+        EXPECT_NE(bad_domain->find("404"), std::string::npos);
+        auto const never_saved = httpRequest(port, "GET", "/configs/input/neverexisted");
+        ASSERT_TRUE(never_saved.has_value());
+        EXPECT_NE(never_saved->find("404"), std::string::npos);
+    });
+}
+
+TEST(ConfigServerTest, PostNamedDomainConfigRejectsCrossDomainKeyWith400) {
+    std::string const config_dir = tempConfigDir("config_server_test_cross_domain");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        // window_width belongs to "graphics", not "input" -- a hard error.
+        auto const rejected =
+            httpRequest(port, "POST", "/configs/input/myname", "window_width = 999\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("400"), std::string::npos);
+        EXPECT_NE(rejected->find("window_width"), std::string::npos);
+
+        // Rejected: nothing was written.
+        auto const read_back = httpRequest(port, "GET", "/configs/input/myname");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("404"), std::string::npos);
+    });
+}
+
+}  // namespace
+}  // namespace unbound

@@ -1,0 +1,949 @@
+#include "src/unbound/physics/volume_contact.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The volume doctrine's contact rules, pinned on the geometric fundamentals
+// (testing/map_fixtures.hpp) rather than on coordinates of a shipped map.
+namespace unbound {
+namespace {
+
+// --- fixture geometry, named -------------------------------------------------
+
+// flatSlabWithShaft: floor / slab underside / slab top, one round shaft.
+constexpr double k_slab_floor_mm = 0.0;
+constexpr double k_slab_ceiling_mm = 3000.0;
+constexpr double k_slab_top_mm = 4000.0;
+constexpr double k_slab_shaft_radius_mm = 3000.0;
+// Well clear of the shaft, on a fixture that spans +-8 m.
+constexpr double k_solid_x_mm = -6000.0;
+constexpr double k_solid_y_mm = -6000.0;
+
+// halfHeightDivider: a 5 m cavern split by a solid wall region along y == 0.
+constexpr double k_divider_half_width_mm = 200.0;
+constexpr double k_divider_top_mm = 2500.0;
+
+double lightRadiusMm() { return LightSuit::collisionVolume().radiusMm().numerical_value_in(mm); }
+MilliMeterF64 lightHeight() { return LightSuit::collisionVolume().heightMm(); }
+
+FootprintDisc discAt(double x_mm, double y_mm, double radius_mm = 0.0) {
+    return FootprintDisc{x_mm * mm, y_mm * mm, radius_mm * mm};
+}
+
+PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
+    PlayerState s;
+    s.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                        exactLengthFromMm(std::llround(y_mm)),
+                                        exactLengthFromMm(std::llround(z_mm))};
+    s.prev_position = s.position;
+    s.energy = LightSuit::energyMax();
+    return s;
+}
+
+void setVelocity(PlayerState& agent, double vx, double vy, double vz) {
+    agent.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx)) * (mm / s),
+                                      static_cast<std::int64_t>(std::llround(vy)) * (mm / s),
+                                      static_cast<std::int64_t>(std::llround(vz)) * (mm / s)};
+}
+
+double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+
+PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
+    return step<LightSuit>(s, input, map, LightSuit{}, freeHeading());
+}
+
+ProjectileState makeProjectile(ProjectileKind kind, double x_mm, double y_mm, double z_mm,
+                               double vz_mm_per_s) {
+    ProjectileState p;
+    p.id = 1;
+    p.owner = 99;
+    p.kind = kind;
+    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                        exactLengthFromMm(std::llround(y_mm)),
+                                        exactLengthFromMm(std::llround(z_mm))};
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s),
+                                  static_cast<std::int64_t>(std::llround(vz_mm_per_s)) * (mm / s)};
+    return p;
+}
+
+// Varied heights and tilted normals on a single region-free layer: a bilinear
+// blend is distinguishable from any nearest-cell or reordered arithmetic, which
+// is what the terrain bit-identity pin needs.
+GameMap makeTerrainMap() {
+    constexpr std::uint32_t k_grid = 7;
+    constexpr std::size_t k_cells = k_grid * k_grid;
+    GameMap map;
+    map.cell_size_m = 4.0;
+    map.width_m = (k_grid - 1) * map.cell_size_m;
+    map.depth_m = map.width_m;
+    MapLayer layer;
+    layer.grid_width = k_grid;
+    layer.grid_height = k_grid;
+    layer.heights_m.resize(k_cells);
+    layer.normals_xyz_m.assign(k_cells * 3, 0.0f);
+    for (std::size_t i = 0; i < k_cells; ++i) {
+        layer.heights_m[i] =
+            static_cast<float>(0.41 * static_cast<double>(i) - 0.17 * static_cast<double>(i % 3));
+        double const nx = 0.11 * static_cast<double>(i % 5) - 0.22;
+        double const ny = 0.09 * static_cast<double>(i % 7) - 0.27;
+        double const len = std::sqrt(nx * nx + ny * ny + 1.0);
+        layer.normals_xyz_m[i * 3 + 0] = static_cast<float>(nx / len);
+        layer.normals_xyz_m[i * 3 + 1] = static_cast<float>(ny / len);
+        layer.normals_xyz_m[i * 3 + 2] = static_cast<float>(1.0 / len);
+    }
+    map.layers.push_back(std::move(layer));
+    return map;
+}
+
+// --- terrain-only invariance -------------------------------------------------
+
+// The one non-negotiable: on a region-free single-layer map the classification
+// the sim consumes IS the layer-0 heightfield sample, bit for bit, at every
+// position, every body height and every footprint radius. One layer also never
+// yields a ceiling, so no new clamp can ever fire.
+TEST(VolumeContactTerrain, GroundIsSampleGroundBitExactAndNeverHasACeiling) {
+    GameMap const map = makeTerrainMap();
+    std::vector<double> const axis = {-40'000.0, -12'000.0, -11'999.9, -9000.0,  -4000.0,
+                                      -1777.5,   -1.0,      0.0,       0.5,      1234.5,
+                                      6000.0,    9333.25,   11'999.5,  12'000.0, 40'000.0};
+    std::vector<double> const z_offsets = {-50'000.0, -1000.0, -1.0, 0.0, 1.0, 1000.0, 50'000.0};
+    for (double const x : axis) {
+        for (double const y : axis) {
+            GroundSample const expected = sampleGround(map, x * mm, y * mm);
+            for (double const dz : z_offsets) {
+                MilliMeterF64 const z = expected.height_mm + dz * mm;
+                for (double const radius : {0.0, lightRadiusMm()}) {
+                    VolumeContact const contact =
+                        classifyVolumeContact(map, discAt(x, y, radius), z);
+                    ASSERT_TRUE(contact.ground.has_value()) << x << ", " << y << ", dz " << dz;
+                    EXPECT_EQ(contact.ground->height_mm.numerical_value_in(mm),
+                              expected.height_mm.numerical_value_in(mm))
+                        << x << ", " << y << ", dz " << dz;
+                    EXPECT_EQ(contact.ground->normal.x, expected.normal_x) << x << ", " << y;
+                    EXPECT_EQ(contact.ground->normal.y, expected.normal_y) << x << ", " << y;
+                    EXPECT_EQ(contact.ground->normal.z, expected.normal_z) << x << ", " << y;
+                    EXPECT_FALSE(contact.ceiling.has_value()) << x << ", " << y << ", dz " << dz;
+                }
+            }
+        }
+    }
+}
+
+// The gate the whole plan rests on: a region-free map has no analytic boundary,
+// so the sweep, the push-out and the region half of the support classification
+// provably never fire on plain terrain.
+TEST(VolumeContactTerrain, RegionFreeMapsHaveNoBoundaryGeometryAnywhere) {
+    GameMap const map = makeTerrainMap();
+    EXPECT_FALSE(mapHasRegionBoundaries(map));
+    std::vector<double> const axis = {-40'000.0, -12'000.0, -4000.0, -1.0, 0.0, 3333.0, 12'000.0};
+    for (double const x : axis) {
+        for (double const y : axis) {
+            for (double const z : {-5000.0, 0.0, 5000.0}) {
+                FootprintCylinder const cylinder = bodyCylinder(
+                    Vec3<Length>{x * mm, y * mm, z * mm}, lightRadiusMm() * mm, lightHeight());
+                EXPECT_TRUE(boundaryPushOuts(map, cylinder).empty());
+                EXPECT_FALSE(sweepBoundaries(map, cylinder, 40'000.0 * mm, 40'000.0 * mm).hit);
+                EXPECT_FALSE(classifyFaceSupport(map, Vec3<Length>{x * mm, y * mm, z * mm},
+                                                 LightSuit::collisionVolume(), /*ski_held=*/true,
+                                                 FaceAttachState{true, true},
+                                                 /*allow_region=*/true)
+                                 .supported);
+            }
+        }
+    }
+}
+
+// --- classification across intervals -----------------------------------------
+
+TEST(VolumeContactColumn, GroundIsTheBearingIntervalTopAndCeilingTheOneAbove) {
+    GameMap const map = flatSlabWithShaft();
+
+    VolumeContact const in_cave =
+        classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm), 2000.0 * mm);
+    ASSERT_TRUE(in_cave.ground.has_value());
+    EXPECT_DOUBLE_EQ(in_cave.ground->height_mm.numerical_value_in(mm), k_slab_floor_mm);
+    EXPECT_DOUBLE_EQ(in_cave.ground->normal.z, 1.0);
+    ASSERT_TRUE(in_cave.ceiling.has_value());
+    EXPECT_DOUBLE_EQ(in_cave.ceiling->height_mm.numerical_value_in(mm), k_slab_ceiling_mm);
+    // A ceiling's baked up normal arrives turned to face the body beneath it.
+    EXPECT_DOUBLE_EQ(in_cave.ceiling->normal.z, -1.0);
+
+    VolumeContact const on_top =
+        classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm), k_slab_top_mm * mm);
+    ASSERT_TRUE(on_top.ground.has_value());
+    EXPECT_DOUBLE_EQ(on_top.ground->height_mm.numerical_value_in(mm), k_slab_top_mm);
+    EXPECT_FALSE(on_top.ceiling.has_value());
+}
+
+// Inside the shaft the slab interval is gone entirely, so there is only the
+// floor and open sky above it.
+TEST(VolumeContactColumn, ShaftColumnHasNoSupportAboveTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    VolumeContact const shaft = classifyVolumeContact(map, discAt(0.0, 0.0), k_slab_top_mm * mm);
+    ASSERT_TRUE(shaft.ground.has_value());
+    EXPECT_DOUBLE_EQ(shaft.ground->height_mm.numerical_value_in(mm), k_slab_floor_mm);
+    EXPECT_FALSE(shaft.ceiling.has_value());
+}
+
+// Decision 2 of the volume doctrine, and the long-standing "a body already
+// inside solid geometry cannot be classified out of it" defect: z strictly
+// inside an interval resolves along the LEAST-PENETRATION direction -- out of
+// whichever bound is nearer -- so a body is never translated the whole
+// thickness of the rock it barely entered. A tie leaves by the top.
+TEST(VolumeContactColumn, AnEmbeddedBodyResolvesOutAlongTheNearerBound) {
+    GameMap const map = flatSlabWithShaft();
+    double const mid_slab_mm = 0.5 * (k_slab_ceiling_mm + k_slab_top_mm);
+    VolumeContact const middle =
+        classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm), mid_slab_mm * mm);
+    ASSERT_TRUE(middle.ground.has_value());
+    EXPECT_DOUBLE_EQ(middle.ground->height_mm.numerical_value_in(mm), k_slab_top_mm);
+    EXPECT_GT(middle.ground->normal.z, 0.0);
+
+    // A hair under the top: up, by a hair.
+    VolumeContact const high =
+        classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm), (k_slab_top_mm - 1.0) * mm);
+    ASSERT_TRUE(high.ground.has_value());
+    EXPECT_DOUBLE_EQ(high.ground->height_mm.numerical_value_in(mm), k_slab_top_mm);
+
+    // A hair inside the UNDERSIDE: the way out is back down, so the support is
+    // the floor below and the slab's own underside is the ceiling that presses
+    // the body out. The old rule lifted this body the slab's whole thickness.
+    VolumeContact const low = classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm),
+                                                    (k_slab_ceiling_mm + 1.0) * mm);
+    ASSERT_TRUE(low.ground.has_value());
+    EXPECT_DOUBLE_EQ(low.ground->height_mm.numerical_value_in(mm), k_slab_floor_mm);
+    ASSERT_TRUE(low.ceiling.has_value());
+    EXPECT_DOUBLE_EQ(low.ceiling->height_mm.numerical_value_in(mm), k_slab_ceiling_mm);
+}
+
+// Driven through step(): the body really is moved out over a few ticks rather
+// than merely classified differently, each way along the nearer bound.
+TEST(VolumeContactStep, ABodyEmbeddedInASlabIsPushedOutOntoItsTop) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state =
+        makeAgent(k_solid_x_mm, k_solid_y_mm, 0.5 * (k_slab_ceiling_mm + k_slab_top_mm));
+    for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
+    EXPECT_NEAR(zMm(state), k_slab_top_mm, 2.0);
+    EXPECT_TRUE(state.grounded);
+}
+
+TEST(VolumeContactStep, ABodyBarelyInsideASlabsUndersideDropsOutBeneathIt) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_ceiling_mm + 1.0);
+    for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
+    EXPECT_NEAR(zMm(state), k_slab_floor_mm, 2.0);
+    EXPECT_TRUE(state.grounded);
+}
+
+// Under everything in the column, the face above resolves the body back out --
+// the same rule, since bedrock is just the interval it is embedded in.
+TEST(VolumeContactColumn, BelowEverythingResolvesAgainstTheSurfaceAbove) {
+    GameMap const map = flatSlabWithShaft();
+    VolumeContact const under = classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm),
+                                                      (k_slab_floor_mm - 500.0) * mm);
+    ASSERT_TRUE(under.ground.has_value());
+    EXPECT_DOUBLE_EQ(under.ground->height_mm.numerical_value_in(mm), k_slab_floor_mm);
+    EXPECT_DOUBLE_EQ(under.ground->normal.z, 1.0);
+    ASSERT_TRUE(under.ceiling.has_value());
+    EXPECT_DOUBLE_EQ(under.ceiling->height_mm.numerical_value_in(mm), k_slab_ceiling_mm);
+}
+
+// A converging cavern is a shrinking interval and nothing else: while it is
+// open the pair is ordinary; where the ceiling has landed on the floor the two
+// intervals have merged and the column is rock straight through, with no
+// ceiling left to report.
+TEST(VolumeContactColumn, ConvergingGapLosesItsCeilingWhereItClosesShut) {
+    GameMap const map = convergingGap();
+    VolumeContact const open = classifyVolumeContact(map, discAt(-6000.0, 0.0), 0.0 * mm);
+    ASSERT_TRUE(open.ground.has_value());
+    EXPECT_NEAR(open.ground->height_mm.numerical_value_in(mm), 0.0, 1e-6);
+    ASSERT_TRUE(open.ceiling.has_value());
+    EXPECT_GT(open.ceiling->height_mm.numerical_value_in(mm), 0.0);
+    EXPECT_LT(open.ceiling->normal.z, 0.0);
+
+    VolumeContact const closed = classifyVolumeContact(map, discAt(8000.0, 0.0), 0.0 * mm);
+    EXPECT_FALSE(closed.ceiling.has_value());
+}
+
+// --- the sim on a multi-interval map -----------------------------------------
+
+TEST(VolumeContactStep, BodyRestsOnTheSlabTopInsteadOfFallingToTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_top_mm + 1500.0);
+    for (int t = 0; t < 300; ++t) state = stepAgent(state, PlayerInputState{}, map);
+    EXPECT_NEAR(zMm(state), k_slab_top_mm, 2.0);
+    EXPECT_TRUE(state.grounded);
+}
+
+TEST(VolumeContactStep, BodyOverTheShaftFallsThroughToTheFloor) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(0.0, 0.0, k_slab_top_mm + 1500.0);
+    bool passed_the_slab = false;
+    for (int t = 0; t < 300; ++t) {
+        state = stepAgent(state, PlayerInputState{}, map);
+        passed_the_slab = passed_the_slab || zMm(state) < k_slab_ceiling_mm;
+    }
+    EXPECT_TRUE(passed_the_slab);
+    EXPECT_NEAR(zMm(state), k_slab_floor_mm, 2.0);
+    EXPECT_TRUE(state.grounded);
+}
+
+TEST(VolumeContactStep, JettingBodyBonksItsHeadOnTheSlabUnderside) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(k_solid_x_mm, k_solid_y_mm, k_slab_floor_mm);
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.jump_key_held = true;
+
+    double const head_room_mm = k_slab_ceiling_mm - lightHeight().numerical_value_in(mm);
+    double highest_mm = zMm(state);
+    for (int t = 0; t < 200; ++t) {
+        state = stepAgent(state, input, map);
+        highest_mm = std::max(highest_mm, zMm(state));
+        ASSERT_LE(zMm(state), head_room_mm + 1.0) << "rose through the ceiling at tick " << t;
+    }
+    EXPECT_NEAR(highest_mm, head_room_mm, 2.0);
+}
+
+// The same jets up the shaft, where the slab interval does not exist: nothing
+// to bonk, so the body climbs out of the top.
+TEST(VolumeContactStep, JettingUpTheShaftIsNotBlocked) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(0.0, 0.0, k_slab_floor_mm);
+    PlayerInputState input;
+    input.jet_modifier_held = true;
+    input.jump_key_held = true;
+    double highest_mm = zMm(state);
+    for (int t = 0; t < 200; ++t) {
+        state = stepAgent(state, input, map);
+        highest_mm = std::max(highest_mm, zMm(state));
+    }
+    EXPECT_GT(highest_mm, k_slab_top_mm);
+}
+
+// --- region boundaries as walls ----------------------------------------------
+
+// The curved shaft wall holds at every speed, including one that would cross
+// the whole shaft in a single tick -- the tunnelling guard on the closed-form
+// sweep.
+TEST(VolumeContactBoundary, LateralMotionOutOfTheShaftIsBlockedAtEverySpeed) {
+    GameMap const map = flatSlabWithShaft();
+    double const limit_mm = k_slab_shaft_radius_mm - lightRadiusMm();
+    for (double const speed : {2000.0, 40'000.0, 400'000.0}) {
+        PlayerState state = makeAgent(0.0, 0.0, k_slab_ceiling_mm + 500.0);
+        setVelocity(state, speed, 0.0, 0.0);
+        PlayerInputState hover;
+        hover.jet_modifier_held = true;
+        double furthest_mm = 0.0;
+        for (int t = 0; t < 40; ++t) {
+            state.energy = LightSuit::energyMax();
+            state = stepAgent(state, hover, map);
+            furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
+        }
+        EXPECT_LE(furthest_mm, limit_mm + 1.0) << "at " << speed << " mm/s";
+    }
+}
+
+// The shaft is round, so it must hold on a diagonal exactly as on an axis --
+// the seam a per-cell wall panel could never close.
+TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
+    GameMap const map = flatSlabWithShaft();
+    double const limit_mm = k_slab_shaft_radius_mm - lightRadiusMm();
+    for (int spoke = 0; spoke < 16; ++spoke) {
+        double const angle = spoke * 22.5 * M_PI / 180.0;
+        PlayerState state = makeAgent(0.0, 0.0, k_slab_ceiling_mm + 500.0);
+        setVelocity(state, std::cos(angle) * 30'000.0, std::sin(angle) * 30'000.0, 0.0);
+        PlayerInputState hover;
+        hover.jet_modifier_held = true;
+        double furthest_mm = 0.0;
+        for (int t = 0; t < 40; ++t) {
+            state.energy = LightSuit::energyMax();
+            state = stepAgent(state, hover, map);
+            furthest_mm = std::max(furthest_mm, std::hypot(xMm(state), yMm(state)));
+        }
+        EXPECT_LE(furthest_mm, limit_mm + 1.0) << "heading " << spoke * 22.5;
+    }
+}
+
+// A round crossing the shaft buries itself in the rim instead of flying through
+// solid rock -- fired fast enough to clear the whole opening in one tick.
+TEST(VolumeContactBoundary, RoundStopsAgainstAShaftWall) {
+    GameMap const map = flatSlabWithShaft();
+    ProjectileState state =
+        makeProjectile(ProjectileKind::k_test_ball, -2000.0, 0.0, k_slab_ceiling_mm + 500.0, 0.0);
+    state.velocity = Vec3<ExactSpeed>{300'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    double const radius_mm = TestBall::collisionVolume().radiusMm().numerical_value_in(mm);
+    double furthest_mm = -2000.0;
+    for (int t = 0; t < 30; ++t) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        furthest_mm = std::max(furthest_mm, static_cast<double>(toMillimeters(state.position.x)));
+    }
+    EXPECT_LE(furthest_mm, k_slab_shaft_radius_mm - radius_mm + 1.0);
+}
+
+// The payoff: holding ski against a shaft wall makes it the stand/ski surface.
+// Releasing ski drops it -- a vertical face is never standable.
+TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state =
+        makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_ceiling_mm + 500.0);
+    PlayerInputState ski;
+    ski.ski_key_held = true;
+
+    state = stepAgent(state, ski, map);
+    EXPECT_TRUE(state.wall_supported);
+    EXPECT_TRUE(state.grounded);
+    EXPECT_FALSE(state.structure_supported);
+    EXPECT_NEAR(state.attach_normal.x, -1.0, 1e-2);
+    EXPECT_NEAR(state.attach_normal.z, 0.0, 1e-3);
+
+    state = stepAgent(state, PlayerInputState{}, map);
+    EXPECT_FALSE(state.wall_supported);
+    EXPECT_FALSE(state.grounded);
+}
+
+// A floor underfoot outranks a boundary beside it: standing on the shaft's own
+// floor with ski held rides the floor, not the wall.
+TEST(VolumeContactBoundary, GroundUnderfootOutranksABoundaryBesideIt) {
+    GameMap const map = flatSlabWithShaft();
+    PlayerState state = makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_floor_mm);
+    PlayerInputState ski;
+    ski.ski_key_held = true;
+    state = stepAgent(state, ski, map);
+    EXPECT_FALSE(state.wall_supported);
+    EXPECT_TRUE(state.grounded);
+}
+
+// Attach and detach distances are a band, not a knife-edge: a gap between them
+// holds a ride that is already on but never starts a fresh one. Region walls
+// now share the structure constants, so this is pinned against them directly.
+TEST(VolumeContactBoundary, AttachAndDetachDistancesAreAHysteresisBand) {
+    GameMap const map = flatSlabWithShaft();
+    auto const at_gap = [&](double gap_mm, bool was_attached) {
+        Vec3<Length> const feet{(k_slab_shaft_radius_mm - lightRadiusMm() - gap_mm) * mm, 0.0 * mm,
+                                (k_slab_ceiling_mm + 500.0) * mm};
+        return classifyFaceSupport(map, feet, LightSuit::collisionVolume(), /*ski_held=*/true,
+                                   FaceAttachState{false, was_attached}, /*allow_region=*/true);
+    };
+    ASSERT_LT(k_support_attach_mm, k_support_detach_mm);
+    double const inside_the_band = 0.5 * (k_support_attach_mm + k_support_detach_mm);
+
+    EXPECT_TRUE(at_gap(0.5 * k_support_attach_mm, false).supported);
+    EXPECT_FALSE(at_gap(inside_the_band, false).supported);
+    EXPECT_TRUE(at_gap(inside_the_band, true).supported);
+    EXPECT_FALSE(at_gap(2.0 * k_support_detach_mm, true).supported);
+}
+
+// Walking never stands on a boundary, however close: a region boundary is
+// vertical, so it can never pass the walkable-slope cutoff.
+TEST(VolumeContactBoundary, WalkingNeverStandsOnABoundary) {
+    GameMap const map = flatSlabWithShaft();
+    Vec3<Length> const touching{(k_slab_shaft_radius_mm - lightRadiusMm()) * mm, 0.0 * mm,
+                                (k_slab_ceiling_mm + 500.0) * mm};
+    for (bool const was_attached : {false, true}) {
+        EXPECT_FALSE(classifyFaceSupport(map, touching, LightSuit::collisionVolume(),
+                                         /*ski_held=*/false, FaceAttachState{false, was_attached},
+                                         /*allow_region=*/true)
+                         .supported);
+    }
+}
+
+// A body resting exactly on a region's own top must not read as being inside
+// it: without bodyCylinder's rest-tolerance inset the push-out would shove a
+// body standing on the divider sideways off it every tick.
+TEST(VolumeContactBoundary, StandingOnARegionTopIsNotInsideIt) {
+    GameMap const map = halfHeightDivider();
+    FootprintCylinder const cylinder =
+        bodyCylinder(Vec3<Length>{0.0 * mm, 0.0 * mm, k_divider_top_mm * mm}, lightRadiusMm() * mm,
+                     lightHeight());
+    EXPECT_TRUE(boundaryPushOuts(map, cylinder).empty());
+}
+
+// --- the pinch constraint -----------------------------------------------------
+
+// convergingGap's ceiling falls linearly from 5 m at the west edge to the floor
+// at the east: the column where a body of `body_height_mm` stops fitting.
+double convergingPinchXMm(double body_height_mm) {
+    return 16'000.0 * (1.0 - body_height_mm / 5000.0) - 8000.0;
+}
+
+// The depth is the interval pair's own arithmetic, read off the layers so it
+// keeps growing past the column where they cross; a map with no layer above the
+// bearing one reports a body as fitting exactly, so it can never open a column
+// that does not.
+TEST(VolumeContactPinch, DepthIsBodyHeightLessTheVoidAndZeroWhereNothingClosesIt) {
+    GameMap const map = convergingGap();
+    MilliMeterF64 const height = lightHeight();
+    double const pinch_x_mm = convergingPinchXMm(height.numerical_value_in(mm));
+    EXPECT_NEAR(pinchDepth(map, 0, pinch_x_mm * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0,
+                1e-6);
+    EXPECT_LT(pinchDepth(map, 0, -7000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+    EXPECT_GT(pinchDepth(map, 0, 6000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+    // Layer 1 is the topmost, and a single-layer map has no pair at all.
+    EXPECT_DOUBLE_EQ(pinchDepth(map, 1, 6000.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+    EXPECT_DOUBLE_EQ(
+        pinchDepth(makeTerrainMap(), 0, 0.0 * mm, 0.0 * mm, height).numerical_value_in(mm), 0.0);
+}
+
+// The clip is closed form on the two endpoint depths: it lands exactly on the
+// crossing, holds a body that already does not fit exactly where it is, and
+// never obstructs one moving back toward room.
+TEST(VolumeContactPinch, ClipLandsOnTheCrossingHoldsTheStuckAndFreesTheEscaping) {
+    EXPECT_FALSE(clipPinch(-300.0 * mm, -100.0 * mm).blocked);
+    EXPECT_FALSE(clipPinch(400.0 * mm, 400.0 * mm).blocked);
+    EXPECT_FALSE(clipPinch(400.0 * mm, 100.0 * mm).blocked);
+
+    PinchClip const crossing = clipPinch(-300.0 * mm, 100.0 * mm);
+    EXPECT_TRUE(crossing.blocked);
+    EXPECT_DOUBLE_EQ(crossing.travel, 0.75);
+
+    PinchClip const stuck = clipPinch(400.0 * mm, 900.0 * mm);
+    EXPECT_TRUE(stuck.blocked);
+    EXPECT_DOUBLE_EQ(stuck.travel, 0.0);
+}
+
+// --- property: the pinch encloses ---------------------------------------------
+
+// The wedge, as a fundamental: a body skiing into a converging cavern stops at
+// the column where it stops fitting, at any speed, is never lifted onto the
+// rock above, and never passes through.
+TEST(VolumeContactProperty, AConvergingCavernEnclosesAndNeverLiftsAtAnySpeed) {
+    GameMap const map = convergingGap();
+    double const pinch_x_mm = convergingPinchXMm(lightHeight().numerical_value_in(mm));
+    PlayerInputState ski;
+    ski.ski_key_held = true;
+    for (double const speed : {4000.0, 30'000.0, 200'000.0, 900'000.0}) {
+        PlayerState state = makeAgent(-7000.0, 0.0, 0.0);
+        setVelocity(state, speed, 0.0, 0.0);
+        double furthest_mm = xMm(state);
+        for (int t = 0; t < 240; ++t) {
+            state = stepAgent(state, ski, map);
+            furthest_mm = std::max(furthest_mm, xMm(state));
+            ASSERT_LE(xMm(state), pinch_x_mm + 1.0)
+                << "walked into the wedge at " << speed << " mm/s, tick " << t;
+            ASSERT_LE(zMm(state), 1.0)
+                << "lifted onto the rock at " << speed << " mm/s, tick " << t;
+        }
+        // And it really did travel far enough to be stopped BY the pinch rather
+        // than by drag: the stop is the constraint, not the physics running out.
+        EXPECT_GT(furthest_mm, pinch_x_mm - 1000.0) << "never reached the pinch at " << speed;
+    }
+}
+
+// Block, never eject: a body that starts inside a column too tight for it is
+// held where it is -- not flung out onto the rock, not shoved deeper -- while
+// still being free to leave the way it came. This is what makes a cavern
+// enclose rather than spit.
+TEST(VolumeContactProperty, ABodyAlreadyInATooTightColumnIsHeldNotFlung) {
+    GameMap const map = convergingGap();
+    // Where the void is 1 m: well under the body, well clear of the column
+    // where the two faces actually meet.
+    double const start_x_mm = convergingPinchXMm(1000.0);
+    PlayerState resting = makeAgent(start_x_mm, 0.0, 0.0);
+    for (int t = 0; t < 120; ++t) {
+        resting = stepAgent(resting, PlayerInputState{}, map);
+        ASSERT_NEAR(xMm(resting), start_x_mm, 1.0) << "moved itself sideways at tick " << t;
+        ASSERT_NEAR(zMm(resting), 0.0, 1.0) << "flung off the floor at tick " << t;
+    }
+
+    // Pressing further in spends its motion against the wedge instead of
+    // gaining ground: the block is a wall, not a spring that ejects.
+    PlayerState pressing = makeAgent(start_x_mm, 0.0, 0.0);
+    setVelocity(pressing, 100'000.0, 0.0, 0.0);
+    for (int t = 0; t < 120; ++t) {
+        pressing = stepAgent(pressing, PlayerInputState{}, map);
+        ASSERT_LE(xMm(pressing), start_x_mm + 1.0) << "pushed deeper at tick " << t;
+        ASSERT_LE(zMm(pressing), 1.0) << "flung upward at tick " << t;
+    }
+
+    // The same body carrying motion the other way is free to leave.
+    PlayerState leaving = makeAgent(start_x_mm, 0.0, 0.0);
+    setVelocity(leaving, -100'000.0, 0.0, 0.0);
+    for (int t = 0; t < 20; ++t) leaving = stepAgent(leaving, PlayerInputState{}, map);
+    EXPECT_LT(xMm(leaving), start_x_mm - 1000.0) << "trapped instead of blocked";
+}
+
+// --- property: the pinch encloses a round too ---------------------------------
+
+constexpr ProjectileKind k_all_kinds[] = {ProjectileKind::k_test_ball,
+                                          ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
+                                          ProjectileKind::k_grenade, ProjectileKind::k_mortar};
+
+double projectileRadiusMm(ProjectileKind kind) {
+    return physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
+}
+
+// Flies `state` into the wedge until it detonates or the ticks run out,
+// asserting every tick that it is neither inside rock nor past the column where
+// the void closes to less than its own diameter. Returns how far east it got.
+double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* what) {
+    double const radius_mm = projectileRadiusMm(state.kind);
+    double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
+    double furthest_mm = static_cast<double>(toMillimeters(state.position.x));
+    for (int t = 0; t < 200 && !state.should_despawn; ++t) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        double const x_mm = static_cast<double>(toMillimeters(state.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(state.position.y));
+        double const z_mm = static_cast<double>(toMillimeters(state.position.z));
+        furthest_mm = std::max(furthest_mm, x_mm);
+        EXPECT_FALSE(insideSolid(map, x_mm * mm, y_mm * mm, z_mm * mm, k_ground_epsilon_mm * mm))
+            << what << ": buried at tick " << t << " (" << x_mm << ", " << y_mm << ", " << z_mm
+            << ")";
+        EXPECT_LE(x_mm, limit_mm + 2.0) << what << ": past its own pinch column at tick " << t
+                                        << " (" << x_mm << ", " << y_mm << ", " << z_mm << ")";
+        if (::testing::Test::HasFailure()) break;
+    }
+    return furthest_mm;
+}
+
+// The wedge as a fundamental for ROUNDS: whatever the kind, the speed or the
+// angle, a round fired into a converging cavern stops (or detonates) at the
+// column where the void closes to less than its OWN diameter, and never ends a
+// tick on the far side of the rock. The kinds differ in radius and in whether
+// gravity acts on them, and the rule is blind to both.
+TEST(VolumeContactProperty, EveryProjectileKindIsEnclosedByAConvergingCavern) {
+    GameMap const map = convergingGap();
+    for (ProjectileKind const kind : k_all_kinds) {
+        double const radius_mm = projectileRadiusMm(kind);
+        for (double const speed : {6000.0, 60'000.0, 300'000.0, 900'000.0}) {
+            for (double const angle_deg : {-40.0, -12.0, 0.0, 12.0, 40.0}) {
+                for (double const climb : {-0.4, 0.0, 0.4}) {
+                    double const angle = angle_deg * M_PI / 180.0;
+                    ProjectileState state =
+                        makeProjectile(kind, -7000.0, 0.0, radius_mm + 800.0, climb * speed);
+                    state.velocity.x =
+                        static_cast<std::int64_t>(std::llround(std::cos(angle) * speed)) * (mm / s);
+                    state.velocity.y =
+                        static_cast<std::int64_t>(std::llround(std::sin(angle) * speed)) * (mm / s);
+                    std::string const what = "kind " + std::to_string(static_cast<int>(kind)) +
+                                             " speed " + std::to_string(speed) + " angle " +
+                                             std::to_string(angle_deg) + " climb " +
+                                             std::to_string(climb);
+                    flyIntoTheWedge(map, state, what.c_str());
+                    if (HasFailure()) return;
+                }
+            }
+        }
+    }
+}
+
+// Size-dependence is the RULE, not a bug to file off: the pinch reads the
+// body's own vertical extent, so a small round legitimately reaches columns a
+// bigger one -- and a player -- cannot. Skimmed along the floor at one speed,
+// each kind stops within a tick's motion of ITS OWN pinch column, which orders
+// them by radius and puts every one of them past where the capsule fits.
+TEST(VolumeContactProperty, ARoundIsPinchedByItsOwnExtentNotTheCapsules) {
+    GameMap const map = convergingGap();
+    double const capsule_limit_mm = convergingPinchXMm(lightHeight().numerical_value_in(mm));
+    constexpr double k_speed_mm_per_s = 20'000.0;
+    double const tick_mm = k_speed_mm_per_s * k_physics_tick.numerical_value_in(s);
+
+    for (ProjectileKind const kind : {ProjectileKind::k_test_ball, ProjectileKind::k_mortar,
+                                      ProjectileKind::k_disc, ProjectileKind::k_grenade}) {
+        double const radius_mm = projectileRadiusMm(kind);
+        double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
+        ProjectileState state = makeProjectile(kind, -7000.0, 0.0, radius_mm, 0.0);
+        state.velocity.x = static_cast<std::int64_t>(std::llround(k_speed_mm_per_s)) * (mm / s);
+        double const reach_mm = flyIntoTheWedge(map, state, "sized reach");
+        EXPECT_GT(reach_mm, limit_mm - tick_mm - 2.0)
+            << "radius " << radius_mm << " stopped short of its own pinch column " << limit_mm;
+        EXPECT_GT(reach_mm, capsule_limit_mm)
+            << "a round " << radius_mm * 2.0 << " mm across stopped where a player does";
+    }
+}
+
+// --- property: two-sided symmetry --------------------------------------------
+
+// A solid region blocks from BOTH sides -- the old one-sided wall plane's
+// central defect. Approaching halfHeightDivider from +y and from -y must
+// resolve mirror-identically, at every speed.
+TEST(VolumeContactProperty, DividerResolvesMirrorIdenticallyFromEitherSide) {
+    GameMap const map = halfHeightDivider();
+    for (double const speed : {3000.0, 30'000.0, 300'000.0}) {
+        PlayerState north = makeAgent(0.0, 4000.0, 0.0);
+        PlayerState south = makeAgent(0.0, -4000.0, 0.0);
+        setVelocity(north, 0.0, -speed, 0.0);
+        setVelocity(south, 0.0, speed, 0.0);
+        for (int t = 0; t < 60; ++t) {
+            north = stepAgent(north, PlayerInputState{}, map);
+            south = stepAgent(south, PlayerInputState{}, map);
+            ASSERT_EQ(toMillimeters(north.position.y), -toMillimeters(south.position.y))
+                << "asymmetric at " << speed << " mm/s, tick " << t;
+            ASSERT_EQ(toMillimeters(north.position.z), toMillimeters(south.position.z));
+            // And neither crosses into the divider's own solid.
+            ASSERT_GE(std::abs(yMm(north)), k_divider_half_width_mm + lightRadiusMm() - 1.0)
+                << "entered the divider at " << speed << " mm/s, tick " << t;
+        }
+    }
+}
+
+// --- property: a solid region's top is a surface ------------------------------
+
+// A solid region's top is a standable face like any other, over its WHOLE
+// footprint -- not just the strip where the body's centre is deeper inside than
+// its own radius. Landing on it anywhere must leave the body standing on it.
+//
+// The divider here is narrower than the body's radius, so no landing on it is
+// ever "embedded": every one of them goes through the lateral push-out, which is
+// exactly the resolution that must not fire. classifyVolumeContact must agree,
+// selecting the region-origin face as GROUND rather than merely as something to
+// attach to.
+TEST(VolumeContactProperty, ASolidRegionTopBearsABodyLandingAnywhereOnIt) {
+    GameMap const map = halfHeightDivider();
+    for (double const y_mm :
+         {-k_divider_half_width_mm, -100.0, 0.0, 100.0, k_divider_half_width_mm}) {
+        VolumeContact const resting =
+            classifyVolumeContact(map, discAt(0.0, y_mm, lightRadiusMm()), k_divider_top_mm * mm);
+        ASSERT_TRUE(resting.ground.has_value()) << y_mm;
+        EXPECT_EQ(resting.ground->height_mm.numerical_value_in(mm), k_divider_top_mm) << y_mm;
+        EXPECT_EQ(resting.ground->normal.z, 1.0) << y_mm;
+
+        // And the sim agrees: dropped onto it, the body lands and stays put.
+        PlayerState state = makeAgent(0.0, y_mm, k_divider_top_mm + 400.0);
+        for (int t = 0; t < 120; ++t) state = stepAgent(state, PlayerInputState{}, map);
+        EXPECT_NEAR(zMm(state), k_divider_top_mm, 1.0) << "fell off at y " << y_mm;
+        EXPECT_NEAR(yMm(state), y_mm, 1.0) << "shoved sideways off the top at y " << y_mm;
+        EXPECT_TRUE(state.grounded) << "not standing at y " << y_mm;
+    }
+}
+
+// --- property: no tunnelling -------------------------------------------------
+
+// True iff the feet are strictly inside a solid interval by more than the
+// grounded tolerance -- the state a swept body must never end a tick in.
+bool feetInsideSolid(GameMap const& map, double x_mm, double y_mm, double z_mm) {
+    for (SolidInterval const& interval : solidIntervals(map, x_mm * mm, y_mm * mm)) {
+        double const bottom =
+            interval.lower.has_value() ? interval.lower->height_mm.numerical_value_in(mm) : -1e30;
+        double const top =
+            interval.upper.has_value() ? interval.upper->height_mm.numerical_value_in(mm) : 1e30;
+        if (z_mm > bottom + k_ground_epsilon_mm && z_mm < top - k_ground_epsilon_mm) return true;
+    }
+    return false;
+}
+
+// The furthest a tick may legitimately move a body vertically: the motion it
+// carries, plus one body height of depenetration. Anything beyond that is not a
+// resolution, it is a fall -- the failure mode a thin fixture slab cannot
+// express and a mountain-thick one can.
+double maxVerticalStepMm(PlayerState const& before) {
+    Vec3<Speed> const v{before.velocity};
+    double const dt = k_physics_tick.numerical_value_in(s);
+    return magnitude(v).numerical_value_in(mm / s) * dt + lightHeight().numerical_value_in(mm) +
+           100.0;
+}
+
+// Deterministic pseudo-random high-velocity flights across every fixture with
+// a well-formed column everywhere: whatever the speed or heading, a body never
+// ends a tick buried inside solid rock, and no tick ever displaces it further
+// vertically than its own motion could carry it. These are the two fundamentals
+// the closed-form sweep and the interval clamps exist to guarantee.
+TEST(VolumeContactProperty, HighSpeedFlightsNeverEndInsideSolid) {
+    struct Fixture {
+        char const* name;
+        GameMap map;
+    };
+    std::vector<Fixture> fixtures;
+    fixtures.push_back({"flatSlabWithShaft", flatSlabWithShaft()});
+    fixtures.push_back({"thickSlabWithShaft", thickSlabWithShaft()});
+    fixtures.push_back({"hillyGroundWithRoundShaft", hillyGroundWithRoundShaft()});
+    fixtures.push_back({"halfHeightDivider", halfHeightDivider()});
+    fixtures.push_back({"twoStackedGaps", twoStackedGaps()});
+    fixtures.push_back({"convergingGap", convergingGap()});
+    fixtures.push_back({"verticalSideCavern", verticalSideCavern()});
+
+    std::uint32_t seed = 0x5eed'1234u;
+    auto const next = [&seed]() {
+        seed = seed * 1'664'525u + 1'013'904'223u;
+        return static_cast<double>(seed >> 8) / static_cast<double>(1u << 24);
+    };
+    for (Fixture const& fixture : fixtures) {
+        double const half_extent_mm = fixture.map.width_m * 1000.0 / 2.0;
+        for (int flight = 0; flight < 40; ++flight) {
+            PlayerState state = makeAgent((next() * 2.0 - 1.0) * half_extent_mm,
+                                          (next() * 2.0 - 1.0) * half_extent_mm, next() * 6000.0);
+            // A flight that STARTS buried proves nothing about the sweep, and
+            // the fixtures deliberately include columns of unbounded rock.
+            if (feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state))) continue;
+            double const angle = next() * 2.0 * M_PI;
+            double const speed = 20'000.0 + next() * 400'000.0;
+            setVelocity(state, std::cos(angle) * speed, std::sin(angle) * speed,
+                        (next() * 2.0 - 1.0) * speed);
+            PlayerInputState input;
+            input.jet_modifier_held = next() > 0.5;
+            input.ski_key_held = next() > 0.5;
+            for (int t = 0; t < 40; ++t) {
+                state.energy = LightSuit::energyMax();
+                PlayerState const before = state;
+                state = stepAgent(state, input, fixture.map);
+                ASSERT_FALSE(feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state)))
+                    << fixture.name << ": flight " << flight << " tick " << t << " at ("
+                    << xMm(state) << ", " << yMm(state) << ", " << zMm(state) << ")";
+                ASSERT_LE(std::abs(zMm(state) - zMm(before)), maxVerticalStepMm(before))
+                    << fixture.name << ": flight " << flight << " tick " << t << " teleported from "
+                    << zMm(before) << " to " << zMm(state);
+            }
+        }
+    }
+}
+
+// --- property: leaving a void region laterally -------------------------------
+
+// The plan-view centre of a region's own shape -- where a body inside a carve
+// starts from, whatever the shape.
+void regionCentre(Region const& region, double* x_mm, double* y_mm) {
+    if (region.shape == RegionShape::k_circle) {
+        *x_mm = region.center_x_mm;
+        *y_mm = region.center_y_mm;
+        return;
+    }
+    *x_mm = 0.5 * (region.ax_mm + region.bx_mm);
+    *y_mm = 0.5 * (region.ay_mm + region.by_mm);
+}
+
+// The shaft case, as a property rather than a coordinate: a body standing in
+// the open air of a VOID carve and flying out of it laterally, at every height
+// the carve reaches and every speed. The rock it is heading into is the carve's
+// own boundary, so at every one of those heights the tick must end with the
+// body still in open air -- blocked at the wall, or genuinely above the solid --
+// never buried, and never dropped further than its own motion could carry it.
+//
+// This is the case the plain random-flight property above cannot reach on its
+// own: a random start almost never lands inside a carve at a height where the
+// surrounding rock is solid, which is exactly where a shaft's wall is the only
+// thing holding the body up.
+TEST(VolumeContactProperty, LeavingAVoidRegionLaterallyNeverTunnelsOrTeleports) {
+    struct Fixture {
+        char const* name;
+        GameMap map;
+    };
+    std::vector<Fixture> fixtures;
+    fixtures.push_back({"flatSlabWithShaft", flatSlabWithShaft()});
+    fixtures.push_back({"thickSlabWithShaft", thickSlabWithShaft()});
+    fixtures.push_back({"hillyGroundWithRoundShaft", hillyGroundWithRoundShaft()});
+    fixtures.push_back({"tiltedSlabWithSolidGapWall", tiltedSlabWithSolidGapWall()});
+
+    for (Fixture const& fixture : fixtures) {
+        for (Region const& region : fixture.map.regions) {
+            if (region.sign != RegionSign::k_void) continue;
+            double cx_mm = 0.0, cy_mm = 0.0;
+            regionCentre(region, &cx_mm, &cy_mm);
+
+            // Every height the map reaches at that column, plus clear sky above
+            // it: heights inside the surrounding rock and heights above it are
+            // both in play, and only the geometry knows which is which.
+            double highest_mm = 0.0;
+            for (std::size_t li = 0; li < fixture.map.layers.size(); ++li) {
+                highest_mm =
+                    std::max(highest_mm, layerSurfaceAt(fixture.map, li, cx_mm * mm, cy_mm * mm)
+                                             .height_mm.numerical_value_in(mm));
+            }
+            for (int step_index = 0; step_index <= 12; ++step_index) {
+                double const z_mm = (highest_mm + 6000.0) * step_index / 12.0;
+                for (int spoke = 0; spoke < 8; ++spoke) {
+                    double const angle = spoke * M_PI / 4.0 + 0.17;
+                    for (double const speed : {3000.0, 30'000.0, 120'000.0, 400'000.0}) {
+                        PlayerState state = makeAgent(cx_mm, cy_mm, z_mm);
+                        if (feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state))) {
+                            continue;
+                        }
+                        setVelocity(state, std::cos(angle) * speed, std::sin(angle) * speed, 0.0);
+                        PlayerInputState hover;
+                        hover.jet_modifier_held = true;
+                        for (int t = 0; t < 60; ++t) {
+                            state.energy = LightSuit::energyMax();
+                            PlayerState const before = state;
+                            state = stepAgent(state, hover, fixture.map);
+                            ASSERT_FALSE(
+                                feetInsideSolid(fixture.map, xMm(state), yMm(state), zMm(state)))
+                                << fixture.name << ": z " << z_mm << " spoke " << spoke << " speed "
+                                << speed << " tick " << t << " buried at (" << xMm(state) << ", "
+                                << yMm(state) << ", " << zMm(state) << ")";
+                            ASSERT_LE(std::abs(zMm(state) - zMm(before)), maxVerticalStepMm(before))
+                                << fixture.name << ": z " << z_mm << " spoke " << spoke << " speed "
+                                << speed << " tick " << t << " teleported from " << zMm(before)
+                                << " to " << zMm(state);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- property: ski on the surface above a cavern -----------------------------
+
+// The shipped regression, stated as a fundamental: a skier crossing the surface
+// ABOVE a cavern rides that surface and never interacts with the void below --
+// no dropping through, no attaching to anything down there.
+TEST(VolumeContactProperty, SkiingTheSurfaceAboveACavernNeverTouchesTheVoid) {
+    GameMap const map = hillyGroundWithRoundShaft();
+    // The topmost layer of that fixture is the slab's walkable top; start well
+    // clear of the shaft and ski across it.
+    double const start_x_mm = -8000.0;
+    double const start_y_mm = 6000.0;
+    double const top_mm =
+        layerSurfaceAt(map, 2, start_x_mm * mm, start_y_mm * mm).height_mm.numerical_value_in(mm);
+    PlayerState state = makeAgent(start_x_mm, start_y_mm, top_mm);
+    setVelocity(state, 20'000.0, 0.0, 0.0);
+    PlayerInputState ski;
+    ski.ski_key_held = true;
+    ski.move_forward = true;
+
+    for (int t = 0; t < 200; ++t) {
+        state = stepAgent(state, ski, map);
+        double const surface_mm = layerSurfaceAt(map, 2, xMm(state) * mm, yMm(state) * mm)
+                                      .height_mm.numerical_value_in(mm);
+        ASSERT_GE(zMm(state), surface_mm - 2.0) << "sank through the top surface at tick " << t;
+        ASSERT_FALSE(state.wall_supported) << "grabbed the cavern below at tick " << t;
+        ASSERT_TRUE(state.grounded) << "left the top surface at tick " << t;
+    }
+}
+
+// --- property: support continuity across a rim -------------------------------
+
+// Walking a capsule off the slab into the shaft: the slab bears the body while
+// any part of the footprint is still over it (decision 3), the reported height
+// never jumps, and the instant the footprint fully clears the rim the body
+// falls -- a clean cliff, not a flicker.
+TEST(VolumeContactProperty, SupportIsContinuousUpToTheRimThenACleanFall) {
+    GameMap const map = flatSlabWithShaft();
+    double const radius_mm = lightRadiusMm();
+    std::optional<FaceId> prev;
+    bool fell = false;
+    for (double x_mm = -8000.0; x_mm <= -2000.0; x_mm += 25.0) {
+        VolumeContact const contact =
+            classifyVolumeContact(map, discAt(x_mm, 0.0, radius_mm), k_slab_top_mm * mm, prev);
+        ASSERT_TRUE(contact.ground.has_value()) << x_mm;
+        double const height_mm = contact.ground->height_mm.numerical_value_in(mm);
+        prev = contact.face;
+        if (x_mm < -k_slab_shaft_radius_mm - radius_mm) {
+            ASSERT_DOUBLE_EQ(height_mm, k_slab_top_mm) << "lost the slab early at " << x_mm;
+        } else if (height_mm == k_slab_floor_mm) {
+            fell = true;
+        }
+        // Never anything in between: the two faces are the only answers.
+        ASSERT_TRUE(height_mm == k_slab_top_mm || height_mm == k_slab_floor_mm) << x_mm;
+    }
+    EXPECT_TRUE(fell) << "the footprint never actually cleared the rim";
+}
+
+}  // namespace
+}  // namespace unbound

@@ -18,5 +18,5 @@ cc_library(
     # verbatim, so quiet the warning here rather than editing upstream.
     copts = ["-Wno-unused-function"],
     includes = ["."],
-    visibility = ["//src/fpsz/world:__pkg__"],
+    visibility = ["//src/unbound/world:__pkg__"],
 )

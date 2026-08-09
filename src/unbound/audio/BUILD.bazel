@@ -1,0 +1,44 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The sound event vocabulary + the producer->sound-thread queue. SDL-free so
+# producers (the session threads) can push events without pulling in audio
+# hardware; the pure synthesize() mapping is unit-tested here. Not sim-free:
+# it reads projectile yield data (see the :sim comment below).
+cc_library(
+    name = "sound",
+    srcs = ["sound.cpp"],
+    hdrs = ["sound.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        # For ProjectileKind (named across the edge, per GUIDELINES) and the
+        # projectile blast figures the explosion timbre scales from -- the
+        # sim's single source of truth. Pure data/tables; no stepWorld/clock.
+        # yieldPropertiesForProjectile() is declared in :types but defined in
+        # projectile.cpp (:sim), so :sim is the real dep despite being data-only.
+        "//src/unbound/physics:sim",
+    ],
+)
+
+cc_test(
+    name = "sound_test",
+    srcs = ["sound_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The sound "render" thread: SDL audio, drains the queue, plays synthesized
+# tones. Isolated from ":sound" so only the app binary links SDL audio.
+cc_library(
+    name = "sound_player",
+    srcs = ["sound_player.cpp"],
+    hdrs = ["sound_player.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sound",
+        "//src/unbound/sync",  # SnapshotBuffer<ListenerPose>
+        "//third_party/sdl3",
+    ],
+)

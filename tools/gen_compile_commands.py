@@ -21,7 +21,7 @@ def systemize_external_includes(args):
     on every staged file, making the pre-commit hook slow. Marking them
     `-isystem` makes clang/clang-tidy treat them as system headers and skip
     analyzing them, so the naming check only ever looks at this repo's own
-    `src/fpsz/**`. This touches only the tooling DB (clangd/clang-tidy), never
+    `src/unbound/**`. This touches only the tooling DB (clangd/clang-tidy), never
     the real Bazel build.
     """
     out = []
