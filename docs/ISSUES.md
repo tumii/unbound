@@ -783,3 +783,10 @@ here.
 - Two-machine LAN play generally (the transport only became LAN-capable after
   the INADDR_ANY fix; earlier "two-machine" tests were same-host).
 
+
+## Human-driven backlock for the long-running ORCHESTRATOR task
+
+- read human_owned.md, you are not the owner of that file but the following rules hold:
+  - take those tasks with priority, mark them here when you fixed them (never write human_owned.md)
+  - tasks from there that are completed warrant a commit. You are allowed to do commits and push them for those tasks only.
+  
