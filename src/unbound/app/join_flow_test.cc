@@ -148,5 +148,80 @@ TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamToday) {
     }
 }
 
+// A spawn position may not be clicked before a team is picked -- the two-click
+// bird's-eye sequence (position, then direction) must not even START out of
+// order, since the second click cannot be undone once armed. canRequestSpawn
+// is the one gate every spawn intent already answers to (the picker's click
+// handler must consult the SAME one, not a copy).
+TEST(JoinFlowTest, ASpawnPositionCannotBePickedBeforeATeam) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    EXPECT_FALSE(canRequestSpawn(funnel)) << "no team yet -- the picker's first click must refuse";
+
+    ASSERT_TRUE(pickTeam(&funnel, 1));
+    EXPECT_FALSE(canRequestSpawn(funnel)) << "team but no loadout -- still refused";
+
+    confirmLoadout(&funnel);
+    EXPECT_TRUE(canRequestSpawn(funnel)) << "team + loadout -- the click may now start";
+}
+
+// The funnel's own input (team/suit keys, F8) must answer while a watcher
+// looks at ITS OWN screen, not just the map screen -- the funnel's prompt
+// promises "F1-F4 to join in whenever you want" and that promise must hold
+// even though the app's render mode reads "playing" for the spectator
+// cameras' unrelated sake (the exact collision that left F1-F4 dead: main.cpp
+// used to gate the keys on the render mode alone).
+TEST(JoinFlowTest, FunnelInputAnswersOnTheMapScreenAndWhileWatching) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    EXPECT_TRUE(funnelInputLive(funnel, /*on_map_screen=*/true));
+    EXPECT_FALSE(funnelInputLive(funnel, /*on_map_screen=*/false))
+        << "actually playing (render mode says so, not watching): the funnel is done or moot";
+
+    pickWatch(&funnel);
+    EXPECT_TRUE(funnelInputLive(funnel, /*on_map_screen=*/false))
+        << "watching: render mode reads playing for the cameras, but the funnel is still live";
+    EXPECT_TRUE(funnelInputLive(funnel, /*on_map_screen=*/true));
+}
+
+// bind_respawn (K) always discards whatever body it finds and never offers to
+// preserve one -- "die and re-pick" has no non-destructive form. Bodiless, it
+// simply reopens with nothing to discard.
+TEST(JoinFlowTest, TheRespawnKeyAlwaysDiscardsAndNeverPreserves) {
+    FunnelReopen const alive = respawnKeyReopen(/*has_body=*/true);
+    EXPECT_TRUE(alive.discard_body);
+    EXPECT_FALSE(alive.preserve_body);
+
+    FunnelReopen const bodiless = respawnKeyReopen(/*has_body=*/false);
+    EXPECT_FALSE(bodiless.discard_body);
+    EXPECT_FALSE(bodiless.preserve_body);
+}
+
+// bind_map (M) never discards; it preserves the body it finds, EXACTLY when
+// there is one to preserve. Bodiless (watching, a step still owed, or a
+// countdown not yet landed) has nothing an edit could protect, so M collapses
+// to the same plain reopen K would do -- this is the fact that used to get
+// mis-derived as "app_mode == k_playing", which is also true while watching.
+TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
+    FunnelReopen const alive = mapKeyReopen(/*has_body=*/true);
+    EXPECT_FALSE(alive.discard_body);
+    EXPECT_TRUE(alive.preserve_body);
+
+    FunnelReopen const bodiless = mapKeyReopen(/*has_body=*/false);
+    EXPECT_FALSE(bodiless.discard_body);
+    EXPECT_FALSE(bodiless.preserve_body);
+}
+
+// The spectator camera set belongs to a deliberate watch alone. A funnel step
+// still owed is bodiless too, but must land on the map screen instead --
+// this is the single fact that used to be flattened into one is_spectator
+// bool (see session.hpp's LocalPlayerView / app/bodiless_kind.hpp).
+TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
+    EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
+    EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
+    EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/true, BodilessKind::k_watching))
+        << "a body makes the question moot";
+}
+
 }  // namespace
 }  // namespace unbound::app

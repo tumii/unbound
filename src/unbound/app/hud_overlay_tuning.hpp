@@ -95,6 +95,23 @@ constexpr ImU32 k_attach_red = IM_COL32(230, 45, 35, 245);       // grab attempt
 // drawAttachIndicator3d) -- same class of timed marker as k_hitmarker_duration_ns.
 constexpr double k_attach_refused_flash_duration_s = 0.3;  // 300 ms
 
+// Tab scoreboard: one shared ImGui table (app/scoreboard_layout.hpp groups its
+// rows into per-team blocks), framed only around each block's own row span --
+// never the whole-table grid borders drawScoreboard used before.
+// Vertical space between two blocks' row spans, inside the same table.
+constexpr float k_scoreboard_block_gap_px = 8.0f;
+// Outline thickness of the per-block frame drawn after EndTable().
+constexpr float k_scoreboard_frame_thickness_px = 1.5f;
+// Frame/name-text color for a block with no numbered team (the sole block of
+// a teamless board, or a stray team_id == 0 group inside a teamed one).
+constexpr ImU32 k_scoreboard_neutral_color = IM_COL32(200, 200, 210, 255);
+// The team-name row's full-row background wash, tinted from the block's own
+// color (teamColor/k_scoreboard_neutral_color) at this alpha -- low enough
+// that the row still reads as a wash, not a solid team-colored bar.
+constexpr int k_scoreboard_name_row_bg_alpha = 60;
+// Total row's background highlight, distinct from the RowBg zebra striping.
+constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
+
 }  // namespace unbound::app
 
 #endif  // UNBOUND_APP_HUD_OVERLAY_TUNING_HPP

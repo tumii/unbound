@@ -1,7 +1,13 @@
 #include "src/unbound/net/udp_channel.hpp"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -100,6 +106,144 @@ TEST(UdpChannelTest, PreservesMessageBoundaries) {
     EXPECT_EQ(received[0], "one");
     EXPECT_EQ(received[1], "two");
     EXPECT_EQ(received[2], "three");
+}
+
+// With a latch filter set, admission also requires the per-session token
+// (ISSUES.md, "Forged-Hello session hijack"): a raw Hello with no trailer
+// never opens a slot, but the server answers with a challenge that lets the
+// SAME sender complete the round trip and be admitted on its very next try --
+// exactly what a real client's channel does automatically via send()/receive().
+TEST(UdpChannelTest, LatchedHelloWithoutTokenIsChallengedNotAdmitted) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> client;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(std::to_integer<std::uint8_t>(std::byte{1}));
+        client = std::make_unique<UdpChannel>(0);
+        client->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+
+    // A bare "Hello" (the latch byte, no token trailer): must not be admitted.
+    // The client must pump its OWN receive() to pick up the server's
+    // out-of-band challenge reply -- exactly what the real retry-Hello loop
+    // (send, then receive) already does, so no app code needs to change.
+    client->send({std::byte{1}});
+    bool admitted_early = false;
+    bool challenge_leaked_to_app = false;
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        if (server->peerCount() > 0) admitted_early = true;
+        if (!client->receive().empty()) challenge_leaked_to_app = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_FALSE(admitted_early) << "an untokened Hello opened a slot";
+    EXPECT_EQ(server->peerCount(), 0U);
+    EXPECT_FALSE(challenge_leaked_to_app)
+        << "the internal token challenge surfaced as an app-visible Datagram";
+
+    // The client's channel now knows the token (learned above): its very next
+    // send succeeds, and the app-visible payload is exactly what was sent --
+    // the trailer never leaks through.
+    client->send({std::byte{1}});
+    bool admitted = false;
+    for (int i = 0; i < 1000 && !admitted; ++i) {
+        std::vector<Datagram> const got = server->receive();
+        for (Datagram const& d : got) {
+            ASSERT_EQ(d.bytes.size(), 1U) << "the token trailer leaked into the app payload";
+            EXPECT_EQ(d.bytes[0], std::byte{1});
+        }
+        (void)client->receive();
+        if (server->peerCount() > 0) admitted = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(admitted) << "the client never got admitted after learning the token";
+    EXPECT_EQ(server->peerCount(), 1U);
+}
+
+// The property the address binding exists for: a token minted for address A
+// must not admit a datagram sourced from a DIFFERENT address B, even though
+// the bytes are identical. Without this, one round trip from a reachable
+// address would hand out a token good for admitting spoofed traffic from
+// anywhere -- the exact slot-exhaustion shape ISSUES.md's "Forged-Hello
+// session hijack" describes. Uses two raw sockets (distinct loopback ports,
+// the dimension a same-machine test can vary) instead of UdpChannel on the
+// attacking side, so the test can read the raw challenge bytes and replay
+// them verbatim from a different source.
+TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(std::to_integer<std::uint8_t>(std::byte{1}));
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+
+    int const fd_a = ::socket(AF_INET, SOCK_DGRAM, 0);
+    int const fd_b = ::socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_GE(fd_a, 0);
+    ASSERT_GE(fd_b, 0);
+    timeval const rcv_timeout{0, 200 * 1000};  // 200ms: this test pumps by hand, unbuffered
+    ::setsockopt(fd_a, SOL_SOCKET, SO_RCVTIMEO, &rcv_timeout, sizeof(rcv_timeout));
+
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(server->localPort());
+    ASSERT_EQ(::inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr), 1);
+
+    // A sends a bare Hello and reads the server's out-of-band challenge --
+    // the token minted specifically for A's own (address, port).
+    std::byte const hello[1] = {std::byte{1}};
+    ASSERT_GT(
+        ::sendto(fd_a, hello, 1, 0, reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+        0);
+    // An untokened Hello is never admitted, so receive() reports nothing --
+    // just pump the server long enough to have processed and answered it.
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::byte challenge[16];
+    sockaddr_in from{};
+    socklen_t from_len = sizeof(from);
+    auto const n = ::recvfrom(fd_a, challenge, sizeof(challenge), 0,
+                              reinterpret_cast<sockaddr*>(&from), &from_len);
+    ASSERT_EQ(n, 9) << "no 9-byte token challenge arrived for A";
+    EXPECT_EQ(challenge[0], std::byte{0}) << "unexpected challenge tag";
+
+    // B -- a DIFFERENT (address, port) -- presents the exact same token bytes
+    // A was given. Must not be admitted.
+    std::vector<std::byte> forged{std::byte{1}};
+    forged.insert(forged.end(), challenge + 1, challenge + 9);
+    ASSERT_GT(::sendto(fd_b, forged.data(), forged.size(), 0,
+                       reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+              0);
+    bool admitted_b = false;
+    for (int i = 0; i < 200; ++i) {
+        (void)server->receive();
+        if (server->peerCount() > 0) admitted_b = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_FALSE(admitted_b) << "a token minted for a different address was accepted";
+    EXPECT_EQ(server->peerCount(), 0U);
+
+    // Sanity: A presenting its OWN token, from A's OWN address, IS admitted --
+    // this isn't a token that never works, just one bound to its owner.
+    ASSERT_GT(::sendto(fd_a, forged.data(), forged.size(), 0,
+                       reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+              0);
+    bool admitted_a = false;
+    for (int i = 0; i < 200 && !admitted_a; ++i) {
+        (void)server->receive();
+        if (server->peerCount() > 0) admitted_a = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(admitted_a) << "A's own token, from A's own address, was wrongly rejected";
+    EXPECT_EQ(server->peerCount(), 1U);
+
+    ::close(fd_a);
+    ::close(fd_b);
 }
 
 }  // namespace

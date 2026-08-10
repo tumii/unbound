@@ -27,6 +27,21 @@ namespace unbound::app {
 [[nodiscard]] unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(
     unbound::SuitType suit_type);
 
+// Feet -> capsule-center lift for a suit: half the straight cylinder section
+// plus the cap radius, mirroring EntityRenderer's own private mesh-center
+// offset (entity_renderer.cpp) so a caller outside the renderer -- e.g. the
+// spawn ghost shell -- can center something on the same point a drawn capsule
+// actually occupies, without a getter into EntityRenderer's mesh table.
+[[nodiscard]] double capsuleCenterUpMm(unbound::SuitType suit_type);
+
+// Radius of the sphere, centered at capsuleCenterUpMm() above the feet, that
+// encloses this suit's own capsule (ISSUES.md "Spawn sphere must ENCLOSE the
+// capsule, not sit next to it"): a capsule's tightest bounding sphere about
+// its own center reaches exactly its pole tip, i.e. capsuleCenterUpMm()
+// itself -- scaled by `margin_scale` (>1) so the shell clears the capsule
+// surface with daylight instead of grazing it.
+[[nodiscard]] double spawnGhostShellRadiusMm(unbound::SuitType suit_type, double margin_scale);
+
 // Runtime SuitType -> that suit's max armor (health), for the health bar's
 // filled fraction.
 [[nodiscard]] std::int32_t armorMaxForSuitType(unbound::SuitType suit_type);

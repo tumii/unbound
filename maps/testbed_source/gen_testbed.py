@@ -115,11 +115,35 @@ def main():
     divider_y = -14000.0
     divider_x0, divider_x1 = -9000.0, 9000.0
 
-    # One spawn zone per duelist team, kept clear of every region and well
-    # inside the closing rim; the solid side wall stands between them.
-    zone_radius = 4000.0
-    zone_y = 10000.0
-    team1_x, team2_x = -24000.0, 24000.0
+    # Spawn zones, sized against server/spawn_select.hpp's minEnemyClearanceMm()
+    # (currently 6000mm, the mortar's blast radius -- the largest of the three
+    # explosive kinds in physics/projectile.hpp): a zone whose radius is at or
+    # below that clearance leaves selectSpawn's search zero room to relocate a
+    # duelist away from a camping enemy (see docs/ISSUES.md's spawn/despawn
+    # loop and the 2026-08-10 playtest that found it), so a zone should clear
+    # it with real margin wherever the map's own geometry allows.
+    #
+    # That geometry is NOT symmetric, so neither is the sizing. The walkable
+    # disk is RIM_INNER (17 cells = 34000mm) radius; side_wall_x = 15000mm
+    # splits it into team 1's west half and team 2's east half. West is roomy:
+    # its only obstacle is the shaft (centre -15000mm, radius 6000mm), so its
+    # three zones take radius 10500mm, over 1.75x minEnemyClearanceMm(). East
+    # is genuinely tight -- squeezed between the wall and the rim, which
+    # curves inward away from the equator -- so it gets only two zones, at
+    # 7300mm (a search bisection: 3 zones cap out around 6400mm there, worse
+    # than 2 at 7300mm). Every centre below clears the rim, the wall, the
+    # shaft (west only), and every other zone on its own side by a positive
+    # margin -- verified by script, not by hand, when these were chosen.
+    team1_centers_mm = [(-13000.0, -17500.0), (2500.0, 21500.0), (2500.0, -1000.0)]
+    team1_radius_mm = 10500.0
+    team2_centers_mm = [(24200.0, -8000.0), (24200.0, 8000.0)]
+    team2_radius_mm = 7300.0
+
+    def spawn_zones(centers_mm, team, radius_mm):
+        return [
+            {"shape": "circle", "center_mm": [cx, cy], "radius_mm": radius_mm, "team": team}
+            for cx, cy in centers_mm
+        ]
 
     manifest = {
         "name": "testbed",
@@ -159,20 +183,8 @@ def main():
                 "half_width_mm": 600.0,
             },
         ],
-        "spawn_zones": [
-            {
-                "shape": "circle",
-                "center_mm": [team1_x, zone_y],
-                "radius_mm": zone_radius,
-                "team": 1,
-            },
-            {
-                "shape": "circle",
-                "center_mm": [team2_x, zone_y],
-                "radius_mm": zone_radius,
-                "team": 2,
-            },
-        ],
+        "spawn_zones": spawn_zones(team1_centers_mm, 1, team1_radius_mm)
+        + spawn_zones(team2_centers_mm, 2, team2_radius_mm),
         "objectives": [],
     }
 

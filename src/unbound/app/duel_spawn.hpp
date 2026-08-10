@@ -23,15 +23,27 @@ struct DuelSpawnState {
     bool has_body = false;
     MatchPhase phase = MatchPhase::k_warmup;
     std::uint32_t round_index = 0;
+    // Whether the JOIN FUNNEL has ever confirmed a spawn this session (a real
+    // team/loadout/spawn-point pick, not the server's own ladder bookkeeping).
+    // Without this, a team landing on the server BEFORE the funnel is walked
+    // -- the ladder's own queue can do this on promotion, independent of any
+    // click -- would read as "promoted, bodiless, go" and auto-spawn at
+    // whatever placeholder state the caller happened to be holding, skipping
+    // loadout and spawn-point entirely. See ISSUES.md's join-funnel-bypass
+    // entry: this is the signal the previous pass lacked.
+    bool has_confirmed_spawn = false;
 };
 
 // Whether the server has promoted us into a duelist slot and left us bodiless
 // -- the state nothing but a spawn request resolves. A live round is excluded:
 // an eliminated duelist is bodiless there by design and the server refuses it
-// a body until the round ends.
+// a body until the round ends. Also excluded: no confirmed spawn yet -- a
+// promotion is only ever a REPLAY of a spawn the funnel already produced,
+// never a substitute for walking the funnel the first time.
 [[nodiscard]] inline constexpr bool wantsPromotionSpawn(DuelSpawnState const& state) {
-    return state.round_based && !state.has_body && state.phase != MatchPhase::k_live &&
-           state.team_id != 0 && state.team_id != k_spectator_team;
+    return state.round_based && state.has_confirmed_spawn && !state.has_body &&
+           state.phase != MatchPhase::k_live && state.team_id != 0 &&
+           state.team_id != k_spectator_team;
 }
 
 // How long an unanswered intent waits before asking again. A spawn request is

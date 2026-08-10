@@ -2,21 +2,32 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/render3d/camera_arm.hpp"
 #include "src/unbound/render3d/heightfield_pick.hpp"
 
 namespace unbound::app {
 
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
-                       unbound::Slice const& slice, double dolly_distance_mm) {
+                       unbound::Slice const& slice, double dolly_distance_mm,
+                       unbound::GameMap const& map) {
     // cam_side = slice.direction rotated -90 deg about +z; see the side-choice
     // note on k_chase_distance_default_mm.
     unbound::render3d::Vec3 const cam_side =
         unbound::render3d::normalized({slice.direction.y, -slice.direction.x, 0.0});
-    unbound::render3d::Vec3 const position = ego_pos + cam_side * dolly_distance_mm +
-                                             unbound::render3d::Vec3{0.0, 0.0, k_chase_height_mm};
+    // Spring-arm pivot: the ego at the camera's own height, so the arm the
+    // resolver walks is purely the horizontal dolly offset -- exactly the
+    // segment a hill can sit across.
+    unbound::render3d::Vec3 const pivot =
+        ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_chase_height_mm};
+    unbound::render3d::Vec3 const desired = pivot + cam_side * dolly_distance_mm;
+    unbound::render3d::SpringArmResult const arm =
+        unbound::render3d::resolveSpringArm(map, pivot, desired, k_camera_arm_min_distance_mm,
+                                            k_camera_arm_clearance_mm, k_camera_arm_step_mm);
+    unbound::render3d::Vec3 const position = arm.position;
     unbound::render3d::Vec3 const target =
         ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_chase_look_height_mm};
     unbound::render3d::Vec3 const forward = unbound::render3d::normalized(target - position);
@@ -31,10 +42,16 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
 
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
-                             double view_pitch, double dolly_distance_mm) {
+                             double view_pitch, double dolly_distance_mm,
+                             unbound::GameMap const& map) {
     unbound::render3d::Vec3 const heading{std::cos(heading_yaw), std::sin(heading_yaw), 0.0};
-    camera->position = ego_pos - heading * dolly_distance_mm +
-                       unbound::render3d::Vec3{0.0, 0.0, k_third_height_mm};
+    unbound::render3d::Vec3 const pivot =
+        ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_third_height_mm};
+    unbound::render3d::Vec3 const desired = pivot - heading * dolly_distance_mm;
+    unbound::render3d::SpringArmResult const arm =
+        unbound::render3d::resolveSpringArm(map, pivot, desired, k_camera_arm_min_distance_mm,
+                                            k_camera_arm_clearance_mm, k_camera_arm_step_mm);
+    camera->position = arm.position;
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
     camera->vertical_fov = k_chase_vertical_fov;
@@ -60,7 +77,26 @@ double firstPersonEyeHeightMm(unbound::SuitType suit_type) {
     return total_height_mm - k_first_eye_offset_mm;
 }
 
-unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map) {
+double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m, double usable_width_px,
+                              double window_height_px, double fit_margin) {
+    double const diagonal_mm =
+        std::sqrt(map_width_m * map_width_m + map_depth_m * map_depth_m) * 1000.0;
+    // >= depth_m*1000/2 always (diagonal >= depth), so this alone already
+    // clears the DEPTH axis unconditionally.
+    double const diagonal_half_height_mm = diagonal_mm * 0.5;
+    // Exact bound for the WIDTH axis: half_height_mm = window_height_px /
+    // (2 * pixels_per_mm), and pixels_per_mm must not exceed
+    // usable_width_px / (map_width_m * 1000) or the width would overflow it.
+    // Guarding usable_width_px above zero keeps a degenerate (dialog column
+    // wider than the window) input finite rather than producing infinity/NaN.
+    double const safe_usable_width_px = std::max(usable_width_px, 1.0);
+    double const half_height_from_width_mm =
+        (window_height_px * map_width_m * 1000.0) / (2.0 * safe_usable_width_px);
+    return fit_margin * std::max(diagonal_half_height_mm, half_height_from_width_mm);
+}
+
+unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int window_height,
+                                                std::optional<int> window_width) {
     unbound::render3d::Camera3D cam;
     cam.yaw = k_map_cam_yaw;
     cam.pitch = k_map_cam_pitch;
@@ -68,17 +104,34 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map) {
     cam.near_mm = k_map_cam_near_mm;
     cam.far_mm = k_map_cam_far_mm;
     cam.orthographic = true;
-    double const diagonal_mm =
-        std::sqrt(map.width_m * map.width_m + map.depth_m * map.depth_m) * 1000.0;
-    // Half-height sized off the diagonal (the largest on-ground span), same
-    // margin as the old perspective fit -- guarantees the whole map clears
-    // the viewport at any reasonable aspect ratio (see view_tuning.hpp).
-    cam.ortho_half_height_mm = diagonal_mm * 0.5 * k_map_cam_fit_margin;
+    // Without a known window_width there is no way to size a WIDTH guarantee
+    // at all (see the header comment) -- treat the funnel dialog column as if
+    // it reserved nothing, which is exactly orthoHalfHeightMmToFit's fallback
+    // (an effectively-infinite usable width degenerates to the diagonal-only
+    // term), matching this function's own pre-guarantee behavior.
+    double const usable_width_px = window_width.has_value()
+                                       ? static_cast<double>(*window_width) -
+                                             static_cast<double>(k_funnel_dialog_reserved_width_px)
+                                       : std::numeric_limits<double>::max();
+    cam.ortho_half_height_mm =
+        orthoHalfHeightMmToFit(map.width_m, map.depth_m, usable_width_px,
+                               static_cast<double>(window_height), k_map_cam_fit_margin);
     // cameraBasis reads the yaw/pitch set above (straight down): forward is
-    // world -z regardless of yaw, so this places the camera directly over the
-    // map centre at a fixed altitude.
-    unbound::render3d::Vec3 const forward = unbound::render3d::cameraBasis(cam).forward;
-    cam.position = unbound::render3d::Vec3{0.0, 0.0, 0.0} - forward * k_map_cam_height_mm;
+    // world -z regardless of yaw, so the camera sits at a fixed altitude
+    // straight over whatever XY point its position names below.
+    unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(cam);
+    // Slide the look-at point right by half the funnel dialog column's reserved
+    // width (view_tuning.hpp), converted from screen pixels to world mm via the
+    // ortho scale (window_height / (2 * half_height)) -- this re-centers the
+    // RENDERED map into the left portion of the window, same shift the 2D
+    // bird's-eye camera applies to its own origin (renderer.cpp's
+    // makeBirdsEyeCamera).
+    double const px_per_mm =
+        window_height > 0 ? window_height / (2.0 * cam.ortho_half_height_mm) : 0.0;
+    double const shift_world_mm =
+        px_per_mm > 0.0 ? (k_funnel_dialog_reserved_width_px * 0.5) / px_per_mm : 0.0;
+    cam.position = unbound::render3d::Vec3{0.0, 0.0, 0.0} - basis.forward * k_map_cam_height_mm +
+                   basis.right * shift_world_mm;
     return cam;
 }
 

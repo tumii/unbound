@@ -1,17 +1,28 @@
 #include "src/unbound/app/session.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <random>
 #include <string>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/remote_projectile_reconstructor.hpp"
+#include "src/unbound/client/snapshot_interpolator.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -114,64 +125,82 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
     EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
 }
 
-// Friendly-fire test bots (GameConfig::bot_teams, a local-play debug toggle):
-// makeWorld's tagged_teams option.
-TEST(MakeWorldTest, TaggedTeamsGivesTheEgoAndFriendTrioTheSameRealTeamAndNamesTheSix) {
+// GameConfig::bots (bot count), replacing the old bot_teams debug toggle.
+TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     PlayerState const ego = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world = makeWorld(ego, slice, map, rng, /*tagged_teams=*/true);
+    WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/0, /*bot_team=*/0);
 
-    ASSERT_EQ(world.agents.size(), 7u);  // ego + 3 friend + 3 enemy
-    PlayerState const& tagged_ego = world.agents[0];
-    EXPECT_EQ(tagged_ego.team_id, k_friend_bot_team);
-
-    int friend_count = 0;
-    int enemy_count = 0;
-    std::vector<std::string> names;
-    for (std::size_t i = 1; i < world.agents.size(); ++i) {
-        PlayerState const& bot = world.agents[i];
-        names.push_back(botName(bot.suit_type, bot.team_id));
-        if (bot.team_id == tagged_ego.team_id) {
-            ++friend_count;
-        } else {
-            ++enemy_count;
-            EXPECT_EQ(bot.team_id, k_enemy_bot_team);
-        }
-    }
-    EXPECT_EQ(friend_count, 3);
-    EXPECT_EQ(enemy_count, 3);
-
-    std::vector<std::string> const expected = {"friend light", "friend medium", "friend heavy",
-                                               "enemy light",  "enemy medium",  "enemy heavy"};
-    EXPECT_EQ(names, expected);
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_EQ(world.agents[0].agent_id, k_ego_agent_id);
 }
 
-TEST(MakeWorldTest, UntaggedReproducesTodaysThreeAgentUntaggedField) {
+TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     PlayerState const ego = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world = makeWorld(ego, slice, map, rng, /*tagged_teams=*/false);
+    WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/3, /*bot_team=*/0);
 
-    ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 untagged bots, unchanged
+    ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 bots
     EXPECT_EQ(world.agents[0].team_id, 0);
     for (std::size_t i = 1; i < world.agents.size(); ++i) {
         EXPECT_EQ(world.agents[i].team_id, 0);
-        EXPECT_EQ(
-            std::string(botName(world.agents[i].suit_type, world.agents[i].team_id)).substr(0, 4),
-            "bot_");
     }
+}
+
+TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
+    GameMap const map = makeFlatMap();
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/5, /*team_id=*/0);
+
+    ASSERT_EQ(bots.size(), 5u);
+    std::vector<SuitType> const expected = {SuitType::k_light, SuitType::k_medium,
+                                            SuitType::k_heavy, SuitType::k_light,
+                                            SuitType::k_medium};
+    for (std::size_t i = 0; i < bots.size(); ++i) {
+        EXPECT_EQ(bots[i].suit_type, expected[i]);
+        EXPECT_EQ(bots[i].agent_id, k_ego_agent_id + 1 + i);
+    }
+}
+
+TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
+    GameMap const map = makeFlatMap();
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/2);
+
+    for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
+}
+
+// GameConfig::bot_team resolved against ModeRules::team_count (runPhysicsThread/
+// runHostThread/runDedicatedServer's call-site rule): in range -> that team,
+// otherwise teamless.
+TEST(ResolveBotTeamTest, InRangeTeamResolvesToItself) {
+    EXPECT_EQ(resolveBotTeam(/*bot_team=*/2, /*team_count=*/2), 2);
+    EXPECT_EQ(resolveBotTeam(/*bot_team=*/1, /*team_count=*/4), 1);
+}
+
+TEST(ResolveBotTeamTest, OutOfRangeTeamResolvesToTeamless) {
+    EXPECT_EQ(resolveBotTeam(/*bot_team=*/3, /*team_count=*/2), 0);  // mode has no team 3
+    EXPECT_EQ(resolveBotTeam(/*bot_team=*/1, /*team_count=*/0), 0);  // roam: no teams at all
+    EXPECT_EQ(resolveBotTeam(/*bot_team=*/0, /*team_count=*/2), 0);  // 0 always means teamless
 }
 
 // publishWorld is the one seam that turns "no body in the world" into what the
 // render loop sees. A spectator has no body at all, so it must arrive as
-// has_body=false AND is_spectator=true -- the app keys its death check (which
-// would otherwise shove a spectator into the respawn picker forever) and its
-// camera fallback on exactly that pair.
+// has_body=false AND bodiless_kind=k_watching -- the app keys its death check
+// (which would otherwise shove a spectator into the respawn picker forever)
+// and its camera fallback on exactly that pair. A funnel step still owed is
+// bodiless too, but tagged k_owed instead -- the OTHER case the app must never
+// confuse with a deliberate watch (see app/join_flow.hpp's usesSpectatorCameras).
 TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     GameMap const map = makeFlatMap();
     WorldState world;
@@ -187,27 +216,560 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
 
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, Vec3i{}, /*spectating=*/true);
+                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
     LocalPlayerView const spectator = state_buffer.read();
     EXPECT_FALSE(spectator.has_body);
-    EXPECT_TRUE(spectator.is_spectator);
+    EXPECT_EQ(spectator.bodiless_kind, app::BodilessKind::k_watching);
     EXPECT_EQ(spectator.state.armor, 0);
     EXPECT_EQ(bots_buffer.read().size(), 1u) << "everyone else is still published";
 
-    // The same bodiless view WITHOUT the flag is a death, not a spectate.
+    // The same bodiless view with the default kind is a death/funnel step
+    // owed, not a deliberate spectate.
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
                  &explosion_buffer);
     LocalPlayerView const dead = state_buffer.read();
     EXPECT_FALSE(dead.has_body);
-    EXPECT_FALSE(dead.is_spectator);
+    EXPECT_EQ(dead.bodiless_kind, app::BodilessKind::k_owed);
 
-    // And a live ego is neither.
+    // And a live ego has a body, whatever kind was passed.
     world.agents.push_back(makeSpawnState(map, 0.0, 0.0, SuitType::k_light));
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer);
+                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
     LocalPlayerView const alive = state_buffer.read();
     EXPECT_TRUE(alive.has_body);
-    EXPECT_FALSE(alive.is_spectator);
+}
+
+// THE join-funnel-bypass regression net (ISSUES.md): drives the REAL session
+// threads (not just the pure funnel logic the previous fix pass verified
+// against) in DUEL mode -- round-based, the one life kind where a promotion
+// can auto-spawn a client -- and asserts has_body stays false for a session
+// that never sends a single TeamRequest/RespawnRequest. Any path that lets
+// the ladder's own queue bookkeeping (or a stale placeholder spawn) hand the
+// ego a body before the funnel confirms one fails this test.
+constexpr int k_regression_net_wait_ms = 300;  // ~30 ticks at 100Hz: warmup never elapses (10s)
+
+TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    Slice const slice;
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<LocalPlayerView> state_buffer;
+    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
+    SnapshotBuffer<MatchViewState> match_buffer;
+    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
+    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
+    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
+    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
+    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
+    SnapshotBuffer<NetworkPing> ping_buffer;
+    SnapshotBuffer<HitConfirmation> hit_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    {
+        // k_simulated_ping_ms is currently 60 (session.cpp), so this exercises
+        // the client-predicted "simulated-ping local" path -- the only local
+        // behavior actually compiled in today (see the report accompanying
+        // this test for why "local, zero latency" is not separately
+        // reachable).
+        std::jthread physics(
+            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
+            &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue,
+            &loop_queue, &map, initial_state, slice, identity, duel, /*bots=*/0, /*bot_team=*/0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    LocalPlayerView const view = state_buffer.read();
+    EXPECT_FALSE(view.has_body)
+        << "no TeamRequest/RespawnRequest was ever sent -- the funnel was never walked";
+}
+
+// The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
+// spawns you immediately -- the loadout and spawn-point steps are skipped
+// entirely." A team pick alone (no RespawnRequest -- loadout/spawn-point
+// never confirmed) must leave the session bodiless.
+TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDuelMode) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    Slice const slice;
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<LocalPlayerView> state_buffer;
+    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
+    SnapshotBuffer<MatchViewState> match_buffer;
+    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
+    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
+    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
+    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
+    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
+    SnapshotBuffer<NetworkPing> ping_buffer;
+    SnapshotBuffer<HitConfirmation> hit_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    {
+        std::jthread physics(
+            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
+            &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue,
+            &loop_queue, &map, initial_state, slice, identity, duel, /*bots=*/0, /*bot_team=*/0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
+        // The funnel's team step alone -- the exact click reported in (b),
+        // with no loadout/spawn-point confirm following it.
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    LocalPlayerView const view = state_buffer.read();
+    EXPECT_FALSE(view.has_body)
+        << "a team pick alone must not skip loadout and spawn-point -- ISSUES.md symptom (b)";
+}
+
+TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    Slice const slice;
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<LocalPlayerView> state_buffer;
+    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
+    SnapshotBuffer<MatchViewState> match_buffer;
+    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
+    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
+    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
+    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
+    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
+    SnapshotBuffer<SpawnMarkerRequest> spawn_marker_buffer;
+    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
+    SnapshotBuffer<HitConfirmation> hit_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    {
+        // Port 0: the OS picks a free ephemeral port, so this never collides
+        // with a parallel test run or an actual server on the machine.
+        std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
+                          &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
+                          &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
+                          &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer,
+                          &stats_buffer, &spawn_marker_buffer, &spawn_markers_buffer, &hit_buffer,
+                          &sound_queue, &loop_queue, &map, initial_state, slice, identity,
+                          ServeSettings{"test", "test", 8}, /*port=*/0, MovementConstraint{}, duel,
+                          /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    LocalPlayerView const view = state_buffer.read();
+    EXPECT_FALSE(view.has_body)
+        << "--host must land on the map/spawn picker, not straight into play (ISSUES.md)";
+}
+
+// Drives one client's Hello -> Welcome -> SpawnRequest -> spawned Welcome and
+// returns the agent id it was given (k_unspawned_agent_id on timeout).
+// Mirrors server/game_host_test.cc's handshakeOn -- duplicated here (not
+// shared) since this is the one wire-protocol test in an otherwise pure-logic
+// file.
+std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
+}
+
+// THE regression for "Projectiles are not rendered on a CLIENT" (ISSUES.md):
+// a real GameHost serving two real joiners over a LoopbackLink. Joiner A
+// fires; joiner B -- who never fires -- must reconstruct A's shot as a remote
+// projectile through decodeDeliveredEvents, the EXACT function
+// runClientThread calls for a k_events datagram. The original bug fed
+// decodeEvents the datagram WITH its leading MessageType byte still attached
+// (decodeEvents itself expects that byte already stripped), which desynced
+// the wire-format parse and made every k_events batch silently decode to
+// nothing -- so a joined client's RemoteProjectileReconstructor never saw a
+// single event and no OTHER player's shots ever appeared. This test would
+// have failed under that bug (b_reconstructor would stay empty for the whole
+// run) and must keep passing now.
+TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // no host ego: two pure joiners is the whole scenario
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType suit, double x, double y) {
+            PlayerState p;
+            p.agent_id = 0;
+            p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
+                                                exactLengthFromMm(std::llround(y))};
+            p.prev_position = p.position;
+            p.suit_type = suit;
+            return p;
+        },
+        256, 5);
+
+    std::uint64_t const a_id = handshakeOn(host, link, link.client());
+    std::uint64_t const b_id = handshakeOn(host, link, second_link);
+    ASSERT_NE(a_id, k_unspawned_agent_id);
+    ASSERT_NE(b_id, k_unspawned_agent_id);
+    ASSERT_NE(a_id, b_id);
+
+    ReliableEventReceiver b_event_receiver;
+    RemoteProjectileReconstructor b_reconstructor(b_id);
+    bool b_ever_saw_a_remote_projectile = false;
+
+    std::int64_t const base_ns = toNanos(host.state().tick);
+    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
+    for (int t = 1; t <= 150; ++t) {
+        link.advance();
+
+        // A fires continuously (a chaingun held down); B sends nothing -- it
+        // only ever watches.
+        PlayerInputState a_in;
+        a_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        a_in.desired_weapon = WeaponType::k_chaingun;
+        a_in.fire_held = true;
+        a_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        a_in.dash_double_tap_window = 250'000'000 * ns;
+        link.client().send(encodeInputs({a_in}));
+
+        host.poll();
+        host.tick();
+
+        // B's own view of the wire -- exactly what runClientThread does for
+        // every arriving datagram: dispatch by type, and for k_events, hand
+        // the raw (still tagged) datagram to decodeDeliveredEvents.
+        for (auto const& [from, dg] : second_link.receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            std::vector<NetGameEvent> const delivered =
+                decodeDeliveredEvents(dg, &b_event_receiver);
+            b_reconstructor.ingest(delivered, MovementConstraint{});
+            second_link.send(encodeEventAck(b_event_receiver.ackSeq()));
+        }
+        b_reconstructor.step(host.state().tick, map, MovementConstraint{});
+        if (!b_reconstructor.projectiles().empty()) b_ever_saw_a_remote_projectile = true;
+    }
+
+    EXPECT_TRUE(b_ever_saw_a_remote_projectile)
+        << "B never reconstructed A's shot -- the k_events wire path is broken again";
+}
+
+// A joiner that spawns a body and gives GameHost's spawn factory below.
+PlayerState makeSessionTestAgent(SuitType suit, double x_mm, double y_mm) {
+    PlayerState p;
+    p.agent_id = 0;
+    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                        exactLengthFromMm(std::llround(y_mm))};
+    p.prev_position = p.position;
+    p.suit_type = suit;
+    return p;
+}
+
+// Playtest 2026-08-10, "A SPECTATING joiner sees no projectiles and no
+// explosions at all": GameHost::tick() only fed a joiner's reliable event
+// sender (fire/despawn/explosion) when `joiner.agent_id` was set. A joiner
+// that picks "spectate" before ever spawning (server/game_host.cpp's
+// k_team_request case holds the pick in `pending_team` and returns before
+// ever calling addAgent) keeps agent_id == nullopt for the rest of the
+// session, so it was permanently excluded from that feed -- the client's
+// RemoteProjectileReconstructor, fed only by k_events, never saw a single
+// event, even though the ordinary snapshot loop (agent positions) isn't
+// agent_id-gated and worked fine. The earlier "no projectiles while
+// spectating" report was closed against a k_events decode bug that looked
+// like a full explanation (a spectator has no own-shot predictions, so 100%
+// of its view came through that path) -- but that reasoning was incomplete:
+// this gate starved it independently. Fixed in GameHost::tick() by feeding
+// every joiner's event_sender regardless of body.
+TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // two pure joiners: a shooter and a spectator
+    LoopbackLink link;
+    Channel& spectator_link = link.addClient();
+    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
+
+    std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
+    ASSERT_NE(shooter_id, k_unspawned_agent_id);
+
+    // The spectator connects and picks "watch" -- never a SpawnRequest, so it
+    // never gets an agent_id.
+    spectator_link.send(encodeHello());
+    bool spectate_sent = false;
+    for (int t = 0; t < 50 && !spectate_sent; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : spectator_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            spectator_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+            spectate_sent = true;
+        }
+    }
+    ASSERT_TRUE(spectate_sent);
+
+    ReliableEventReceiver spectator_receiver;
+    bool spectator_saw_a_fire_event = false;
+    std::int64_t const base_ns = toNanos(host.state().tick);
+    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
+    for (int t = 1; t <= 100 && !spectator_saw_a_fire_event; ++t) {
+        link.advance();
+        PlayerInputState shooter_in;
+        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.fire_held = true;
+        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.dash_double_tap_window = 250'000'000 * ns;
+        link.client().send(encodeInputs({shooter_in}));
+
+        host.poll();
+        host.tick();
+
+        for (auto const& [from, dg] : spectator_link.receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            for (NetGameEvent const& e : decodeDeliveredEvents(dg, &spectator_receiver)) {
+                if (e.kind == NetEventKind::k_fire) spectator_saw_a_fire_event = true;
+            }
+        }
+    }
+
+    EXPECT_TRUE(spectator_saw_a_fire_event)
+        << "a bodiless spectator never received a single reliable game event";
+}
+
+// Playtest 2026-08-10, "explosions blink on/off/on": GameHost's two-tier
+// snapshot cadence (server/game_host.cpp's k_full_snapshot_period) sends a
+// LEAN (agents-only) snapshot most of the time; deserializeWorldState decodes
+// a lean snapshot's projectiles/explosions as EMPTY (the sections were never
+// on the wire -- not "the world really is empty"). app/session.cpp's
+// apply_authoritative used to feed EVERY applied snapshot's
+// projectiles/explosions into the SnapshotInterpolator unconditionally, so a
+// lean tier flashed an in-flight explosion off between full tiers. Fixed by
+// only feeding the interpolator on a FULL snapshot -- mirrored here exactly
+// (real serializeWorldState/deserializeWorldState + a real
+// SnapshotInterpolator; only the "which snapshots feed it" decision is
+// mirrored, since that decision lives inline in session.cpp).
+TEST(SessionNetTest, LeanSnapshotsDoNotFlickerAnInFlightExplosion) {
+    constexpr std::int64_t k_period_ns = 50'000'000;     // 20 Hz, matches k_snapshot_hz
+    constexpr std::int64_t k_delay_ns = 75'000'000;      // 1.5 periods, matches session.cpp
+    constexpr std::int64_t k_render_dt_ns = 10'000'000;  // 100 Hz render loop
+
+    WorldState world;
+    Explosion boom;
+    boom.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    boom.radius_mm = 1000.0 * mm;
+    boom.spawn_timestamp = tickFromNanos(0);
+    world.explosions = {boom};
+
+    SnapshotInterpolator interp(k_delay_ns);
+    std::vector<ProjectileState> proj_out;
+    std::vector<Explosion> expl_out;
+
+    bool ever_saw_the_explosion = false;
+    bool ever_went_empty_after_first_sighting = false;
+    std::int64_t local_now_ns = 1'000'000'000;
+    for (int snap = 0; snap < 12; ++snap) {
+        world.tick = tickFromNanos(snap * k_period_ns);
+        // The same two-tier cadence GameHost uses: every 4th snapshot is
+        // FULL, the rest LEAN (agents-only) -- server/game_host.cpp's
+        // sendSnapshotTo.
+        SnapshotSections const sections =
+            (snap % 4 == 0) ? SnapshotSections::k_full : SnapshotSections::k_agents_only;
+        std::vector<std::byte> const wire = serializeWorldState(world, sections);
+        SnapshotSections decoded_sections{};
+        WorldState const decoded = deserializeWorldState(wire, &decoded_sections);
+        // Mirrors app/session.cpp's apply_authoritative fix: only a FULL
+        // snapshot's projectiles/explosions are real data.
+        if (decoded_sections == SnapshotSections::k_full) {
+            interp.onSnapshot(toNanos(decoded.tick), decoded.projectiles, decoded.explosions);
+        }
+        // A render loop samples several times between two snapshots (100 Hz
+        // render vs 20 Hz snapshot).
+        for (int r = 0; r < static_cast<int>(k_period_ns / k_render_dt_ns); ++r) {
+            interp.sample(local_now_ns, k_render_dt_ns, &proj_out, &expl_out);
+            local_now_ns += k_render_dt_ns;
+            if (!expl_out.empty()) {
+                ever_saw_the_explosion = true;
+            } else if (ever_saw_the_explosion) {
+                ever_went_empty_after_first_sighting = true;
+            }
+        }
+    }
+
+    ASSERT_TRUE(ever_saw_the_explosion)
+        << "test setup: the explosion never reached the interpolator";
+    EXPECT_FALSE(ever_went_empty_after_first_sighting)
+        << "the interpolator's explosion output flickered to empty on a lean-tier snapshot";
+}
+
+// Playtest 2026-08-10, "remote shots ... read as being re-inserted over and
+// over": app/session.cpp used to rebuild ReliableEventReceiver (and
+// RemoteProjectileReconstructor) on EVERY adopted Welcome, not just a
+// reconnect -- but an ordinary respawn also sends a fresh Welcome (same agent
+// id, server/game_host.cpp's k_spawn_request case), and the host's
+// ReliableEventSender for that joiner is keyed by a seq counter that only
+// resets on Hello (GameHost::onHello), never on respawn. Resetting the
+// client's delivered-seq to 0 on every such Welcome desynced it from the
+// server's still-advancing (and ack-pruned) counter and permanently stalled
+// the event stream for the rest of the session -- reconstructed projectiles
+// would freeze, then flash back in whenever a later Welcome reset it again,
+// reading as remote shots being re-inserted over and over. Demonstrated here
+// against a REAL GameHost: a receiver reset at the moment of an ordinary
+// respawn (the old, buggy behavior) never delivers another event again, even
+// though the server keeps sending non-empty batches; a receiver kept across
+// the respawn (the fix) keeps receiving normally.
+TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // two pure joiners: a shooter and a watcher
+    LoopbackLink link;
+    Channel& watcher_link = link.addClient();
+    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
+
+    std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
+    std::uint64_t const watcher_id = handshakeOn(host, link, watcher_link);
+    ASSERT_NE(shooter_id, k_unspawned_agent_id);
+    ASSERT_NE(watcher_id, k_unspawned_agent_id);
+
+    ReliableEventReceiver kept_receiver;  // never reset -- the fix under test
+    std::int64_t const base_ns = toNanos(host.state().tick);
+    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
+    int t = 1;  // matches AJoinersFireReachesAnotherJoinersRemoteReconstructor's convention:
+                // base_ns is the tick BEFORE this loop starts, so the first tagged input must
+                // be base_ns + 1 tick (the next tick about to be produced), not base_ns itself
+                // (already past by the time host.tick() below runs).
+    auto const fire_one_tick = [&] {
+        link.advance();
+        PlayerInputState shooter_in;
+        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.fire_held = true;
+        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.dash_double_tap_window = 250'000'000 * ns;
+        link.client().send(encodeInputs({shooter_in}));
+        host.poll();
+        host.tick();
+        ++t;
+    };
+    // encodeEventAck is tag-free like encodeEvents itself (see
+    // reliable_events.hpp); the caller prepends MessageType::k_event_ack.
+    auto const send_event_ack = [&](std::uint64_t seq) {
+        std::vector<std::byte> payload = encodeEventAck(seq);
+        std::vector<std::byte> dg;
+        dg.reserve(payload.size() + 1);
+        dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
+        dg.insert(dg.end(), payload.begin(), payload.end());
+        watcher_link.send(std::move(dg));
+    };
+
+    // Phase 1: the shooter fires; the watcher ingests and ACKs every batch --
+    // acking is what lets the host prune its ring (ReliableEventSender::
+    // onAck), which is what makes a delivered-seq reset actually fatal below
+    // (an un-acked ring would still hold seq 1 for a reset receiver to
+    // re-find).
+    // The chaingun spins up (its fire rate ramps rather than firing at full
+    // rate immediately), so this needs real time to accumulate a healthy
+    // seq count -- otherwise the respawn below lands too early for the ring
+    // to have actually pruned anything, and the differential check at the
+    // bottom would pass FOR THE WRONG REASON.
+    for (int i = 0; i < 400; ++i) {
+        fire_one_tick();
+        for (auto const& [from, dg] : watcher_link.receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            (void)decodeDeliveredEvents(dg, &kept_receiver);
+            send_event_ack(kept_receiver.ackSeq());
+        }
+    }
+    ASSERT_GT(kept_receiver.ackSeq(), 20u)
+        << "test setup: too few events delivered before the respawn to stress the ring";
+
+    // Phase 2: the watcher suicides and respawns -- a SECOND Welcome, same
+    // agent id, an ordinary in-session respawn (not a reconnect).
+    watcher_link.send(encodeSuicideRequest());
+    bool respawned = false;
+    for (int i = 0; i < 50 && !respawned; ++i) {
+        fire_one_tick();
+        for (auto const& [from, dg] : watcher_link.receive()) {
+            if (dg.empty()) continue;
+            if (messageType(dg) == MessageType::k_events) {
+                (void)decodeDeliveredEvents(dg, &kept_receiver);
+                send_event_ack(kept_receiver.ackSeq());
+            } else if (messageType(dg) == MessageType::k_welcome &&
+                       decodeWelcomeAgentId(dg) == watcher_id) {
+                respawned = true;
+            }
+        }
+        if (!respawned) {
+            watcher_link.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 500, 0}));
+        }
+    }
+    ASSERT_TRUE(respawned) << "test setup: the watcher never got a second (respawn) Welcome";
+
+    // The old, buggy behavior mirrored: a receiver freshly reset at the exact
+    // moment of that second Welcome.
+    ReliableEventReceiver reset_at_respawn_receiver;
+
+    // Phase 3: the shooter keeps firing; feed BOTH receivers the same
+    // subsequent datagrams.
+    std::uint64_t const kept_seq_before = kept_receiver.ackSeq();
+    bool reset_receiver_ever_delivered_again = false;
+    for (int i = 0; i < 150; ++i) {
+        fire_one_tick();
+        for (auto const& [from, dg] : watcher_link.receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            (void)decodeDeliveredEvents(dg, &kept_receiver);
+            send_event_ack(kept_receiver.ackSeq());
+            if (!decodeDeliveredEvents(dg, &reset_at_respawn_receiver).empty()) {
+                reset_receiver_ever_delivered_again = true;
+            }
+        }
+    }
+
+    EXPECT_GT(kept_receiver.ackSeq(), kept_seq_before)
+        << "the fix: a receiver kept across an ordinary respawn must keep receiving events";
+    EXPECT_FALSE(reset_receiver_ever_delivered_again)
+        << "a receiver reset at respawn should stay stuck (proves the desync this fix addresses "
+           "is real) -- if this now fails, the ring-pruning setup above no longer reproduces it "
+           "and this differential check should be revisited";
 }
 
 }  // namespace

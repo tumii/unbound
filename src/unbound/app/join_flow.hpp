@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/app/bodiless_kind.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
@@ -113,6 +114,48 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 // suit is allowed for every team and no per-team table exists to consult.
 [[nodiscard]] constexpr bool suitAllowedForTeam(SuitType /*suit*/, std::uint8_t /*team_id*/) {
     return true;
+}
+
+// Whether the funnel's own input (team/suit keys, F8) should answer right
+// now. `on_map_screen` is the ordinary case (whatever screen shows the
+// picker). A watcher's OWN screen also answers to it -- its prompt promises
+// "F1-F4 to join in whenever you want" -- even while the app's own render
+// mode still reads "playing" for the spectator cameras' unrelated sake; that
+// collision (one render mode, two meanings) is exactly what leaves a watcher
+// with no working way back if this is missed. `on_map_screen` is supplied by
+// the caller (an app_mode compare) rather than read here, keeping this
+// header renderer-free.
+[[nodiscard]] constexpr bool funnelInputLive(JoinFunnel const& funnel, bool on_map_screen) {
+    return on_map_screen || funnel.watching;
+}
+
+// What reopening the map/spawn screen from a live state entails: whether a
+// body must be discarded first, and whether the reopen may instead PRESERVE
+// one (a non-destructive re-pick). bind_respawn (K) always discards what it
+// finds and never preserves; bind_map (M) never discards and preserves
+// exactly when there is a body to preserve -- bodiless (watching, a funnel
+// step still owed, or a countdown not yet landed) leaves nothing an edit
+// could protect, so it collapses to the same reopen K would do.
+struct FunnelReopen {
+    bool discard_body = false;
+    bool preserve_body = false;
+};
+
+[[nodiscard]] constexpr FunnelReopen respawnKeyReopen(bool has_body) {
+    return FunnelReopen{/*discard_body=*/has_body, /*preserve_body=*/false};
+}
+
+[[nodiscard]] constexpr FunnelReopen mapKeyReopen(bool has_body) {
+    return FunnelReopen{/*discard_body=*/false, /*preserve_body=*/has_body};
+}
+
+// Which camera set a bodiless session gets: the spectator follow/fly cameras
+// (F6/F7) belong ONLY to a deliberate watch, never to a funnel step still
+// owed -- that one belongs on the map screen instead. A body makes the
+// question moot (never called with has_body true by any real caller, but
+// answering false keeps it total).
+[[nodiscard]] constexpr bool usesSpectatorCameras(bool has_body, BodilessKind kind) {
+    return !has_body && kind == BodilessKind::k_watching;
 }
 
 }  // namespace unbound::app

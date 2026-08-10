@@ -2,13 +2,14 @@
 
 #include <imgui.h>
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 #include "src/unbound/app/hud_overlay_tuning.hpp"
+#include "src/unbound/app/scoreboard_layout.hpp"
 #include "src/unbound/app/spawn_marker.hpp"
 #include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -78,6 +79,41 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
     }
 }
 
+namespace {
+
+// SDL_FColor (0..1 float) -> ImGui's packed ImU32, the one conversion every
+// ImGui-side consumer of render/visuals.hpp's palette repeats locally.
+ImU32 imColorFromFColor(SDL_FColor c, int alpha = 255) {
+    return IM_COL32(static_cast<int>(c.r * 255.0f), static_cast<int>(c.g * 255.0f),
+                    static_cast<int>(c.b * 255.0f), alpha);
+}
+
+// A block's row-span rectangle, captured while walking the shared table so
+// the frame can be drawn once EndTable() has closed the table's own
+// per-column clip rects (a rect added mid-table would be clipped to
+// whichever column was last active).
+struct ScoreboardBlockFrame {
+    ImVec2 min;
+    ImVec2 max;
+    ImU32 color;
+};
+
+void drawScoreboardStatCells(std::int64_t kills, std::int64_t deaths, std::int64_t damage_dealt,
+                             std::int64_t damage_taken, std::int64_t top_speed_mm_s) {
+    ImGui::TableSetColumnIndex(1);
+    ImGui::Text("%lld", static_cast<long long>(kills));
+    ImGui::TableSetColumnIndex(2);
+    ImGui::Text("%lld", static_cast<long long>(deaths));
+    ImGui::TableSetColumnIndex(3);
+    ImGui::Text("%lld", static_cast<long long>(damage_dealt));
+    ImGui::TableSetColumnIndex(4);
+    ImGui::Text("%lld", static_cast<long long>(damage_taken));
+    ImGui::TableSetColumnIndex(5);
+    ImGui::Text("%.1f", static_cast<double>(top_speed_mm_s) / 1000.0);
+}
+
+}  // namespace
+
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width,
                     int window_height) {
     ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
@@ -85,56 +121,95 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
     ImGui::Begin("Scoreboard", nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-    if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+    std::vector<ScoreboardBlockFrame> frames;
+    frames.reserve(blocks.size());
+
+    // ONE shared table for every block: SizingFixedFit (spelled out here so
+    // this does not silently depend on the host window's own AlwaysAutoResize
+    // default) sizes each column once across ALL rows, so no block's columns
+    // can drift from another's -- the "single large table" the plan asks for.
+    // No ImGuiTableFlags_Borders: the only frame drawn is the per-block
+    // AddRect below, around that block's own row span.
+    if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
         for (char const* header : {"player", "K", "D", "dmg", "recv", "top m/s"}) {
             ImGui::TableSetupColumn(header);
         }
-        ImGui::TableHeadersRow();
-        // Rows arrive sorted by team, so each team is one contiguous run: emit
-        // a totals header whenever the run changes. A single all-team-0 board
-        // (no teams in play) shows no headers at all.
-        bool const teamed = std::any_of(rows.begin(), rows.end(),
-                                        [](unbound::ScoreRow const& r) { return r.team_id != 0; });
-        std::size_t index = 0;
-        for (unbound::ScoreRow const& s : rows) {
-            bool const run_start = index == 0 || rows[index - 1].team_id != s.team_id;
-            ++index;
-            if (teamed && run_start) {
-                std::int64_t kills = 0;
-                std::int64_t damage = 0;
-                for (unbound::ScoreRow const& r : rows) {
-                    if (r.team_id != s.team_id) continue;
-                    kills += r.kills;
-                    damage += r.damage_dealt;
+        for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
+            ScoreboardBlock const& block = blocks[block_i];
+            if (block_i > 0)
+                ImGui::TableNextRow(ImGuiTableRowFlags_None, k_scoreboard_block_gap_px);
+            // Stable until the next TableNextRow() call, i.e. exactly this
+            // block's top -- whether that's the table's very start or right
+            // after the gap row above.
+            ImVec2 const top_left = ImGui::GetCursorScreenPos();
+
+            std::optional<SDL_FColor> const team_hue =
+                block.has_team ? teamColor(block.team_id) : std::nullopt;
+            ImU32 const frame_color =
+                team_hue ? imColorFromFColor(*team_hue) : k_scoreboard_neutral_color;
+
+            for (ScoreboardRow const& row : block.rows) {
+                switch (row.kind) {
+                    case ScoreboardRowKind::k_team_name: {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetBgColor(
+                            ImGuiTableBgTarget_RowBg0,
+                            team_hue ? imColorFromFColor(*team_hue, k_scoreboard_name_row_bg_alpha)
+                                     : IM_COL32(200, 200, 210, k_scoreboard_name_row_bg_alpha));
+                        ImGui::TableSetColumnIndex(0);
+                        if (block.has_team) {
+                            SDL_FColor const hue = *team_hue;
+                            ImGui::TextColored(ImVec4(hue.r, hue.g, hue.b, 1.0f), "team %u",
+                                               static_cast<unsigned>(block.team_id));
+                        } else {
+                            ImGui::TextUnformatted("no team");
+                        }
+                        break;
+                    }
+                    case ScoreboardRowKind::k_header: {
+                        ImGui::TableHeadersRow();
+                        break;
+                    }
+                    case ScoreboardRowKind::k_player: {
+                        unbound::ScoreRow const& s = rows[row.player_index];
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextUnformatted(s.name.c_str());
+                        drawScoreboardStatCells(s.kills, s.deaths, s.damage_dealt, s.damage_taken,
+                                                s.top_speed_mm_s);
+                        break;
+                    }
+                    case ScoreboardRowKind::k_total: {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
+                                               k_scoreboard_total_row_bg_color);
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextUnformatted("total");
+                        drawScoreboardStatCells(row.totals.kills, row.totals.deaths,
+                                                row.totals.damage_dealt, row.totals.damage_taken,
+                                                row.totals.top_speed_mm_s);
+                        break;
+                    }
                 }
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                if (s.team_id == 0) {
-                    ImGui::TextUnformatted("no team");
-                } else {
-                    ImGui::Text("team %u", static_cast<unsigned>(s.team_id));
-                }
-                ImGui::TableNextColumn();
-                ImGui::Text("%lld", static_cast<long long>(kills));
-                ImGui::TableNextColumn();
-                ImGui::TableNextColumn();
-                ImGui::Text("%lld", static_cast<long long>(damage));
             }
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(s.name.c_str());
-            ImGui::TableNextColumn();
-            ImGui::Text("%lld", static_cast<long long>(s.kills));
-            ImGui::TableNextColumn();
-            ImGui::Text("%lld", static_cast<long long>(s.deaths));
-            ImGui::TableNextColumn();
-            ImGui::Text("%lld", static_cast<long long>(s.damage_dealt));
-            ImGui::TableNextColumn();
-            ImGui::Text("%lld", static_cast<long long>(s.damage_taken));
-            ImGui::TableNextColumn();
-            ImGui::Text("%.1f", static_cast<double>(s.top_speed_mm_s) / 1000.0);
+            // Stable until the NEXT block's gap row (or, for the last block,
+            // until EndTable()) -- exactly this block's bottom edge.
+            ImVec2 const bottom_right(top_left.x, ImGui::GetCursorScreenPos().y);
+            frames.push_back(ScoreboardBlockFrame{top_left, bottom_right, frame_color});
         }
         ImGui::EndTable();
+
+        // The table's own item rect (set by EndTable()) gives the x-extent
+        // shared by every block; each frame's own y-span was captured above.
+        ImVec2 const table_min = ImGui::GetItemRectMin();
+        ImVec2 const table_max = ImGui::GetItemRectMax();
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        for (ScoreboardBlockFrame const& frame : frames) {
+            draw_list->AddRect(ImVec2(table_min.x, frame.min.y), ImVec2(table_max.x, frame.max.y),
+                               frame.color, 0.0f, 0, k_scoreboard_frame_thickness_px);
+        }
     }
     ImGui::End();
 }
@@ -217,23 +292,29 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
-void drawJoinPrompt(JoinPrompt const& prompt, int window_width, int window_height) {
+void drawJoinPrompt(JoinPrompt const& prompt, int window_width, float anchor_top_y) {
     if (!prompt.show) return;
 
     SDL_FColor const accent = prompt.tone == JoinPromptTone::k_step
                                   ? unbound::k_join_prompt_step_color
                                   : unbound::k_join_prompt_resting_color;
+    // Fixed top-right corner, same edge as main.cpp's Loadout panel and the
+    // same FIXED width (view_tuning.hpp's k_funnel_dialog_width_px) -- text
+    // wraps within it (PushTextWrapPos below) instead of auto-sizing wide
+    // enough to bleed back over the map. `anchor_top_y` is the caller's own
+    // stacking decision (funnel_dialog_layout.hpp), not decided here.
     ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f,
-               static_cast<float>(window_height) * unbound::k_join_prompt_screen_y),
-        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px, anchor_top_y),
+        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(unbound::k_join_prompt_bg_alpha);
-    // NoInputs: the window floats over the bird's-eye map, and a spawn pick is a
-    // click on that map -- it must never be the prompt that swallows it.
+    // NoInputs: the window sits in the dialog column above the map overview,
+    // but a click there must still be free to reach whatever is behind it.
     ImGui::Begin("JoinPrompt", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoInputs);
+    ImGui::PushTextWrapPos(0.0f);  // wrap at the window's own (now fixed) right edge
     ImGui::SetWindowFontScale(unbound::k_join_prompt_title_scale);
     ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.title);
     ImGui::SetWindowFontScale(1.0f);
@@ -256,6 +337,7 @@ void drawJoinPrompt(JoinPrompt const& prompt, int window_width, int window_heigh
         ImGui::SameLine();
         ImGui::TextUnformatted(prompt.aside_action);
     }
+    ImGui::PopTextWrapPos();
     ImGui::End();
 }
 

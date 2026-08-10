@@ -31,9 +31,25 @@ namespace unbound {
 //     liveness timeout. With setLatchFilter, only a datagram starting with the
 //     given byte (the app's Hello) may admit a new peer, and every other
 //     stranger datagram is dropped -- so a stray packet can neither open a slot
-//     nor reach the protocol layer. (Admission still needs a session token: a
-//     forged Hello can occupy a slot -- tracked in ISSUES.md, "Forged-Hello
-//     session hijack".)
+//     nor reach the protocol layer.
+//   - Admission token: setLatchFilter also mints a random per-session secret
+//     and starts requiring a token derived from it. The token itself is NOT
+//     one shared value -- it is bound to the sender's exact (address, port),
+//     so a token minted for one address is worthless presented from another
+//     (see m_session_secret and udp_channel.cpp's tokenForAddress). A Hello
+//     without the right trailing 8 bytes never allocates a Peer -- the socket
+//     answers it directly (out-of-band, like a TCP SYN cookie) with that
+//     address's own token instead, so a legitimate client's OWN channel
+//     learns it from that reply and attaches it to its next retry
+//     automatically (see sendTo/broadcast); nothing in net/messages.hpp or
+//     the app needs to know a token exists. A forged Hello from a spoofed
+//     source never sees that reply (it was addressed to the address it
+//     claimed, not the sender) and so can never learn the one token that
+//     would work -- it costs the server one comparison and one reply
+//     datagram, never a slot (ISSUES.md, "Forged-Hello session hijack").
+//     Once admitted, every further datagram from that peer is checked the
+//     same way and dropped (not the peer -- just that one datagram) on a
+//     mismatch.
 // sendTo() to an unknown peer, and broadcast() with no peers, are silent
 // no-ops.
 class UdpChannel : public Channel {
@@ -64,7 +80,9 @@ class UdpChannel : public Channel {
     // Server side: only datagrams whose first byte equals `first_byte` may
     // admit a NEW peer; other datagrams from unknown senders are dropped.
     // The transport stays protocol-agnostic -- the app passes its own
-    // handshake byte (MessageType::k_hello).
+    // handshake byte (MessageType::k_hello). Also switches on the per-session
+    // admission token (see the class comment): every datagram that could open
+    // or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
     // Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte
@@ -102,6 +120,25 @@ class UdpChannel : public Channel {
     std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
     std::optional<std::uint8_t> m_query_first_byte;  // see setQueryResponder
     std::function<std::vector<std::byte>()> m_query_responder;
+    // The per-session secret admission tokens are derived from (see the class
+    // comment and udp_channel.cpp's tokenForAddress): minted once, up front,
+    // whether or not setLatchFilter ever turns on enforcement -- cheap, and
+    // keeps the enable/disable logic entirely in one place (the latch check).
+    // Server side only. Binding each token to (address, port) rather than
+    // handing out this value itself is what makes the round trip mean
+    // something: it stops blind/spoofed floods, which is the ISSUES.md
+    // vector. It does NOT stop an attacker with many addresses it can
+    // actually receive at (a real botnet) -- each such address can still
+    // complete its own round trip and claim its own slot, same as any other
+    // legitimate joiner. That residual is accepted; nothing short of
+    // per-connection proof-of-work or an external identity system closes it,
+    // and neither fits this prototype.
+    std::uint64_t m_session_secret;
+    // Client side only: the token this channel has learned -- for ITS OWN
+    // address -- from the server's out-of-band challenge reply, attached to
+    // every outgoing datagram from then on. Unset until the first reply
+    // arrives.
+    std::optional<std::uint64_t> m_learned_token;
 };
 
 }  // namespace unbound

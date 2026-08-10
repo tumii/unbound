@@ -70,6 +70,9 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         draw.first_index = static_cast<std::uint32_t>(indices.size());
         draw.num_indices = static_cast<std::uint32_t>(chunk.indices.size());
         draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        // Layer-above-0 chunks draw through the depth-biased pipeline (see
+        // header comment) -- geometry itself is untouched.
+        draw.biased = needsDepthBiasPipeline(chunk.layer);
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
         indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
@@ -78,6 +81,8 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     // Every region's vertical face, drawn through this same pass: it is the
     // extrusion of the region's own boundary loop, the analytic curve the sim
     // and terrain_mesh's surface clip both consume (see region_wall_mesh.hpp).
+    // Always unbiased -- it reaches layer surfaces (biased or not) at their
+    // real, unmoved position, so it must never be offset itself.
     RegionWallMesh const walls = buildRegionWallMesh(map);
     if (!walls.indices.empty()) {
         ChunkDraw draw;
@@ -202,15 +207,31 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe.target_info.has_depth_stencil_target = true;
 
     m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
-    // Shaders are baked into the pipeline; release the standalone handles.
+
+    // Second pipeline, identical but for a rasterizer depth bias (see header
+    // comment): layer>0 chunks draw through this one instead of moving any
+    // geometry. Built from the same shader handles as m_pipeline -- both
+    // pipelines must exist before the handles are released below.
+    SDL_GPUGraphicsPipelineCreateInfo pipe_biased = pipe;
+    pipe_biased.rasterizer_state.enable_depth_bias = true;
+    pipe_biased.rasterizer_state.depth_bias_constant_factor = k_layer_depth_bias_constant_factor;
+    pipe_biased.rasterizer_state.depth_bias_slope_factor = 0.0f;  // seam is near-parallel, no
+                                                                  // slope-scaling needed
+    pipe_biased.rasterizer_state.depth_bias_clamp = 0.0f;  // 0 means unclamped (Vulkan dbclamp),
+                                                           // not "no bias"
+    m_pipeline_biased = SDL_CreateGPUGraphicsPipeline(device, &pipe_biased);
+
+    // Shaders are baked into both pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
+    if (m_pipeline_biased == nullptr) fail("SDL_CreateGPUGraphicsPipeline (biased) failed");
 }
 
 TerrainRenderer::~TerrainRenderer() {
     if (m_device == nullptr) return;
     if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    if (m_pipeline_biased != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_biased);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -233,7 +254,6 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
     SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
-    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
     vbind.offset = 0;
@@ -244,8 +264,20 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     // No culling yet -- draws every chunk (TerrainChunk's per-chunk bounds
-    // are the hook for future frustum/distance culling).
+    // are the hook for future frustum/distance culling). Two passes, one
+    // pipeline bind each, rather than binding per draw: unbiased first
+    // (layer 0 + region walls), then layer>0 terrain through the depth-
+    // biased pipeline (see header comment). Vertex/index buffer bindings
+    // above persist across the pipeline switch within this render pass.
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     for (ChunkDraw const& chunk : m_chunks) {
+        if (chunk.biased) continue;
+        SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
+                                     chunk.vertex_offset, 0);
+    }
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
+    for (ChunkDraw const& chunk : m_chunks) {
+        if (!chunk.biased) continue;
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }

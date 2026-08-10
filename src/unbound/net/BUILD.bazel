@@ -91,6 +91,7 @@ cc_library(
     hdrs = ["reliable_events.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":messages",
         "//src/unbound/core",
         "//src/unbound/physics:types",
     ],

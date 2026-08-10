@@ -67,19 +67,46 @@
     {
       "shape": "circle",
       "center_mm": [
-        -24000.0,
-        10000.0
+        -13000.0,
+        -17500.0
       ],
-      "radius_mm": 4000.0,
+      "radius_mm": 10500.0,
       "team": 1
     },
     {
       "shape": "circle",
       "center_mm": [
-        24000.0,
-        10000.0
+        2500.0,
+        21500.0
       ],
-      "radius_mm": 4000.0,
+      "radius_mm": 10500.0,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        2500.0,
+        -1000.0
+      ],
+      "radius_mm": 10500.0,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        24200.0,
+        -8000.0
+      ],
+      "radius_mm": 7300.0,
+      "team": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        24200.0,
+        8000.0
+      ],
+      "radius_mm": 7300.0,
       "team": 2
     }
   ],

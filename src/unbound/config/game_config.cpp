@@ -45,8 +45,9 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.intermission_s > 0)
         rules.intermission_s = static_cast<std::uint32_t>(config.intermission_s);
     if (config.friendly_fire != 0) rules.friendly_fire = true;
-    // bot_teams is a local-play debug toggle (spawnBots), not a mode option --
-    // plumbed straight from GameConfig at the app layer, never through ModeRules.
+    // bots/bot_team are plumbed straight from GameConfig to spawnBots at the
+    // app layer -- not a mode option, since bot_team's resolution NEEDS
+    // team_count from the rules this function just built.
     return rules;
 }
 

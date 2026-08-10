@@ -175,7 +175,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[1].offset = offsetof(TerrainVertex, normal);
 
-    auto const make_pipeline = [&](bool translucent) {
+    auto const make_pipeline = [&](bool translucent, SDL_GPUCullMode cull_mode) {
         SDL_GPUColorTargetDescription color_target = {};
         color_target.format = color_format;
         if (translucent) {
@@ -203,11 +203,13 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.vertex_input_state.num_vertex_attributes = 2;
         pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-        // Back-face culling ON (unlike the terrain milestone): the primitive
-        // meshes are closed solids with guaranteed outward-CCW winding
-        // (primitives.hpp), and camera3d's no-y-flip projection keeps world
-        // CCW on screen, so culling is safe and halves the fragment work.
-        pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+        // Back-face culling ON for the opaque/translucent pipelines (unlike
+        // the terrain milestone): the primitive meshes are closed solids
+        // with guaranteed outward-CCW winding (primitives.hpp), and
+        // camera3d's no-y-flip projection keeps world CCW on screen, so
+        // culling is safe and halves the fragment work. The ghost-shell
+        // pipeline passes NONE instead (see header comment).
+        pipe.rasterizer_state.cull_mode = cull_mode;
         pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         // Depth: near->0, far->1 (camera3d.hpp), compare LESS, cleared to
         // 1.0 by GpuContext -- same convention as the terrain pipeline.
@@ -223,12 +225,14 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         return SDL_CreateGPUGraphicsPipeline(device, &pipe);
     };
 
-    m_opaque_pipeline = make_pipeline(/*translucent=*/false);
-    m_translucent_pipeline = make_pipeline(/*translucent=*/true);
+    m_opaque_pipeline = make_pipeline(/*translucent=*/false, SDL_GPU_CULLMODE_BACK);
+    m_translucent_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_BACK);
+    m_ghost_shell_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_NONE);
     // Shaders are baked into the pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
-    if (m_opaque_pipeline == nullptr || m_translucent_pipeline == nullptr) {
+    if (m_opaque_pipeline == nullptr || m_translucent_pipeline == nullptr ||
+        m_ghost_shell_pipeline == nullptr) {
         fail("SDL_CreateGPUGraphicsPipeline failed");
     }
 }
@@ -238,6 +242,9 @@ EntityRenderer::~EntityRenderer() {
     if (m_opaque_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_opaque_pipeline);
     if (m_translucent_pipeline != nullptr) {
         SDL_ReleaseGPUGraphicsPipeline(m_device, m_translucent_pipeline);
+    }
+    if (m_ghost_shell_pipeline != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_ghost_shell_pipeline);
     }
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
@@ -250,6 +257,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_camera_forward = normalized(camera_forward);
     m_opaque.clear();
     m_translucent.clear();
+    m_ghost_shell.clear();
 }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
@@ -306,8 +314,14 @@ void EntityRenderer::addTranslucentSphere(Vec3 const& center_mm, double radius_m
     addDraw(&m_translucent, m_sphere_mesh, center_mm, radius_mm / k_unit_sphere_radius_mm, color);
 }
 
+void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm,
+                                   SDL_FColor const& color) {
+    if (radius_mm <= 0.0) return;
+    addDraw(&m_ghost_shell, m_sphere_mesh, center_mm, radius_mm / k_unit_sphere_radius_mm, color);
+}
+
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-    if (m_opaque.empty() && m_translucent.empty()) return;
+    if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty()) return;
 
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
@@ -346,6 +360,16 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
                          });
         SDL_BindGPUGraphicsPipeline(pass, m_translucent_pipeline);
         record(m_translucent);
+    }
+    if (!m_ghost_shell.empty()) {
+        // Own pipeline (cull NONE, see header comment): drawn last so an
+        // enclosing shell composites over everything else already resolved.
+        std::stable_sort(m_ghost_shell.begin(), m_ghost_shell.end(),
+                         [](PendingDraw const& a, PendingDraw const& b) {
+                             return a.view_depth_mm > b.view_depth_mm;
+                         });
+        SDL_BindGPUGraphicsPipeline(pass, m_ghost_shell_pipeline);
+        record(m_ghost_shell);
     }
 }
 

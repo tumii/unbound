@@ -127,7 +127,9 @@ std::string extractWebSocketKey(std::string const& request) {
 
 }  // namespace
 
-WebSocketChannel::WebSocketChannel(std::uint16_t listen_port) {
+WebSocketChannel::WebSocketChannel(std::uint16_t listen_port,
+                                   std::chrono::milliseconds handshake_deadline)
+    : m_handshake_deadline(handshake_deadline) {
     platform::initSockets();
     m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
@@ -157,7 +159,8 @@ WebSocketChannel::WebSocketChannel(WebSocketChannel&& other) noexcept
       m_conns(std::move(other.m_conns)),
       m_next_peer_id(other.m_next_peer_id),
       m_expected_accept(std::move(other.m_expected_accept)),
-      m_mask_state(other.m_mask_state) {
+      m_mask_state(other.m_mask_state),
+      m_handshake_deadline(other.m_handshake_deadline) {
     other.m_listen_fd = platform::k_invalid_socket;
     other.m_conns.clear();
 }
@@ -174,6 +177,7 @@ WebSocketChannel& WebSocketChannel::operator=(WebSocketChannel&& other) noexcept
         m_next_peer_id = other.m_next_peer_id;
         m_expected_accept = std::move(other.m_expected_accept);
         m_mask_state = other.m_mask_state;
+        m_handshake_deadline = other.m_handshake_deadline;
         other.m_listen_fd = platform::k_invalid_socket;
         other.m_conns.clear();
     }
@@ -312,9 +316,8 @@ void WebSocketChannel::pumpAccept() {
     // Accept up to the peer bound: past it a connect is left pending rather
     // than admitted, so a flood can neither allocate unbounded state nor
     // disturb the sessions already being served (the UDP channel's peer bound
-    // has the same job). A stalled never-handshaking connection holding a slot
-    // is an accepted prototype limit -- see ISSUES.md, "WebSocket handshake
-    // deadline".
+    // has the same job). A connection that never completes its handshake is
+    // reclaimed by receive()'s deadline check below, not here.
     while (m_conns.size() < k_max_peers) {
         platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
         if (!platform::isValidSocket(fd)) return;  // nothing pending
@@ -324,6 +327,7 @@ void WebSocketChannel::pumpAccept() {
         Conn conn;
         conn.id = PeerId{m_next_peer_id++};
         conn.fd = fd;
+        conn.accepted_at = std::chrono::steady_clock::now();
         m_conns.push_back(std::move(conn));
     }
 }
@@ -449,6 +453,20 @@ std::vector<Datagram> WebSocketChannel::receive() {
     // Accept first, then pump each connection by index: accepting can grow the
     // vector, so no Conn reference may outlive it.
     pumpAccept();
+    // A connection that has been sitting on an accepted slot without finishing
+    // its upgrade for longer than the deadline is dropped here, regardless of
+    // whether it ever sends another byte -- see k_handshake_deadline
+    // (ISSUES.md, "WebSocket handshake deadline"). Client mode never accepts,
+    // so it never has anything to expire.
+    if (!m_client_mode) {
+        auto const now = std::chrono::steady_clock::now();
+        for (Conn& conn : m_conns) {
+            if (!conn.open && platform::isValidSocket(conn.fd) &&
+                now - conn.accepted_at > m_handshake_deadline) {
+                dropConn(conn);
+            }
+        }
+    }
     for (std::size_t i = 0; i < m_conns.size(); ++i) {
         if (platform::isValidSocket(m_conns[i].fd)) receiveInto(m_conns[i], &out);
     }

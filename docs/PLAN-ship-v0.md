@@ -30,37 +30,62 @@ server interoperate by design.
 
 ## 4. Graphics rough edges
 
-- Spawn sphere must enclose the capsule (ISSUES, user-high).
 - Attach hum continuity + authoritative pitch input (ISSUES, user-high —
   sound, but same "rough edge" bucket).
-- Near-coplanar fringe shimmer at layer meeting lines (ISSUES).
 - Trajectory traces ([PLAN-prediction-buffer.md](PLAN-prediction-buffer.md)
   Phase C) — nice-to-have for v0, judge after playtest.
 
 ## 5. Multiplayer robustness for strangers' machines
 
-Multi-joiner hosting with `max_players` enforced at admission has landed (see
-STATUS.md); it is untested against real strangers on real links, but that is
-the playtest, not a build gap. Still open:
+Multi-joiner hosting with `max_players` enforced at admission has landed, and
+so has admission hardening — an address-bound token answered SYN-cookie style,
+plus a WebSocket handshake deadline (see STATUS.md). None of it is tested
+against real strangers on real links, but that is the playtest, not a build
+gap. Still open:
 
-- Forged-Hello session hijack + WebSocket handshake parking (ISSUES) — trivial
-  griefing vectors once binaries are public.
 - UDP snapshot fragmentation bound (ISSUES) — check snapshot size against MTU
   before shipping bigger maps.
 
 ## 6. Playtest fallout (2026-08-08) — gating
 
+**All four items have landed** (STATUS.md): the bot-count config field, the
+spawn-zone/separation work, the duel spawn-on-promotion fix and the join-funnel
+redesign. One caveat carried into the playtest-confirm backlog: the funnel
+redesign fixed the mechanism the ISSUES entry named plus two concrete bugs
+found alongside it, but the reason the symptom appeared under `--host` and not
+in local play was never identified, so "`--host` lands you in the funnel" wants
+confirming on a real host start.
+
+## 7. Playtest fallout (2026-08-09) — gating
+
 Detail lives in ISSUES.md; this is only the ship-gating order.
 
-1. **Bot count as config, `0` = none** (ISSUES, Config & front end, HIGH). Do
-   this first: it is small, and "there are always bots" contaminates every
-   other item below.
-2. **Duel: the second player never gets a body** (ISSUES, Correctness, HIGH) —
-   `duel` is unplayable. Write the headless two-joiner `game_host_test` first.
-3. **Join funnel redesign** (ISSUES, Correctness, HIGH) — `--host` must walk
-   the funnel like a joiner, and K/M must work from any live state.
-4. **Spawn zones enlarged on all three maps** + a 2 m minimum separation rule
-   in `selectSpawn` (ISSUES, Map & world).
+1. ~~Projectiles are not rendered on a client~~ — **landed** (STATUS.md): a
+   one-byte `MessageType` tag offset made every `k_events` batch decode to
+   silently empty on the client, so no remote shot ever reached the
+   reconstructor. Closes the older "no projectiles while spectating" report
+   against the same cause. Wants the PLAYTEST.md §E confirmation.
+2. ~~The spawn screen's prompts sit on top of what you must click~~ —
+   **landed** (STATUS.md): fixed-position dialogs with the owed step's prompt
+   attached beneath its panel, the map overview shifted left into its own
+   strip, and the live spawn pick moved off the depth-tested path. Wants the
+   PLAYTEST.md §G confirmation.
+3. ~~The funnel does not enforce its own order at the picker~~ — **landed**
+   with the §6 redesign: the first click of the two-click pick is gated by
+   `canRequestSpawn`, and a watcher's F1-F4/K/M now answer. Wants the same
+   playtest as the rest of the funnel work.
+
+Non-gating from the same session: the scoreboard visual pass + per-mode
+scoring ([PLAN-scoreboard.md](PLAN-scoreboard.md)), whose scoring half still
+needs the user.
+
+## 8. Playtest fallout (2026-08-10)
+
+The `--host` funnel bypass is **confirmed fixed**. Landed since: remote
+projectile/explosion continuity (three independent event-stream defects) and a
+spectator's event feed; the duel respawn loop's spawn-clearance fix is in
+review. Open from that session: the spawn-countdown/view-switch race (ISSUES).
+Everything else from it is in [PLAYTEST.md](PLAYTEST.md).
 
 ## Open questions (user)
 

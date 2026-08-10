@@ -175,6 +175,11 @@ class GameHost {
         // picks a team first, so the pick lands here and is applied (and used
         // to place the spawn) the moment addAgent mints the id.
         std::optional<std::uint8_t> pending_team;
+        // This joiner's most recently requested spawn (suit + raw, pre-clamp
+        // x/y) -- what a ladder promotion (see tick()'s k_up_next handling)
+        // replays on its behalf, since a promotion out of k_spectator_team
+        // builds no body of its own.
+        std::optional<SpawnRequestData> last_spawn_request;
         // Snapshot delta compression, per client: it acks each applied
         // snapshot's tick; on cadence the host sends a byte-delta against that
         // baseline's cached serialized bytes when (a) the baseline is still in
@@ -202,6 +207,9 @@ class GameHost {
     void deliverChat(ChatLine const& line);
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
+    // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
+    // (it's the host's own ego, or a stale id from a departed joiner).
+    Joiner* joinerForAgent(std::uint64_t agent_id);
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);
@@ -216,6 +224,12 @@ class GameHost {
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
     void releaseJoiner(Joiner const& joiner);
+    // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
+    // k_up_next match event this tick) but promoteFromQueue built it no body
+    // -- replay its last requested spawn (the ego's own, or the owning
+    // joiner's) through the same selectSpawn placement a fresh SpawnRequest
+    // gets. A no-op if `agent_id` names neither the ego nor a known joiner.
+    void spawnPromoted(std::uint64_t agent_id);
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
@@ -236,6 +250,9 @@ class GameHost {
     // The host's own chosen spawn (see setLocalSpawnMarker). Never sim state.
     std::optional<SpawnMarkerData> m_local_spawn_marker;
     bool m_spawn_markers_dirty = false;
+    // The ego's own counterpart of Joiner::last_spawn_request -- what
+    // spawnPromoted replays for k_ego_agent_id.
+    std::optional<SpawnRequestData> m_local_last_spawn_request;
     // Server-browser info (see configureServerInfo).
     ServerInfoData m_server_info_base;
     bool m_local_player_is_playing = false;

@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/messages.hpp"
+
 namespace unbound {
 
 // --- toNetEvents ---
@@ -223,6 +225,20 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         out.emplace_back(seq, std::move(ev));
     }
     return out;
+}
+
+std::vector<NetGameEvent> decodeDeliveredEvents(std::vector<std::byte> const& datagram,
+                                                ReliableEventReceiver* event_receiver) {
+    // messageType() throws on an empty datagram before this ever reaches
+    // datagram[1:] below, and requireType-style: any type other than
+    // k_events here is OUR bug, not a peer's malformed bytes, so it throws
+    // too (see this function's header comment for the malformed-PAYLOAD
+    // contrast, which stays silent in decodeEvents on purpose).
+    if (messageType(datagram) != MessageType::k_events) {
+        throw std::runtime_error("decodeDeliveredEvents: expected a k_events datagram");
+    }
+    std::vector<std::byte> const payload(datagram.begin() + 1, datagram.end());
+    return event_receiver->ingest(decodeEvents(payload));
 }
 
 std::vector<std::byte> encodeEventAck(std::uint64_t seq) {

@@ -150,6 +150,34 @@ def main():
         "half_width_mm": 600.0,
     })
 
+    # One corner-triangle spawn zone per duelist team, fitted to the actual
+    # walkable cave floor rather than the map's bounding box: the cavern is
+    # circular, bounded by the closing rim (RIM_INNER..RIM_OUTER cells from
+    # centre -- see rim_blend), not by the square map edge, so a zone placed
+    # against the literal map corner would bake fine (the bake only checks the
+    # zone's anchor) and then spawn players inside solid rock. Every vertex
+    # here sits at radius <= 126491 mm from the origin, comfortably inside
+    # RIM_INNER (38 * CELL_MM = 152000 mm) with a 25+ m margin; the whole
+    # triangle then follows (a disk is convex, and distance-from-centre is
+    # convex, so its max over a triangle is attained at a vertex). Both
+    # triangles also clear the two solid wall regions above by construction
+    # (NW has no negative-y or x~=70000 mm span at all; SE's y stays below
+    # -40000 mm, clear of the divider's y >= -30600 mm cap). The exit shafts
+    # above only carve the slab ABOVE the ceiling (base_layer 1) -- they never
+    # affect floor-level walkability, so overlapping one is not a hazard.
+    spawn_zones = [
+        {
+            "shape": "polygon",
+            "points_mm": [[-40000.0, 120000.0], [-120000.0, 40000.0], [-40000.0, 40000.0]],
+            "team": 1,
+        },
+        {
+            "shape": "polygon",
+            "points_mm": [[40000.0, -120000.0], [120000.0, -40000.0], [40000.0, -40000.0]],
+            "team": 2,
+        },
+    ]
+
     manifest = {
         "name": "cave",
         "cell_size_mm": CELL_MM,
@@ -159,6 +187,7 @@ def main():
             {"heightmap": "cave_layer2.png", "z_zero_mm": 0, "z_step_mm": 1},
         ],
         "regions": regions,
+        "spawn_zones": spawn_zones,
     }
     with open(os.path.join(here, "cave.json"), "w") as f:
         json.dump(manifest, f, indent=2)

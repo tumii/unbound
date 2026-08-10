@@ -11,6 +11,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":attach_support",
+        ":bodiless_kind",
         ":duel_spawn",
         "//src/unbound/audio:sound",
         "//src/unbound/client:game_client",
@@ -38,8 +39,16 @@ cc_test(
     name = "session_test",
     srcs = ["session_test.cc"],
     deps = [
+        ":bodiless_kind",
         ":session",
+        "//src/unbound/client:remote_projectile_reconstructor",
+        "//src/unbound/client:snapshot_interpolator",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_events",
         "//src/unbound/physics",
+        "//src/unbound/server:game_host",
+        "//src/unbound/sync:serialization",
         "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -103,6 +112,27 @@ cc_test(
     srcs = ["mouselook_pitch_test.cc"],
     deps = [
         ":mouselook_pitch",
+        "//src/unbound/render_api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Whether the sim should receive this frame's live device input at all: pure
+# data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
+# hoc condition list. Renderer-free, unit-tested.
+cc_library(
+    name = "sim_input_gate",
+    hdrs = ["sim_input_gate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render_api"],
+)
+
+cc_test(
+    name = "sim_input_gate_test",
+    srcs = ["sim_input_gate_test.cc"],
+    deps = [
+        ":sim_input_gate",
         "//src/unbound/render_api",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -199,6 +229,15 @@ cc_test(
     ],
 )
 
+# The two reasons a bodiless session is bodiless (owed vs. watching): plain
+# data, deliberately apart from the funnel algorithm and the session code that
+# produces it, so either can name it with no dependency on the other.
+cc_library(
+    name = "bodiless_kind",
+    hdrs = ["bodiless_kind.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The join funnel: joined-as-spectator -> team -> loadout -> spawn, the
 # ordering rule that gates every spawn intent. Renderer-free, unit-tested.
 cc_library(
@@ -206,6 +245,7 @@ cc_library(
     hdrs = ["join_flow.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bodiless_kind",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
     ],
@@ -229,10 +269,47 @@ cc_test(
     ],
 )
 
+# The funnel dialog column's stacking rule: pure arithmetic, no ImGui/renderer.
+cc_library(
+    name = "funnel_dialog_layout",
+    hdrs = ["funnel_dialog_layout.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "funnel_dialog_layout_test",
+    srcs = ["funnel_dialog_layout_test.cc"],
+    deps = [
+        ":funnel_dialog_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Tab scoreboard row model: pure ScoreRow -> per-team block/row grouping, no
+# ImGui/renderer -- the draw call (hud_overlays_common.cpp) reads this.
+cc_library(
+    name = "scoreboard_layout",
+    hdrs = ["scoreboard_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render_api"],
+)
+
+cc_test(
+    name = "scoreboard_layout_test",
+    srcs = ["scoreboard_layout_test.cc"],
+    deps = [
+        ":scoreboard_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "join_flow_test",
     srcs = ["join_flow_test.cc"],
     deps = [
+        ":bodiless_kind",
         ":join_flow",
         "//src/unbound/world:game_mode",
         "@googletest//:gtest",
@@ -252,6 +329,7 @@ cc_library(
 cc_library(
     name = "hud_overlay_tuning",
     hdrs = ["hud_overlay_tuning.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -286,6 +364,20 @@ cc_library(
     ],
 )
 
+# Pure spawn-ghost-shell geometry (capsuleCenterUpMm/spawnGhostShellRadiusMm):
+# the suit-table -> shell-radius derivation, exercised without a GPU device.
+cc_test(
+    name = "suit_render_test",
+    srcs = ["suit_render_test.cc"],
+    deps = [
+        ":suit_render",
+        "//src/unbound/physics:types",
+        "//src/unbound/render3d:entity_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Per-frame 3D camera placement + map-select terrain pick.
 cc_library(
     name = "view_cameras",
@@ -298,9 +390,23 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:camera_arm",
         "//src/unbound/render3d:entity_renderer",
         "//src/unbound/render3d:heightfield_pick",
         "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "view_cameras_test",
+    srcs = ["view_cameras_test.cc"],
+    deps = [
+        ":view_cameras",
+        ":view_tuning",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -331,6 +437,7 @@ cc_library(
     deps = [
         ":hud_overlay_tuning",
         ":join_prompt",
+        ":scoreboard_layout",
         ":spawn_marker",
         ":view_tuning",
         "//src/unbound/render",  # visuals.hpp: the shared HUD panel/banner styling
@@ -445,6 +552,7 @@ cc_binary(
     deps = [
         ":binding_resolve",
         ":config_menu",
+        ":funnel_dialog_layout",
         ":hud_overlay_tuning",
         ":hud_overlays_common",
         ":join_flow",
@@ -454,8 +562,10 @@ cc_binary(
         ":launch",
         ":mouselook_pitch",
         ":session",
+        ":sim_input_gate",
         ":spawn_marker",
         ":spectate",
+        ":suit_render",
         ":view_tuning",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_player",
