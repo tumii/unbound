@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -16,8 +17,49 @@
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL and plain numbers.
+//
+// Layer depth bias (see ISSUES.md, "Near-coplanar fringe at a layer meeting
+// line"): terrain_mesh's coincidence culling only drops a quad whose FOUR
+// corners all match the layer below (see terrain_mesh.hpp's
+// k_coincident_height_m). A quad with 1-3 coincident corners is genuinely
+// different geometry rising off the floor, so it is drawn -- but on a
+// converging rim it sits close enough to the floor's own coincident quad
+// that the two z-fight along the meeting line. The fix is a true depth bias,
+// not a vertex offset: moving vertices would pull layer>0 geometry away from
+// region walls that are built to reach it EXACTLY (region_wall_mesh.hpp --
+// "each quad vertex uses ITS OWN loop vertex's resolved z", and a
+// k_layer_gap solid's cap is omitted entirely because the layer surface
+// closes it), opening a crack at every wall/cap junction to fix a seam
+// nobody would be looking at when it happened. Instead, every chunk built
+// from a layer above 0 draws through a second graphics pipeline
+// (m_pipeline_biased) with SDL_GPURasterizerState::enable_depth_bias set;
+// its geometry is bit-identical to the unbiased pipeline's, only the
+// rasterized depth value differs, so walls/caps/collision/picking/spawn all
+// keep reading the one true, unmoved surface -- only the depth buffer's tie-
+// break changes.
 
 namespace unbound::render3d {
+
+// Rasterizer depth-bias constant factor (SDL_GPURasterizerState::
+// depth_bias_constant_factor) for every chunk built from a layer above 0.
+// Negative: camera3d.hpp's depth convention is near -> 0, far -> 1 with a
+// LESS compare (see the pipeline's compare_op in terrain_renderer.cpp), so a
+// SMALLER depth value is nearer and wins a tied compare -- pulling the
+// biased layer's rasterized depth down is what makes it draw in front of the
+// near-coincident quad below it at the seam, instead of the two swapping
+// unpredictably frame to frame. Magnitude follows common depth-bias guidance
+// for a floating-point depth buffer (this renderer's k_depth_format is
+// D32_FLOAT, gpu_context.hpp): the factor multiplies the format's own
+// per-fragment resolvable step, not world millimetres, so a small constant
+// (single digits) is already enough to dominate float noise at the seam
+// without visibly detaching anything -- there is no vertex to detach.
+inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
+
+// True for every layer above 0 (layer 0 is the map's own floor -- nothing
+// sits below it to tie with, so it never needs the biased pipeline). Pure
+// predicate for which chunks draw through m_pipeline_biased; gtest-able
+// without a GPU device -- see terrain_renderer_test.cc.
+[[nodiscard]] constexpr bool needsDepthBiasPipeline(std::size_t layer) { return layer > 0; }
 
 class TerrainRenderer {
    public:
@@ -49,14 +91,19 @@ class TerrainRenderer {
    private:
     // A contiguous index range within the shared buffers, drawn with a base
     // vertex offset (chunk indices are chunk-local; see terrain_mesh.hpp).
+    // `biased` selects which of the two pipelines draws it (see header
+    // comment) -- set once at construction from the source TerrainChunk's
+    // layer via needsDepthBiasPipeline; region-wall geometry is always false.
     struct ChunkDraw {
         std::uint32_t first_index = 0;
         std::uint32_t num_indices = 0;
         std::int32_t vertex_offset = 0;
+        bool biased = false;
     };
 
     SDL_GPUDevice* m_device = nullptr;
-    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;         // layer 0 + region walls
+    SDL_GPUGraphicsPipeline* m_pipeline_biased = nullptr;  // layer > 0 terrain
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ChunkDraw> m_chunks;

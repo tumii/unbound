@@ -13,6 +13,7 @@
 
 #include "src/unbound/app/entity_effects.hpp"
 #include "src/unbound/app/entity_visual_tuning.hpp"
+#include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays.hpp"
 #include "src/unbound/app/hud_overlays_common.hpp"
 #include "src/unbound/app/projectile_tracer.hpp"
@@ -64,7 +65,7 @@ class Renderer3d final : public Renderer {
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_map_camera(app::makeMapSelectCamera(map)) {
+          m_map_camera(app::makeMapSelectCamera(map, height, width)) {
         m_gpu.emplace(window);
         m_terrain.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                           map);
@@ -92,8 +93,8 @@ class Renderer3d final : public Renderer {
         double const seed_ground_mm =
             toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
         Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
-        app::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance);
-        app::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance);
+        app::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
+        app::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance, map);
         app::updateFirstPersonCamera(&m_first, seed_pos,
                                      app::firstPersonEyeHeightMm(SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
@@ -196,15 +197,15 @@ class Renderer3d final : public Renderer {
         Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
         SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
-        app::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance);
+        app::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
         app::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
-                                     m_third_distance);
+                                     m_third_distance, *m_map);
         app::updateFirstPersonCamera(&m_first, anchor_pos, app::firstPersonEyeHeightMm(anchor_suit),
                                      s.look_heading_yaw, s.look_view_pitch);
         integrateFly(s);
         if (s.spawn_preview) {
             app::updateThirdPersonCamera(&m_spawn_preview, toRenderVec3d(s.spawn_preview_point),
-                                         s.spawn_preview_heading, 0.0, m_third_distance);
+                                         s.spawn_preview_heading, 0.0, m_third_distance, *m_map);
         }
 
         bool const spawn_preview = s.spawn_preview;
@@ -257,6 +258,7 @@ class Renderer3d final : public Renderer {
             }
         }
         if (!playing) drawSpawnMarkerRings(s, cam);
+        if (!playing) drawMapSelectPreviewOverlay(s, cam);
 
         ImGui::Render();
 
@@ -350,6 +352,64 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    // Live spawn-pick preview during the two-click birds-eye direction choice:
+    // screen-space (ImGui foreground draw list, drawn after the whole GPU pass)
+    // so an upper terrain slab on a multi-layer map can never bury it -- the
+    // same depth-test-exempt reasoning that already covers the zone overlay
+    // (spawn_zone_renderer.cpp's "no depth test/write" pipeline), applied here
+    // to the marker instead of the paint. Was previously a depth-tested
+    // `m_entity` sphere (ISSUES.md, ship-gating playtest 2026-08-09).
+    void drawMapSelectPreviewOverlay(FrameScene const& s, Camera3D const& cam) {
+        if (!s.have_live_pick) return;
+        Vec3 const origin = groundLift(s.live_pick_point);
+        render3d::ScreenPoint const origin_sp = render3d::worldToScreen(
+            cam, static_cast<double>(m_width), static_cast<double>(m_height), origin);
+        if (origin_sp.behind) return;
+
+        // On-screen marker radius: project a point one world-radius to the
+        // camera's right and measure the pixel gap (same technique as
+        // drawSpawnMarker3d, hud_overlays.cpp). The map-select camera is a
+        // fixed orthographic top-down view, so this one measurement holds for
+        // every dot the direction trail below draws too.
+        render3d::CameraBasis const basis = render3d::cameraBasis(cam);
+        Vec3 const edge = origin + basis.right * app::k_map_marker_radius_mm;
+        render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
+            cam, static_cast<double>(m_width), static_cast<double>(m_height), edge);
+        float marker_radius_px = app::k_spawn_marker_min_radius_px;
+        if (!edge_sp.behind) {
+            double const dx = edge_sp.x - origin_sp.x;
+            double const dy = edge_sp.y - origin_sp.y;
+            marker_radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
+        }
+        float const dot_radius_px =
+            marker_radius_px *
+            static_cast<float>(app::k_map_dir_dot_radius_mm / app::k_map_marker_radius_mm);
+
+        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        auto const im_color = [](SDL_FColor c) {
+            return IM_COL32(static_cast<int>(c.r * 255.0f), static_cast<int>(c.g * 255.0f),
+                            static_cast<int>(c.b * 255.0f), static_cast<int>(c.a * 255.0f));
+        };
+        draw_list->AddCircleFilled(
+            ImVec2(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y)),
+            marker_radius_px, im_color(app::k_map_spawn_marker_color));
+
+        std::optional<Vec3d> const cursor = pickSpawnWorld(s.mouse_x, s.mouse_y);
+        if (!cursor) return;
+        for (int i = 1; i <= app::k_map_dir_dot_count; ++i) {
+            double const t = static_cast<double>(i) / app::k_map_dir_dot_count;
+            Vec3d const ground_xy{s.live_pick_point.x + (cursor->x - s.live_pick_point.x) * t,
+                                  s.live_pick_point.y + (cursor->y - s.live_pick_point.y) * t, 0.0};
+            render3d::ScreenPoint const dot_sp =
+                render3d::worldToScreen(cam, static_cast<double>(m_width),
+                                        static_cast<double>(m_height), groundLift(ground_xy));
+            if (dot_sp.behind) continue;
+            draw_list->AddCircleFilled(
+                ImVec2(static_cast<float>(dot_sp.x), static_cast<float>(dot_sp.y)), dot_radius_px,
+                im_color(app::k_map_dir_line_color));
+        }
+    }
+
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool spawn_preview,
                    bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
                    SDL_FColor player_effect_color) {
@@ -393,30 +453,51 @@ class Renderer3d final : public Renderer {
                 app::addThrusterPlume(*m_entity, s.ego, player_effect_color);
             }
 
-            // Countdown ghost spheres: the ego's own during its countdown, plus
-            // every peer mid-countdown (their broadcast spawning flag).
+            // Countdown ghost shells: the ego's own during its countdown, plus
+            // every peer mid-countdown (their broadcast spawning flag). Each
+            // encloses a translucent preview capsule -- there is no live body
+            // in the world yet -- sized/centered from that agent's OWN suit
+            // (app/suit_render.hpp), never a fixed guess (ISSUES.md "Spawn
+            // sphere must ENCLOSE the capsule, not sit next to it").
             if (spawn_preview) {
+                int const suit_index = app::suitMeshIndex(s.ego.suit_type);
+                SDL_FColor capsule_color = player_color;
+                capsule_color.a = app::k_spawn_preview_capsule_alpha;
+                m_entity->addTranslucentCapsule(suit_index, toRenderVec3d(s.spawn_preview_point),
+                                                /*inflate_scale=*/1.0, capsule_color);
+
                 SDL_FColor ghost = player_effect_color;
                 ghost.a = app::k_spawn_ghost_sphere_alpha;
-                Vec3 const center{s.spawn_preview_point.x, s.spawn_preview_point.y,
-                                  s.spawn_preview_point.z + app::k_spawn_ghost_sphere_center_up_mm};
-                m_entity->addTranslucentSphere(center, app::k_spawn_ghost_sphere_radius_mm, ghost);
+                Vec3 center = toRenderVec3d(s.spawn_preview_point);
+                center.z += app::capsuleCenterUpMm(s.ego.suit_type);
+                double const radius = app::spawnGhostShellRadiusMm(
+                    s.ego.suit_type, app::k_spawn_ghost_shell_margin_scale);
+                m_entity->addGhostShell(center, radius, ghost);
             }
             for (SpawnMarker const& m : s.spawn_markers) {
                 if (!m.spawning) continue;
+                int const suit_index = app::suitMeshIndex(m.suit_type);
+                SDL_FColor capsule_color = toFColor(m.fill);
+                capsule_color.a = app::k_spawn_preview_capsule_alpha;
+                Vec3 const feet_pos = toRenderVec3d(m.ghost_feet_mm);
+                m_entity->addTranslucentCapsule(suit_index, feet_pos, /*inflate_scale=*/1.0,
+                                                capsule_color);
+
                 SDL_FColor ghost = toFColor(m.ring);
                 ghost.a = app::k_spawn_ghost_sphere_alpha;
-                Vec3 ghost_pos = toRenderVec3d(m.ghost_feet_mm);
-                ghost_pos.z += app::k_spawn_ghost_sphere_center_up_mm;  // feet -> body center
-                m_entity->addTranslucentSphere(ghost_pos, app::k_spawn_ghost_sphere_radius_mm,
-                                               ghost);
+                Vec3 ghost_pos = feet_pos;
+                ghost_pos.z += app::capsuleCenterUpMm(m.suit_type);
+                double const radius = app::spawnGhostShellRadiusMm(
+                    m.suit_type, app::k_spawn_ghost_shell_margin_scale);
+                m_entity->addGhostShell(ghost_pos, radius, ghost);
             }
 
             drawProjectiles(s);
             drawExplosions(s);
-        } else {
-            drawMapSelectPreview(s);
         }
+        // Map-select's own live-pick preview is screen-space now (drawn earlier
+        // by drawMapSelectPreviewOverlay, alongside the other spawn markers) --
+        // see that function's comment for why.
 
         m_gpu->renderFrame(SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
                            [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
@@ -489,29 +570,6 @@ class Renderer3d final : public Renderer {
                 toRenderVec3(explosion.position),
                 explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction),
                 color);
-        }
-    }
-
-    void drawMapSelectPreview(FrameScene const& s) {
-        auto lift_to_ground = [&](double x_mm, double y_mm) {
-            double const ground_mm = toMillimetersF64(
-                sampleGround(*m_map, milliMetersF64(x_mm), milliMetersF64(y_mm)).height_mm);
-            return Vec3{x_mm, y_mm, ground_mm + app::k_map_preview_z_offset_mm};
-        };
-        if (s.have_live_pick) {
-            m_entity->addSphere(lift_to_ground(s.live_pick_point.x, s.live_pick_point.y),
-                                app::k_map_marker_radius_mm, app::k_map_spawn_marker_color);
-            std::optional<Vec3d> const cursor = pickSpawnWorld(s.mouse_x, s.mouse_y);
-            if (cursor) {
-                for (int i = 1; i <= app::k_map_dir_dot_count; ++i) {
-                    double const t = static_cast<double>(i) / app::k_map_dir_dot_count;
-                    double const x = s.live_pick_point.x + (cursor->x - s.live_pick_point.x) * t;
-                    double const y = s.live_pick_point.y + (cursor->y - s.live_pick_point.y) * t;
-                    m_entity->addTranslucentSphere(lift_to_ground(x, y),
-                                                   app::k_map_dir_dot_radius_mm,
-                                                   app::k_map_dir_line_color);
-                }
-            }
         }
     }
 

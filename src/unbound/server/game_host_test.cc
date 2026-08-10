@@ -16,6 +16,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -55,6 +56,36 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
 
 std::uint64_t handshake(GameHost& host, LoopbackLink& link) {
     return handshakeOn(host, link, link.client());
+}
+
+// Like handshakeOn, but with an explicit (reliable) team pick sent right
+// after the Hello, before the first SpawnRequest -- exactly what a real
+// client's join funnel does (team screen, then spawn picker). `reliable` is
+// the caller's own stream, so it can keep driving the same client afterwards.
+std::uint64_t handshakeWithTeamPick(GameHost& host, LoopbackLink& link, Channel& client,
+                                    ReliableStream& reliable, std::uint8_t team_id) {
+    client.send(encodeHello());
+    reliable.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team_id}));
+    std::int64_t ticks = 0;
+    for (std::vector<std::byte>& dg : reliable.drainOutgoing(++ticks)) client.send(std::move(dg));
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte>& dg : reliable.drainOutgoing(++ticks))
+            client.send(std::move(dg));
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
 }
 
 // The core of the reported disc bug: a single-tick fire "click" (one input with
@@ -746,9 +777,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
             if (dg.empty()) continue;
             MessageType const mt = messageType(dg);
             if (mt == MessageType::k_events) {
-                std::vector<std::byte> const payload(dg.begin() + 1, dg.end());
-                auto batch = decodeEvents(payload);
-                auto newly = receiver.ingest(batch);
+                auto newly = decodeDeliveredEvents(dg, &receiver);
                 delivered.insert(delivered.end(), newly.begin(), newly.end());
                 // Ack back through the lossy link.
                 std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
@@ -782,9 +811,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
         for (auto const& [from, dg] : link.client().receive()) {
             if (dg.empty()) continue;
             if (messageType(dg) == MessageType::k_events) {
-                std::vector<std::byte> const payload(dg.begin() + 1, dg.end());
-                auto batch = decodeEvents(payload);
-                auto newly = receiver.ingest(batch);
+                auto newly = decodeDeliveredEvents(dg, &receiver);
                 delivered.insert(delivered.end(), newly.begin(), newly.end());
                 std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
                 std::vector<std::byte> ack_dg;
@@ -820,7 +847,11 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
 
 // The host's wiring into the match ladder: its own ego is an entrant, the
 // joiner becomes one the moment it first spawns (landing in the spectators
-// until a warmup promotes it), and the bots sharing the world never are.
+// until a warmup promotes it), and the bots sharing the world never are. Once
+// promoted, the HOST itself spawns the joiner's body (GameHost::spawnPromoted,
+// replaying the joiner's own last-requested spawn) -- GameServer's ladder only
+// ever reassigns the team, so with warmup_s == 0 the round goes live one tick
+// after the promotion, both duelist slots filled.
 TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -837,18 +868,22 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
-    // The joiner's first spawn puts it on the ladder, not on the field: it has
-    // an id and a slot, but no body until it spawns again as a duelist.
+    // The joiner's first spawn puts it on the ladder; the SAME tick promotes
+    // it into the free duelist slot and the host replays its spawn request,
+    // so it already has a body by the time handshake() returns.
     EXPECT_EQ(host.localTeam(), 1) << "the host's ego took the first duelist slot";
-    bool joiner_has_body = false;
-    for (PlayerState const& a : host.state().agents) {
-        if (a.agent_id == my_id) joiner_has_body = true;
-    }
-    EXPECT_FALSE(joiner_has_body);
+    EXPECT_TRUE(hasAgent(host.state(), my_id))
+        << "a promoted duelist must get a body from its own host, not stay a bare id";
     // The bots kept their bodies and were never promoted or demoted.
     EXPECT_TRUE(hasAgent(host.state(), 40));
     EXPECT_TRUE(hasAgent(host.state(), 41));
-    EXPECT_EQ(host.state().phase, MatchPhase::k_warmup) << "no second duelist has spawned";
+
+    // One more tick: duelistsPresent() now sees both slots filled, so warmup
+    // (0s) elapses into a live round.
+    link.advance();
+    host.poll();
+    host.tick();
+    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "both duelist slots are filled";
 }
 
 // Chat across the wire: the joiner's line reaches the host's ego and comes back
@@ -1358,6 +1393,48 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
     GameHost host = makeHost(map, initial, link);
     host.setModeRules(rulesFor(ModeKind::k_duel));  // round-based, two duelist slots
 
+    // The ego is queued at CONSTRUCTION (see GameHost::GameHost) and is alone
+    // on the ladder until any joiner connects, so with team_count == 2 it is
+    // promoted into the free duelist slot on the very FIRST warmup tick --
+    // before any joiner exists. Isolate exactly that tick: spawnPromoted must
+    // never disturb a body the entrant already has, and a teleport/re-suit
+    // regression would show up as a position/suit change across this ONE
+    // tick. Checking position after hundreds more ticks (the rest of this
+    // test) would blur that signal under ordinary physics settle, which
+    // legitimately moves an unattended body that far and has nothing to do
+    // with promotion.
+    PlayerState const ego_before_promotion =
+        *std::find_if(host.state().agents.begin(), host.state().agents.end(),
+                      [](PlayerState const& a) { return a.agent_id == k_ego_agent_id; });
+    host.tick();
+    bool ego_promoted_this_tick = false;
+    for (MatchEventData const& event : host.matchEvents()) {
+        if (event.kind == MatchEventKind::k_up_next && event.subject_agent == k_ego_agent_id) {
+            ego_promoted_this_tick = true;
+            EXPECT_EQ(event.winner_team, 1);
+        }
+    }
+    ASSERT_TRUE(ego_promoted_this_tick)
+        << "test setup drifted: the ego's own promotion must fire on the very first warmup tick "
+           "for this check to mean anything";
+    PlayerState const* ego_after_promotion = nullptr;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id == k_ego_agent_id) ego_after_promotion = &a;
+    }
+    ASSERT_NE(ego_after_promotion, nullptr)
+        << "the ego's own promotion destroyed its standing body";
+    EXPECT_EQ(toMillimeters(ego_after_promotion->position.x),
+              toMillimeters(ego_before_promotion.position.x))
+        << "the ego's promotion moved its body";
+    // One tick of ordinary physics is a few mm at most; a teleport to
+    // spawnPromoted's fallback (0, 0) point would be a ~5m jump, comfortably
+    // outside this.
+    EXPECT_NEAR(toMillimeters(ego_after_promotion->position.z),
+                toMillimeters(ego_before_promotion.position.z), 50)
+        << "the ego's promotion moved its body";
+    EXPECT_EQ(ego_after_promotion->suit_type, ego_before_promotion.suit_type)
+        << "the ego's promotion re-suited its body";
+
     std::vector<TestClient> clients;
     clients.push_back(TestClient{&link.client()});
     clients.push_back(TestClient{&second_link});
@@ -1396,10 +1473,20 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
         EXPECT_FALSE(promoted_slot(client, clients[2].agent_id).has_value());
     }
     EXPECT_EQ(host.localTeam(), 1);
-    // A promoted duelist has no body until it respawns (spawn-on-promotion is
-    // client-side work): only the ego, which already had one, stands.
-    EXPECT_EQ(host.state().agents.size(), 1U);
+    // A promotion is a body too: the host replays the promoted entrant's own
+    // last-requested spawn the moment its k_up_next fires (GameServer's ladder
+    // only ever reassigns the team). The ego already had one; the first
+    // joiner gets one from the host now standing on the second duelist slot.
+    // The other two joiners never left the spectator queue, so they stay
+    // bodyless.
+    EXPECT_EQ(host.state().agents.size(), 2U);
     EXPECT_TRUE(hasAgent(host.state(), k_ego_agent_id));
+    EXPECT_TRUE(hasAgent(host.state(), clients[0].agent_id))
+        << "the promoted duelist must get a body from its own host";
+    EXPECT_FALSE(hasAgent(host.state(), clients[1].agent_id));
+    EXPECT_FALSE(hasAgent(host.state(), clients[2].agent_id));
+    // (The ego's own promotion not disturbing its standing body was already
+    // checked in isolation, right when that promotion fired, above.)
 
     // The ladder itself reaches every client on the k_match_state broadcast --
     // the only way a spectator can show its queue position or who is up next.
@@ -1411,6 +1498,231 @@ TEST(GameHostTest, RegistersEveryJoinerOnTheDuelLadder) {
         EXPECT_EQ(client.match_state->queue, expected_ladder)
             << "the ladder must reach a client in the server's own registration order";
     }
+}
+
+// THE regression for "duel: the SECOND player never gets a body"
+// (docs/ISSUES.md): two remote joiners, no pre-existing ego, walk the whole
+// funnel -- team pick, then spawn request -- into a fresh duel GameHost over a
+// real LoopbackLink. Both must be promoted into the ladder's two duelist
+// slots, both must actually get a body off their own last-requested spawn,
+// and warmup must run out into a live round -- not stall forever.
+TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // no ego -- the two joiners are the whole ladder
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_duel));  // round-based, two duelist slots
+
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    std::uint64_t const id_a = handshakeWithTeamPick(host, link, link.client(), stream_a, 1);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    std::uint64_t const id_b = handshakeWithTeamPick(host, link, second_link, stream_b, 2);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+    EXPECT_NE(id_a, id_b);
+
+    // 10s of warmup (1000 ticks at 100 Hz) plus margin: long enough for both
+    // promotions AND for the round to actually begin. A real client sends
+    // inputs every tick; this loop must too, or the host's own liveness
+    // watchdog (k_client_timeout_ticks, well under 1000) drops both joiners
+    // mid-wait and the test would fail for a reason that has nothing to do
+    // with the ladder.
+    for (int t = 0; t < 1200; ++t) {
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+
+    EXPECT_TRUE(hasAgent(host.state(), id_a)) << "the first duelist never got a body";
+    EXPECT_TRUE(hasAgent(host.state(), id_b)) << "the second duelist never got a body";
+    EXPECT_EQ(host.state().phase, MatchPhase::k_live)
+        << "warmup never ended: the ladder never filled both duelist slots";
+}
+
+// THE regression for "a killed duelist can enter a spawn/despawn loop that
+// draws round after round" (docs/ISSUES.md, playtest 2026-08-10): once B is
+// eliminated, the round must end EXACTLY once (a clean win for the survivor,
+// not a draw), and B's respawn -- fed back well away from the survivor, so
+// this isolates the ROUND MACHINERY from selectSpawn's separation search --
+// must not trigger any further elimination/round-end with no further kill.
+TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
+    GameMap const map = makeFlatMap();  // no spawn zones: the request stands as asked
+    WorldState initial;                 // no ego -- both duelists are remote joiners
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_duel));  // round-based, two duelist slots
+
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    std::uint64_t const id_a = handshakeWithTeamPick(host, link, link.client(), stream_a, 1);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    std::uint64_t const id_b = handshakeWithTeamPick(host, link, second_link, stream_b, 2);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+
+    for (int t = 0; t < 1200;
+         ++t) {  // same warmup margin as BothDuelJoinersGetBodiesAndTheRoundGoesLive
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    ASSERT_EQ(host.state().phase, MatchPhase::k_live) << "test setup drifted: never went live";
+
+    auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
+        for (PlayerState const& a : host.state().agents) {
+            if (a.agent_id == id) return &a;
+        }
+        return nullptr;
+    };
+    PlayerState const* const survivor_before = find_agent(id_a);
+    ASSERT_NE(survivor_before, nullptr);
+    double const survivor_x_mm = static_cast<double>(toMillimeters(survivor_before->position.x));
+    double const survivor_y_mm = static_cast<double>(toMillimeters(survivor_before->position.y));
+
+    // B dies. The mechanism is irrelevant to the round machinery being tested
+    // here -- suicide is the cleanest deterministic trigger the wire protocol
+    // already offers (see AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath).
+    // Sent on B's OWN reliable stream (stream_b, already mid-sequence with the
+    // host from its team pick) -- a fresh ReliableStream here would restart
+    // sequence numbering from 1 and the host's sub-stream for this peer would
+    // see it as a stale duplicate of the team-pick envelope, never unwrapping it.
+    stream_b.send(encodeSuicideRequest());
+    for (std::vector<std::byte>& dg : stream_b.drainOutgoing(10'000))
+        second_link.send(std::move(dg));
+    link.advance();
+    host.poll();
+    host.tick();
+
+    int eliminations_of_b = 0;
+    int round_ends = 0;
+    std::uint32_t const round_index_after_first_kill = host.matchState().round_index;
+    auto const tally = [&] {
+        for (MatchEventData const& e : host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_elimination && e.subject_agent == id_b) {
+                ++eliminations_of_b;
+            }
+            if (e.kind == MatchEventKind::k_round_end) {
+                ++round_ends;
+                EXPECT_EQ(e.subject_agent, id_a)
+                    << "the lone survivor must win the round outright, not draw";
+            }
+        }
+    };
+    tally();
+    ASSERT_EQ(eliminations_of_b, 1) << "test setup drifted: the suicide never eliminated B";
+    ASSERT_EQ(round_ends, 1) << "test setup drifted: the round never ended off B's elimination";
+    ASSERT_EQ(host.state().phase, MatchPhase::k_intermission);
+
+    // B keeps re-requesting the same far-away spot every tick it has no body
+    // -- exactly a client mashing the picker -- and stops once it lands.
+    for (int t = 0; t < 1200; ++t) {
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        second_link.send(encodeInputs({PlayerInputState{}}));
+        if (find_agent(id_b) == nullptr) {
+            second_link.send(encodeSpawnRequest(SpawnRequestData{
+                SuitType::k_light, static_cast<std::int64_t>(survivor_x_mm + 50000.0),
+                static_cast<std::int64_t>(survivor_y_mm)}));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        tally();
+    }
+
+    EXPECT_EQ(eliminations_of_b, 1)
+        << "the loser was eliminated again with no further kill -- the spawn/despawn loop";
+    EXPECT_EQ(round_ends, 1) << "the round drew/ended again with no further kill";
+    // round_index only advances when a round CONCLUDES (endRoundIfDecided),
+    // never when one begins (beginRound) -- with no second kill, the second
+    // round must still be running, not already scored as a second result.
+    EXPECT_EQ(host.matchState().round_index, round_index_after_first_kill)
+        << "the round index advanced again with no further kill -- the round drew a second time";
+    EXPECT_EQ(host.state().phase, MatchPhase::k_live) << "the round never returned to live play";
+    PlayerState const* const survivor_after = find_agent(id_a);
+    PlayerState const* const loser_after = find_agent(id_b);
+    ASSERT_NE(survivor_after, nullptr);
+    ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
+    double const dx =
+        toMillimeters(loser_after->position.x) - toMillimeters(survivor_after->position.x);
+    double const dy =
+        toMillimeters(loser_after->position.y) - toMillimeters(survivor_after->position.y);
+    EXPECT_GE(dx * dx + dy * dy, minEnemyClearanceMm() * minEnemyClearanceMm())
+        << "the loser respawned too close to the survivor";
+}
+
+// The crowded case the playtest actually hit: B requests the loser's respawn
+// AT the survivor's own exact standing spot -- e.g. a stale/remembered click,
+// or the survivor camping the last kill -- through the full GameHost wire
+// path (not selectSpawn called directly), to prove the occupancy list handed
+// to it genuinely contains the survivor's live position at request time.
+TEST(GameHostTest, DuelLoserRequestingTheSurvivorsExactSpotStillLandsClear) {
+    GameMap const map = makeFlatMap();  // no spawn zones: nothing but occupancy limits the pick
+    WorldState initial;
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_duel));
+
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    std::uint64_t const id_a = handshakeWithTeamPick(host, link, link.client(), stream_a, 1);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    std::uint64_t const id_b = handshakeWithTeamPick(host, link, second_link, stream_b, 2);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+    for (int t = 0; t < 1200; ++t) {
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        second_link.send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    ASSERT_EQ(host.state().phase, MatchPhase::k_live) << "test setup drifted: never went live";
+
+    auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
+        for (PlayerState const& a : host.state().agents) {
+            if (a.agent_id == id) return &a;
+        }
+        return nullptr;
+    };
+    PlayerState const* const survivor = find_agent(id_a);
+    ASSERT_NE(survivor, nullptr);
+    double const survivor_x_mm = static_cast<double>(toMillimeters(survivor->position.x));
+    double const survivor_y_mm = static_cast<double>(toMillimeters(survivor->position.y));
+
+    stream_b.send(encodeSuicideRequest());
+    for (std::vector<std::byte>& dg : stream_b.drainOutgoing(10'000))
+        second_link.send(std::move(dg));
+    link.advance();
+    host.poll();
+    host.tick();
+    ASSERT_EQ(host.state().phase, MatchPhase::k_intermission) << "test setup drifted";
+
+    for (int t = 0; t < 1200; ++t) {
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        second_link.send(encodeInputs({PlayerInputState{}}));
+        if (find_agent(id_b) == nullptr) {
+            // The exact same spot the survivor (A, never eliminated, never
+            // moves in this test) is still standing on.
+            second_link.send(encodeSpawnRequest(
+                SpawnRequestData{SuitType::k_light, static_cast<std::int64_t>(survivor_x_mm),
+                                 static_cast<std::int64_t>(survivor_y_mm)}));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+
+    PlayerState const* const loser_after = find_agent(id_b);
+    ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
+    double const dx = toMillimeters(loser_after->position.x) - survivor_x_mm;
+    double const dy = toMillimeters(loser_after->position.y) - survivor_y_mm;
+    EXPECT_GE(dx * dx + dy * dy, minEnemyClearanceMm() * minEnemyClearanceMm())
+        << "GameHost placed the loser on top of the survivor despite a live occupancy conflict";
 }
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body

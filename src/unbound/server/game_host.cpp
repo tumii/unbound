@@ -24,6 +24,26 @@ constexpr std::size_t k_max_cached_snapshots = 64;
 constexpr int k_client_timeout_ticks = 500;
 // Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
 constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
+
+// selectSpawn's occupancy: every live agent's plan-view position AND team,
+// minus the one being respawned itself (its old spot is about to be vacated,
+// not a body to avoid). The team is what lets selectSpawn tell a teammate
+// (body-overlap clearance only) from an enemy (must also clear blast range)
+// apart -- taken from the same GameServer::teamOf every other team-aware call
+// site already uses, not re-derived.
+std::vector<SpawnPoint> occupiedSpawnPoints(GameServer const& server,
+                                            std::optional<std::uint64_t> exclude_agent_id) {
+    std::vector<SpawnPoint> occupied;
+    WorldState const& state = server.state();
+    occupied.reserve(state.agents.size());
+    for (PlayerState const& agent : state.agents) {
+        if (exclude_agent_id && agent.agent_id == *exclude_agent_id) continue;
+        occupied.push_back(SpawnPoint{static_cast<double>(toMillimeters(agent.position.x)),
+                                      static_cast<double>(toMillimeters(agent.position.y)),
+                                      server.teamOf(agent.agent_id)});
+    }
+    return occupied;
+}
 }  // namespace
 
 GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
@@ -84,6 +104,45 @@ GameHost::Joiner* GameHost::joinerFor(PeerId peer) {
         if (joiner.peer == peer) return &joiner;
     }
     return nullptr;
+}
+
+GameHost::Joiner* GameHost::joinerForAgent(std::uint64_t agent_id) {
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id && *joiner.agent_id == agent_id) return &joiner;
+    }
+    return nullptr;
+}
+
+void GameHost::spawnPromoted(std::uint64_t agent_id) {
+    // Never disturb a standing body. The ego is queued at CONSTRUCTION (see
+    // GameHost::GameHost), long before any respawnLocal -- so a k_up_next can
+    // fire for an entrant that already has one (a pre-composed world's ego,
+    // still holding its initial spawn). resetAgent replaces wholesale; calling
+    // it here would teleport/re-suit a body nobody asked to move.
+    bool const already_has_body =
+        std::any_of(m_server.state().agents.begin(), m_server.state().agents.end(),
+                    [&](PlayerState const& a) { return a.agent_id == agent_id; });
+    if (already_has_body) return;
+
+    std::optional<SpawnRequestData> request;
+    if (agent_id == k_ego_agent_id) {
+        request = m_local_last_spawn_request;
+    } else if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
+        request = joiner->last_spawn_request;
+    }
+    // With nothing on record (an ego promoted before ever calling
+    // respawnLocal, e.g. a fresh --host straight into duel) there is no
+    // legitimate spot to replay -- inventing a suit/point here would spawn the
+    // entrant outside its own funnel pick, exactly the invariant "joining
+    // always lands you in the funnel" (ISSUES.md) exists to guarantee. Leave
+    // it bodyless: its team is already real, so the moment it actually sends a
+    // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
+    // spawns it.
+    if (!request) return;
+    SpawnPoint const point =
+        selectSpawn(m_server.map(), m_server.teamOf(agent_id), static_cast<double>(request->x_mm),
+                    static_cast<double>(request->y_mm), occupiedSpawnPoints(m_server, agent_id));
+    m_server.resetAgent(agent_id, m_spawn_factory(request->suit, point.x_mm, point.y_mm));
 }
 
 std::vector<RosterEntryData> GameHost::roster() const {
@@ -164,8 +223,13 @@ void GameHost::respawnLocal(PlayerState spawn) {
     // column and rebuild the state when the map moved it.
     double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
     double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
-    SpawnPoint const point =
-        selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm, y_mm);
+    // Remembered regardless of whether this request lands right now (see
+    // resetAgent's spectator gate) -- a later promotion out of spectator
+    // replays it via spawnPromoted.
+    m_local_last_spawn_request = SpawnRequestData{spawn.suit_type, static_cast<std::int64_t>(x_mm),
+                                                  static_cast<std::int64_t>(y_mm)};
+    SpawnPoint const point = selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm,
+                                         y_mm, occupiedSpawnPoints(m_server, k_ego_agent_id));
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
         spawn = m_spawn_factory(spawn.suit_type, point.x_mm, point.y_mm);
     }
@@ -234,6 +298,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     switch (type) {
         case MessageType::k_spawn_request: {
             SpawnRequestData const request = decodeSpawnRequest(datagram);
+            // Remembered regardless of whether THIS request lands right now
+            // (resetAgent no-ops while spectating) -- a later ladder promotion
+            // replays it via spawnPromoted.
+            joiner->last_spawn_request = request;
             // The requested spot is client-supplied intent: selectSpawn clamps
             // it to the map (so a hostile or buggy client can't spawn at absurd
             // coordinates) and holds it to the zones this joiner's team may use.
@@ -241,9 +309,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // funnel (team 0 if it somehow picked none).
             std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
                                                        : joiner->pending_team.value_or(0);
-            SpawnPoint const point =
-                selectSpawn(m_server.map(), team, static_cast<double>(request.x_mm),
-                            static_cast<double>(request.y_mm));
+            SpawnPoint const point = selectSpawn(
+                m_server.map(), team, static_cast<double>(request.x_mm),
+                static_cast<double>(request.y_mm), occupiedSpawnPoints(m_server, joiner->agent_id));
             PlayerState spawn = m_spawn_factory(request.suit, point.x_mm, point.y_mm);
             if (!joiner->agent_id) {
                 // The identity (and its uid, if any) usually arrives before the
@@ -470,26 +538,43 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     }
     m_server.tick(timing_out);
     ++m_ticks_since_start;
+    // Spawn-on-promotion: a warmup/intermission tick can hand an entrant (the
+    // ego or a joiner) a duelist slot, but promoteFromQueue only reassigns its
+    // team -- it builds no body (GameServer is pure and owns no spawn
+    // factory). Replaying that entrant's last requested spot the moment the
+    // promotion fires is what opens resetAgent's spectator gate and lets
+    // warmup/intermission actually end -- without it duelistsPresent() can
+    // never see a body and the round never goes live.
+    for (MatchEventData const& event : m_server.matchEvents()) {
+        if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
+    }
     for (Joiner& joiner : m_joiners) {
-        if (!joiner.agent_id) continue;
-        // Match announcements (round transitions, promotions, eliminations) are
-        // one-shots: nothing restates them later, so they ride each client's
-        // reliable stream. The local ego reads the same set from matchEvents().
-        for (MatchEventData const& event : m_server.matchEvents()) {
-            joiner.reliable.send(encodeMatchEvent(event));
-        }
-        // Tell a joiner when ITS shot damaged another agent this tick, so it
-        // can flash its hit marker -- a pure client has no per-hit damage
-        // events of its own (the host reads its own straight from events()).
-        // One marker per tick is enough; carried reliably, so a dropped
-        // datagram costs no flash.
-        for (DamageEvent const& d : m_server.events().damage) {
-            if (d.source_owner == *joiner.agent_id && d.target_agent != d.source_owner) {
-                joiner.reliable.send(encodeHitConfirm(d.target_agent));
-                break;
+        if (joiner.agent_id) {
+            // Match announcements (round transitions, promotions, eliminations)
+            // are one-shots: nothing restates them later, so they ride each
+            // client's reliable stream. The local ego reads the same set from
+            // matchEvents().
+            for (MatchEventData const& event : m_server.matchEvents()) {
+                joiner.reliable.send(encodeMatchEvent(event));
+            }
+            // Tell a joiner when ITS shot damaged another agent this tick, so it
+            // can flash its hit marker -- a pure client has no per-hit damage
+            // events of its own (the host reads its own straight from events()).
+            // One marker per tick is enough; carried reliably, so a dropped
+            // datagram costs no flash.
+            for (DamageEvent const& d : m_server.events().damage) {
+                if (d.source_owner == *joiner.agent_id && d.target_agent != d.source_owner) {
+                    joiner.reliable.send(encodeHitConfirm(d.target_agent));
+                    break;
+                }
             }
         }
-        // Feed this tick's events into that client's reliable event sender.
+        // Feed this tick's events into EVERY joiner's reliable event sender --
+        // including a bodiless spectator (no agent_id yet, e.g. one that chose
+        // to watch before ever spawning): it has no shots of its own, but this
+        // is the only channel it has for reconstructing OTHER agents'
+        // projectiles/explosions client-side. Gating this on agent_id left such
+        // a spectator's stream empty forever (playtest 2026-08-10).
         joiner.event_sender.pushStepEvents(m_server.events());
     }
     if (m_ticks_since_start % static_cast<std::uint64_t>(m_snapshot_period_ticks) == 0) {
@@ -504,8 +589,9 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             sendSnapshotTo(joiner, full_bytes, lean_datagram);
             // Reliable event batch on the snapshot cadence
             // (included-until-acked), per client: acks differ, so the batches
-            // do too. Skipped when this client has no events pending.
-            if (!joiner.agent_id) continue;
+            // do too. Skipped when this client has no events pending -- NOT
+            // gated on agent_id (a bodiless spectator's event_sender is fed
+            // above just like anyone else's, and needs this send site too).
             auto batch = joiner.event_sender.unacked(256);
             if (batch.empty()) continue;
             std::vector<std::byte> payload = encodeEvents(batch);

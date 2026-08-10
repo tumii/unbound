@@ -38,10 +38,10 @@ Two mechanisms exist:
 | Action | Key | Context |
 |---|---|---|
 | Scoreboard (held) | Tab | in-game |
-| Suit / loadout pick (confirms the loadout step) | 1, 2, 3 | map/spawn screen |
-| Join team 1-4 | F1-F4 | map/spawn screen, modes WITH teams |
-| Play (the "no team" team) | F1 | map/spawn screen, teamless modes only |
-| Spectate | F8 | map/spawn screen |
+| Suit / loadout pick (confirms the loadout step) | 1, 2, 3 | map/spawn screen **or while watching** |
+| Join team 1-4 | F1-F4 | modes WITH teams; map/spawn screen **or while watching** |
+| Play (the "no team" team) | F1 | teamless modes only; map/spawn screen **or while watching** |
+| Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn | Enter | map/spawn screen |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
 | Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`) |
@@ -54,13 +54,24 @@ Two mechanisms exist:
 in game — and that is why both it and F5 stay gated to `k_playing`, together
 with the plainer reason that the map screen is cursor-driven and the fly camera
 would take the mouse away from it. The map screen and the in-game view share
-one SDL event loop, so the team keys stay gated to the picker likewise.
+one SDL event loop, so the team keys are gated by `join_flow.hpp`'s
+`funnelInputLive` -- the map screen **or** a deliberate watch. A watcher's own
+prompt promises "F1-F4 to join in whenever you want", and the app's render mode
+still reads `k_playing` there (the spectator cameras need it), so gating these
+keys on `app_mode` alone is exactly what used to leave a watcher with no way
+back into the funnel. The weapon-slot keys take the exact negation of that
+predicate, so 1/2/3 never mean two things at once.
 
 `bind_respawn` (K) is **die and re-pick**: it asks the server to kill your ego
 (a suicide counts as an ordinary death -- stats, events, duel elimination) and
 opens the SAME map/spawn screen `bind_map` (M) opens, landing on whichever
 funnel step is then owed. The kill is always the server's; a client never
-removes its own body. Pressed with no body it just opens the screen.
+removes its own body. Pressed with no body it just opens the screen. It is
+reliable from **every** live state -- playing, watching, mid spawn-countdown,
+already on the map screen -- and a K/M press supersedes a spawn countdown
+already ticking rather than letting it land afterwards. M differs from K in
+exactly one way: it preserves a body if there is one (a non-destructive
+re-pick), where K always discards.
 
 **The map/spawn screen is a funnel**, walked in order: select a team, then a
 loadout (choosing a suit IS the confirmation), then a spawn point. Nothing

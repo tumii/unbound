@@ -18,6 +18,12 @@ This README is a hub. The living documentation is under [`docs/`](docs/):
 - **[docs/GUIDELINES.md](docs/GUIDELINES.md)** — coding guidelines.
 - **[docs/KEYS.md](docs/KEYS.md)** — every key the game reads, and whether it
   is rebindable.
+- **[docs/PLAYTEST.md](docs/PLAYTEST.md)** — the standing checklist of what a
+  human still has to confirm, with exact steps.
+- **[docs/ORCHESTRATION.md](docs/ORCHESTRATION.md)** — the prompt an unattended
+  run uses to continue work, and why it is shaped that way.
+
+Forward-looking plans live alongside them as `docs/PLAN-*.md`.
 
 Design write-ups (game-design source of truth) live in [`csvs/`](csvs/).
 

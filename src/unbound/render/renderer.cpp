@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -764,14 +765,20 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 
 BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height) {
     double const margin_px = 40.0;
-    double const usable_width = window_width - 2.0 * margin_px;
+    // The funnel's fixed dialog column (main.cpp's Loadout panel + join
+    // prompt, view_tuning.hpp) reserves a right-hand strip: fit and center the
+    // map in what's left instead of the full window, so the column never
+    // overlaps it (ISSUES.md, ship-gating playtest 2026-08-09). The 3D
+    // counterpart is app/view_cameras.cpp's makeMapSelectCamera.
+    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    double const usable_width = window_width - reserved_px - 2.0 * margin_px;
     double const usable_height = window_height - 2.0 * margin_px;
     double const pixels_per_mm =
         std::min(usable_width / (map.width_m * 1000.0), usable_height / (map.depth_m * 1000.0));
 
     BirdsEyeCamera camera;
     camera.pixels_per_mm = pixels_per_mm;
-    camera.origin_screen_x = window_width / 2.0;
+    camera.origin_screen_x = (window_width - reserved_px) / 2.0;
     camera.origin_screen_y = window_height / 2.0;
     return camera;
 }

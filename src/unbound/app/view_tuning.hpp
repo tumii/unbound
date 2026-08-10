@@ -99,22 +99,50 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 // is translucent like its 2D counterpart (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
-// The remembered/selected spawn marker is no longer a 3D sphere here: it is a
-// screen-space overlay (app/hud_overlays.cpp drawSpawnMarker3d / the 2D path)
-// carrying the player's PRIMARY fill, SECONDARY ring (min pixel width) and name.
-// "Spawning in" ghost sphere: a translucent, secondary-colored render3d sphere
-// at a player's spawn point during their respawn countdown (own + others').
-// Radius + a body-center lift so the shell fully ENCLOSES the ego capsule
-// (spawn position is at the feet) -- from a first-person preview the camera
-// sits inside it and looks out through the translucent shell.
-constexpr double k_spawn_ghost_sphere_radius_mm = 2'000.0;
-constexpr double k_spawn_ghost_sphere_center_up_mm = 1'000.0;  // feet -> body center
+// Neither spawn marker is a depth-tested 3D sphere any more: the remembered/
+// selected one is app/hud_overlays.cpp's drawSpawnMarker3d (ring + heading
+// arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
+// (render3d/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
+// trail in screen space too -- both exempt from the depth test that would
+// otherwise let an upper terrain slab on a multi-layer map bury them, same as
+// the zone overlay (spawn_zone_renderer.cpp). 2D's birds-eye view has no depth
+// buffer at all, so it never had this problem.
+// "Spawning in" ghost shell: a translucent, secondary-colored render3d sphere
+// enclosing a translucent preview capsule at a player's spawn point during
+// their respawn countdown (own + others') -- the capsule stays visible
+// through the shell for the whole countdown, standing in for the live body
+// that does not exist in the world yet. Radius and center are DERIVED from
+// the suit's own capsule (app/suit_render.hpp's capsuleCenterUpMm /
+// spawnGhostShellRadiusMm), never a hardcoded radius -- see ISSUES.md "Spawn
+// sphere must ENCLOSE the capsule, not sit next to it". A first-person
+// preview puts the camera inside the shell; render3d/entity_renderer.hpp's
+// ghost-shell pipeline (cull NONE) is what keeps it from rasterizing to
+// nothing in that case.
 constexpr float k_spawn_ghost_sphere_alpha = 0.35f;
+// Shell radius is this multiple of the suit's own tight bounding-sphere
+// radius (spawnGhostShellRadiusMm) -- >1 so the shell clears the capsule
+// surface with daylight instead of grazing it. Playtest-tunable.
+constexpr double k_spawn_ghost_shell_margin_scale = 1.35;
+// Preview capsule: translucent (never full-strength opaque) so it reads as
+// "materializing," not as an already-spawned, shootable target -- a higher
+// alpha than the shell so the body reads as the denser element and the shell
+// as the thin membrane around it.
+constexpr float k_spawn_preview_capsule_alpha = 0.6f;
 
 // Map-select ImGui overlays: the loadout picker is anchored by its top-right
 // corner to the viewport's top-right, and the "Spawn Here" confirm button by
 // its bottom-center to the viewport's bottom-center. Same margin for both.
 constexpr float k_loadout_panel_margin_px = 16.0f;
+
+// The join funnel's fixed dialog column (main.cpp's Loadout panel + join
+// prompt, ISSUES.md's ship-gating playtest 2026-08-09): both live at a FIXED
+// width in the top-right corner, stacked with k_loadout_panel_margin_px as
+// the gap between them, instead of the prompt floating over the map. The map
+// overview (both backends' makeBirdsEyeCamera/makeMapSelectCamera) shrinks and
+// re-centers into what's left of the window so the column never overlaps it.
+constexpr float k_funnel_dialog_width_px = 320.0f;
+constexpr float k_funnel_dialog_reserved_width_px =
+    k_funnel_dialog_width_px + 2.0f * k_loadout_panel_margin_px;
 
 // Top-left corner margin shared by the always-visible ping/fps readout
 // (render/hud.cpp) and the chat panel stacked directly under them -- one
@@ -129,6 +157,25 @@ constexpr float k_hud_corner_margin_px = 12.0f;
 constexpr double k_chat_line_hold_s = 12.0;
 constexpr double k_chat_line_fade_s = 3.0;
 constexpr float k_chat_panel_width_px = 520.0f;
+
+// Chase/third-person spring arm (render3d/camera_arm.hpp's resolveSpringArm,
+// ISSUES.md "Third-person / chase camera clips through terrain"): shortens
+// the dolly-controlled arm toward the ego when solid volume blocks the line
+// of sight, so a hill or cave ceiling never cuts the view.
+//   * Clearance keeps the eye from grazing a surface once stopped -- bigger
+//     than k_chase_near_mm so the near plane never clips it, small enough not
+//     to read as an exaggerated pull-back.
+//   * Minimum distance is the hard floor the arm can shrink to even wedged
+//     into a tight corner -- clears the heaviest suit's capsule radius
+//     (physics/suit.hpp HeavySuit, 700 mm) with margin, so the eye never sits
+//     inside the ego's own body.
+//   * Step is the coarse marching increment (bisection-refined on a hit, see
+//     k_camera_arm_refine_iterations) -- well under the smallest feature the
+//     arm should never tunnel through, matching the third-person aim probe's
+//     own step at this world scale.
+constexpr double k_camera_arm_clearance_mm = 250.0;
+constexpr double k_camera_arm_min_distance_mm = 1'000.0;
+constexpr double k_camera_arm_step_mm = 250.0;
 
 }  // namespace unbound::app
 

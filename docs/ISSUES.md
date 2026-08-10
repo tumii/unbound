@@ -9,79 +9,81 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Correctness / robustness
 
-- **Duel: the SECOND player never gets a body** (playtest 2026-08-08, HIGH —
-  ship-gating; `duel` is unplayable). Root-caused by reading, not yet
-  reproduced in a test: two server-side mechanisms each swallow a spawn
-  silently.
-  (a) A joiner's **first** `SpawnRequest` is consumed minting its id —
-  `game_host.cpp`'s `k_spawn_request` calls `addAgent` (which builds a body),
-  then `joinQueue`, which on a round-based mode calls `assignSpectator` →
-  `removeAgent`. The body that request paid for is destroyed in the same
-  handler, and the Welcome sent back carries an id with nothing in the world.
-  (b) Every **later** `SpawnRequest` from an agent still on `k_spectator_team`
-  is dropped by `resetAgent`'s first line with **no reply of any kind** — the
-  client cannot tell "refused" from "lost datagram", so the picker just sits
-  there. The only way out of spectator is `promoteFromQueue`, which runs on
-  `k_warmup` ticks alone.
-  Suspect the client half too: `join_funnel.team` is the team the player
-  *picked*, but a ladder promotion assigns `slot = queue index + 1`, so the two
-  can disagree — and `picking_team()` (app/main.cpp) validates the click
-  against the funnel's team while the server's `selectSpawn` holds it to the
-  real one. On testbed the two zones are 48 m apart.
-  **Wanted, and the reason to do this properly: an automated test.**
-  `server/game_host_test.cc` already drives real joiners over a real
-  `UdpChannel` headlessly and `GameServer` is pure, so "two clients join a
-  `duel`, both walk the funnel, both end up with bodies, the round goes live"
-  is expressible with no window and no human. Write that test FIRST — it is
-  the regression net for the whole ladder.
+- **Remote projectiles stutter and explosions flicker on a joiner** (playtest
+  2026-08-10, **CRITICAL, ship-gating** — combat is legible but wrong). A
+  joined client now sees remote shots (the `k_events` tag-byte fix landed), but
+  they do not move continuously: they read as being **re-inserted over and
+  over** rather than flying, and explosions blink on/off/on.
+  The user's reading, which matches the architecture and should be the starting
+  hypothesis: a remote fire event should be taken **once** and then
+  **forward-iterated locally** — the trajectory is deterministic, `stepProjectile`
+  is pure, and `client/remote_projectile_reconstructor.*` exists precisely to do
+  this. Server data should only *correct* that forward iteration when the two
+  disagree, never re-seed it every snapshot. Flicker of exactly this shape is
+  what you get when a snapshot-sampled copy and a reconstructed copy coexist,
+  or when the reconstructor is re-seeded/cleared per snapshot instead of
+  advanced.
+  Where to look first: what feeds `FrameScene::projectiles`/`explosions` on the
+  **client** path in `app/session.cpp` — whether reconstructed rounds and
+  snapshot-sampled rounds are both reaching it, and whether the reconstructor is
+  advanced per tick or rebuilt per arriving snapshot. Note ISSUES already
+  records that the simulated-ping LOCAL mode samples remote projectiles from
+  snapshots (no `k_events` there); make sure a fix does not leave the real
+  client on that same sampling path. Explosions are a separate feed from
+  projectiles — check both, since both flicker.
 
-- **The join funnel is not the only way into a body, and K/M are not reliable
-  from every live state** (playtest 2026-08-08, HIGH — redesign, not a patch).
-  Two halves:
-  (a) **`--host` does not land you in the funnel** (playtest). Mechanism NOT
-  yet identified — and note what is already RULED OUT: the ego is *deliberately*
-  made bodiless on both paths, so "the host starts with a body" is not the
-  cause. `runPhysicsThread` calls `server.assignSpectator(k_ego_agent_id)` and
-  `runHostThread` calls `host.requestLocalSpectate()` immediately after
-  `makeWorld`, each with a comment saying the funnel is what builds the first
-  body.
-  Strongest remaining lead: that removal makes the local ego a **server-side
-  spectator**, and `is_spectator` is exactly the flag app/main.cpp uses to tell
-  "asked to watch (F8)" from "has not finished the funnel" — the distinction
-  this file documents under the spectator-camera item. `runHostThread` publishes
-  `host.localTeam() == k_spectator_team` as `LocalPlayerView::is_spectator`, so
-  a fresh host looks like a player who chose to watch, which is not a funnel
-  state at all. Confirm by instrumenting `is_spectator` / `app_mode` on a
-  `--host` start before designing the fix.
-  Wanted regardless: **joining always lands you in the funnel**, host and
-  client alike, walking team → loadout → spawn — and the two bodiless-by-intent
-  cases must be distinguishable without overloading one boolean.
-  (b) **K and M must work correctly from ANY living game state.** Today both
-  run through `app_mode` / `awaiting_suicide` / `map_edit_mode` interlocks in
-  main.cpp that accreted one case at a time. Re-derive the rule rather than
-  adding another gate: M opens the map screen at whichever funnel step is
-  owed; K asks the server to kill the ego and then does the same — from
-  playing, spectating, mid spawn-countdown, during warmup, as a queued
-  duelist, and while already on the map screen.
-  What makes this a redesign rather than a patch: the intent ("everyone walks
-  the funnel") is already in the code and is not being honoured, so the answer
-  is to re-derive the bodiless/funnel state machine, not to add another gate to
-  main.cpp's spawn/respawn block.
+- **A SPECTATING joiner sees no projectiles and no explosions at all**
+  (playtest 2026-08-10, HIGH). Player positions are accurate, so the snapshot
+  path is fine — it is only the projectile/explosion feeds that are empty.
+  Distinct from the stutter above (which is a *joined player* seeing shots
+  badly): here a spectator sees none. The long-standing "no projectiles while
+  spectating" report was closed against the `k_events` decode bug on the
+  reasoning that a spectator has no own-shot predictions so 100% of its view
+  came through the broken path — **that reasoning was incomplete**, since the
+  decode fix did not resolve this. Re-open it as its own defect. Both render
+  backends draw these unconditionally whenever `sceneShowsWorldState`, pinned by
+  `render_api:renderer_test`, so the gap is upstream of rendering: find what
+  differs about a bodiless spectator's client-side projectile/explosion
+  assembly versus an embodied joiner's.
 
-- **Forged-Hello session hijack.** `UdpChannel` only lets a `Hello`-typed
-  datagram open a peer slot, but a *forged* Hello from a third party still
-  opens one. With the multi-peer table it can no longer displace a served
-  client (each sender is its own peer), so the shape has shifted from hijack to
-  **slot exhaustion**: forged Hellos can fill the session up to
-  `UdpChannel::k_max_peers` / `max_players` and refuse real players. Full fix
-  unchanged: a per-session token carried in every datagram, checked
-  server-side.
-- **WebSocket handshake deadline.** A stalled, never-handshaking TCP
-  connection holds one of `WebSocketChannel::k_max_peers` accepted slots
-  indefinitely — nothing times out a pending handshake. (It no longer blocks
-  the whole server, which used to accept only while peerless, but it is still
-  free slot consumption.) Fix: a handshake deadline that drops the pending fd.
-  Same class as the forged-Hello token gap.
+- **The spawn countdown/preview races the view switch** (playtest 2026-08-10).
+  The spawn capsule and its shell work most of the time, but pressing **K
+  twice** (rather than re-picking a point and a direction) simply spawns you,
+  and the map→3D view switch lags noticeably behind. So the preview may well be
+  drawing correctly while the app is still showing the map screen. Suspect an
+  ordering/latch race between the confirm, `respawn_fire_at_ns`, the
+  authoritative snapshot's `has_body`, and the `app_mode` flip — the second K
+  reusing a remembered spawn is the path that skips the two-click sequence and
+  therefore the frame or two it used to buy. Related surface: `app/main.cpp`'s
+  reopen path now cancels a ticking countdown on K/M, so a K-K sequence
+  arms and cancels in quick succession.
+
+- **Spawn separation is mitigation, not a cure — spawn protection or
+  enemy-aware selection is the real answer** (2026-08-10, backlog). The
+  respawn-loop root cause was that the minimum spawn separation (2 m) was
+  smaller than *every* splash weapon's blast radius (3 / 4 / 6 m, see
+  `physics/projectile.hpp`), so a stationary camper could one-shot a respawn at
+  the full, correctly-enforced gap without aiming. Clearance is being widened
+  and split from body-overlap separation, but a camper who simply walks to
+  wherever you appear beats any fixed distance. The durable answers, neither
+  built: **spawn protection** (a brief invulnerability or no-damage window
+  after materialising — note the spawn shell already gives it a visual
+  vocabulary) or **enemy-aware spawn selection** (prefer the legal point
+  furthest from live enemies rather than the nearest legal one). Decide with
+  the first mode where camping actually costs a match.
+
+- **`GameHost`'s constructor queues the host ego before the funnel runs**
+  (found 2026-08-10 while root-causing the funnel bypass; `server/game_host.cpp`
+  ~line 56). `m_server.joinQueue(k_ego_agent_id)` runs at construction, before
+  `requestLocalSpectate()`, so on a round-based mode `promoteFromQueue()` puts
+  the host's ego on a real team on the very first warmup tick **with no team
+  pick at all**. That is how `--host` used to auto-spawn; the auto-spawn itself
+  is now blocked app-side (STATUS.md, `has_confirmed_spawn`), so this is no
+  longer a visible defect — but the ego still takes a real ladder slot it never
+  asked for, which in a `duel` can occupy or block a genuine duelist seat.
+  Fix belongs in `server/`: do not enqueue an ego that has not walked the
+  funnel, or make `joinQueue` conditional on a confirmed entry.
+
 - **Simulated-ping local mode lacks the reliable event channel.**
   `runPhysicsThread` with `k_simulated_ping_ms > 0` doesn't carry `k_events`
   (`LoopbackLink` needs a `ReliableEventSender` on the in-process host side),
@@ -143,6 +145,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Netcode polish (deferred, non-blocking)
 
+- **A spectator's spawn request is answered by a Welcome that looks like
+  success** (2026-08-09, with the duel spawn-on-promotion fix). `game_host.cpp`'s
+  `k_spawn_request` handler sends `encodeWelcome(...)` unconditionally after the
+  branch, so a request that `resetAgent` no-ops (the sender is still on
+  `k_spectator_team`) is answered exactly like one that built a body — the
+  client cannot tell "refused" from "accepted", only infer it from the absence
+  of a body in the world the Welcome carries. No longer load-bearing now that a
+  ladder promotion spawns the entrant server-side, so this is a wire-protocol
+  tidiness gap rather than a stuck state: worth a typed refusal when the message
+  set is next touched (see the netcode simplification item below).
 - **A join refusal is console-only.** `k_join_refused` (server full) is printed
   by the client's net thread and ends the connect attempt; no UI surface tells
   the player, and the server browser cannot grey out a full server from it.
@@ -151,15 +163,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
   each). Fine at prototype player counts; if a server ever holds
   `k_max_peers` clients, the cache is the first thing to bound or share.
 
-- **`reliable_events` reset is asymmetric across a respawn Welcome.**
-  `app/session.cpp` resets its `event_receiver` on **every** Welcome, while the
-  host resets its `ReliableEventSender` only on Hello — so a respawn Welcome
-  rewinds the client's delivered-seq while the server's ring keeps counting,
-  stranding the receiver. Not reachable through `net/reliable_stream` (its
-  reset points are paired: Hello host-side, post-outage Welcome client-side);
-  this is the older typed event channel only. Fix when the two reliable
-  mechanisms are folded together — their seq/ack/dedup semantics already match,
-  so it is a mechanical merge plus a batching mode on `ReliableStream`.
 - **UDP snapshot fragmentation/chunking.** `UdpChannel` assumes one message
   fits one datagram (≤64 KiB, realistically path MTU). A serialized snapshot
   that outgrows this is silently undeliverable — add chunking/fragmentation
@@ -177,29 +180,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectate. The duel spectator strip (queue place + who is up next) is landed;
   the spectating CSV's "hotkeys for players/places/flags + mini stats" tool bar
   is still unbuilt.
-- **"No projectiles visible while spectating" (playtest report, 2026-08-03) —
-  root-caused, not a render bug.** Audited both render paths and the scene
-  fill: `FrameScene::projectiles`/`explosions` are populated unconditionally
-  every frame and both backends draw them whenever `sceneShowsWorldState`
-  (`app_mode == k_playing`) is true — never gated on `ego_has_body` (see
-  STATUS.md "Spectator camera"; pinned by `render_api:renderer_test`). The
-  actual explanation in local play: bots are still uncontrolled (no AI, no
-  fire input — `world_step.cpp`'s "missing input => default/no-keys, the
-  uncontrolled bots"), so the ONLY source of projectiles is the human ego's
-  own fire input; the moment that ego becomes a bodiless spectator, nobody
-  left in the world can fire, so there is nothing to render. Multiplayer
-  spectating (watching another human's shots) is unaffected — the client's
-  `RemoteProjectileReconstructor`/own-shot split (`app/session.cpp`) has no
-  spectator-specific filtering either. Real fix is bot AI (out of scope for a
-  render pass); until then, verify this one by spectating a session with a
-  second human shooter, not solo local play.
-  **Re-reported 2026-08-08** ("sometimes no projectiles as spec"), so treat the
-  above as the leading explanation, not a closed case. Re-verify only AFTER the
-  bot-count config lands (ISSUES "Bots are unconditional"): with `bots = 0` the
-  "nobody left who can fire" explanation becomes trivially checkable, and if
-  projectiles still vanish while spectating a second human shooter, it is a
-  genuine defect and wants its own entry. Grouped with the ship-v0 rough edges
-  ([PLAN-ship-v0.md](PLAN-ship-v0.md) §4) until then.
 - **A dead firer's splash ignores friendly fire.** `applyExplosionForce` reads
   the owner's team off the live agents, so a blast from a projectile whose firer
   has already been pruned falls back to team 0 and damages teammates. Fix by
@@ -207,10 +187,12 @@ nice-to-haves and backlog last) — not by the date an item was added.
   ever shows up in play.
 - **Duel client half — what it deliberately does NOT do yet.** The client half
   is landed (STATUS.md "Duel: the client half"); these edges were left out.
-  (a) **A promotion spawns you at your last pick**, not at a team spawn zone —
-  a fresh joiner promoted before it has ever picked lands at the map origin.
-  Map-side `spawn_zone` (landed — STATUS.md) is the real answer; until
-  then a duelist should pick a spawn once during warmup. (b) **The banner is
+  (a) **A promotion replays your last pick** (2026-08-09: through `selectSpawn`,
+  so a team's zones bound it — the old "lands at the map origin" is gone). An
+  entrant with NO pick on record is deliberately left bodiless rather than
+  spawned somewhere it never chose, so a duelist must still pick a spawn once
+  during warmup to enter the round; making the funnel itself guarantee that pick
+  is the join-funnel redesign's job. (b) **The banner is
   one line of text, centre screen** — no animation, no per-kind sound. (c) The
   spectator strip shows queue place + who is up next only; the spectating
   CSV's "hotkeys for players/places/flags + mini stats" bar is still unbuilt
@@ -270,6 +252,17 @@ nice-to-haves and backlog last) — not by the date an item was added.
   flag carry/capture rules.
 
 ## Stats / scoreboard (mostly done)
+
+- **Scoreboard columns should become mode-dependent** (user, playtest
+  2026-08-09). The per-team **layout** landed 2026-08-09 (STATUS.md); what
+  remains is the scoring half — a per-mode category set (`ctf` would carry
+  flags grabbed/returned/captured) and a per-mode total score, since each mode
+  rewards different actions. **Deliberately unspecified and blocked on the
+  user**: [PLAN-scoreboard.md](PLAN-scoreboard.md) §2 holds the four open
+  questions plus two findings from building the layout — that a column must
+  declare *how* it aggregates (summing `top_speed_mm_s` is meaningless), and
+  that `ScoreRow`'s fixed six-field shape has no room for a mode-specific
+  counter without a wire change.
 
 - **Server-browser stats summary** — the last unbuilt piece: fold a
   top-players / summary line into `k_server_info` so the Play tab shows more
@@ -337,20 +330,6 @@ follow-ups below remain.
 
 **Config fields not yet enforced / to fold in.**
 
-- **Bots are unconditional and uncounted — needs a real config field**
-  (user 2026-08-08, **HIGH, ship-v0 gating**). `spawnBots` (app/session.cpp)
-  always puts three bots (light/medium/heavy) into the world; the existing
-  `GameConfig::bot_teams` only decides whether they are *tagged* into
-  friend/enemy trios. **There is no way to ask for none.** Wanted: a count
-  where **`0` means no bots**, and a non-zero number means that many bots
-  spawn **on team X if team X exists**. Two consequences make it ship-gating:
-  (a) a `duel` currently always has three uninvited bots in the arena — the
-  ladder seats exactly two and nothing keeps bots out of the world the
-  duelists fight in, so this may itself be part of the duel breakage above;
-  (b) it subsumes the `bot_teams` debug toggle plus the `k_friend_bot_team` /
-  `k_enemy_bot_team` constants, and with them the "`bot_teams` friendly fire
-  needs a team mode" item under "Map & world" — delete that one when this
-  lands.
 - **A live edit to `respawn_delay_s` desyncs a listen-host from its joiners**
   (2026-08-08, with the move of that field to the `server` domain). `GameHost::
   setRespawnDelay` is called once at host-thread start and the value is
@@ -430,11 +409,6 @@ follow-ups below remain.
   *render* 3D there). Do not invest further until picked back up; when
   resumed, add that gating (the current host-side X-re-clamps-the-session
   behavior is superseded by it).
-- **Chase camera can clip through terrain** — the side/chase camera doesn't
-  collide with the heightfield, so a hill between camera and ego cuts the
-  view. Deliberately deferred (user, 2026-07-17): the side view is a stepping
-  stone to first/third-person, which will need proper camera-terrain handling
-  anyway (spring arm / heightfield clamp).
 - **Terrain LOD + chunk culling** (clipmaps/CDLOD) — needed when maps outgrow
   brute-force drawing: `TerrainRenderer::render()` currently draws every
   chunk unconditionally each frame. `TerrainChunk` already carries per-chunk
@@ -470,22 +444,6 @@ follow-ups below remain.
   - Per-map / per-mode canonical colours want the palette to arrive with the
     map or the mode rules rather than from client config alone, which argues
     for the palette being *data the server announces*, like `team_count`.
-
-- **Spawn sphere must ENCLOSE the capsule, not sit next to it** (user
-  2026-07-31, high). The spawning-in ghost sphere (`k_spawn_ghost_sphere_*`,
-  app/view_tuning.hpp; drawn in render3d/renderer3d_impl.cpp) is a fixed 2 m
-  ball 1 m above the spawn point — read as a marble at the spot rather than a
-  materialization bubble. Wanted:
-  - Sized from the **suit's own capsule** (`heightMm`/`radiusMm`, one source of
-    truth — not a hardcoded radius) so it covers the whole body with margin,
-    and drawn *around* it: the capsule stays clearly visible **inside** the
-    translucent shell for the whole countdown. Implies rendering a preview
-    capsule during the countdown, when the agent has no body in the world yet.
-  - From the **ego's own view the camera is inside that shell, so it must fill
-    the entire screen.** It cannot today: `EntityRenderer`'s pipeline is
-    `SDL_GPU_CULLMODE_BACK` (entity_renderer.cpp), so a sphere containing the
-    eye renders nothing. Needs an inside-facing draw (cull front / cull none
-    for this shell) or a dedicated full-screen spawn-veil pass.
 
 - **Projectile/trail rendering rework** — real traces from the fire position
   along the actual trajectory instead of fading per-snapshot dots. Planned as
@@ -564,12 +522,6 @@ follow-ups below remain.
   a boundary can't lean the way an authored slab surface can tilt. Deferred;
   if added, the sim's per-column vertical-face assumption needs the same
   bake-time validation wall verticality never got a chance to skip.
-- **Near-coplanar fringe at a layer meeting line.** Coincidence culling drops a
-  quad whose four corners all match the layer below; a quad with only 1-3
-  coincident corners is genuinely different geometry rising off the floor, so
-  it cannot be culled, yet near enough to shimmer along the meeting line on a
-  map with a converging rim. Wants a small depth bias on layers above 0 in the
-  terrain renderer, not a mesher change.
 - **A body spawned into a column whose layers have already crossed has no
   bearing face, so nothing bounds it.** The pinch constraint reads the void
   between the bearing layer and the one above it; where the two have crossed the
@@ -626,7 +578,11 @@ follow-ups below remain.
   reflex corner could wind a fan triangle backwards; circle/wall are always
   convex so this is untested rather than known-broken. The spawn-zone overlay's
   fill (`render3d/spawn_zone_mesh.cpp`) fans from the centroid the same way and
-  inherits exactly the same gap; no authored zone is a polygon yet.
+  inherits exactly the same gap. Narrowed 2026-08-09: the shipped maps now DO
+  author polygon spawn zones (rolling_hills squares, cave triangles), so the
+  overlay's polygon path is exercised for the first time — but both shapes are
+  convex, so the concave/reflex-corner fan remains the untested case. No
+  polygon *region* exists yet either way.
 - **Region surface-clip straddling detection is corner-based, so a hole
   small enough to graze a cell edge without ever containing a lattice corner
   is invisible to the clip entirely** (`terrain_mesh.cpp`'s `emitClippedCell`
@@ -669,7 +625,14 @@ follow-ups below remain.
   or AABB tree is built once at load and never invalidated — and sweep-and-prune
   already exists for ball-vs-ball. **Measure before building it.** Relevant
   because using structure primitives for built interiors is the accepted plan.
-- **Volume-query cost is unmeasured.** On a map with layers or regions, every
+- **Volume-query cost is unmeasured** — and the third-person camera arm is now
+  a per-FRAME consumer, not just a per-tick one. `render3d/camera_arm.cpp`
+  marches the pivot→camera segment at `k_camera_arm_step_mm` (250 mm) and then
+  bisects `k_camera_arm_refine_iterations` (20) times, calling `solidIntervals`
+  at every sample — order tens of allocating calls per camera per frame, on the
+  render thread. Measure this one alongside the per-tick costs below; a coarser
+  step, a cached last-hit interval, or a non-allocating interval query are all
+  cheap answers if it shows. On a map with layers or regions, every
   agent pays two `classifyVolumeContact` calls (each `solidIntervals` over every
   layer, plus up to nine footprint samples), two `nearestBoundaries` probes and
   one boundary sweep per tick, and every projectile a lighter version of the
@@ -695,14 +658,6 @@ follow-ups below remain.
   **Separable and doable sooner if the port collision gets annoying**: track the
   spawned children, offer stop, and turn "port already in use" into a readable
   panel error instead of a runtime throw — none of that needs the map view.
-- **`bot_teams` friendly fire needs a team mode now** (2026-08-04, with the
-  join funnel). The debug bot trios still take `k_friend_bot_team` /
-  `k_enemy_bot_team`, but the ego no longer inherits the friend team from
-  `makeWorld` — it gets whatever team the funnel picks, which in a teamless
-  mode can only be 0. So the friendly-fire playtest wants a mode with
-  `team_count >= 2` (pick team 1) rather than `roam`. Wanted, if it grates:
-  make the bot trios take the ego's own team + the next one, so the toggle
-  works in any mode.
 - **A never-spawned joiner cannot become a server-side spectator** (2026-08-04,
   with the join funnel). A joining client has no agent id until its first spawn
   request, so an F8 before that is only local (it gets the free-fly camera, and
@@ -717,37 +672,8 @@ follow-ups below remain.
   bypasses `selectSpawn` -- the safety net for a pick made before the team was
   known is missing there. Harmless today (zones only matter for team modes,
   which need a host), but "the server places you" is true for hosted play only.
-- **Spawn zones are far too small, and two of the three maps have none at all**
-  (playtest 2026-08-08). Today: `testbed` authors two 4 m-radius circles at
-  (±24 m, +10 m) for teams 1/2, and **`cave` and `rolling_hills` declare no
-  `spawn_zones` key whatsoever** — so on those two, `selectSpawn`'s `matched`
-  stays false and any picked point is accepted, which is why the smallness has
-  only been felt on testbed. Wanted, per map (map extents: testbed 80x80 m,
-  cave 400x400 m, rolling_hills 1600x1600 m; manifests in `maps/*_source/`,
-  `PlanShape` already supports circle / wall / polygon so squares and triangles
-  are authorable without a format change):
-  - **rolling_hills** — two **squares** (polygon footprints), one in the
-    northern 20% band, one in the southern, teams 1 and 2. Seed: half-side
-    160 m centred at (0, ±640 m); confirm which sign is "north" against the
-    bird's-eye view before authoring.
-  - **cave** — a **corner triangle** in the NW and one in the SE. Legs must be
-    fitted to the actual walkable floor, not to the map's bounding box — a
-    corner of a cave map can be solid rock, and the bake only validates the
-    zone's *anchor*, so a zone whose interior is rock will happily bake and
-    then spawn people inside a wall.
-  - **testbed** — several **circles** per team rather than one, spread over
-    the map, radius well past today's 4 m.
-  - **Minimum 2 m between spawning bodies** (user's "2m between spawning
-    boxes"): this is a `selectSpawn` rule, not an authoring one — two players
-    spawning at once must never be placed within 2 m of each other or of a
-    body already standing there, and each zone must be large enough to satisfy
-    that for its team's plausible headcount. Pure and unit-testable in
-    `server/spawn_select_test.cc`.
-  Squares and triangles are convex, so they do not hit the untested
-  concave-polygon fan noted above — but they WILL be the first polygon
-  footprints any shipped map uses, which exercises `regionBoundaryLoop`'s and
-  `spawn_zone_mesh`'s polygon paths for the first time. Check the overlay
-  renders correctly in both backends.
+  The same bypass now also skips the minimum-separation rule (STATUS.md), which
+  costs nothing while local play seats one human.
 - **A mirrored map cannot mirror a team's spawn zone** (2026-08-04). Zone
   mirroring is opt-in and the reflected copy keeps its team binding, so a
   symmetric two-base map must author both teams' zones by hand. A ctf-shaped
@@ -804,7 +730,11 @@ follow-ups below remain.
 
 ## Playtest-confirm backlog
 
-Changes that landed but the user may not have re-verified since:
+Changes that landed but the user may not have re-verified since. **The
+step-by-step version of this list, written for someone to work through at the
+keyboard, is [PLAYTEST.md](PLAYTEST.md)** — keep the two in sync when adding
+here.
+
 - **Omni-ski energy phases**: the energy-fed edge hold (grind self-terminates
   at 0 energy; a heavy downward attach sinks then levels), the speed-scaled
   rate-capped carve (a fast wall-dive levels within a sane distance; ground
@@ -828,6 +758,25 @@ Changes that landed but the user may not have re-verified since:
   mouselook released and nothing leaking into movement or firing, Enter sends,
   Escape cancels without sending, lines fade out at a readable pace, a team
   line never shows up on the other team, and a spectator still sees all-chat.
+- **Spawn zones on all three maps** (authored 2026-08-09): the rolling_hills
+  north/south squares and the cave NW/SE triangles are the first polygon
+  footprints any shipped map uses, so the picker's zone overlay draws a polygon
+  for the first time — check it renders correctly in BOTH backends. Also
+  confirm the cave triangles sit on genuinely walkable floor (they were fitted
+  to the rim radius by reading `gen_cave.py`, not by walking the map), and that
+  testbed's six circles feel spread rather than cramped.
+- **The join funnel redesign** (landed 2026-08-09) — and one part of it could
+  NOT be verified without playing. The `is_spectator` conflation it fixes was
+  confirmed by reading, and two concrete bugs found alongside it (a watcher's
+  team keys being dead, M from the spectator view silently swallowing the
+  spawn) are pinned by unit tests. But **no `--host`-specific mechanism was
+  ever identified**: `runPhysicsThread` and `runHostThread` are structurally
+  symmetric here (both spectate their ego immediately, both start at the
+  spectator sentinel), so why the symptom was reported for `--host` and not
+  local play is still unexplained. Confirm on a real `--host` start that you
+  land in the funnel; if you still do not, the cause is something neither the
+  ISSUES entry nor this pass named, and it wants fresh eyes rather than another
+  patch. Also confirm a watcher can get back into play with F1-F4/K/M.
 - **In-game config menu feel** (Escape; live rebinds/sensitivity/identity).
 - Remote-entity interpolation + own-shot prediction feel.
 - Correction smoothing feel on a jittery link.

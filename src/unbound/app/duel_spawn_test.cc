@@ -7,10 +7,14 @@
 namespace unbound::app {
 namespace {
 
-// A promoted duelist in the warmup that promoted it: teamed, bodiless.
+// A promoted duelist in the warmup that promoted it: teamed, bodiless, and
+// already having walked the funnel once this session (the ordinary re-
+// promotion case -- see NeverAutoSpawnedWithoutAConfirmedSpawn for the
+// first-ever-promotion case, which must NOT auto-spawn).
 DuelSpawnState promoted() {
-    return DuelSpawnState{/*round_based=*/true, /*team_id=*/1, /*has_body=*/false,
-                          MatchPhase::k_warmup, /*round_index=*/0};
+    return DuelSpawnState{/*round_based=*/true, /*team_id=*/1,
+                          /*has_body=*/false,   MatchPhase::k_warmup,
+                          /*round_index=*/0,    /*has_confirmed_spawn=*/true};
 }
 
 TEST(DuelSpawnTest, PromotedAndBodilessWantsASpawn) {
@@ -44,6 +48,19 @@ TEST(DuelSpawnTest, AnEliminatedDuelistIsNotSpawnedMidRound) {
     state.phase = MatchPhase::k_live;
     EXPECT_FALSE(wantsPromotionSpawn(state))
         << "elimination is bodiless by design; the server refuses a body until the round ends";
+}
+
+// THE join-funnel-bypass regression (ISSUES.md): a team can land on the
+// server (the ladder's own queue bookkeeping, independent of any click --
+// see GameHost's construction-time joinQueue) before the player has ever
+// walked the funnel. Without has_confirmed_spawn, this reads as an ordinary
+// promotion and auto-spawns at whatever placeholder state the caller holds,
+// skipping loadout and spawn-point entirely.
+TEST(DuelSpawnTest, NeverAutoSpawnedWithoutAConfirmedSpawn) {
+    DuelSpawnState state = promoted();
+    state.has_confirmed_spawn = false;
+    EXPECT_FALSE(wantsPromotionSpawn(state))
+        << "a team landing on the server is not the same as the funnel confirming a spawn";
 }
 
 TEST(DuelSpawnTest, ExactlyOneIntentPerPromotion) {

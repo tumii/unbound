@@ -56,6 +56,7 @@ struct SpawnMarker {
     std::string name;
     bool spawning = false;
     Vec3d ghost_feet_mm;  // render-mm feet of the countdown ghost (spawning only)
+    SuitType suit_type = SuitType::k_light;  // sizes the countdown preview capsule/shell
 };
 
 // The always-on match HUD (team scores + phase clock), the spectator's queue

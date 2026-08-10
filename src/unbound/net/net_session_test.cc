@@ -495,10 +495,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                // Strip the 1-byte tag to get the payload.
-                std::vector<std::byte> payload(dg.begin() + 1, dg.end());
-                auto batch = decodeEvents(payload);
-                auto newly_delivered = receiver.ingest(batch);
+                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
                 for (auto const& ev : newly_delivered) {
                     ASSERT_TRUE(delivered_seqs
                                     .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)
@@ -584,9 +581,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_events)) {
-                std::vector<std::byte> payload(dg.begin() + 1, dg.end());
-                auto decoded_batch = decodeEvents(payload);
-                auto newly_delivered = receiver.ingest(decoded_batch);
+                auto newly_delivered = decodeDeliveredEvents(dg, &receiver);
                 for (auto const& ev : newly_delivered) {
                     ASSERT_TRUE(delivered_seqs
                                     .insert(static_cast<std::uint64_t>(delivered_owners.size()) + 1)

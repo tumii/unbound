@@ -18,16 +18,23 @@ namespace unbound::app {
 // Positions the gameplay chase camera from the ego's position and the active
 // slice. Called directly each frame (no smoothing), so it always tracks the ego
 // exactly and needs no respawn snap. `dolly_distance_mm` is the wheel-controlled
-// perpendicular offset.
+// perpendicular offset. `map` resolves a spring arm (render3d/camera_arm.hpp)
+// that shortens the offset toward the ego when solid volume (terrain, a slab,
+// a cave wall) blocks the line of sight -- see view_tuning.hpp's
+// k_camera_arm_* constants and ISSUES.md "Third-person / chase camera clips
+// through terrain".
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
-                       unbound::Slice const& slice, double dolly_distance_mm);
+                       unbound::Slice const& slice, double dolly_distance_mm,
+                       unbound::GameMap const& map);
 
 // Positions the third-person mouselook camera: behind the ego along the negative
 // horizontal heading at the wheel-dollied distance, lifted k_third_height_mm,
-// oriented (heading_yaw, view_pitch).
+// oriented (heading_yaw, view_pitch). `map` resolves the same spring arm as
+// updateChaseCamera.
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
-                             double view_pitch, double dolly_distance_mm);
+                             double view_pitch, double dolly_distance_mm,
+                             unbound::GameMap const& map);
 
 // Positions the first-person eye-height camera at the ego's feet plus
 // `eye_height_mm`, looking along the shared mouselook yaw/pitch. No dolly.
@@ -40,9 +47,38 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 // eye rides just below the head top. Dimensions come from the suit table.
 [[nodiscard]] double firstPersonEyeHeightMm(unbound::SuitType suit_type);
 
+// The ortho half-height (world mm) that guarantees a map.width_m x
+// map.depth_m map fits inside `usable_width_px` x `window_height_px` --
+// camera3d.cpp's orthographic projectionMatrix gives the ortho box a UNIFORM
+// pixel scale (half-width = half-height * window_width/window_height), so
+// "half-height" alone parametrizes the whole box -- with `fit_margin` extra
+// slack multiplied on top of whichever axis is tighter. Degenerates to
+// exactly `fit_margin * diagonal * 0.5` (the map's diagonal is >= both its own
+// axes, so that alone already clears the DEPTH axis, and the WIDTH axis too
+// for a wide-enough `usable_width_px`) whenever the width term does not
+// dominate -- so a window with nothing reserved from `usable_width_px` sizes
+// identically to that simpler formula. Pure: the property worth pinning --
+// "the whole map lands inside usable_width_px for ANY window size and map
+// extent" -- is a gtest (view_cameras_test.cc), not an eyeballed margin.
+[[nodiscard]] double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m,
+                                            double usable_width_px, double window_height_px,
+                                            double fit_margin);
+
 // Builds the static map-select camera framing the whole map from above, pulled
-// back along -forward far enough to fit the map diagonal in the FOV.
-[[nodiscard]] unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map);
+// back along -forward far enough to fit the map diagonal in the FOV. Re-centered
+// left by half of view_tuning.hpp's k_funnel_dialog_reserved_width_px so the
+// funnel's fixed dialog column (main.cpp) never overlaps it -- the 2D
+// counterpart is renderer.cpp's makeBirdsEyeCamera. `window_height` is the
+// viewport this frame; the ortho box's pixel scale is uniform (its half-width
+// is half-height*aspect), so the RE-CENTRE math only needs the height.
+// `window_width`, when known, additionally GUARANTEES the map's width fits
+// the funnel dialog column's usable width (orthoHalfHeightMmToFit above) --
+// omitted (the default), the box sizes off the map diagonal alone, exactly as
+// before that guarantee existed. A caller that only has `window_height` handy
+// still gets a correctly re-centered camera, just without the width
+// guarantee.
+[[nodiscard]] unbound::render3d::Camera3D makeMapSelectCamera(
+    unbound::GameMap const& map, int window_height, std::optional<int> window_width = std::nullopt);
 
 // Screen pixel -> world point on the terrain via the map camera, the 3D
 // counterpart of birdsEyeScreenToWorld. Returns nullopt when the ray misses the

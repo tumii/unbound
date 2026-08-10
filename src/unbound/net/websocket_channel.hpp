@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -33,17 +34,27 @@ namespace unbound {
 // ignored), no fragmented messages (both ends are ours or a browser sending
 // small binary blobs; a fragmented or oversized peer is dropped), best-effort
 // sends (a would-block backpressure drop behaves like the UDP channel's lost
-// datagram), and a connection that never completes its handshake holds a slot
-// until it closes (ISSUES.md, "WebSocket handshake deadline").
+// datagram), and a connection that accepts but never completes its handshake
+// is dropped once k_handshake_deadline elapses (see below) rather than
+// holding its slot forever.
 class WebSocketChannel : public Channel {
    public:
     // Concurrent connections a server-mode channel will hold, matching the UDP
     // channel's peer bound.
     static constexpr std::size_t k_max_peers = 32;
+    // How long an accepted TCP connection may sit without completing the
+    // WebSocket upgrade before receive() drops it -- a stalled or hostile
+    // connect must not hold one of k_max_peers slots indefinitely (ISSUES.md,
+    // "WebSocket handshake deadline"). Wall-clock, not sim-tick: this channel
+    // is driven by real sockets, not the fixed tick.
+    static constexpr std::chrono::milliseconds k_handshake_deadline{5000};
 
     // Server: listen on `listen_port` (0 = OS-assigned; see localPort()).
-    // Throws std::runtime_error on socket/bind/listen failure.
-    explicit WebSocketChannel(std::uint16_t listen_port);
+    // `handshake_deadline` is a constructor param (not a fixed constant) so
+    // tests can shrink it instead of sleeping the production value. Throws
+    // std::runtime_error on socket/bind/listen failure.
+    explicit WebSocketChannel(std::uint16_t listen_port,
+                              std::chrono::milliseconds handshake_deadline = k_handshake_deadline);
     // Client: unconnected until connectTo().
     WebSocketChannel();
     ~WebSocketChannel() override;
@@ -84,6 +95,9 @@ class WebSocketChannel : public Channel {
         std::string handshake_in;   // upgrade request/response accumulates here
         std::string handshake_out;  // client: unsent remainder of the upgrade request
         std::vector<std::byte> recv_buffer;
+        // Server mode only: when pumpAccept() took this fd -- the clock
+        // k_handshake_deadline is measured against, see receive().
+        std::chrono::steady_clock::time_point accepted_at;
     };
 
     void pumpAccept();
@@ -103,6 +117,7 @@ class WebSocketChannel : public Channel {
     std::uint32_t m_next_peer_id = 1;
     std::string m_expected_accept;            // client: the Sec-WebSocket-Accept we require
     std::uint32_t m_mask_state = 0x12345678;  // client-mode frame mask sequence
+    std::chrono::milliseconds m_handshake_deadline = k_handshake_deadline;  // server mode only
 };
 
 }  // namespace unbound

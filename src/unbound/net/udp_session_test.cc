@@ -388,6 +388,69 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     EXPECT_TRUE(host.clientIds().empty());
 }
 
+// The forged-Hello slot-exhaustion fix (ISSUES.md, "Forged-Hello session
+// hijack"): a stranger's Hello-shaped datagram that carries no admission
+// token, or the wrong one, must never open a peer slot -- not even
+// transiently -- while a legitimate client, which learns the real token from
+// the server's own out-of-band challenge reply and attaches it automatically,
+// still joins through the ordinary retry-Hello loop untouched.
+TEST(UdpSessionTest, ForgedHelloWithoutTheAdmissionTokenNeverOpensASlot) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> attacker_link;
+    std::optional<UdpChannel> client_link;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        attacker_link.emplace(0);
+        attacker_link->connectTo("127.0.0.1", host_link->localPort());
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
+        256, 5);
+
+    // A bare Hello (no trailing token at all -- exactly what the old, unfixed
+    // wire format looked like) and a Hello with a WRONG token: the attacker
+    // never listens for the server's challenge reply (a program that doesn't
+    // implement this exchange can't), so it can never learn the real one.
+    std::vector<std::byte> const bare_hello = encodeHello();
+    std::vector<std::byte> wrong_token_hello = encodeHello();
+    for (int i = 0; i < 8; ++i) wrong_token_hello.push_back(std::byte{0xAB});
+    for (int t = 0; t < 300; ++t) {
+        attacker_link->send(bare_hello);
+        attacker_link->send(wrong_token_hello);
+        host.poll();
+        host.tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(host_link->peerCount(), 0U) << "a forged Hello opened a transport-level slot";
+    EXPECT_EQ(host.joinerCount(), 0U) << "a forged Hello was admitted as a joiner";
+
+    // A legitimate client, using the ordinary retry-Hello loop (no code aware
+    // of tokens at all), still joins: its own UdpChannel learns the token from
+    // the server's challenge reply and attaches it to the retry automatically.
+    bool welcomed = false;
+    for (int t = 0; t < 400 && !welcomed; ++t) {
+        client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) welcomed = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(welcomed) << "the legitimate client never joined";
+    EXPECT_EQ(host_link->peerCount(), 1U);
+    EXPECT_EQ(host.joinerCount(), 1U);
+}
+
 // Multi-joiner over real sockets: three independent client sockets join one
 // host, each gets its OWN agent id, and each keeps receiving its own snapshot
 // stream. This is the socket-level regression for the shared-slot bug (two

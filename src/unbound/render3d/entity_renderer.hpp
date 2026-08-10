@@ -26,9 +26,18 @@
 // each, no GPU work); render(cmd, pass) records everything into the caller's
 // render pass, all OPAQUE draws first, then the TRANSLUCENT draws sorted
 // back-to-front by view depth (dot(camera_forward, center - camera_pos)) so
-// alpha blending composes correctly. Both pipelines cull back faces (front
-// face CCW -- primitives.hpp guarantees outward-CCW winding, and camera3d's
-// no-y-flip projection preserves it on screen).
+// alpha blending composes correctly, then the GHOST_SHELL draws (own small
+// list, same depth sort). The opaque and translucent pipelines cull back
+// faces (front face CCW -- primitives.hpp guarantees outward-CCW winding, and
+// camera3d's no-y-flip projection preserves it on screen); the ghost-shell
+// pipeline shares the translucent blend state but culls NOTHING, because the
+// spawn countdown's translucent shell (app/view_tuning.hpp's
+// k_spawn_ghost_shell_margin_scale) can enclose the camera itself -- a
+// closed, outward-wound solid rasterizes to nothing under back-face culling
+// once the eye is inside it, since every triangle then presents its back
+// face. Drawing both winding directions always shows the one hit surface
+// from inside, and both hemispheres from outside (a slightly denser look
+// there -- see addGhostShell).
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
@@ -103,6 +112,16 @@ class EntityRenderer {
     // after all opaques, back-to-front. radius_mm <= 0 is ignored.
     void addTranslucentSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
+    // TRANSLUCENT sphere through the cull-NONE ghost-shell pipeline (see the
+    // header comment): use this instead of addTranslucentSphere for any
+    // shell the camera can end up inside (the spawn countdown shell). Both
+    // hemispheres draw regardless of camera position, so from OUTSIDE the
+    // shell it reads slightly denser than a single-surface translucent draw
+    // (near + far surface both composite) -- an acceptable, arguably fitting
+    // trade for a hollow "materialization bubble" that must never go
+    // invisible from inside. radius_mm <= 0 is ignored.
+    void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
+
     // Records the accumulated draws into `pass` (already begun by the caller
     // with the matching color + depth targets): binds the shared buffers
     // once, then the opaque pipeline + draws, then the translucent pipeline
@@ -136,6 +155,7 @@ class EntityRenderer {
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_translucent_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 
@@ -151,6 +171,7 @@ class EntityRenderer {
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
     std::vector<PendingDraw> m_opaque;
     std::vector<PendingDraw> m_translucent;
+    std::vector<PendingDraw> m_ghost_shell;
 };
 
 }  // namespace unbound::render3d

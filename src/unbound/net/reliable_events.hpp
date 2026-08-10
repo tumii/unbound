@@ -99,6 +99,22 @@ class ReliableEventReceiver {
 [[nodiscard]] std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
     std::vector<std::byte> const& payload);
 
+// Decodes one raw k_events DATAGRAM exactly as received off the wire (WITH
+// its leading MessageType byte -- decodeEvents itself takes the tag-free
+// payload) and delivers the newly-contiguous events through `event_receiver`.
+// `datagram` being anything other than a k_events message is a PROGRAMMING
+// ERROR (a caller routed the wrong datagram here, or a future edit
+// reintroduces the tag/payload mismatch this function exists to prevent) and
+// throws loudly -- unlike decodeEvents' own malformed-PAYLOAD handling, which
+// stays silent because that path parses bytes a network peer controls, where
+// refusing quietly (not throwing) is the correct response to hostile input.
+// The one shared call site for every consumer of the reliable event channel
+// (app/session.cpp's runClientThread and its regression test,
+// server/game_host_test.cc, net/net_session_test.cc) so the wire framing can
+// never again drift out of sync between them.
+[[nodiscard]] std::vector<NetGameEvent> decodeDeliveredEvents(
+    std::vector<std::byte> const& datagram, ReliableEventReceiver* event_receiver);
+
 // Encode / decode the event ack (client -> server: highest contiguous seq).
 [[nodiscard]] std::vector<std::byte> encodeEventAck(std::uint64_t seq);
 [[nodiscard]] std::uint64_t decodeEventAck(std::vector<std::byte> const& payload);

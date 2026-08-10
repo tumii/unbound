@@ -36,6 +36,15 @@ unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(unbound::SuitT
             static_cast<float>(capsule.segment_length_mm.numerical_value_in(unbound::mm))};
 }
 
+double capsuleCenterUpMm(unbound::SuitType suit_type) {
+    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(suit_type);
+    return static_cast<double>(dims.cylinder_height_mm) / 2.0 + static_cast<double>(dims.radius_mm);
+}
+
+double spawnGhostShellRadiusMm(unbound::SuitType suit_type, double margin_scale) {
+    return capsuleCenterUpMm(suit_type) * margin_scale;
+}
+
 std::int32_t armorMaxForSuitType(unbound::SuitType suit_type) {
     switch (suit_type) {
         case unbound::SuitType::k_light:

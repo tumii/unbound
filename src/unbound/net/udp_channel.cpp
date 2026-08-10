@@ -1,5 +1,6 @@
 #include "src/unbound/net/udp_channel.hpp"
 
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -12,14 +13,74 @@ namespace {
 // UDP's max payload; a serialized snapshot is far smaller for the prototype.
 constexpr std::size_t k_max_datagram = 65536;
 
+// The admission token's wire size: a plain 8-byte little-endian value
+// trailing the app's own payload -- see UdpChannel's class comment.
+constexpr std::size_t k_token_bytes = 8;
+// Reserved leading byte for the server's out-of-band token-challenge reply.
+// MessageType (net/messages.hpp) starts numbering at 1, so 0 can never
+// collide with a real app message and is consumed entirely inside this
+// transport -- the app never sees it.
+constexpr std::byte k_token_challenge_tag{0};
+
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string("UdpChannel: ") + what + ": " +
                              platform::lastSocketErrorText());
 }
 
+std::uint64_t randomSessionSecret() {
+    std::random_device rd;
+    std::mt19937_64 gen(static_cast<std::uint64_t>(rd()) ^
+                        (static_cast<std::uint64_t>(rd()) << 32));
+    return std::uniform_int_distribution<std::uint64_t>()(gen);
+}
+
+void putTokenLE(std::vector<std::byte>& out, std::uint64_t token) {
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((token >> (8 * i)) & 0xFFU));
+}
+
+std::uint64_t getTokenLE(std::byte const* p) {
+    std::uint64_t v = 0;
+    for (int i = 0; i < 8; ++i)
+        v |= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(p[i])) << (8 * i);
+    return v;
+}
+
+// A small, deliberately non-cryptographic keyed mix (SplitMix64's finalizer,
+// used twice) -- this is anti-griefing, not anti-cryptanalysis (see
+// m_session_secret's comment). The secret is folded in on BOTH sides of the
+// first avalanche round, not just XORed in once: `avalanche(secret ^ x)`
+// alone would be a bijection in x for a fixed secret, so one observed
+// (address, token) pair would hand the secret straight back by inverting a
+// single permutation. Requiring the secret again after the first round means
+// recovering it means inverting a nonlinear step you can't isolate from one
+// sample.
+std::uint64_t avalanche(std::uint64_t x) {
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ULL;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBULL;
+    x ^= x >> 31;
+    return x;
+}
+
+// The admission token for one specific peer address: bound to (address,
+// port), not a single value shared by the whole session -- a token minted
+// for A is worthless presented from spoofed B, because the server never
+// computes/accepts that value for B. See UdpChannel's class comment.
+std::uint64_t tokenForAddress(std::uint64_t secret, std::uint32_t addr, std::uint16_t port) {
+    std::uint64_t const addr_port = (static_cast<std::uint64_t>(addr) << 16) | port;
+    return avalanche(avalanche(secret ^ addr_port) ^ secret);
+}
+
+// Whether the last k_token_bytes of a received datagram equal `token`. False
+// on anything too short to hold one.
+bool hasValidToken(std::byte const* data, std::size_t n, std::uint64_t token) {
+    return n >= k_token_bytes && getTokenLE(data + (n - k_token_bytes)) == token;
+}
+
 }  // namespace
 
-UdpChannel::UdpChannel(std::uint16_t local_port) {
+UdpChannel::UdpChannel(std::uint16_t local_port) : m_session_secret(randomSessionSecret()) {
     platform::initSockets();
     m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (!platform::isValidSocket(m_fd)) fail("socket");
@@ -44,7 +105,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
       m_query_first_byte(other.m_query_first_byte),
-      m_query_responder(std::move(other.m_query_responder)) {
+      m_query_responder(std::move(other.m_query_responder)),
+      m_session_secret(other.m_session_secret),
+      m_learned_token(other.m_learned_token) {
     other.m_fd = platform::k_invalid_socket;
     other.m_peers.clear();
 }
@@ -59,6 +122,8 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_latch_first_byte = other.m_latch_first_byte;
         m_query_first_byte = other.m_query_first_byte;
         m_query_responder = std::move(other.m_query_responder);
+        m_session_secret = other.m_session_secret;
+        m_learned_token = other.m_learned_token;
         other.m_fd = platform::k_invalid_socket;
         other.m_peers.clear();
     }
@@ -92,6 +157,11 @@ void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
 }
 
 void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
+    // Client side, once a token is known: every outgoing datagram carries it,
+    // so the very next retry after a challenge reply is already admissible
+    // (see the class comment). Before it's known (the first Hello or any
+    // no-token session), this is a no-op -- unchanged wire shape.
+    if (m_peers_fixed && m_learned_token) putTokenLE(payload, *m_learned_token);
     for (Peer const& p : m_peers) {
         if (p.id != peer) continue;
         sendToAddress(p.addr, p.port, payload);
@@ -100,6 +170,7 @@ void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
 }
 
 void UdpChannel::broadcast(std::vector<std::byte> payload) {
+    if (m_peers_fixed && m_learned_token) putTokenLE(payload, *m_learned_token);
     for (Peer const& p : m_peers) sendToAddress(p.addr, p.port, payload);
 }
 
@@ -123,6 +194,7 @@ std::vector<Datagram> UdpChannel::receive() {
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             break;
         }
+        auto const un = static_cast<std::size_t>(n);
         PeerId from = PeerId::k_none;
         for (Peer const& p : m_peers) {
             if (src.sin_addr.s_addr == p.addr && src.sin_port == p.port) {
@@ -130,10 +202,31 @@ std::vector<Datagram> UdpChannel::receive() {
                 break;
             }
         }
-        if (from == PeerId::k_none) {
+        std::size_t payload_len = un;  // trimmed below when a token trailer applies
+        if (from != PeerId::k_none) {
+            // Client side: the server's out-of-band token-challenge reply,
+            // recognized by its reserved tag -- consumed here, never delivered
+            // to the app (see the class comment).
+            if (m_peers_fixed && un == 1 + k_token_bytes && buf[0] == k_token_challenge_tag) {
+                m_learned_token = getTokenLE(&buf[1]);
+                continue;
+            }
+            // Server side, admission-token enforcement on: every datagram from
+            // an already-admitted peer is still checked against the token
+            // computed for ITS OWN (address, port), so a mismatch (never
+            // expected from a real client, since src IS that peer's own
+            // address here) is dropped -- the one datagram, not the peer's
+            // slot.
+            if (m_latch_first_byte) {
+                std::uint64_t const expected =
+                    tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
+                if (!hasValidToken(buf.data(), un, expected)) continue;
+                payload_len = un - k_token_bytes;
+            }
+        } else {
             // Out-of-band query (server browser ping): answer the sender
             // directly, never admit, never deliver.
-            if (m_query_first_byte && n >= 1 &&
+            if (m_query_first_byte && un >= 1 &&
                 std::to_integer<std::uint8_t>(buf[0]) == *m_query_first_byte && m_query_responder) {
                 std::vector<std::byte> const reply = m_query_responder();
                 ::sendto(m_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&src),
@@ -145,14 +238,40 @@ std::vector<Datagram> UdpChannel::receive() {
             // set, only the app's handshake byte may do so; any other stranger
             // datagram is dropped before it reaches the protocol.
             if (m_latch_first_byte &&
-                (n < 1 || std::to_integer<std::uint8_t>(buf[0]) != *m_latch_first_byte)) {
+                (un < 1 || std::to_integer<std::uint8_t>(buf[0]) != *m_latch_first_byte)) {
                 continue;
+            }
+            // A Hello (or the channel's first-ever datagram, latch-less) that
+            // could open a new slot must carry the token for THIS SENDER's
+            // OWN (address, port) -- see the class comment and
+            // tokenForAddress. A missing/wrong one never admits; the server
+            // answers with that address's real token instead, out-of-band
+            // (so it only ever reaches whoever can actually receive at the
+            // address it claims), and a legitimate client's next retry
+            // succeeds automatically. Costs the server one comparison and one
+            // reply, never a Peer -- and a token minted for this address is
+            // useless replayed from any other one.
+            if (m_latch_first_byte) {
+                std::uint64_t const expected =
+                    tokenForAddress(m_session_secret, src.sin_addr.s_addr, src.sin_port);
+                if (!hasValidToken(buf.data(), un, expected)) {
+                    std::vector<std::byte> challenge;
+                    challenge.reserve(1 + k_token_bytes);
+                    challenge.push_back(k_token_challenge_tag);
+                    putTokenLE(challenge, expected);
+                    ::sendto(m_fd, challenge.data(), challenge.size(), 0,
+                             reinterpret_cast<sockaddr*>(&src), src_len);
+                    continue;
+                }
+                payload_len = un - k_token_bytes;
             }
             if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
             from = PeerId{m_next_peer_id++};
             m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port});
         }
-        out.push_back(Datagram{from, std::vector<std::byte>(buf.begin(), buf.begin() + n)});
+        out.push_back(Datagram{
+            from, std::vector<std::byte>(buf.begin(),
+                                         buf.begin() + static_cast<std::ptrdiff_t>(payload_len))});
     }
     return out;
 }

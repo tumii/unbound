@@ -88,3 +88,6 @@ configs/*.cfg
 
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
 /maps/*.fpsmap
+
+# Agent milestone journals (see docs/ORCHESTRATION.md)
+/.handover/

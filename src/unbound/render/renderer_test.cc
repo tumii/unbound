@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
@@ -285,6 +286,43 @@ TEST(SpawnZoneColorTest, WhichZonesAreYoursFollowsTheServersOwnRule) {
     EXPECT_TRUE(zoneTeamServes(/*zone_team=*/0, /*team_id=*/2));
     EXPECT_TRUE(zoneTeamServes(/*zone_team=*/2, /*team_id=*/2));
     EXPECT_FALSE(zoneTeamServes(/*zone_team=*/1, /*team_id=*/2));
+}
+
+TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
+    // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
+    // (ISSUES.md, ship-gating playtest 2026-08-09): the map overview must
+    // re-center in what's left, not the full window, so the column never
+    // overlaps it.
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1600;
+    int const window_height = 900;
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, window_width, window_height);
+
+    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    EXPECT_NEAR(camera.origin_screen_x, (window_width - reserved_px) / 2.0, 1e-6);
+    // Only the horizontal axis shifts -- the strip is a right-hand column, not
+    // a top/bottom band.
+    EXPECT_NEAR(camera.origin_screen_y, window_height / 2.0, 1e-6);
+    // The naive (unshifted) center is now right of the map's own origin.
+    EXPECT_LT(camera.origin_screen_x, window_width / 2.0);
+}
+
+TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
+    // A tall, narrow window where the WIDTH (not height) is the limiting
+    // dimension, so reserving a right-hand strip actually moves the scale.
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1200;
+    int const window_height = 2000;
+    BirdsEyeCamera const shifted = makeBirdsEyeCamera(map, window_width, window_height);
+
+    // Widening the window by exactly the reserved strip cancels the
+    // subtraction makeBirdsEyeCamera always applies, leaving the SAME usable
+    // width a plain (unreserved) `window_width`-wide window would have gotten
+    // -- the baseline the funnel column's fit is shrinking away from.
+    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    BirdsEyeCamera const baseline =
+        makeBirdsEyeCamera(map, window_width + static_cast<int>(reserved_px), window_height);
+    EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
 }
 
 }  // namespace unbound

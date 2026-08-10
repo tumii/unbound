@@ -37,6 +37,7 @@ cc_library(
         ":terrain_renderer",
         "//src/unbound/app:entity_effects",
         "//src/unbound/app:entity_visual_tuning",
+        "//src/unbound/app:hud_overlay_tuning",
         "//src/unbound/app:hud_overlays",
         "//src/unbound/app:hud_overlays_common",
         "//src/unbound/app:projectile_tracer",
@@ -82,6 +83,16 @@ cc_library(
         ":terrain_vert",
         "//src/unbound/world",
         "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "terrain_renderer_test",
+    srcs = ["terrain_renderer_test.cc"],
+    deps = [
+        ":terrain_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -264,6 +275,36 @@ cc_test(
     deps = [
         ":camera3d",
         ":heightfield_pick",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure spring-arm resolution for the third-person/chase cameras: shortens the
+# arm toward the ego when the desired (dolly) camera position is blocked by
+# solid volume, walking world/volume_sample.hpp's solidIntervals (the same
+# model the movement sim resolves contacts against) rather than heightfield_
+# pick's layer-0-only raycast -- see the header for why. Standard-library +
+# world only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
+cc_library(
+    name = "camera_arm",
+    srcs = ["camera_arm.cpp"],
+    hdrs = ["camera_arm.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "camera_arm_test",
+    srcs = ["camera_arm_test.cc"],
+    deps = [
+        ":camera3d",
+        ":camera_arm",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

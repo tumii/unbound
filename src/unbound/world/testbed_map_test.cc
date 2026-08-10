@@ -100,18 +100,29 @@ GameMap buildTestbedFixture() {
     divider.half_width_mm = 600.0;
     map.regions.push_back(divider);
 
-    SpawnZone team1;
-    team1.footprint.shape = RegionShape::k_circle;
-    team1.footprint.center_x_mm = -24000.0;
-    team1.footprint.center_y_mm = 10000.0;
-    team1.footprint.radius_mm = 4000.0;
-    team1.team_id = 1;
-    map.spawn_zones.push_back(team1);
-
-    SpawnZone team2 = team1;
-    team2.footprint.center_x_mm = 24000.0;
-    team2.team_id = 2;
-    map.spawn_zones.push_back(team2);
+    // Spawn zones (see gen_testbed.py for the sizing rationale): three for
+    // team 1 (west of the side wall, roomy) at 10500mm radius, two for team 2
+    // (east, squeezed between the wall and the inward-curving rim) at
+    // 7300mm -- both comfortably past server/spawn_select.hpp's
+    // minEnemyClearanceMm() (6000mm today), unlike the old uniform 6000mm
+    // circles that left the search zero room to relocate a duelist away from
+    // a camping enemy.
+    double const team1_centers_mm[3][2] = {
+        {-13000.0, -17500.0}, {2500.0, 21500.0}, {2500.0, -1000.0}};
+    double const team2_centers_mm[2][2] = {{24200.0, -8000.0}, {24200.0, 8000.0}};
+    auto const push_zones = [&](auto const& centers_mm, std::uint8_t team_id, double radius_mm) {
+        for (auto const& c : centers_mm) {
+            SpawnZone zone;
+            zone.footprint.shape = RegionShape::k_circle;
+            zone.footprint.center_x_mm = c[0];
+            zone.footprint.center_y_mm = c[1];
+            zone.footprint.radius_mm = radius_mm;
+            zone.team_id = team_id;
+            map.spawn_zones.push_back(zone);
+        }
+    };
+    push_zones(team1_centers_mm, 1, 10500.0);
+    push_zones(team2_centers_mm, 2, 7300.0);
 
     buildRegionIndex(&map);
     return map;
@@ -195,8 +206,9 @@ TEST(TestbedIntegrationFixture, NearestBoundariesAgreeAtTheSideWall) {
     }
 }
 
-// The map-side mode data: one spawn zone per duelist team, baked from the
-// manifest and separated by the solid side wall (each zone's own half).
+// The map-side mode data: three spawn zones for team 1, two for team 2 (see
+// gen_testbed.py's sizing comment), baked from the manifest and separated by
+// the solid side wall (each team's own half).
 TEST(TestbedIntegrationFixture, TeamSpawnZonesAgreeWithTheSource) {
     GameMap const in_test = buildTestbedFixture();
     GameMap const& baked = bakedTestbed();
@@ -211,9 +223,20 @@ TEST(TestbedIntegrationFixture, TeamSpawnZonesAgreeWithTheSource) {
         EXPECT_DOUBLE_EQ(a.footprint.center_y_mm, b.footprint.center_y_mm) << i;
         EXPECT_DOUBLE_EQ(a.footprint.radius_mm, b.footprint.radius_mm) << i;
     }
-    ASSERT_EQ(baked.spawn_zones.size(), 2u);
-    EXPECT_LT(baked.spawn_zones[0].footprint.center_x_mm, 15000.0);  // west of the side wall
-    EXPECT_GT(baked.spawn_zones[1].footprint.center_x_mm, 15000.0);  // east of it
+    ASSERT_EQ(baked.spawn_zones.size(), 5u);
+    for (SpawnZone const& zone : baked.spawn_zones) {
+        // West of the side wall is team 1's half, east is team 2's.
+        if (zone.team_id == 1) {
+            EXPECT_LT(zone.footprint.center_x_mm, 15000.0);
+        } else if (zone.team_id == 2) {
+            EXPECT_GT(zone.footprint.center_x_mm, 15000.0);
+        }
+        // Past server/spawn_select.hpp's minEnemyClearanceMm() (6000mm
+        // today): the whole point of resizing these off the old uniform
+        // 6000mm circles, which left the search zero room to relocate a
+        // duelist away from a camping enemy.
+        EXPECT_GT(zone.footprint.radius_mm, 6000.0);
+    }
     EXPECT_TRUE(baked.objectives.empty());
 }
 

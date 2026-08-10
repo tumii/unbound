@@ -29,6 +29,10 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 
 // Tab-held scoreboard: pre-joined rows (name + authoritative stats), sorted by
 // kills then damage. The roster/bots join happens upstream (the render loop).
+// One team per standalone block (app/scoreboard_layout.hpp decides the row
+// grouping/order and derives each block's total) inside a single shared
+// ImGui table, so every block's columns share one set of widths; a teamless
+// board (no row carries a nonzero team_id) draws as one block.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width,
                     int window_height);
 
@@ -38,12 +42,16 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
 // lower on screen. A `show`-false view draws nothing.
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
 
-// The join funnel's prompt window: a large centre-ish "CHOOSE YOUR ..." panel
-// naming the step the funnel is waiting on, plus the keys that satisfy it. Sits
-// below the match banner and clear of every corner overlay, and takes no input
-// so a click still reaches the map picker underneath. A `show`-false prompt
-// (the funnel is complete) draws nothing.
-void drawJoinPrompt(JoinPrompt const& prompt, int window_width, int window_height);
+// The join funnel's prompt window: a "CHOOSE YOUR ..." panel naming the step
+// the funnel is waiting on, plus the keys that satisfy it. Fixed to the
+// window's top-right corner at view_tuning.hpp's k_funnel_dialog_width_px
+// (wrapped, not auto-width -- see hud_overlays_common.cpp), `anchor_top_y`
+// below the top edge -- main.cpp stacks it directly under the Loadout panel
+// via app/funnel_dialog_layout.hpp's joinPromptAnchorY, so the text that names
+// a dialog reads right next to it instead of floating over the map overview.
+// Takes no input so a click still reaches the map picker underneath. A
+// `show`-false prompt (the funnel is complete) draws nothing.
+void drawJoinPrompt(JoinPrompt const& prompt, int window_width, float anchor_top_y);
 
 }  // namespace unbound::app
 

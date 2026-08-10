@@ -117,10 +117,12 @@ struct GameConfig {
     // game_config_fields.hpp): whether same-team damage is applied. Consulted
     // by a later phase's damage path; Phase 1 only carries and announces it.
     int friendly_fire = 0;
-    // 0/1: tags the local test bots with real teams (3 "friend" alongside the
-    // ego, 3 "enemy") instead of today's untagged, randomly-placed set, so
-    // friendly_fire is testable in local play without a real second player.
-    int bot_teams = 0;
+    // Test-bot count for local play/serving. 0 = no bots at all. Default 3
+    // (today's light/medium/heavy trio); suits cycle past 3.
+    int bots = 3;
+    // Team id the bots spawn on, IF that team exists in the running mode
+    // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
+    int bot_team = 0;
 
     // -- Input --
     // Mouse look sensitivity, expressed the way players compare it across
