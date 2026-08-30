@@ -1,5 +1,6 @@
 #include "src/unbound/app/session.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <random>
@@ -9,8 +10,8 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
-#include "src/unbound/client/snapshot_interpolator.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -231,12 +232,54 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     EXPECT_FALSE(dead.has_body);
     EXPECT_EQ(dead.bodiless_kind, app::BodilessKind::k_owed);
 
-    // And a live ego has a body, whatever kind was passed.
-    world.agents.push_back(makeSpawnState(map, 0.0, 0.0, SuitType::k_light));
+    // And a live ego has a body, whatever kind was passed. world.tick is
+    // pushed nonzero here (was 0 above) and the spawned agent's timestamp is
+    // stamped to match, mirroring what a real stepWorld tick does
+    // (world_step.cpp: stepped.timestamp = next.tick) without calling it --
+    // so the no-op check below isn't 0 == 0 by accident.
+    world.tick = tickFromNanos(5'000'000'000);
+    PlayerState live = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    live.timestamp = world.tick;
+    world.agents.push_back(live);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
                  &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
     LocalPlayerView const alive = state_buffer.read();
     EXPECT_TRUE(alive.has_body);
+    // The embodied no-op guarantee: main.cpp switches scene.snapshot_ns from
+    // state.timestamp to world_tick, so the two must agree whenever a body
+    // is present.
+    EXPECT_EQ(toNanos(alive.world_tick), toNanos(alive.state.timestamp));
+}
+
+// Before world_tick existed, a spectator's render clock was sourced from
+// state.timestamp -- default-constructed at tick 0 forever, since
+// publishWorld never gives a bodiless view an agent to read a timestamp
+// from. That froze projectile trails (updateTrails gates on the tick
+// changing) and skipped every explosion (age_ns went negative). world_tick
+// reads the world's own tick instead, so it advances with zero agents.
+TEST(PublishWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
+    WorldState world;
+    world.tick = tickFromNanos(1'000'000'000);
+    world.slice = Slice{};
+
+    SnapshotBuffer<LocalPlayerView> state_buffer;
+    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
+    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
+
+    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
+                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+    LocalPlayerView const first = state_buffer.read();
+    EXPECT_FALSE(first.has_body);
+    EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
+
+    world.tick = tickFromNanos(2'000'000'000);
+    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
+                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+    LocalPlayerView const second = state_buffer.read();
+    EXPECT_FALSE(second.has_body);
+    EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
+    EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
 }
 
 // THE join-funnel-bypass regression net (ISSUES.md): drives the REAL session
@@ -577,69 +620,40 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         << "a bodiless spectator never received a single reliable game event";
 }
 
-// Playtest 2026-08-10, "explosions blink on/off/on": GameHost's two-tier
-// snapshot cadence (server/game_host.cpp's k_full_snapshot_period) sends a
-// LEAN (agents-only) snapshot most of the time; deserializeWorldState decodes
-// a lean snapshot's projectiles/explosions as EMPTY (the sections were never
-// on the wire -- not "the world really is empty"). app/session.cpp's
-// apply_authoritative used to feed EVERY applied snapshot's
-// projectiles/explosions into the SnapshotInterpolator unconditionally, so a
-// lean tier flashed an in-flight explosion off between full tiers. Fixed by
-// only feeding the interpolator on a FULL snapshot -- mirrored here exactly
-// (real serializeWorldState/deserializeWorldState + a real
-// SnapshotInterpolator; only the "which snapshots feed it" decision is
-// mirrored, since that decision lives inline in session.cpp).
-TEST(SessionNetTest, LeanSnapshotsDoNotFlickerAnInFlightExplosion) {
-    constexpr std::int64_t k_period_ns = 50'000'000;     // 20 Hz, matches k_snapshot_hz
-    constexpr std::int64_t k_delay_ns = 75'000'000;      // 1.5 periods, matches session.cpp
-    constexpr std::int64_t k_render_dt_ns = 10'000'000;  // 100 Hz render loop
+// Playtest 2026-08-10, "explosions blink on/off/on", later re-diagnosed:
+// GameHost's two-tier snapshot cadence (server/game_host.cpp's
+// k_full_snapshot_period) sends a FULL snapshot at only ~5 Hz -- too sparse
+// to drive a delayed playback buffer sized for the 20 Hz lean cadence, so the
+// old SnapshotInterpolator-based path parked between full snapshots and froze
+// or dropped in-flight explosions entirely. Fixed by moving remote
+// explosions onto the reliable k_explosion event stream (client/
+// remote_explosion_feed.hpp), which is not snapshot-driven at all: this
+// proves the explosion stays renderable across a long stretch where no
+// snapshot (full or lean) ever arrives.
+TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
+    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
-    WorldState world;
-    Explosion boom;
+    NetGameEvent boom;
+    boom.kind = NetEventKind::k_explosion;
+    boom.tick = tickFromNanos(0);
+    boom.owner = 1;
+    boom.projectile_id = 1;
+    boom.projectile_kind = ProjectileKind::k_grenade;
     boom.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    boom.radius_mm = 1000.0 * mm;
-    boom.spawn_timestamp = tickFromNanos(0);
-    world.explosions = {boom};
 
-    SnapshotInterpolator interp(k_delay_ns);
-    std::vector<ProjectileState> proj_out;
-    std::vector<Explosion> expl_out;
+    RemoteExplosionFeed feed;
+    feed.ingest({boom});
+    ASSERT_EQ(feed.explosions().size(), 1u)
+        << "test setup: the explosion event never reached the feed";
 
-    bool ever_saw_the_explosion = false;
-    bool ever_went_empty_after_first_sighting = false;
-    std::int64_t local_now_ns = 1'000'000'000;
-    for (int snap = 0; snap < 12; ++snap) {
-        world.tick = tickFromNanos(snap * k_period_ns);
-        // The same two-tier cadence GameHost uses: every 4th snapshot is
-        // FULL, the rest LEAN (agents-only) -- server/game_host.cpp's
-        // sendSnapshotTo.
-        SnapshotSections const sections =
-            (snap % 4 == 0) ? SnapshotSections::k_full : SnapshotSections::k_agents_only;
-        std::vector<std::byte> const wire = serializeWorldState(world, sections);
-        SnapshotSections decoded_sections{};
-        WorldState const decoded = deserializeWorldState(wire, &decoded_sections);
-        // Mirrors app/session.cpp's apply_authoritative fix: only a FULL
-        // snapshot's projectiles/explosions are real data.
-        if (decoded_sections == SnapshotSections::k_full) {
-            interp.onSnapshot(toNanos(decoded.tick), decoded.projectiles, decoded.explosions);
-        }
-        // A render loop samples several times between two snapshots (100 Hz
-        // render vs 20 Hz snapshot).
-        for (int r = 0; r < static_cast<int>(k_period_ns / k_render_dt_ns); ++r) {
-            interp.sample(local_now_ns, k_render_dt_ns, &proj_out, &expl_out);
-            local_now_ns += k_render_dt_ns;
-            if (!expl_out.empty()) {
-                ever_saw_the_explosion = true;
-            } else if (ever_saw_the_explosion) {
-                ever_went_empty_after_first_sighting = true;
-            }
-        }
+    // Many ticks pass -- no snapshot of any kind is ever applied here, unlike
+    // the old interpolator whose only input WAS the snapshot stream -- and
+    // the explosion stays renderable the whole way.
+    for (int t = 1; t <= 20; ++t) {
+        feed.prune(tickFromNanos(t * k_tick_ns));
+        EXPECT_EQ(feed.explosions().size(), 1u)
+            << "explosion vanished with no snapshot ever touching the feed";
     }
-
-    ASSERT_TRUE(ever_saw_the_explosion)
-        << "test setup: the explosion never reached the interpolator";
-    EXPECT_FALSE(ever_went_empty_after_first_sighting)
-        << "the interpolator's explosion output flickered to empty on a lean-tier snapshot";
 }
 
 // Playtest 2026-08-10, "remote shots ... read as being re-inserted over and
@@ -690,16 +704,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         host.tick();
         ++t;
     };
-    // encodeEventAck is tag-free like encodeEvents itself (see
-    // reliable_events.hpp); the caller prepends MessageType::k_event_ack.
-    auto const send_event_ack = [&](std::uint64_t seq) {
-        std::vector<std::byte> payload = encodeEventAck(seq);
-        std::vector<std::byte> dg;
-        dg.reserve(payload.size() + 1);
-        dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
-        dg.insert(dg.end(), payload.begin(), payload.end());
-        watcher_link.send(std::move(dg));
-    };
+    auto const send_event_ack = [&](std::uint64_t seq) { watcher_link.send(encodeEventAck(seq)); };
 
     // Phase 1: the shooter fires; the watcher ingests and ACKs every batch --
     // acking is what lets the host prune its ring (ReliableEventSender::
@@ -770,6 +775,68 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         << "a receiver reset at respawn should stay stuck (proves the desync this fix addresses "
            "is real) -- if this now fails, the ring-pruning setup above no longer reproduces it "
            "and this differential check should be revisited";
+}
+
+// Playtest 2026-08-10, "remote projectiles stutter ... re-inserted over and
+// over": the client's ACK for the reliable event stream never reached the
+// host. app/session.cpp's runClientThread sends it as
+// `link.send(encodeEventAck(seq))` -- and encodeEventAck used to return a
+// TAG-FREE payload, so the datagram's leading byte was the low byte of `seq`
+// instead of MessageType::k_event_ack. GameHost switches on that byte, so the
+// ack never reached ReliableEventSender::onAck (and was occasionally misrouted
+// into k_hello / k_suicide_request / k_chat / ... instead). With no ack ever
+// landing, the host's ring never prunes and `unacked(256)` keeps re-sending
+// the SAME oldest 256 events every snapshot: past that cap the client never
+// sees another new event, so remote projectiles stop arriving at all.
+// Every prior test prepended the type byte by hand, which is exactly why the
+// suite stayed green -- this one acks the way production does, verbatim.
+TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // two pure joiners: a shooter and a watcher
+    LoopbackLink link;
+    Channel& watcher_link = link.addClient();
+    GameHost host(map, initial, &link.server(), &makeSessionTestAgent, 256, 5);
+
+    std::uint64_t const shooter_id = handshakeOn(host, link, link.client());
+    std::uint64_t const watcher_id = handshakeOn(host, link, watcher_link);
+    ASSERT_NE(shooter_id, k_unspawned_agent_id);
+    ASSERT_NE(watcher_id, k_unspawned_agent_id);
+
+    // What the host caps each outgoing batch at (server/game_host.cpp).
+    constexpr std::uint64_t k_host_batch_cap = 256;
+    ReliableEventReceiver receiver;
+    std::size_t largest_batch = 0;
+    std::int64_t const base_ns = toNanos(host.state().tick);
+    constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz, matches the sim
+    for (int t = 1; t <= 1200; ++t) {
+        link.advance();
+        PlayerInputState shooter_in;
+        shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
+        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.fire_held = true;
+        shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        shooter_in.dash_double_tap_window = 250'000'000 * ns;
+        link.client().send(encodeInputs({shooter_in}));
+
+        host.poll();
+        host.tick();
+
+        for (auto const& [from, dg] : watcher_link.receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            largest_batch =
+                std::max(largest_batch,
+                         decodeEvents(std::vector<std::byte>(dg.begin() + 1, dg.end())).size());
+            (void)decodeDeliveredEvents(dg, &receiver);
+            // VERBATIM the expression app/session.cpp's k_events case uses.
+            watcher_link.send(encodeEventAck(receiver.ackSeq()));
+        }
+    }
+
+    EXPECT_GT(receiver.ackSeq(), k_host_batch_cap)
+        << "the event stream stalled at the host's unacked-batch cap -- the client's ack never "
+           "routed, so the ring never pruned";
+    EXPECT_LT(largest_batch, static_cast<std::size_t>(k_host_batch_cap))
+        << "batches grew to the cap: the host is re-sending events the client already acked";
 }
 
 }  // namespace

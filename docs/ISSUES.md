@@ -9,42 +9,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Correctness / robustness
 
-- **Remote projectiles stutter and explosions flicker on a joiner** (playtest
-  2026-08-10, **CRITICAL, ship-gating** — combat is legible but wrong). A
-  joined client now sees remote shots (the `k_events` tag-byte fix landed), but
-  they do not move continuously: they read as being **re-inserted over and
-  over** rather than flying, and explosions blink on/off/on.
-  The user's reading, which matches the architecture and should be the starting
-  hypothesis: a remote fire event should be taken **once** and then
-  **forward-iterated locally** — the trajectory is deterministic, `stepProjectile`
-  is pure, and `client/remote_projectile_reconstructor.*` exists precisely to do
-  this. Server data should only *correct* that forward iteration when the two
-  disagree, never re-seed it every snapshot. Flicker of exactly this shape is
-  what you get when a snapshot-sampled copy and a reconstructed copy coexist,
-  or when the reconstructor is re-seeded/cleared per snapshot instead of
-  advanced.
-  Where to look first: what feeds `FrameScene::projectiles`/`explosions` on the
-  **client** path in `app/session.cpp` — whether reconstructed rounds and
-  snapshot-sampled rounds are both reaching it, and whether the reconstructor is
-  advanced per tick or rebuilt per arriving snapshot. Note ISSUES already
-  records that the simulated-ping LOCAL mode samples remote projectiles from
-  snapshots (no `k_events` there); make sure a fix does not leave the real
-  client on that same sampling path. Explosions are a separate feed from
-  projectiles — check both, since both flicker.
-
-- **A SPECTATING joiner sees no projectiles and no explosions at all**
-  (playtest 2026-08-10, HIGH). Player positions are accurate, so the snapshot
-  path is fine — it is only the projectile/explosion feeds that are empty.
-  Distinct from the stutter above (which is a *joined player* seeing shots
-  badly): here a spectator sees none. The long-standing "no projectiles while
-  spectating" report was closed against the `k_events` decode bug on the
-  reasoning that a spectator has no own-shot predictions so 100% of its view
-  came through the broken path — **that reasoning was incomplete**, since the
-  decode fix did not resolve this. Re-open it as its own defect. Both render
-  backends draw these unconditionally whenever `sceneShowsWorldState`, pinned by
-  `render_api:renderer_test`, so the gap is upstream of rendering: find what
-  differs about a bodiless spectator's client-side projectile/explosion
-  assembly versus an embodied joiner's.
+- **Nothing pins the agent-clock-slaving invariant.**
+  `physics/world_step.cpp`'s `stepped.timestamp = next.tick` (every agent's
+  `PlayerState::timestamp` stamped to the world's own tick each step) is now
+  load-bearing beyond the sim: the render frame's clock reads `world.tick`
+  while the HUD still reads the ego's `state.timestamp`, and the two agreeing
+  is what makes that a no-op for an embodied player (STATUS.md, "The render
+  frame's clock..."). No physics test asserts it — checked
+  `physics_world_test.cc`, `replay_test.cc`, `surface_contact_test.cc`. One
+  test in `physics/`: step a world whose agent carries a deliberately stale
+  timestamp and assert it comes back equal to the new tick.
 
 - **The spawn countdown/preview races the view switch** (playtest 2026-08-10).
   The spawn capsule and its shell work most of the time, but pressing **K
@@ -71,18 +45,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
   vocabulary) or **enemy-aware spawn selection** (prefer the legal point
   furthest from live enemies rather than the nearest legal one). Decide with
   the first mode where camping actually costs a match.
-
-- **`GameHost`'s constructor queues the host ego before the funnel runs**
-  (found 2026-08-10 while root-causing the funnel bypass; `server/game_host.cpp`
-  ~line 56). `m_server.joinQueue(k_ego_agent_id)` runs at construction, before
-  `requestLocalSpectate()`, so on a round-based mode `promoteFromQueue()` puts
-  the host's ego on a real team on the very first warmup tick **with no team
-  pick at all**. That is how `--host` used to auto-spawn; the auto-spawn itself
-  is now blocked app-side (STATUS.md, `has_confirmed_spawn`), so this is no
-  longer a visible defect — but the ego still takes a real ladder slot it never
-  asked for, which in a `duel` can occupy or block a genuine duelist seat.
-  Fix belongs in `server/`: do not enqueue an ego that has not walked the
-  funnel, or make `joinQueue` conditional on a confirmed entry.
 
 - **Simulated-ping local mode lacks the reliable event channel.**
   `runPhysicsThread` with `k_simulated_ping_ms > 0` doesn't carry `k_events`
@@ -479,9 +441,12 @@ follow-ups below remain.
   a 90° wall) — visual clarity for observer and self, mirroring the ski-bowl
   indicator idea. Purely presentational (both render paths); do not touch
   the sim's actual capsule collision volume.
-- **Chaingun tracer look** (low-low priority, user 2026-07-18): the 100 ms
-  time-window tracer is workable but not good yet; revisit with the full
-  trajectory-trace rework above.
+- **Chaingun tracer look** (low-low priority, user 2026-07-18): trail window
+  retuned to 60 ms (90% of fire cooldown → near-continuous beam) with a
+  bright 0.7 head alpha and no taper; trail seeding back-fills history
+  for remote projectiles that arrive mid-flight. Revisit with the full
+  trajectory-trace rework above if the sphere-fill density is still too
+  sparse on screen.
 
 ## Map & world / structures
 
@@ -706,6 +671,63 @@ follow-ups below remain.
 
 ## Hygiene
 
+- **Repo-wide code-hygiene sweep — STANDING, resumable; `core/` and `sync/`
+  are DONE** (human-owned task, `docs/human_owned.md`; explicitly permitted
+  *alongside* a run's single scheduled item). One directory at a time: read
+  every function, prefer references/`std::optional` over pointers, `///`
+  Doxygen comments with a real `@pre` where a precondition is genuinely
+  unstated, internal comments pruned to a functional minimum, `#pragma once`,
+  and no test pinning an arbitrary constant (a value that IS the documented
+  contract stays). Comment-and-signature work only — no functional change and
+  no capability to move to STATUS, which is why it lives here.
+  `core/` finished 2026-08-11, `sync/` 2026-08-14; **no directory is claimed
+  next** — pick one and start it, there is no journal to resume.
+  The conventions the two finished directories settled, so the next one does
+  not re-derive them:
+  - `///` goes on **public header declarations** only. Anonymous-namespace
+    test helpers and `.cpp`-internal helpers keep plain `//`.
+  - A **file- or class-level** comment that explains rationale stays plain
+    `//`; a comment that states one declaration's contract becomes `///`.
+  - `@pre` only where a precondition is real and unstated. A total function
+    (clamps/wraps/handles any input) documents its behaviour instead, and
+    "throws on hostile bytes" is `@throws`, not `@pre`.
+  - A **nullable, non-owning raw pointer** return or out-param is the
+    intentional pattern and stays (`StateHistory::at`,
+    `deserializeWorldState`'s `sections_out`).
+  - Trivial one-liners (component-wise operators, `size`/`empty`/`clear`)
+    stay uncommented — name plus signature says it all.
+
+- **The `Write`/`Edit` tools are ungranted for unattended runs — this is the
+  binding constraint on the whole orchestration loop** (re-probed 2026-08-14
+  by the orchestrator itself; at least the fourth occurrence). The denial
+  reads "Claude requested permissions to write to <path>, but you haven't
+  granted it yet" — a missing grant, and it hits orchestrator and worker alike
+  even for a `BUILD.bazel` edit with no `#include`. A re-brief or a retry
+  cannot fix it.
+  **The correct response is to stop and report, not to route around it.**
+  `Bash` can write these paths, and earlier runs used a `python3` heredoc to
+  do exactly that — but the write tool's own denial says not to work around
+  it, and a worker asked to do so on 2026-08-14 refused on precisely that
+  ground. It was right: the mechanism changes, the outcome (an unapproved
+  write) does not, and an *agent* saying the restriction does not apply is
+  never the authority that lifts it. Earlier revisions of this entry
+  advertised the heredoc recipe as the standing workaround; that advice is
+  **withdrawn**. Do not brief a worker to use it.
+  **Granting `Write`/`Edit` is the fix, and it needs the user.** Until then an
+  unattended run can orient, run the suite, review a diff and reason about a
+  defect, but it cannot land code — which is most of what the loop is for.
+  Runs should say so plainly and early rather than burning a budget on work
+  they cannot apply.
+
+- **`.bazelignore` is load-bearing but untracked** (2026-08-11). It contains one
+  line (`.claude`) and is the reason `bazel build //...` loads at all on a
+  machine with agent worktrees under `.claude/worktrees/` (STATUS.md, "Build &
+  run" -- those worktrees carry their own `bazel-*` symlinks into the output
+  base and fake a red tree). It is not in git, so a fresh clone or a second
+  machine hits the same fake-red-tree failure with nothing in the repo
+  explaining it. Commit it (a one-line file that costs a checkout without
+  `.claude/` nothing) -- a human call, since an unattended run may not commit.
+
 - **`buildBillboardQuad` has no consumer**: implemented and tested
   (render3d/primitives) but nothing in the app calls it — wire it up for its
   intended camera-facing sprite use (particles/effects) or drop it.
@@ -783,6 +805,11 @@ here.
 - Two-machine LAN play generally (the transport only became LAN-capable after
   the INADDR_ANY fix; earlier "two-machine" tests were same-host).
 
+
+## MISC / to-be sorted:
+
+- when bots die, their names changes to agent X on the scoreboard -> name shall persist
+- K while dead on respawn map does not re-spawn on last selected spawnpoint anymore
 
 ## Human-driven backlock for the long-running ORCHESTRATOR task
 

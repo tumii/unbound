@@ -178,6 +178,7 @@ struct MatchViewState {
 struct SessionInfo {
     bool unclamped = false;
     double respawn_delay_s = 1.0;
+    std::string map_name;
 };
 
 // What the render thread sees of the locally-controlled agent. `has_body`
@@ -193,6 +194,10 @@ struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
     unbound::app::BodilessKind bodiless_kind = unbound::app::BodilessKind::k_owed;
+    // The published world's own tick -- the frame's clock. A bodiless view
+    // has no `state.timestamp` (default-constructed), so anything timed off
+    // that field instead would freeze at 0.
+    TickPoint world_tick = tickFromNanos(0);
 };
 
 // The locally-controlled player's display identity, from GameConfig -- join
@@ -461,7 +466,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::uint8_t>* team_count_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue, GameMap const* map, std::string host_address,
-                     std::uint16_t port, PlayerIdentity local_identity);
+                     LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
+                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity);
 
 }  // namespace unbound

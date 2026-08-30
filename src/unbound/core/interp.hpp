@@ -9,20 +9,23 @@
 
 namespace unbound {
 
-// Linear interpolation of an ExactLength coordinate; rounds to nearest mm.
+/// Linearly interpolates `a` to `b` by fraction `f`, rounded to the nearest mm.
+/// `f` is not clamped: values outside [0,1] extrapolate.
 [[nodiscard]] inline ExactLength lerpLen(ExactLength a, ExactLength b, double f) {
     double const a_mm = static_cast<double>(toMillimeters(a));
     double const b_mm = static_cast<double>(toMillimeters(b));
     return exactLengthFromMm(std::llround(a_mm + (b_mm - a_mm) * f));
 }
 
-// Component-wise lerp of an authoritative mm-space point.
+/// Component-wise `lerpLen` of an authoritative mm-space point.
 [[nodiscard]] inline Vec3Point<ExactLength> lerpPoint(Vec3Point<ExactLength> const& a,
                                                       Vec3Point<ExactLength> const& b, double f) {
     return Vec3Point<ExactLength>{lerpLen(a.x, b.x, f), lerpLen(a.y, b.y, f), lerpLen(a.z, b.z, f)};
 }
 
-// Clamped [0,1] sub-tick wall-clock fraction; 0.0 when tick is invalid.
+/// Sub-tick wall-clock fraction elapsed since `tick_arrival_ns`, clamped to
+/// [0,1]. Returns 0.0 when the tick hasn't arrived (`tick_arrival_ns < 0`) or
+/// `tick_ns` is non-positive.
 [[nodiscard]] inline double subTickFraction(std::int64_t now_ns, std::int64_t tick_arrival_ns,
                                             std::int64_t tick_ns) {
     if (tick_arrival_ns < 0 || tick_ns <= 0) return 0.0;

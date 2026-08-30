@@ -20,8 +20,8 @@
 #include "src/unbound/app/attach_support.hpp"
 #include "src/unbound/app/duel_spawn.hpp"
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
-#include "src/unbound/client/snapshot_interpolator.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
@@ -29,6 +29,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
@@ -65,12 +66,6 @@ constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
 // only far enough to cover the sound thread's own latency, since the further it
 // reaches the more often held-input drift mispredicts.
 constexpr int k_lookahead_ticks = 3;
-
-// How far the remote-entity playback clock trails the newest snapshot
-// (SnapshotInterpolator): 1.5 snapshot periods -- enough that one late/lost
-// snapshot doesn't stall playback, without adding needless display latency.
-constexpr std::int64_t k_remote_interp_delay_ns =
-    3 * (100 / k_snapshot_hz) * k_tick_ns / 2;  // 75ms at 20 Hz
 
 // Flying-start spawn height above whatever the ground is at the chosen
 // point, both at startup and on every respawn.
@@ -655,6 +650,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   Vec3i const& local_render_offset_mm, app::BodilessKind bodiless_kind) {
     LocalPlayerView local;
     local.bodiless_kind = bodiless_kind;
+    local.world_tick = world.tick;
     std::vector<PlayerState> others;
     for (PlayerState const& agent : world.agents) {
         if (!local.has_body && agent.agent_id == local_agent_id) {
@@ -910,9 +906,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         ChatRequest const chat_request = chat_buffer->read();
         if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
             last_chat_request_id = chat_request.request_id;
-            ChatLine const line =
+            std::optional<ChatLine> const line =
                 server.postChat(k_ego_agent_id, chat_request.scope, chat_request.text);
-            publishChatLine(line, nowNs(), &chat_ring, chat_lines_buffer);
+            if (line) publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
         }
 
         // Live identity edit (config menu): re-publish the roster tag so the
@@ -1314,8 +1310,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::uint8_t>* team_count_buffer,
                      SnapshotBuffer<NetworkPing>* ping_buffer,
                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue, GameMap const* map, std::string host_address,
-                     std::uint16_t port, PlayerIdentity local_identity) {
+                     LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
+                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity) {
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
     // by identity_buffer's live-update handling below (a config-menu edit), so
@@ -1334,6 +1330,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // waits for the host to appear, same as a reconnect after an outage.
     std::optional<GameClient> client;
     std::uint64_t local_id = k_unspawned_agent_id;
+    // The server may announce a different map than the one the caller loaded;
+    // if so, reload it here and use the reloaded copy for the GameClient.
+    std::optional<GameMap> reloaded_map;
+    GameMap const* active_map = map;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -1343,8 +1343,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
-        session_info_buffer->publish(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s});
+        session_info_buffer->publish(
+            SessionInfo{!info.constraint.clamped(), info.respawn_delay_s, info.map_name});
         if (client) client->setConstraintOverride(info.constraint);
+        if (!info.map_name.empty() && info.map_name != initial_map_name && !reloaded_map) {
+            try {
+                std::string const path = platform::resolveRuntimePath(info.map_name);
+                reloaded_map = loadMap(path);
+                active_map = &*reloaded_map;
+                std::printf("[net] server map '%s' -- loaded\n", info.map_name.c_str());
+            } catch (std::exception const& e) {
+                std::printf("[net] server map '%s' -- failed to load: %s\n", info.map_name.c_str(),
+                            e.what());
+            }
+        }
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
     // carries them (see WorldState::phase), so this sticky value re-applies
@@ -1363,7 +1375,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             try {
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
-                    client.emplace(*map, local_id, decodeWelcomeWorld(datagram),
+                    client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
@@ -1461,15 +1473,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // snapshots, not from the predicted world. The client predicts ~RTT ahead,
     // so stepping the host's projectiles forward through that window
     // fast-forwards them into their impact/despawn -- they vanish (while the
-    // explosion they spawn survives, since it's static). The interpolator
-    // plays the snapshots back smoothly on a delayed remote clock (instead of
-    // the raw 20 Hz steps) and re-stamps ages onto the predicted clock so
-    // explosion fades read true remote ages. (Own-shot prediction is a later
-    // refinement.)
-    SnapshotInterpolator remote_entities(k_remote_interp_delay_ns);
-    // Reliable event channel: fire/explosion/despawn events from the host,
-    // used to reconstruct remote projectiles at full sim rate instead of
-    // sampling them from 20 Hz snapshots.
+    // explosion they spawn survives, since it's static). Reconstructed from
+    // reliable events at full rate instead (RemoteProjectileReconstructor,
+    // RemoteExplosionFeed below), never sampled from 20 Hz snapshots.
+    // Reliable event channel: fire/explosion/despawn events from the host.
     ReliableEventReceiver event_receiver;
     // Reliable one-shot sub-stream: unwraps the host's envelopes (hit confirms
     // today) and acks them. Its clock is this loop's own iteration count -- the
@@ -1477,6 +1484,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     ReliableStream reliable;
     std::int64_t reliable_now_ticks = 0;
     RemoteProjectileReconstructor remote_reconstructor(local_id);
+    // Remote explosions render from the reliable event stream at full rate
+    // (see client/remote_explosion_feed.hpp), not sampled from snapshots.
+    RemoteExplosionFeed remote_explosions;
     // Redundant input buffer: we send the last N *stamped* inputs every packet
     // so the server can reconstruct every one despite loss/reorder (tick-tags
     // dedupe re-sends). Without this, a single-tick event -- a disc click's
@@ -1504,23 +1514,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     SoundDiffer local_sound_differ;
     // Applies an authoritative world -- decoded from a full snapshot OR
     // reconstructed from a delta -- through the one shared path: newest-only,
-    // feeds the remote-entity interpolator + correction smoother, re-anchors
-    // the lead target, stores the baseline, and acks the tick.
+    // feeds the correction smoother, re-anchors the lead target, stores the
+    // baseline, and acks the tick.
     auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections) {
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
         bool const full = (sections == SnapshotSections::k_full);
-        // Remote entities feed the interpolation buffer (played back on the
-        // delayed remote clock at publish time) -- LEAN snapshots decode
-        // projectiles/explosions as empty (the sections weren't on the wire,
-        // not "the world really is empty"), so feeding them here would flash
-        // the interpolator's buffered frame to nothing every lean tier and
-        // read as flicker on the delayed clock. Skipping a lean tick just
-        // means the buffer's next real frame is the next FULL one -- still
-        // monotonic, still correct, just at the full-tier cadence instead of
-        // every snapshot.
-        if (full)
-            remote_entities.onSnapshot(snapshot_ns, snapshot.projectiles, snapshot.explosions);
         // Measure how far the reconcile moved the predicted ego; the
         // render-side smoother eases that delta out.
         auto const before = localAgentPositionMm(client->state(), local_id);
@@ -1606,7 +1605,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const first_real_id = local_id == k_unspawned_agent_id &&
                                                    new_local_id != k_unspawned_agent_id;
                         local_id = new_local_id;
-                        client.emplace(*map, local_id, std::move(world), k_input_log_capacity);
+                        client.emplace(*active_map, local_id, std::move(world),
+                                       k_input_log_capacity);
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -1639,14 +1639,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // own event_sender truly restarted, via Hello) may
                         // reset the receiver.
                         if (was_reconnect) event_receiver = ReliableEventReceiver{};
-                        // The reconstructor and interpolator hold no seq state
-                        // -- just cached remote entities -- so it's safe (and,
-                        // for the reconstructor, necessary to start filtering
-                        // OUR shots under the new id) to also rebuild them the
-                        // one time we learn our first real agent id.
+                        // The reconstructor and the explosion feed hold no seq
+                        // state -- just cached remote entities -- so it's safe
+                        // (and, for the reconstructor, necessary to start
+                        // filtering OUR shots under the new id) to also
+                        // rebuild them the one time we learn our first real
+                        // agent id.
                         if (was_reconnect || first_real_id) {
-                            remote_entities.reset();
                             remote_reconstructor = RemoteProjectileReconstructor{local_id};
+                            remote_explosions.reset();
                         }
                         local_sound_differ.reset();
                         input_history.clear();
@@ -1778,6 +1779,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         MovementConstraint const constraint =
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
+                        remote_explosions.ingest(delivered);
                         // Others' shots/blasts sound the tick their event
                         // arrives; own shots are sounded locally from
                         // prediction, so skip them here.
@@ -1956,19 +1958,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
 
         // Render predicted agents (smooth local ego) but authoritative remote
-        // entities, interpolated between snapshots on the delayed remote clock
-        // and re-stamped onto the predicted clock (see remote_entities above).
+        // entities: remote projectiles from RemoteProjectileReconstructor,
+        // remote explosions from RemoteExplosionFeed -- both reconstructed at
+        // full rate from reliable events (their own headers explain the
+        // tick-stamping), never sampled from 20 Hz snapshots.
         //
         // OWN-SHOT PREDICTION: projectiles owned by the local agent render
         // from the PREDICTED world -- the sim already simulates them at 100 Hz
         // from the tick the fire input produced, with the same deterministic
-        // id the server will mint ((agent_id << 32) | counter). Rendering them
-        // from snapshots instead made every own shot first appear ~RTT+delay
-        // late (already far down-range from the muzzle) and dropped own rounds
-        // whose whole life fit between two 20 Hz snapshots. The interpolated
-        // set still contains the snapshot copies of own shots (the same ids on
-        // the delayed remote timeline) -- those are filtered out so each round
-        // renders exactly once, from the predicted timeline.
+        // id the server will mint ((agent_id << 32) | counter). The
+        // reconstructor skips them at ingest (own owner id), so they only
+        // ever come from here, appended once below.
         WorldState render_world = client->state();
         std::vector<ProjectileState> own_shots;
         for (ProjectileState const& p : render_world.projectiles) {
@@ -1977,18 +1977,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
         local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(), sound_queue);
-        // Explosions still come from the snapshot interpolator (delayed remote
-        // clock); remote PROJECTILES come from the reconstructor instead.
-        remote_entities.sample(toNanos(client->tick()), k_tick_ns, &render_world.projectiles,
-                               &render_world.explosions);
+        // Overwrite wholesale (never merged): the feed is the sole source of
+        // remote explosions (see client/remote_explosion_feed.hpp).
+        remote_explosions.prune(client->tick());
+        render_world.explosions = remote_explosions.explosions();
         {
             // Advance reconstructed remote projectiles to the client's tick.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *map, constraint);
         }
-        // Replace snapshot-sampled remote projectiles with the reconstructor's
-        // full-rate output; keep own predicted shots from GameClient.
+        // Remote projectiles are the reconstructor's full-rate output; own
+        // predicted shots come from GameClient.
         render_world.projectiles.clear();
         render_world.projectiles.insert(render_world.projectiles.end(),
                                         remote_reconstructor.projectiles().begin(),

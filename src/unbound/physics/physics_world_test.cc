@@ -9,6 +9,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
@@ -174,6 +175,34 @@ std::vector<Surface> testSurfaces() {
 }
 
 }  // namespace
+
+// ---------------------------------------------------------------------------
+// StepWorldTest: WorldState-level invariants (stepWorld() itself, not the
+// per-agent step() kernel exercised by the sections below).
+// ---------------------------------------------------------------------------
+
+// Agent clocks are slaved to the world clock every tick (see the comment in
+// world_step.cpp right above `stepped.timestamp = next.tick;`): this is what
+// lets the render frame clock (world.tick) and the HUD (ego state.timestamp)
+// agree. Nothing else pinned this before.
+TEST(StepWorldTest, AgentTimestampIsSlavedToTheWorldTick) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    world.tick = tickFromNanos(5'000'000'000);
+
+    PlayerState agent;
+    agent.timestamp = tickFromNanos(0);  // deliberately stale
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldInput const input;
+    WorldState const next = stepWorld(world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].timestamp, next.tick);
+    EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
+}
 
 // The bug this guards against: summing speed deltas directly across
 // orthogonal velocity components can produce a resultant speed *larger*

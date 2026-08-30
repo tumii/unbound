@@ -115,8 +115,15 @@ class ReliableEventReceiver {
 [[nodiscard]] std::vector<NetGameEvent> decodeDeliveredEvents(
     std::vector<std::byte> const& datagram, ReliableEventReceiver* event_receiver);
 
-// Encode / decode the event ack (client -> server: highest contiguous seq).
+// The event ack (client -> server: highest contiguous seq), as a COMPLETE
+// tagged datagram -- `link.send(encodeEventAck(seq))` is the whole call, and
+// decodeEventAck takes the datagram exactly as received. Unlike encodeEvents
+// above, which is a payload builder, this pair owns its MessageType byte: an
+// ack the sender forgot to tag is routed by its seq's low byte instead and
+// silently never prunes the server's ring (playtest 2026-08-10). Anything but
+// a k_event_ack datagram decodes to 0 (ack nothing), never a throw -- these
+// are bytes a network peer controls.
 [[nodiscard]] std::vector<std::byte> encodeEventAck(std::uint64_t seq);
-[[nodiscard]] std::uint64_t decodeEventAck(std::vector<std::byte> const& payload);
+[[nodiscard]] std::uint64_t decodeEventAck(std::vector<std::byte> const& datagram);
 
 }  // namespace unbound

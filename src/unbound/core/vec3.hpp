@@ -10,17 +10,15 @@
 
 namespace unbound {
 
-// A 3-vector whose three components share a single component type `Q` --
-// either an mp-units quantity (e.g. Vec3<Length>, Vec3<Speed>,
-// Vec3<ExactLength>) or a plain arithmetic type (Vec3<double> for
-// dimensionless directions / surface normals). Operators are heterogeneous
-// in the component type so mixed-unit math composes the way mp-units
-// scalars do (e.g. Vec3<Speed> * Duration -> Vec3<Length>), with the
-// result component type deduced from the underlying scalar op.
-//
-// Affine positions are NOT a Vec3 -- they're a Vec3Point (below), so the
-// type system forbids position+position while allowing position-position
-// (a displacement Vec3) and position+displacement.
+/// A 3-vector whose three components share a single type `Q` -- an
+/// mp-units quantity (e.g. Vec3<Length>) or a plain arithmetic type
+/// (Vec3<double> for dimensionless directions). Operators are heterogeneous
+/// in `Q` so mixed-unit math composes like mp-units scalars do (e.g.
+/// Vec3<Speed> * Duration -> Vec3<Length>).
+///
+/// Affine positions are Vec3Point (below), not Vec3: position+position is
+/// intentionally not defined, only position-position and
+/// position+displacement.
 template <typename Q>
 struct Vec3 {
     Q x{};
@@ -29,10 +27,8 @@ struct Vec3 {
 
     constexpr Vec3() = default;
     constexpr Vec3(Q x_in, Q y_in, Q z_in) : x(x_in), y(y_in), z(z_in) {}
-    // Cross-unit/representation conversion, component-wise, delegating to
-    // the underlying scalar's own conversion -- so a Vec3<...mm> composes
-    // into a Vec3<Length> (m) the same value-preserving way mp-units
-    // scalars do, without hand-written unit math at the call site.
+    /// Component-wise cross-unit/representation conversion, delegating to
+    /// Q's own conversion from R (e.g. a Vec3<...mm> converts to Vec3<Length>).
     template <typename R>
         requires(!std::is_same_v<R, Q>) && std::constructible_from<Q, R>
     constexpr explicit(!std::convertible_to<R, Q>) Vec3(Vec3<R> const& o)
@@ -52,8 +48,8 @@ constexpr Vec3<Q> operator-(Vec3<Q> const& a) {
     return {-a.x, -a.y, -a.z};
 }
 
-// Scalar multiply/divide -- `s` may be a plain number or a quantity, so
-// the result component type comes from the underlying scalar product.
+// `s` may be a plain number or a quantity; the result component type
+// follows the underlying scalar product.
 template <typename Q, typename S>
 constexpr auto operator*(Vec3<Q> const& v, S const& s) {
     return Vec3<decltype(v.x * s)>{v.x * s, v.y * s, v.z * s};
@@ -67,9 +63,9 @@ constexpr auto operator/(Vec3<Q> const& v, S const& s) {
     return Vec3<decltype(v.x / s)>{v.x / s, v.y / s, v.z / s};
 }
 
-// dot product: component type is the scalar product summed, so
-// dot(Vec3<Length>, Vec3<Length>) is an area, dot(Vec3<double>,
-// Vec3<Length>) is a Length, dot(Vec3<double>, Vec3<double>) is a double.
+/// Dot product; component type is the summed scalar product, so
+/// dot(Vec3<Length>, Vec3<Length>) is an area, dot(Vec3<double>, Vec3<Length>)
+/// is a Length, dot(Vec3<double>, Vec3<double>) is a double.
 template <typename A, typename B>
 constexpr auto dot(Vec3<A> const& a, Vec3<B> const& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -86,7 +82,7 @@ constexpr auto scalarSqrt(T const& v) {
         return mp_units::sqrt(v);
     }
 }
-// Extract a dimensionless quantity (or plain number) as a bare double.
+// Extracts a dimensionless quantity (or plain number) as a bare double.
 template <typename T>
 constexpr double asDouble(T const& v) {
     if constexpr (std::is_floating_point_v<T>) {
@@ -103,18 +99,17 @@ constexpr bool isZero(T const& v) {
 }
 }  // namespace detail
 
-// Magnitude (length) of the vector: sqrt(dot(v, v)). Component type is Q's
-// "square root" -- a Length for Vec3<Length>, a plain double for
-// Vec3<double>.
+/// Magnitude of the vector (sqrt(dot(v, v))); component type is Q's "square
+/// root" (a Length for Vec3<Length>, a plain double for Vec3<double>).
 template <typename Q>
 constexpr auto magnitude(Vec3<Q> const& v) {
     return detail::scalarSqrt(dot(v, v));
 }
 
-// Unit vector along `v` as a dimensionless Vec3<double>, or the zero
-// vector if `v` is too close to zero to normalize (avoids NaN). Returns
-// double components so the result reads as a pure direction that can be
-// scaled by any quantity (direction * Speed -> Vec3<Speed>, etc.).
+/// Unit vector along `v` as a dimensionless Vec3<double>, or the zero vector
+/// if `v` is too close to zero to normalize (avoids NaN). Returns double
+/// components (not Q) so the result composes as a pure direction that can be
+/// scaled by any quantity (direction * Speed -> Vec3<Speed>).
 template <typename Q>
 Vec3<double> normalized(Vec3<Q> const& v) {
     auto const len = magnitude(v);
@@ -123,12 +118,9 @@ Vec3<double> normalized(Vec3<Q> const& v) {
                         detail::asDouble(v.z / len)};
 }
 
-// An affine position: a point in space, deliberately distinct from a
-// displacement Vec3. `point - point` yields a displacement Vec3, `point +
-// displacement` yields a point, and `point + point` is intentionally not
-// defined. Coordinates are exposed as .x/.y/.z (offsets from the world
-// origin), same ergonomics as Vec3 -- only the *operators* enforce the
-// affine point/vector split.
+/// An affine position, deliberately distinct from a displacement Vec3:
+/// point-point yields a Vec3 displacement, point+displacement yields a
+/// point, and point+point is intentionally not defined.
 template <typename Q>
 struct Vec3Point {
     Q x{};

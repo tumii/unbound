@@ -242,6 +242,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 struct SessionInfoData {
     MovementConstraint constraint;
     double respawn_delay_s = 1.0;
+    std::string map_name;
 };
 
 // Sent at join and re-broadcast on cadence, so late joiners and reconnects

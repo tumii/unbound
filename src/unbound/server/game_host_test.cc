@@ -444,6 +444,32 @@ TEST(GameHostTest, AnnouncesTheRespawnDelayToJoiners) {
     EXPECT_DOUBLE_EQ(*announced, 3.5);
 }
 
+TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](SuitType, double x, double y) { return makeAgent(x, y, 0); };
+
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+    link.client().send(encodeHello());
+
+    std::optional<std::string> announced;
+    for (int t = 0; t < 20 && !announced; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) == MessageType::k_session_info) {
+                announced = decodeSessionInfo(dg).map_name;
+            }
+        }
+    }
+    ASSERT_TRUE(announced.has_value()) << "host never announced session info";
+    EXPECT_EQ(*announced, "maps/testbed.fpsmap");
+}
+
 // The joiner's own hits confirm across the wire: a pure client has no per-hit
 // damage events, so the host sends it a k_hit_confirm whenever ITS shot damages
 // another agent. A round owned by the (future) joiner id overlaps the host ego;
@@ -780,12 +806,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
                 auto newly = decodeDeliveredEvents(dg, &receiver);
                 delivered.insert(delivered.end(), newly.begin(), newly.end());
                 // Ack back through the lossy link.
-                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
-                std::vector<std::byte> ack_dg;
-                ack_dg.reserve(ack_payload.size() + 1);
-                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
-                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
-                link.client().send(std::move(ack_dg));
+                link.client().send(encodeEventAck(receiver.ackSeq()));
             }
             // Other message types (snapshots, roster, stats, etc.) -- ignored.
         }
@@ -813,12 +834,7 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
             if (messageType(dg) == MessageType::k_events) {
                 auto newly = decodeDeliveredEvents(dg, &receiver);
                 delivered.insert(delivered.end(), newly.begin(), newly.end());
-                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
-                std::vector<std::byte> ack_dg;
-                ack_dg.reserve(ack_payload.size() + 1);
-                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
-                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
-                link.client().send(std::move(ack_dg));
+                link.client().send(encodeEventAck(receiver.ackSeq()));
             }
         }
         host.poll();
@@ -1378,6 +1394,80 @@ TEST(GameHostTest, RoutesChatPerClientAcrossThreePlayers) {
     EXPECT_FALSE(clientHeard(foe, "flank left")) << "team chat crossed teams";
     EXPECT_TRUE(clientHeard(mate, "good luck"));
     EXPECT_TRUE(clientHeard(foe, "good luck"));
+}
+
+// Regression pin for the misdispatch class an untagged-transport bug used to
+// cause: a foreign datagram that happened to land in the k_chat case decoded
+// with an empty text (the specific ack bytes read a zero-length string), and
+// nothing stopped it from becoming a visible line. GameServer::postChat's own
+// refusal at the authority is the general fix: an empty-texted k_chat, no
+// matter how it arrived, must never become a visible line. A joiner sending
+// an actual k_chat with empty text exercises that same server code path.
+TEST(GameHostTest, EmptyChatFromAJoinerReachesNoPeerAndNeverEntersTheBacklog) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    ReliableStream peer_stream;
+    std::int64_t peer_now_ticks = 0;
+    std::vector<ChatLine> peer_lines;
+    auto const pump = [&] {
+        for (std::vector<std::byte>& dg : peer_stream.drainOutgoing(++peer_now_ticks)) {
+            link.client().send(std::move(dg));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : link.client().receive()) {
+            peer_stream.unwrap(std::move(dg), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) == MessageType::k_chat_line) {
+                peer_lines.push_back(decodeChatLine(dg));
+            }
+        }
+    };
+
+    peer_stream.send(encodeChat(ChatMessage{ChatScope::k_all, ""}));
+    for (int i = 0; i < 4; ++i) pump();
+
+    EXPECT_TRUE(peer_lines.empty()) << "an empty line must never come back to its own sender";
+    EXPECT_TRUE(host.takeLocalChat().empty()) << "an empty line must never reach the host's ego";
+
+    // Positive control, through the SAME harness right afterward: an ordinary
+    // line must actually arrive, or the two EXPECTs above would pass
+    // vacuously because nothing in this test setup delivers anything at all.
+    peer_stream.send(encodeChat(ChatMessage{ChatScope::k_all, "still here"}));
+    for (int i = 0; i < 4; ++i) pump();
+
+    ASSERT_EQ(peer_lines.size(), 1U) << "an ordinary line must still reach its own sender";
+    EXPECT_EQ(peer_lines[0].text, "still here");
+    std::vector<ChatLine> const host_heard = host.takeLocalChat();
+    ASSERT_EQ(host_heard.size(), 1U) << "an ordinary line must still reach the host's ego";
+    EXPECT_EQ(host_heard[0].text, "still here");
+
+    // Backlog check: a joiner connecting afterward gets the real line but
+    // nothing from the empty one -- proof the empty line specifically never
+    // entered GameServer's m_chat ring, not just that the ring is empty.
+    Channel& second_link = link.addClient();
+    TestClient watcher{&second_link};
+    watcher.agent_id = handshakeOn(host, link, *watcher.link);
+    ASSERT_NE(watcher.agent_id, k_unspawned_agent_id);
+    for (int t = 0; t < 20; ++t) {
+        host.tick();
+        link.advance();
+        pumpClient(watcher);
+    }
+    ASSERT_EQ(watcher.chat.size(), 1U)
+        << "the backlog must hold the real line and nothing from the empty one";
+    EXPECT_EQ(watcher.chat[0].text, "still here");
 }
 
 // The duel ladder with four human entrants (host ego + three joiners): every

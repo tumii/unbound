@@ -14,15 +14,13 @@ namespace unbound {
 // and stays reported-held until the next consume(), so no press is ever lost;
 // everything else (aim target, weapon choice, timestamp) stays latest-wins.
 //
-// publish() is the render thread's side; consume() is the sim thread's side
-// and clears the latches -- call it exactly once per sim tick (calling it
-// more often would split a latched press across reads).
-//
 // Granularity: multiple full click-release-click cycles inside ONE tick still
 // collapse to a single held tick -- the sim is only defined at tick boundaries
 // by design (ISSUES.md, "sub-tick fire offsets").
 class LatchedInputBuffer {
    public:
+    /// Render thread's side: records the latest sample and OR-latches its
+    /// buttons in.
     void publish(PlayerInputState const& sampled) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_latest = sampled;
@@ -34,6 +32,10 @@ class LatchedInputBuffer {
         m_right_pressed |= sampled.move_right;
     }
 
+    /// Sim thread's side: returns the latest sample with latched buttons
+    /// OR'd in, then clears the latches.
+    /// @pre called exactly once per sim tick -- calling it more often splits
+    /// a latched press across reads.
     PlayerInputState consume() {
         std::lock_guard<std::mutex> lock(m_mutex);
         PlayerInputState out = m_latest;

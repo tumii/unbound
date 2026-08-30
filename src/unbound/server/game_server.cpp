@@ -1,6 +1,7 @@
 #include "src/unbound/server/game_server.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -22,6 +23,14 @@ constexpr std::size_t k_max_queued_inputs_per_agent = 64;
 constexpr std::int64_t k_ticks_per_second = 1'000'000'000LL / k_physics_tick_ns;
 std::int64_t secondsToTicks(std::uint32_t seconds) {
     return static_cast<std::int64_t>(seconds) * k_ticks_per_second;
+}
+
+// Whether `text` has a character postChat will actually show someone --
+// sanitizeChatText already strips control bytes, so the only whitespace left
+// to reject here is a run of plain spaces.
+bool hasVisibleContent(std::string_view text) {
+    return std::any_of(text.begin(), text.end(),
+                       [](char c) { return std::isspace(static_cast<unsigned char>(c)) == 0; });
 }
 }  // namespace
 
@@ -183,8 +192,11 @@ void GameServer::beginRound() {
                                             front.size() > 1 ? front[1] : 0, 0});
 }
 
-ChatLine GameServer::postChat(std::uint64_t from_agent, ChatScope scope, std::string_view text) {
-    ChatLine line{from_agent, scope, sanitizeChatText(text)};
+std::optional<ChatLine> GameServer::postChat(std::uint64_t from_agent, ChatScope scope,
+                                             std::string_view text) {
+    std::string sanitized = sanitizeChatText(text);
+    if (!hasVisibleContent(sanitized)) return std::nullopt;
+    ChatLine line{from_agent, scope, std::move(sanitized)};
     m_chat.push_back(line);
     while (m_chat.size() > k_max_chat_backlog) m_chat.pop_front();
     return line;

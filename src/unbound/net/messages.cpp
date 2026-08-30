@@ -378,10 +378,12 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
 }
 
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info) {
-    // respawn_delay_s first (fixed 8 bytes) so the variable-length constraint
-    // bytes can follow without a length prefix -- deserializeMovementConstraint
-    // reads only what it needs from wherever it starts.
+    // map_name (length-prefixed) and respawn_delay_s (fixed 8 bytes) first, so
+    // the variable-length constraint bytes can follow without a length prefix --
+    // deserializeMovementConstraint reads only what it needs from wherever it
+    // starts.
     std::vector<std::byte> payload;
+    putShortString(payload, info.map_name, k_max_map_name_bytes);
     putU64le(payload, std::bit_cast<std::uint64_t>(info.respawn_delay_s));
     std::vector<std::byte> const constraint_bytes = serializeMovementConstraint(info.constraint);
     payload.insert(payload.end(), constraint_bytes.begin(), constraint_bytes.end());
@@ -392,6 +394,7 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_session_info);
     std::size_t pos = 1;
     SessionInfoData info;
+    info.map_name = getShortString(datagram, &pos, k_max_map_name_bytes);
     info.respawn_delay_s = std::bit_cast<double>(getU64le(datagram, &pos));
     info.constraint = deserializeMovementConstraint(payloadOf(datagram, pos));
     return info;

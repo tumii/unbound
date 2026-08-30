@@ -22,23 +22,20 @@ inline constexpr double k_units_per_radian = k_angle_units_per_turn / k_two_pi;
 inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
 }  // namespace detail
 
-// radians -> quantized yaw. Rounds to the nearest quantum and wraps into
-// [0, 2*pi) automatically (uint16 overflow == modular wraparound), so any real
-// input -- negative, past 2*pi, or exact -- lands on a well-defined unit and an
-// exact 0 maps to exactly 0.
+/// Rounds `radians` to the nearest yaw quantum, wrapping into [0, 2*pi) via
+/// uint16 overflow; any real input is well-defined and exact 0 maps to 0.
 [[nodiscard]] inline std::uint16_t yawToQuantum(double radians) {
     long long const rounded = std::llround(radians * detail::k_units_per_radian);
     return static_cast<std::uint16_t>(static_cast<std::uint64_t>(rounded));
 }
 
-// quantized yaw -> radians in [0, 2*pi).
+/// Converts a quantized yaw back to radians in [0, 2*pi).
 [[nodiscard]] inline double yawFromQuantum(std::uint16_t units) {
     return static_cast<double>(units) * detail::k_radians_per_unit;
 }
 
-// radians -> quantized pitch. Clamps to [-pi/2, +pi/2] then rounds to the
-// nearest quantum, so the result is always in [-16384, +16384]; an exact 0
-// maps to exactly 0.
+/// Clamps `radians` to [-pi/2, +pi/2], then rounds to the nearest pitch
+/// quantum; exact 0 maps to 0.
 [[nodiscard]] inline std::int16_t pitchToQuantum(double radians) {
     double const clamped =
         std::clamp(radians, -std::numbers::pi_v<double> / 2.0, std::numbers::pi_v<double> / 2.0);
@@ -47,7 +44,7 @@ inline constexpr double k_radians_per_unit = k_two_pi / k_angle_units_per_turn;
         std::clamp<long long>(rounded, -k_pitch_quarter_turn_units, k_pitch_quarter_turn_units));
 }
 
-// quantized pitch -> radians in [-pi/2, +pi/2].
+/// Converts a quantized pitch back to radians in [-pi/2, +pi/2].
 [[nodiscard]] inline double pitchFromQuantum(std::int16_t units) {
     return static_cast<double>(units) * detail::k_radians_per_unit;
 }

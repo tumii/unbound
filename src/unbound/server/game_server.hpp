@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -164,8 +165,12 @@ class GameServer {
     // (world/chat.hpp) and the line is appended to the recent ring, whose oldest
     // entries fall off past k_max_chat_backlog. Returns the stored line -- the
     // authoritative form the caller routes; the client's own text is never
-    // forwarded verbatim.
-    ChatLine postChat(std::uint64_t from_agent, ChatScope scope, std::string_view text);
+    // forwarded verbatim. Returns std::nullopt, and leaves the ring untouched,
+    // when the sanitized text has no non-whitespace character -- the
+    // server's own bound against a line with nothing to say, regardless of
+    // how it arrived.
+    std::optional<ChatLine> postChat(std::uint64_t from_agent, ChatScope scope,
+                                     std::string_view text);
 
     // Whether `line` reaches `viewer_agent`: everyone sees a k_all line
     // (spectators included); a k_team line normally reaches only agents the

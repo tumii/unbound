@@ -25,9 +25,7 @@ TEST(LerpLenTest, THalfReturnsMidpoint) {
 }
 
 TEST(LerpLenTest, NonSymmetricCoords) {
-    // a=10, b=210: midpoint = 110
     EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(10), exactLengthFromMm(210), 0.5)), 110);
-    // a=-50, b=50: midpoint = 0
     EXPECT_EQ(toMillimeters(lerpLen(exactLengthFromMm(-50), exactLengthFromMm(50), 0.5)), 0);
 }
 
