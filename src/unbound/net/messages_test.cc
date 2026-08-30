@@ -213,19 +213,22 @@ TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
     EXPECT_THROW(decodePing(pong), std::runtime_error);
 }
 
-TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelay) {
-    std::vector<std::byte> const free_dg = encodeSessionInfo(SessionInfoData{freeHeading(), 2.5});
+TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
+    std::vector<std::byte> const free_dg =
+        encodeSessionInfo(SessionInfoData{freeHeading(), 2.5, "maps/rolling_hills.fpsmap"});
     EXPECT_EQ(messageType(free_dg), MessageType::k_session_info);
     SessionInfoData const free_info = decodeSessionInfo(free_dg);
     EXPECT_FALSE(free_info.constraint.clamped());
     EXPECT_DOUBLE_EQ(free_info.respawn_delay_s, 2.5);
+    EXPECT_EQ(free_info.map_name, "maps/rolling_hills.fpsmap");
 
     std::vector<std::byte> const clamped_dg =
-        encodeSessionInfo(SessionInfoData{clampedTo(Slice{}), 0.0});
+        encodeSessionInfo(SessionInfoData{clampedTo(Slice{}), 0.0, ""});
     EXPECT_EQ(messageType(clamped_dg), MessageType::k_session_info);
     SessionInfoData const clamped_info = decodeSessionInfo(clamped_dg);
     EXPECT_TRUE(clamped_info.constraint.clamped());
     EXPECT_DOUBLE_EQ(clamped_info.respawn_delay_s, 0.0);
+    EXPECT_TRUE(clamped_info.map_name.empty());
 
     EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
 }

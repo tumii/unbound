@@ -218,9 +218,10 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
 TEST(SerializationTest, TeamIdSurvivesASnapshotAndIsRangeChecked) {
     WorldState const original = makeVariedWorld();
     WorldState const restored = deserializeWorldState(serializeWorldState(original));
-    ASSERT_EQ(restored.agents.size(), 2u);
-    EXPECT_EQ(restored.agents[0].team_id, 2);
-    EXPECT_EQ(restored.agents[1].team_id, k_spectator_team);
+    ASSERT_EQ(restored.agents.size(), original.agents.size());
+    EXPECT_EQ(restored.agents[0].team_id, original.agents[0].team_id);
+    EXPECT_EQ(restored.agents[1].team_id,
+              k_spectator_team);  // the sentinel itself, not just "some value"
 
     WorldState no_team = original;
     no_team.agents[0].team_id = 0;

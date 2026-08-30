@@ -22,36 +22,13 @@ namespace {
 using Bytes = std::vector<std::byte>;
 
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
-// one; bump k_format_version on any wire-layout change.
+// one. Bump k_format_version on any wire-layout change -- dev formats are
+// unversioned across commits, so there is no backward-compat reader.
 constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
 constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-// v2 (unshipped dev format) added PlayerInputState::view_yaw/view_pitch
-// (quantized view angles) and move_forward/move_back (the free-heading second
-// movement axis), the MovementConstraint clamp announcement (its own message,
-// carrying the session's plane or its absence), PlayerState::skiing (the
-// "ski friction engaged this tick" presentation flag the renderer glows for),
-// PlayerState::structure_supported (the skiable-structure attachment latch
-// -- authoritative movement state the support hysteresis needs across a
-// predict/reconcile, so unlike the constraint it must ride the snapshot), and
-// PlayerState::attach_normal (that latch's face normal, three fixed-point int16
-// axes, needed the same way so a reconstructed body keeps riding a curved face).
-// The roster/player-info messages (net/messages) likewise carry the per-player
-// effect color folded into this dev format, and net/messages adds the
-// k_hit_confirm one-shot the host sends a joiner when its shot lands.
-// v3 adds PlayerState::edge_hold_drain_millis (the energy-fed edge hold's
-// fixed-point drain remainder -- authoritative movement state, rides the wire
-// like structure_supported so a predicted client doesn't undercharge the hold).
-// v4 adds PlayerState::wall_supported (the shaft-wall attachment latch, the map
-// wall counterpart of structure_supported; its face normal shares
-// attach_normal, already on the wire), and a sections bitmask after the
-// version byte: bit0 = projectiles present, bit1 = explosions present. Agents
-// are always present.
-// v5 adds PlayerState::team_id (the agent's team; the damage path consults it,
-// so a predicted client must have it -- unlike the session-constant match rules
-// beside it on WorldState, which stay off the wire).
 constexpr std::uint8_t k_format_version = 5;
 
 // --- Little-endian fixed-width primitives ---

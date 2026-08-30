@@ -176,5 +176,49 @@ TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
     EXPECT_TRUE(client.state().projectiles.empty()) << "full apply should adopt server truth";
 }
 
+// A LAGGING lean snapshot (tick behind the client) makes applySnapshot replay
+// N logged inputs via stepWorld; the preserved own projectile must be
+// restored AFTER that replay, or it gets fast-forwarded a second time.
+TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    ProjectileState shot;
+    shot.id = 42;
+    shot.owner = 0;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.spawn_timestamp = tickFromNanos(0);
+    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.prev_position = shot.position;
+    shot.velocity = Vec3<ExactSpeed>{50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.projectiles.push_back(shot);
+
+    // The lagging lean snapshot: agents-only, stamped at tick 0 -- built from
+    // `initial` before any prediction, so it is behind the client's replay log.
+    WorldState const lagging_lean =
+        deserializeWorldState(serializeWorldState(initial, SnapshotSections::k_agents_only));
+    ASSERT_TRUE(lagging_lean.projectiles.empty());
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    int const lead_ticks = 8;
+    for (int t = 1; t <= lead_ticks; ++t) {
+        (void)client.predict(PlayerInputState{});  // non-firing: no new projectiles spawned
+    }
+    ASSERT_EQ(client.state().projectiles.size(), 1u);
+    Vec3Point<ExactLength> const expected = client.state().projectiles.front().position;
+    // Positive control: the round actually moved under its own velocity.
+    ASSERT_NE(expected.x.numerical_value_in(mm), shot.position.x.numerical_value_in(mm));
+
+    client.applySnapshot(lagging_lean, /*full=*/false);
+    ASSERT_EQ(client.state().projectiles.size(), 1u);
+    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+    EXPECT_EQ(client.state().projectiles.front().position.x.numerical_value_in(mm),
+              expected.x.numerical_value_in(mm))
+        << "preserved own round was fast-forwarded a second time by the replay";
+    EXPECT_EQ(client.state().projectiles.front().position.z.numerical_value_in(mm),
+              expected.z.numerical_value_in(mm))
+        << "preserved own round was fast-forwarded a second time by the replay";
+}
+
 }  // namespace
 }  // namespace unbound

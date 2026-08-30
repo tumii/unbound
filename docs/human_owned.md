@@ -3,11 +3,8 @@
 
 NOTE: AI may never write this file
 If issues are done, they will be marked as done in ISSUES and a human will remove both after review.
-
-- spectator not seeing projectiles still not fixed
-- joiner seeing own projectile stuttering (and explosion stuttering) still not fixed
-- joiner sometimes does not see projectiles either
-- joiner sometimes sends chat messages (empty) without user prompting (mismatch of messages?)
+For each of the multi-bulletpoint tasks, first start a planner (Opus) to generate a PLAN- .md.
+This plan is then to be implemented by a cheaper model (preferably Sonnet5, if tasks is complex try Opus4.6) and reviewed by an Opus agent (or you, if you are Opus).
 
 - add task (this one can be done in addition to the single task you should usually schedule) for one simple agent to scour every single line of code with the following simple set of instructions
   - read every function

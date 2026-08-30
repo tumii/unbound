@@ -243,12 +243,18 @@ std::vector<NetGameEvent> decodeDeliveredEvents(std::vector<std::byte> const& da
 
 std::vector<std::byte> encodeEventAck(std::uint64_t seq) {
     Bytes out;
+    out.push_back(static_cast<std::byte>(MessageType::k_event_ack));
     putU64(out, seq);
     return out;
 }
 
-std::uint64_t decodeEventAck(std::vector<std::byte> const& payload) {
-    Reader r(payload);
+std::uint64_t decodeEventAck(std::vector<std::byte> const& datagram) {
+    // Byte-compared rather than messageType()'d: that throws on an unknown
+    // type byte, and hostile bytes must ack nothing instead of unwinding.
+    if (datagram.size() < 1 + 8) return 0;
+    if (datagram[0] != static_cast<std::byte>(MessageType::k_event_ack)) return 0;
+    Reader r(datagram);
+    (void)r.u8();  // the type byte
     std::uint64_t const seq = r.u64();
     if (!r.ok()) return 0;
     return seq;

@@ -14,7 +14,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   (`tools/shaders/shader.bzl` `glsl_shader` macro → `k_<name>_spv[]`).
 - `bazel build //...`, `bazel test //...`. Run the client via `./play` from the
   repo root. Lint/format run via the pre-commit hook — do not run
-  clang-format/clang-tidy by hand.
+  clang-format/clang-tidy by hand. `.bazelignore` excludes `.claude`: agent
+  worktrees live under `.claude/worktrees/` and carry their own `bazel-*`
+  convenience symlinks into the output base, which made `//...` fail to load
+  packages and fake a red tree.
 - **Two binaries**: `//src/unbound/app:main` (the client — game, listen-server,
   browser launcher, config panel) and `//src/unbound/app:server_main` → the
   **dedicated headless server**, which links **no SDL, no ImGui, no shaders**
@@ -68,8 +71,14 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `entity_effects`, `suit_render`, `view_cameras`, `session`, ...) —
   transitively through `render`/`audio:sound`/`server`, not because they call
   the kernel directly.
-- **`layering_check`**: every `cc_test` that includes `gtest/gtest.h` now
-  declares `@googletest//:gtest` directly (mechanical, done). The feature
+- **`layering_check`**: a `cc_test` that includes `gtest/gtest.h` should declare
+  `@googletest//:gtest` directly. Mostly done, but **seven targets still do
+  not** (re-checked 2026-08-15): `core:interp_test`,
+  `client:remote_projectile_reconstructor_test`,
+  `client:remote_explosion_feed_test`, `net:reliable_events_test`,
+  `world:region_test`, `world:map_compile_test`, `render_api:renderer_test`.
+  They build today (the dep arrives transitively through `gtest_main`), so this
+  is convention drift, not breakage. The feature
   itself is **not** on in `.bazelrc` — even `//src/unbound/physics:types` alone
   fails under `--features=layering_check` because `fmt` (pulled in via
   mp-units) doesn't declare its own transitive STL includes as a module; that
@@ -741,8 +750,131 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   `GameHost::matchEvents()` for the local ego and sent to the joiner in
   `GameHost::tick()`.
 
-- **Remote projectiles fly, explosions hold, and a spectator sees both.** Three
-  independent defects, all upstream of rendering:
+- **Remote explosions come from the event stream, not from snapshots**
+  (`client/remote_explosion_feed.{hpp,cpp}`). Every `k_explosion` event the
+  client already ingests becomes exactly ONE `Explosion`, stamped with the
+  event's own tick and never touched again until it prunes out; `ingest()` is
+  the only writer, deduped by `projectile_id` so a retransmit is a no-op, and
+  the radius is derived from the weapon table
+  (`yieldPropertiesForProjectile(kind).explosion_radius_mm`) rather than being
+  put on the wire. Server and client ticks share one clock, so ages are read
+  directly against the client's own tick with **no rebase** — the same rule
+  `RemoteProjectileReconstructor` already used for fire events. Explosions and
+  remote projectiles are now fed by one mechanism instead of two.
+  This **replaces `SnapshotInterpolator`, which is deleted** (its three files
+  and both BUILD targets). The old path sampled explosions from FULL snapshots
+  only — correct in itself, since a lean snapshot decodes those sections as
+  empty — but full snapshots land at ~5 Hz while the playback delay
+  (`k_remote_interp_delay_ns`) was 75 ms, sized for the 20 Hz lean cadence. The
+  playback clock therefore reached the newest frame and **parked** for the
+  remaining ~125 ms of every 200 ms cycle; while parked, `sample()`'s
+  `rebase_ns` grew at exactly the rate local time advanced, which froze every
+  rendered explosion's age and then jumped it when the next full snapshot
+  landed. An explosion whose whole life fell between two full snapshots was in
+  no sampled frame and never rendered at all.
+  The feed is the **sole** source: `runClientThread` overwrites
+  `render_world.explosions` wholesale, never merges, so the client's own
+  speculative predicted explosions cannot double up — which is also why the
+  feed is deliberately **not** owner-filtered (unlike the reconstructor's
+  own-shot skip): the local player's own confirmed blast is meant to arrive
+  through this same channel like everyone else's. Retention is 2 s, purely a
+  memory bound and deliberately looser than the renderer's own 350 ms fade
+  (`k_explosion_visual_lifetime_ns`); both renderers already skip an age
+  outside `[0, lifetime)`, so a still-tracked stale explosion draws nothing.
+  Pinned by five `RemoteExplosionFeed` cases (event → explosion with derived
+  radius/kind/position/tick, duplicate id, non-explosion events, prune
+  retention, reset) and by `SessionNetTest.
+  EventDeliveredExplosionStaysRenderableWithNoSnapshots`, which is the cadence
+  property the old path failed: the explosion stays renderable across 20 ticks
+  in which **no snapshot of any kind** is ever applied. Unconfirmed by a human
+  (PLAYTEST.md §L step 65).
+
+- **A lean snapshot no longer advances own predicted rounds twice.**
+  `GameClient::applySnapshot` (client/game_client.cpp) preserves the predicted
+  projectiles/explosions across a LEAN (agents-only) snapshot, since the wire
+  carried no bodies to replace them with. It used to restore them **before** the
+  reconciliation replay, so the replay's N `stepWorld` calls — N being the
+  client's lead, ~6-10 ticks — fast-forwarded them a second time. Lean snapshots
+  arrive at 20 Hz, so an own round gained ~N extra ticks every 50 ms and raced
+  ahead of its true trajectory until the next FULL snapshot (~5 Hz) replaced the
+  set with server truth and snapped it back; preserved explosions aged the same
+  N ticks too fast and pruned early. The restore now happens **after** the
+  replay, where the saved set is already stamped at the tick the replay arrives
+  at. The replay re-spawning those same rounds from the replayed fire inputs is
+  harmless and is overwritten wholesale: the saved set is the previous
+  prediction's result over the identical inputs, so it holds the same rounds at
+  the same age — and the replay's own copies are now stepped from correct
+  positions rather than from already-advanced ones. FULL snapshots are
+  untouched, still adopting server truth outright.
+  Pinned by `GameClientTest.LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles`,
+  which had to be built deliberately: the older
+  `LeanSnapshotPreservesOwnPredictedProjectiles` applies its snapshot at the
+  client's own tick, so its replay loop runs **zero** iterations and it
+  structurally cannot observe a double-advance at all. The new test gives the
+  client a real lead — a round with its own velocity, eight predicted ticks,
+  then a lean snapshot stamped at tick 0 — so the replay runs eight steps, and
+  asserts the surviving round sits exactly where the prediction left it (x and
+  z, so gravity counts too) with a positive control that it moved at all.
+  Reverting the restore to before the replay fails it by 4 m on x.
+
+- **The client's event ACK was untagged, so the host's event ring never
+  pruned.** `encodeEventAck` returned a **tag-free** 8-byte payload (bare
+  `seq`), like the `encodeEvents` payload builder beside it — but its one
+  production call site, `app/session.cpp`'s client thread, sends it as a whole
+  datagram (`link.send(encodeEventAck(seq))`). `GameHost::handleDatagram`
+  switches on the leading byte, which was therefore the **low byte of `seq`**.
+  So no ack ever reached `ReliableEventSender::onAck`, the ring never pruned,
+  and `game_host.cpp`'s `event_sender.unacked(256)` re-sent the same oldest 256
+  events at every snapshot: past that cap **the client never saw another new
+  event**, which is exactly "rounds stop arriving / re-inserted over and over".
+  Worse before the cap: a `seq` whose low byte collided with a real
+  client→server type was dispatched as one (`1` → `k_hello`, forcing a fresh
+  Welcome and a rebuilt `GameClient`; `5` → `k_spawn_request`; `30` →
+  `k_suicide_request`), which is where the intermittency came from. The
+  encode/decode pair now **owns its `MessageType` byte** — `encodeEventAck`
+  emits a complete tagged datagram and `decodeEventAck` takes the datagram as
+  received, byte-comparing the tag (never `messageType()`, which throws on an
+  unknown byte) and returning 0 for anything foreign or truncated. Every test
+  had been prepending the tag by hand, which is precisely why the suite stayed
+  green over a broken production path; they now ack the way production does.
+  Pinned by `SessionNetTest.TheClientsOwnEventAckPrunesTheHostsRing` (1200
+  ticks of sustained chaingun fire through a real `GameHost`, acking with the
+  verbatim expression `session.cpp` uses: the ack seq must pass the host's
+  256-event batch cap and batches must stay under it) plus
+  `ReliableEventsTest.EventAckIsARoutableDatagram` /
+  `DecodeEventAckRejectsForeignDatagrams`.
+  **Whether this closes the reported symptoms is unconfirmed** — it landed
+  after the 2026-08-10 evening playtest that said the three fixes below were
+  not enough, and no human has played since (PLAYTEST.md §E).
+- **The render frame's clock no longer comes from the local player's body.**
+  `LocalPlayerView` (`app/session.hpp`) carries `world_tick`, the published
+  `WorldState`'s own tick, set unconditionally by `publishWorld` and
+  independent of `state`/`has_body`; `app/main.cpp` derives `snapshot_ns` —
+  and therefore `FrameScene::snapshot_ns` — from it. It used to read
+  `local.state.timestamp`, and a bodiless view's `state` is
+  **default-constructed**, so a spectator's render clock sat frozen at tick 0
+  forever. That single frozen value is why **a spectator saw no projectiles and
+  no explosions**: both renderers append a projectile-trail entry only when the
+  tick changes (`renderer3d_impl.cpp`'s `updateTrails`, `renderer2d_impl.cpp`'s
+  twin), so streaks were never built past the first frame, and
+  `drawExplosions`' `age_ns = snapshot_ns - spawn_timestamp` was always
+  negative, which its own `age_ns < 0` guard skips — every explosion, always.
+  The renderers were never wrong (`render_api:renderer_test` pins them); they
+  were being handed a stopped clock. Switching the source is a **byte-for-byte
+  no-op for an embodied player** because `physics/world_step.cpp`'s
+  `stepped.timestamp = next.tick` slaves every agent's clock to the world's own
+  each step — that invariant is what the change rests on, and nothing pins it
+  yet (ISSUES). Pinned by `PublishWorldTest.
+  BodilessWorldTickTracksTheWorldNotAFrozenBody` (two publishes at different
+  world ticks, asserted against the world's tick rather than a literal) and the
+  embodied no-op assertion added to `ASpectatorArrivesBodilessAndFlaggedAsOne`;
+  reverting the one-line `publishWorld` change fails the suite. Unconfirmed by
+  a human (PLAYTEST.md §L).
+- **Three further remote-projectile defects fixed — the symptoms SURVIVED
+  these three** (playtest 2026-08-10 evening, after all three landed; the ack
+  defect above was found afterwards, by reading, and is the leading candidate
+  for what they missed). The three below are real fixes and correctly pinned,
+  they were simply not the whole story. All upstream of rendering:
   - **Lean snapshots were starving the interpolator.** The host's two-tier
     cadence sends a full snapshot (agents + projectiles + explosions) every 4th
     tick and lean (agents-only) otherwise; `deserializeWorldState` decodes a
@@ -1075,8 +1207,16 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   length byte, a truncated payload or a scope the enum has not got, and the
   server re-sanitizes (control bytes dropped) before storing or forwarding —
   the client's own bytes are never echoed verbatim, and the overlay passes text
-  to ImGui as text, never as a format string. Routing is authoritative:
-  `GameServer::postChat` appends to a 16-line ring and `chatVisibleTo` decides
+  to ImGui as text, never as a format string. A line whose sanitized text has
+  **no non-whitespace character is refused outright** (2026-08-11): `postChat`
+  returns `std::nullopt`, the ring never sees it and no `k_chat_line` is sent.
+  The UI already blocks an empty send, so this is purely the authority's own
+  bound against a client that sends one regardless — which is exactly how a
+  misrouted datagram used to surface as an empty line from a joiner (ISSUES,
+  root-caused 2026-08-11: an untagged event ack whose `seq` low byte was 26
+  dispatched into the `k_chat` case and decoded to empty text). Routing is
+  authoritative: `GameServer::postChat` appends to a 16-line ring and
+  `chatVisibleTo` decides
   recipients — a `k_all` line reaches everyone (**a spectator included**), a
   `k_team` line only agents the server has on the author's team, **except a
   DELIBERATE ASYMMETRY for spectators** (2026-08-04, reversing the original

@@ -29,27 +29,6 @@ Seeing them is expected; they are not new findings.
 
 ---
 
-## B. Bots as config (`bots`, `bot_team`)
-
-New `server`-domain fields replacing the old `bot_teams` toggle.
-
-1. **`bots = 0` means none.** Set `bots = 0`, run `./play`. Expect: **no bot
-   capsules anywhere** in the world. This is the one that was impossible before.
-2. **Default is three.** Set `bots = 3` (the shipped default), run `./play`.
-   Expect three bots — one light, one medium, one heavy — standing where they
-   settled along the slice, nameplates reading `bot_light` / `bot_medium` /
-   `bot_heavy`.
-3. **Count past three cycles suits.** Set `bots = 5`. Expect five bots, suits
-   in the order light, medium, heavy, light, medium.
-4. **`bot_team` binds them to a team that exists.** Set `game_mode = tdm`
-   (`team_count` 2) and `bot_team = 1`, run `./play --host`, join team 1
-   yourself. Expect the bots to render in **your** team's colour, and your
-   shots at them to deal no damage while `friendly_fire = 0`. Set
-   `friendly_fire = 1`, restart, and expect them to take damage.
-5. **`bot_team` pointing at a team that does not exist falls back to teamless.**
-   Keep `bot_team = 3` but run `game_mode = roam` (no teams). Expect bots
-   untinted (team 0), not an error and not a crash.
-
 ## C. Spawn zones and the 2 m separation rule
 
 All three maps now author zones; `rolling_hills` and `cave` had none before.
@@ -97,76 +76,6 @@ The headless test covers the mechanism; this covers it with real people.
     not choose.
 14. **A queued spectator is not teleported.** A player already standing when
     the ladder promotes it must not be moved or re-suited at that moment.
-
-## E. Remote projectiles over the wire (the fix with the most riding on it)
-
-Until now a joined client saw none of anyone else's shots. Explosions still
-appeared, so it read as "shots vanish and then something detonates".
-
-22. **The host's shots reach the client.** Start a host (`./play --host`),
-    connect a second machine (`./play --connect <host-ip>`), and have the
-    **host** fire. Expect the joined client to see the projectile **fly and
-    then detonate** — not just the explosion flash at the end.
-23. **The client's own shots still work.** Have the joined client fire. Expect
-    its own shot to render as before; this path was never broken and must not
-    have regressed.
-24. **Spectating sees projectiles.** With two live humans shooting (bots do not
-    fire — see A3), press F8 to spectate on the 3D backend. Expect to see their
-    projectiles. This closes an older report that blamed "nobody left alive who
-    can fire"; if shots are still invisible here, that is a genuine new defect.
-25. **Combat is readable.** Play a real `--connect` session (not simulated
-    ping) with both players shooting at each other. This is the ship-gating
-    scenario the original report came from — the question is not "does one
-    projectile appear" but "can you actually fight".
-
-## F. Layer meeting lines (cave)
-
-The rim band where the cave ceiling (layer 1) descends onto the floor
-(layer 0), roughly 38-46 cells from map centre at 4000 mm per cell.
-
-26. **The seam is stable.** Walk and fly along that band, looking at the
-    meeting line from several angles and distances. Expect a clean, steady
-    line. **Still broken** = flickering or sparkling triangles along the seam
-    as you move. Nothing moves geometrically in this fix, so a "floating upper
-    layer" is not a possible outcome — but the *opposite* miss is: if the upper
-    layer now loses every tie instead of winning, you would see flicker in the
-    other direction, or a thin dark seam. Report either as still wrong; the
-    tuning constant can be revisited from that.
-27. **Region-wall junctions are intact** (the check that matters most here).
-    Stand where a region's vertical wall meets an upper-layer surface — cave's
-    solid wall and its half-height divider are the shipped examples — and look
-    closely at the join. Expect the wall to meet the surface exactly, as
-    before. **Any** thin line of void or skybox showing through the join, or
-    the wall appearing to stop short of the surface, is a failure worth
-    reporting immediately: a rejected earlier attempt at this fix would have
-    caused exactly that, so it is the one thing worth double-checking.
-28. Repeat 26 on **testbed**, which also has layers.
-
-## G. The spawn screen's layout
-
-29. **The prompt sits with its dialog.** Get to the map/spawn screen. Expect
-    the prompt ("CHOOSE YOUR TEAM") pinned **top-right, directly below** the
-    Loadout panel, sharing its right edge — not floating in the middle of the
-    screen. Advance a step (pick a team, then a suit): the wording should track
-    each step from that same fixed spot, never overlapping the buttons above.
-30. **The map is out from under the dialogs.** On the same screen the map
-    should be shifted left, with the panel and prompt occupying an otherwise
-    empty right-hand strip over background — not over map. Click near where the
-    prompt *used* to be: the click must land on the map, not get eaten.
-31. **The map is not clipped.** Confirm the whole map is visible in the
-    narrowed area, on **both** backends and at more than one window size
-    (including a wide window). The 2D and 3D cameras compute their fit
-    differently, so check them separately.
-32. **The live pick draws on top** (the actual reported defect). Set
-    `map_path` to the cave map, get to the spawn step in a mode with team
-    zones, and click once to start the two-click pick. The dot and its
-    direction trail toward your cursor must stay visible **over** a cave
-    overhang and **over** a coloured spawn-zone patch — never vanishing under
-    either.
-33. **Repeat 32 on the other backend** (X toggles). 2D was already correct, so
-    this is a regression check rather than a fix check.
-34. **Spectate mid-life** (F8 while alive): the SPECTATING prompt should appear
-    at the top margin, not stacked below a panel that is not there.
 
 ## H. The Tab scoreboard
 
@@ -252,7 +161,19 @@ The rim band where the cave ceiling (layer 1) descends onto the floor
     movement, jump/ski/jet are all unaffected — the gate that blocks input on
     the picker must not leak into play.
 
-## L. Remote combat after the three event-stream fixes
+## L. Remote combat after the six event-stream fixes
+
+The fourth (the client's event ack was untagged, so the host re-sent the same
+oldest 256 events forever and the client stopped receiving new ones) landed
+**after** the 2026-08-10 evening session that reported the first three were not
+enough. Steps 59-61 are the ones that specifically exercise it; do them on a
+**real joined client**, not local play. Step 62 covers a fifth, unrelated fix
+found the same way: a spectator's render clock was frozen at tick 0, which
+alone killed both projectile trails and every explosion for a watcher. Steps
+64 and 65 cover the two causes found last, one per half of the original report:
+your OWN rounds racing ahead (a lean snapshot advancing them twice) and REMOTE
+blasts stuttering or missing entirely (explosions fed at the 5 Hz full-snapshot
+tier instead of from the event stream).
 
 55. **Spectate from the very first screen** — pick spectate without ever
     choosing a spawn, with two live humans shooting. Expect to see their shots
@@ -267,6 +188,77 @@ The rim band where the cave ceiling (layer 1) descends onto the floor
     continuously, not blink on and off.
 58. **Play a long session** (several minutes, several respawns) and confirm
     remote projectile visibility never permanently drops out.
+59. **Hold the chaingun down.** As a joiner, watch another player fire the
+    chaingun continuously for **at least 15 seconds** without stopping (the
+    host's batch cap is 256 events; a chaingun passes it in a few seconds).
+    Correct: their rounds keep appearing for as long as they fire. Wrong (the
+    old behaviour): rounds arrive normally at first and then stop entirely —
+    and never resume, even after they stop and re-fire. Over-corrected /
+    different bug: rounds appear but visibly lag further and further behind the
+    shooter.
+60. **Then keep playing for another minute.** The stream must not recover-and-
+    die in cycles: once it stops, the old bug never came back on its own, so a
+    dropout that heals itself is a *different* fault and worth reporting as
+    such.
+61. **Watch for a spontaneous rejoin.** Under the old bug an ack whose sequence
+    number happened to end in the right byte was misread as a fresh Hello,
+    which rebuilt the client mid-session. Symptoms to report: a sudden hitch
+    plus your view resetting, a duplicate join message in chat, or being sent
+    back through the spawn funnel while alive.
+62. **Spectate and watch the streaks, not just the rounds** (a separate fix:
+    a spectator's render clock was frozen, so both feeds below died from one
+    cause). As a pure spectator, per step 55, a remote round must leave a
+    *trail* behind it, and each explosion must appear and fade over its full
+    life rather than never appearing at all. If only one of the two is still
+    missing, say which — that would mean the clock is fine and the remaining
+    fault is in that one feed.
+
+63. **Watch the chat log for lines nobody typed.** Same joined session as
+    59-61, with chat open long enough to read it (the empty lines appeared
+    early, within the first hundred-odd events). Correct: the log shows only
+    lines a human actually sent. Wrong (the old behaviour): one or two **blank
+    lines attributed to a player** appear unprompted, early in the session —
+    the same untagged-ack fault as 59-61, since an ack whose sequence number
+    ended in byte 26 was dispatched as a chat message and decoded to empty
+    text. The server now also refuses an empty line outright, so seeing one at
+    all would mean *both* the transport fix and that guard failed — report it
+    with what the sender's name was.
+
+64. **Watch your OWN rounds, as a joiner** (the lean-apply double-advance fix,
+    2026-08-12). Fire a disc or a mortar and follow one the whole way. Correct:
+    a single smooth arc from the muzzle to its impact. Wrong (the behaviour just
+    fixed): it repeatedly races ahead of where it should be — about five times a
+    second, since that is the full-snapshot rate — and then visibly snaps back;
+    the jump is the size of your prediction lead, so it gets worse the higher
+    your ping. Over-corrected: your own round now lags behind the crosshair, or
+    appears to start late instead of at the muzzle.
+
+65. **Watch REMOTE explosions, as a joiner** (the explosion-feed fix,
+    2026-08-12). Distinct from step 57, which only asked whether one stays
+    visible: this is about its *timing*. Stand where you can see another player
+    land several splash rounds — mortar or disc, a handful in a row — and watch
+    the blasts themselves. Correct: every single detonation produces a blast
+    that appears at the moment of impact and fades smoothly over its own short
+    life. Wrong (the behaviour just fixed): blasts stutter — a blast freezes
+    part-way through its fade and then jumps forward, roughly five times a
+    second — and some detonations produce **no blast at all** (any explosion
+    whose whole life fell between two full snapshots was simply never drawn, so
+    a fast weapon loses more of them than a slow one). Over-corrected: a blast
+    lingers far too long, plays twice, or you see a second blast for a round
+    you fired yourself.
+
+66. **Watch YOUR OWN explosions, as a joiner** (a side effect of the same
+    explosion-feed fix, not a seventh bug). The feed is deliberately **not**
+    owner-filtered and the render path overwrites explosions wholesale, so a
+    joined client no longer draws its own blast from prediction -- it waits for
+    the server's `k_explosion` event like everyone else's. Fire a mortar or a
+    disc at a wall a few metres away and watch the moment of impact. Correct:
+    the blast still reads as instant, or lags impact by no more than your ping.
+    Wrong: a clear gap between the round visibly hitting and the blast
+    appearing -- worse the higher your ping -- or the round vanishing at impact
+    with the blast arriving noticeably afterwards. If it reads wrong, say what
+    your ping was: the fix is to predict own explosions locally and let the
+    event dedupe them, which is real work nobody has scoped.
 
 ## M. Graphics and feel carried over from earlier work
 

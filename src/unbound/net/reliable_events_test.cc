@@ -1,6 +1,7 @@
 #include "src/unbound/net/reliable_events.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <set>
 #include <utility>
@@ -8,6 +9,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 
@@ -102,7 +104,28 @@ TEST(ReliableEventsTest, EncodeDecodeEventAck) {
     EXPECT_EQ(decodeEventAck(encoded), seq);
 }
 
+// An ack is a COMPLETE datagram: the server routes it by its leading type
+// byte, so an untagged one is dispatched by the low byte of its own seq and
+// never reaches ReliableEventSender::onAck (playtest 2026-08-10). Two seqs
+// whose low byte is itself a valid MessageType -- the case that made the old
+// bug intermittent instead of obvious.
+TEST(ReliableEventsTest, EventAckIsARoutableDatagram) {
+    for (std::uint64_t const seq : {1ULL, 20ULL, 30ULL, 12345ULL}) {
+        auto const encoded = encodeEventAck(seq);
+        EXPECT_EQ(messageType(encoded), MessageType::k_event_ack);
+        EXPECT_EQ(decodeEventAck(encoded), seq);
+    }
+}
+
 TEST(ReliableEventsTest, DecodeEventAckEmpty) { EXPECT_EQ(decodeEventAck({}), 0U); }
+
+// Bytes any peer can send: a wrong-type or truncated datagram acks nothing.
+TEST(ReliableEventsTest, DecodeEventAckRejectsForeignDatagrams) {
+    EXPECT_EQ(decodeEventAck({std::byte{static_cast<std::uint8_t>(MessageType::k_hello)}}), 0U);
+    EXPECT_EQ(decodeEventAck({std::byte{static_cast<std::uint8_t>(MessageType::k_event_ack)},
+                              std::byte{1}, std::byte{2}}),
+              0U);
+}
 
 // --- toNetEvents ---
 

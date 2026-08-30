@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -212,7 +213,8 @@ void GameHost::deliverChat(ChatLine const& line) {
 }
 
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
-    deliverChat(m_server.postChat(k_ego_agent_id, scope, text));
+    std::optional<ChatLine> const line = m_server.postChat(k_ego_agent_id, scope, text);
+    if (line) deliverChat(*line);
 }
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
@@ -263,14 +265,14 @@ void GameHost::onHello(PeerId peer) {
     joiner->snapshots_sent = 0;
     // Register the connection; do NOT spawn a body -- the client chooses a
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
+    // Session info BEFORE the welcome: the joiner needs the map name to load
+    // the correct map before building its GameClient from the welcome's world.
+    m_link->sendTo(peer,
+                   encodeSessionInfo(SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
+                                                     m_server_info_base.map_name}));
     // Report its id (or the unspawned sentinel) + world.
     m_link->sendTo(
         peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state()));
-    // The session clamp rides its own message (a snapshot omits it): announce
-    // it right at join, so the joiner predicts in the right mode before its
-    // first snapshot. Match state + the announced sim rules, same reasoning.
-    m_link->sendTo(
-        peer, encodeSessionInfo(SessionInfoData{m_server.state().constraint, m_respawn_delay_s}));
     m_link->sendTo(peer, encodeMatchState(matchState()));
     m_link->sendTo(peer, encodeSimRules(simRules()));
     // Recent chat, so a joiner is not talking into a void. Team lines only when
@@ -407,12 +409,13 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // are never forwarded verbatim.
             if (!joiner->agent_id) break;
             ChatMessage const message = decodeChat(datagram);
-            deliverChat(m_server.postChat(*joiner->agent_id, message.scope, message.text));
+            std::optional<ChatLine> const line =
+                m_server.postChat(*joiner->agent_id, message.scope, message.text);
+            if (line) deliverChat(*line);
             break;
         }
         case MessageType::k_event_ack:
-            joiner->event_sender.onAck(
-                decodeEventAck(std::vector<std::byte>(datagram.begin() + 1, datagram.end())));
+            joiner->event_sender.onAck(decodeEventAck(datagram));
             break;
         case MessageType::k_hello:
         case MessageType::k_welcome:
@@ -621,8 +624,8 @@ void GameHost::tick(WorldStepTiming* timing_out) {
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
-        m_link->broadcast(
-            encodeSessionInfo(SessionInfoData{m_server.state().constraint, m_respawn_delay_s}));
+        m_link->broadcast(encodeSessionInfo(SessionInfoData{
+            m_server.state().constraint, m_respawn_delay_s, m_server_info_base.map_name}));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         m_link->broadcast(encodeMatchState(matchState()));

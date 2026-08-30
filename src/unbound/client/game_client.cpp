@@ -72,10 +72,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
         saved_explosions = std::move(m_world.explosions);
     }
     m_world = authoritative;
-    if (!full) {
-        m_world.projectiles = std::move(saved_projectiles);
-        m_world.explosions = std::move(saved_explosions);
-    }
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
     // serialized), so without this the replay would run against the wrong
@@ -97,6 +93,10 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
     for (auto const& [produced_tick, local_input] : m_input_log) {
         (void)produced_tick;
         m_world = stepWorld(m_world, buildInput(local_input), m_map);
+    }
+    if (!full) {
+        m_world.projectiles = std::move(saved_projectiles);
+        m_world.explosions = std::move(saved_explosions);
     }
 }
 

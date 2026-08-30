@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -506,20 +507,20 @@ TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnlyExceptForSpectators) 
     ASSERT_TRUE(server.assignTeam(blue, 2));
     server.assignSpectator(watcher);
 
-    ChatLine const all_line = server.postChat(red, ChatScope::k_all, "hello everyone");
+    ChatLine const all_line = server.postChat(red, ChatScope::k_all, "hello everyone").value();
     EXPECT_TRUE(server.chatVisibleTo(all_line, red));
     EXPECT_TRUE(server.chatVisibleTo(all_line, red_mate));
     EXPECT_TRUE(server.chatVisibleTo(all_line, blue));
     EXPECT_TRUE(server.chatVisibleTo(all_line, watcher)) << "a spectator must see all-chat";
 
-    ChatLine const red_line = server.postChat(red, ChatScope::k_team, "push left");
+    ChatLine const red_line = server.postChat(red, ChatScope::k_team, "push left").value();
     EXPECT_TRUE(server.chatVisibleTo(red_line, red));
     EXPECT_TRUE(server.chatVisibleTo(red_line, red_mate));
     EXPECT_FALSE(server.chatVisibleTo(red_line, blue)) << "team chat must never cross teams";
     EXPECT_TRUE(server.chatVisibleTo(red_line, watcher))
         << "a spectator reads every team's chat, unlike a player";
 
-    ChatLine const blue_line = server.postChat(blue, ChatScope::k_team, "rotate right");
+    ChatLine const blue_line = server.postChat(blue, ChatScope::k_team, "rotate right").value();
     EXPECT_FALSE(server.chatVisibleTo(blue_line, red)) << "red reads only its own team's chat";
     EXPECT_TRUE(server.chatVisibleTo(blue_line, blue));
     EXPECT_TRUE(server.chatVisibleTo(blue_line, watcher)) << "the spectator reads blue's chat too";
@@ -527,7 +528,7 @@ TEST(GameServerTest, ChatScopeRoutesTeamLinesToThatTeamOnlyExceptForSpectators) 
     // A spectator's own team chat (its "team" is k_spectator_team) still
     // reaches only other spectators -- the asymmetric rule only widens what a
     // SPECTATOR reads, it never widens who reads a spectator.
-    ChatLine const watcher_line = server.postChat(watcher, ChatScope::k_team, "nice shot");
+    ChatLine const watcher_line = server.postChat(watcher, ChatScope::k_team, "nice shot").value();
     EXPECT_TRUE(server.chatVisibleTo(watcher_line, watcher));
     EXPECT_FALSE(server.chatVisibleTo(watcher_line, red));
     EXPECT_FALSE(server.chatVisibleTo(watcher_line, blue));
@@ -538,8 +539,9 @@ TEST(GameServerTest, ChatRingSanitizesAndKeepsOnlyTheRecentLines) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
 
-    EXPECT_EQ(server.postChat(id, ChatScope::k_all, "hi\nthere").text, "hithere");
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, "hi\nthere").value().text, "hithere");
     EXPECT_EQ(server.postChat(id, ChatScope::k_all, std::string(k_max_chat_text_bytes + 10, 'x'))
+                  .value()
                   .text.size(),
               k_max_chat_text_bytes);
 
@@ -550,6 +552,23 @@ TEST(GameServerTest, ChatRingSanitizesAndKeepsOnlyTheRecentLines) {
     EXPECT_EQ(server.recentChat().back().text, "line " + std::to_string(k_max_chat_backlog + 4))
         << "newest line kept";
     EXPECT_EQ(server.recentChat().front().text, "line 5") << "oldest lines fall off";
+}
+
+// A line with nothing to say -- empty, or sanitized down to only spaces --
+// is refused outright: nullopt, and the backlog never sees it. An ordinary
+// line alongside it is still accepted and still sanitized/truncated as
+// above.
+TEST(GameServerTest, ChatRefusesEmptyAndWhitespaceOnlyLines) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, ""), std::nullopt);
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, "   "), std::nullopt);
+    EXPECT_TRUE(server.recentChat().empty()) << "a refused line must never enter the backlog";
+
+    EXPECT_EQ(server.postChat(id, ChatScope::k_all, "hi").value().text, "hi");
+    ASSERT_EQ(server.recentChat().size(), 1U);
+    EXPECT_EQ(server.recentChat().front().text, "hi");
 }
 
 // --- The match queue and round-based life -------------------------------

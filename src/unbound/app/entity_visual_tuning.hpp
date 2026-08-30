@@ -62,6 +62,25 @@ constexpr double k_tracer_fill_step_radius_factor = .5;  // sample spacing, in b
 constexpr int k_tracer_max_fill_per_segment =
     24;  // cap so a very fast round can't explode the count
 
+// Per-kind overrides: chaingun rounds render as a bright, constant-width beam
+// (90% of the inter-shot gap is trail, 10% is dark → near-continuous stream).
+constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
+            return 0.7f;
+        default:
+            return k_tracer_head_alpha;
+    }
+}
+constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
+    switch (kind) {
+        case ProjectileKind::k_chaingun_round:
+            return 1.0;
+        default:
+            return k_tracer_tail_radius_scale;
+    }
+}
+
 }  // namespace unbound::app
 
 #endif  // UNBOUND_APP_ENTITY_VISUAL_TUNING_HPP

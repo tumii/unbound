@@ -21,12 +21,18 @@ namespace unbound {
 // Wire format: u32 target length, then (u16 equal_run, u16 literal_run,
 // literal bytes) ops until the target is complete. Little-endian, like
 // sync/serialization.
+
+/// Encodes `target` as a run-based delta against `base`.
 std::vector<std::byte> encodeByteDelta(std::vector<std::byte> const& base,
                                        std::vector<std::byte> const& target);
 
-// Reconstructs the target exactly. Throws std::runtime_error on any malformed
-// delta (truncation, equal-run past the base, wrong final length) -- hostile
-// input must never read out of bounds or loop forever.
+/// Reconstructs the target exactly from `delta`.
+/// @pre `base` is the same buffer `delta` was encoded against; decoding
+/// against a different base is still memory-safe (bounds-checked) but the
+/// result is meaningless, not the original target.
+/// @throws std::runtime_error on any malformed delta (truncation, equal-run
+/// past the base, wrong final length) -- hostile input must never read out
+/// of bounds or loop forever.
 std::vector<std::byte> decodeByteDelta(std::vector<std::byte> const& base,
                                        std::vector<std::byte> const& delta);
 

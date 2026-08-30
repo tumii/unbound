@@ -229,6 +229,7 @@ int main(int argc, char** argv) {
     bool render3d = config.render_mode == "3d";
     NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
     std::string const map_path = unbound::platform::resolveRuntimePath(config.map_path);
+    std::string current_map_name = config.map_path;
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
@@ -456,7 +457,7 @@ int main(int argc, char** argv) {
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &roster_buffer, &stats_buffer, &spawn_marker_buffer, &spawn_markers_buffer,
                 &session_info_buffer, &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue,
-                &loop_queue, &map, net.host_address, net.port, local_identity);
+                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -1037,6 +1038,20 @@ int main(int argc, char** argv) {
             unbound::SessionInfo const announced = session_info_buffer.read();
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
+            if (!announced.map_name.empty() && announced.map_name != current_map_name) {
+                try {
+                    std::string const new_path =
+                        unbound::platform::resolveRuntimePath(announced.map_name);
+                    map = unbound::loadMap(new_path);
+                    current_map_name = announced.map_name;
+                    renderer = make_renderer(render3d);
+                    std::printf("[session] switched to server map '%s'\n",
+                                announced.map_name.c_str());
+                } catch (std::exception const& e) {
+                    std::printf("[session] failed to load server map '%s': %s\n",
+                                announced.map_name.c_str(), e.what());
+                }
+            }
         }
 
         // The picker shapes itself to the SERVER's team count (k_match_state,
@@ -1429,7 +1444,7 @@ int main(int argc, char** argv) {
         // Unwrapped once for the render/interp bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
-        std::int64_t const snapshot_ns = unbound::toNanos(snapshot.timestamp);
+        std::int64_t const snapshot_ns = unbound::toNanos(local_view.world_tick);
 
         // Dead or bodiless -- "triggers the respawn screen": reuses the
         // same bird's-eye picker bind_respawn (default K) opens manually,

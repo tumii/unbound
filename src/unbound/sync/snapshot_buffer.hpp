@@ -20,18 +20,19 @@ namespace unbound {
 template <typename T>
 class SnapshotBuffer {
    public:
+    /// Publishes a new value; subsequent reads see it immediately.
     void publish(T value) {
         auto next = std::make_shared<T const>(std::move(value));  // built outside the lock
         std::lock_guard<std::mutex> lock(m_mutex);
         m_value = std::move(next);
     }
 
-    // Owned-copy read — for small Ts (input state, one PlayerState) where a
-    // copy is cheaper than carrying the shared_ptr around.
+    /// Owned-copy read — for small Ts (input state, one PlayerState) where a
+    /// copy is cheaper than carrying the shared_ptr around.
     T read() const { return *readShared(); }
 
-    // Zero-copy read: O(1) pointer copy under the lock. Prefer this for the
-    // vector-valued buffers (bots/projectiles/explosions).
+    /// Zero-copy read: O(1) pointer copy under the lock. Prefer this for the
+    /// vector-valued buffers (bots/projectiles/explosions).
     std::shared_ptr<T const> readShared() const {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_value;

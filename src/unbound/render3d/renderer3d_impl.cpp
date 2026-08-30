@@ -318,8 +318,9 @@ class Renderer3d final : public Renderer {
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
-                m_projectile_trails[p.id].push_back(
-                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
+                auto& trail = m_projectile_trails[p.id];
+                if (trail.empty()) seedTrail(p, s.snapshot_ns);
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -335,6 +336,35 @@ class Renderer3d final : public Renderer {
                 ++it;
             }
         }
+    }
+
+    // A remote projectile appears mid-flight (the fire event arrives with RTT
+    // delay and the reconstructor catches the position up). Back-extrapolate
+    // from prev_position along velocity so the trail is full from frame one.
+    void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
+        std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
+        std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);
+        int const seed_ticks =
+            std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
+        if (seed_ticks <= 0) return;
+
+        Vec3i const prev = toTrailVec3i(p.prev_position);
+        double const vx = static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
+        double const vy = static_cast<double>(p.velocity.y.numerical_value_in(mm / s));
+        double const vz = static_cast<double>(p.velocity.z.numerical_value_in(mm / s));
+        double const tick_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+
+        auto& trail = m_projectile_trails[p.id];
+        for (int i = seed_ticks; i >= 1; --i) {
+            double const back_s = static_cast<double>(i) * tick_s;
+            trail.push_back(
+                TrailEntry{now_ns - (i + 1) * k_physics_tick_ns,
+                           Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
+                                 prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
+                                 prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
+                           p.kind});
+        }
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -546,8 +576,8 @@ class Renderer3d final : public Renderer {
 
             app::TracerParams const params{
                 radius_mm, radius_mm * app::k_tracer_fill_step_radius_factor,
-                app::k_tracer_max_fill_per_segment, app::k_tracer_head_alpha,
-                app::k_tracer_tail_radius_scale};
+                app::k_tracer_max_fill_per_segment, app::tracerHeadAlphaForProjectile(p.kind),
+                app::tracerTailRadiusScaleForProjectile(p.kind)};
             for (app::TracerSample const& sample : app::buildTracerStreak(
                      path, params, trailWindowNsForProjectile(p.kind), sim_now_ns)) {
                 SDL_FColor streak_color = color;

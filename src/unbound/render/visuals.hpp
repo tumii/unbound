@@ -69,15 +69,15 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
-            return 100'000'000;  // 100ms: dense, short
+            return 100'000'000;
         case ProjectileKind::k_disc:
-            return 250'000'000;  // 250ms
+            return 250'000'000;
         case ProjectileKind::k_test_ball:
-            return 300'000'000;  // 300ms
+            return 300'000'000;
         case ProjectileKind::k_grenade:
-            return 500'000'000;  // 500ms: long arc
+            return 500'000'000;
         case ProjectileKind::k_mortar:
-            return 500'000'000;  // 500ms: long arc
+            return 800'000'000;
     }
     return 300'000'000;
 }

@@ -504,11 +504,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
                     delivered_owners.push_back(ev.owner);
                 }
                 // Send ack back to server.
-                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
-                std::vector<std::byte> ack_dg;
-                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
-                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
-                link.client().send(ack_dg);
+                link.client().send(encodeEventAck(receiver.ackSeq()));
             } else {
                 // Snapshot.
                 WorldState snap =
@@ -529,8 +525,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                std::vector<std::byte> payload(dg.begin() + 1, dg.end());
-                sender.onAck(decodeEventAck(payload));
+                sender.onAck(decodeEventAck(dg));
             } else {
                 server.setInput(ego, deserializePlayerInput(dg));
             }
@@ -588,11 +583,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
                                     .second);
                     delivered_owners.push_back(ev.owner);
                 }
-                std::vector<std::byte> ack_payload = encodeEventAck(receiver.ackSeq());
-                std::vector<std::byte> ack_dg;
-                ack_dg.push_back(static_cast<std::byte>(MessageType::k_event_ack));
-                ack_dg.insert(ack_dg.end(), ack_payload.begin(), ack_payload.end());
-                link.client().send(ack_dg);
+                link.client().send(encodeEventAck(receiver.ackSeq()));
             }
         }
 
@@ -601,8 +592,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
             if (dg.empty()) continue;
             auto const tag = static_cast<std::uint8_t>(dg[0]);
             if (tag == static_cast<std::uint8_t>(MessageType::k_event_ack)) {
-                std::vector<std::byte> payload(dg.begin() + 1, dg.end());
-                sender.onAck(decodeEventAck(payload));
+                sender.onAck(decodeEventAck(dg));
             }
         }
     }
