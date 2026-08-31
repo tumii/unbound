@@ -226,9 +226,11 @@ class Renderer3d final : public Renderer {
         drawPlayerDebugPanel(hud);
         drawPingOverlay(hud);
         drawFpsOverlay(hud);
-        drawStatusBars(hud, m_width, m_height);
-        drawSpeedGauge(hud, m_width, m_height);
-        drawWeaponHud(hud, m_width, m_height);
+        if (playing && (s.ego_has_body || s.follow_active)) {
+            drawStatusBars(hud, m_width, m_height);
+            drawSpeedGauge(hud, m_width, m_height);
+            drawWeaponHud(hud, m_width, m_height);
+        }
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
             !spawn_preview) {
@@ -529,22 +531,25 @@ class Renderer3d final : public Renderer {
         // by drawMapSelectPreviewOverlay, alongside the other spawn markers) --
         // see that function's comment for why.
 
-        m_gpu->renderFrame(SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
-                           [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                               m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
-                               m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
-                               m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z,
-                                                   map_select);
-                               // Zone overlay: drawn after the terrain and
-                               // structures it must cover, before the markers.
-                               // Gated to the map-select camera here too -- the
-                               // pass ignores depth, so it may never run in a
-                               // gameplay view.
-                               if (map_select && s.show_spawn_zones) {
-                                   m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team);
-                               }
-                               m_entity->render(cmd, pass);
-                           });
+        std::vector<std::uint8_t> screenshot_buf;
+        bool const want_screenshot = m_screenshot_requested;
+        m_screenshot_requested = false;
+        m_gpu->renderFrame(
+            SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
+            [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+                m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
+                m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
+                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
+                if (map_select && s.show_spawn_zones) {
+                    m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team);
+                }
+                m_entity->render(cmd, pass);
+            },
+            want_screenshot ? &screenshot_buf : nullptr);
+        if (!screenshot_buf.empty()) {
+            m_screenshot_result = std::make_unique<unbound::ScreenshotPixels>(
+                unbound::ScreenshotPixels{std::move(screenshot_buf), m_width, m_height});
+        }
     }
 
     void drawProjectiles(FrameScene const& s) {

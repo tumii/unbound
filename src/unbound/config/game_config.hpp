@@ -185,6 +185,10 @@ struct GameConfig {
     Binding bind_chat{"Y", ""};
     // The same input, addressed to your own team only.
     Binding bind_chat_team{"U", ""};
+    Binding bind_screenshot{"PrintScreen", ""};
+
+    // -- Screenshots --
+    std::string screenshot_dir = "screenshots";
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown

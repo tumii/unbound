@@ -78,6 +78,9 @@ MODULE.bazel.lock
 # Convenience symlink to the built game binary (see ./play)
 /play
 
+# Screenshots
+screenshots/
+
 # Dear ImGui runtime layout cache
 imgui.ini
 

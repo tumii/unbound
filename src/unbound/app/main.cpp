@@ -29,6 +29,7 @@
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
+#include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/spawn_marker.hpp"
@@ -186,6 +187,7 @@ int main(int argc, char** argv) {
     SDL_Scancode map_keys[2];
     SDL_Scancode chat_keys[2];
     SDL_Scancode chat_team_keys[2];
+    SDL_Scancode screenshot_keys[2];
     auto const apply_bindings = [&] {
         resolveAction(config.bind_move_left, &bindings.move_left);
         resolveAction(config.bind_move_right, &bindings.move_right);
@@ -208,6 +210,7 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_map, map_keys);
         resolveBinding(config.bind_chat, chat_keys);
         resolveBinding(config.bind_chat_team, chat_team_keys);
+        resolveBinding(config.bind_screenshot, screenshot_keys);
     };
     apply_bindings();
     constexpr unbound::WeaponType k_weapon_slots[5] = {
@@ -475,9 +478,11 @@ int main(int argc, char** argv) {
     std::int64_t snapshot_arrival_ns = -1;
     std::int64_t last_snapshot_ns = -1;
 
-    // Every session starts in the map overview as a bodiless spectator: the
-    // join funnel (team -> loadout -> spawn point) is what leaves this screen.
-    unbound::AppMode app_mode = unbound::AppMode::k_birds_eye_select_spawn;
+    // A joiner waits for the server's session announcement before showing the
+    // map; every other mode starts in the bird's-eye picker directly.
+    unbound::AppMode app_mode = net.mode == NetMode::k_client
+                                    ? unbound::AppMode::k_connecting
+                                    : unbound::AppMode::k_birds_eye_select_spawn;
     // The in-game settings menu (bind_open_menu, default Escape): modal --
     // gameplay input and mouselook capture are suppressed while open (see
     // apply_mouse_mode and the input-sampling block below).
@@ -1044,6 +1049,7 @@ int main(int argc, char** argv) {
                         unbound::platform::resolveRuntimePath(announced.map_name);
                     map = unbound::loadMap(new_path);
                     current_map_name = announced.map_name;
+                    renderer.reset();
                     renderer = make_renderer(render3d);
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
@@ -1051,6 +1057,9 @@ int main(int argc, char** argv) {
                     std::printf("[session] failed to load server map '%s': %s\n",
                                 announced.map_name.c_str(), e.what());
                 }
+            }
+            if (app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
+                app_mode = unbound::AppMode::k_birds_eye_select_spawn;
             }
         }
 
@@ -1119,6 +1128,10 @@ int main(int argc, char** argv) {
                 }
                 apply_mouse_mode();
             }
+            if (event.type == SDL_EVENT_KEY_DOWN &&
+                matchesBinding(event.key.scancode, screenshot_keys)) {
+                renderer->requestScreenshot();
+            }
             // bind_respawn (default K): DIE AND RE-PICK. It kills whatever body
             // it finds -- server-authoritatively, through the same death path
             // any weapon takes (SuicideRequest) -- and opens the map/spawn
@@ -1129,7 +1142,8 @@ int main(int argc, char** argv) {
             // countdown, already on the map screen) by construction: the
             // reopen is unconditional, not gated on app_mode (see
             // reopen_funnel_screen above).
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 reopen_funnel_screen(unbound::app::respawnKeyReopen(join_funnel.has_body));
             }
@@ -1235,7 +1249,8 @@ int main(int argc, char** argv) {
             // still reads k_playing there for the spectator cameras' unrelated
             // sake. That collision is exactly what used to leave a watcher
             // with no working way back into the funnel.
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 unbound::app::funnelInputLive(join_funnel,
                                               app_mode != unbound::AppMode::k_playing)) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
@@ -1298,7 +1313,8 @@ int main(int argc, char** argv) {
             }
             if (!config_menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
-                    app_mode != unbound::AppMode::k_playing) {
+                    app_mode != unbound::AppMode::k_playing &&
+                    app_mode != unbound::AppMode::k_connecting) {
                     // Cancel the map selection. Map-edit (alive) cancels back to
                     // play harmlessly; a real respawn pick simply reopens on the
                     // next death check if the ego is still dead.
@@ -1585,6 +1601,7 @@ int main(int argc, char** argv) {
         // keeps the map-select view during its countdown instead.
         bool const spawn_preview = respawn_fire_at_ns >= 0 && renderer->supportsMouselook();
         bool const playing = app_mode == unbound::AppMode::k_playing;
+        bool const connecting = app_mode == unbound::AppMode::k_connecting;
         // The refusal belongs to one visit to the picker: back in play, it is
         // spent -- reopening the map must not greet the player with it.
         if (playing) spawn_pick_refused = false;
@@ -1594,12 +1611,33 @@ int main(int argc, char** argv) {
         // HUD + world and runs ImGui::Render internally. ---
         renderer->beginFrame();
 
+        if (connecting) {
+            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) * 0.5f,
+                                           static_cast<float>(window_height) * 0.5f),
+                                    ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+            ImGui::Begin("Connecting", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+            ImGui::Text("Connecting to %s:%u ...", net.host_address.c_str(), net.port);
+            ImGui::End();
+        }
+
         // The modal settings menu, drawn before the HUD so it always sits on
         // top. A domain LOAD that touches `input` re-applies bindings
         // immediately, same as a capture-widget rebind above; closing via
         // the window's X (menu_was_open flips false here, not via the
         // bind_open_menu handler) still needs apply_mouse_mode to restore
         // mouselook capture.
+        if (config_menu.open) {
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+            ImGui::Begin("##menu_dim", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 120));
+            ImGui::End();
+        }
         bool const menu_was_open = config_menu.open;
         if (unbound::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
@@ -1723,7 +1761,7 @@ int main(int argc, char** argv) {
         // HUD widget never shows at the same time as this (map_select only),
         // so there's no collision. `loadout_panel_shown`/`loadout_panel_height_px`
         // feed the join prompt's own stacking decision below.
-        bool const loadout_panel_shown = !config_menu.open && !playing;
+        bool const loadout_panel_shown = !config_menu.open && !playing && !connecting;
         float loadout_panel_height_px = 0.0f;
         if (loadout_panel_shown) {
             ImGui::SetNextWindowPos(
@@ -1821,7 +1859,7 @@ int main(int argc, char** argv) {
         // resolves to a show-false prompt and draws nothing; a countdown
         // already owns the screen with its own message, so the spawn step's
         // prompt stands down once the spawn is confirmed.
-        if (!config_menu.open && respawn_fire_at_ns < 0) {
+        if (!config_menu.open && !connecting && respawn_fire_at_ns < 0) {
             float const join_prompt_anchor_y = unbound::app::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
@@ -1837,7 +1875,7 @@ int main(int argc, char** argv) {
         // (k_birds_eye_select_direction), else the remembered spawn (same
         // rule as Enter/bind_respawn's second press). Disabled with nothing
         // to confirm (fresh install, never spawned yet, and nothing picked).
-        if (!config_menu.open && !playing && respawn_fire_at_ns < 0) {
+        if (!config_menu.open && !playing && !connecting && respawn_fire_at_ns < 0) {
             std::optional<unbound::Slice> current_selection;
             if (app_mode == unbound::AppMode::k_birds_eye_select_direction) {
                 std::optional<unbound::Vec3d> const cursor_world = pick_world(mouse_x, mouse_y);
@@ -2012,7 +2050,7 @@ int main(int argc, char** argv) {
         // picked is what decides which of them are the player's own (the
         // server's selectSpawn answers to that same team), falling back to the
         // authoritative snapshot's team for a mid-life re-pick.
-        scene.show_spawn_zones = !playing && !map.spawn_zones.empty();
+        scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
         scene.spawn_zone_team = picking_team();
 
         // Spawn markers: every OTHER player's server-synced spawn (their ghost
@@ -2172,6 +2210,10 @@ int main(int argc, char** argv) {
         }
 
         renderer->drawFrame(scene, hud_state);
+
+        if (auto shot = renderer->takeScreenshot()) {
+            unbound::app::saveScreenshot(*shot, config.screenshot_dir);
+        }
 
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
         if (frame_elapsed < min_frame_duration) {

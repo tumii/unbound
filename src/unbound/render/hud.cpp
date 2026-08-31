@@ -137,7 +137,8 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
             } else if (hud_state.app_mode == AppMode::k_birds_eye_select_direction) {
                 ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
             }
-            if (hud_state.app_mode != AppMode::k_playing) {
+            if (hud_state.app_mode != AppMode::k_playing &&
+                hud_state.app_mode != AppMode::k_connecting) {
                 std::string_view const pending_suit_name =
                     nameForSuitType(hud_state.pending_suit_type);
                 ImGui::TextColored(

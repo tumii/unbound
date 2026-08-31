@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 // The 3D render path's GPU backend. Owns an SDL_GPUDevice (Vulkan/SPIR-V on
 // Linux), claims the app window, a window-sized depth texture, and drives the
@@ -53,7 +54,11 @@ class GpuContext {
     // (minimized window) is skipped gracefully -- the acquired command buffer
     // is still submitted. `clear_color` channels are 0..1. The depth texture is
     // recreated lazily if the swapchain size no longer matches it.
-    void renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw = {});
+    // If `screenshot_out` is non-null, captures the frame as RGBA pixels (R at
+    // byte 0, alpha forced to 255) into that vector (resized to w*h*4) via an
+    // intermediate render target + GPU download. The frame still presents.
+    void renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw = {},
+                     std::vector<std::uint8_t>* screenshot_out = nullptr);
 
     [[nodiscard]] SDL_GPUDevice* device() const { return m_device; }
     // The swapchain color format scene pipelines must target.
@@ -64,12 +69,16 @@ class GpuContext {
     // size mismatch (the window is non-resizable today, but the swapchain can
     // still report a differing size -- don't crash). Returns false on failure.
     bool ensureDepthTexture(std::uint32_t width, std::uint32_t height);
+    bool ensureScreenshotTexture(std::uint32_t width, std::uint32_t height);
 
     SDL_Window* m_window = nullptr;
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUTexture* m_depth_texture = nullptr;
     std::uint32_t m_depth_width = 0;
     std::uint32_t m_depth_height = 0;
+    SDL_GPUTexture* m_screenshot_texture = nullptr;
+    std::uint32_t m_screenshot_width = 0;
+    std::uint32_t m_screenshot_height = 0;
 };
 
 }  // namespace unbound::render3d
