@@ -1334,6 +1334,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // if so, reload it here and use the reloaded copy for the GameClient.
     std::optional<GameMap> reloaded_map;
     GameMap const* active_map = map;
+    std::string loaded_map_name = initial_map_name;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -1346,11 +1347,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         session_info_buffer->publish(
             SessionInfo{!info.constraint.clamped(), info.respawn_delay_s, info.map_name});
         if (client) client->setConstraintOverride(info.constraint);
-        if (!info.map_name.empty() && info.map_name != initial_map_name && !reloaded_map) {
+        if (!info.map_name.empty() && info.map_name != loaded_map_name) {
             try {
                 std::string const path = platform::resolveRuntimePath(info.map_name);
                 reloaded_map = loadMap(path);
                 active_map = &*reloaded_map;
+                loaded_map_name = info.map_name;
                 std::printf("[net] server map '%s' -- loaded\n", info.map_name.c_str());
             } catch (std::exception const& e) {
                 std::printf("[net] server map '%s' -- failed to load: %s\n", info.map_name.c_str(),

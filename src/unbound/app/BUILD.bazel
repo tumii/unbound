@@ -539,6 +539,16 @@ cc_test(
     ],
 )
 
+cc_library(
+    name = "screenshot_writer",
+    srcs = ["screenshot_writer.cpp"],
+    hdrs = ["screenshot_writer.hpp"],
+    deps = [
+        "//src/unbound/render_api",
+        "//third_party/sdl3",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render_api Renderer. It names
 # ONLY the interface (render_api) + the select()ed concrete backend(s) -- never
@@ -562,6 +572,7 @@ cc_binary(
         ":cli_args",
         ":launch",
         ":mouselook_pitch",
+        ":screenshot_writer",
         ":session",
         ":sim_input_gate",
         ":spawn_marker",

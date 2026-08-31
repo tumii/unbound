@@ -14,6 +14,7 @@ cc_library(
     name = "render_api",
     hdrs = [
         "renderer.hpp",
+        "screenshot.hpp",
         "view_state.hpp",
     ],
     visibility = ["//visibility:public"],

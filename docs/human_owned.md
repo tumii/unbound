@@ -6,16 +6,6 @@ If issues are done, they will be marked as done in ISSUES and a human will remov
 For each of the multi-bulletpoint tasks, first start a planner (Opus) to generate a PLAN- .md.
 This plan is then to be implemented by a cheaper model (preferably Sonnet5, if tasks is complex try Opus4.6) and reviewed by an Opus agent (or you, if you are Opus).
 
-- add task (this one can be done in addition to the single task you should usually schedule) for one simple agent to scour every single line of code with the following simple set of instructions
-  - read every function
-  - make sure it does not use pointers if not strictly necessary (prefer references or optionals)
-  - add doxygen-style comments.
-  - Comments must be short and concise
-  - Take special care to add @pre preconditions if the function has some assumptions
-  - make sure all internal comments are pruned to a functional minimum, do refactors only if they are guaranteed to not have functional changes, but do them if they improve readability without comments
-  - use pragma once instead of custom include guards
-  - make sure no test tests a pinned fixed value (we do not want to pin a value, but make sure a function works, so a getter shall just be tested to get a value, maybe the exact value we put in with a setter, but never test any constants, this is just noise)
-
 - add weapon-model mockups
   - blue box for disc launcher, yellow box for chaingun, red box for test-ball launcher etc.
   - they are only a rectangular box, but held below the ego vision such that they render also in ego view.
@@ -52,3 +42,13 @@ This plan is then to be implemented by a cheaper model (preferably Sonnet5, if t
   - there shall be a default color for everything (like teams, weapons, player set their own colors via config,...) but there shall also be the option to override them locally via config.
   - make sure that it is possible, to e.g., config all enemies to always be painted red and all enemy projectiles always have certain colors (rather than their canonical blue, orange, green,...)
   - add option to config to overwrite enemy and friendly colors.
+
+- on hold: add task (this one can be done in addition to the single task you should usually schedule) for one simple agent to scour every single line of code with the following simple set of instructions
+  - read every function
+  - make sure it does not use pointers if not strictly necessary (prefer references or optionals)
+  - add doxygen-style comments.
+  - Comments must be short and concise
+  - Take special care to add @pre preconditions if the function has some assumptions
+  - make sure all internal comments are pruned to a functional minimum, do refactors only if they are guaranteed to not have functional changes, but do them if they improve readability without comments
+  - use pragma once instead of custom include guards
+  - make sure no test tests a pinned fixed value (we do not want to pin a value, but make sure a function works, so a getter shall just be tested to get a value, maybe the exact value we put in with a setter, but never test any constants, this is just noise)

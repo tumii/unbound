@@ -64,8 +64,8 @@ and hard rules that matter to the maintainer.
 - **Naming** (clang-tidy): functions `camelBack`; types `CamelCase`; variables/
   params `snake_case`; constants `k_snake_case`; private members `m_snake_case`.
 - **Verification:** unit tests (gtest `*_test.cc`) are the safety net — add/adjust
-  them with logic changes. Do **not** self-verify visual/gameplay changes by
-  launching the binary or screenshotting; ask the user to playtest.
+  them with logic changes. Use the game's built-in screenshot key
+  (`bind_screenshot`, default PrintScreen) to capture visual state for review.
 - **Tuning constants** (balance numbers) are hand-edited between sessions —
   never silently revert one; check for stale test pins when touching nearby.
 - **Data, one source of truth.** Values shown in UI/tools (suit stats, etc.)

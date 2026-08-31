@@ -19,6 +19,7 @@ namespace unbound {
 // gates which keys/clicks do what and which view (playing vs. the
 // bird's-eye respawn picker) is drawn.
 enum class AppMode {
+    k_connecting,  // joiner waiting for the server's session announcement
     k_playing,
     k_birds_eye_select_spawn,      // bird's-eye view shown, waiting for the first click
     k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click

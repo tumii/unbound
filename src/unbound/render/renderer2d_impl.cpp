@@ -128,9 +128,11 @@ class Renderer2d final : public Renderer {
         drawPlayerDebugPanel(hud);
         drawPingOverlay(hud);
         drawFpsOverlay(hud);
-        drawStatusBars(hud, m_width, m_height);
-        drawSpeedGauge(hud, m_width, m_height);
-        drawWeaponHud(hud, m_width, m_height);
+        if (playing && (s.ego_has_body || s.follow_active)) {
+            drawStatusBars(hud, m_width, m_height);
+            drawSpeedGauge(hud, m_width, m_height);
+            drawWeaponHud(hud, m_width, m_height);
+        }
         if (s.show_hit_marker) app::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
         app::drawMatchHud(s.match, m_width, m_height);
@@ -171,6 +173,24 @@ class Renderer2d final : public Renderer {
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+        if (m_screenshot_requested) {
+            m_screenshot_requested = false;
+            SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
+            if (surface) {
+                SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+                if (rgba) {
+                    auto* src = static_cast<std::uint8_t const*>(rgba->pixels);
+                    int const bytes = rgba->h * rgba->pitch;
+                    // Force alpha to 255.
+                    std::vector<std::uint8_t> px(src, src + bytes);
+                    for (int i = 3; i < bytes; i += 4) px[static_cast<std::size_t>(i)] = 255;
+                    m_screenshot_result = std::make_unique<unbound::ScreenshotPixels>(
+                        unbound::ScreenshotPixels{std::move(px), rgba->w, rgba->h});
+                    SDL_DestroySurface(rgba);
+                }
+                SDL_DestroySurface(surface);
+            }
+        }
         SDL_RenderPresent(m_renderer);
     }
 

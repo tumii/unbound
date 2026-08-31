@@ -32,6 +32,7 @@ Two mechanisms exist:
 | Open map while alive | `bind_map` | M |
 | Chat (all) | `bind_chat` | Y |
 | Chat (team) | `bind_chat_team` | U |
+| Screenshot | `bind_screenshot` | PrintScreen |
 
 ## Hard-coded (`app/main.cpp`)
 

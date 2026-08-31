@@ -10,6 +10,7 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render_api/screenshot.hpp"
 #include "src/unbound/render_api/view_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -169,6 +170,9 @@ class Renderer {
    public:
     virtual ~Renderer() = default;
 
+    void requestScreenshot() { m_screenshot_requested = true; }
+    ScreenshotPtr takeScreenshot() { return std::move(m_screenshot_result); }
+
     // True only for a backend that has the 3D mouselook cameras. The shell
     // gates the third/first-person view toggles on this.
     [[nodiscard]] virtual bool supportsMouselook() const = 0;
@@ -213,6 +217,10 @@ class Renderer {
 
     // Drop the presentation-only motion/projectile trail history (on respawn).
     virtual void clearTrails() = 0;
+
+   protected:
+    bool m_screenshot_requested = false;
+    ScreenshotPtr m_screenshot_result;
 };
 
 // Backend factories. Each is DEFINED only in its own backend library, so a

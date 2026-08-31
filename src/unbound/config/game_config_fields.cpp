@@ -74,6 +74,9 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"bind_map", ConfigSection::k_input, BindingField{&GameConfig::bind_map}},
         {"bind_chat", ConfigSection::k_input, BindingField{&GameConfig::bind_chat}},
         {"bind_chat_team", ConfigSection::k_input, BindingField{&GameConfig::bind_chat_team}},
+        {"bind_screenshot", ConfigSection::k_input, BindingField{&GameConfig::bind_screenshot}},
+
+        {"screenshot_dir", ConfigSection::k_graphics, StringField{&GameConfig::screenshot_dir}},
     };
     return k_table;
 }
