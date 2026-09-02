@@ -980,6 +980,171 @@ TEST(WallRideSteeringTest, NoDirectionRideParksOnAPlumbWall) {
     EXPECT_LT(a.energy, energy0);
 }
 
+namespace {
+
+// Parks a rider from `vy_mm_s` for `ticks`, reporting the tick it first
+// settles under twice the rest threshold (-1 if it never does within `ticks`)
+// and the total distance travelled along the face while settling.
+struct ParkRun {
+    int settle_tick = -1;
+    double travelled_mm = 0.0;
+    bool held = true;
+};
+
+ParkRun parkFromVy(double vy_mm_s, int ticks) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(vy_mm_s);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    double const y0 = a.position.y.numerical_value_in(mm);
+    double const z0 = a.position.z.numerical_value_in(mm);
+    double const settle_speed = 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s);
+    ParkRun r;
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        if (!a.structure_supported) {
+            r.held = false;
+            break;
+        }
+        if (r.settle_tick < 0 && rideSpeedMmS(a) < settle_speed) r.settle_tick = t;
+    }
+    r.travelled_mm = std::abs(a.position.y.numerical_value_in(mm) - y0) +
+                     std::abs(a.position.z.numerical_value_in(mm) - z0);
+    return r;
+}
+
+}  // namespace
+
+// S2 of PLAN-attach-contact: parking from ski speed (16 m/s) settles within
+// the same tick and travel bounds S1 pins for a jog (3 m/s), and the settle
+// distance grows only sub-linearly with impact speed -- a grab is "about a
+// metre", never a slide down the whole wall.
+TEST(WallRideSteeringTest, ParkFromSkiSpeedSettlesSubLinearlyFartherThanFromAJog) {
+    ParkRun const jog = parkFromVy(3000.0, 100);
+    ParkRun const ski = parkFromVy(16000.0, 100);
+    ASSERT_TRUE(jog.held);
+    ASSERT_TRUE(ski.held);
+    EXPECT_LT(ski.travelled_mm, 2500.0);
+    EXPECT_LT(ski.travelled_mm / jog.travelled_mm, 16.0 / 3.0);
+    ASSERT_GE(jog.settle_tick, 0) << "jog never settled within the run";
+    ASSERT_GE(ski.settle_tick, 0) << "ski-speed park never settled within the run";
+    EXPECT_LT(jog.settle_tick, 60);
+    EXPECT_LT(ski.settle_tick, 60);
+}
+
+// S3 of PLAN-attach-contact: a body already at rest against a plumb wall
+// stays there while energy lasts -- a resting body still accrues gravity's
+// per-tick tangential nudge, which the grip's static Coulomb term zeroes
+// every tick -- and pays for holding continuously.
+TEST(WallRideSteeringTest, RestingRideHoldsPositionAndDrainsEnergyEveryTick) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(0.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    double const z0 = a.position.z.numerical_value_in(mm);
+    for (int t = 0; t < 100; ++t) {
+        in.timestamp = a.timestamp;
+        std::int32_t const energy_before = a.energy;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+        if (energy_before > 0) EXPECT_LT(a.energy, energy_before) << "tick " << t;
+    }
+    EXPECT_NEAR(a.position.z.numerical_value_in(mm), z0, 5.0);
+}
+
+// S4 of PLAN-attach-contact: once the pool funding the grip empties, the same
+// resting ride starts sliding under tangential gravity like an unfunded one.
+TEST(WallRideSteeringTest, RestingRideEmptiesThenSlides) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(0.0);
+    a.energy = 50;  // a small pool, so it empties within the run
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    int depleted_tick = -1;
+    for (int t = 0; t < 200 && depleted_tick < 0; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+        if (a.energy == 0) depleted_tick = t;
+    }
+    ASSERT_GE(depleted_tick, 0) << "energy never reached zero";
+    double const z_at_depletion = a.position.z.numerical_value_in(mm);
+    int const follow_ticks = 40;
+    for (int t = 0; t < follow_ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+    }
+    double const fell_mm = z_at_depletion - a.position.z.numerical_value_in(mm);
+    double const t_s = follow_ticks * k_physics_tick.numerical_value_in(s);
+    double const bound = 0.4 * 0.5 * k_gravity.numerical_value_in(mm / (s * s)) * t_s * t_s;
+    EXPECT_GT(fell_mm, bound);
+}
+
+// S5 of PLAN-attach-contact: at zero energy the grip never engages at all --
+// the ride is the same plain slide under full tangential gravity as
+// NoDirectionWallRideFallsUnderFullTangentialGravity (surface_contact_test.cc),
+// which keeps passing unmodified.
+TEST(WallRideSteeringTest, ZeroEnergyNeverGripsAndFallsUnderTangentialGravity) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(3000.0);
+    a.energy = 0;
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    double const z0 = a.position.z.numerical_value_in(mm);
+    int const ticks = 40;
+    for (int t = 0; t < ticks; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        a.energy = 0;  // no jets/energy: keep the grip gate closed the whole run
+    }
+    ASSERT_TRUE(a.structure_supported);  // still riding the wall, just falling on it
+    double const g = k_gravity.numerical_value_in(mm / (s * s));
+    double const t_s = ticks * k_physics_tick.numerical_value_in(s);
+    double const free_fall = 0.5 * g * t_s * t_s;
+    EXPECT_NEAR(z0 - a.position.z.numerical_value_in(mm), free_fall, 0.15 * free_fall);
+    EXPECT_LT(a.velocity.z.numerical_value_in(mm / s), -0.85 * g * t_s);
+}
+
+// Determinism: the S2 (ski-speed park) run reproduces bit-for-bit from
+// identical initial state and inputs -- the grip brake is as pure a function
+// of (state, input, map) as the rest of step().
+TEST(WallRideSteeringTest, GripBrakeParkIsDeterministic) {
+    auto run_park_from_ski_speed = []() {
+        GameMap const map = makeWallMap();
+        PlayerState a = attachedWallRider(16000.0);
+        PlayerInputState in;
+        in.ski_key_held = true;
+        in.view_yaw = k_yaw_plus_y_wall;
+        for (int t = 0; t < 100; ++t) {
+            in.timestamp = a.timestamp;
+            a = step(a, in, map, LightSuit{}, freeHeading());
+        }
+        return a;
+    };
+    PlayerState const first = run_park_from_ski_speed();
+    PlayerState const second = run_park_from_ski_speed();
+    EXPECT_EQ(first.position.x.numerical_value_in(mm), second.position.x.numerical_value_in(mm));
+    EXPECT_EQ(first.position.y.numerical_value_in(mm), second.position.y.numerical_value_in(mm));
+    EXPECT_EQ(first.position.z.numerical_value_in(mm), second.position.z.numerical_value_in(mm));
+    EXPECT_EQ(first.velocity.x.numerical_value_in(mm / s),
+              second.velocity.x.numerical_value_in(mm / s));
+    EXPECT_EQ(first.velocity.y.numerical_value_in(mm / s),
+              second.velocity.y.numerical_value_in(mm / s));
+    EXPECT_EQ(first.velocity.z.numerical_value_in(mm / s),
+              second.velocity.z.numerical_value_in(mm / s));
+    EXPECT_EQ(first.energy, second.energy);
+    EXPECT_EQ(first.edge_hold_drain_millis, second.edge_hold_drain_millis);
+    EXPECT_EQ(first.structure_supported, second.structure_supported);
+    EXPECT_EQ(first.attach_normal.x, second.attach_normal.x);
+    EXPECT_EQ(first.attach_normal.y, second.attach_normal.y);
+    EXPECT_EQ(first.attach_normal.z, second.attach_normal.z);
+}
+
 // The spec's central example, now reachable: forward/back alone (no left/
 // right) engages the ride line too, at the roll-corrected horizontal
 // baseline -- so holding W across a plumb wall commits to a horizontal line,
@@ -1685,6 +1850,148 @@ TEST(RequiredAttachPullTest, ConvexCrestExceedsTheBudgetAtSpeed) {
     Vec3<Speed> const fast{20000.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
     EXPECT_LT(requiredAttachPull(slow, from, to), k_attach_adhesion_max);
     EXPECT_GT(requiredAttachPull(fast, from, to), k_attach_adhesion_max);
+}
+
+// --- gripNormalLoad: the clamp's normal load from the pull the face demands.
+// ---
+
+TEST(GripNormalLoadTest, CompressionAtOrBeyondThePreloadBearsNothing) {
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-2.0 * k_attach_grip_preload));
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-1.0 * k_attach_grip_preload));
+}
+
+TEST(GripNormalLoadTest, ZeroPullBearsExactlyThePreload) {
+    EXPECT_QUANTITY_EQ(k_attach_grip_preload, gripNormalLoad(0.0 * mm / (s * s)));
+}
+
+TEST(GripNormalLoadTest, TensionAddsOnTopOfThePreload) {
+    Acceleration const pull = 3000.0 * mm / (s * s);
+    EXPECT_QUANTITY_EQ(k_attach_grip_preload + pull, gripNormalLoad(pull));
+}
+
+TEST(GripNormalLoadTest, MonotonicNonDecreasingAcrossASweepOfPulls) {
+    Acceleration prev_load = gripNormalLoad(-3.0 * k_attach_grip_preload);
+    for (double frac = -2.5; frac <= 2.0; frac += 0.25) {
+        Acceleration const load = gripNormalLoad(frac * k_attach_grip_preload);
+        EXPECT_GE(load, prev_load);
+        prev_load = load;
+    }
+}
+
+// --- applyGripBrake: one tick of the grip's Coulomb + quadratic-drag brake,
+// pinned directly against a plumb wall's outward normal. ---
+
+TEST(ApplyGripBrakeTest, BelowRestThresholdLeavesVelocityUnchangedAndExertsNothing) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const v{0.0 * mm / s, 3.0 * mm / s, 0.0 * mm / s};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
+    EXPECT_QUANTITY_EQ(v.x, out.x);
+    EXPECT_QUANTITY_EQ(v.y, out.y);
+    EXPECT_QUANTITY_EQ(v.z, out.z);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), exerted);
+}
+
+TEST(ApplyGripBrakeTest, ZeroNormalLoadRemovesNothing) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, 0.0 * mm / s};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, 0.0 * mm / (s * s), &exerted);
+    EXPECT_QUANTITY_EQ(v.y, out.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), exerted);
+}
+
+TEST(ApplyGripBrakeTest, PartialBrakeShrinksTangentialSpeedKeepingDirectionAndNormal) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, -3000.0 * mm / s};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
+    Speed const in_speed = magnitude(v);
+    Speed const out_speed = magnitude(out);
+    EXPECT_LT(out_speed, in_speed);
+    // Direction preserved: the y/z ratio is unchanged.
+    EXPECT_NEAR(out.y.numerical_value_in(mm / s) / out.z.numerical_value_in(mm / s),
+                v.y.numerical_value_in(mm / s) / v.z.numerical_value_in(mm / s), 1e-6);
+    EXPECT_QUANTITY_EQ(v.x, out.x);  // normal component untouched
+    EXPECT_GT(exerted, 0.0 * mm / (s * s));
+    EXPECT_QUANTITY_NEAR(in_speed - out_speed, exerted * k_physics_tick, 1.0 * mm / s);
+}
+
+TEST(ApplyGripBrakeTest, FullStopWhenTheBrakeExceedsTheTangentialSpeed) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const v{0.0 * mm / s, 50.0 * mm / s, 0.0 * mm / s};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
+    EXPECT_QUANTITY_NEAR(0.0 * mm / s, out.y, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(0.0 * mm / s, out.z, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(50.0 * mm / s, exerted * k_physics_tick, 1.0 * mm / s);
+}
+
+namespace {
+Speed removedSpeed(Acceleration load, Vec3<Speed> const& v) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, load, &exerted);
+    return magnitude(v) - magnitude(out);
+}
+}  // namespace
+
+TEST(ApplyGripBrakeTest, MoreLoadNeverRemovesLessSpeed) {
+    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, -3000.0 * mm / s};
+    EXPECT_GE(removedSpeed(k_attach_grip_preload, v), removedSpeed(k_attach_grip_preload * 0.5, v));
+}
+
+TEST(ApplyGripBrakeTest, MoreTangentialSpeedNeverRemovesLessSpeed) {
+    Vec3<Speed> const fast{0.0 * mm / s, 16000.0 * mm / s, 0.0 * mm / s};
+    Vec3<Speed> const slow{0.0 * mm / s, 3000.0 * mm / s, 0.0 * mm / s};
+    EXPECT_GE(removedSpeed(k_attach_grip_preload, fast), removedSpeed(k_attach_grip_preload, slow));
+}
+
+TEST(ApplyGripBrakeTest, NormalComponentPassesThroughExactly) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    Vec3<Speed> const v{-2000.0 * mm / s, 9000.0 * mm / s, 0.0 * mm / s};
+    Acceleration exerted{};
+    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
+    EXPECT_QUANTITY_EQ(-2000.0 * mm / s, out.x);
+}
+
+// --- Smoke: the grip brake and its zero-energy gate, exercised end to end
+// through stepWorld -- the entry point the app actually calls. ---
+
+TEST(SmokeTest, StepWorldParksAFundedRiderAndLetsAnUnfundedOneSlide) {
+    GameMap const map = makeWallMap();
+    auto one_agent_world = [&](std::int32_t energy) {
+        WorldState w;
+        w.constraint = freeHeading();
+        PlayerState agent = attachedWallRider(8000.0);
+        agent.energy = energy;
+        w.agents.push_back(agent);
+        return w;
+    };
+    auto tick_once = [&](WorldState const& world) {
+        PlayerInputState in;
+        in.ski_key_held = true;
+        in.view_yaw = k_yaw_plus_y_wall;
+        in.timestamp = world.agents.front().timestamp;
+        WorldInput input;
+        input.agent_inputs.push_back(in);
+        return stepWorld(world, input, map);
+    };
+
+    WorldState funded = one_agent_world(LightSuit::energyMax());
+    for (int t = 0; t < 100; ++t) funded = tick_once(funded);
+    ASSERT_EQ(funded.agents.size(), 1u);
+    PlayerState const& parked = funded.agents.front();
+    EXPECT_TRUE(parked.structure_supported);
+    EXPECT_LT(rideSpeedMmS(parked), 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
+    EXPECT_LT(parked.energy, LightSuit::energyMax());
+
+    WorldState drained = one_agent_world(0);
+    for (int t = 0; t < 100; ++t) drained = tick_once(drained);
+    ASSERT_EQ(drained.agents.size(), 1u);
+    PlayerState const& slid = drained.agents.front();
+    double const g = k_gravity.numerical_value_in(mm / (s * s));
+    EXPECT_LT(slid.velocity.z.numerical_value_in(mm / s), -0.5 * g * 1.0);
 }
 
 }  // namespace unbound
