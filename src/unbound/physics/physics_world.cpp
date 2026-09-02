@@ -1041,7 +1041,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                             ? std::min(1.0, static_cast<double>(prev.energy) / cost_per_tick)
                             : 1.0;
                     grip_effective_load = normal_load * funded;
+                    // Position correction: this tick's position was already
+                    // integrated with the pre-brake velocity, so subtract the
+                    // equivalent delta here or a parked body creeps g*dt^2 per
+                    // tick with velocity reading zero.
+                    Vec3<Speed> const pre_brake_v = new_v;
                     new_v = applyGripBrake(new_v, face1.normal, grip_effective_load, &grip_exerted);
+                    new_pos = new_pos - (pre_brake_v - new_v) * k_physics_tick;
                 }
                 if (face1.kind == SupportedFaceKind::k_structure) {
                     structure_supported_out = true;
