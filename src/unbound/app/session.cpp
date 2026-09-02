@@ -647,10 +647,12 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                  Vec3i const& local_render_offset_mm, app::BodilessKind bodiless_kind) {
+                  Vec3i const& local_render_offset_mm, app::BodilessKind bodiless_kind,
+                  std::uint8_t server_team) {
     LocalPlayerView local;
     local.bodiless_kind = bodiless_kind;
     local.world_tick = world.tick;
+    local.server_team = server_team;
     std::vector<PlayerState> others;
     for (PlayerState const& agent : world.agents) {
         if (!local.has_body && agent.agent_id == local_agent_id) {
@@ -819,7 +821,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         return k_networked ? client->state() : server.state();
     };
     publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer);
+                 explosion_buffer, Vec3i{}, current_bodiless_kind(), session_team);
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -860,7 +862,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
             publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
-                         projectile_buffer, explosion_buffer, Vec3i{}, current_bodiless_kind());
+                         projectile_buffer, explosion_buffer, Vec3i{}, current_bodiless_kind(),
+                         session_team);
         }
 
         // Movement-mode switch (the view toggle's sim-side half), applied here
@@ -884,6 +887,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             watching_by_choice = team_request.spectate;
             if (team_request.spectate) {
                 server.assignSpectator(k_ego_agent_id);
+            } else if (team_request.auto_pick) {
+                (void)server.assignAutoTeam(k_ego_agent_id);
             } else {
                 (void)server.assignTeam(k_ego_agent_id, team_request.team_id);
             }
@@ -999,7 +1004,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // (and rendered/trailed) at its true impact point first.
         smoother.decay();
         publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, smoother.offsetMm(), current_bodiless_kind());
+                     explosion_buffer, smoother.offsetMm(), current_bodiless_kind(), session_team);
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
         stats_buffer->publish(scoresFromServer(server));
@@ -1150,7 +1155,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer);
+                 explosion_buffer, Vec3i{}, current_bodiless_kind(), host.localTeam());
 
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
@@ -1190,6 +1195,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             watching_by_choice = team_request.spectate;
             if (team_request.spectate) {
                 host.requestLocalSpectate();
+            } else if (team_request.auto_pick) {
+                (void)host.requestLocalAutoTeam();
             } else {
                 (void)host.requestLocalTeam(team_request.team_id);
             }
@@ -1276,7 +1283,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                    &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, Vec3i{}, current_bodiless_kind());
+                     explosion_buffer, Vec3i{}, current_bodiless_kind(), local_team);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -1800,6 +1807,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         link.send(encodeEventAck(event_receiver.ackSeq()));
                         break;
                     }
+                    case MessageType::k_team_assigned:
+                        // The server's answer to our k_auto_team request: the
+                        // team it put us on, learned here because an id-less
+                        // joiner has no roster/stats row to read one from.
+                        session_team = decodeTeamAssigned(datagram).team_id;
+                        break;
                     case MessageType::k_join_refused:
                         // Refused mid-session (a reconnect into a now-full
                         // server): the session is over, so stop rather than
@@ -1899,9 +1912,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_team_request_id = team_request.request_id;
                 watching_by_choice = team_request.spectate;
                 TeamRequestData data;
-                data.kind = team_request.spectate ? TeamRequestKind::k_spectate
-                                                  : TeamRequestKind::k_join_team;
-                data.team_id = team_request.spectate ? 0 : team_request.team_id;
+                data.kind = team_request.spectate    ? TeamRequestKind::k_spectate
+                            : team_request.auto_pick ? TeamRequestKind::k_auto_team
+                                                     : TeamRequestKind::k_join_team;
+                data.team_id =
+                    team_request.spectate || team_request.auto_pick ? 0 : team_request.team_id;
                 reliable.send(encodeTeamRequest(data));
             }
 
@@ -1999,7 +2014,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         own_shots.end());
         smoother.decay();
         publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, smoother.offsetMm(), current_bodiless_kind());
+                     explosion_buffer, smoother.offsetMm(), current_bodiless_kind(), session_team);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the
         // newest applied snapshot's tick, never the predicted one.

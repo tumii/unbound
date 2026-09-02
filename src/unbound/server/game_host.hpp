@@ -84,6 +84,12 @@ class GameHost {
     }
     void requestLocalSpectate() { m_server.assignSpectator(k_ego_agent_id); }
 
+    /// \brief The host's own auto-join, through the same GameServer rule a
+    ///   joiner's k_auto_team request uses; returns the team it lands on.
+    [[nodiscard]] std::uint8_t requestLocalAutoTeam() {
+        return m_server.assignAutoTeam(k_ego_agent_id);
+    }
+
     // The host's own team as the server has it -- k_spectator_team while
     // spectating, which is how the local app learns it has no body by choice.
     [[nodiscard]] std::uint8_t localTeam() const { return m_server.teamOf(k_ego_agent_id); }

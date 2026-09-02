@@ -384,6 +384,26 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // Before its first spawn it has no id yet -- the funnel picks the
             // team first -- so the pick is held until addAgent mints one.
             TeamRequestData const request = decodeTeamRequest(datagram);
+            if (request.kind == TeamRequestKind::k_auto_team) {
+                if (!joiner->agent_id) {
+                    // Reserve against every OTHER id-less joiner's already-
+                    // chosen pending team, so two joiners auto-requesting back
+                    // to back land on different teams even though neither has
+                    // a body (and so no population) yet.
+                    std::vector<std::uint8_t> reserved;
+                    for (Joiner const& other : m_joiners) {
+                        if (&other == joiner || other.agent_id || !other.pending_team) continue;
+                        reserved.push_back(*other.pending_team);
+                    }
+                    std::uint8_t const team = m_server.chooseAutoTeam(reserved);
+                    joiner->pending_team = team;
+                    joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
+                } else {
+                    std::uint8_t const team = m_server.assignAutoTeam(*joiner->agent_id);
+                    joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
+                }
+                break;
+            }
             if (!joiner->agent_id) {
                 joiner->pending_team = request.kind == TeamRequestKind::k_spectate
                                            ? std::optional<std::uint8_t>{}
@@ -435,6 +455,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_chat_line:
         case MessageType::k_match_event:
         case MessageType::k_join_refused:
+        case MessageType::k_team_assigned:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:

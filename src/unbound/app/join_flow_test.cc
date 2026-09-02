@@ -165,6 +165,63 @@ TEST(JoinFlowTest, ASpawnPositionCannotBePickedBeforeATeam) {
     EXPECT_TRUE(canRequestSpawn(funnel)) << "team + loadout -- the click may now start";
 }
 
+// F5 (or the Auto button): no team is picked locally -- the funnel just marks
+// that it is waiting on the server's answer, staying at the team step, and it
+// cancels watching (auto-join is a way IN, not a way to keep watching).
+TEST(JoinFlowTest, RequestAutoTeamMarksPendingAndClearsWatchingWithoutAdvancingTheStage) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    pickWatch(&funnel);
+    ASSERT_EQ(joinStage(funnel), JoinStage::k_watching);
+
+    requestAutoTeam(&funnel);
+    EXPECT_TRUE(funnel.auto_pending);
+    EXPECT_FALSE(funnel.watching);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team) << "still waiting on the server's answer";
+}
+
+// The server's answer only lands while the funnel is actually waiting for
+// one, and only when it names a team this mode has -- a stale spectator
+// sentinel or a teamless 0 in a team mode changes nothing and leaves
+// auto_pending set.
+TEST(JoinFlowTest, AdoptServerTeamOnlyAdoptsAPlayableTeamWhilePending) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+
+    EXPECT_FALSE(adoptServerTeam(&funnel, 2)) << "no auto-join was ever requested";
+    EXPECT_FALSE(funnel.team.has_value());
+
+    requestAutoTeam(&funnel);
+    EXPECT_FALSE(adoptServerTeam(&funnel, k_spectator_team))
+        << "the spectator sentinel never lands as a team";
+    EXPECT_TRUE(funnel.auto_pending) << "still waiting";
+    EXPECT_FALSE(funnel.team.has_value());
+
+    EXPECT_FALSE(adoptServerTeam(&funnel, 0)) << "team 0 is not playable in a team mode";
+    EXPECT_TRUE(funnel.auto_pending);
+
+    EXPECT_TRUE(adoptServerTeam(&funnel, 2));
+    EXPECT_EQ(funnel.team, std::uint8_t{2});
+    EXPECT_FALSE(funnel.auto_pending);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+// Adopting a DIFFERENT team than one already picked is a switch, exactly like
+// a manual pickTeam: any body standing is destroyed and the funnel rewinds.
+TEST(JoinFlowTest, AdoptServerTeamDestroysTheBodyOnASwitchLikeAManualPick) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    ASSERT_TRUE(pickTeam(&funnel, 1));
+    confirmLoadout(&funnel);
+    funnel.has_body = true;
+    ASSERT_EQ(joinStage(funnel), JoinStage::k_playing);
+
+    requestAutoTeam(&funnel);
+    ASSERT_TRUE(adoptServerTeam(&funnel, 2));
+    EXPECT_FALSE(funnel.has_body) << "switching team destroys the body, like pickTeam";
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
 // The funnel's own input (team/suit keys, F8) must answer while a watcher
 // looks at ITS OWN screen, not just the map screen -- the funnel's prompt
 // promises "F1-F4 to join in whenever you want" and that promise must hold
