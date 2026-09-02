@@ -314,6 +314,52 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     }
 }
 
+// The single-input wire pair (serializePlayerInput/deserializePlayerInput,
+// used for the per-connection input message) round-trips every command field
+// PLAN-keymapping added, including the negative thrust_z branch.
+TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
+    PlayerInputState in;
+    in.timestamp = tickFromNanos(555'000'000);
+    in.move_left = true;
+    in.move_right = false;
+    in.move_forward = true;
+    in.move_back = false;
+    in.jet_held = true;
+    in.thrust_z = -1;
+    in.jump_pressed = true;
+    in.ski_held = true;
+    in.attach_held = true;
+    in.dash_pressed = true;
+    in.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
+    in.fire_held = true;
+    in.fire_pressed = true;
+    in.desired_weapon = WeaponType::k_disc_launcher;
+    in.view_yaw = 12345;
+    in.view_pitch = -4000;
+
+    PlayerInputState const out = deserializePlayerInput(serializePlayerInput(in));
+
+    EXPECT_EQ(toNanos(out.timestamp), toNanos(in.timestamp));
+    EXPECT_EQ(out.move_left, in.move_left);
+    EXPECT_EQ(out.move_right, in.move_right);
+    EXPECT_EQ(out.move_forward, in.move_forward);
+    EXPECT_EQ(out.move_back, in.move_back);
+    EXPECT_EQ(out.jet_held, in.jet_held);
+    EXPECT_EQ(out.thrust_z, in.thrust_z);
+    EXPECT_EQ(out.jump_pressed, in.jump_pressed);
+    EXPECT_EQ(out.ski_held, in.ski_held);
+    EXPECT_EQ(out.attach_held, in.attach_held);
+    EXPECT_EQ(out.dash_pressed, in.dash_pressed);
+    EXPECT_EQ(toMillimeters(out.aim_target.x), toMillimeters(in.aim_target.x));
+    EXPECT_EQ(toMillimeters(out.aim_target.y), toMillimeters(in.aim_target.y));
+    EXPECT_EQ(toMillimeters(out.aim_target.z), toMillimeters(in.aim_target.z));
+    EXPECT_EQ(out.fire_held, in.fire_held);
+    EXPECT_EQ(out.fire_pressed, in.fire_pressed);
+    EXPECT_EQ(out.desired_weapon, in.desired_weapon);
+    EXPECT_EQ(out.view_yaw, in.view_yaw);
+    EXPECT_EQ(out.view_pitch, in.view_pitch);
+}
+
 TEST(SerializationTest, TruncatedBufferThrows) {
     std::vector<std::byte> bytes = serializeWorldState(makeVariedWorld());
     bytes.resize(bytes.size() / 2);
