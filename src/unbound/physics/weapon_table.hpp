@@ -129,13 +129,19 @@ struct ShotgunPelletMix {
 /// \brief The shotgun's fixed 6-pellet spread pattern (an engineering choice, ~2 degree cones):
 ///   one centred pellet plus five offset around it. Indexed by `spawnFiredProjectile`'s
 ///   `pellet_index`.
+/// \detail Every row's `up_mix` is distinct on purpose: in a clamped (2D) session,
+///   `physics_world.cpp`'s `projectOntoSlice` collapses a projectile's velocity onto the slice
+///   line, which zeroes exactly the `right_mix` axis (perpendicular to the slice) -- only
+///   `up_mix` (vertical) survives. Two rows sharing an `up_mix` would land on the literal same
+///   post-projection trajectory in that mode; keeping all six unique means the fan stays visibly
+///   six-wide in both movement modes.
 inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
-    {0.0, 0.0},
-    {0.035, 0.0},
-    {-0.035, 0.0},
-    {0.0, 0.035},
-    {0.0, -0.035},
-    {0.025, 0.025},
+    {0.000, 0.000},
+    {0.030, 0.010},
+    {-0.030, -0.010},
+    {0.010, 0.030},
+    {-0.010, -0.025},
+    {0.020, 0.020},
 }};
 
 }  // namespace unbound

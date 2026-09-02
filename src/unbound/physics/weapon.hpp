@@ -5,7 +5,7 @@
 
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"

@@ -28,7 +28,7 @@ inline constexpr std::size_t k_inventory_slot_count = 5;
 /// \brief The slot category an inventory slot index holds.
 /// \detail Identity: slot `i` has capacity `SlotCategory(i)` -- `InventorySlot` and
 ///   `SlotCategory` are declared in the same melee/sidearm/small/medium/large order on purpose.
-constexpr SlotCategory categoryOfSlot(InventorySlot s) {
+[[nodiscard]] constexpr SlotCategory categoryOfSlot(InventorySlot s) {
     return static_cast<SlotCategory>(static_cast<std::uint8_t>(s));
 }
 
@@ -38,7 +38,7 @@ constexpr SlotCategory categoryOfSlot(InventorySlot s) {
 ///   against each suit's own highest slot category (light: small, medium: medium, heavy: large),
 ///   since `InventorySlot`'s declaration order already ranks capacity the same way
 ///   `SlotCategory`'s does.
-constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
+[[nodiscard]] constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
     SlotCategory highest = SlotCategory::k_small;
     switch (suit) {
         case SuitType::k_light:
@@ -62,8 +62,8 @@ constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
 ///   `slotMeetsCapacity`'s ordinal ranking) -- e.g. a small disc launcher fits a heavy suit's
 ///   large slot. `slotMeetsCapacity` alone would additionally let a sidearm weapon fit a
 ///   small/medium/large slot (sidearm's ordinal sits below them); this rules that out.
-constexpr bool weaponCategoryFitsInventoryCategory(SlotCategory weapon_category,
-                                                   SlotCategory inventory_category) {
+[[nodiscard]] constexpr bool weaponCategoryFitsInventoryCategory(SlotCategory weapon_category,
+                                                                 SlotCategory inventory_category) {
     if (weapon_category == SlotCategory::k_melee || weapon_category == SlotCategory::k_sidearm) {
         return inventory_category == weapon_category;
     }

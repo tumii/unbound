@@ -450,27 +450,24 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false);
 
-// Builds the ProjectileState a just-fired shot becomes: `state` (the
-// *post*-step PlayerState, already carrying the resolved `current_slot`/`weapons`
-// and this tick's timestamp/position/velocity) plus `input.aim_target`
-// (the fixed-point world-space point the crosshair is on, computed
-// main-thread-side from screen/camera -- see input_sampler.hpp) are almost all
-// this needs; it derives the aim *direction* itself from
-// `aim_target - ego_capsule_center` (the {base, target} pair), so the physics
-// thread never touches camera/screen state directly, only this one plain
-// world-space point. `constraint` is only a degenerate-aim fallback direction
-// (mouse exactly on the capsule center): the clamped plane's direction, or the
-// input's view_yaw heading when unclamped.
-// Spawn clearance comes from capsuleSurfacePointFromCenter; launch
-// velocity is added on top of the ego's own. Sets the returned state's
-// damage_percent from weaponSpec(currentWeapon(state)).damage_percent; for
-// `pellet_index > 0`, rotates the aim direction by weapon_table.hpp's
-// k_shotgun_pattern[pellet_index] (a trig-free right/up mix) before deriving the
-// launch velocity and spawn position -- pellet_index == 0 is the unrotated
-// centre shot, what every weapon but the shotgun ever passes. Called by
-// runPhysicsThread/stepWorld exactly when PlayerState::fire_requested_this_tick
-// is set by step(), once per weaponSpec(currentWeapon(state)).pellets.
-// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
+/// \brief Builds the ProjectileState a just-fired shot becomes.
+/// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
+///   `weapons` and this tick's timestamp/position/velocity) plus `input.aim_target` (the
+///   fixed-point world-space point the crosshair is on, computed main-thread-side from
+///   screen/camera -- see input_sampler.hpp) are almost all this needs; it derives the aim
+///   *direction* itself from `aim_target - ego_capsule_center` (the {base, target} pair), so the
+///   physics thread never touches camera/screen state directly, only this one plain world-space
+///   point. `constraint` is only a degenerate-aim fallback direction (mouse exactly on the
+///   capsule center): the clamped plane's direction, or the input's view_yaw heading when
+///   unclamped. Spawn clearance comes from capsuleSurfacePointFromCenter; launch velocity is
+///   added on top of the ego's own. Sets the returned state's damage_percent from
+///   weaponSpec(currentWeapon(state)).damage_percent; for `pellet_index > 0`, rotates the aim
+///   direction by weapon_table.hpp's k_shotgun_pattern[pellet_index] (a trig-free right/up mix)
+///   before deriving the launch velocity and spawn position -- pellet_index == 0 is the
+///   unrotated centre shot, what every weapon but the shotgun ever passes. Called by
+///   runPhysicsThread/stepWorld exactly when PlayerState::fire_requested_this_tick is set by
+///   step(), once per weaponSpec(currentWeapon(state)).pellets.
+/// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      Suit const& suit, MovementConstraint const& constraint,
