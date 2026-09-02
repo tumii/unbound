@@ -117,6 +117,59 @@ std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
     return it != m_teams.end() ? it->second : 0;
 }
 
+std::size_t GameServer::teamPopulation(std::uint8_t team_id) const {
+    std::size_t population = 0;
+    for (PlayerState const& agent : m_world.agents) {
+        if (agent.team_id == team_id) ++population;
+    }
+    for (std::uint64_t const id : m_queue) {
+        if (teamOf(id) == team_id && !hasBody(id)) ++population;
+    }
+    return population;
+}
+
+std::uint8_t GameServer::chooseAutoTeam(std::vector<std::uint8_t> const& reserved) {
+    if (m_rules.team_count == 0) return 0;
+
+    std::vector<std::uint8_t> by_population;
+    std::size_t best_population = 0;
+    for (std::uint8_t team = 1; team <= m_rules.team_count; ++team) {
+        std::size_t const population =
+            teamPopulation(team) +
+            static_cast<std::size_t>(std::count(reserved.begin(), reserved.end(), team));
+        if (by_population.empty() || population < best_population) {
+            best_population = population;
+            by_population.assign(1, team);
+        } else if (population == best_population) {
+            by_population.push_back(team);
+        }
+    }
+    if (by_population.size() == 1) return by_population.front();
+
+    std::vector<std::uint8_t> by_score;
+    std::int64_t best_score = 0;
+    for (std::uint8_t team : by_population) {
+        std::int64_t const score = m_team_scores[team];
+        if (by_score.empty() || score < best_score) {
+            best_score = score;
+            by_score.assign(1, team);
+        } else if (score == best_score) {
+            by_score.push_back(team);
+        }
+    }
+    if (by_score.size() == 1) return by_score.front();
+
+    std::uint8_t const chosen = by_score[m_auto_join_parity % by_score.size()];
+    ++m_auto_join_parity;
+    return chosen;
+}
+
+std::uint8_t GameServer::assignAutoTeam(std::uint64_t agent_id) {
+    std::uint8_t const team = chooseAutoTeam({});
+    [[maybe_unused]] bool const assigned = assignTeam(agent_id, team);
+    return team;
+}
+
 void GameServer::joinQueue(std::uint64_t agent_id) {
     if (isQueued(agent_id)) return;
     m_queue.push_back(agent_id);

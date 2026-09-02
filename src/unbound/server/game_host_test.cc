@@ -88,6 +88,43 @@ std::uint64_t handshakeWithTeamPick(GameHost& host, LoopbackLink& link, Channel&
     return my_id;
 }
 
+// Like handshakeWithTeamPick, but the pick is auto: the host resolves an
+// id-less joiner's auto request immediately, so the answer (k_team_assigned)
+// can arrive on `reliable` before a Welcome ever carries a real agent id.
+// Every assigned team_id seen (there must be exactly one) is appended to
+// `assigned_out`, in arrival order.
+std::uint64_t handshakeWithAutoTeam(GameHost& host, LoopbackLink& link, Channel& client,
+                                    ReliableStream& reliable,
+                                    std::vector<std::uint8_t>* assigned_out) {
+    client.send(encodeHello());
+    reliable.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0}));
+    std::int64_t ticks = 0;
+    for (std::vector<std::byte>& dg : reliable.drainOutgoing(++ticks)) client.send(std::move(dg));
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte>& dg : reliable.drainOutgoing(++ticks))
+            client.send(std::move(dg));
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : client.receive()) reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_team_assigned) {
+                assigned_out->push_back(decodeTeamAssigned(dg).team_id);
+            } else if (messageType(dg) == MessageType::k_welcome) {
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (id == k_unspawned_agent_id) {
+                    client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                } else {
+                    my_id = id;
+                }
+            }
+        }
+    }
+    return my_id;
+}
+
 // The core of the reported disc bug: a single-tick fire "click" (one input with
 // fire_held, among held-false inputs) must still produce a shot. With the old
 // latest-wins input handling it was routinely collapsed away; the ordered jitter
@@ -638,6 +675,171 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     PlayerState const& joiner = host.state().agents.back();
     EXPECT_NE(joiner.agent_id, k_ego_agent_id);
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
+}
+
+// --- Auto-join (F5) -------------------------------------------------------
+
+// F5's core promise, and this plan's designated smoke test (host on tdm with
+// one human on team 1; a second client connects, auto-joins, spawns, and the
+// host's own state shows it on team 2): an id-less joiner's k_auto_team is
+// resolved immediately -- reserved into `pending_team` before it even has an
+// agent id -- and answered with exactly one k_team_assigned, matching the
+// team its first spawn actually lands on.
+TEST(GameHostTest, AutoJoinResolvesImmediatelyForAnIdLessJoinerAndAnswersOnce) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+    ASSERT_TRUE(host.requestLocalTeam(1));         // someone is already on team 1
+
+    ReliableStream reliable;
+    std::vector<std::uint8_t> assigned;
+    std::uint64_t const my_id =
+        handshakeWithAutoTeam(host, link, link.client(), reliable, &assigned);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    ASSERT_EQ(assigned.size(), 1u) << "exactly one answer, for the one request";
+    EXPECT_EQ(assigned.front(), 2);
+    ASSERT_TRUE(hasAgent(host.state(), my_id));
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id == my_id) EXPECT_EQ(a.team_id, 2) << "the first spawn landed on team 2";
+    }
+}
+
+// Two id-less joiners auto-request back to back, before either has an agent
+// id: the second must not see the first's still-pending pick as an empty
+// team. They land on different teams, and once both actually spawn the real
+// populations match the reservation.
+TEST(GameHostTest, TwoIdLessAutoRequestsReserveDistinctTeamsBackToBack) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host(
+        map, WorldState{}, &link.server(),  // no ego: a dedicated-server shape
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    std::int64_t ticks_a = 0;
+    std::int64_t ticks_b = 0;
+    std::vector<std::uint8_t> assigned_a;
+    std::vector<std::uint8_t> assigned_b;
+
+    link.client().send(encodeHello());
+    second_link.send(encodeHello());
+    stream_a.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0}));
+    stream_b.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0}));
+
+    auto const pump = [&] {
+        for (std::vector<std::byte>& dg : stream_a.drainOutgoing(++ticks_a))
+            link.client().send(std::move(dg));
+        for (std::vector<std::byte>& dg : stream_b.drainOutgoing(++ticks_b))
+            second_link.send(std::move(dg));
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> inner_a;
+        std::vector<std::vector<std::byte>> inner_b;
+        for (auto& [from, dg] : link.client().receive()) stream_a.unwrap(std::move(dg), &inner_a);
+        for (auto& [from, dg] : second_link.receive()) stream_b.unwrap(std::move(dg), &inner_b);
+        for (std::vector<std::byte> const& dg : inner_a) {
+            if (messageType(dg) == MessageType::k_team_assigned)
+                assigned_a.push_back(decodeTeamAssigned(dg).team_id);
+        }
+        for (std::vector<std::byte> const& dg : inner_b) {
+            if (messageType(dg) == MessageType::k_team_assigned)
+                assigned_b.push_back(decodeTeamAssigned(dg).team_id);
+        }
+    };
+    for (int t = 0; t < 20 && (assigned_a.empty() || assigned_b.empty()); ++t) pump();
+
+    ASSERT_EQ(assigned_a.size(), 1u);
+    ASSERT_EQ(assigned_b.size(), 1u);
+    EXPECT_NE(assigned_a.front(), assigned_b.front()) << "the pending reservation kept them apart";
+    EXPECT_EQ(assigned_a.front() + assigned_b.front(), 1 + 2) << "teams 1 and 2, in some order";
+
+    // Let both actually spawn: the real body population must match what the
+    // reservation promised.
+    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+    second_link.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 2000, 0}));
+    for (int t = 0; t < 20; ++t) pump();
+
+    ASSERT_EQ(host.state().agents.size(), 2u);
+    int population_1 = 0;
+    int population_2 = 0;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.team_id == 1) ++population_1;
+        if (a.team_id == 2) ++population_2;
+    }
+    EXPECT_EQ(population_1, 1);
+    EXPECT_EQ(population_2, 1);
+}
+
+// A joiner that already has an id (and a body) can auto-join too, assigned by
+// the same GameServer rule and answered exactly like the id-less case above.
+TEST(GameHostTest, AJoinerWithAnIdSendingAutoTeamIsAssignedPerTheRuleAndAnswered) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+    ASSERT_TRUE(host.requestLocalTeam(1));         // the ego sits on team 1 alone
+
+    ReliableStream reliable;
+    std::uint64_t const my_id = handshakeWithTeamPick(host, link, link.client(), reliable, 1);
+    ASSERT_NE(my_id, k_unspawned_agent_id);  // now team 1 has two, team 2 has none
+
+    std::int64_t ticks = 0;
+    reliable.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0}));
+    std::vector<std::uint8_t> assigned;
+    for (int t = 0; t < 20 && assigned.empty(); ++t) {
+        for (std::vector<std::byte>& dg : reliable.drainOutgoing(++ticks))
+            link.client().send(std::move(dg));
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_team_assigned)
+                assigned.push_back(decodeTeamAssigned(dg).team_id);
+        }
+    }
+    ASSERT_EQ(assigned.size(), 1u);
+    EXPECT_EQ(assigned.front(), 2) << "team 1 already has two, team 2 has none";
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id == my_id) EXPECT_EQ(a.team_id, 2);
+    }
+}
+
+// The host's own ego auto-joins through the same GameServer rule a remote
+// joiner's k_auto_team uses.
+TEST(GameHostTest, RequestLocalAutoTeamPicksTheEmptierTeamAndUpdatesLocalTeam) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+
+    ReliableStream reliable;
+    std::uint64_t const joiner_id = handshakeWithTeamPick(host, link, link.client(), reliable, 1);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+
+    EXPECT_EQ(host.requestLocalAutoTeam(), 2) << "team 1 has the joiner, team 2 has nobody";
+    EXPECT_EQ(host.localTeam(), 2);
 }
 
 // End-to-end team mode: the whole path from server config's rules through

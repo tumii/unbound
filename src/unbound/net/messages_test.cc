@@ -238,7 +238,10 @@ TEST(MessagesTest, MatchStateRoundTrips) {
     state.mode = ModeKind::k_duel;
     state.phase = MatchPhase::k_intermission;
     state.phase_ends_ns = 123'456'789;
-    state.team_scores = {3, 5, 0, 0};
+    // Index k_max_teams (team 4, the widest legal team id) must round-trip
+    // too -- team_scores has k_max_teams + 1 slots, one per team id
+    // [1, k_max_teams] plus bucket 0's FFA tally.
+    state.team_scores = {3, 5, 0, 0, 9};
     state.round_index = 7;
     state.team_count = 2;
     state.queue = {11, 12, 13};  // the ladder, front first
@@ -287,6 +290,12 @@ TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
         encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0});
     EXPECT_EQ(decodeTeamRequest(spectate).kind, TeamRequestKind::k_spectate);
 
+    // Auto-join is its own kind too, and round-trips even though team_id is
+    // sent as 0 (ignored by the server).
+    std::vector<std::byte> const auto_pick =
+        encodeTeamRequest(TeamRequestData{TeamRequestKind::k_auto_team, 0});
+    EXPECT_EQ(decodeTeamRequest(auto_pick).kind, TeamRequestKind::k_auto_team);
+
     // A forged team byte past the table (the spectator sentinel included) is
     // rejected at decode, before the server ever sees it.
     std::vector<std::byte> forged = join;
@@ -299,7 +308,41 @@ TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
     bad_kind[1] = std::byte{9};
     EXPECT_THROW(decodeTeamRequest(bad_kind), std::runtime_error);
 
+    // One past the last legal kind (k_auto_team == 2) must be rejected too.
+    std::vector<std::byte> kind_past_auto = join;
+    kind_past_auto[1] = std::byte{3};
+    EXPECT_THROW(decodeTeamRequest(kind_past_auto), std::runtime_error);
+
     EXPECT_THROW(decodeTeamRequest(encodeHello()), std::runtime_error);  // wrong type
+}
+
+// The server's answer to an auto-join: team 0 (teamless mode), 1, and
+// k_max_teams round-trip; anything past k_max_teams, a truncated payload, and
+// a cross-type decode are all rejected -- same discipline as TeamRequestData.
+TEST(MessagesTest, TeamAssignedRoundTripsAndRejectsOutOfRangeOrMalformedPayloads) {
+    std::vector<std::byte> const zero = encodeTeamAssigned(TeamAssignedData{0});
+    EXPECT_EQ(messageType(zero), MessageType::k_team_assigned);
+    EXPECT_EQ(decodeTeamAssigned(zero).team_id, 0);
+
+    std::vector<std::byte> const one = encodeTeamAssigned(TeamAssignedData{1});
+    EXPECT_EQ(decodeTeamAssigned(one).team_id, 1);
+
+    std::vector<std::byte> const max = encodeTeamAssigned(TeamAssignedData{k_max_teams});
+    EXPECT_EQ(decodeTeamAssigned(max).team_id, k_max_teams);
+
+    std::vector<std::byte> over_max = max;
+    over_max[1] = std::byte{static_cast<std::uint8_t>(k_max_teams + 1)};
+    EXPECT_THROW(decodeTeamAssigned(over_max), std::runtime_error);
+
+    // Truncated: the type byte with no payload at all.
+    EXPECT_THROW(decodeTeamAssigned(std::vector<std::byte>{zero[0]}), std::runtime_error);
+
+    // A team-request datagram fed to the assigned-decoder is a cross-type
+    // decode, exactly like every other case in this file.
+    std::vector<std::byte> const request =
+        encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1});
+    EXPECT_THROW(decodeTeamAssigned(request), std::runtime_error);
+    EXPECT_THROW(decodeTeamRequest(zero), std::runtime_error);
 }
 
 TEST(MessagesTest, ChatRoundTripsBothDirections) {
