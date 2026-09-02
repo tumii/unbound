@@ -18,45 +18,21 @@ constexpr auto k_spawn_retry_interval = std::chrono::milliseconds(500);
 constexpr auto k_ping_interval = std::chrono::milliseconds(500);
 constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_input_lead_ticks = 3;
-constexpr int k_chaingun_hold_ticks = 300;
 }  // namespace
 
 WeaponType weaponForSuit(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return WeaponType::k_disc_launcher;
-        case SuitType::k_medium:
-            return WeaponType::k_grenade_launcher;
-        case SuitType::k_heavy:
-            return WeaponType::k_mortar;
-    }
-    return WeaponType::k_disc_launcher;
+    Loadout const loadout = defaultLoadout(suit);
+    return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)];
 }
 
 int fireCooldownTicks(WeaponType weapon) {
-    switch (weapon) {
-        case WeaponType::k_disc_launcher:
-            return 67;
-        case WeaponType::k_grenade_launcher:
-            return 67;
-        case WeaponType::k_mortar:
-            return 150;
-        case WeaponType::k_chaingun:
-            return 1;
-        case WeaponType::k_melee:
-            return 1;
-    }
-    return 67;
+    std::int64_t const ticks = toNanos(weaponSpec(weapon).fire_cooldown) / k_tick_ns;
+    return static_cast<int>(std::max<std::int64_t>(1, ticks));
 }
 
 StressClient::StressClient(StressClientConfig config) : m_config(std::move(config)), m_link(0) {
     m_link.connectTo(m_config.host_address, m_config.port);
-    m_cycle_direction = (m_config.input_seed & 1u) ? 1 : -1;
-    WeaponType start = WeaponType::k_melee;
-    int const steps = static_cast<int>((m_config.input_seed >> 1) % k_weapon_type_count);
-    for (int i = 0; i < steps; ++i)
-        start = nextAvailableWeapon(start, m_config.suit, m_cycle_direction);
-    m_weapon = start;
+    m_weapon = weaponForSuit(m_config.suit);
     switch (m_config.suit) {
         case SuitType::k_light:
             m_energy_max = 1000;
@@ -114,18 +90,12 @@ PlayerInputState StressClient::buildInput() {
             break;
     }
 
-    // Weapon cycling: fire once per semi-auto weapon then switch; hold
-    // chaingun for 3 seconds then switch. Direction and starting weapon
-    // are randomized per client from input_seed.
-    in.desired_weapon = m_weapon;
-    if (m_weapon == WeaponType::k_chaingun) {
+    // Always the suit's small-slot weapon (see weaponForSuit): hold fire if it's automatic
+    // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
+    // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    if (weaponSpec(m_weapon).automatic) {
         in.fire_held = true;
-        if (m_tick - m_chaingun_hold_start >= k_chaingun_hold_ticks) {
-            m_weapon = nextAvailableWeapon(m_weapon, m_config.suit, m_cycle_direction);
-            m_weapon_fired = false;
-            m_fire_pending = false;
-            m_last_fire_ack_tick = m_tick;
-        }
     } else {
         int const cooldown = fireCooldownTicks(m_weapon);
         int const ticks_since_fire = m_tick - m_last_fire_ack_tick;
@@ -136,13 +106,6 @@ PlayerInputState StressClient::buildInput() {
         } else if (m_fire_pending) {
             in.fire_held = false;
             m_fire_pending = false;
-        }
-        if (m_weapon_fired) {
-            m_weapon = nextAvailableWeapon(m_weapon, m_config.suit, m_cycle_direction);
-            m_weapon_fired = false;
-            m_fire_pending = false;
-            m_last_fire_ack_tick = m_tick;
-            if (m_weapon == WeaponType::k_chaingun) m_chaingun_hold_start = m_tick;
         }
     }
 
@@ -243,7 +206,7 @@ void StressClient::sendSpawnRequest() {
     double const radius = 50000.0 + (m_config.client_index % 8) * 10000.0;
     auto const x = static_cast<std::int64_t>(std::cos(angle) * radius);
     auto const y = static_cast<std::int64_t>(std::sin(angle) * radius);
-    m_link.send(encodeSpawnRequest(SpawnRequestData{m_config.suit, x, y}));
+    m_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(m_config.suit), x, y}));
 }
 
 void StressClient::processDatagrams() {
@@ -297,8 +260,6 @@ void StressClient::processDatagrams() {
                             m_energy = m_energy_max;
                             m_last_fire_ack_tick = -1000;
                             m_fire_pending = false;
-                            m_weapon_fired = false;
-                            m_chaingun_hold_start = 0;
                         }
                     }
                     break;
@@ -343,7 +304,6 @@ void StressClient::processDatagrams() {
                     for (NetGameEvent const& e : delivered) {
                         if (e.kind == NetEventKind::k_fire && e.owner == m_agent_id) {
                             m_last_fire_ack_tick = m_tick;
-                            m_weapon_fired = true;
                         }
                     }
                     m_link.send(encodeEventAck(m_event_receiver.ackSeq()));

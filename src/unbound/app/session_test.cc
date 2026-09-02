@@ -130,7 +130,7 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
 TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
     Slice const slice;
-    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/0, /*bot_team=*/0);
@@ -142,7 +142,7 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
 TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     GameMap const map = makeFlatMap();
     Slice const slice;
-    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/3, /*bot_team=*/0);
@@ -207,7 +207,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     WorldState world;
     world.tick = tickFromNanos(0);
     world.slice = Slice{};
-    PlayerState other = makeSpawnState(map, 100.0, 0.0, SuitType::k_light);
+    PlayerState other = makeSpawnState(map, 100.0, 0.0, defaultLoadout(SuitType::k_light));
     other.agent_id = 7;
     world.agents.push_back(other);
 
@@ -238,7 +238,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     // (world_step.cpp: stepped.timestamp = next.tick) without calling it --
     // so the no-op check below isn't 0 == 0 by accident.
     world.tick = tickFromNanos(5'000'000'000);
-    PlayerState live = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState live = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     live.timestamp = world.tick;
     world.agents.push_back(live);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
@@ -293,7 +293,8 @@ constexpr int k_regression_net_wait_ms = 300;  // ~30 ticks at 100Hz: warmup nev
 
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
-    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -345,7 +346,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
 // never confirmed) must leave the session bodiless.
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDuelMode) {
     GameMap const map = makeFlatMap();
-    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -392,7 +394,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
 
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
-    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, SuitType::k_light);
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -454,7 +457,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                client.send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -482,13 +486,14 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
     Channel& second_link = link.addClient();
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p;
             p.agent_id = 0;
             p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)), 0 * mm,
                                                 exactLengthFromMm(std::llround(y))};
             p.prev_position = p.position;
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -512,7 +517,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         // only ever watches.
         PlayerInputState a_in;
         a_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        a_in.desired_weapon = WeaponType::k_chaingun;
+        a_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         a_in.fire_held = true;
         a_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({a_in}));
@@ -539,13 +544,14 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
 }
 
 // A joiner that spawns a body and gives GameHost's spawn factory below.
-PlayerState makeSessionTestAgent(SuitType suit, double x_mm, double y_mm) {
+PlayerState makeSessionTestAgent(Loadout const& loadout, double x_mm, double y_mm) {
     PlayerState p;
     p.agent_id = 0;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                         exactLengthFromMm(std::llround(y_mm))};
     p.prev_position = p.position;
-    p.suit_type = suit;
+    p.suit_type = loadout.suit;
+    p.weapons = loadout.weapons;
     return p;
 }
 
@@ -598,7 +604,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
@@ -693,7 +699,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
@@ -741,7 +747,8 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
             }
         }
         if (!respawned) {
-            watcher_link.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 500, 0}));
+            watcher_link.send(
+                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 500, 0}));
         }
     }
     ASSERT_TRUE(respawned) << "test setup: the watcher never got a second (respawn) Welcome";
@@ -809,7 +816,7 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_weapon = WeaponType::k_chaingun;
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));

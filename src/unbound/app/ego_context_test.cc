@@ -22,7 +22,8 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     view.state.grounded = true;
     view.state.structure_supported = true;
     view.state.jetting = true;
-    view.state.current_weapon = WeaponType::k_chaingun;
+    view.state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    view.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     view.state.suit_type = SuitType::k_heavy;
 
     EgoContext const ego = egoContextFrom(view, std::optional<Vec3d>{Vec3d{1.0, 0.0, 0.0}});
@@ -31,7 +32,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     EXPECT_FALSE(ego.grounded);
     EXPECT_FALSE(ego.attached);
     EXPECT_FALSE(ego.jetting);
-    EXPECT_EQ(ego.current_weapon, WeaponType::k_melee);
+    EXPECT_EQ(ego.current_slot, 0);
     EXPECT_EQ(ego.suit_type, SuitType::k_light);
     EXPECT_FALSE(ego.facing_face_normal.has_value());
 }
@@ -69,19 +70,21 @@ TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {
     EXPECT_FALSE(ego.attached);
 }
 
-TEST(EgoContextFromTest, GroundedJettingWeaponAndSuitComeFromTheState) {
+TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     LocalPlayerView view;
     view.has_body = true;
     view.state.grounded = true;
     view.state.jetting = true;
-    view.state.current_weapon = WeaponType::k_mortar;
+    view.state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_mortar;
+    view.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
     view.state.suit_type = SuitType::k_medium;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
     EXPECT_TRUE(ego.grounded);
     EXPECT_TRUE(ego.jetting);
-    EXPECT_EQ(ego.current_weapon, WeaponType::k_mortar);
+    EXPECT_EQ(ego.current_slot, static_cast<std::uint8_t>(InventorySlot::k_large));
+    EXPECT_EQ(ego.weapons[static_cast<std::size_t>(InventorySlot::k_large)], WeaponType::k_mortar);
     EXPECT_EQ(ego.suit_type, SuitType::k_medium);
 }
 

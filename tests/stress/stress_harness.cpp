@@ -106,8 +106,8 @@ int main(int argc, char** argv) {
 
     constexpr std::size_t k_history = 256;
     constexpr int k_snapshot_period = 5;
-    auto spawn_factory = [&map](unbound::SuitType suit, double x, double y) {
-        return unbound::makeSpawnState(map, x, y, suit);
+    auto spawn_factory = [&map](unbound::Loadout const& loadout, double x, double y) {
+        return unbound::makeSpawnState(map, x, y, loadout);
     };
     unbound::GameHost host(map, std::move(world), &server_link, spawn_factory, k_history,
                            k_snapshot_period);
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     }
 
     auto next_tick = std::chrono::steady_clock::now();
-    constexpr auto tick_period = std::chrono::nanoseconds(k_tick_ns);
+    constexpr auto k_tick_period = std::chrono::nanoseconds(k_tick_ns);
     double total_tick_ms = 0.0;
     double max_tick_ms = 0.0;
     int tick_count = 0;
@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
             last_report = t1;
         }
 
-        next_tick += tick_period;
+        next_tick += k_tick_period;
         std::this_thread::sleep_until(next_tick);
     }
 
