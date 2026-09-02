@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -57,7 +58,7 @@ class UdpChannel : public Channel {
     // At most this many concurrent peers on one server socket -- the bound on
     // what a Hello flood can allocate. Well past the player counts a prototype
     // listen-server serves.
-    static constexpr std::size_t k_max_peers = 32;
+    static constexpr std::size_t k_max_peers = 72;
 
     // Binds a non-blocking UDP socket on all interfaces to `local_port`
     // (0 = OS-assigned ephemeral). Throws std::runtime_error on failure.
@@ -104,6 +105,9 @@ class UdpChannel : public Channel {
     std::vector<Datagram> receive() override;
     void disconnect(PeerId peer) override;
 
+    std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
+    std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
+
    private:
     struct Peer {
         PeerId id = PeerId::k_none;
@@ -139,6 +143,8 @@ class UdpChannel : public Channel {
     // every outgoing datagram from then on. Unset until the first reply
     // arrives.
     std::optional<std::uint64_t> m_learned_token;
+    std::atomic<std::uint64_t> m_bytes_sent{0};
+    std::atomic<std::uint64_t> m_bytes_received{0};
 };
 
 }  // namespace unbound

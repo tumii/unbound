@@ -182,6 +182,9 @@ int main(int argc, char** argv) {
     SDL_Scancode toggle_view_keys[2];
     SDL_Scancode toggle_slice_view_keys[2];
     SDL_Scancode weapon_keys[5][2];
+    SDL_Scancode weapon_next_keys[2];
+    SDL_Scancode weapon_prev_keys[2];
+    SDL_Scancode weapon_last_keys[2];
     SDL_Scancode open_menu_keys[2];
     SDL_Scancode respawn_keys[2];
     SDL_Scancode map_keys[2];
@@ -205,6 +208,9 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_weapon_3, weapon_keys[2]);
         resolveBinding(config.bind_weapon_4, weapon_keys[3]);
         resolveBinding(config.bind_weapon_5, weapon_keys[4]);
+        resolveBinding(config.bind_weapon_next, weapon_next_keys);
+        resolveBinding(config.bind_weapon_prev, weapon_prev_keys);
+        resolveBinding(config.bind_weapon_last, weapon_last_keys);
         resolveBinding(config.bind_open_menu, open_menu_keys);
         resolveBinding(config.bind_respawn, respawn_keys);
         resolveBinding(config.bind_map, map_keys);
@@ -526,6 +532,7 @@ int main(int argc, char** argv) {
     // switch against the equipped suit's slots every tick -- see
     // weapon.hpp's weaponAvailableForSuit.
     unbound::WeaponType desired_weapon = unbound::WeaponType::k_melee;
+    unbound::WeaponType previous_weapon = unbound::WeaponType::k_melee;
     std::uint64_t next_respawn_request_id = 1;
     std::uint64_t next_team_request_id = 1;
     std::uint64_t next_suicide_request_id = 1;
@@ -1298,8 +1305,22 @@ int main(int argc, char** argv) {
                 app_mode == unbound::AppMode::k_playing && !join_funnel.watching) {
                 for (int slot = 0; slot < 5; ++slot) {
                     if (matchesBinding(event.key.scancode, weapon_keys[slot])) {
+                        previous_weapon = desired_weapon;
                         desired_weapon = k_weapon_slots[slot];
                     }
+                }
+                if (matchesBinding(event.key.scancode, weapon_next_keys)) {
+                    previous_weapon = desired_weapon;
+                    desired_weapon =
+                        unbound::nextAvailableWeapon(desired_weapon, pending_suit_type, +1);
+                }
+                if (matchesBinding(event.key.scancode, weapon_prev_keys)) {
+                    previous_weapon = desired_weapon;
+                    desired_weapon =
+                        unbound::nextAvailableWeapon(desired_weapon, pending_suit_type, -1);
+                }
+                if (matchesBinding(event.key.scancode, weapon_last_keys)) {
+                    std::swap(desired_weapon, previous_weapon);
                 }
             }
             if (!config_menu.open && event.type == SDL_EVENT_MOUSE_WHEEL) {

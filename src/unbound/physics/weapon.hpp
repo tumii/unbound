@@ -224,4 +224,46 @@ constexpr bool weaponAvailableForSuit(WeaponType weapon_type) {
     return false;
 }
 
+inline constexpr WeaponType k_weapon_cycle_order[k_weapon_type_count] = {
+    WeaponType::k_melee,         WeaponType::k_chaingun,
+    WeaponType::k_disc_launcher, WeaponType::k_grenade_launcher,
+    WeaponType::k_mortar,
+};
+
+inline bool weaponAvailableForSuitRuntime(WeaponType weapon_type, SuitType suit) {
+    SlotCategory const required = slotCategoryForWeapon(weapon_type);
+    switch (suit) {
+        case SuitType::k_light:
+            for (SlotCategory s : LightSuit::slots())
+                if (slotMeetsCapacity(required, s)) return true;
+            return false;
+        case SuitType::k_medium:
+            for (SlotCategory s : MediumSuit::slots())
+                if (slotMeetsCapacity(required, s)) return true;
+            return false;
+        case SuitType::k_heavy:
+            for (SlotCategory s : HeavySuit::slots())
+                if (slotMeetsCapacity(required, s)) return true;
+            return false;
+    }
+    return false;
+}
+
+inline WeaponType nextAvailableWeapon(WeaponType current, SuitType suit, int direction) {
+    int idx = 0;
+    for (int i = 0; i < static_cast<int>(k_weapon_type_count); ++i) {
+        if (k_weapon_cycle_order[i] == current) {
+            idx = i;
+            break;
+        }
+    }
+    for (int step = 1; step < static_cast<int>(k_weapon_type_count); ++step) {
+        int const n = static_cast<int>(k_weapon_type_count);
+        int const next = ((idx + direction * step) % n + n) % n;
+        if (weaponAvailableForSuitRuntime(k_weapon_cycle_order[next], suit))
+            return k_weapon_cycle_order[next];
+    }
+    return current;
+}
+
 }  // namespace unbound

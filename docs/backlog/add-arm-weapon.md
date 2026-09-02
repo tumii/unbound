@@ -1,0 +1,6 @@
+  - read csvs/ for loadouts, gunplay, numbers
+  - throws a grenade as first mockup (akin to grenade launcher, but hoist them over the shoulder with less force (they are thrown by the robotic arm, not launched by a weapon))
+  - key defaults to "f"
+  - needs spinup of .5s before it is launched. When keydown is held for longer than that, release is instantaneous on release of throw key.
+  - does not interfere with other weapons (we could fire the chaingun continuously while charging and throwing (it is another weapon, handled by the suit))
+  - note that the thrown item may change during play: if a flag (ctf) or ball (roughball) is caught, the throw launches that item rather than one of the suit's grenades
