@@ -2068,4 +2068,60 @@ TEST(SmokeTest, StepWorldParksAFundedRiderAndDriftsAnUnfundedOne) {
     EXPECT_GT(drifted.velocity.z.numerical_value_in(mm / s), -0.5 * g * 1.0);
 }
 
+// PLAN-keymapping's command fields (jet_held/thrust_z, jump_pressed,
+// dash_pressed, ski_held/attach_held) are what the key mapper (input/keymap.hpp)
+// produces one tick at a time; step() only consumes them (input:keymap_test
+// covers the mapper itself). This is the same "feature end to end" contract as
+// the SmokeTest above, exercised through the commands rather than a
+// continued ride.
+TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
+    GameMap const map = makeFlatTestMap();
+
+    // jet_held + thrust_z == +1: gains altitude and burns energy.
+    PlayerState jetting;
+    jetting.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::int32_t const initial_energy = jetting.energy;
+    PlayerInputState jet_input;
+    jet_input.jet_held = true;
+    jet_input.thrust_z = 1;
+    for (int i = 0; i < 30; ++i) jetting = step(jetting, jet_input, map, LightSuit{});
+    EXPECT_GT(jetting.position.z, 0 * mm);
+    EXPECT_LT(jetting.energy, initial_energy);
+
+    // jump_pressed, one tick from the ground: an upward velocity impulse.
+    PlayerState grounded;
+    grounded.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState jump_input;
+    jump_input.jump_pressed = true;
+    PlayerState const jumped = step(grounded, jump_input, map, LightSuit{});
+    EXPECT_GT(jumped.velocity.z, 0 * mm / s);
+
+    // dash_pressed with a direction held, from rest: a speed jump of at least
+    // dashImpulse() * 0.9 (PLAN-keymapping "Sim mapping").
+    PlayerState at_rest;
+    at_rest.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    PlayerState const dashed = step(at_rest, dash_input, map, LightSuit{});
+    EXPECT_GT(dashed.velocity.x, LightSuit::dashImpulse() * 0.9);
+
+    // ski_held + attach_held, heading into a wall: attaches (the attach-contact
+    // tests cover the rest of the fresh-grab/continued-ride behavior).
+    GameMap const wall_map = makeWallMap();
+    PlayerState approaching;
+    approaching.suit_type = SuitType::k_light;
+    approaching.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    approaching.prev_position = approaching.position;
+    approaching.velocity = Vec3<ExactSpeed>{11000 * mm / s, 0 * mm / s, 0 * mm / s};
+    PlayerInputState attach_input;
+    attach_input.ski_held = true;
+    attach_input.attach_held = true;
+    for (int i = 0; i < 40 && !approaching.structure_supported; ++i) {
+        approaching = step(approaching, attach_input, wall_map, LightSuit{}, freeHeading());
+    }
+    EXPECT_TRUE(approaching.structure_supported);
+}
+
 }  // namespace unbound
