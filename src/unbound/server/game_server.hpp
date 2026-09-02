@@ -157,6 +157,32 @@ class GameServer {
     // while that agent is dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
+    // Number of present players the server has on `team_id`.
+    // present = a body in the world whose team_id == `team_id` (humans alive,
+    // bots alive) plus every id on the ladder (queue()) with teamOf(id) ==
+    // `team_id` and no body (a dead human awaiting respawn). Disconnected ids
+    // are absent even though m_teams still remembers them. Spectators are on
+    // no numbered team. Pure query.
+    [[nodiscard]] std::size_t teamPopulation(std::uint8_t team_id) const;
+
+    // Chooses the team an auto-join lands on.
+    // PRECONDITION: every entry of `reserved` is in [1, team_count] (teams
+    // promised to joiners that have no id yet).
+    // Over teams 1..team_count: fewest (teamPopulation(t) + occurrences of t
+    // in `reserved`); tie -> lowest teamScores()[t]; tie -> among the still-
+    // tied teams in ascending id, the one at index (parity % tied.size()),
+    // after which the parity counter advances by one. Returns 0 when
+    // team_count == 0 (teamless mode) without touching the parity.
+    // Deterministic: the same server state and `reserved` give the same
+    // answer, and consecutive full ties alternate.
+    [[nodiscard]] std::uint8_t chooseAutoTeam(std::vector<std::uint8_t> const& reserved);
+
+    // assignTeam(agent_id, chooseAutoTeam({})) and returns the team assigned.
+    // Same body-destroying switch semantics as assignTeam; a team the mode
+    // has not got cannot come out of chooseAutoTeam, so the assignment never
+    // fails.
+    std::uint8_t assignAutoTeam(std::uint64_t agent_id);
+
     // The map the authoritative world runs on -- read for spawn placement
     // (ground height, spawn zones) between ticks, never mutated.
     [[nodiscard]] GameMap const& map() const { return m_map; }
@@ -286,6 +312,10 @@ class GameServer {
     // Stamped onto every agent this server adds or resets.
     std::unordered_map<std::uint64_t, std::uint8_t> m_teams;
     void applyTeam(PlayerState& state) const;
+    // Round-robin cursor for chooseAutoTeam's alternating tie-break: the index
+    // (mod the tied set's size) picked on the next full tie, advanced after
+    // every full tie.
+    std::size_t m_auto_join_parity = 0;
     // Recent chat, oldest first (see postChat) -- server-side metadata beside
     // the stats, never sim state.
     std::deque<ChatLine> m_chat;
