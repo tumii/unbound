@@ -105,7 +105,7 @@ TEST(CavePlaytest, LeavingAShaftOverTheMountainNeverDropsTheBody) {
                     PlayerState state = makeAgent(shaft.x_mm, shaft.y_mm, z_mm);
                     setVelocity(state, std::cos(angle) * speed, std::sin(angle) * speed, 0.0);
                     PlayerInputState hover;
-                    hover.jet_modifier_held = true;
+                    hover.jet_held = true;
                     for (int t = 0; t < 120; ++t) {
                         state.energy = LightSuit::energyMax();
                         PlayerState const before = state;

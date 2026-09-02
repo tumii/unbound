@@ -24,6 +24,7 @@ namespace unbound::app {
 // variant's alternative, so the mapping is unit-testable without ImGui.
 enum class ConfigWidgetKind {
     k_slider_int,
+    k_checkbox,
     k_slider_float,
     k_input_text,
     k_combo,

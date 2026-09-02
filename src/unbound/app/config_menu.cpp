@@ -24,6 +24,8 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
             using Field = std::decay_t<decltype(field)>;
             if constexpr (std::is_same_v<Field, IntField>) {
                 return ConfigWidgetKind::k_slider_int;
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                return ConfigWidgetKind::k_checkbox;
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
                 return ConfigWidgetKind::k_slider_float;
             } else if constexpr (std::is_same_v<Field, StringField>) {
@@ -112,6 +114,13 @@ bool drawEnumField(EnumField const& field, GameConfig* config) {
         }
         ImGui::EndCombo();
     }
+    return changed;
+}
+
+bool drawBoolField(BoolField const& field, GameConfig* config) {
+    bool value = config->*field.member;
+    bool const changed = ImGui::Checkbox("##w", &value);
+    if (changed) config->*field.member = value;
     return changed;
 }
 
@@ -323,6 +332,8 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
                     using Field = std::decay_t<decltype(f)>;
                     if constexpr (std::is_same_v<Field, IntField>) {
                         drawIntField(f, config);
+                    } else if constexpr (std::is_same_v<Field, BoolField>) {
+                        drawBoolField(f, config);
                     } else if constexpr (std::is_same_v<Field, DoubleField>) {
                         drawDoubleField(f, config);
                     } else if constexpr (std::is_same_v<Field, StringField>) {

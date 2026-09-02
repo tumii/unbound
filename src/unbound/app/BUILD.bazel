@@ -56,6 +56,33 @@ cc_test(
     ],
 )
 
+# Builds the key mapper's EgoContext from the last published LocalPlayerView;
+# leaf (no map/structure access), unit-tested.
+cc_library(
+    name = "ego_context",
+    srcs = ["ego_context.cpp"],
+    hdrs = ["ego_context.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+    ],
+)
+
+cc_test(
+    name = "ego_context_test",
+    srcs = ["ego_context_test.cc"],
+    deps = [
+        ":ego_context",
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure geometry for the 3D projectile tracer streak (renderer-free, unit-tested).
 cc_library(
     name = "projectile_tracer",
@@ -563,6 +590,7 @@ cc_binary(
     deps = [
         ":binding_resolve",
         ":config_menu",
+        ":ego_context",
         ":funnel_dialog_layout",
         ":hud_overlay_tuning",
         ":hud_overlays_common",
@@ -583,6 +611,7 @@ cc_binary(
         "//src/unbound/audio:sound_player",
         "//src/unbound/config",
         "//src/unbound/input",
+        "//src/unbound/input:keymap",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",

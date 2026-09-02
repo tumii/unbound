@@ -65,8 +65,7 @@ struct PlayerState {
     // `last_damage`: see shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     // Timestamp of the last tick any damage (shield or armor) was taken,
-    // or nullopt if never -- gates shield regen the same way
-    // last_jet_press gates the dash double-tap window.
+    // or nullopt if never -- gates shield regen.
     std::optional<TickPoint> last_damage;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
@@ -118,14 +117,6 @@ struct PlayerState {
     // active" signal the renderer glows the capsule's bottom cap for. Set
     // deterministically from values step() already computes; never an input.
     bool skiing = false;
-    bool prev_jump_held =
-        false;  // for rising-edge jump detection, kept in state so step() stays pure
-
-    // Dash double-tap detection: rising-edge + last-press-timestamp
-    // tracking for the jet key, kept in state so step() stays pure.
-    bool prev_jet_held = false;
-    std::optional<TickPoint> last_jet_press;  // nullopt = no prior press yet
-
     // Which weapon is equipped and how charged each weapon's cooldown is
     // -- genuinely part of the player's state (same footing as
     // energy/armor), not a render-loop local: step() owns switching
@@ -140,8 +131,6 @@ struct PlayerState {
     // available on the currently-equipped suit -- harmless to keep
     // decaying an unreachable slot's entry, simpler than special-casing.
     std::array<NanosecondI64, k_weapon_type_count> weapon_cooldown_remaining{};
-    bool prev_fire_held = false;  // rising-edge detection for semi-auto weapons, mirrors
-                                  // prev_jump_held/prev_jet_held
 
     // Transient, recomputed fresh every tick (not durable state, same
     // spirit as `debug` below): true exactly when this tick's step()
@@ -173,9 +162,24 @@ struct PlayerInputState {
     // today.
     bool move_forward = false;
     bool move_back = false;
-    bool jump_key_held = false;  // "up": jump if grounded+not jetting, else jets up
-    bool ski_key_held = false;   // "down": ski if grounded+not jetting, else jets down
-    bool jet_modifier_held = false;
+    /// Jets on this tick, per the mapper's elemental+composite expansion (input/keymap.hpp); the
+    /// sim still requires energy > 0 to actually apply thrust.
+    bool jet_held = false;
+    /// Vertical thrust component while jetting, in {-1, 0, +1}: the thrust vector the sim resolves
+    /// is (move_x, move_f, thrust_z) in the ego frame, exactly where dir_z fed thrust vectoring and
+    /// the dash direction before the key mapper existed.
+    std::int8_t thrust_z = 0;
+    /// A jump request this tick (already an edge, detected by the mapper); the sim jumps only if
+    /// grounded.
+    bool jump_pressed = false;
+    /// Skis engaged: friction minimisation and the leg-drive gate.
+    bool ski_held = false;
+    /// Wants attachment to a skiable face: a fresh grab and a continued ride both read this.
+    bool attach_held = false;
+    /// A dash request this tick (already an edge: a jet-key double-tap within the mapper's
+    /// dash_double_tap_window); the sim ignores it when the thrust vector is zero or energy is
+    /// short.
+    bool dash_pressed = false;
 
     // The world-space point the crosshair is aimed at (the "target"),
     // computed main-thread-side from camera+slice each frame (screenToWorld,
@@ -186,15 +190,12 @@ struct PlayerInputState {
     // aim_target} pair; the physics thread never touches camera/screen state.
     // (In full 3D the target generalizes to the crosshair ray's geometry hit.)
     Vec3Point<ExactLength> aim_target;
-    bool fire_held = false;  // current mouse-down state, level like jet_modifier_held
+    bool fire_held = false;  // current mouse-down state, level for automatic weapons
+    /// A fire request this tick (edge, for semi-auto weapons); the mapper's rising edge of
+    /// fire_held.
+    bool fire_pressed = false;
     WeaponType desired_weapon = WeaponType::k_melee;  // whichever weapon-select key was most
                                                       // recently pressed; level, not edge
-
-    // How large a window between two jet-key presses still counts as a
-    // double-tap (triggering a dash) -- not a suit property (see
-    // input_sampler.hpp's k_dash_double_tap_window, which sampleInput
-    // sets this from); input handling owns it, not the suit.
-    NanosecondI64 dash_double_tap_window = 0 * ns;
 
     // Quantized look/heading angles, sampled at the tick boundary like the
     // rest of input (plain integers -- no mp-units on the wire). Convention

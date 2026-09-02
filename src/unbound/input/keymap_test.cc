@@ -1,0 +1,531 @@
+#include "src/unbound/input/keymap.hpp"
+
+#include <gtest/gtest.h>
+
+#include <numbers>
+#include <optional>
+
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr double k_pi = std::numbers::pi;
+
+// Builds one frame's ActionLevels with exactly `actions` held.
+ActionLevels with(std::initializer_list<InputAction> actions) {
+    ActionLevels levels{};
+    for (InputAction a : actions) levels[static_cast<std::size_t>(a)] = true;
+    return levels;
+}
+
+// The test contract's own baseline: a body, standing on the ground.
+EgoContext defaultEgo() {
+    EgoContext ego;
+    ego.has_body = true;
+    ego.grounded = true;
+    return ego;
+}
+
+TickPoint atMs(std::int64_t ms) { return tickFromNanos(ms * 1'000'000); }
+
+PlayerInputState mapAt(KeyMapper& mapper, ActionLevels const& levels, EgoContext const& ego,
+                       KeymapSettings const& settings, std::int64_t ms) {
+    return mapper.map(levels, ego, settings, atMs(ms), Vec3d{}, MouseLookAngles{});
+}
+
+// --------------------------------------------------------------------------
+// Composites: expansion into thrust/jump/ski/attach.
+// --------------------------------------------------------------------------
+
+// thrust_z is a pure function of up/down (the header's own \detail: "+1 for
+// up-only, -1 for down-only, 0 for neither or both") -- it does not require
+// k_jet to also be held; only the sim's own "jetting" gate (physics/state.hpp
+// PlayerInputState::thrust_z) decides whether it is ever acted on.
+TEST(KeyMapperCompositesTest, SkiDownAloneSkisAttachesAndThrustsDownward) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_ski_down}), defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.ski_held);
+    EXPECT_TRUE(out.attach_held);  // attach_with_ski is on by default
+    EXPECT_EQ(out.thrust_z, -1);
+    EXPECT_FALSE(out.jet_held);
+}
+
+TEST(KeyMapperCompositesTest, SkiDownPlusJetThrustsDownward) {
+    KeyMapper mapper;
+    PlayerInputState const out = mapAt(mapper, with({InputAction::k_ski_down, InputAction::k_jet}),
+                                       defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jet_held);
+    EXPECT_EQ(out.thrust_z, -1);
+}
+
+TEST(KeyMapperCompositesTest, SkiDownPlusJetWithJetDownDisabledZerosThrustButKeepsSkiing) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.jet_down_enabled = false;
+
+    PlayerInputState const out = mapAt(mapper, with({InputAction::k_ski_down, InputAction::k_jet}),
+                                       defaultEgo(), settings, 0);
+
+    EXPECT_EQ(out.thrust_z, 0);
+    EXPECT_TRUE(out.ski_held);
+}
+
+TEST(KeyMapperCompositesTest, UpJumpAloneJumpsAndThrustsUpwardEvenWithoutJetHeld) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_up_jump}), defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jump_pressed);  // first frame: a rising edge
+    EXPECT_FALSE(out.jet_held);
+    EXPECT_EQ(out.thrust_z, 1);
+}
+
+TEST(KeyMapperCompositesTest, UpJumpPlusJetThrustsUpward) {
+    KeyMapper mapper;
+    PlayerInputState const out = mapAt(mapper, with({InputAction::k_up_jump, InputAction::k_jet}),
+                                       defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jet_held);
+    EXPECT_EQ(out.thrust_z, 1);
+}
+
+TEST(KeyMapperCompositesTest, UpAndDownTogetherCancelToZeroThrust) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_up_jump, InputAction::k_ski_down, InputAction::k_jet}),
+              defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_EQ(out.thrust_z, 0);
+}
+
+// --------------------------------------------------------------------------
+// k_up_jump_jet: context-sensitive jump-or-jet-up.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperUpJumpJetTest, GroundedEgoJumpsWithoutJetting) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();  // grounded = true
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jump_pressed);
+    EXPECT_FALSE(out.jet_held);
+}
+
+TEST(KeyMapperUpJumpJetTest, AirborneEgoJetsUpInsteadOfJumping) {
+    KeyMapper mapper;
+    EgoContext ego;
+    ego.has_body = true;
+    ego.grounded = false;
+    ego.attached = false;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jet_held);
+    EXPECT_EQ(out.thrust_z, 1);
+    EXPECT_FALSE(out.jump_pressed);
+}
+
+TEST(KeyMapperUpJumpJetTest, AttachedButNotGroundedStillJumps) {
+    KeyMapper mapper;
+    EgoContext ego;
+    ego.has_body = true;
+    ego.grounded = false;
+    ego.attached = true;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_up_jump_jet}), ego, KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.jump_pressed);
+}
+
+// --------------------------------------------------------------------------
+// Rising-edge behavior: jump_pressed/fire_pressed fire once per press, and
+// reset() suppresses a fresh edge for an action still held across it.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperEdgesTest, HoldingUpJumpFiresPressedOnlyOnTheFirstFrame) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_up_jump});
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).jump_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).jump_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).jump_pressed);
+}
+
+TEST(KeyMapperEdgesTest, ReleasingThenPressingUpJumpFiresAgain) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_up_jump});
+    ActionLevels const released{};
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).jump_pressed);
+    EXPECT_FALSE(mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 10).jump_pressed);
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).jump_pressed);
+}
+
+TEST(KeyMapperEdgesTest, ResetSuppressesAFreshEdgeUntilReleasedAndRepressed) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_up_jump});
+
+    ASSERT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).jump_pressed);
+    mapper.reset();
+    // Still held across reset(): no fresh edge yet.
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).jump_pressed);
+    // Released, then pressed again: a genuine fresh edge.
+    EXPECT_FALSE(mapAt(mapper, ActionLevels{}, defaultEgo(), KeymapSettings{}, 20).jump_pressed);
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 30).jump_pressed);
+}
+
+TEST(KeyMapperEdgesTest, FireHeldIsLevelWhileFirePressedIsTheRisingEdge) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_fire});
+    ActionLevels const released{};
+
+    PlayerInputState const first = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0);
+    EXPECT_TRUE(first.fire_held);
+    EXPECT_TRUE(first.fire_pressed);
+
+    PlayerInputState const second = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10);
+    EXPECT_TRUE(second.fire_held);
+    EXPECT_FALSE(second.fire_pressed);
+
+    PlayerInputState const off = mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 20);
+    EXPECT_FALSE(off.fire_held);
+    EXPECT_FALSE(off.fire_pressed);
+
+    PlayerInputState const again = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 30);
+    EXPECT_TRUE(again.fire_held);
+    EXPECT_TRUE(again.fire_pressed);
+}
+
+// --------------------------------------------------------------------------
+// Dash: a jet rising edge within dash_double_tap_window of the previous one.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperDashTest, FirstEverJetPressNeverDashes) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_jet}), defaultEgo(), KeymapSettings{}, 0);
+    EXPECT_FALSE(out.dash_pressed);
+}
+
+TEST(KeyMapperDashTest, SecondPressWithinTheWindowDashes) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // default 300ms window
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+    PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 200);
+
+    EXPECT_TRUE(second.dash_pressed);
+}
+
+TEST(KeyMapperDashTest, SecondPressAfterTheWindowDoesNotDash) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // default 300ms window
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+    PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 400);
+
+    EXPECT_FALSE(second.dash_pressed);
+}
+
+TEST(KeyMapperDashTest, ThreeRapidPressesDashOnTheSecondAndThird) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // default 300ms window
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    PlayerInputState const first = mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 50);
+    PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 100);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 150);
+    PlayerInputState const third = mapAt(mapper, pressed, defaultEgo(), settings, 200);
+
+    EXPECT_FALSE(first.dash_pressed);
+    EXPECT_TRUE(second.dash_pressed);
+    EXPECT_TRUE(third.dash_pressed);
+}
+
+TEST(KeyMapperDashTest, ANarrowerCustomWindowRejectsA200MsGap) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.dash_double_tap_window = 50'000'000 * ns;  // 50ms
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, defaultEgo(), settings, 0);
+    mapAt(mapper, ActionLevels{}, defaultEgo(), settings, 10);
+    PlayerInputState const second = mapAt(mapper, pressed, defaultEgo(), settings, 200);
+
+    EXPECT_FALSE(second.dash_pressed);
+}
+
+// --------------------------------------------------------------------------
+// Attach engage: by key, by ski (attach_with_ski), or by a movement
+// direction into a facing face normal (attach_with_direction).
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperAttachEngageTest, AttachKeyAloneEngages) {
+    KeyMapper mapper;
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_attach}), defaultEgo(), KeymapSettings{}, 0);
+    EXPECT_TRUE(out.attach_held);
+}
+
+TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_with_ski = false;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_ski}), defaultEgo(), settings, 0);
+
+    EXPECT_TRUE(out.ski_held);
+    EXPECT_FALSE(out.attach_held);
+}
+
+TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_with_direction = true;
+    EgoContext ego = defaultEgo();
+    ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
+
+    PlayerInputState const out = mapper.map(with({InputAction::k_move_forward}), ego, settings,
+                                            atMs(0), Vec3d{}, MouseLookAngles{0.0, 0.0});
+
+    EXPECT_TRUE(out.attach_held);
+}
+
+TEST(KeyMapperAttachEngageTest, MovingAwayFromTheFacingNormalDoesNotEngage) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_with_direction = true;
+    EgoContext ego = defaultEgo();
+    ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
+
+    PlayerInputState const out = mapper.map(with({InputAction::k_move_back}), ego, settings,
+                                            atMs(0), Vec3d{}, MouseLookAngles{0.0, 0.0});
+
+    EXPECT_FALSE(out.attach_held);
+}
+
+TEST(KeyMapperAttachEngageTest, NoFacingNormalNeverEngagesByDirection) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_with_direction = true;
+    EgoContext ego = defaultEgo();
+    ego.facing_face_normal = std::nullopt;
+
+    PlayerInputState const out = mapper.map(with({InputAction::k_move_forward}), ego, settings,
+                                            atMs(0), Vec3d{}, MouseLookAngles{0.0, 0.0});
+
+    EXPECT_FALSE(out.attach_held);
+}
+
+// --------------------------------------------------------------------------
+// attach_mode == k_toggle.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperAttachToggleTest, PressAndReleaseLatchesOnThenAPressAndReleaseLatchesOff) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_toggle;
+    EgoContext const ego = defaultEgo();
+
+    EXPECT_TRUE(mapAt(mapper, with({InputAction::k_attach}), ego, settings, 0).attach_held);
+    EXPECT_TRUE(mapAt(mapper, ActionLevels{}, ego, settings, 10).attach_held);
+    EXPECT_TRUE(mapAt(mapper, ActionLevels{}, ego, settings, 20).attach_held);
+
+    EXPECT_FALSE(mapAt(mapper, with({InputAction::k_attach}), ego, settings, 30).attach_held);
+    EXPECT_FALSE(mapAt(mapper, ActionLevels{}, ego, settings, 40).attach_held);
+}
+
+TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_toggle;
+    EgoContext ego = defaultEgo();
+
+    ASSERT_TRUE(mapAt(mapper, with({InputAction::k_attach}), ego, settings, 0).attach_held);
+
+    ego.attached = true;  // the ride actually took
+    EXPECT_TRUE(mapAt(mapper, ActionLevels{}, ego, settings, 10).attach_held);
+
+    ego.attached = false;  // rode off the end
+    EXPECT_FALSE(mapAt(mapper, ActionLevels{}, ego, settings, 20).attach_held);
+}
+
+// --------------------------------------------------------------------------
+// Weapon selection.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperWeaponsTest, SlotPressSelectsThatSlotThenTheLevelFollowsTheEgo) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.current_weapon = WeaponType::k_melee;
+
+    PlayerInputState const pressed =
+        mapAt(mapper, with({InputAction::k_weapon_3}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(pressed.desired_weapon, weaponForSlot(2));
+
+    PlayerInputState const next_frame =
+        mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 10);  // ego.current_weapon unchanged
+    EXPECT_EQ(next_frame.desired_weapon, ego.current_weapon);
+}
+
+TEST(KeyMapperWeaponsTest, WeaponNextSkipsWeaponsTheSuitCannotCarry) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.current_weapon = WeaponType::k_disc_launcher;
+    ego.suit_type = SuitType::k_light;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_next}), ego, KeymapSettings{}, 0);
+
+    EXPECT_EQ(out.desired_weapon,
+              nextAvailableWeapon(WeaponType::k_disc_launcher, SuitType::k_light, 1));
+    // The light suit has no medium/large slot, so grenade_launcher/mortar are
+    // both skipped -- this is a real cycle, not a same-weapon no-op.
+    EXPECT_NE(out.desired_weapon, WeaponType::k_grenade_launcher);
+    EXPECT_NE(out.desired_weapon, WeaponType::k_mortar);
+}
+
+TEST(KeyMapperWeaponsTest, WeaponLastRecallsWhatWasEquippedBeforeTheMostRecentChange) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+
+    ego.current_weapon = WeaponType::k_melee;  // establish a baseline frame
+    mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 0);
+
+    ego.current_weapon = WeaponType::k_chaingun;  // the ego actually switched
+    mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 10);
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_last}), ego, KeymapSettings{}, 20);
+
+    EXPECT_EQ(out.desired_weapon, WeaponType::k_melee);
+}
+
+// --------------------------------------------------------------------------
+// Aim/view quantization.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperAimViewTest, AimTargetRoundsToTheNearestMillimetre) {
+    KeyMapper mapper;
+    PlayerInputState const out = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
+                                            Vec3d{1234.4, -0.6, 7.0}, MouseLookAngles{});
+
+    EXPECT_QUANTITY_EQ(1234 * mm, out.aim_target.x);
+    EXPECT_QUANTITY_EQ(-1 * mm, out.aim_target.y);
+    EXPECT_QUANTITY_EQ(7 * mm, out.aim_target.z);
+}
+
+TEST(KeyMapperAimViewTest, ViewYawQuantizesAQuarterTurn) {
+    KeyMapper mapper;
+    PlayerInputState const out = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
+                                            Vec3d{}, MouseLookAngles{k_pi / 2.0, 0.0});
+    EXPECT_EQ(out.view_yaw, 16384);
+}
+
+TEST(KeyMapperAimViewTest, ViewPitchClampsAtAQuarterTurnBothWays) {
+    KeyMapper mapper;
+    PlayerInputState const up = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
+                                           Vec3d{}, MouseLookAngles{0.0, k_pi});
+    EXPECT_EQ(up.view_pitch, 16384);
+
+    KeyMapper mapper2;
+    PlayerInputState const down = mapper2.map(ActionLevels{}, defaultEgo(), KeymapSettings{},
+                                              atMs(0), Vec3d{}, MouseLookAngles{0.0, -k_pi});
+    EXPECT_EQ(down.view_pitch, -16384);
+}
+
+// --------------------------------------------------------------------------
+// Determinism: two fresh mappers fed the same sequence agree, field by field.
+// --------------------------------------------------------------------------
+
+bool commandsEqual(PlayerInputState const& a, PlayerInputState const& b) {
+    return toNanos(a.timestamp) == toNanos(b.timestamp) && a.move_left == b.move_left &&
+           a.move_right == b.move_right && a.move_forward == b.move_forward &&
+           a.move_back == b.move_back && a.jet_held == b.jet_held && a.thrust_z == b.thrust_z &&
+           a.jump_pressed == b.jump_pressed && a.ski_held == b.ski_held &&
+           a.attach_held == b.attach_held && a.dash_pressed == b.dash_pressed &&
+           toMillimeters(a.aim_target.x) == toMillimeters(b.aim_target.x) &&
+           toMillimeters(a.aim_target.y) == toMillimeters(b.aim_target.y) &&
+           toMillimeters(a.aim_target.z) == toMillimeters(b.aim_target.z) &&
+           a.fire_held == b.fire_held && a.fire_pressed == b.fire_pressed &&
+           a.desired_weapon == b.desired_weapon && a.view_yaw == b.view_yaw &&
+           a.view_pitch == b.view_pitch;
+}
+
+TEST(KeyMapperDeterminismTest, TheSameSequenceOnTwoFreshMappersProducesIdenticalOutputs) {
+    KeyMapper mapper_a;
+    KeyMapper mapper_b;
+
+    struct Frame {
+        ActionLevels levels;
+        EgoContext ego;
+        std::int64_t ms;
+    };
+    EgoContext grounded_ego = defaultEgo();
+    EgoContext airborne_ego;
+    airborne_ego.has_body = true;
+    airborne_ego.grounded = false;
+
+    std::vector<Frame> const frames = {
+        {with({InputAction::k_up_jump}), grounded_ego, 0},
+        {with({InputAction::k_jet}), airborne_ego, 16},
+        {ActionLevels{}, airborne_ego, 32},
+        {with({InputAction::k_jet, InputAction::k_move_right}), airborne_ego, 200},
+        {with({InputAction::k_ski_down, InputAction::k_attach}), grounded_ego, 216},
+        {with({InputAction::k_weapon_2}), grounded_ego, 232},
+    };
+
+    std::vector<PlayerInputState> outputs_a;
+    std::vector<PlayerInputState> outputs_b;
+    for (Frame const& f : frames) {
+        outputs_a.push_back(mapper_a.map(f.levels, f.ego, KeymapSettings{}, atMs(f.ms), Vec3d{},
+                                         MouseLookAngles{}));
+        outputs_b.push_back(mapper_b.map(f.levels, f.ego, KeymapSettings{}, atMs(f.ms), Vec3d{},
+                                         MouseLookAngles{}));
+    }
+
+    ASSERT_EQ(outputs_a.size(), outputs_b.size());
+    for (std::size_t i = 0; i < outputs_a.size(); ++i) {
+        EXPECT_TRUE(commandsEqual(outputs_a[i], outputs_b[i])) << "frame " << i << " diverged";
+    }
+}
+
+// --------------------------------------------------------------------------
+// weaponForSlot: the numbered-slot -> WeaponType table.
+// --------------------------------------------------------------------------
+
+TEST(WeaponForSlotTest, FiveSlotsMapToFiveDistinctWeapons) {
+    WeaponType const slots[5] = {weaponForSlot(0), weaponForSlot(1), weaponForSlot(2),
+                                 weaponForSlot(3), weaponForSlot(4)};
+    for (std::size_t i = 0; i < 5; ++i) {
+        for (std::size_t j = i + 1; j < 5; ++j) {
+            EXPECT_NE(slots[i], slots[j]) << "slots " << i << " and " << j;
+        }
+    }
+}
+
+TEST(WeaponForSlotTest, SlotFourIsTheFifthWeapon) {
+    EXPECT_EQ(weaponForSlot(4), WeaponType::k_mortar);
+}
+
+}  // namespace
+}  // namespace unbound

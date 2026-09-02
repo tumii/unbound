@@ -50,11 +50,10 @@ inline PlayerInputState egoInput(int t) {
     PlayerInputState in;
     in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
     in.move_right = (t / 12) % 2 == 0;
-    in.jet_modifier_held = (t % 3) != 0;
+    in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 6) < 2;
     in.desired_weapon = WeaponType::k_chaingun;
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
     return in;
 }
 
@@ -64,8 +63,7 @@ inline PlayerInputState botInput(int t) {
     PlayerInputState in;
     in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
     in.move_left = (t / 8) % 2 == 0;
-    in.jet_modifier_held = (t % 2) == 0;
-    in.dash_double_tap_window = 250'000'000 * ns;
+    in.jet_held = (t % 2) == 0;
     return in;
 }
 
