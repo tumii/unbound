@@ -59,13 +59,13 @@ cc_library(
 # slope palette with distance fog, matching the 2D birds-eye view.
 glsl_shader(
     name = "terrain_vert",
-    src = "shaders/terrain.vert",
+    spv = "shaders/terrain.vert.spv",
     visibility = ["//visibility:public"],
 )
 
 glsl_shader(
     name = "terrain_frag",
-    src = "shaders/terrain.frag",
+    spv = "shaders/terrain.frag.spv",
     visibility = ["//visibility:public"],
 )
 
@@ -129,7 +129,7 @@ cc_test(
 # but no grid/contour lines. Reuses the terrain vertex shader.
 glsl_shader(
     name = "structure_frag",
-    src = "shaders/structure.frag",
+    spv = "shaders/structure.frag.spv",
     visibility = ["//visibility:public"],
 )
 
@@ -226,13 +226,13 @@ cc_library(
 # terrain (alpha feeds the translucent pass).
 glsl_shader(
     name = "entity_vert",
-    src = "shaders/entity.vert",
+    spv = "shaders/entity.vert.spv",
     visibility = ["//visibility:public"],
 )
 
 glsl_shader(
     name = "entity_frag",
-    src = "shaders/entity.frag",
+    spv = "shaders/entity.frag.spv",
     visibility = ["//visibility:public"],
 )
 
@@ -386,13 +386,13 @@ cc_test(
 # shaders/star.vert) -- a relative-speed cue against the terrain/entities.
 glsl_shader(
     name = "star_vert",
-    src = "shaders/star.vert",
+    spv = "shaders/star.vert.spv",
     visibility = ["//visibility:public"],
 )
 
 glsl_shader(
     name = "star_frag",
-    src = "shaders/star.frag",
+    spv = "shaders/star.frag.spv",
     visibility = ["//visibility:public"],
 )
 
@@ -427,13 +427,13 @@ cc_test(
 
 glsl_shader(
     name = "basic_vert",
-    src = "shaders/basic.vert",
+    spv = "shaders/basic.vert.spv",
     visibility = ["//visibility:public"],
 )
 
 glsl_shader(
     name = "basic_frag",
-    src = "shaders/basic.frag",
+    spv = "shaders/basic.frag.spv",
     visibility = ["//visibility:public"],
 )
 
