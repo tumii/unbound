@@ -166,4 +166,11 @@ bool isFreshGrabbableFace(Vec3<double> const& outward_normal) {
     return outward_normal.z >= -k_attach_overhang_slack;
 }
 
+FreshGrabVerdict judgeFreshGrab(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal) {
+    Speed const inward_speed = -dot(velocity, outward_normal);
+    if (inward_speed < k_zero_velocity_threshold) return FreshGrabVerdict::k_not_heading_in;
+    if (inward_speed > k_attach_grab_max_normal_speed) return FreshGrabVerdict::k_too_fast;
+    return FreshGrabVerdict::k_grab;
+}
+
 }  // namespace unbound

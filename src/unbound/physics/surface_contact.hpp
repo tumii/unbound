@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -113,6 +114,26 @@ NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& st
 //   walk).
 bool isWalkableFace(Vec3<double> const& outward_normal);
 bool isFreshGrabbableFace(Vec3<double> const& outward_normal);
+
+/// \brief Verdict of the fresh-grab rule for a body about to latch onto a face it is not yet
+/// attached to.
+enum class FreshGrabVerdict : std::uint8_t {
+    k_grab,            ///< heading into the face at or below the head-on cap
+    k_not_heading_in,  ///< moving parallel to, away from, or at rest against the face
+    k_too_fast,        ///< heading in faster than k_attach_grab_max_normal_speed
+};
+
+/// \brief Whether a FRESH ski grab may take a face, from the pre-impact velocity alone.
+/// \pre `outward_normal` is a unit vector pointing from the face toward the body.
+/// \detail Checked in this order: (1) heading in, i.e. `-dot(velocity, outward_normal) >=
+/// k_zero_velocity_threshold`,
+///   else `k_not_heading_in` (a body travelling past or away from a face, or at rest against it,
+///   never latches -- the angle is irrelevant, only the sign and rest threshold matter); (2)
+///   `-dot(velocity, outward_normal) <= k_attach_grab_max_normal_speed`, else `k_too_fast`; (3)
+///   `k_grab`. The overhang angle gate is NOT part of this verdict (see isFreshGrabbableFace); an
+///   already-attached body is never judged by it. Pure.
+[[nodiscard]] FreshGrabVerdict judgeFreshGrab(Vec3<Speed> const& velocity,
+                                              Vec3<double> const& outward_normal);
 
 // Swept variant guarding against tunneling: sweeps the upright capsule from a
 // start pose to an end pose (both axis endpoints translate together, no
