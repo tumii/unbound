@@ -457,8 +457,11 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
+                // Medium's small slot holds a chaingun (automatic, ~67ms cooldown) -- these
+                // tests need the same fast, held-fire pacing the old single chaingun WeaponType
+                // gave every suit.
                 client.send(
-                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -519,6 +522,8 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         a_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         a_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         a_in.fire_held = true;
+        a_in.fire_pressed = true;  // light's small-slot weapon (disc launcher) is
+                                   // semi-auto: fire_pressed gates each shot past cooldown.
         a_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({a_in}));
 
@@ -606,6 +611,8 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
+        shooter_in.fire_pressed = true;  // semi-auto small-slot weapon: needs the
+                                         // pressed flag to pass step()'s gate.
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
 
@@ -701,6 +708,8 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
+        shooter_in.fire_pressed = true;  // semi-auto small-slot weapon: needs the
+                                         // pressed flag to pass step()'s gate.
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
         host.poll();
@@ -818,6 +827,8 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         shooter_in.fire_held = true;
+        shooter_in.fire_pressed = true;  // semi-auto small-slot weapon: needs the
+                                         // pressed flag to pass step()'s gate.
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({shooter_in}));
 
