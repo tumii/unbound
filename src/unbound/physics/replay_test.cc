@@ -617,5 +617,46 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     }
 }
 
+// PLAN-inventory-system: a shotgun volley's multi-pellet spawn (world_step.cpp's
+// own fire loop, one call per weaponSpec(...).pellets) must be exactly as
+// reproducible as a single-projectile weapon -- replaying the identical
+// (initial, input) pair twice must yield byte-identical pellet ids and
+// positions, not just the same COUNT of pellets.
+TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    initial.agents.push_back(agent);
+
+    PlayerInputState fire;
+    fire.desired_slot = agent.current_slot;
+    fire.fire_held = true;
+    fire.fire_pressed = true;
+    fire.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(fire);
+
+    WorldState const a = stepWorld(initial, input_msg, map);
+    WorldState const b = stepWorld(initial, input_msg, map);
+
+    ASSERT_EQ(a.projectiles.size(), b.projectiles.size());
+    ASSERT_FALSE(a.projectiles.empty()) << "test setup: the shotgun never actually fired";
+    for (std::size_t i = 0; i < a.projectiles.size(); ++i) {
+        EXPECT_EQ(a.projectiles[i].id, b.projectiles[i].id) << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.x),
+                  toMillimeters(b.projectiles[i].position.x))
+            << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.y),
+                  toMillimeters(b.projectiles[i].position.y))
+            << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.z),
+                  toMillimeters(b.projectiles[i].position.z))
+            << "pellet " << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

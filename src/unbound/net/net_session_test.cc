@@ -437,6 +437,68 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     EXPECT_TRUE(decoded.friendly_fire);
 }
 
+// PLAN-inventory-system's designated smoke test: a client's agent spawns as
+// heavy with the suit's own default loadout, switches to its mortar slot
+// (index 4, the large slot), fires once, and the host's (server's)
+// authoritative world ends up holding exactly that one k_mortar projectile,
+// owned by the firing agent -- the whole loadout path (default loadout ->
+// slot switch -> the spec's own projectile kind) exercised end to end
+// through the same client/server split every other test in this file uses.
+TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMortarShell) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    PlayerState heavy = makeAgent(0.0, 5000.0);
+    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    heavy.suit_type = loadout.suit;
+    heavy.weapons = loadout.weapons;
+    std::uint64_t const joiner = server.addAgent(heavy);
+    GameClient client(map, joiner, server.state(), 512);
+    LoopbackLink
+        link;  // lossless, zero latency -- the loadout path is the point, not the transport
+
+    std::uint8_t const mortar_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 20; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.desired_slot = mortar_slot;
+        in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+        bool const press = (t == 6);  // the slot switch has settled well before this -- one click
+        in.fire_held = press;
+        in.fire_pressed = press;
+        PlayerInputState const stamped = client.predict(in);
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(joiner, deserializePlayerInput(dg));
+        }
+        server.tick();
+        link.server().send(server.snapshot());
+    }
+
+    bool switched = false;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == joiner && a.current_slot == mortar_slot) switched = true;
+    }
+    EXPECT_TRUE(switched) << "the agent never switched to the mortar slot";
+
+    int mortar_count = 0;
+    for (ProjectileState const& p : server.state().projectiles) {
+        if (p.owner != joiner) continue;
+        EXPECT_EQ(p.kind, ProjectileKind::k_mortar);
+        ++mortar_count;
+    }
+    EXPECT_EQ(mortar_count, 1)
+        << "the host's world must hold exactly the one mortar shell the single click fired";
+}
+
 // The entire networked session -- deterministic sim + seeded link -- reproduces
 // exactly. Same conditions run twice yield an identical client end state and
 // identical transport counters.

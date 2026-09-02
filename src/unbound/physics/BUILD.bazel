@@ -158,6 +158,16 @@ cc_test(
 )
 
 cc_test(
+    name = "loadout_test",
+    srcs = ["loadout_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [

@@ -686,6 +686,102 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
 }
 
+// --- Loadout validation (PLAN-inventory-system) ----------------------------
+// GameHost::SpawnFactory's own doc contract: "The loadout handed here has
+// already passed validateLoadout (or is defaultLoadout's fallback)."
+
+// Like handshakeOn, but sends an explicit (caller-supplied) loadout on the
+// SpawnRequest instead of always defaultLoadout -- so the invalid/valid
+// loadout tests below can drive exactly the loadout under test through a
+// real k_spawn_request over the loopback link.
+std::uint64_t handshakeWithLoadout(GameHost& host, LoopbackLink& link, Loadout const& loadout) {
+    Channel& client = link.client();
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(SpawnRequestData{loadout, 0, 0}));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
+}
+
+// A GameHost spawn factory that carries the loadout it was handed straight
+// onto the spawned PlayerState -- what every test below needs to observe
+// which loadout actually reached it.
+GameHost::SpawnFactory loadoutCopyingSpawnFactory() {
+    return [](Loadout const& loadout, double x, double y) {
+        PlayerState p = makeAgent(x, y, 0);
+        p.suit_type = loadout.suit;
+        p.weapons = loadout.weapons;
+        return p;
+    };
+}
+
+TEST(GameHostTest, InvalidLoadoutSpawnsWithTheSuitsDefaultLoadoutInstead) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
+
+    // Light does not have a large slot at all, so a mortar (large-only)
+    // anywhere in a light loadout is invalid.
+    Loadout invalid;
+    invalid.suit = SuitType::k_light;
+    invalid.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+                       WeaponType::k_none, WeaponType::k_mortar};
+    ASSERT_FALSE(validateLoadout(invalid));
+
+    std::uint64_t const my_id = handshakeWithLoadout(host, link, invalid);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    Loadout const expected_fallback = defaultLoadout(SuitType::k_light);
+    bool checked = false;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id != my_id) continue;
+        EXPECT_EQ(a.suit_type, SuitType::k_light);
+        EXPECT_EQ(a.weapons, expected_fallback.weapons);
+        checked = true;
+    }
+    EXPECT_TRUE(checked) << "the joiner never got a body to check";
+}
+
+TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
+
+    Loadout custom;
+    custom.suit = SuitType::k_medium;
+    custom.weapons = {WeaponType::k_melee, WeaponType::k_thumper, WeaponType::k_chaingun_s,
+                      WeaponType::k_grenade_launcher_m, WeaponType::k_none};
+    ASSERT_TRUE(validateLoadout(custom));
+
+    std::uint64_t const my_id = handshakeWithLoadout(host, link, custom);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    bool checked = false;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id != my_id) continue;
+        EXPECT_EQ(a.suit_type, SuitType::k_medium);
+        EXPECT_EQ(a.weapons, custom.weapons);
+        checked = true;
+    }
+    EXPECT_TRUE(checked) << "the joiner never got a body to check";
+}
+
 // --- Auto-join (F5) -------------------------------------------------------
 
 // F5's core promise, and this plan's designated smoke test (host on tdm with
