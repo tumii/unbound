@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -488,6 +489,189 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
     ASSERT_EQ(server.state().agents.size(), 1u);
     EXPECT_EQ(server.state().agents[0].agent_id, id);
     EXPECT_EQ(server.state().agents[0].team_id, 1);
+}
+
+// --- Auto-join (F5) ------------------------------------------------------
+
+// teamPopulation is the raw ingredient chooseAutoTeam ranks teams by: bodies
+// present, a dead-but-queued human still counted, a disconnected id (whose
+// stale m_teams entry never gets erased) not counted, and a spectator on
+// neither team.
+TEST(GameServerTest, TeamPopulationCountsPresentBodiesAndQueuedHumansOnly) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+    EXPECT_EQ(server.teamPopulation(1), 0u);
+    EXPECT_EQ(server.teamPopulation(2), 0u);
+
+    std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
+    std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
+    std::uint64_t const bot = server.addAgent(makeAgent(4000.0, 1000.0));  // a bot: just a body
+    ASSERT_TRUE(server.assignTeam(a, 1));
+    ASSERT_TRUE(server.assignTeam(b, 1));
+    ASSERT_TRUE(server.assignTeam(bot, 2));
+    EXPECT_EQ(server.teamPopulation(1), 2u);
+    EXPECT_EQ(server.teamPopulation(2), 1u);
+
+    // A human on the ladder (round-based bookkeeping, but tdm treats it as a
+    // pure no-op record) whose body is killed and pruned still counts -- the
+    // ladder id substitutes for the missing body.
+    server.joinQueue(a);
+    ASSERT_TRUE(server.killAgent(a));
+    server.tick();
+    EXPECT_FALSE(hasAgent(server.state(), a));
+    EXPECT_EQ(server.teamPopulation(1), 2u) << "dead but still on the ladder";
+
+    // Disconnected (dropped from the ladder AND removed): absent, even though
+    // m_teams still remembers its team.
+    server.leaveQueue(a);
+    server.removeAgent(a);
+    EXPECT_EQ(server.teamPopulation(1), 1u);
+
+    // A spectator sits on no numbered team at all.
+    server.assignSpectator(b);
+    EXPECT_EQ(server.teamPopulation(1), 0u);
+    EXPECT_EQ(server.teamPopulation(2), 1u);
+}
+
+TEST(GameServerTest, ChooseAutoTeamReturnsZeroInATeamlessMode) {
+    GameServer server(makeFlatMap(), Slice{}, 16);  // default rules: roam, team_count == 0
+    EXPECT_EQ(server.modeRules().team_count, 0);
+    EXPECT_EQ(server.chooseAutoTeam({}), 0);
+}
+
+// The first-order rule: fewer present players wins, regardless of score.
+TEST(GameServerTest, ChooseAutoTeamPrefersTheTeamWithFewerPresentPlayers) {
+    {
+        GameServer server(makeFlatMap(), Slice{}, 16);
+        server.setModeRules(rulesFor(ModeKind::k_tdm));
+        std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
+        std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
+        std::uint64_t const c = server.addAgent(makeAgent(4000.0, 1000.0));
+        ASSERT_TRUE(server.assignTeam(a, 1));
+        ASSERT_TRUE(server.assignTeam(b, 1));
+        ASSERT_TRUE(server.assignTeam(c, 2));
+        EXPECT_EQ(server.chooseAutoTeam({}), 2) << "team 1 has two, team 2 has one";
+    }
+    {
+        GameServer server(makeFlatMap(), Slice{}, 16);
+        server.setModeRules(rulesFor(ModeKind::k_tdm));
+        std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
+        std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
+        std::uint64_t const c = server.addAgent(makeAgent(4000.0, 1000.0));
+        ASSERT_TRUE(server.assignTeam(a, 1));
+        ASSERT_TRUE(server.assignTeam(b, 2));
+        ASSERT_TRUE(server.assignTeam(c, 2));
+        EXPECT_EQ(server.chooseAutoTeam({}), 1) << "team 1 has one, team 2 has two";
+    }
+}
+
+// A pending reservation counts as if the reserved team already had that extra
+// player present -- the mechanism that keeps two id-less joiners' back-to-back
+// auto-requests off the same team (see GameHostTest's version of this).
+TEST(GameServerTest, ChooseAutoTeamCountsReservedTeamsAsPresent) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    EXPECT_EQ(server.chooseAutoTeam({1}), 2) << "team 1 is promised to another pending joiner";
+
+    // Reserving both equally is back to an ordinary tie: the parity counter
+    // (untouched by the non-tied call above) starts at 0 and alternates.
+    EXPECT_EQ(server.chooseAutoTeam({1, 2}), 1);
+    EXPECT_EQ(server.chooseAutoTeam({1, 2}), 2);
+}
+
+// Deterministic, no RNG: a full tie (population AND score) alternates in
+// ascending team-id order, starting from the lowest tied id.
+TEST(GameServerTest, ChooseAutoTeamAlternatesOnAFullTie) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));  // both teams start at 0 population, 0 score
+    EXPECT_EQ(server.chooseAutoTeam({}), 1);
+    EXPECT_EQ(server.chooseAutoTeam({}), 2);
+    EXPECT_EQ(server.chooseAutoTeam({}), 1);
+}
+
+// Builds a tdm server whose sole team-1 body has scored `team1_kills` real
+// kills and whose sole team-2 body has scored `team2_kills`, leaving both
+// teams' PRESENT population at exactly one body each once every kill has
+// resolved -- isolating the score tie-break from the population rule. A kill
+// must be genuine (owner != victim): a suicide is never credited towards a
+// kill count (see SuicideDiesThroughTheOrdinaryDeathPath below).
+std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_kills) {
+    static constexpr double k_victim_x_mm[] = {40000.0, 60000.0, 80000.0, 100000.0};
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState k1 = makeAgent(0.0, 0.0, 1);
+    k1.team_id = 1;
+    PlayerState k2 = makeAgent(20000.0, 0.0, 2);
+    k2.team_id = 2;
+    initial.agents = {k1, k2};
+
+    std::uint64_t next_id = 3;
+    int slot = 0;
+    auto add_victim = [&](std::uint64_t killer_id) {
+        double const x_mm = k_victim_x_mm[slot++];
+        PlayerState victim = makeAgent(x_mm, 0.0, next_id++);
+        victim.armor = 1;
+        victim.shield = 0;
+        initial.agents.push_back(victim);
+        ProjectileState round;
+        round.owner = killer_id;
+        round.kind = ProjectileKind::k_chaingun_round;
+        round.position =
+            Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 100 * mm};
+        round.prev_position = round.position;
+        initial.projectiles.push_back(round);
+    };
+    for (int i = 0; i < team1_kills; ++i) add_victim(1);
+    for (int i = 0; i < team2_kills; ++i) add_victim(2);
+
+    auto server = std::make_unique<GameServer>(makeFlatMap(), initial, 128);
+    server->setModeRules(rulesFor(ModeKind::k_tdm));
+    for (int t = 0; t < 10; ++t) server->tick();
+    return server;
+}
+
+// The second-order rule, reached only on a population tie: the LOWER-scoring
+// team wins the auto-join, in both directions.
+TEST(GameServerTest, ChooseAutoTeamPicksTheLowerScoringTeamOnAPopulationTie) {
+    {
+        std::unique_ptr<GameServer> const server = serverWithTeamKillCounts(2, 1);
+        ASSERT_EQ(server->teamPopulation(1), 1u);
+        ASSERT_EQ(server->teamPopulation(2), 1u);
+        ASSERT_EQ(server->teamScores()[1], 2);
+        ASSERT_EQ(server->teamScores()[2], 1);
+        EXPECT_EQ(server->chooseAutoTeam({}), 2) << "equal population, team 2 has fewer kills";
+    }
+    {
+        std::unique_ptr<GameServer> const server = serverWithTeamKillCounts(1, 2);
+        ASSERT_EQ(server->teamPopulation(1), 1u);
+        ASSERT_EQ(server->teamPopulation(2), 1u);
+        ASSERT_EQ(server->teamScores()[1], 1);
+        ASSERT_EQ(server->teamScores()[2], 2);
+        EXPECT_EQ(server->chooseAutoTeam({}), 1) << "equal population, team 1 has fewer kills";
+    }
+}
+
+// assignAutoTeam = assignTeam(id, chooseAutoTeam({})): a switch away from the
+// current team destroys the body exactly like a manual assignTeam switch, and
+// landing on the team already held keeps it.
+TEST(GameServerTest, AssignAutoTeamSwitchesAndDestroysTheBodyLikeAssignTeam) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
+    std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
+    std::uint64_t const c = server.addAgent(makeAgent(4000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(a, 1));
+    ASSERT_TRUE(server.assignTeam(b, 1));
+    ASSERT_TRUE(server.assignTeam(c, 1));  // c starts on team 1, the fuller team
+
+    EXPECT_EQ(server.assignAutoTeam(c), 2) << "team 1 has three, team 2 has none";
+    EXPECT_EQ(server.teamOf(c), 2);
+    EXPECT_FALSE(hasAgent(server.state(), c)) << "a team switch destroys the body";
+
+    server.resetAgent(c, makeAgent(4000.0, 1000.0));
+    ASSERT_TRUE(hasAgent(server.state(), c));
+    EXPECT_EQ(server.assignAutoTeam(c), 2) << "team 2 (c alone) is still the fewer-populated team";
+    EXPECT_TRUE(hasAgent(server.state(), c)) << "re-picking the same team keeps the body";
 }
 
 // Chat scope routing is the server's call: an all-line reaches everyone; a
