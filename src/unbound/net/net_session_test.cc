@@ -143,7 +143,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         PlayerInputState in;
         in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.fire_held = true;
-        in.desired_weapon = WeaponType::k_chaingun;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
         return in;
     };
@@ -358,7 +358,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         in.move_forward = (t % 4) < 2;
         in.move_right = (t / 10) % 2 == 0;
         in.jet_held = (t % 3) != 0;
-        in.desired_weapon = WeaponType::k_chaingun;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         return in;
     };
 

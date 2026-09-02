@@ -40,6 +40,9 @@ inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0) {
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
     p.suit_type = SuitType::k_light;
+    // A chaingun in the small slot -- egoInput below selects it, so every suite that fires
+    // through this fixture gets the old chaingun's automatic, cooldown-gated behaviour.
+    p.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
     return p;
 }
 
@@ -52,7 +55,7 @@ inline PlayerInputState egoInput(int t) {
     in.move_right = (t / 12) % 2 == 0;
     in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 6) < 2;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
