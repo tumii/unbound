@@ -1,41 +1,35 @@
 # Target picture
 
-The end state we are building toward. **Change this file only with explicit
-user confirmation** — it is the north star, not a running log.
+Current end state we are building toward.
+**Change this file only with explicit user confirmation** — it is the north star, not a running log.
 
 ## The game
 
-`unbound` — a **jetpack shooter in the Starsiege: Tribes lineage** (fast skiing +
-jetting movement, projectile combat, suits). Two render paths share one
-unchanged simulation: the original **2D slice view** (permanent — the
-movement/gunplay/netcode test bench, not a scaffold to delete) and a
-**custom 3D renderer on SDL_GPU** (terrain, entities, chase/fly cameras;
-engine decision resolved 2026-07: no external engine).
+`unbound` — a **jetpack shooter in the Starsiege: Tribes lineage**
+(fast skiing + jetting movement, projectile combat, suits).
+Two render paths share one unchanged simulation:
+- the original **2D slice view** (permanent — the movement/gunplay/netcode test bench, not a scaffold to delete) and a
+- **custom 3D renderer on SDL_GPU** (terrain, entities, chase/fly cameras; no external engine).
 
-- **Deterministic simulation.** From an initial state + timestamped inputs the
-  sim forward-computes to an identical result on one binary. Authoritative
-  state is fixed-point (integer millimetres, mm/s), rounded every tick; time is
-  an affine tick index (ns since round start), never wall-clock inside the sim.
-- **Server-authoritative multiplayer with snapshot correction** (not P2P
-  lockstep). Clients predict locally and reconcile to server snapshots. Cross-
-  machine bit-determinism is deliberately *not* required — snapshots are truth.
-- **Client / server split.** The same core compiles into a native multithreaded
-  client and a headless dedicated server. A server can run unattended; clients
-  discover and join it.
-- **Multiple game modes.** A server runs a *game mode* — a named preset of one
-  general rule set (team count incl. none, scoring, round-based vs continuous
-  lives, limits, phases), with mode-specific spawn zones and objects described
-  by the map. The mode set and their design intent are the CSVs' business, not
-  this file's: see [`csvs/unbound - gametypes.csv`]
-  (../csvs/unbound%20-%20gametypes.csv) (ctf as the bread-and-butter mode,
-  arena/duel/shootout, tdm, control, roughball) and
-  [`csvs/unbound - spectating.csv`](../csvs/unbound%20-%20spectating.csv).
+Key Features:
+- **Deterministic simulation.**
+  From an initial state + timestamped inputs the sim forward-computes to an identical result on one binary.
+  Authoritative state is fixed-point (integer millimetres, mm/s), rounded every tick;
+  time is an affine tick index (ns since round start), never wall-clock inside the sim.
+- **Server-authoritative multiplayer with snapshot correction** (not P2P lockstep).
+  Clients predict locally and reconcile to server snapshots.
+  Cross-machine bit-determinism is deliberately *not* required — snapshots are truth.
+- **Client / server split.**
+  The same core compiles into a native multithreaded client and a headless dedicated server.
+  A server can run unattended; clients discover and join it.
+- **Immutable DNA was provided in form of csvs.** 
+  See [here](../csvs/).
 
 ## Deployment shape
 
-- **Native multithreaded client.** Needs real threads, native GPU (SDL_GPU /
-  Vulkan today), and real UDP — none of which a browser sandbox offers. Stays
-  a native binary.
+- **Native multithreaded client.**
+  Needs real threads, native GPU (SDL_GPU / Vulkan today), and real UDP — none of which a browser sandbox offers.
+  Stays a native binary.
 - **Browser-served front end.** The binary embeds a local HTTP server and
   serves its own config/lobby UI; the browser is the control panel and
   launcher (a web page cannot launch a native process, so the relationship is

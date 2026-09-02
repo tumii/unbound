@@ -1,0 +1,3 @@
+  - there shall be a default color for everything (like teams, weapons, player set their own colors via config,...) but there shall also be the option to override them locally via config.
+  - make sure that it is possible, to e.g., config all enemies to always be painted red and all enemy projectiles always have certain colors (rather than their canonical blue, orange, green,...)
+  - add option to config to overwrite enemy and friendly colors.

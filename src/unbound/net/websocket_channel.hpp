@@ -41,7 +41,7 @@ class WebSocketChannel : public Channel {
    public:
     // Concurrent connections a server-mode channel will hold, matching the UDP
     // channel's peer bound.
-    static constexpr std::size_t k_max_peers = 32;
+    static constexpr std::size_t k_max_peers = 72;
     // How long an accepted TCP connection may sit without completing the
     // WebSocket upgrade before receive() drops it -- a stalled or hostile
     // connect must not hold one of k_max_peers slots indefinitely (ISSUES.md,

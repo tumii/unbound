@@ -167,6 +167,9 @@ struct GameConfig {
     Binding bind_weapon_3{"3", "PageDown"};
     Binding bind_weapon_4{"4", "Insert"};
     Binding bind_weapon_5{"5", "Home"};
+    Binding bind_weapon_next{"", ""};
+    Binding bind_weapon_prev{"", ""};
+    Binding bind_weapon_last{"Q", ""};
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
     // open, gameplay input and mouselook capture are suppressed.
     Binding bind_open_menu{"Escape", ""};

@@ -16,6 +16,14 @@ genrule(
 )
 
 genrule(
+    name = "cave_stress_fpsmap_gen",
+    srcs = glob(["cave_stress_source/**"]),
+    outs = ["cave_stress.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location cave_stress_source/cave_stress.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "rolling_hills_fpsmap_gen",
     srcs = glob(["rolling_hills_source/**"]),
     outs = ["rolling_hills_1600x1600.fpsmap"],
@@ -44,6 +52,12 @@ filegroup(
 )
 
 filegroup(
+    name = "cave_stress_fpsmap",
+    srcs = [":cave_stress.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "rolling_hills_fpsmap",
     srcs = [":rolling_hills_1600x1600.fpsmap"],
     visibility = ["//visibility:public"],
@@ -59,6 +73,7 @@ filegroup(
     name = "all",
     srcs = [
         ":cave.fpsmap",
+        ":cave_stress.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":testbed.fpsmap",
     ],

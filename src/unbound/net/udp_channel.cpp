@@ -107,7 +107,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_query_first_byte(other.m_query_first_byte),
       m_query_responder(std::move(other.m_query_responder)),
       m_session_secret(other.m_session_secret),
-      m_learned_token(other.m_learned_token) {
+      m_learned_token(other.m_learned_token),
+      m_bytes_sent(other.m_bytes_sent.load(std::memory_order_relaxed)),
+      m_bytes_received(other.m_bytes_received.load(std::memory_order_relaxed)) {
     other.m_fd = platform::k_invalid_socket;
     other.m_peers.clear();
 }
@@ -124,6 +126,10 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_query_responder = std::move(other.m_query_responder);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
+        m_bytes_sent.store(other.m_bytes_sent.load(std::memory_order_relaxed),
+                           std::memory_order_relaxed);
+        m_bytes_received.store(other.m_bytes_received.load(std::memory_order_relaxed),
+                               std::memory_order_relaxed);
         other.m_fd = platform::k_invalid_socket;
         other.m_peers.clear();
     }
@@ -153,7 +159,10 @@ void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
     dest.sin_port = port;
     // Best-effort, exactly like the wire: a failed send is silently dropped,
     // indistinguishable from a datagram lost in flight.
-    ::sendto(m_fd, bytes.data(), bytes.size(), 0, reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
+    auto const sent = ::sendto(m_fd, bytes.data(), bytes.size(), 0,
+                               reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
+    if (sent > 0)
+        m_bytes_sent.fetch_add(static_cast<std::uint64_t>(sent), std::memory_order_relaxed);
 }
 
 void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
@@ -269,6 +278,7 @@ std::vector<Datagram> UdpChannel::receive() {
             from = PeerId{m_next_peer_id++};
             m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port});
         }
+        m_bytes_received.fetch_add(un, std::memory_order_relaxed);
         out.push_back(Datagram{
             from, std::vector<std::byte>(buf.begin(),
                                          buf.begin() + static_cast<std::ptrdiff_t>(payload_len))});

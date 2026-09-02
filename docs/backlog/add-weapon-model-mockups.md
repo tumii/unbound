@@ -1,0 +1,4 @@
+  - blue box for disc launcher, yellow box for chaingun, red box for test-ball launcher etc.
+  - they are only a rectangular box, but held below the ego vision such that they render also in ego view.
+  - projectile spawn from them exactly.
+  - while not active, the boxes are still present at the back of the capsule (changing to them moves them forward, holstering them moves them back)

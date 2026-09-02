@@ -1,0 +1,49 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+cc_library(
+    name = "stress_client",
+    srcs = ["stress_client.cpp"],
+    hdrs = ["stress_client.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_events",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "stress_test",
+    srcs = ["stress_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":stress_client",
+        "//src/unbound/app:session",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_binary(
+    name = "stress_harness",
+    srcs = ["stress_harness.cpp"],
+    deps = [
+        ":stress_client",
+        "//src/unbound/app:session",
+        "//src/unbound/config",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/platform:paths",
+        "//src/unbound/server:game_host",
+        "//src/unbound/world",
+    ],
+)
