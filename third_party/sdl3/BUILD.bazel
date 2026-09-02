@@ -1,12 +1,15 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 
-# Wraps the system-installed SDL3 (not available in the Bazel Central
-# Registry). Headers live on clang's default include path, so no extra
-# includes are needed beyond the link flag.
-cc_library(
+# //third_party/sdl3:sdl3 is the label every consumer depends on (render,
+# render3d, app, audio, the ImGui backends). No system SDL3 and no system
+# glslc: SDL3 is fetched and built by Bazel here; the Windows arm is
+# SDL's prebuilt devel zip (third_party/sdl3/BUILD.sdl3_windows.bazel).
+alias(
     name = "sdl3",
-    linkopts = ["-lSDL3"],
+    actual = select({
+        "@platforms//os:linux": ":sdl3_linux",
+        "@platforms//os:windows": "@sdl3_windows//:sdl3",
+    }),
     visibility = ["//visibility:public"],
 )
 
