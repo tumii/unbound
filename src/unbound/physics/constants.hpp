@@ -157,6 +157,30 @@ inline constexpr double k_jet_hold_cost_factor = 0.02;
 // push-out instead. Loose seed, hand-tuned by playtest.
 inline constexpr double k_attach_stick_rebound_mm = 150.0;
 
+// The grip clamp's preload: the normal load an attachment bears on a plumb wall
+// (requiredAttachPull == 0), before any curvature adds tension. Chosen so a
+// plumb wall's grip bears the same load a floor does, and k_attach_grip_mu
+// reads like an ordinary floor friction coefficient. Engineering choice.
+inline constexpr Acceleration k_attach_grip_preload = 9810.0 * mm / (s * s);  // 1 g
+// The grip clamp's Coulomb friction coefficient: the developer's reference
+// curve wants a net downslide deceleration on a plumb wall of a_f ~= 7.3 m/s^2,
+// so friction = 7.3 + 9.81 = 17.1 m/s^2 = k_attach_grip_mu * k_attach_grip_preload.
+inline constexpr double k_attach_grip_mu = 1.75;
+// The grip clamp's ploughing (quadratic) drag coefficient -- the same shape as
+// airDragAccel's, a force term rather than a limit. Reference curve c ~= 2.18/m
+// gives a settle distance of ~0.30 m from 3 m/s and ~1.0 m from 16 m/s, with
+// settle time saturating at ~0.39 s. Loose seed, hand-tuned by playtest.
+inline constexpr PerMilliMeterF64 k_attach_grip_drag_coeff = 0.00218 / mm;
+// Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (exerted /
+// g) * this, mirroring k_edge_hold_cost_factor -- a full 1 g hold on a plumb
+// wall drains like jet-hover.
+inline constexpr double k_attach_grip_cost_factor = 0.8;
+// Head-on speed cap for a FRESH ski grab: heading into a face faster than this
+// refuses the grab (the ordinary obstacle bounce stands instead of latching).
+// Developer's plan: "refusing above v_n ~= 12 m/s". Loose seed, hand-tuned by
+// playtest.
+inline constexpr Speed k_attach_grab_max_normal_speed = 12000.0 * mm / s;  // 12 m/s
+
 // Stiction: below this speed, with no run/ski input, an *extra*
 // deceleration is added on top of normal ground friction -- 0 extra at
 // k_stiction_speed, growing linearly as speed drops, maxing out at v=0.
