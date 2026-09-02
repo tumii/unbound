@@ -54,6 +54,22 @@ constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
     return slotMeetsCapacity(categoryOfSlot(s), highest);
 }
 
+/// \brief Whether a weapon whose own catalogue category is `weapon_category` may sit in an
+///   inventory slot of category `inventory_category`.
+/// \detail Per the loadout CSV, melee and sidearm are flat categories (a melee weapon fits only
+///   the melee slot, a sidearm weapon only the sidearm slot) while small/medium/large are a
+///   capacity-ranked ladder (a small weapon also fits a medium or large slot, matching
+///   `slotMeetsCapacity`'s ordinal ranking) -- e.g. a small disc launcher fits a heavy suit's
+///   large slot. `slotMeetsCapacity` alone would additionally let a sidearm weapon fit a
+///   small/medium/large slot (sidearm's ordinal sits below them); this rules that out.
+constexpr bool weaponCategoryFitsInventoryCategory(SlotCategory weapon_category,
+                                                   SlotCategory inventory_category) {
+    if (weapon_category == SlotCategory::k_melee || weapon_category == SlotCategory::k_sidearm) {
+        return inventory_category == weapon_category;
+    }
+    return slotMeetsCapacity(weapon_category, inventory_category);
+}
+
 /// \brief A player's suit plus what sits in each of its five inventory slots
 ///   (`WeaponType::k_none` = empty). The one source of truth for "what can this player fire" --
 ///   `PlayerState` carries a copy of `weapons` (see `state.hpp`), the wire carries it in
@@ -69,8 +85,8 @@ struct Loadout {
 ///   (`< k_weapon_type_count`, checked before any table lookup -- an out-of-range wire byte reads
 ///   as invalid rather than indexing `k_weapon_table` out of bounds); if `!suitHasSlot(suit, i)`
 ///   then `weapons[i] == k_none`; otherwise `weapons[i]` is `k_none` or a table row whose own slot
-///   category fits slot `i` (`slotMeetsCapacity`); and `weapons[i] != k_arm_throw` for every slot.
-///   The melee slot (`k_melee`) may never be empty. Pure.
+///   category fits slot `i` (`weaponCategoryFitsInventoryCategory`); and `weapons[i] !=
+///   k_arm_throw` for every slot. The melee slot (`k_melee`) may never be empty. Pure.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
@@ -82,7 +98,9 @@ struct Loadout {
         }
         if (w == WeaponType::k_none) continue;
         if (w == WeaponType::k_arm_throw) return false;
-        if (!slotMeetsCapacity(weaponSpec(w).slot, categoryOfSlot(slot))) return false;
+        if (!weaponCategoryFitsInventoryCategory(weaponSpec(w).slot, categoryOfSlot(slot))) {
+            return false;
+        }
     }
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] != WeaponType::k_none;
 }

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -38,16 +39,16 @@ PlayerState stepAnySuit(PlayerState const& state, PlayerInputState const& input,
 }
 
 ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState const& input,
-                                  MovementConstraint const& constraint) {
+                                  MovementConstraint const& constraint, std::size_t pellet_index) {
     switch (state.suit_type) {
         case SuitType::k_light:
-            return spawnFiredProjectile(state, input, LightSuit{}, constraint);
+            return spawnFiredProjectile(state, input, LightSuit{}, constraint, pellet_index);
         case SuitType::k_medium:
-            return spawnFiredProjectile(state, input, MediumSuit{}, constraint);
+            return spawnFiredProjectile(state, input, MediumSuit{}, constraint, pellet_index);
         case SuitType::k_heavy:
-            return spawnFiredProjectile(state, input, HeavySuit{}, constraint);
+            return spawnFiredProjectile(state, input, HeavySuit{}, constraint, pellet_index);
     }
-    return spawnFiredProjectile(state, input, LightSuit{}, constraint);
+    return spawnFiredProjectile(state, input, LightSuit{}, constraint, pellet_index);
 }
 
 ProjectileState spawnThrownAnySuit(PlayerState const& state, PlayerInputState const& input,
@@ -133,20 +134,26 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!agent.fire_requested_this_tick) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        ProjectileState fired = spawnFiredAnySuit(agent, in, constraint);
-        // Deterministic, owner-scoped id: high half is the firer's stable
-        // agent id, low half its own spawn counter -- unique across owners and
-        // reproducible from the input stream.
-        fired.owner = agent.agent_id;
-        fired.id = (agent.agent_id << 32) | agent.projectiles_spawned;
-        ++agent.projectiles_spawned;
-        // A fire event carries the muzzle state (before this tick's own
-        // stepProjectile), enough to reconstruct + sound the shot.
-        if (events_out != nullptr) {
-            events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id, fired.kind,
-                                                  fired.position, fired.velocity});
+        // One fire request spawns weaponSpec(currentWeapon(agent)).pellets projectiles (1 for
+        // every weapon but the shotgun's 6) -- each its own id (consecutive, off the same
+        // per-agent counter) and its own FireEvent.
+        std::uint8_t const pellets = weaponSpec(currentWeapon(agent)).pellets;
+        for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
+            ProjectileState fired = spawnFiredAnySuit(agent, in, constraint, pellet);
+            // Deterministic, owner-scoped id: high half is the firer's stable
+            // agent id, low half its own spawn counter -- unique across owners and
+            // reproducible from the input stream.
+            fired.owner = agent.agent_id;
+            fired.id = (agent.agent_id << 32) | agent.projectiles_spawned;
+            ++agent.projectiles_spawned;
+            // A fire event carries the muzzle state (before this tick's own
+            // stepProjectile), enough to reconstruct + sound the shot.
+            if (events_out != nullptr) {
+                events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id, fired.kind,
+                                                      fired.position, fired.velocity});
+            }
+            next.projectiles.push_back(fired);
         }
-        next.projectiles.push_back(fired);
     }
     // The arm's throw: independent of the fire loop above, so a chaingun burst
     // and a grenade throw on the same tick get consecutive ids (both draw from
@@ -198,6 +205,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.radius_mm = yield_props.explosion_radius_mm;
         explosion.source_projectile_kind = p.kind;
         explosion.spawn_timestamp = next.tick;
+        explosion.damage_percent = p.damage_percent;
         if (events_out != nullptr) {
             events_out->explosions.push_back(
                 ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});

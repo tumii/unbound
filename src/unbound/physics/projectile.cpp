@@ -578,12 +578,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // -- separate from (and, for the exploding kinds, on top of) the larger
         // splash damage applyExplosionForce deals once should_despawn triggers
         // an explosion. Floored at 1 so any real contact registers. See
-        // k_damage_per_joule for the calibration.
+        // k_damage_per_joule for the calibration. Scaled by the firing weapon's own
+        // damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is unscaled.
         Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
         auto const impact_energy = 0.5 * properties[i].mass * dot(impact_velocity, impact_velocity);
         double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
-        std::int64_t const direct_hit_damage =
-            std::max<std::int64_t>(1, std::llround(k_damage_per_joule * impact_joules));
+        double const damage_scale = (*projectiles)[i].damage_percent / 100.0;
+        std::int64_t const direct_hit_damage = std::max<std::int64_t>(
+            1, std::llround(k_damage_per_joule * impact_joules * damage_scale));
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             std::int32_t const removed =
@@ -650,19 +652,29 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 namespace {
 
+// Local cross product for the pellet-pattern basis below: vec3.hpp has no general cross()
+// (dot()/normalized() only), and this is the only place projectile.cpp needs one.
+Vec3<double> crossVec3d(Vec3<double> const& a, Vec3<double> const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
 // Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
 // aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
 // differing only in which WeaponFiringProperties/ProjectileKind pair drives
 // the launch -- the hand weapon's own lookup for the former, ArmThrow's for
-// the latter (see each caller). `out.id` is deliberately left at its default
-// (0): a fresh, never-reused id is the caller's job (runPhysicsThread/
-// stepWorld own the one counter for it), not something this otherwise-pure
-// function should mint itself.
+// the latter (see each caller). `pellet_mix` rotates the aim direction off a
+// right/up basis built from `direction` (a no-op {0,0} mix for every caller but
+// a multi-pellet shotgun round); `damage_percent` is copied onto the returned
+// state as-is. `out.id` is deliberately left at its default (0): a fresh,
+// never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
+// counter for it), not something this otherwise-pure function should mint
+// itself.
 template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
                                           Suit const& suit, MovementConstraint const& constraint,
-                                          WeaponFiringProperties const& firing,
-                                          ProjectileKind kind) {
+                                          WeaponFiringProperties const& firing, ProjectileKind kind,
+                                          ShotgunPelletMix const& pellet_mix,
+                                          std::uint8_t damage_percent) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -692,7 +704,26 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
         double const heading = yawFromQuantum(input.view_yaw);
         return {std::cos(heading), std::sin(heading), 0.0};
     };
-    Vec3<double> const direction = dir_len > 1e-6 * mm ? normalized(to_aim) : fallback_direction();
+    Vec3<double> const aim_direction =
+        dir_len > 1e-6 * mm ? normalized(to_aim) : fallback_direction();
+
+    // Pellet spread basis: right = normalize(aim x world_up), up = right x aim -- degenerates for
+    // a near-vertical aim (world_up parallel to aim), where a fixed world x/y pair stands in
+    // instead. A {0,0} mix (every non-shotgun caller) leaves `direction` bit-identical to
+    // `aim_direction`.
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    bool const near_vertical = std::abs(aim_direction.z) > 0.999;
+    Vec3<double> const right = near_vertical ? Vec3<double>{1.0, 0.0, 0.0}
+                                             : normalized(crossVec3d(aim_direction, world_up));
+    Vec3<double> const up =
+        near_vertical ? Vec3<double>{0.0, 1.0, 0.0} : crossVec3d(right, aim_direction);
+    Vec3<double> const direction =
+        (pellet_mix.right_mix == 0.0 && pellet_mix.up_mix == 0.0)
+            ? aim_direction
+            : normalized(Vec3<double>{
+                  aim_direction.x + right.x * pellet_mix.right_mix + up.x * pellet_mix.up_mix,
+                  aim_direction.y + right.y * pellet_mix.right_mix + up.y * pellet_mix.up_mix,
+                  aim_direction.z + right.z * pellet_mix.right_mix + up.z * pellet_mix.up_mix});
 
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
@@ -714,6 +745,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);
     out.kind = kind;
+    out.damage_percent = damage_percent;
     return out;
 }
 
@@ -721,31 +753,39 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint) {
+                                     Suit const& suit, MovementConstraint const& constraint,
+                                     std::size_t pellet_index) {
+    WeaponType const weapon_type = currentWeapon(state);
+    WeaponSpec const& spec = weaponSpec(weapon_type);
+    ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
+                                     ? k_shotgun_pattern[pellet_index]
+                                     : ShotgunPelletMix{};
     return spawnProjectileFromWeapon(state, input, suit, constraint,
-                                     firingPropertiesForWeapon(state.current_weapon),
-                                     projectileKindForWeapon(state.current_weapon));
+                                     firingPropertiesForWeapon(weapon_type), spec.kind, mix,
+                                     spec.damage_percent);
 }
 
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint) {
-    WeaponFiringProperties const firing{ArmThrow::fireCooldown(),
-                                        ArmThrow::launchSpeedMmPerSecond()};
+    WeaponSpec const& arm_spec = weaponSpec(WeaponType::k_arm_throw);
+    WeaponFiringProperties const firing{arm_spec.fire_cooldown,
+                                        arm_spec.launch_speed_mm_per_second};
     return spawnProjectileFromWeapon(state, input, suit, constraint, firing,
-                                     projectileKindFor(state.arm_item));
+                                     projectileKindFor(state.arm_item), ShotgunPelletMix{},
+                                     arm_spec.damage_percent);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
                                                          PlayerInputState const&, LightSuit const&,
-                                                         MovementConstraint const&);
+                                                         MovementConstraint const&, std::size_t);
 template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
                                                           PlayerInputState const&,
                                                           MediumSuit const&,
-                                                          MovementConstraint const&);
+                                                          MovementConstraint const&, std::size_t);
 template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
                                                          PlayerInputState const&, HeavySuit const&,
-                                                         MovementConstraint const&);
+                                                         MovementConstraint const&, std::size_t);
 template ProjectileState spawnThrownProjectile<LightSuit>(PlayerState const&,
                                                           PlayerInputState const&, LightSuit const&,
                                                           MovementConstraint const&);

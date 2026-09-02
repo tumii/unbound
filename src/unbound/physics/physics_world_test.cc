@@ -549,47 +549,50 @@ TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
 
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
 // main.cpp's render loop), so render frame rate can never affect it --
-// see suit.hpp's weaponAvailableForSuit and PlayerState's
-// current_weapon/weapon_cooldown_remaining/
+// see PlayerState's weapons/current_slot/slot_cooldown_remaining/
 // fire_requested_this_tick fields. ---
 
-TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
+TEST(WeaponSwitchTest, SwitchesToDesiredSlotWhenOccupied) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ASSERT_EQ(state.current_weapon, WeaponType::k_melee);  // the default
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    ASSERT_EQ(currentWeapon(state), WeaponType::k_melee);  // the default (slot 0)
 
     PlayerInputState input;
-    input.desired_weapon = WeaponType::k_chaingun;  // sidearm: every suit has it
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
     state = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(state.current_weapon, WeaponType::k_chaingun);
+    EXPECT_EQ(currentWeapon(state), WeaponType::k_pistol);
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
 }
 
-TEST(WeaponSwitchTest, IgnoresDesiredWeaponNotAvailableForSuit) {
+TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_none;
 
     PlayerInputState input;
-    input.desired_weapon = WeaponType::k_mortar;  // large slot -- Light has no such slot
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
     state = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(state.current_weapon, WeaponType::k_melee);  // unchanged
+    EXPECT_EQ(currentWeapon(state), WeaponType::k_melee);  // unchanged
+    EXPECT_EQ(state.current_slot, 0);
 }
 
-// The chaingun is the one automatic weapon: holding fire_held should
-// fire it repeatedly, once per its own cooldown, with no rising-edge
-// gating needed.
+// The chaingun (s/m/l) is automatic: holding fire_held should fire it
+// repeatedly, once per its own cooldown, with no rising-edge gating needed.
 TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.current_weapon = WeaponType::k_chaingun;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
 
     PlayerInputState input;
     input.fire_held = true;
-    input.desired_weapon = WeaponType::k_chaingun;
+    input.desired_slot = state.current_slot;
 
     int fire_count = 0;
     for (int i = 0; i < 30; ++i) {
@@ -597,8 +600,8 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
         if (state.fire_requested_this_tick) ++fire_count;
     }
 
-    // Chaingun's cooldown (66'666'667ns) recovers in ~7 ticks at full
-    // (active-weapon) decay rate, so 30 ticks of continuous holding
+    // Chaingun S's cooldown (66'666'667ns) recovers in ~7 ticks at full
+    // (active-slot) decay rate, so 30 ticks of continuous holding
     // should fire it more than once -- proof it actually auto-repeats
     // rather than firing only on the first tick.
     EXPECT_GT(fire_count, 1);
@@ -613,11 +616,10 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.current_weapon = WeaponType::k_melee;
 
     PlayerInputState input;
     input.fire_held = true;
-    input.desired_weapon = WeaponType::k_melee;
+    input.desired_slot = 0;
 
     int fire_count = 0;
     for (int i = 0; i < 10; ++i) {
@@ -636,12 +638,11 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.current_weapon = WeaponType::k_melee;
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
     pressed_input.fire_pressed = true;
-    pressed_input.desired_weapon = WeaponType::k_melee;
+    pressed_input.desired_slot = 0;
     state = step(state, pressed_input, map, LightSuit{});
     ASSERT_TRUE(state.fire_requested_this_tick);
 
@@ -2272,12 +2273,13 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     input.throw_held = false;  // the release tick
     state = step(state, input, map, LightSuit{});
     EXPECT_TRUE(state.throw_requested_this_tick);
-    EXPECT_EQ(state.arm_cooldown_remaining, ArmThrow::fireCooldown());
+    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
 
     state = step(state, input, map, LightSuit{});  // one tick later
     EXPECT_FALSE(state.throw_requested_this_tick);
     EXPECT_EQ(state.arm_charge_ns, 0 * ns);
-    EXPECT_EQ(state.arm_cooldown_remaining, ArmThrow::fireCooldown() - k_physics_tick_ns * ns);
+    EXPECT_EQ(state.arm_cooldown_remaining,
+              weaponSpec(WeaponType::k_arm_throw).fire_cooldown - k_physics_tick_ns * ns);
 }
 
 TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarlier) {
@@ -2336,19 +2338,6 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     EXPECT_TRUE(state.throw_requested_this_tick) << "a press after the cooldown ends must launch";
 }
 
-TEST(StepArmIntegrationTest, DesiredWeaponArmThrowNeverChangesCurrentWeapon) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    ASSERT_EQ(state.current_weapon, WeaponType::k_melee);
-
-    PlayerInputState input;
-    input.desired_weapon = WeaponType::k_arm_throw;
-    state = step(state, input, map, LightSuit{});
-
-    EXPECT_EQ(state.current_weapon, WeaponType::k_melee);
-}
-
 // Independence: the hand weapon keeps firing on its own cooldown while the
 // arm charges, and both produce a FireEvent on the tick the throw launches --
 // with consecutive projectile ids and projectiles_spawned advancing by 2.
@@ -2357,12 +2346,13 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheR
     WorldState world;
     PlayerState agent;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.current_weapon = WeaponType::k_chaingun;
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     world.agents.push_back(agent);
 
     PlayerInputState in = armInput();
     in.fire_held = true;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = agent.current_slot;
     in.throw_held = true;
 
     int chaingun_fires = 0;
@@ -2384,8 +2374,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheR
     // spin-up on every run) -- the point under test is that the hand weapon's
     // cooldown gate is untouched by the arm, not the exact tick their cadences
     // happen to coincide on.
-    world.agents.front()
-        .weapon_cooldown_remaining[static_cast<std::size_t>(WeaponType::k_chaingun)] = 0 * ns;
+    world.agents.front().slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+        0 * ns;
     in.throw_held = false;  // the release tick
     WorldInput release_input;
     release_input.agent_inputs.push_back(in);
