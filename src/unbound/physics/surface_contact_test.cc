@@ -253,7 +253,7 @@ TEST(ClassifyStructureSupportTest, RoofSupportsOnlyInTrueContact) {
     // Sphere resting on the top (1mm penetration): walkable support, normal +z.
     Vec3<Length> const on_top = pos(0, 0, 1299);
     StructureSupport const rest =
-        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false);
+        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false, vel(0, 0, 0));
     EXPECT_TRUE(rest.supported);
     EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
     EXPECT_NEAR(rest.height_mm, 1000.0, 1e-6);
@@ -261,7 +261,8 @@ TEST(ClassifyStructureSupportTest, RoofSupportsOnlyInTrueContact) {
     // The same sphere hovering 50mm above the roof is NOT grounded -- walk
     // support demands terrain-tight contact, so gravity never cancels midair.
     Vec3<Length> const above = pos(0, 0, 1350);
-    EXPECT_FALSE(classifyStructureSupport(s, above, above, 300.0 * mm, false, false).supported);
+    EXPECT_FALSE(classifyStructureSupport(s, above, above, 300.0 * mm, false, false, vel(0, 0, 0))
+                     .supported);
 }
 
 TEST(ClassifyStructureSupportTest, VerticalWallIsSkiOnlySupport) {
@@ -269,24 +270,28 @@ TEST(ClassifyStructureSupportTest, VerticalWallIsSkiOnlySupport) {
     std::vector<StructurePrimitive> const s = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const c = pos(1650, 0, 1000);  // pressed into the face
     // Walking: a vertical face is never support (angle cap).
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
-    // Skiing: the angle cap drops and the wall becomes ridable support.
-    StructureSupport const ski = classifyStructureSupport(s, c, c, 300.0 * mm, true, false);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(0, 0, 0)).supported);
+    // Skiing: the angle cap drops and the wall becomes ridable support, given a
+    // fresh grab heading into the face (+x, toward the wall).
+    StructureSupport const ski =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(1000, 0, 0));
     EXPECT_TRUE(ski.supported);
     EXPECT_NEAR(ski.normal.x, -1.0, 1e-6);
     EXPECT_NEAR(ski.normal.z, 0.0, 1e-6);
 }
 
-// Proximity + ski key + a non-overhanging face is the whole attach condition.
-// The classification is pure geometry -- it takes no velocity at all, so neither
-// speed nor approach direction can gate it; refusing a grab or dropping a ride
-// is step()'s job (impact resolution / adhesion budget).
+// Proximity + ski key + a non-overhanging face heading in is the whole fresh
+// attach condition; refusing a grab or dropping a ride is step()'s job (impact
+// resolution / adhesion budget).
 TEST(ClassifyStructureSupportTest, SkiSupportIsGeometryOnly) {
     std::vector<StructurePrimitive> const s = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const c = pos(1650, 0, 1000);
-    EXPECT_TRUE(classifyStructureSupport(s, c, c, 300.0 * mm, true, false).supported);
+    EXPECT_TRUE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(1000, 0, 0)).supported);
     // Still nothing without the ski key: a plumb wall is never walk support.
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(1000, 0, 0)).supported);
 }
 
 TEST(ClassifyStructureSupportTest, SkiDistanceHysteresis) {
@@ -294,24 +299,27 @@ TEST(ClassifyStructureSupportTest, SkiDistanceHysteresis) {
         box(2000, 0, 1000, 100, 1000, 2000)};  // -x face 1900
     // 150mm off the face: beyond k_support_attach_mm (100) but within detach (200).
     Vec3<Length> const near = pos(1450, 0, 1000);
-    EXPECT_FALSE(classifyStructureSupport(s, near, near, 300.0 * mm, true, false)
+    EXPECT_FALSE(classifyStructureSupport(s, near, near, 300.0 * mm, true, false, vel(1000, 0, 0))
                      .supported);  // fresh attach: too far
-    EXPECT_TRUE(classifyStructureSupport(s, near, near, 300.0 * mm, true, true)
+    EXPECT_TRUE(classifyStructureSupport(s, near, near, 300.0 * mm, true, true, vel(0, 0, 0))
                     .supported);  // already attached: holds
     // Past the detach band entirely: no contact at all, so it drops.
     Vec3<Length> const gone = pos(1350, 0, 1000);
-    EXPECT_FALSE(classifyStructureSupport(s, gone, gone, 300.0 * mm, true, true).supported);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, gone, gone, 300.0 * mm, true, true, vel(0, 0, 0)).supported);
 }
 
 TEST(ClassifyStructureSupportTest, ArcInnerRideFaceSupports) {
     std::vector<StructurePrimitive> const s = {concaveQuarterPipe(2000.0)};
-    // On the concave (inner) ride face at the pipe bottom, skiing. Both shells of
-    // a thick pipe are now supportable (see the OuterShell tests); this pins the
-    // inner ride face specifically.
+    // On the concave (inner) ride face at the pipe bottom, skiing, heading down
+    // into the trough (-z). Both shells of a thick pipe are now supportable (see
+    // the OuterShell tests); this pins the inner ride face specifically.
     Vec3<Length> const inner = pos(0, 0, 250);
-    EXPECT_TRUE(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false).supported);
-    EXPECT_NEAR(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false).normal.z, 1.0,
-                1e-6);
+    EXPECT_TRUE(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false, vel(0, 0, -1000))
+                    .supported);
+    EXPECT_NEAR(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false, vel(0, 0, -1000))
+                    .normal.z,
+                1.0, 1e-6);
 }
 
 TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
@@ -390,18 +398,22 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
 // (step()'s adhesion budget), not geometry. ---
 
 TEST(ClassifyStructureSupportTest, FreshAttachGripsVerticalButNotOverhang) {
-    // A plumb wall (-x face at x=1900): a fresh grip at exactly 90 deg succeeds.
+    // A plumb wall (-x face at x=1900): a fresh grip at exactly 90 deg succeeds,
+    // heading into the face (+x).
     std::vector<StructurePrimitive> const wall = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const at_wall = pos(1650, 0, 1000);
     EXPECT_TRUE(
-        classifyStructureSupport(wall, at_wall, at_wall, 300.0 * mm, true, false).supported);
+        classifyStructureSupport(wall, at_wall, at_wall, 300.0 * mm, true, false, vel(1000, 0, 0))
+            .supported);
 
     // A box underside (outward normal -z, an overhang past 90 deg): a fresh grab
-    // refuses it even at ski speed sliding along the face.
+    // refuses it even at ski speed sliding along the face -- the overhang gate
+    // fails before velocity is even consulted.
     std::vector<StructurePrimitive> const roof = {
         box(0, 0, 4000, 1000, 1000, 1000)};  // bottom z=3000
     Vec3<Length> const under = pos(0, 0, 2800);
-    EXPECT_FALSE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, false).supported);
+    EXPECT_FALSE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, false, vel(0, 0, 0))
+                     .supported);
 }
 
 TEST(ClassifyStructureSupportTest, ContinuedRideHasNoAngleCap) {
@@ -411,7 +423,9 @@ TEST(ClassifyStructureSupportTest, ContinuedRideHasNoAngleCap) {
     // The same ceiling underside a fresh grab refuses is offered to an already-
     // attached body -- geometry no longer decides; requiredAttachPull does, and
     // a flat ceiling demands a full g of pull (see the adhesion tests below).
-    EXPECT_TRUE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, true).supported);
+    // was_attached ignores velocity entirely.
+    EXPECT_TRUE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, true, vel(0, 0, 0))
+                    .supported);
 }
 
 TEST(ClassifyStructureSupportTest, ContinuedRideExtendsPastVerticalOnASmoothPipe) {
@@ -430,12 +444,15 @@ TEST(ClassifyStructureSupportTest, ContinuedRideExtendsPastVerticalOnASmoothPipe
     double const nz = std::cos(th);  // < 0
     Vec3<Length> const c = pos(sx + nx * 200.0, 0, sz + nz * 200.0);
 
-    StructureSupport const ride = classifyStructureSupport(s, c, c, 300.0 * mm, true, true);
+    StructureSupport const ride =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, true, vel(0, 0, 0));
     EXPECT_TRUE(ride.supported);
     EXPECT_LT(ride.normal.z, 0.0);  // genuinely past vertical
 
-    // The same past-vertical pose with a FRESH grab refuses (overhang cap).
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, true, false).supported);
+    // The same past-vertical pose with a FRESH grab refuses (overhang cap, before
+    // velocity is even consulted).
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(0, 0, 0)).supported);
 
     // And the dynamics agree: at ski speed round that radius the concave face
     // curves INTO the body, so the surface pushes it around the turn and the
@@ -468,7 +485,7 @@ TEST(ClassifyStructureSupportTest, OuterShellTopSupportsWalking) {
     std::vector<StructurePrimitive> const s = {concaveFullPipe(3000.0, 300.0)};
     Vec3<Length> const on_top = pos(0, 0, 3599);  // resting on the 3300 outer top
     StructureSupport const rest =
-        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false);
+        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false, vel(0, 0, 0));
     EXPECT_TRUE(rest.supported);
     EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
     EXPECT_NEAR(rest.height_mm, 3300.0, 1e-6);
@@ -476,11 +493,14 @@ TEST(ClassifyStructureSupportTest, OuterShellTopSupportsWalking) {
 
 TEST(ClassifyStructureSupportTest, OuterShellFlankIsSkiSupport) {
     // The vertical +x flank of the same outer shell: walking refuses it (angle
-    // cap) but skiing attaches -- the outside of a full pipe is ridable.
+    // cap) but skiing attaches -- the outside of a full pipe is ridable, given a
+    // fresh grab heading into the face (-x, toward the shell's axis).
     std::vector<StructurePrimitive> const s = {concaveFullPipe(3000.0, 300.0)};
     Vec3<Length> const c = pos(3400, 0, 0);  // pressed on the 3300 outer +x face
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
-    StructureSupport const ski = classifyStructureSupport(s, c, c, 300.0 * mm, true, false);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(0, 0, 0)).supported);
+    StructureSupport const ski =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(-1000, 0, 0));
     EXPECT_TRUE(ski.supported);
     EXPECT_NEAR(ski.normal.x, 1.0, 1e-6);
 }

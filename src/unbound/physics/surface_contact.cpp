@@ -44,7 +44,8 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
 StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
-                                          bool ski_held, bool was_attached) {
+                                          bool ski_held, bool was_attached,
+                                          Vec3<Speed> const& velocity) {
     StructureSupport support;
     if (structures.empty()) return support;
 
@@ -66,8 +67,8 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
         double const inflated_pen_mm = penetration.numerical_value_in(mm);
         double const gap_mm = k_support_detach_mm - inflated_pen_mm;
         // The one gate every analytic face passes, structure or region boundary
-        // (volume_contact.hpp): band, walk cutoff, fresh-grab overhang refusal.
-        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached)) continue;
+        // (volume_contact.hpp): band, walk cutoff, fresh-grab rule.
+        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached, velocity)) continue;
 
         if (inflated_pen_mm > best_penetration_mm) {
             best_penetration_mm = inflated_pen_mm;

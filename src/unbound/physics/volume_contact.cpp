@@ -151,7 +151,7 @@ std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder
 }
 
 bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool ski_held,
-                      bool was_attached) {
+                      bool was_attached, Vec3<Speed> const& velocity) {
     // Walking support grounds only in true contact -- the terrain-tight epsilon,
     // so a body never hovers with gravity cancelled above a face (that would
     // jitter, the very thing this classification must avoid). Skiing support
@@ -162,23 +162,28 @@ bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool sk
     bool const walk_support =
         outward_normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
     bool const in_band = gap_mm <= (was_attached ? k_support_detach_mm : k_support_attach_mm);
-    // A fresh grip refuses anything past vertical; a continued ride has no angle
-    // cap, since step()'s adhesion budget decides whether it can still hold.
-    bool const angle_ok = was_attached || outward_normal.z >= -k_attach_overhang_slack;
-    return walk_support || (ski_held && in_band && angle_ok);
+    // A fresh grip refuses anything past vertical, and needs the fresh-grab
+    // verdict on the pre-impact velocity to be a grab -- heading in, not too
+    // fast. A continued ride has no angle cap and ignores velocity entirely,
+    // since step()'s adhesion budget decides whether it can still hold.
+    bool const fresh_ok =
+        was_attached || (outward_normal.z >= -k_attach_overhang_slack &&
+                         judgeFreshGrab(velocity, outward_normal) == FreshGrabVerdict::k_grab);
+    return walk_support || (ski_held && in_band && fresh_ok);
 }
 
 FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
                                 bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region) {
+                                bool allow_region, Vec3<Speed> const& velocity) {
     FaceSupport support;
     if (!map.structures.empty()) {
         Vec3<Length> bottom{};
         Vec3<Length> top{};
         capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
                              volume, bottom, top);
-        StructureSupport const structure = classifyStructureSupport(
-            map.structures, bottom, top, volume.radiusMm(), ski_held, was_attached.structure);
+        StructureSupport const structure =
+            classifyStructureSupport(map.structures, bottom, top, volume.radiusMm(), ski_held,
+                                     was_attached.structure, velocity);
         if (structure.supported) {
             return FaceSupport{true, SupportedFaceKind::k_structure, structure.normal,
                                structure.height_mm, structure.gap_mm};
@@ -196,7 +201,7 @@ FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Ca
         // mirror of boundaryPushOuts' penetration.
         double const gap_mm = -(depth_mm + radius_mm);
         Vec3<double> const normal{contact.normal_x, contact.normal_y, 0.0};
-        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached.region)) continue;
+        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached.region, velocity)) continue;
         if (support.supported && gap_mm >= best_gap_mm) continue;
 
         best_gap_mm = gap_mm;
