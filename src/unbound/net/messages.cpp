@@ -492,7 +492,7 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_team_request);
     if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated team request");
     auto const kind = static_cast<std::uint8_t>(datagram[1]);
-    if (kind > static_cast<std::uint8_t>(TeamRequestKind::k_spectate))
+    if (kind > static_cast<std::uint8_t>(TeamRequestKind::k_auto_team))
         throw std::runtime_error("net message: bad team request kind");
     TeamRequestData request;
     request.kind = static_cast<TeamRequestKind>(kind);
@@ -501,6 +501,21 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
     // team number; anything past the table's bound is corrupt.
     if (request.team_id > k_max_teams) throw std::runtime_error("net message: bad team id");
     return request;
+}
+
+std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(data.team_id));
+    return withType(MessageType::k_team_assigned, std::move(payload));
+}
+
+TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_team_assigned);
+    if (datagram.size() < 1 + 1) throw std::runtime_error("net message: truncated team assignment");
+    TeamAssignedData data;
+    data.team_id = static_cast<std::uint8_t>(datagram[1]);
+    if (data.team_id > k_max_teams) throw std::runtime_error("net message: bad team id");
+    return data;
 }
 
 namespace {

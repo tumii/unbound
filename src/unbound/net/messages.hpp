@@ -59,6 +59,7 @@ enum class MessageType : std::uint8_t {
     k_match_event = 28,          // server -> clients: one match announcement (reliable)
     k_join_refused = 29,         // server -> client: your join was declined, and why
     k_suicide_request = 30,      // client -> server: kill my body now (reliable, no payload)
+    k_team_assigned = 31,        // server -> client: the team an auto-join landed on (reliable)
     k_num_messages,              // always keep unnumbered at back
 };
 
@@ -198,6 +199,7 @@ struct SimRulesData {
 enum class TeamRequestKind : std::uint8_t {
     k_join_team,
     k_spectate,
+    k_auto_team,  // let the server choose (team_id ignored, sent as 0)
 };
 
 // A client's team pick, carried reliably (it is a one-shot: a lost datagram
@@ -207,6 +209,14 @@ enum class TeamRequestKind : std::uint8_t {
 struct TeamRequestData {
     TeamRequestKind kind = TeamRequestKind::k_join_team;
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
+};
+
+// The server's answer to an auto-join request (k_auto_team): the team it put
+// the requester on. Sent ONLY in answer to an auto request -- a manual pick
+// already knows its team, and a joiner with an id also sees the assignment on
+// the roster; an id-less joiner has no other way to learn a server-chosen team.
+struct TeamAssignedData {
+    std::uint8_t team_id = 0;
 };
 
 std::vector<std::byte> encodeHello();
@@ -264,6 +274,10 @@ std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 // TeamRequestData). Decode rejects an unknown kind byte or a team outside
 // [0, k_max_teams] outright -- the mode's own team_count is checked server-side.
 std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request);
+// The server's answer to a k_auto_team request; send it through
+// net/reliable_stream (see TeamAssignedData). Decode rejects a wrong type tag,
+// a truncated payload, or team_id > k_max_teams.
+std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data);
 // Chat (world/chat.hpp), both directions through net/reliable_stream: what a
 // client asks to say, and the line the server routes to its recipients. The
 // text is capped like a player name -- over-long or truncated payloads are
@@ -313,6 +327,7 @@ std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
+TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
