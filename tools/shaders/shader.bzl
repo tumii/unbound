@@ -1,34 +1,23 @@
-"""Bazel macro compiling a GLSL shader to an embedded SPIR-V C++ header.
+"""Bazel macro wrapping a checked-in SPIR-V shader as an embedded C++ header.
 
 Shaders are embedded in the binary rather than loaded from disk at runtime
-(self-contained packaging doctrine), so the pipeline is:
+(self-contained packaging doctrine). SPIR-V is source: GLSL is compiled to
+`.spv` by hand, out of band, via `tools/shaders/recompile.sh` (needs the
+system `glslc`), and the `.spv` is committed beside its `.vert`/`.frag`. The
+build itself only runs one action:
 
-    <src>.vert/.frag --[system glslc]--> <name>.spv --[//tools/shaders:embed]--> <name>.spv.h
+    <name>.spv --[//tools/shaders:embed]--> <name>.spv.h
 
-`glslc` needs to be on PATH (system shaderc install -- no hermetic toolchain
-or pinned version is wired up yet, so that step alone still needs a shell to
-resolve PATH). The embed step is our own cc_binary, invoked directly with no
-shell in between -- this is the step that used to need `python3`.
+No shell, no compiler: `//tools/shaders:embed` is our own cc_binary, invoked
+directly with no shell in between, so this works on Windows without MSYS2 and
+needs nothing on PATH.
 """
 
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 def _glsl_shader_impl(ctx):
-    src = ctx.file.src
-    spv = ctx.actions.declare_file(ctx.attr.stem + ".spv")
+    spv = ctx.file.spv
     hdr = ctx.actions.declare_file(ctx.attr.stem + ".spv.h")
-
-    # GLSL -> SPIR-V via system glslc. Temporary PATH lookup (pinning glslc
-    # is a separate step); that's the only reason this action still needs a
-    # shell to resolve PATH, unlike the embed step below.
-    ctx.actions.run_shell(
-        inputs = [src],
-        outputs = [spv],
-        command = "glslc -o {out} {src}".format(out = spv.path, src = src.path),
-        mnemonic = "GlslcCompile",
-        progress_message = "Compiling GLSL shader %s to SPIR-V" % src.short_path,
-        use_default_shell_env = True,
-    )
 
     # SPIR-V -> C++ header via our own embed tool: no shell, so this leg
     # works on Windows without MSYS2.
@@ -46,7 +35,7 @@ def _glsl_shader_impl(ctx):
 _glsl_shader_rule = rule(
     implementation = _glsl_shader_impl,
     attrs = {
-        "src": attr.label(allow_single_file = [".vert", ".frag"]),
+        "spv": attr.label(allow_single_file = [".spv"]),
         "stem": attr.string(mandatory = True),
         "_embed": attr.label(
             default = "//tools/shaders:embed",
@@ -56,8 +45,8 @@ _glsl_shader_rule = rule(
     },
 )
 
-def glsl_shader(name, src, visibility = None):
-    """Compiles `src` to SPIR-V and wraps it in a cc_library exposing it.
+def glsl_shader(name, spv, visibility = None):
+    """Wraps a checked-in SPIR-V blob as a cc_library exposing `<name>.spv.h`.
 
     Args:
         name: target name for the generated cc_library, and the C++ symbol
@@ -66,13 +55,14 @@ def glsl_shader(name, src, visibility = None):
             `constexpr size_t k_basic_vert_spv_len` in the generated header
             `<name>.spv.h`, which callers `#include` by its full repo path
             (e.g. "src/unbound/render3d/basic_vert.spv.h").
-        src: label of the GLSL source file (e.g. "shaders/basic.vert").
+        spv: label of the `.spv` file beside its GLSL source (regenerate
+            with tools/shaders/recompile.sh after editing the GLSL).
         visibility: visibility for the generated cc_library.
     """
     rule_name = name + "_gen"
     _glsl_shader_rule(
         name = rule_name,
-        src = src,
+        spv = spv,
         stem = name,
     )
     cc_library(

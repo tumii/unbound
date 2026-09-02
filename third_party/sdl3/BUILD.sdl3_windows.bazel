@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
+
+cc_import(
+    name = "sdl3_import",
+    interface_library = "lib/x64/SDL3.lib",
+    shared_library = "lib/x64/SDL3.dll",
+)
+
+cc_library(
+    name = "sdl3",
+    hdrs = glob(["include/SDL3/*.h"]),
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+    deps = [":sdl3_import"],
+)
