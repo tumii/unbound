@@ -1,4 +1,28 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "keymap",
+    srcs = ["keymap.cpp"],
+    hdrs = ["keymap.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "keymap_test",
+    srcs = ["keymap_test.cc"],
+    deps = [
+        ":keymap",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
 
 cc_library(
     name = "input",
@@ -6,6 +30,7 @@ cc_library(
     hdrs = ["input_sampler.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":keymap",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//third_party/sdl3",

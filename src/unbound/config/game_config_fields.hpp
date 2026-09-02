@@ -20,6 +20,9 @@ struct IntField {
     int min;
     int max;
 };
+struct BoolField {
+    bool GameConfig::* member;
+};
 struct DoubleField {
     double GameConfig::* member;
     double min;
@@ -43,8 +46,8 @@ struct BindingField {
     GameConfig::Binding GameConfig::* member;
 };
 
-using FieldSpec =
-    std::variant<IntField, DoubleField, StringField, EnumField, ColorField, BindingField>;
+using FieldSpec = std::variant<IntField, BoolField, DoubleField, StringField, EnumField, ColorField,
+                               BindingField>;
 
 struct FieldDescriptor {
     std::string_view key;

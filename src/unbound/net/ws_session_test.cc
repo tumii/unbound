@@ -100,8 +100,7 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
         }
         PlayerInputState in;
         in.move_left = (t / 10) % 2 == 0;
-        in.jet_modifier_held = (t % 2) == 0;
-        in.dash_double_tap_window = 250'000'000 * ns;
+        in.jet_held = (t % 2) == 0;
         PlayerInputState const stamped = client->predict(in);
         client_link->send(encodeInputs({stamped}));
 

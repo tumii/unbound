@@ -145,7 +145,6 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         in.fire_held = true;
         in.desired_weapon = WeaponType::k_chaingun;
         in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
-        in.dash_double_tap_window = 250'000'000 * ns;
         return in;
     };
 
@@ -161,7 +160,6 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
             }
         }
         PlayerInputState idle;  // the ego (client's agent) does NOT fire
-        idle.dash_double_tap_window = 250'000'000 * ns;
         PlayerInputState const stamped = client.predict(idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -359,9 +357,8 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         in.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
         in.move_forward = (t % 4) < 2;
         in.move_right = (t / 10) % 2 == 0;
-        in.jet_modifier_held = (t % 3) != 0;
+        in.jet_held = (t % 3) != 0;
         in.desired_weapon = WeaponType::k_chaingun;
-        in.dash_double_tap_window = 250'000'000 * ns;
         return in;
     };
 

@@ -55,7 +55,6 @@ TEST(MessagesTest, InputRoundTrips) {
     in.fire_held = true;
     in.desired_weapon = WeaponType::k_chaingun;
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
 
     PlayerInputState in2;
     in2.timestamp = tickFromNanos(60'000'000);

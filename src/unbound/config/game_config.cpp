@@ -122,6 +122,18 @@ bool parseInt(std::string const& value, int min, int max, int* out) {
     }
 }
 
+bool parseBool(std::string const& value, bool* out) {
+    if (value == "true") {
+        *out = true;
+        return true;
+    }
+    if (value == "false") {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
 bool parseDouble(std::string const& value, double min, double max, double* out) {
     try {
         std::size_t consumed = 0;
@@ -194,6 +206,8 @@ bool applyField(FieldSpec const& spec, std::string const& value, GameConfig* con
             using Field = std::decay_t<decltype(field)>;
             if constexpr (std::is_same_v<Field, IntField>) {
                 return parseInt(value, field.min, field.max, &(config->*field.member));
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                return parseBool(value, &(config->*field.member));
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
                 return parseDouble(value, field.min, field.max, &(config->*field.member));
             } else if constexpr (std::is_same_v<Field, StringField>) {
@@ -224,6 +238,8 @@ std::string formatField(FieldSpec const& spec, GameConfig const& config) {
             using Field = std::decay_t<decltype(field)>;
             if constexpr (std::is_same_v<Field, IntField>) {
                 return std::to_string(config.*field.member);
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                return (config.*field.member) ? "true" : "false";
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
                 std::ostringstream out;
                 out << config.*field.member;
@@ -265,6 +281,8 @@ char const* kindName(FieldSpec const& spec) {
             using Field = std::decay_t<decltype(field)>;
             if constexpr (std::is_same_v<Field, IntField>) {
                 return "int";
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                return "bool";
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
                 return "double";
             } else if constexpr (std::is_same_v<Field, StringField>) {
@@ -312,6 +330,8 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
             if constexpr (std::is_same_v<Field, IntField>) {
                 out << ",\"min\":" << spec.min << ",\"max\":" << spec.max
                     << ",\"default\":" << (defaults.*spec.member);
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                out << ",\"default\":" << ((defaults.*spec.member) ? "true" : "false");
             } else if constexpr (std::is_same_v<Field, DoubleField>) {
                 out << ",\"min\":" << spec.min << ",\"max\":" << spec.max
                     << ",\"default\":" << (defaults.*spec.member);

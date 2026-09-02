@@ -515,7 +515,6 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         a_in.desired_weapon = WeaponType::k_chaingun;
         a_in.fire_held = true;
         a_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        a_in.dash_double_tap_window = 250'000'000 * ns;
         link.client().send(encodeInputs({a_in}));
 
         host.poll();
@@ -602,7 +601,6 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         shooter_in.desired_weapon = WeaponType::k_chaingun;
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        shooter_in.dash_double_tap_window = 250'000'000 * ns;
         link.client().send(encodeInputs({shooter_in}));
 
         host.poll();
@@ -698,7 +696,6 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         shooter_in.desired_weapon = WeaponType::k_chaingun;
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        shooter_in.dash_double_tap_window = 250'000'000 * ns;
         link.client().send(encodeInputs({shooter_in}));
         host.poll();
         host.tick();
@@ -815,7 +812,6 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
         shooter_in.desired_weapon = WeaponType::k_chaingun;
         shooter_in.fire_held = true;
         shooter_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        shooter_in.dash_double_tap_window = 250'000'000 * ns;
         link.client().send(encodeInputs({shooter_in}));
 
         host.poll();

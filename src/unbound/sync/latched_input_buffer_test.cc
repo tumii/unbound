@@ -28,18 +28,18 @@ TEST(LatchedInputBufferTest, SubTickClickSurvivesUntilConsumed) {
 TEST(LatchedInputBufferTest, AllButtonsLatch) {
     LatchedInputBuffer buffer;
     PlayerInputState tap = idle();
-    tap.jump_key_held = true;
-    tap.ski_key_held = true;
-    tap.jet_modifier_held = true;
+    tap.jump_pressed = true;
+    tap.ski_held = true;
+    tap.jet_held = true;
     tap.move_left = true;
     tap.move_right = true;
     buffer.publish(tap);
     buffer.publish(idle());
 
     PlayerInputState const out = buffer.consume();
-    EXPECT_TRUE(out.jump_key_held);
-    EXPECT_TRUE(out.ski_key_held);
-    EXPECT_TRUE(out.jet_modifier_held);
+    EXPECT_TRUE(out.jump_pressed);
+    EXPECT_TRUE(out.ski_held);
+    EXPECT_TRUE(out.jet_held);
     EXPECT_TRUE(out.move_left);
     EXPECT_TRUE(out.move_right);
 }

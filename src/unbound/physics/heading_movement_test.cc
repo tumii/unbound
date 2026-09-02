@@ -179,7 +179,7 @@ TEST(HeadingMovementTest, PitchHasNoMovementEffect) {
     PlayerInputState base;
     base.move_forward = true;
     base.move_right = true;
-    base.jet_modifier_held = true;  // exercise the thrust path too
+    base.jet_held = true;  // exercise the thrust path too
     base.view_yaw = yawQuanta(0.3);
 
     PlayerInputState level = base;
@@ -213,7 +213,7 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
 
     PlayerInputState plain;
     plain.move_right = true;
-    plain.jet_modifier_held = true;
+    plain.jet_held = true;
 
     PlayerInputState with_axis = plain;
     with_axis.move_forward = true;
@@ -245,7 +245,8 @@ TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
     start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
     PlayerState const out = step(start, in, map, LightSuit{}, freeHeading());
@@ -267,7 +268,8 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_key_held = true;  // no move_* keys => omnidirectional
+    in.ski_held = true;  // no move_* keys => omnidirectional
+    in.attach_held = true;
     in.view_yaw = yawQuanta(0.0);
     PlayerState const out = step(start, in, map, LightSuit{}, freeHeading());
 
@@ -290,7 +292,8 @@ TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
     double const speed_start = speed(start);
 
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
 
@@ -314,7 +317,8 @@ TEST(HeadingMovementTest, UnclampedSkiAlignedAxisAddsNoCarve) {
     start.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = yawQuanta(0.0);  // heading +x, aligned with the velocity
 
@@ -334,7 +338,8 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysIsUnaffectedByHeading) {
     start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_key_held = true;  // no move_* keys
+    plain.ski_held = true;  // no move_* keys
+    plain.attach_held = true;
 
     PlayerInputState with_heading = plain;
     with_heading.view_yaw = yawQuanta(0.37);  // irrelevant without a movement key
@@ -359,7 +364,8 @@ TEST(HeadingMovementTest, ClampedSkiIgnoresHeadingKeys) {
     start.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     PlayerInputState plain;
-    plain.ski_key_held = true;
+    plain.ski_held = true;
+    plain.attach_held = true;
     plain.move_right = true;  // along the default +x slice
 
     PlayerInputState with_axis = plain;
