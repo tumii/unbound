@@ -1158,13 +1158,15 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
 }
 
-// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/spawn-point/
-// inheritance derivation as spawnFiredProjectile, but through the arm's own
-// catalogue row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
-// instead of currentWeapon(state). ---
+// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/inheritance
+// derivation as spawnFiredProjectile, but through the arm's own catalogue
+// row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
+// instead of currentWeapon(state), and its own spawn origin
+// (k_arm_throw_origin_z_offset_mm above the hand path's, so a thrown shell
+// appears near eye height rather than at the torso). ---
 
 TEST(SpawnThrownProjectileTest,
-     MatchesSpawnFiredProjectilesSpawnPointAndOwnLaunchSpeedAndDirection) {
+     MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeedButSpawnsAboveEyeHeight) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1185,10 +1187,18 @@ TEST(SpawnThrownProjectileTest,
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
 
-    // Same aim derivation and spawn clearance as the hand path.
+    // Same aim derivation and spawn clearance as the hand path in x/y (a mostly
+    // horizontal aim here, so both spawn points sit on the capsule's
+    // cylindrical side wall, at the same tangent distance from their own
+    // axis); the arm's spawn point sits exactly k_arm_throw_origin_z_offset_mm
+    // above the hand path's, from the shifted axis this cylindrical-side cast
+    // starts from.
     EXPECT_EQ(thrown.position.x, fired.position.x);
     EXPECT_EQ(thrown.position.y, fired.position.y);
-    EXPECT_EQ(thrown.position.z, fired.position.z);
+    std::int64_t const expected_offset_mm =
+        static_cast<std::int64_t>(k_arm_throw_origin_z_offset_mm.numerical_value_in(mm));
+    EXPECT_EQ(thrown.position.z.numerical_value_in(mm),
+              fired.position.z.numerical_value_in(mm) + expected_offset_mm);
 
     // Only the launch speed differs (the arm's row vs the grenade launcher S's):
     // the velocity added ON TOP OF the agent's own inherited velocity must point
