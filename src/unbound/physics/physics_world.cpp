@@ -793,18 +793,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // body keeps whatever jet/slide/blast velocity carries it off. A grabbable
     // face instead resolves like a terrain landing (resolveImpactVelocity, the
     // spec's identical energy model) and latches the attach -- unless the
-    // resulting outward rebound would separate the body more than
-    // k_attach_stick_rebound_mm in one tick, in which case the grab is refused
-    // and the ordinary obstacle bounce stands.
+    // fresh-grab rule refuses it: not heading into the face (falls through
+    // silently, nothing was attempted), or heading in faster than
+    // k_attach_grab_max_normal_speed (attach_refused fires, and the ordinary
+    // obstacle bounce stands).
     auto const resolve_against_face = [&](Vec3<double> const& n) {
         if (grab_wanted && n.z >= -k_attach_overhang_slack) {
-            Vec3<Speed> const grabbed = resolveImpactVelocity(new_v, n);
-            if (dot(grabbed, n) * k_physics_tick <= k_attach_stick_rebound_mm * mm) {
-                new_v = grabbed;
-                grab_committed = true;
-                return;
+            switch (judgeFreshGrab(new_v, n)) {
+                case FreshGrabVerdict::k_grab:
+                    new_v = resolveImpactVelocity(new_v, n);
+                    grab_committed = true;
+                    return;
+                case FreshGrabVerdict::k_too_fast:
+                    attach_refused = true;
+                    break;
+                case FreshGrabVerdict::k_not_heading_in:
+                    break;
             }
-            attach_refused = true;
         }
         if (std::abs(n.z) < k_structure_wall_max_normal_z) {
             new_v = resolveWallImpact(new_v, n);
