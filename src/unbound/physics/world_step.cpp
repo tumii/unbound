@@ -50,6 +50,19 @@ ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState con
     return spawnFiredProjectile(state, input, LightSuit{}, constraint);
 }
 
+ProjectileState spawnThrownAnySuit(PlayerState const& state, PlayerInputState const& input,
+                                   MovementConstraint const& constraint) {
+    switch (state.suit_type) {
+        case SuitType::k_light:
+            return spawnThrownProjectile(state, input, LightSuit{}, constraint);
+        case SuitType::k_medium:
+            return spawnThrownProjectile(state, input, MediumSuit{}, constraint);
+        case SuitType::k_heavy:
+            return spawnThrownProjectile(state, input, HeavySuit{}, constraint);
+    }
+    return spawnThrownProjectile(state, input, LightSuit{}, constraint);
+}
+
 std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() -
                                                                  start)
@@ -134,6 +147,25 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   fired.position, fired.velocity});
         }
         next.projectiles.push_back(fired);
+    }
+    // The arm's throw: independent of the fire loop above, so a chaingun burst
+    // and a grenade throw on the same tick get consecutive ids (both draw from
+    // the same per-agent projectiles_spawned counter) and each its own
+    // FireEvent -- see PlayerState::throw_requested_this_tick.
+    for (std::size_t i = 0; i < next.agents.size(); ++i) {
+        PlayerState& agent = next.agents[i];
+        if (!agent.throw_requested_this_tick) continue;
+        PlayerInputState const& in =
+            i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+        ProjectileState thrown = spawnThrownAnySuit(agent, in, constraint);
+        thrown.owner = agent.agent_id;
+        thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;
+        ++agent.projectiles_spawned;
+        if (events_out != nullptr) {
+            events_out->fires.push_back(FireEvent{next.tick, thrown.owner, thrown.id, thrown.kind,
+                                                  thrown.position, thrown.velocity});
+        }
+        next.projectiles.push_back(thrown);
     }
     for (ProjectileState& projectile : next.projectiles) {
         projectile = stepProjectile(projectile, map, next.tick, constraint);

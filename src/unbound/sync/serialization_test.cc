@@ -423,5 +423,112 @@ TEST(SerializationTest, MovementConstraintRoundTripsFreeHeading) {
     EXPECT_FALSE(got.clamped());
 }
 
+// --- PLAN-arm-weapon: the arm's PlayerState/PlayerInputState fields, wire
+// format v7. ---
+
+TEST(SerializationTest, ArmFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].arm_charge_ns = 123'000'000 * ns;
+    world.agents[0].arm_cooldown_remaining = 456'000'000 * ns;
+    world.agents[0].arm_item = ArmItem::k_grenade;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(toNanos(restored.agents[0].arm_charge_ns), 123'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].arm_cooldown_remaining), 456'000'000);
+    EXPECT_EQ(restored.agents[0].arm_item, ArmItem::k_grenade);
+}
+
+TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
+    PlayerInputState held;
+    held.throw_held = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(held)).throw_held);
+
+    PlayerInputState released;
+    released.throw_held = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).throw_held);
+}
+
+// checkedWeapon accepts the arm as a legal (if never-in-hand) WeaponType byte
+// and rejects the very next one -- located by diffing against a known-legal
+// baseline rather than a hardcoded offset, so a future field reshuffling this
+// wire format can't silently make the test check the wrong byte.
+TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
+    PlayerInputState base;
+    base.desired_weapon = WeaponType::k_melee;
+    std::vector<std::byte> const base_bytes = serializePlayerInput(base);
+
+    PlayerInputState arm = base;
+    arm.desired_weapon = WeaponType::k_arm_throw;
+    std::vector<std::byte> const arm_bytes = serializePlayerInput(arm);
+    EXPECT_EQ(deserializePlayerInput(arm_bytes).desired_weapon, WeaponType::k_arm_throw);
+
+    ASSERT_EQ(base_bytes.size(), arm_bytes.size());
+    std::size_t weapon_byte = base_bytes.size();
+    for (std::size_t i = 0; i < base_bytes.size(); ++i) {
+        if (base_bytes[i] != arm_bytes[i]) {
+            weapon_byte = i;
+            break;
+        }
+    }
+    ASSERT_LT(weapon_byte, base_bytes.size()) << "desired_weapon never changed the wire bytes";
+
+    std::vector<std::byte> forged = arm_bytes;
+    forged[weapon_byte] = std::byte{6};  // one past k_arm_throw (5) -- out of range
+    EXPECT_THROW((void)deserializePlayerInput(forged), std::runtime_error);
+}
+
+// ArmItem has exactly one legal value today (k_grenade == 0), so unlike the
+// weapon byte above there is no second legal value to diff a baseline
+// against. Instead: diff two snapshots that differ ONLY in the adjacent,
+// multi-byte arm_cooldown_remaining to find where that field ends, then scan
+// a small window right after it for the byte that is both currently legal
+// (0) AND -- unlike a plain bool or another field's own legal range --
+// rejects being forged one past it. That is exactly the signature
+// k_arm_item_count's own wire-decode range check (arm_item.hpp's own
+// Doxygen) leaves.
+TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
+    WorldState a = makeVariedWorld();
+    ASSERT_FALSE(a.agents.empty());
+    a.agents[0].arm_cooldown_remaining = 111'000'000 * ns;
+    WorldState b = a;
+    b.agents[0].arm_cooldown_remaining = 222'000'000 * ns;
+
+    std::vector<std::byte> const bytes_a = serializeWorldState(a);
+    std::vector<std::byte> const bytes_b = serializeWorldState(b);
+    ASSERT_EQ(bytes_a.size(), bytes_b.size());
+
+    std::size_t diff_end = bytes_a.size();
+    bool found_diff = false;
+    for (std::size_t i = 0; i < bytes_a.size(); ++i) {
+        if (bytes_a[i] != bytes_b[i]) {
+            diff_end = i + 1;
+            found_diff = true;
+        }
+    }
+    ASSERT_TRUE(found_diff) << "arm_cooldown_remaining never changed the wire bytes";
+
+    std::optional<std::size_t> arm_item_byte;
+    for (std::size_t candidate = diff_end; candidate < diff_end + 16 && candidate < bytes_a.size();
+         ++candidate) {
+        if (bytes_a[candidate] != std::byte{0}) continue;
+        std::vector<std::byte> forged = bytes_a;
+        forged[candidate] = std::byte{1};  // one past k_arm_item_count
+        bool threw = false;
+        try {
+            (void)deserializeWorldState(forged);
+        } catch (std::runtime_error const&) {
+            threw = true;
+        }
+        if (threw) {
+            arm_item_byte = candidate;
+            break;
+        }
+    }
+    ASSERT_TRUE(arm_item_byte.has_value())
+        << "no byte right after arm_cooldown_remaining rejected being forged past k_arm_item_count";
+}
+
 }  // namespace
 }  // namespace unbound

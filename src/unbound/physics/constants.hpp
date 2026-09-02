@@ -189,4 +189,8 @@ inline constexpr Speed k_attach_grab_max_normal_speed = 12000.0 * mm / s;  // 12
 inline constexpr Speed k_stiction_speed = 3000.0 * mm / s;                    // 3 m/s
 inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  // extra decel at v=0
 
+/// \brief Time the suit's arm (weapon.hpp's ArmThrow) needs to spin up before a throw can
+///   launch -- see physics_world.hpp's stepArm. Backlog: "needs spinup of .5s".
+inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
+
 }  // namespace unbound

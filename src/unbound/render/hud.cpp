@@ -22,7 +22,7 @@ namespace {
 // Every weapon, in slot order -- the weapon HUD shows whichever of these
 // `weaponAvailableForSuitType` accepts for the equipped suit (3/4/5 rows
 // depending on suit), rather than a fixed list.
-constexpr std::array<WeaponType, k_weapon_type_count> k_all_weapons = {
+constexpr std::array<WeaponType, k_hand_weapon_count> k_all_weapons = {
     WeaponType::k_melee, WeaponType::k_chaingun, WeaponType::k_disc_launcher,
     WeaponType::k_grenade_launcher, WeaponType::k_mortar};
 
@@ -100,6 +100,11 @@ ImU32 weaponHudColor(WeaponType weapon_type) {
             return IM_COL32(255, 140, 25, 255);  // orange
         case WeaponType::k_mortar:
             return IM_COL32(60, 200, 80, 255);  // green
+        case WeaponType::k_arm_throw:
+            // Never reached: k_all_weapons only lists hand weapons (see its own
+            // comment), and this HUD has no arm row yet (PLAN-arm-weapon's HUD
+            // charge indicator is a follow-up).
+            return IM_COL32(220, 40, 40, 255);
     }
     return IM_COL32(220, 40, 40, 255);
 }
@@ -363,7 +368,7 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
     if (!hud_state.has_player_state) return;
     PlayerState const& snapshot = hud_state.snapshot;
 
-    std::array<WeaponType, k_weapon_type_count> available_weapons{};
+    std::array<WeaponType, k_hand_weapon_count> available_weapons{};
     std::size_t available_count = 0;
     for (WeaponType weapon_type : k_all_weapons) {
         if (weaponAvailableForSuitType(weapon_type, snapshot.suit_type)) {

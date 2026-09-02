@@ -238,6 +238,7 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_up_jump, action_binding(unbound::InputAction::k_up_jump));
         resolveAction(config.bind_up_jump_jet, action_binding(unbound::InputAction::k_up_jump_jet));
         resolveAction(config.bind_fire, action_binding(unbound::InputAction::k_fire));
+        resolveAction(config.bind_throw, action_binding(unbound::InputAction::k_throw));
         resolveAction(config.bind_weapon_1, action_binding(unbound::InputAction::k_weapon_1));
         resolveAction(config.bind_weapon_2, action_binding(unbound::InputAction::k_weapon_2));
         resolveAction(config.bind_weapon_3, action_binding(unbound::InputAction::k_weapon_3));

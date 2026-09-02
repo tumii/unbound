@@ -7,6 +7,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
                                                   // many consumers (render/net/sync/app).
@@ -141,6 +142,19 @@ struct PlayerState {
     bool fire_requested_this_tick = false;
     WeaponType fired_weapon = WeaponType::k_melee;
 
+    /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
+    /// step() applies to advance this every tick independently of current_weapon/
+    /// weapon_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
+    NanosecondI64 arm_charge_ns = 0 * ns;
+    /// The arm's own reload, independent of weapon_cooldown_remaining.
+    NanosecondI64 arm_cooldown_remaining = 0 * ns;
+    /// What the arm currently holds and would throw; see arm_item.hpp.
+    ArmItem arm_item = ArmItem::k_grenade;
+    /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
+    /// exactly when this tick's step() decided a throw should launch, read once by stepWorld to
+    /// spawn the thrown projectile (see projectile.hpp's spawnThrownProjectile).
+    bool throw_requested_this_tick = false;
+
     // Transient, recomputed fresh every tick (same spirit as
     // fire_requested_this_tick): true when this tick's structure contact
     // refused a ski grab because the rebound was too hard to hold. Cosmetic
@@ -194,6 +208,10 @@ struct PlayerInputState {
     /// A fire request this tick (edge, for semi-auto weapons); the mapper's rising edge of
     /// fire_held.
     bool fire_pressed = false;
+    /// The throw (arm) key level; no edge -- the sim's arm charge in PlayerState is the edge
+    /// detector (see physics_world.hpp's stepArm), so a press mid-cooldown is naturally ignored
+    /// rather than queued.
+    bool throw_held = false;
     WeaponType desired_weapon = WeaponType::k_melee;  // whichever weapon-select key was most
                                                       // recently pressed; level, not edge
 

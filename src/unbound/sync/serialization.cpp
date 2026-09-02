@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -29,7 +30,7 @@ constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 6;
+constexpr std::uint8_t k_format_version = 7;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -121,6 +122,11 @@ ProjectileKind checkedKind(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_projectile_kind_count) throw std::runtime_error("deserialize: bad ProjectileKind");
     return static_cast<ProjectileKind>(raw);
+}
+ArmItem checkedArmItem(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
+    return static_cast<ArmItem>(raw);
 }
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
@@ -228,6 +234,7 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putPoint(b, in.aim_target);
     putBool(b, in.fire_held);
     putBool(b, in.fire_pressed);
+    putBool(b, in.throw_held);
     putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
     putU16(b, in.view_yaw);
     putI16(b, in.view_pitch);
@@ -248,6 +255,7 @@ PlayerInputState getInput(Reader& r) {
     in.aim_target = getPoint(r);
     in.fire_held = r.boolean();
     in.fire_pressed = r.boolean();
+    in.throw_held = r.boolean();
     in.desired_weapon = checkedWeapon(r);
     in.view_yaw = r.u16();
     in.view_pitch = r.i16();
@@ -278,6 +286,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     for (NanosecondI64 const& cooldown : p.weapon_cooldown_remaining) putNanos(b, cooldown);
     putBool(b, p.fire_requested_this_tick);
     putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
+    putNanos(b, p.arm_charge_ns);
+    putNanos(b, p.arm_cooldown_remaining);
+    putU8(b, static_cast<std::uint8_t>(p.arm_item));
+    putBool(b, p.throw_requested_this_tick);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
@@ -305,6 +317,10 @@ PlayerState getPlayer(Reader& r) {
     for (NanosecondI64& cooldown : p.weapon_cooldown_remaining) cooldown = getNanos(r);
     p.fire_requested_this_tick = r.boolean();
     p.fired_weapon = checkedWeapon(r);
+    p.arm_charge_ns = getNanos(r);
+    p.arm_cooldown_remaining = getNanos(r);
+    p.arm_item = checkedArmItem(r);
+    p.throw_requested_this_tick = r.boolean();
     return p;
 }
 

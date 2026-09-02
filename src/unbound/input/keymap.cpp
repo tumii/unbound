@@ -79,6 +79,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
 
     out.fire_held = at(InputAction::k_fire);
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
+    out.throw_held = at(InputAction::k_throw);
 
     if (m_seen_ego_weapon && ego.current_weapon != m_prev_ego_weapon) {
         m_last_weapon = m_prev_ego_weapon;

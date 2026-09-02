@@ -510,6 +510,38 @@ TEST(KeyMapperDeterminismTest, TheSameSequenceOnTwoFreshMappersProducesIdentical
 }
 
 // --------------------------------------------------------------------------
+// PLAN-arm-weapon: throw_held is levels[k_throw] passed straight through,
+// with no edge of its own -- the sim's arm charge (PlayerState, see
+// physics_world.hpp's stepArm) is the edge detector.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperThrowTest, ThrowHeldTracksTheLevelDirectlyWithNoEdgeGating) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_throw});
+    ActionLevels const released{};
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).throw_held);
+    // Still held next frame -- unlike fire_pressed/jump_pressed, this stays
+    // true every frame the key is down (no rising-edge gate).
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).throw_held);
+    EXPECT_FALSE(mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 20).throw_held);
+}
+
+// The keymap header's own \detail is explicit: "this is unaffected by
+// reset() -- a still-held throw key reads throw_held == true on the very
+// next map() after a reset()", unlike every edge-detected command (jump,
+// fire, dash), which reset() does suppress until release+repress.
+TEST(KeyMapperThrowTest, ResetDoesNotSuppressAStillHeldThrowKey) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_throw});
+    ASSERT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).throw_held);
+
+    mapper.reset();
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).throw_held);
+}
+
+// --------------------------------------------------------------------------
 // weaponForSlot: the numbered-slot -> WeaponType table.
 // --------------------------------------------------------------------------
 
