@@ -225,6 +225,32 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
     return curvature_pull - k_gravity * to_normal.z;  // dot(gravity, to_normal)
 }
 
+Acceleration gripNormalLoad(Acceleration required_pull) {
+    return std::max(0.0 * (m / (s * s)), k_attach_grip_preload + required_pull);
+}
+
+Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal,
+                           Acceleration normal_load, Acceleration* exerted_out) {
+    Speed const v_normal = dot(velocity, outward_normal);
+    Vec3<Speed> const v_tangential = velocity - outward_normal * v_normal;
+    Speed const tangential_speed = magnitude(v_tangential);
+    if (tangential_speed < k_zero_velocity_threshold) {
+        *exerted_out = 0.0 * (m / (s * s));
+        return velocity;
+    }
+
+    double const engagement =
+        std::min(1.0, (normal_load / k_attach_grip_preload).numerical_value_in(mp_units::one));
+    Acceleration const brake_magnitude =
+        k_attach_grip_mu * normal_load +
+        engagement * k_attach_grip_drag_coeff * tangential_speed * tangential_speed;
+    Speed const removed = std::min(brake_magnitude * k_physics_tick, tangential_speed);
+    *exerted_out = removed / k_physics_tick;
+
+    Vec3<double> const tangential_dir = normalized(v_tangential);
+    return velocity - tangential_dir * removed;
+}
+
 Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
                                       Vec3<double> const& line_dir, double off_line_fraction) {
     Acceleration const normal_component = dot(accel, normal);
