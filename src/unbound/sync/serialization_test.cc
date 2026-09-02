@@ -67,8 +67,9 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.edge_hold_drain_millis);
     sig.push_back(p.jetting ? 1 : 0);
     sig.push_back(p.skiing ? 1 : 0);
-    sig.push_back(static_cast<std::int64_t>(p.current_weapon));
-    for (NanosecondI64 const& c : p.weapon_cooldown_remaining) sig.push_back(toNanos(c));
+    for (WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
+    sig.push_back(p.current_slot);
+    for (NanosecondI64 const& c : p.slot_cooldown_remaining) sig.push_back(toNanos(c));
     sig.push_back(p.fire_requested_this_tick ? 1 : 0);
     sig.push_back(static_cast<std::int64_t>(p.fired_weapon));
 }
@@ -90,6 +91,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.velocity.x.numerical_value_in(mm / s));
         sig.push_back(static_cast<std::int64_t>(p.kind));
         sig.push_back(p.should_despawn ? 1 : 0);
+        sig.push_back(p.damage_percent);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     for (Explosion const& e : w.explosions) {
@@ -97,6 +99,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(std::bit_cast<std::int64_t>(e.radius_mm.numerical_value_in(mm)));
         sig.push_back(static_cast<std::int64_t>(e.source_projectile_kind));
         sig.push_back(toNanos(e.spawn_timestamp));
+        sig.push_back(e.damage_percent);
     }
     return sig;
 }
@@ -121,11 +124,15 @@ PlayerState makeAgentAlpha() {
     p.edge_hold_drain_millis = 734;
     p.jetting = false;
     p.skiing = true;
-    p.current_weapon = WeaponType::k_grenade_launcher;
-    p.weapon_cooldown_remaining[0] = 10'000'000 * ns;
-    p.weapon_cooldown_remaining[2] = 250'000'000 * ns;
+    // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
+    // (non-uniform) cooldown array.
+    p.weapons = {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
+                 WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    p.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    p.slot_cooldown_remaining[0] = 10'000'000 * ns;
+    p.slot_cooldown_remaining[2] = 250'000'000 * ns;
     p.fire_requested_this_tick = true;
-    p.fired_weapon = WeaponType::k_chaingun;
+    p.fired_weapon = WeaponType::k_chaingun_l;
     return p;
 }
 
@@ -141,7 +148,6 @@ PlayerState makeAgentBeta() {
     p.wall_supported = true;
     p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     p.last_damage = std::nullopt;  // absent branch
-    p.current_weapon = WeaponType::k_melee;
     return p;
 }
 
@@ -160,6 +166,7 @@ WorldState makeVariedWorld() {
     grenade.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), -5000 * (mm / s)};
     grenade.kind = ProjectileKind::k_grenade;
     grenade.should_despawn = true;
+    grenade.damage_percent = 150;
 
     ProjectileState round;
     round.id = (7ULL << 32) | 42;
@@ -177,6 +184,7 @@ WorldState makeVariedWorld() {
     boom.radius_mm = 4000.0 * mm;
     boom.source_projectile_kind = ProjectileKind::k_grenade;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
+    boom.damage_percent = 150;
     w.explosions = {boom};
     return w;
 }
@@ -278,7 +286,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.dash_pressed = true;
     ego.fire_held = true;
     ego.fire_pressed = true;
-    ego.desired_weapon = WeaponType::k_mortar;
+    ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
     ego.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
     ego.view_yaw = 40000;    // arbitrary heading past the half circle
     ego.view_pitch = -5000;  // arbitrary negative (downward) pitch
@@ -305,7 +313,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.dash_pressed, b.dash_pressed);
         EXPECT_EQ(a.fire_held, b.fire_held);
         EXPECT_EQ(a.fire_pressed, b.fire_pressed);
-        EXPECT_EQ(a.desired_weapon, b.desired_weapon);
+        EXPECT_EQ(a.desired_slot, b.desired_slot);
         EXPECT_EQ(toMillimeters(a.aim_target.x), toMillimeters(b.aim_target.x));
         EXPECT_EQ(toMillimeters(a.aim_target.y), toMillimeters(b.aim_target.y));
         EXPECT_EQ(toMillimeters(a.aim_target.z), toMillimeters(b.aim_target.z));
@@ -333,7 +341,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     in.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
     in.fire_held = true;
     in.fire_pressed = true;
-    in.desired_weapon = WeaponType::k_disc_launcher;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.view_yaw = 12345;
     in.view_pitch = -4000;
 
@@ -355,7 +363,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(toMillimeters(out.aim_target.z), toMillimeters(in.aim_target.z));
     EXPECT_EQ(out.fire_held, in.fire_held);
     EXPECT_EQ(out.fire_pressed, in.fire_pressed);
-    EXPECT_EQ(out.desired_weapon, in.desired_weapon);
+    EXPECT_EQ(out.desired_slot, in.desired_slot);
     EXPECT_EQ(out.view_yaw, in.view_yaw);
     EXPECT_EQ(out.view_pitch, in.view_pitch);
 }
@@ -382,20 +390,6 @@ TEST(SerializationTest, ImplausibleElementCountThrowsInsteadOfAllocating) {
     std::size_t const agent_count_offset = bytes.size() - 12;
     for (int i = 0; i < 4; ++i) bytes[agent_count_offset + i] = std::byte{0xFF};
     EXPECT_THROW(deserializeWorldState(bytes), std::runtime_error);
-}
-
-// Enum bytes off the wire index arrays downstream (weapon cooldown table, suit
-// dispatch); an out-of-range value must throw, not flow into UB. The input
-// layout ends with the weapon byte, then the 8-byte dash window, then the
-// 2-byte view_yaw and 2-byte view_pitch, so the weapon byte sits 13 bytes from
-// the end -- layout-robust patching.
-TEST(SerializationTest, OutOfRangeEnumByteThrows) {
-    PlayerInputState in;
-    in.desired_weapon = WeaponType::k_chaingun;
-    std::vector<std::byte> bytes = serializePlayerInput(in);
-    ASSERT_GE(bytes.size(), 5u);
-    bytes[bytes.size() - 5] = std::byte{0xEE};  // desired_weapon -> garbage
-    EXPECT_THROW(deserializePlayerInput(bytes), std::runtime_error);
 }
 
 // The session-clamp announcement round-trips both branches: a present plane
@@ -450,33 +444,31 @@ TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).throw_held);
 }
 
-// checkedWeapon accepts the arm as a legal (if never-in-hand) WeaponType byte
-// and rejects the very next one -- located by diffing against a known-legal
-// baseline rather than a hardcoded offset, so a future field reshuffling this
-// wire format can't silently make the test check the wrong byte.
+// checkedWeapon accepts every legal WeaponType byte (k_arm_throw and k_none included, though
+// neither is ever carried in a validated slot in practice -- see validateLoadout) and rejects
+// the very next one.
 TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
-    PlayerInputState base;
-    base.desired_weapon = WeaponType::k_melee;
-    std::vector<std::byte> const base_bytes = serializePlayerInput(base);
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[0] = WeaponType::k_arm_throw;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+              WeaponType::k_arm_throw);
 
-    PlayerInputState arm = base;
-    arm.desired_weapon = WeaponType::k_arm_throw;
-    std::vector<std::byte> const arm_bytes = serializePlayerInput(arm);
-    EXPECT_EQ(deserializePlayerInput(arm_bytes).desired_weapon, WeaponType::k_arm_throw);
+    world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);  // one past k_none
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
 
-    ASSERT_EQ(base_bytes.size(), arm_bytes.size());
-    std::size_t weapon_byte = base_bytes.size();
-    for (std::size_t i = 0; i < base_bytes.size(); ++i) {
-        if (base_bytes[i] != arm_bytes[i]) {
-            weapon_byte = i;
-            break;
-        }
-    }
-    ASSERT_LT(weapon_byte, base_bytes.size()) << "desired_weapon never changed the wire bytes";
+// current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte
+// at or past k_inventory_slot_count must be rejected rather than flowing into UB.
+TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].current_slot,
+              static_cast<std::uint8_t>(InventorySlot::k_large));
 
-    std::vector<std::byte> forged = arm_bytes;
-    forged[weapon_byte] = std::byte{6};  // one past k_arm_throw (5) -- out of range
-    EXPECT_THROW((void)deserializePlayerInput(forged), std::runtime_error);
+    world.agents[0].current_slot = static_cast<std::uint8_t>(k_inventory_slot_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 // ArmItem has exactly one legal value today (k_grenade == 0), so unlike the
