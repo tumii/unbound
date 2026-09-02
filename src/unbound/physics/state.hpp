@@ -144,10 +144,10 @@ struct PlayerState {
     WeaponType fired_weapon = WeaponType::k_melee;
 
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
-    /// step() applies to advance this every tick independently of current_weapon/
-    /// weapon_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
+    /// step() applies to advance this every tick independently of current_slot/
+    /// slot_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
     NanosecondI64 arm_charge_ns = 0 * ns;
-    /// The arm's own reload, independent of weapon_cooldown_remaining.
+    /// The arm's own reload, independent of slot_cooldown_remaining.
     NanosecondI64 arm_cooldown_remaining = 0 * ns;
     /// What the arm currently holds and would throw; see arm_item.hpp.
     ArmItem arm_item = ArmItem::k_grenade;
