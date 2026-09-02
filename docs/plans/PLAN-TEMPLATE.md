@@ -1,0 +1,68 @@
+# PLAN-<slug>: <title>
+
+Status: draft | ready | in-progress | done
+Backlog source: docs/backlog/<file>.md
+Concept sources: csvs/<file>.csv rows "<quoted row>", ...
+Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
+
+Everything below is written for a coder who starts cold, never sees the planning conversation, and must not need to ask. Decide; do not list options.
+
+## Goal
+
+Two or three sentences: what the player or developer gets, and why it matters for TARGET.md. Give the reason, not just the request.
+
+## Scope
+
+- In: the concrete behaviours this plan delivers.
+- Out (non-goals and follow-ups): what a coder might be tempted to add and must not.
+
+## Current state
+
+What exists today that this plan builds on or changes: modules, headers, key types and functions by path (from MAP.md and from reading the code), the STATUS.md section that describes it, the ISSUES.md entries it touches or closes.
+
+## Design
+
+- Modules touched, files added, data/algorithm split (leaf data headers vs. algorithm headers), dependency direction (must respect MAP.md; name any new edge explicitly).
+- Threads and ownership if the sim, render or net threads are involved.
+- Config keys, bindings (KEYS.md impact), wire-format or map-format changes (version bump, no back-compat readers).
+- Numbers: every constant with its source (concept CSV row or a stated engineering choice) and where it lives.
+
+### Public API sketch
+
+Each new or changed public declaration, with the Doxygen it will carry. The tester writes tests from this and the final headers only, so `\brief`, `\pre` and `\detail` here must already describe behaviour per input class and what happens on a violated precondition.
+
+```cpp
+/// \brief ...
+/// \pre ...
+/// \detail ...
+ReturnType functionName(ArgType arg);
+```
+
+## Acceptance criteria
+
+Checkable statements, one per line. A reviewer compares the diff against these one by one.
+
+## Test contract
+
+For each public function: equivalence classes of inputs, boundaries, precondition violations and their documented outcome, and the observable effect to assert (return value, public state, event, error). One smoke scenario that exercises the feature through the entry points the app uses. State explicitly what must not be tested: tuning constants, internals, exact values the contract does not promise.
+
+## Playtest steps
+
+What only a human can confirm, with exact settings and what correct, wrong and over-corrected each look like. The orchestrator copies these into PLAYTEST.md when the plan lands.
+
+## Sequencing
+
+Buildable steps in order: declarations, includes and BUILD deps before their uses; small commits. Say which steps can run in parallel with another plan (disjoint files) and which cannot.
+
+## Open questions
+
+Must be empty before `Status: ready`. Resolve with the developer, record the decision above, delete the question.
+
+## Ready checklist (planner)
+
+- [ ] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
+- [ ] Every number has a source.
+- [ ] No new dependency edge violates MAP.md; no include cycle.
+- [ ] Simulation invariants in GUIDELINES.md hold (pure `stepWorld`, fixed-point state, affine time).
+- [ ] Acceptance criteria and test contract cover every "In" scope line.
+- [ ] Open questions empty.

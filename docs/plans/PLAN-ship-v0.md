@@ -6,8 +6,8 @@ browser-based configuration/connecting/hosting. Not polished, but the rough
 edges in graphics and physics ironed out. A simple tutorial "mission" map is
 **out of scope here** (placeholder tracked in ISSUES "Tutorial mission map").
 
-Status of each ingredient is in [STATUS.md](STATUS.md); defect-level items
-live in [ISSUES.md](ISSUES.md) — this plan only orders the ship-gating topics.
+Status of each ingredient is in [STATUS.md](../STATUS.md); defect-level items
+live in [ISSUES.md](../ISSUES.md) — this plan only orders the ship-gating topics.
 
 ## 1–2. Packaging + the Windows port
 
@@ -118,7 +118,7 @@ with §L step 62.
 
 Also open from that session: the spawn-countdown/view-switch race, and a joiner
 sending empty chat messages nobody typed (both ISSUES). Everything else from it
-is in [PLAYTEST.md](PLAYTEST.md).
+is in [PLAYTEST.md](../PLAYTEST.md).
 
 ## Open questions (user)
 

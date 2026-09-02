@@ -672,8 +672,8 @@ follow-ups below remain.
 ## Hygiene
 
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/` and `sync/`
-  are DONE** (human-owned task, `docs/human_owned.md`; explicitly permitted
-  *alongside* a run's single scheduled item). One directory at a time: read
+  are DONE** (orchestrator-owned standing task; may run alongside a plan on a
+  disjoint directory). One directory at a time: read
   every function, prefer references/`std::optional` over pointers, `///`
   Doxygen comments with a real `@pre` where a precondition is genuinely
   unstated, internal comments pruned to a functional minimum, `#pragma once`,
@@ -697,36 +697,12 @@ follow-ups below remain.
   - Trivial one-liners (component-wise operators, `size`/`empty`/`clear`)
     stay uncommented — name plus signature says it all.
 
-- **The `Write`/`Edit` tools are ungranted for unattended runs — this is the
-  binding constraint on the whole orchestration loop** (re-probed 2026-08-14
-  by the orchestrator itself; at least the fourth occurrence). The denial
-  reads "Claude requested permissions to write to <path>, but you haven't
-  granted it yet" — a missing grant, and it hits orchestrator and worker alike
-  even for a `BUILD.bazel` edit with no `#include`. A re-brief or a retry
-  cannot fix it.
-  **The correct response is to stop and report, not to route around it.**
-  `Bash` can write these paths, and earlier runs used a `python3` heredoc to
-  do exactly that — but the write tool's own denial says not to work around
-  it, and a worker asked to do so on 2026-08-14 refused on precisely that
-  ground. It was right: the mechanism changes, the outcome (an unapproved
-  write) does not, and an *agent* saying the restriction does not apply is
-  never the authority that lifts it. Earlier revisions of this entry
-  advertised the heredoc recipe as the standing workaround; that advice is
-  **withdrawn**. Do not brief a worker to use it.
-  **Granting `Write`/`Edit` is the fix, and it needs the user.** Until then an
-  unattended run can orient, run the suite, review a diff and reason about a
-  defect, but it cannot land code — which is most of what the loop is for.
-  Runs should say so plainly and early rather than burning a budget on work
-  they cannot apply.
-
-- **`.bazelignore` is load-bearing but untracked** (2026-08-11). It contains one
-  line (`.claude`) and is the reason `bazel build //...` loads at all on a
-  machine with agent worktrees under `.claude/worktrees/` (STATUS.md, "Build &
-  run" -- those worktrees carry their own `bazel-*` symlinks into the output
-  base and fake a red tree). It is not in git, so a fresh clone or a second
-  machine hits the same fake-red-tree failure with nothing in the repo
-  explaining it. Commit it (a one-line file that costs a checkout without
-  `.claude/` nothing) -- a human call, since an unattended run may not commit.
+- **`docs/STATUS.md` is 1600 lines and grows with every landed item.** Every
+  agent that opens it whole pays for all of it. Condense it per section into
+  what explains the *current* shape (GUIDELINES "Living plans": no history, no
+  rationale beyond what the code needs), move investigation narratives into
+  git history, and keep `docs/MAP.md` the entry point. Orchestrator task,
+  section by section, no functional change.
 
 - **`buildBillboardQuad` has no consumer**: implemented and tested
   (render3d/primitives) but nothing in the app calls it — wire it up for its
@@ -810,10 +786,3 @@ here.
 
 - when bots die, their names changes to agent X on the scoreboard -> name shall persist
 - K while dead on respawn map does not re-spawn on last selected spawnpoint anymore
-
-## Human-driven backlock for the long-running ORCHESTRATOR task
-
-- read human_owned.md, you are not the owner of that file but the following rules hold:
-  - take those tasks with priority, mark them here when you fixed them (never write human_owned.md)
-  - tasks from there that are completed warrant a commit. You are allowed to do commits and push them for those tasks only.
-  

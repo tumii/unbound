@@ -3,8 +3,8 @@
 Forward path only. Landed capability (typed event stream, scheduled audio,
 look-ahead lead, agent + projectile sub-tick interpolation, the reliable
 server→client event stream, remote-projectile reconstruction, two-tier
-snapshots) lives in [STATUS.md](STATUS.md); deferred residue is filed in
-[ISSUES.md](ISSUES.md).
+snapshots) lives in [STATUS.md](../STATUS.md); deferred residue is filed in
+[ISSUES.md](../ISSUES.md).
 
 ## Correctness boundaries (binding)
 

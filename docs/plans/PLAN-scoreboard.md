@@ -5,9 +5,9 @@ purpose**: the layout half is specified below, the scoring half is not, and the
 user will detail it with the agent that picks this up. Do not start building the
 scoring model from this document alone — ask first.
 
-Status of what exists today is in [STATUS.md](STATUS.md) (accumulation, the
+Status of what exists today is in [STATUS.md](../STATUS.md) (accumulation, the
 `k_stats` broadcast and the Tab overlay are all landed); the smaller
-scoreboard leftovers stay in [ISSUES.md](ISSUES.md).
+scoreboard leftovers stay in [ISSUES.md](../ISSUES.md).
 
 ## 1. Layout — LANDED 2026-08-09
 
@@ -33,7 +33,7 @@ team**, laid out so the columns still line up across teams.
   3. one **row per player**,
   4. a **team total** row summing the individual stats above it.
 
-Constraint from [GUIDELINES.md](GUIDELINES.md): the totals row is derived, so it
+Constraint from [GUIDELINES.md](../GUIDELINES.md): the totals row is derived, so it
 must be summed from the same rows it sits under — never a second tally
 maintained beside them. Team names and colours come from the existing single
 palette (`render/visuals.hpp`'s `teamColor`), not a new table.

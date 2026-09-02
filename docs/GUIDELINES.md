@@ -73,7 +73,7 @@ and hard rules that matter to the maintainer.
   Do **not** add in-file version numbers or backward-compat readers for old dev files: nothing is released.
   A release pipeline will replace the dev magic with a `vXYZ` — major/minor/bugfix — stamp; that pipeline is out of scope at the moment.
 - Keep game **events** flowing through the sim, not buried in render code — the event stream is what stats and sounds will consume.
-- **Living plans.** `docs/PLAN-*.md` hold only the forward path: as phases complete, delete their detail — landed capability moves to STATUS.md,
+- **Living plans.** `docs/plans/PLAN-*.md` hold only the forward path: as phases complete, delete their detail — landed capability moves to STATUS.md,
   deferred/off-path items to ISSUES.md, and a fully finished plan is removed entirely.
   Cold-starting readers get state from TARGET/STATUS/ISSUES/GUIDELINES, never from archaeology in mostly-done plans.
   Note: TARGET.md still changes only with explicit user confirmation!
