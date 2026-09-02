@@ -19,13 +19,8 @@ inline constexpr char const* k_play_key_hint = "F1";
 inline constexpr char const* k_spectate_key_hint = "F8";
 inline constexpr char const* k_suit_keys_hint = "1/2/3";
 inline constexpr char const* k_spawn_confirm_key_hint = "Enter";
-// UNBOUND_APP_AUTO_TEAM_KEY_HINT_TOKEN is the one source for the auto-join
-// key: a preprocessor token, not just a constexpr pointer, so the team-step
-// prompt's prose below can string-literal-concatenate it into its sentence
-// instead of duplicating "F5" by hand. Undefined again at the end of this
-// header so it never leaks past this file.
-#define UNBOUND_APP_AUTO_TEAM_KEY_HINT_TOKEN "F5"
-inline constexpr char const* k_auto_team_key_hint = UNBOUND_APP_AUTO_TEAM_KEY_HINT_TOKEN;
+/// \brief The auto-join key (F5 / the Auto button), named on the team step's prompt.
+inline constexpr char const* k_auto_team_key_hint = "F5";
 
 // How loud the prompt reads: an unfinished step demands action, spectating is a
 // legitimate resting state. The colour per tone lives with the other shared
@@ -65,18 +60,15 @@ inline constexpr char const* k_spawn_zone_refusal_text =
 [[nodiscard]] constexpr JoinPrompt joinPromptFor(JoinStage stage, bool has_teams) {
     switch (stage) {
         case JoinStage::k_pick_team:
-            return JoinPrompt{
-                true,
-                1,
-                "CHOOSE YOUR TEAM",
-                has_teams ? k_team_keys_hint : k_play_key_hint,
-                has_teams
-                    ? "or click a team in the Loadout panel, " UNBOUND_APP_AUTO_TEAM_KEY_HINT_TOKEN
-                      " auto-joins"
-                    : "or click Play in the Loadout panel",
-                k_spectate_key_hint,
-                "watch instead",
-                JoinPromptTone::k_step};
+            return JoinPrompt{true,
+                              1,
+                              "CHOOSE YOUR TEAM",
+                              has_teams ? k_team_keys_hint : k_play_key_hint,
+                              has_teams ? "or click a team in the Loadout panel, F5 auto-joins"
+                                        : "or click Play in the Loadout panel",
+                              k_spectate_key_hint,
+                              "watch instead",
+                              JoinPromptTone::k_step};
         case JoinStage::k_pick_loadout:
             return JoinPrompt{true,
                               2,
@@ -121,7 +113,5 @@ inline constexpr char const* k_spawn_zone_refusal_text =
 }
 
 }  // namespace unbound::app
-
-#undef UNBOUND_APP_AUTO_TEAM_KEY_HINT_TOKEN
 
 #endif  // UNBOUND_APP_JOIN_PROMPT_HPP
