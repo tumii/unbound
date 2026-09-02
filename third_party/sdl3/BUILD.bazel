@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 
 # Wraps the system-installed SDL3 (not available in the Bazel Central
 # Registry). Headers live on clang's default include path, so no extra
@@ -6,5 +7,28 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 cc_library(
     name = "sdl3",
     linkopts = ["-lSDL3"],
+    visibility = ["//visibility:public"],
+)
+
+# SDL3 built from source by CMake into a shared libSDL3.so.0 -- see
+# @sdl3_src's release-3.4.14 tarball in MODULE.bazel. SDL_*_SHARED backends
+# (X11/Wayland/PulseAudio/PipeWire/ALSA/...) keep their upstream defaults
+# (ON, dlopen'd at runtime), so this needs the matching system -dev headers
+# to configure but links none of them.
+cmake(
+    name = "sdl3_linux",
+    cache_entries = {
+        "SDL_SHARED": "ON",
+        "SDL_STATIC": "OFF",
+        "SDL_TEST_LIBRARY": "OFF",
+        "SDL_TESTS": "OFF",
+        "SDL_EXAMPLES": "OFF",
+        "SDL_INSTALL_DOCS": "OFF",
+        "CMAKE_BUILD_TYPE": "Release",
+    },
+    generate_args = ["-GNinja"],
+    lib_source = "@sdl3_src//:all_srcs",
+    out_include_dir = "include",
+    out_shared_libs = ["libSDL3.so.0"],
     visibility = ["//visibility:public"],
 )
