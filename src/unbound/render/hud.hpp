@@ -28,7 +28,11 @@ void drawSpeedGauge(HudState const& hud_state, int window_width, int window_heig
 // The bottom-right pinned per-weapon reload-bar overlay -- one row per
 // occupied inventory slot on the player's own loadout (PlayerState::weapons),
 // so the row count follows whatever slots the equipped suit/loadout actually
-// filled. The equipped slot's row is highlighted.
+// filled. The equipped slot's row is highlighted. A fixed extra row for the
+// arm (PlayerState::arm_item) always follows the occupied slots, never
+// highlighted (the arm is never the equipped slot): its bar shows charge
+// progress toward k_arm_spinup_ns while arm_charge_ns > 0, otherwise
+// arm_cooldown_remaining draining like a slot's reload.
 void drawWeaponHud(HudState const& hud_state, int window_width, int window_height);
 
 }  // namespace unbound
