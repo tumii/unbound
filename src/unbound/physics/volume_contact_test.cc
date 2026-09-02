@@ -163,7 +163,7 @@ TEST(VolumeContactTerrain, RegionFreeMapsHaveNoBoundaryGeometryAnywhere) {
                 EXPECT_FALSE(classifyFaceSupport(map, Vec3<Length>{x * mm, y * mm, z * mm},
                                                  LightSuit::collisionVolume(), /*ski_held=*/true,
                                                  FaceAttachState{true, true},
-                                                 /*allow_region=*/true)
+                                                 /*allow_region=*/true, Vec3<Speed>{})
                                  .supported);
             }
         }
@@ -404,6 +404,9 @@ TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
     GameMap const map = flatSlabWithShaft();
     PlayerState state =
         makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_ceiling_mm + 500.0);
+    // A small heading-in nudge (+x, toward the wall) satisfies the fresh-grab
+    // rule -- a body already touching a face at rest never latches on its own.
+    setVelocity(state, 1000.0, 0.0, 0.0);
     PlayerInputState ski;
     ski.ski_key_held = true;
 
@@ -439,8 +442,10 @@ TEST(VolumeContactBoundary, AttachAndDetachDistancesAreAHysteresisBand) {
     auto const at_gap = [&](double gap_mm, bool was_attached) {
         Vec3<Length> const feet{(k_slab_shaft_radius_mm - lightRadiusMm() - gap_mm) * mm, 0.0 * mm,
                                 (k_slab_ceiling_mm + 500.0) * mm};
+        Vec3<Speed> const heading_in{1000.0 * (mm / s), 0.0 * (mm / s), 0.0 * (mm / s)};
         return classifyFaceSupport(map, feet, LightSuit::collisionVolume(), /*ski_held=*/true,
-                                   FaceAttachState{false, was_attached}, /*allow_region=*/true);
+                                   FaceAttachState{false, was_attached}, /*allow_region=*/true,
+                                   heading_in);
     };
     ASSERT_LT(k_support_attach_mm, k_support_detach_mm);
     double const inside_the_band = 0.5 * (k_support_attach_mm + k_support_detach_mm);
@@ -460,7 +465,7 @@ TEST(VolumeContactBoundary, WalkingNeverStandsOnABoundary) {
     for (bool const was_attached : {false, true}) {
         EXPECT_FALSE(classifyFaceSupport(map, touching, LightSuit::collisionVolume(),
                                          /*ski_held=*/false, FaceAttachState{false, was_attached},
-                                         /*allow_region=*/true)
+                                         /*allow_region=*/true, Vec3<Speed>{})
                          .supported);
     }
 }

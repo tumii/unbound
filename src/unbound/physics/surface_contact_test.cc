@@ -248,12 +248,49 @@ StructurePrimitive concaveQuarterPipe(double radius) {
 
 }  // namespace
 
+// --- judgeFreshGrab: the fresh-grab heading-in + head-on speed cap rule,
+// pinned directly. The normal points from the -x face toward the body, so
+// only velocity.x feeds -dot(velocity, normal); y/z are along the face and
+// must never matter. Order matters: heading-in is judged before the cap, so
+// a body moving AWAY faster than the cap still reads k_not_heading_in, never
+// k_too_fast. ---
+
+TEST(JudgeFreshGrabTest, HeadingInWithinTheCapGrabs) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    EXPECT_EQ(judgeFreshGrab(vel(1000, 0, 0), n), FreshGrabVerdict::k_grab);
+    EXPECT_EQ(judgeFreshGrab(vel(12000, 5000, 0), n), FreshGrabVerdict::k_grab);  // exactly the cap
+    EXPECT_EQ(judgeFreshGrab(vel(5, 20000, 0), n),
+              FreshGrabVerdict::k_grab);  // exactly the rest threshold, brushing fast
+}
+
+TEST(JudgeFreshGrabTest, ParallelAwayOrAtRestNeverLatches) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    EXPECT_EQ(judgeFreshGrab(vel(0, 20000, 0), n), FreshGrabVerdict::k_not_heading_in);  // parallel
+    EXPECT_EQ(judgeFreshGrab(vel(-3000, 0, 0), n), FreshGrabVerdict::k_not_heading_in);  // away
+    EXPECT_EQ(judgeFreshGrab(vel(4, 0, 0), n),
+              FreshGrabVerdict::k_not_heading_in);  // below the rest threshold
+    EXPECT_EQ(judgeFreshGrab(vel(0, 0, 0), n), FreshGrabVerdict::k_not_heading_in);
+}
+
+// Order: heading-in is judged before the head-on cap, so a body leaving the
+// face fast is still k_not_heading_in, never k_too_fast.
+TEST(JudgeFreshGrabTest, MovingAwayFastIsStillNotHeadingInNotTooFast) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    EXPECT_EQ(judgeFreshGrab(vel(-20000, 0, 0), n), FreshGrabVerdict::k_not_heading_in);
+}
+
+TEST(JudgeFreshGrabTest, HeadingInAboveTheCapIsTooFast) {
+    Vec3<double> const n{-1.0, 0.0, 0.0};
+    EXPECT_EQ(judgeFreshGrab(vel(12001, 0, 0), n), FreshGrabVerdict::k_too_fast);
+    EXPECT_EQ(judgeFreshGrab(vel(30000, 30000, 0), n), FreshGrabVerdict::k_too_fast);
+}
+
 TEST(ClassifyStructureSupportTest, RoofSupportsOnlyInTrueContact) {
     std::vector<StructurePrimitive> const s = {box(0, 0, 0, 1000, 1000, 1000)};  // top at z=1000
     // Sphere resting on the top (1mm penetration): walkable support, normal +z.
     Vec3<Length> const on_top = pos(0, 0, 1299);
     StructureSupport const rest =
-        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false);
+        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false, vel(0, 0, 0));
     EXPECT_TRUE(rest.supported);
     EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
     EXPECT_NEAR(rest.height_mm, 1000.0, 1e-6);
@@ -261,7 +298,8 @@ TEST(ClassifyStructureSupportTest, RoofSupportsOnlyInTrueContact) {
     // The same sphere hovering 50mm above the roof is NOT grounded -- walk
     // support demands terrain-tight contact, so gravity never cancels midair.
     Vec3<Length> const above = pos(0, 0, 1350);
-    EXPECT_FALSE(classifyStructureSupport(s, above, above, 300.0 * mm, false, false).supported);
+    EXPECT_FALSE(classifyStructureSupport(s, above, above, 300.0 * mm, false, false, vel(0, 0, 0))
+                     .supported);
 }
 
 TEST(ClassifyStructureSupportTest, VerticalWallIsSkiOnlySupport) {
@@ -269,24 +307,28 @@ TEST(ClassifyStructureSupportTest, VerticalWallIsSkiOnlySupport) {
     std::vector<StructurePrimitive> const s = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const c = pos(1650, 0, 1000);  // pressed into the face
     // Walking: a vertical face is never support (angle cap).
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
-    // Skiing: the angle cap drops and the wall becomes ridable support.
-    StructureSupport const ski = classifyStructureSupport(s, c, c, 300.0 * mm, true, false);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(0, 0, 0)).supported);
+    // Skiing: the angle cap drops and the wall becomes ridable support, given a
+    // fresh grab heading into the face (+x, toward the wall).
+    StructureSupport const ski =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(1000, 0, 0));
     EXPECT_TRUE(ski.supported);
     EXPECT_NEAR(ski.normal.x, -1.0, 1e-6);
     EXPECT_NEAR(ski.normal.z, 0.0, 1e-6);
 }
 
-// Proximity + ski key + a non-overhanging face is the whole attach condition.
-// The classification is pure geometry -- it takes no velocity at all, so neither
-// speed nor approach direction can gate it; refusing a grab or dropping a ride
-// is step()'s job (impact resolution / adhesion budget).
-TEST(ClassifyStructureSupportTest, SkiSupportIsGeometryOnly) {
+// Proximity + ski key + a non-overhanging face heading in is the whole fresh
+// attach condition; refusing a grab or dropping a ride is step()'s job (impact
+// resolution / adhesion budget).
+TEST(ClassifyStructureSupportTest, FreshSkiAttachNeedsProximityKeyAndHeadingIn) {
     std::vector<StructurePrimitive> const s = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const c = pos(1650, 0, 1000);
-    EXPECT_TRUE(classifyStructureSupport(s, c, c, 300.0 * mm, true, false).supported);
+    EXPECT_TRUE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(1000, 0, 0)).supported);
     // Still nothing without the ski key: a plumb wall is never walk support.
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(1000, 0, 0)).supported);
 }
 
 TEST(ClassifyStructureSupportTest, SkiDistanceHysteresis) {
@@ -294,24 +336,66 @@ TEST(ClassifyStructureSupportTest, SkiDistanceHysteresis) {
         box(2000, 0, 1000, 100, 1000, 2000)};  // -x face 1900
     // 150mm off the face: beyond k_support_attach_mm (100) but within detach (200).
     Vec3<Length> const near = pos(1450, 0, 1000);
-    EXPECT_FALSE(classifyStructureSupport(s, near, near, 300.0 * mm, true, false)
+    EXPECT_FALSE(classifyStructureSupport(s, near, near, 300.0 * mm, true, false, vel(1000, 0, 0))
                      .supported);  // fresh attach: too far
-    EXPECT_TRUE(classifyStructureSupport(s, near, near, 300.0 * mm, true, true)
+    EXPECT_TRUE(classifyStructureSupport(s, near, near, 300.0 * mm, true, true, vel(0, 0, 0))
                     .supported);  // already attached: holds
     // Past the detach band entirely: no contact at all, so it drops.
     Vec3<Length> const gone = pos(1350, 0, 1000);
-    EXPECT_FALSE(classifyStructureSupport(s, gone, gone, 300.0 * mm, true, true).supported);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, gone, gone, 300.0 * mm, true, true, vel(0, 0, 0)).supported);
+}
+
+// --- The fresh-grab rule gates only the ski band's FRESH attach; a continued
+// ride and walking support both ignore velocity entirely. ---
+
+TEST(ClassifyStructureSupportTest, FreshAttachParallelVelocityNotSupported) {
+    std::vector<StructurePrimitive> const s = {
+        box(2000, 0, 1000, 100, 1000, 2000)};   // -x face 1900
+    Vec3<Length> const c = pos(1650, 0, 1000);  // in band, pressed into the face
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(0, 12000, 0)).supported);
+}
+
+TEST(ClassifyStructureSupportTest, FreshAttachTooFastNotSupported) {
+    std::vector<StructurePrimitive> const s = {
+        box(2000, 0, 1000, 100, 1000, 2000)};  // -x face 1900
+    Vec3<Length> const c = pos(1650, 0, 1000);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(13000, 0, 0)).supported);
+}
+
+TEST(ClassifyStructureSupportTest, ContinuedRideSupportsRegardlessOfVelocity) {
+    std::vector<StructurePrimitive> const s = {
+        box(2000, 0, 1000, 100, 1000, 2000)};  // -x face 1900
+    Vec3<Length> const c = pos(1650, 0, 1000);
+    EXPECT_TRUE(classifyStructureSupport(s, c, c, 300.0 * mm, true, true, vel(0, 12000, 0))
+                    .supported);  // parallel
+    EXPECT_TRUE(classifyStructureSupport(s, c, c, 300.0 * mm, true, true, vel(-3000, 0, 0))
+                    .supported);  // away
+    EXPECT_TRUE(classifyStructureSupport(s, c, c, 300.0 * mm, true, true, vel(13000, 0, 0))
+                    .supported);  // too fast (a fresh-grab notion, moot once attached)
+}
+
+TEST(ClassifyStructureSupportTest, WalkingSupportIgnoresVelocity) {
+    std::vector<StructurePrimitive> const s = {box(0, 0, 0, 1000, 1000, 1000)};  // top at z=1000
+    Vec3<Length> const on_top = pos(0, 0, 1299);
+    EXPECT_TRUE(classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false,
+                                         vel(20000, 20000, 20000))
+                    .supported);  // the rule is ski-only
 }
 
 TEST(ClassifyStructureSupportTest, ArcInnerRideFaceSupports) {
     std::vector<StructurePrimitive> const s = {concaveQuarterPipe(2000.0)};
-    // On the concave (inner) ride face at the pipe bottom, skiing. Both shells of
-    // a thick pipe are now supportable (see the OuterShell tests); this pins the
-    // inner ride face specifically.
+    // On the concave (inner) ride face at the pipe bottom, skiing, heading down
+    // into the trough (-z). Both shells of a thick pipe are now supportable (see
+    // the OuterShell tests); this pins the inner ride face specifically.
     Vec3<Length> const inner = pos(0, 0, 250);
-    EXPECT_TRUE(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false).supported);
-    EXPECT_NEAR(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false).normal.z, 1.0,
-                1e-6);
+    EXPECT_TRUE(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false, vel(0, 0, -1000))
+                    .supported);
+    EXPECT_NEAR(classifyStructureSupport(s, inner, inner, 300.0 * mm, true, false, vel(0, 0, -1000))
+                    .normal.z,
+                1.0, 1e-6);
 }
 
 TEST(StepStructureSupportTest, StandsAndWalksOnARoof) {
@@ -378,6 +462,10 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
         for (int t = 0; t < 30; ++t) {
             in.timestamp = a.timestamp;
             a = step(a, in, map, LightSuit{}, freeHeading());
+            // Re-pin at zero every tick: passive regen would otherwise fund the
+            // grip brake (gated on energy > 0) a tick in, defeating this
+            // fixture's "no jets/energy, keep it a pure ground-walker" intent.
+            a.energy = 0;
         }
         EXPECT_TRUE(a.structure_supported);  // held the wall the whole run
         return magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
@@ -390,18 +478,22 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
 // (step()'s adhesion budget), not geometry. ---
 
 TEST(ClassifyStructureSupportTest, FreshAttachGripsVerticalButNotOverhang) {
-    // A plumb wall (-x face at x=1900): a fresh grip at exactly 90 deg succeeds.
+    // A plumb wall (-x face at x=1900): a fresh grip at exactly 90 deg succeeds,
+    // heading into the face (+x).
     std::vector<StructurePrimitive> const wall = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const at_wall = pos(1650, 0, 1000);
     EXPECT_TRUE(
-        classifyStructureSupport(wall, at_wall, at_wall, 300.0 * mm, true, false).supported);
+        classifyStructureSupport(wall, at_wall, at_wall, 300.0 * mm, true, false, vel(1000, 0, 0))
+            .supported);
 
     // A box underside (outward normal -z, an overhang past 90 deg): a fresh grab
-    // refuses it even at ski speed sliding along the face.
+    // refuses it even at ski speed sliding along the face -- the overhang gate
+    // fails before velocity is even consulted.
     std::vector<StructurePrimitive> const roof = {
         box(0, 0, 4000, 1000, 1000, 1000)};  // bottom z=3000
     Vec3<Length> const under = pos(0, 0, 2800);
-    EXPECT_FALSE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, false).supported);
+    EXPECT_FALSE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, false, vel(0, 0, 0))
+                     .supported);
 }
 
 TEST(ClassifyStructureSupportTest, ContinuedRideHasNoAngleCap) {
@@ -411,7 +503,9 @@ TEST(ClassifyStructureSupportTest, ContinuedRideHasNoAngleCap) {
     // The same ceiling underside a fresh grab refuses is offered to an already-
     // attached body -- geometry no longer decides; requiredAttachPull does, and
     // a flat ceiling demands a full g of pull (see the adhesion tests below).
-    EXPECT_TRUE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, true).supported);
+    // was_attached ignores velocity entirely.
+    EXPECT_TRUE(classifyStructureSupport(roof, under, under, 300.0 * mm, true, true, vel(0, 0, 0))
+                    .supported);
 }
 
 TEST(ClassifyStructureSupportTest, ContinuedRideExtendsPastVerticalOnASmoothPipe) {
@@ -430,12 +524,15 @@ TEST(ClassifyStructureSupportTest, ContinuedRideExtendsPastVerticalOnASmoothPipe
     double const nz = std::cos(th);  // < 0
     Vec3<Length> const c = pos(sx + nx * 200.0, 0, sz + nz * 200.0);
 
-    StructureSupport const ride = classifyStructureSupport(s, c, c, 300.0 * mm, true, true);
+    StructureSupport const ride =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, true, vel(0, 0, 0));
     EXPECT_TRUE(ride.supported);
     EXPECT_LT(ride.normal.z, 0.0);  // genuinely past vertical
 
-    // The same past-vertical pose with a FRESH grab refuses (overhang cap).
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, true, false).supported);
+    // The same past-vertical pose with a FRESH grab refuses (overhang cap, before
+    // velocity is even consulted).
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(0, 0, 0)).supported);
 
     // And the dynamics agree: at ski speed round that radius the concave face
     // curves INTO the body, so the surface pushes it around the turn and the
@@ -468,7 +565,7 @@ TEST(ClassifyStructureSupportTest, OuterShellTopSupportsWalking) {
     std::vector<StructurePrimitive> const s = {concaveFullPipe(3000.0, 300.0)};
     Vec3<Length> const on_top = pos(0, 0, 3599);  // resting on the 3300 outer top
     StructureSupport const rest =
-        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false);
+        classifyStructureSupport(s, on_top, on_top, 300.0 * mm, false, false, vel(0, 0, 0));
     EXPECT_TRUE(rest.supported);
     EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
     EXPECT_NEAR(rest.height_mm, 3300.0, 1e-6);
@@ -476,11 +573,14 @@ TEST(ClassifyStructureSupportTest, OuterShellTopSupportsWalking) {
 
 TEST(ClassifyStructureSupportTest, OuterShellFlankIsSkiSupport) {
     // The vertical +x flank of the same outer shell: walking refuses it (angle
-    // cap) but skiing attaches -- the outside of a full pipe is ridable.
+    // cap) but skiing attaches -- the outside of a full pipe is ridable, given a
+    // fresh grab heading into the face (-x, toward the shell's axis).
     std::vector<StructurePrimitive> const s = {concaveFullPipe(3000.0, 300.0)};
     Vec3<Length> const c = pos(3400, 0, 0);  // pressed on the 3300 outer +x face
-    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm, false, false).supported);
-    StructureSupport const ski = classifyStructureSupport(s, c, c, 300.0 * mm, true, false);
+    EXPECT_FALSE(
+        classifyStructureSupport(s, c, c, 300.0 * mm, false, false, vel(0, 0, 0)).supported);
+    StructureSupport const ski =
+        classifyStructureSupport(s, c, c, 300.0 * mm, true, false, vel(-1000, 0, 0));
     EXPECT_TRUE(ski.supported);
     EXPECT_NEAR(ski.normal.x, 1.0, 1e-6);
 }
@@ -520,6 +620,9 @@ TEST(StepStructureSupportTest, NoDirectionWallRideFallsUnderFullTangentialGravit
     for (int t = 0; t < ticks; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, contradicting this test's name.
+        a.energy = 0;
     }
     ASSERT_TRUE(a.structure_supported);  // still riding the wall, just falling on it
     // A plumb face puts all of gravity in the tangent plane, so the fall is free
@@ -564,6 +667,10 @@ TEST(StepStructureSupportTest, UpTheFaceDeceleratesAtGravityAndComesBackDown) {
     for (int t = 0; t < 600; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, damping the excursion this test
+        // measures.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the face at tick " << t;
         double const vz = a.velocity.z.numerical_value_in(mm / s);
         if (rising && vz <= 0.0) rising = false;
@@ -601,8 +708,10 @@ TEST(StepStructureSupportTest, RightKeyAnglesDownTheFaceAndAccelerates) {
     EXPECT_GT(speed1, speed0);  // gravity accelerated it along the line
 }
 
-// A grab has no speed requirement: the ski key plus a grabbable face in the band
-// attaches from a crawl exactly as it does at ski speed.
+// A grab has no minimum TANGENTIAL speed requirement: given any heading-in
+// component (the fresh-grab rule's own gate), the ski key plus a grabbable face
+// in the band attaches from a crawl along the face exactly as it does at ski
+// speed.
 TEST(StepStructureSupportTest, FreshGrabNeedsNoMinSpeedThroughStep) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
@@ -613,8 +722,10 @@ TEST(StepStructureSupportTest, FreshGrabNeedsNoMinSpeedThroughStep) {
     for (double vy : {3000.0, 12000.0}) {
         PlayerState a = lightAgentAt(1650.0, 0.0);
         a.position.z = 2000 * mm;
-        a.velocity =
-            Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+        // A small heading-in component (+x, toward the face) satisfies the
+        // fresh-grab rule; vy is the tangential speed under test.
+        a.velocity = Vec3<ExactSpeed>{400 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
+                                      0 * (mm / s)};
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
         EXPECT_TRUE(a.structure_supported) << "no grab at vy=" << vy;
@@ -686,6 +797,10 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     for (int t = 0; t < 250; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, taxing this energy audit outside
+        // the friction/drag terms it accounts for.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
         double const speed = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
         dissipated += (friction * speed + drag * speed * speed) * speed * dt;
@@ -695,6 +810,54 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     }
     EXPECT_GT(x_max, 4000.0);              // really did climb a curving part of the pipe
     EXPECT_LT(worst_residual, 0.02 * e0);  // neither taxed nor free-energy
+}
+
+// The compression case: a pressed swing (centripetal load beyond the grip's
+// preload) hands the ride entirely to the skis, so the same curving climb, now
+// funded, must cost no more than the free-swing pin above -- S6 of
+// PLAN-attach-contact (pressed swing is free). The audit stops the moment the
+// compression eases up to the preload, since from there the grip may engage
+// and the free-swing premise no longer applies.
+TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
+    GameMap map = flatMap();
+    StructurePrimitive pipe = concaveQuarterPipe(8000.0);
+    pipe.center_z_mm = 8000.0 + 2000.0;
+    map.structures.push_back(pipe);
+
+    double const v0 = 12000.0;
+    PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
+    a.position.z = 2000 * mm;
+    a.energy = LightSuit::energyMax();  // funded, unlike the free-swing pin above
+    a.structure_supported = true;
+    a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+
+    PlayerInputState in;
+    in.ski_key_held = true;
+    double const g = k_gravity.numerical_value_in(mm / (s * s));
+    double const e0 = 0.5 * v0 * v0;
+
+    double const dt = k_physics_tick.numerical_value_in(s);
+    double const friction = LightSuit::skiFrictionCoeff().numerical_value_in(mp_units::one / s);
+    double const drag = LightSuit::airDragCoeff().numerical_value_in(mp_units::one / mm);
+    double dissipated = 0.0;
+    double worst_residual = 0.0;
+    int compressed_ticks = 0;
+    for (int t = 0; t < 250; ++t) {
+        Vec3<double> const n_prev = a.attach_normal;
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
+        Vec3<Speed> const v_now{a.velocity};
+        if (requiredAttachPull(v_now, n_prev, a.attach_normal) > -k_attach_grip_preload) break;
+        ++compressed_ticks;
+
+        double const speed = magnitude(v_now).numerical_value_in(mm / s);
+        dissipated += (friction * speed + drag * speed * speed) * speed * dt;
+        double const e = 0.5 * speed * speed + g * (asMm(a.position.z) - 2000.0);
+        worst_residual = std::max(worst_residual, std::abs(e + dissipated - e0));
+    }
+    ASSERT_GT(compressed_ticks, 20) << "the compression regime lasted too few ticks to audit";
+    EXPECT_LT(worst_residual, 0.02 * e0);
 }
 
 // The spring is what keeps a rider ON a face it is merely near: with a gap open
@@ -752,6 +915,10 @@ PlayerState crestRiderAfter(double vx_mm_s, int ticks, bool* held) {
     for (int t = 0; t < ticks; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, contradicting lightAgentAt's
+        // "no jets/energy, keep it a pure ground-walker" fixture intent.
+        a.energy = 0;
         if (!a.structure_supported) {
             *held = false;
             break;
@@ -809,6 +976,10 @@ TEST(StepStructureSupportTest, FlatOverhangRideHeldWithinAdhesionBudget) {
     for (int t = 0; t < 10; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, bleeding the carried speed this
+        // test measures.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "ceiling ride dropped at tick " << t;
     }
     // Held: no fall developed, and the ride speed is carried (minus ski bleed).
@@ -858,22 +1029,64 @@ TEST(StepStructureSupportTest, SkiingIntoAWallGrabsOnTheContactTick) {
     EXPECT_GT(a.velocity.x.numerical_value_in(mm / s), -1000.0);
 }
 
-TEST(StepStructureSupportTest, TooHardPerpendicularDiveIsRefusedAndBounces) {
+TEST(StepStructureSupportTest, HeadOnDiveGrabsUnderCapAndRefusesAbove) {
     GameMap map = flatMap();
-    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
-    // Almost straight into the face, fast enough that the resolved rebound
-    // (k_impact_bounce_fraction of the impact speed) separates the body by more
-    // than the hand-tuned k_attach_stick_rebound_mm in one tick, so the grab is
-    // refused and an ordinary wall push-out stands.
-    double const rebound_limit_mm_s =
-        k_attach_stick_rebound_mm / k_physics_tick.numerical_value_in(s);  // mm/s that sticks
-    double const dive_mm_s = 2.5 * rebound_limit_mm_s / k_impact_bounce_fraction;
-    // One tick: the dive covers the whole gap, and attach_refused is a per-tick
-    // one-shot a second step would recompute to false.
-    PlayerState const a = skiIntoWall(map, 0.0, dive_mm_s, dive_mm_s / 30.0, 1);
-    EXPECT_FALSE(a.structure_supported);
-    EXPECT_TRUE(a.attach_refused);
-    EXPECT_LT(a.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced back off the face (-x)
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+
+    // Almost straight into the face at 11 m/s, under k_attach_grab_max_normal_speed
+    // (12 m/s): the grab takes.
+    PlayerState const under_cap = skiIntoWall(map, 0.0, 11000.0, 100.0, 40);
+    EXPECT_TRUE(under_cap.structure_supported);
+    EXPECT_FALSE(under_cap.attach_refused);
+
+    // Almost straight into the face at 13 m/s, over the cap: the fresh-grab rule
+    // refuses it and the ordinary wall push-out stands instead. The 300mm-radius
+    // capsule touches the face at x=1600; starting 100mm short of that (x=1500)
+    // puts the whole dive, and the refusal, within one tick.
+    PlayerState const over_cap = skiIntoWall(map, 1500.0, 13000.0, 100.0, 1);
+    EXPECT_FALSE(over_cap.structure_supported);
+    EXPECT_TRUE(over_cap.attach_refused);
+    EXPECT_LT(over_cap.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced off the face (-x)
+}
+
+// A body merely proximate but heading past or away from the face never
+// latches -- no angle threshold, only the sign of the into-face component;
+// the smallest steer toward it grabs at once. S7/S8 of PLAN-attach-contact.
+TEST(StepStructureSupportTest, ParallelBrushPastNeverLatches) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+    PlayerState a = lightAgentAt(1540.0, 0.0);  // 60mm off the face, inside the attach band
+    a.position.z = 2000 * mm;
+    a.velocity = Vec3<ExactSpeed>{0 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};  // parallel
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y;
+    for (int t = 0; t < 40; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        EXPECT_FALSE(a.structure_supported) << "latched at tick " << t;
+    }
+    EXPECT_NEAR(asMm(a.position.x), 1540.0, 5.0);  // nothing pulled it toward the face
+}
+
+TEST(StepStructureSupportTest, SmallestSteerTowardTheFaceLatchesWithinFiveTicks) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+    PlayerState a = lightAgentAt(1540.0, 0.0);
+    a.position.z = 2000 * mm;
+    // A small heading-in component (+x, toward the face), otherwise the same
+    // brushing pass as above.
+    a.velocity = Vec3<ExactSpeed>{300 * (mm / s), 12000 * (mm / s), 0 * (mm / s)};
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y;
+    bool latched = false;
+    for (int t = 0; t < 5 && !latched; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        latched = a.structure_supported;
+    }
+    EXPECT_TRUE(latched);
 }
 
 // --- Jetting while attached. Ski + jet (jump NOT held) engages the jet-gated

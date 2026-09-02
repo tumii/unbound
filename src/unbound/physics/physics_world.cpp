@@ -225,6 +225,35 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
     return curvature_pull - k_gravity * to_normal.z;  // dot(gravity, to_normal)
 }
 
+Acceleration gripNormalLoad(Acceleration required_pull) {
+    if (required_pull >= 0.0 * (m / (s * s))) return k_attach_grip_preload + required_pull;
+    double const taper_fraction = std::max(
+        0.0, 1.0 + (required_pull / k_attach_grip_taper).numerical_value_in(mp_units::one));
+    return k_attach_grip_preload * taper_fraction;
+}
+
+Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal,
+                           Acceleration normal_load, Acceleration* exerted_out) {
+    Speed const v_normal = dot(velocity, outward_normal);
+    Vec3<Speed> const v_tangential = velocity - outward_normal * v_normal;
+    Speed const tangential_speed = magnitude(v_tangential);
+    if (tangential_speed < k_zero_velocity_threshold) {
+        *exerted_out = 0.0 * (m / (s * s));
+        return velocity;
+    }
+
+    double const engagement =
+        std::min(1.0, (normal_load / k_attach_grip_preload).numerical_value_in(mp_units::one));
+    Acceleration const brake_magnitude =
+        k_attach_grip_mu * normal_load +
+        engagement * k_attach_grip_drag_coeff * tangential_speed * tangential_speed;
+    Speed const removed = std::min(brake_magnitude * k_physics_tick, tangential_speed);
+    *exerted_out = removed / k_physics_tick;
+
+    Vec3<double> const tangential_dir = normalized(v_tangential);
+    return velocity - tangential_dir * removed;
+}
+
 Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
                                       Vec3<double> const& line_dir, double off_line_fraction) {
     Acceleration const normal_component = dot(accel, normal);
@@ -373,7 +402,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     FaceSupport const face0 =
         classifyFaceSupport(map, toLengthVec(prev.position), volume, input.ski_key_held,
                             FaceAttachState{prev.structure_supported, prev.wall_supported},
-                            /*allow_region=*/!grounded);
+                            /*allow_region=*/!grounded, prev_v);
     bool structure_support_active = false;
     bool wall_support_active = false;
     Length attach_gap{};
@@ -767,18 +796,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // body keeps whatever jet/slide/blast velocity carries it off. A grabbable
     // face instead resolves like a terrain landing (resolveImpactVelocity, the
     // spec's identical energy model) and latches the attach -- unless the
-    // resulting outward rebound would separate the body more than
-    // k_attach_stick_rebound_mm in one tick, in which case the grab is refused
-    // and the ordinary obstacle bounce stands.
+    // fresh-grab rule refuses it: not heading into the face (falls through
+    // silently, nothing was attempted), or heading in faster than
+    // k_attach_grab_max_normal_speed (attach_refused fires, and the ordinary
+    // obstacle bounce stands).
     auto const resolve_against_face = [&](Vec3<double> const& n) {
         if (grab_wanted && n.z >= -k_attach_overhang_slack) {
-            Vec3<Speed> const grabbed = resolveImpactVelocity(new_v, n);
-            if (dot(grabbed, n) * k_physics_tick <= k_attach_stick_rebound_mm * mm) {
-                new_v = grabbed;
-                grab_committed = true;
-                return;
+            switch (judgeFreshGrab(new_v, n)) {
+                case FreshGrabVerdict::k_grab:
+                    new_v = resolveImpactVelocity(new_v, n);
+                    grab_committed = true;
+                    return;
+                case FreshGrabVerdict::k_too_fast:
+                    attach_refused = true;
+                    break;
+                case FreshGrabVerdict::k_not_heading_in:
+                    break;
             }
-            attach_refused = true;
         }
         if (std::abs(n.z) < k_structure_wall_max_normal_z) {
             new_v = resolveWallImpact(new_v, n);
@@ -965,6 +999,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool structure_supported_out = false;
     bool wall_supported_out = false;
     Vec3<double> attach_normal_out{};
+    // The grip's dissipation this tick (friction, not billed -- see the energy
+    // block below) and its funded normal load (billed), zero unless the grip
+    // brake below actually engaged.
+    Acceleration grip_exerted = 0.0 * (m / (s * s));
+    Acceleration grip_effective_load = 0.0 * (m / (s * s));
     if (!(attach_refused && !grab_committed)) {
         // A region boundary is vertical: a floor underfoot wins, so at most one
         // of the two latches is ever set.
@@ -972,16 +1011,44 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             map, new_pos, volume, input.ski_key_held,
             FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
                             wall_support_active || grab_committed || prev.wall_supported},
-            /*allow_region=*/!on_ground_out);
+            /*allow_region=*/!on_ground_out, new_v);
         if (face1.supported) {
             bool const was_active = face1.kind == SupportedFaceKind::k_structure
                                         ? structure_support_active
                                         : wall_support_active;
             bool const riding = was_active && !jetting && !constraint.clamped();
-            bool const held = !riding || requiredAttachPull(new_v, normal0, face1.normal) <=
-                                             k_attach_adhesion_max;
+            Acceleration const required_pull = requiredAttachPull(new_v, normal0, face1.normal);
+            bool const held = !riding || required_pull <= k_attach_adhesion_max;
             if (held) {
                 if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, face1.normal);
+                // Grip brake: a Coulomb-plus-drag contact of its own, off the
+                // clamp's normal load, on a riding, non-jetting, no-key ride
+                // funded by energy. A fresh grab this tick (grab_committed, not
+                // was_active) is not `riding`, so the grip starts the tick after
+                // the impact.
+                if (riding && !movement_key_held && prev.energy > 0) {
+                    // Funding: the pool pays for the load it bears, one tick
+                    // ahead. At prev.energy == 0 the gate above already skips
+                    // this; a pool only regen can fund still funds a
+                    // proportionally weak hold instead of an on/off stutter.
+                    Acceleration const normal_load = gripNormalLoad(required_pull);
+                    double const cost_per_tick =
+                        suit.energyDrainPerSecond() * dt_seconds *
+                        (normal_load / k_gravity).numerical_value_in(mp_units::one) *
+                        k_attach_grip_cost_factor;
+                    double const funded =
+                        cost_per_tick > 0.0
+                            ? std::min(1.0, static_cast<double>(prev.energy) / cost_per_tick)
+                            : 1.0;
+                    grip_effective_load = normal_load * funded;
+                    // Position correction: this tick's position was already
+                    // integrated with the pre-brake velocity, so subtract the
+                    // equivalent delta here or a parked body creeps g*dt^2 per
+                    // tick with velocity reading zero.
+                    Vec3<Speed> const pre_brake_v = new_v;
+                    new_v = applyGripBrake(new_v, face1.normal, grip_effective_load, &grip_exerted);
+                    new_pos = new_pos - (pre_brake_v - new_v) * k_physics_tick;
+                }
                 if (face1.kind == SupportedFaceKind::k_structure) {
                     structure_supported_out = true;
                 } else {
@@ -1010,15 +1077,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         }
     } else {
         new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
-        // Edge-hold drain competes with regen (shared pool with the jets, which
-        // is the point of the mechanic). Cost scales with exerted grip; the
-        // fractional per-tick amount is accumulated in milli-energy so a
-        // sub-unit tick can't truncate to a free hold.
-        double const exerted_ratio =
+        // Edge-hold and grip-brake drain both compete with regen (shared pool
+        // with the jets, which is the point of the mechanic); the two never
+        // exert on the same tick (one needs a movement key, the other needs
+        // none), but the accumulator is shared regardless. Cost scales with
+        // exerted grip; the fractional per-tick amount is accumulated in
+        // milli-energy so a sub-unit tick can't truncate to a free hold.
+        double const edge_hold_ratio =
             (edge_hold_exerted / k_gravity).numerical_value_in(mp_units::one);
-        new_edge_hold_millis +=
-            static_cast<std::int32_t>(std::llround(suit.energyDrainPerSecond() * exerted_ratio *
-                                                   k_edge_hold_cost_factor * dt_seconds * 1000.0));
+        // Drain the funded load, not the dissipation: the dissipation (up to
+        // ~58 g on a 16 m/s impact) is friction, not thrust, and charging it
+        // would empty a Light pool in seven ticks.
+        double const grip_ratio =
+            (grip_effective_load / k_gravity).numerical_value_in(mp_units::one);
+        new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
+            suit.energyDrainPerSecond() *
+            (edge_hold_ratio * k_edge_hold_cost_factor + grip_ratio * k_attach_grip_cost_factor) *
+            dt_seconds * 1000.0));
         std::int32_t const drained = new_edge_hold_millis / 1000;
         new_edge_hold_millis -= drained * 1000;
         new_energy -= drained;

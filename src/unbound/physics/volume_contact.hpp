@@ -159,35 +159,33 @@ struct FaceAttachState {
     bool region = false;
 };
 
-// The one support gate every analytic face passes, structure primitive and
-// region boundary alike -- geometry only, so whether an attachment can HOLD
-// stays step()'s dynamics job (the impact resolution refuses a grab that would
-// rebound off; the adhesion budget drops a ride whose face curves away).
-//
-//  * walking (not actively skiing): the face supports only within
-//    k_walk_support_cos of +z AND in true contact (k_ground_epsilon_mm) -- a
-//    body must never hover with gravity cancelled above a face. A region
-//    boundary is vertical, so it is never walkable.
-//  * actively skiing (`ski_held`): the angle cap drops and any contacted face
-//    is support, so a pipe wall or a shaft wall becomes ridable.
-//  * distance hysteresis: a fresh attach needs k_support_attach_mm, an
-//    already-attached one (`was_attached`) holds out to k_support_detach_mm.
-//  * grab refusal: a fresh attach refuses an overhang
-//    (k_attach_overhang_slack); a continued ride has no angle cap.
+/// \brief Whether a face bears the body: walking support in true contact, or ski support inside the
+/// attach/detach band.
+/// \pre `outward_normal` is a unit vector; `gap_mm` is the capsule-to-face clearance (negative =
+/// penetrating).
+/// \detail Walking support: `outward_normal.z >= k_walk_support_cos && gap_mm <=
+/// k_ground_epsilon_mm`. Ski support:
+///   `ski_held`, `gap_mm` within `k_support_attach_mm` (fresh) / `k_support_detach_mm`
+///   (`was_attached`), and -- for a FRESH attach only -- the overhang gate `outward_normal.z >=
+///   -k_attach_overhang_slack` AND `judgeFreshGrab(velocity, outward_normal) == k_grab`. A
+///   continued ride (`was_attached`) has neither gate. `velocity` is ignored when `was_attached`.
+///   Pure.
 [[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm,
-                                    bool ski_held, bool was_attached);
+                                    bool ski_held, bool was_attached, Vec3<Speed> const& velocity);
 
-// Whether any analytic face supports the upright capsule whose feet are at
-// `feet` -- one classification over structure primitives and region boundaries,
-// sharing faceSupportsBody's rules and constants.
-//
-// A structure face wins whenever it qualifies (deepest contact among them); a
-// region boundary is vertical and can only ever bear a body nothing else bears,
-// which is what `allow_region` says -- the caller alone knows about terrain
-// support. Among region boundaries the nearest wins. Pure.
+/// \brief Whether any analytic face supports the upright capsule whose feet are at `feet` -- one
+///   classification over structure primitives and region boundaries, sharing faceSupportsBody's
+///   rules and constants.
+/// \detail A structure face wins whenever it qualifies (deepest contact among them); a region
+/// boundary is
+///   vertical and can only ever bear a body nothing else bears, which is what `allow_region` says
+///   -- the caller alone knows about terrain support. Among region boundaries the nearest wins.
+///   `velocity` is forwarded to classifyStructureSupport and faceSupportsBody for the fresh-grab
+///   rule: pass the body's velocity at the pose being classified (start-of-tick `prev_v` or
+///   end-of-tick `new_v`); ignored for any face where `was_attached` is already true. Pure.
 FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
                                 bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region);
+                                bool allow_region, Vec3<Speed> const& velocity);
 
 // Whether a map has any analytic region boundary at all. A region-free map has
 // none, so its bodies provably never enter the boundary sweep, the push-out or

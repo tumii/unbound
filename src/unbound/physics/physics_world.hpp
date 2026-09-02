@@ -104,6 +104,41 @@ Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_no
 Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
                                 Vec3<double> const& to_normal);
 
+/// \brief The normal load the attachment's clamp bears on a gripping ride, from the pull the face
+/// demands.
+/// \detail Tension side (`required_pull >= 0`, a face curving away or hanging past vertical):
+/// `k_attach_grip_preload +
+///   required_pull` -- zero pull (a plumb flat wall) bears exactly the preload, more tension adds
+///   to it. Compression side (`required_pull < 0`, the face presses the body): the preload tapers
+///   linearly to zero as compression grows, `k_attach_grip_preload * max(0, 1 + required_pull /
+///   k_attach_grip_taper)` -- a sub-vertical face at rest, or a pipe trough under centripetal
+///   compression at or past `k_attach_grip_taper`, bears nothing at all, so the ordinary ski
+///   contact carries the body instead. Continuous and monotonic in `required_pull`. Pure.
+[[nodiscard]] Acceleration gripNormalLoad(Acceleration required_pull);
+
+/// \brief One tick of the grip contact's brake on an attached ride with no movement key held.
+/// \pre `outward_normal` is a unit vector; `normal_load >= 0` (the caller's already-funded
+/// `effective_load`, not the
+///   full clamp demand); `exerted_out` non-null.
+/// \detail Let `v_t` be the part of `velocity` tangent to `outward_normal`. If `|v_t| <
+/// k_zero_velocity_threshold`
+///   the velocity is returned unchanged and `*exerted_out = 0`. Otherwise, with engagement
+///   `e = min(1, normal_load / k_attach_grip_preload)`, the brake magnitude is
+///   `b = k_attach_grip_mu * normal_load + e * k_attach_grip_drag_coeff * |v_t|^2`, and the tick
+///   removes `min(b * k_physics_tick, |v_t|)` of speed along `-v_t` -- never more than the
+///   tangential speed, so the body parks rather than reversing, and a body already at rest against
+///   gravity's per-tick contribution stays at rest (static Coulomb). The normal component of
+///   `velocity` is untouched. `*exerted_out` is the speed removed divided by `k_physics_tick` (the
+///   acceleration actually exerted, for energy accounting). `normal_load == 0` removes nothing.
+///   Monotonic: more load or more tangential speed never removes less. This function only steps
+///   velocity -- because it runs after this tick's position was already integrated with the
+///   pre-brake velocity, the caller owns subtracting the equivalent position delta (the pre- minus
+///   post-brake velocity, times `k_physics_tick`) from `new_pos` in the same block, or a parked
+///   body creeps `g * k_physics_tick^2` per tick with velocity reading zero. Pure.
+[[nodiscard]] Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity,
+                                         Vec3<double> const& outward_normal,
+                                         Acceleration normal_load, Acceleration* exerted_out);
+
 // The anisotropic ski edge: decomposes `accel` into a component along
 // `normal` (passed through untouched -- this is not a tangential force), an
 // on-line component along `line_dir` (kept in full), and the remaining

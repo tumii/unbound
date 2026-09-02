@@ -149,13 +149,35 @@ inline constexpr PerSecondF64 k_jet_hold_level_rate = 8.0 / s;
 // playtest.
 inline constexpr double k_jet_hold_cost_factor = 0.02;
 
-// Fresh wall-attach stick limit. At the contact where a dive grabs a steep face
-// its velocity resolves like a ground landing (resolveImpactVelocity's bounce +
-// redirect + dissipation). If that reflected outward rebound would separate the
-// body farther than this in one tick, the grab is too hard/too perpendicular to
-// hold: the attach fails and the body bounces off as an ordinary structure
-// push-out instead. Loose seed, hand-tuned by playtest.
-inline constexpr double k_attach_stick_rebound_mm = 150.0;
+// The grip clamp's preload: the normal load an attachment bears on a plumb wall
+// (requiredAttachPull == 0), before any curvature adds tension. Chosen so a
+// plumb wall's grip bears the same load a floor does, and k_attach_grip_mu
+// reads like an ordinary floor friction coefficient. Engineering choice.
+inline constexpr Acceleration k_attach_grip_preload = 9810.0 * mm / (s * s);  // 1 g
+// The grip clamp's Coulomb friction coefficient: the developer's reference
+// curve wants a net downslide deceleration on a plumb wall of a_f ~= 7.3 m/s^2,
+// so friction = 7.3 + 9.81 = 17.1 m/s^2 = k_attach_grip_mu * k_attach_grip_preload.
+inline constexpr double k_attach_grip_mu = 1.75;
+// The grip clamp's ploughing (quadratic) drag coefficient -- the same shape as
+// airDragAccel's, a force term rather than a limit. Reference curve c ~= 2.18/m
+// gives a settle distance of ~0.30 m from 3 m/s and ~1.0 m from 16 m/s, with
+// settle time saturating at ~0.39 s. Loose seed, hand-tuned by playtest.
+inline constexpr PerMilliMeterF64 k_attach_grip_drag_coeff = 0.00218 / mm;
+// The compression at which the grip's hold tapers to zero: at rest that is a
+// face at acos(0.17) ~= 80 deg off flat; below it the ride is a plain ski
+// slide, never a grip. Loose seed, hand-tuned by playtest.
+inline constexpr Acceleration k_attach_grip_taper = 1700.0 * mm / (s * s);
+// Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (effective
+// load / g) * this, mirroring k_edge_hold_cost_factor -- a full 1 g hold drains
+// at about jet-hover rate. Chosen so a regen-only pool funds less than 1/mu of
+// the hold (funded * k_attach_grip_mu < 1): an empty bar on a plumb wall drifts
+// down instead of parking, rather than settling into a permanent partial hold.
+inline constexpr double k_attach_grip_cost_factor = 1.0;
+// Head-on speed cap for a FRESH ski grab: heading into a face faster than this
+// refuses the grab (the ordinary obstacle bounce stands instead of latching).
+// Developer's plan: "refusing above v_n ~= 12 m/s". Loose seed, hand-tuned by
+// playtest.
+inline constexpr Speed k_attach_grab_max_normal_speed = 12000.0 * mm / s;  // 12 m/s
 
 // Stiction: below this speed, with no run/ski input, an *extra*
 // deceleration is added on top of normal ground friction -- 0 extra at
