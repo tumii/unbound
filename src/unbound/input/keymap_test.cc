@@ -15,7 +15,7 @@
 namespace unbound {
 namespace {
 
-constexpr double k_k_pi = std::numbers::pi;
+constexpr double k_pi = std::numbers::pi;
 
 // Builds one frame's ActionLevels with exactly `actions` held.
 ActionLevels with(std::initializer_list<InputAction> actions) {
@@ -437,19 +437,19 @@ TEST(KeyMapperAimViewTest, AimTargetRoundsToTheNearestMillimetre) {
 TEST(KeyMapperAimViewTest, ViewYawQuantizesAQuarterTurn) {
     KeyMapper mapper;
     PlayerInputState const out = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
-                                            Vec3d{}, MouseLookAngles{k_k_pi / 2.0, 0.0});
+                                            Vec3d{}, MouseLookAngles{k_pi / 2.0, 0.0});
     EXPECT_EQ(out.view_yaw, 16384);
 }
 
 TEST(KeyMapperAimViewTest, ViewPitchClampsAtAQuarterTurnBothWays) {
     KeyMapper mapper;
     PlayerInputState const up = mapper.map(ActionLevels{}, defaultEgo(), KeymapSettings{}, atMs(0),
-                                           Vec3d{}, MouseLookAngles{0.0, k_k_pi});
+                                           Vec3d{}, MouseLookAngles{0.0, k_pi});
     EXPECT_EQ(up.view_pitch, 16384);
 
     KeyMapper mapper2;
     PlayerInputState const down = mapper2.map(ActionLevels{}, defaultEgo(), KeymapSettings{},
-                                              atMs(0), Vec3d{}, MouseLookAngles{0.0, -k_k_pi});
+                                              atMs(0), Vec3d{}, MouseLookAngles{0.0, -k_pi});
     EXPECT_EQ(down.view_pitch, -16384);
 }
 
