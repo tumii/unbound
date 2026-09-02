@@ -238,7 +238,10 @@ TEST(MessagesTest, MatchStateRoundTrips) {
     state.mode = ModeKind::k_duel;
     state.phase = MatchPhase::k_intermission;
     state.phase_ends_ns = 123'456'789;
-    state.team_scores = {3, 5, 0, 0};
+    // Index k_max_teams (team 4, the widest legal team id) must round-trip
+    // too -- team_scores has k_max_teams + 1 slots, one per team id
+    // [1, k_max_teams] plus bucket 0's FFA tally.
+    state.team_scores = {3, 5, 0, 0, 9};
     state.round_index = 7;
     state.team_count = 2;
     state.queue = {11, 12, 13};  // the ladder, front first
