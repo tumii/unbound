@@ -16,6 +16,20 @@ double axisValue(bool positive, bool negative) {
 
 bool risingEdge(bool level, bool prev_level) { return level && !prev_level; }
 
+// The next/previous OCCUPIED slot, cyclically, skipping empty ones -- returns `current`
+// unchanged if no other slot is occupied.
+std::uint8_t nextOccupiedSlot(std::array<WeaponType, k_inventory_slot_count> const& weapons,
+                              std::uint8_t current, int direction) {
+    int const n = static_cast<int>(k_inventory_slot_count);
+    for (int step = 1; step < n; ++step) {
+        int const next = ((static_cast<int>(current) + direction * step) % n + n) % n;
+        if (weapons[static_cast<std::size_t>(next)] != WeaponType::k_none) {
+            return static_cast<std::uint8_t>(next);
+        }
+    }
+    return current;
+}
+
 }  // namespace
 
 PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& ego,
@@ -81,39 +95,40 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
     out.throw_held = at(InputAction::k_throw);
 
-    if (m_seen_ego_weapon && ego.current_weapon != m_prev_ego_weapon) {
-        m_last_weapon = m_prev_ego_weapon;
+    if (m_seen_ego_slot && ego.current_slot != m_prev_ego_slot) {
+        m_last_slot = m_prev_ego_slot;
     }
-    m_prev_ego_weapon = ego.current_weapon;
-    m_seen_ego_weapon = true;
+    m_prev_ego_slot = ego.current_slot;
+    m_seen_ego_slot = true;
 
     bool weapon_event = false;
-    WeaponType desired_weapon = ego.current_weapon;
-    for (std::size_t slot = 0; slot < 5; ++slot) {
+    std::uint8_t desired_slot = ego.current_slot;
+    for (std::size_t slot = 0; slot < k_inventory_slot_count; ++slot) {
         InputAction const action =
             static_cast<InputAction>(static_cast<std::size_t>(InputAction::k_weapon_1) + slot);
         if (risingEdge(levels[static_cast<std::size_t>(action)],
-                       m_prev_levels[static_cast<std::size_t>(action)])) {
-            desired_weapon = weaponForSlot(slot);
+                       m_prev_levels[static_cast<std::size_t>(action)]) &&
+            ego.weapons[slot] != WeaponType::k_none) {
+            desired_slot = static_cast<std::uint8_t>(slot);
             weapon_event = true;
         }
     }
     if (risingEdge(at(InputAction::k_weapon_next),
                    m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_next)])) {
-        desired_weapon = nextAvailableWeapon(ego.current_weapon, ego.suit_type, +1);
+        desired_slot = nextOccupiedSlot(ego.weapons, ego.current_slot, +1);
         weapon_event = true;
     }
     if (risingEdge(at(InputAction::k_weapon_prev),
                    m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_prev)])) {
-        desired_weapon = nextAvailableWeapon(ego.current_weapon, ego.suit_type, -1);
+        desired_slot = nextOccupiedSlot(ego.weapons, ego.current_slot, -1);
         weapon_event = true;
     }
     if (risingEdge(at(InputAction::k_weapon_last),
                    m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_last)])) {
-        desired_weapon = m_last_weapon;
+        desired_slot = m_last_slot;
         weapon_event = true;
     }
-    out.desired_weapon = weapon_event ? desired_weapon : ego.current_weapon;
+    out.desired_slot = weapon_event ? desired_slot : ego.current_slot;
 
     out.timestamp = now;
     out.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_world_target.x)),
@@ -140,9 +155,9 @@ void KeyMapper::reset() {
     m_prev_engage = true;
     m_prev_attached = false;
     m_attach_toggled = false;
-    m_seen_ego_weapon = false;
-    m_prev_ego_weapon = WeaponType::k_melee;
-    m_last_weapon = WeaponType::k_melee;
+    m_seen_ego_slot = false;
+    m_prev_ego_slot = 0;
+    m_last_slot = 0;
     m_last_jet_rise.reset();
 }
 

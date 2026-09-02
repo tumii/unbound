@@ -16,6 +16,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "loadout.hpp",
         "match_phase.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
@@ -30,6 +31,7 @@ cc_library(
         "volume.hpp",
         "volume_contact.hpp",
         "weapon.hpp",
+        "weapon_table.hpp",
         "world_state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -150,6 +152,16 @@ cc_test(
     srcs = ["weapon_test.cc"],
     deps = [
         ":physics",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "loadout_test",
+    srcs = ["loadout_test.cc"],
+    deps = [
+        ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

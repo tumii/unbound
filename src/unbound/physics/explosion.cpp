@@ -105,8 +105,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         agent.velocity = toExactSpeedVec(agent_v);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
+        double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);
         double const damage =
-            explosionDamageAtDistance(explosion, peak_damage, toVec3d(agent.position));
+            explosionDamageAtDistance(explosion, scaled_peak_damage, toVec3d(agent.position));
         std::int32_t const removed = applyDamage(
             agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (damage_out != nullptr && removed > 0) {

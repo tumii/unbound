@@ -44,9 +44,10 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
                       makeAgent(6000.0, 5000.0, 1)};           // one bot
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -65,8 +66,8 @@ TEST(WsSessionTest, JoinerHandshakesAndConvergesOverWebSocket) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
                 if (!spawn_requested) {
-                    client_link->send(
-                        encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 3000, 0}));
+                    client_link->send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(SuitType::k_light), 3000, 0}));
                     spawn_requested = true;
                 }
             } else {
@@ -136,9 +137,10 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -177,7 +179,8 @@ TEST(WsSessionTest, ReliableSubStreamCarriesJoinMessagesOverWebSocket) {
         }
         if (connected && !queued) {
             client_stream.send(encodePlayerInfo(info));
-            client_stream.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_medium, 2000, 0}));
+            client_stream.send(
+                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 2000, 0}));
             queued = true;
         }
         for (std::vector<std::byte>& out : client_stream.drainOutgoing(now_ticks++)) {
@@ -216,9 +219,10 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -242,8 +246,9 @@ TEST(WsSessionTest, ThreeClientsOverWebSocketsGetDistinctIdsAndOwnStreams) {
                 std::uint64_t const id = decodeWelcomeAgentId(dg);
                 if (id == k_unspawned_agent_id) {
                     if (spawn_requested[i]) continue;
-                    client_links[i].send(encodeSpawnRequest(SpawnRequestData{
-                        SuitType::k_light, 1000 * static_cast<std::int64_t>(i), 0}));
+                    client_links[i].send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(SuitType::k_light),
+                                         1000 * static_cast<std::int64_t>(i), 0}));
                     spawn_requested[i] = true;
                 } else {
                     ids[i] = id;

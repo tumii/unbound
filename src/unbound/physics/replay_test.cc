@@ -68,7 +68,9 @@ WorldState makeInitialWorld() {
     WorldState w;
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
-    w.agents.push_back(makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light));      // ego (id 0)
+    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    w.agents.push_back(ego);                                                    // ego (id 0)
     w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
     w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
     // A grenade falling onto the forward bot (exercises fuse/proximity ->
@@ -112,7 +114,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
             ego.thrust_z = -1;
         }
         ego.fire_held = (t % 10) < 3;
-        ego.desired_weapon = WeaponType::k_chaingun;
+        ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
         WorldInput wi;
@@ -612,6 +614,47 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     for (int t = 0; t < ticks; ++t) {
         b = stepWorld(b, inputs[t], map);
         ASSERT_EQ(armSignature(b), trajectory_a[t]) << "arm-field replay diverged at tick " << t;
+    }
+}
+
+// PLAN-inventory-system: a shotgun volley's multi-pellet spawn (world_step.cpp's
+// own fire loop, one call per weaponSpec(...).pellets) must be exactly as
+// reproducible as a single-projectile weapon -- replaying the identical
+// (initial, input) pair twice must yield byte-identical pellet ids and
+// positions, not just the same COUNT of pellets.
+TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    initial.agents.push_back(agent);
+
+    PlayerInputState fire;
+    fire.desired_slot = agent.current_slot;
+    fire.fire_held = true;
+    fire.fire_pressed = true;
+    fire.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(fire);
+
+    WorldState const a = stepWorld(initial, input_msg, map);
+    WorldState const b = stepWorld(initial, input_msg, map);
+
+    ASSERT_EQ(a.projectiles.size(), b.projectiles.size());
+    ASSERT_FALSE(a.projectiles.empty()) << "test setup: the shotgun never actually fired";
+    for (std::size_t i = 0; i < a.projectiles.size(); ++i) {
+        EXPECT_EQ(a.projectiles[i].id, b.projectiles[i].id) << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.x),
+                  toMillimeters(b.projectiles[i].position.x))
+            << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.y),
+                  toMillimeters(b.projectiles[i].position.y))
+            << "pellet " << i;
+        EXPECT_EQ(toMillimeters(a.projectiles[i].position.z),
+                  toMillimeters(b.projectiles[i].position.z))
+            << "pellet " << i;
     }
 }
 

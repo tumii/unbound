@@ -1125,47 +1125,41 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
     std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);
 
-    // Weapon switching: instant, validated against the equipped suit's
-    // slots (see weapon.hpp's weaponAvailableForSuit) -- there's no
-    // "next respawn" commit point the way suit changes have, since
-    // swapping weapons mid-air is fine. k_arm_throw is never a hand weapon
-    // (PLAN-arm-weapon) -- weaponAvailableForSuit is true for it on every
-    // suit (it needs no slot of its own), so it must be excluded here
-    // explicitly, the same way an unavailable weapon already is.
-    WeaponType new_current_weapon = prev.current_weapon;
-    if (input.desired_weapon != prev.current_weapon &&
-        input.desired_weapon != WeaponType::k_arm_throw &&
-        weaponAvailableForSuit<Suit>(input.desired_weapon)) {
-        new_current_weapon = input.desired_weapon;
+    // Weapon switching: instant -- there's no "next respawn" commit point the way suit changes
+    // have, since swapping weapons mid-air is fine. Validated only against the inventory itself
+    // (a slot holding k_none can't be switched to); the inventory's contents were already
+    // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
+    // step() need not re-check suit fit every tick.
+    std::uint8_t new_current_slot = prev.current_slot;
+    if (input.desired_slot != prev.current_slot && input.desired_slot < k_inventory_slot_count &&
+        prev.weapons[input.desired_slot] != WeaponType::k_none) {
+        new_current_slot = input.desired_slot;
     }
 
-    // Passive reload: every weapon's cooldown decays this tick -- the
-    // equipped one at full speed, every other at half speed -- regardless
-    // of whether anything fires. Tick-driven (dt_seconds, not
-    // wall-clock), so recovery is identical at any render frame rate;
-    // harmless to keep decaying a slot the current suit can't even reach.
-    std::array<NanosecondI64, k_weapon_type_count> new_cooldowns = prev.weapon_cooldown_remaining;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        double const reload_rate = static_cast<WeaponType>(i) == new_current_weapon ? 1.0 : 0.5;
+    // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
+    // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
+    // not wall-clock), so recovery is identical at any render frame rate; harmless to keep
+    // decaying an empty slot's entry, simpler than special-casing.
+    std::array<NanosecondI64, k_inventory_slot_count> new_cooldowns = prev.slot_cooldown_remaining;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        double const reload_rate = i == new_current_slot ? 1.0 : 0.5;
         NanosecondI64 const recovered =
             static_cast<std::int64_t>(dt_seconds * 1e9 * reload_rate) * ns;
         new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
     }
 
-    // Fire decision: the chaingun is full-auto (fires every tick
-    // fire_held is true, cooldown permitting); every other weapon is
-    // semi-auto and only fires on fire_held's rising edge (mirroring the
-    // jump/jet rising-edge pattern above) -- holding the mouse down on a
-    // single-shot weapon doesn't auto-repeat. Resets that weapon's own
-    // cooldown entry immediately so the next tick's decay starts from a
-    // full cooldown, not zero.
+    // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
+    // every tick fire_held is true, cooldown permitting) or semi-auto (only fires on fire_held's
+    // rising edge, mirroring the jump/jet rising-edge pattern above -- holding the mouse down on a
+    // single-shot weapon doesn't auto-repeat). Resets that slot's own cooldown entry immediately
+    // so the next tick's decay starts from a full cooldown, not zero.
+    WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
-    bool const is_automatic_weapon = new_current_weapon == WeaponType::k_chaingun;
-    std::size_t const firing_weapon_index = static_cast<std::size_t>(new_current_weapon);
+    bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
     bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
-                                new_cooldowns[firing_weapon_index] <= 0 * ns;
+                                new_cooldowns[new_current_slot] <= 0 * ns;
     if (fire_requested) {
-        new_cooldowns[firing_weapon_index] =
+        new_cooldowns[new_current_slot] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
     }
 
@@ -1176,7 +1170,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
     ArmTick const arm_tick =
         stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held, k_arm_spinup_ns,
-                ArmThrow::fireCooldown(), tick_dt);
+                weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1204,8 +1198,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jetting = jetting;
     out.skiing = effective_skiing;
-    out.current_weapon = new_current_weapon;
-    out.weapon_cooldown_remaining = new_cooldowns;
+    out.weapons = prev.weapons;
+    out.current_slot = new_current_slot;
+    out.slot_cooldown_remaining = new_cooldowns;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
     out.arm_charge_ns = arm_tick.charge;

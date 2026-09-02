@@ -143,7 +143,7 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     SpawnPoint const point =
         selectSpawn(m_server.map(), m_server.teamOf(agent_id), static_cast<double>(request->x_mm),
                     static_cast<double>(request->y_mm), occupiedSpawnPoints(m_server, agent_id));
-    m_server.resetAgent(agent_id, m_spawn_factory(request->suit, point.x_mm, point.y_mm));
+    m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
 std::vector<RosterEntryData> GameHost::roster() const {
@@ -225,15 +225,16 @@ void GameHost::respawnLocal(PlayerState spawn) {
     // column and rebuild the state when the map moved it.
     double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
     double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
+    Loadout const loadout{spawn.suit_type, spawn.weapons};
     // Remembered regardless of whether this request lands right now (see
     // resetAgent's spectator gate) -- a later promotion out of spectator
     // replays it via spawnPromoted.
-    m_local_last_spawn_request = SpawnRequestData{spawn.suit_type, static_cast<std::int64_t>(x_mm),
-                                                  static_cast<std::int64_t>(y_mm)};
+    m_local_last_spawn_request =
+        SpawnRequestData{loadout, static_cast<std::int64_t>(x_mm), static_cast<std::int64_t>(y_mm)};
     SpawnPoint const point = selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm,
                                          y_mm, occupiedSpawnPoints(m_server, k_ego_agent_id));
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
-        spawn = m_spawn_factory(spawn.suit_type, point.x_mm, point.y_mm);
+        spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
     }
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
 }
@@ -299,7 +300,13 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     if (joiner == nullptr) return;
     switch (type) {
         case MessageType::k_spawn_request: {
-            SpawnRequestData const request = decodeSpawnRequest(datagram);
+            SpawnRequestData request = decodeSpawnRequest(datagram);
+            // A client-supplied loadout is untrusted: fall back to the suit's own default
+            // whenever it fails validateLoadout (wrong slot for the suit, an empty melee slot,
+            // k_arm_throw in a slot, ...), so `spawn` below is always built from a legal one.
+            if (!validateLoadout(request.loadout)) {
+                request.loadout = defaultLoadout(request.loadout.suit);
+            }
             // Remembered regardless of whether THIS request lands right now
             // (resetAgent no-ops while spectating) -- a later ladder promotion
             // replays it via spawnPromoted.
@@ -314,7 +321,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             SpawnPoint const point = selectSpawn(
                 m_server.map(), team, static_cast<double>(request.x_mm),
                 static_cast<double>(request.y_mm), occupiedSpawnPoints(m_server, joiner->agent_id));
-            PlayerState spawn = m_spawn_factory(request.suit, point.x_mm, point.y_mm);
+            PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
             if (!joiner->agent_id) {
                 // The identity (and its uid, if any) usually arrives before the
                 // first spawn request -- see app/session.cpp's join order --

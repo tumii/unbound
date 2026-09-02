@@ -54,7 +54,7 @@ WorldInput egoInput(int t, std::size_t agent_count) {
     ego.ski_held = (t / 25) % 2 == 0;
     ego.attach_held = ego.ski_held;
     ego.fire_held = (t % 8) < 2;
-    ego.desired_weapon = WeaponType::k_chaingun;
+    ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     ego.aim_target = Vec3Point<ExactLength>{40000 * mm, 0 * mm, 2000 * mm};
 
     WorldInput wi;
@@ -90,7 +90,9 @@ std::vector<std::int64_t> signature(WorldState const& w) {
 WorldState makeInitialWorld() {
     WorldState w;
     w.slice = Slice{};
-    w.agents.push_back(makeAgent(0, 0.0, 5000.0, SuitType::k_light));      // ego
+    PlayerState ego = makeAgent(0, 0.0, 5000.0, SuitType::k_light);
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    w.agents.push_back(ego);                                               // ego
     w.agents.push_back(makeAgent(1, 3000.0, 5000.0, SuitType::k_medium));  // bot
     return w;
 }

@@ -55,7 +55,10 @@ std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections 
 
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
     std::vector<std::byte> payload;
-    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.suit)));
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.loadout.suit)));
+    for (WeaponType const& weapon : request.loadout.weapons) {
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(weapon)));
+    }
     auto const put_i64 = [&](std::int64_t v) {
         auto const u = static_cast<std::uint64_t>(v);
         for (int i = 0; i < 8; ++i) {
@@ -704,9 +707,18 @@ std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> cons
 
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_spawn_request);
-    if (datagram.size() < 1 + 1 + 8 + 8) throw std::runtime_error("net message: truncated spawn");
+    // type(1) + suit(1) + weapons(k_inventory_slot_count) + x_mm(8) + y_mm(8).
+    std::size_t const header_bytes = 1 + 1 + k_inventory_slot_count + 8 + 8;
+    if (datagram.size() < header_bytes) throw std::runtime_error("net message: truncated spawn");
     SpawnRequestData request;
-    request.suit = static_cast<SuitType>(static_cast<std::uint8_t>(datagram[1]));
+    std::uint8_t const suit_byte = static_cast<std::uint8_t>(datagram[1]);
+    if (suit_byte >= k_suit_type_count) throw std::runtime_error("net message: bad suit");
+    request.loadout.suit = static_cast<SuitType>(suit_byte);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[2 + i]);
+        if (weapon_byte >= k_weapon_type_count) throw std::runtime_error("net message: bad weapon");
+        request.loadout.weapons[i] = static_cast<WeaponType>(weapon_byte);
+    }
     auto const get_i64 = [&](std::size_t offset) {
         std::uint64_t u = 0;
         for (int i = 0; i < 8; ++i) {
@@ -715,8 +727,9 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
         }
         return static_cast<std::int64_t>(u);
     };
-    request.x_mm = get_i64(2);
-    request.y_mm = get_i64(2 + 8);
+    std::size_t const x_offset = 2 + k_inventory_slot_count;
+    request.x_mm = get_i64(x_offset);
+    request.y_mm = get_i64(x_offset + 8);
     return request;
 }
 

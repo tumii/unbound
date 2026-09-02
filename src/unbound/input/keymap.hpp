@@ -68,7 +68,10 @@ struct EgoContext {
     bool grounded = false;
     bool attached = false;
     bool jetting = false;
-    WeaponType current_weapon = WeaponType::k_melee;
+    /// The ego's own inventory (PlayerState::weapons) -- k_none marks an empty slot.
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    /// The ego's own equipped slot (PlayerState::current_slot).
+    std::uint8_t current_slot = 0;
     SuitType suit_type = SuitType::k_light;
     std::optional<Vec3d> facing_face_normal;
 };
@@ -79,21 +82,12 @@ struct MouseLookAngles {
     double pitch_radians = 0.0;
 };
 
-/// \brief The weapon a numbered slot key (0-based) selects.
-/// \pre slot_index < 5.
-[[nodiscard]] constexpr WeaponType weaponForSlot(std::size_t slot_index) {
-    constexpr WeaponType k_slots[5] = {WeaponType::k_melee, WeaponType::k_chaingun,
-                                       WeaponType::k_disc_launcher, WeaponType::k_grenade_launcher,
-                                       WeaponType::k_mortar};
-    return k_slots[slot_index];
-}
-
 /// \brief Turns action levels + ego context + settings into one tick's worth of commands.
 /// \pre map() is called at most once per rendered frame with a non-decreasing `now`; reset()
 ///   between lives.
 /// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire levels,
 ///   previous raw levels for the weapon-select actions, the last jet rising-edge time, the attach
-///   toggle latch and whether the ego was attached last frame, and the previous ego weapon so a
+///   toggle latch and whether the ego was attached last frame, and the previous ego slot so a
 ///   change can be remembered for `k_weapon_last`). Elemental expansion: `up_jump_jet` resolves to
 ///   a jump when `ego.has_body && (ego.grounded || ego.attached)`, otherwise to a jet-up; `down`
 ///   and `ski_down` thrust down only when `jet_down_enabled`; `thrust_z` is `+1` for up-only, `-1`
@@ -103,14 +97,15 @@ struct MouseLookAngles {
 ///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement direction (rotated by `view`'s
 ///   yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode` selects between
 ///   reporting that engage level directly (`k_hold`) or toggling on its rising edge and clearing
-///   itself the frame the ego stops being attached (`k_toggle`). `desired_weapon` follows a slot
-///   key's rising edge, `k_weapon_next`/`k_weapon_prev` cycling to the next weapon
-///   `ego.suit_type` can carry, `k_weapon_last` recalling the weapon equipped just before the most
-///   recent change to `ego.current_weapon`, and otherwise equals `ego.current_weapon`. `throw_held`
-///   is `levels[k_throw]` passed straight through, with no edge of its own: the arm's charge/
-///   cooldown state (PlayerState, see physics_world.hpp's stepArm) is the edge detector, so this
-///   is unaffected by `reset()` -- a still-held throw key reads `throw_held == true` on the very
-///   next `map()` after a `reset()`. `aim_target` rounds `aim_world_target` to the nearest
+///   itself the frame the ego stops being attached (`k_toggle`). `desired_slot` follows a slot
+///   key's rising edge when `ego.weapons[slot] != k_none` (otherwise that key is a no-op),
+///   `k_weapon_next`/`k_weapon_prev` cycling to the next/previous slot `ego.weapons` has occupied
+///   (wrapping, skipping empty slots), `k_weapon_last` recalling the slot equipped just before the
+///   most recent change to `ego.current_slot`, and otherwise equals `ego.current_slot`.
+///   `throw_held` is `levels[k_throw]` passed straight through, with no edge of its own: the arm's
+///   charge/ cooldown state (PlayerState, see physics_world.hpp's stepArm) is the edge detector, so
+///   this is unaffected by `reset()` -- a still-held throw key reads `throw_held == true` on the
+///   very next `map()` after a `reset()`. `aim_target` rounds `aim_world_target` to the nearest
 ///   millimetre; `view_yaw`/`view_pitch` are `view` quantized the same way the SDL sampler used to.
 ///   Pure with respect to its arguments and its own state; never reads devices, clocks or config.
 class KeyMapper {
@@ -131,9 +126,9 @@ class KeyMapper {
     bool m_prev_engage = false;
     bool m_prev_attached = false;
     bool m_attach_toggled = false;
-    bool m_seen_ego_weapon = false;
-    WeaponType m_prev_ego_weapon = WeaponType::k_melee;
-    WeaponType m_last_weapon = WeaponType::k_melee;
+    bool m_seen_ego_slot = false;
+    std::uint8_t m_prev_ego_slot = 0;
+    std::uint8_t m_last_slot = 0;
     std::optional<TickPoint> m_last_jet_rise;
 };
 

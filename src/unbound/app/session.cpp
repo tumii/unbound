@@ -219,7 +219,7 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
         double const offset = offset_dist(rng);
         double const x = slice.origin.x + slice.direction.x * offset;
         double const y = slice.origin.y + slice.direction.y * offset;
-        PlayerState bot = makeSpawnState(map, x, y, suit_type);
+        PlayerState bot = makeSpawnState(map, x, y, defaultLoadout(suit_type));
         bot.agent_id = next_bot_id++;
         bot.team_id = team_id;
         bots.push_back(bot);
@@ -265,8 +265,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 
     constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
-    auto spawn_factory = [map](SuitType suit, double x, double y) {
-        return makeSpawnState(*map, x, y, suit);
+    auto spawn_factory = [map](Loadout const& loadout, double x, double y) {
+        return makeSpawnState(*map, x, y, loadout);
     };
     GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
@@ -303,7 +303,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     }
 }
 
-PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type) {
+PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
+                           Loadout const& loadout) {
     // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
     // the terrain beneath.
     MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
@@ -312,9 +313,12 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, S
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
         exactLengthFromMm(
             std::llround(surface.numerical_value_in(mm) + k_spawn_height_above_ground_mm))};
-    state.suit_type = suit_type;
-    state.energy = energyMaxForSuitType(suit_type);
-    state.armor = armorMaxForSuitType(suit_type);
+    state.suit_type = loadout.suit;
+    state.energy = energyMaxForSuitType(loadout.suit);
+    state.armor = armorMaxForSuitType(loadout.suit);
+    state.weapons = loadout.weapons;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.slot_cooldown_remaining.fill(0 * ns);
     return state;
 }
 
@@ -1097,8 +1101,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 
     // Server owns spawn placement: resolve the ground height for the requested
     // suit/position (the same makeSpawnState the local game uses).
-    auto spawn_factory = [map](SuitType suit, double x, double y) {
-        return makeSpawnState(*map, x, y, suit);
+    auto spawn_factory = [map](Loadout const& loadout, double x, double y) {
+        return makeSpawnState(*map, x, y, loadout);
     };
 
     // The listen-host runs (and announces) the config-chosen session mode:
@@ -1868,7 +1872,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (respawn.request_id != last_processed_request_id) {
                 last_processed_request_id = respawn.request_id;
                 SpawnRequestData request;
-                request.suit = respawn.initial_state.suit_type;
+                request.loadout =
+                    Loadout{respawn.initial_state.suit_type, respawn.initial_state.weapons};
                 request.x_mm = toMillimeters(respawn.initial_state.position.x);
                 // Clamped session: everyone shares the y=0 slice, so snap y.
                 // Unclamped: the pick's own y is the real spawn point.

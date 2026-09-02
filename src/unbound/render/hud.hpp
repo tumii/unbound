@@ -26,9 +26,9 @@ void drawStatusBars(HudState const& hud_state, int window_width, int window_heig
 void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height);
 
 // The bottom-right pinned per-weapon reload-bar overlay -- one row per
-// weapon actually available on the equipped suit (see weapon.hpp's
-// weaponAvailableForSuit), so a Light suit shows 3 rows, Medium 4, Heavy
-// 5. The equipped weapon's row is highlighted.
+// occupied inventory slot on the player's own loadout (PlayerState::weapons),
+// so the row count follows whatever slots the equipped suit/loadout actually
+// filled. The equipped slot's row is highlighted.
 void drawWeaponHud(HudState const& hud_state, int window_width, int window_height);
 
 }  // namespace unbound

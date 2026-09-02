@@ -8,11 +8,12 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
                                                   // many consumers (render/net/sync/app).
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound {
 
@@ -118,20 +119,20 @@ struct PlayerState {
     // active" signal the renderer glows the capsule's bottom cap for. Set
     // deterministically from values step() already computes; never an input.
     bool skiing = false;
-    // Which weapon is equipped and how charged each weapon's cooldown is
-    // -- genuinely part of the player's state (same footing as
-    // energy/armor), not a render-loop local: step() owns switching
-    // (validated against the equipped suit's slots, see weapon.hpp's
-    // weaponAvailableForSuit) and cooldown decay every tick, so the game
-    // behaves identically regardless of render frame rate. melee is the
-    // default since every suit always has that slot.
-    WeaponType current_weapon = WeaponType::k_melee;
-    // Indexed by static_cast<size_t>(WeaponType). The *active* weapon's
-    // entry recovers at full speed each tick, the others at half speed
-    // ("passive reload"), regardless of whether that weapon is even
-    // available on the currently-equipped suit -- harmless to keep
-    // decaying an unreachable slot's entry, simpler than special-casing.
-    std::array<NanosecondI64, k_weapon_type_count> weapon_cooldown_remaining{};
+    // This player's inventory: `suit_type` above plus `weapons` together ARE the player's
+    // loadout (see loadout.hpp's Loadout) -- k_none marks an empty slot. Set once at spawn
+    // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
+    // step() itself.
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    // Which inventory slot is currently equipped -- genuinely part of the player's state (same
+    // footing as energy/armor), not a render-loop local: step() owns switching and cooldown decay
+    // every tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee)
+    // is the default since every loadout always fills it.
+    std::uint8_t current_slot = 0;
+    // Indexed by InventorySlot. The *equipped* slot's entry recovers at full speed each tick, the
+    // others at half speed ("passive reload"), regardless of whether that slot is even occupied --
+    // harmless to keep decaying an empty slot's entry, simpler than special-casing.
+    std::array<NanosecondI64, k_inventory_slot_count> slot_cooldown_remaining{};
 
     // Transient, recomputed fresh every tick (not durable state, same
     // spirit as `debug` below): true exactly when this tick's step()
@@ -143,10 +144,10 @@ struct PlayerState {
     WeaponType fired_weapon = WeaponType::k_melee;
 
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
-    /// step() applies to advance this every tick independently of current_weapon/
-    /// weapon_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
+    /// step() applies to advance this every tick independently of current_slot/
+    /// slot_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
     NanosecondI64 arm_charge_ns = 0 * ns;
-    /// The arm's own reload, independent of weapon_cooldown_remaining.
+    /// The arm's own reload, independent of slot_cooldown_remaining.
     NanosecondI64 arm_cooldown_remaining = 0 * ns;
     /// What the arm currently holds and would throw; see arm_item.hpp.
     ArmItem arm_item = ArmItem::k_grenade;
@@ -163,6 +164,12 @@ struct PlayerState {
 
     PlayerDebugInfo debug;
 };
+
+/// \brief The weapon currently equipped by `s`: `s.weapons[s.current_slot]`.
+/// \pre `s.current_slot < k_inventory_slot_count`.
+[[nodiscard]] inline WeaponType currentWeapon(PlayerState const& s) {
+    return s.weapons[s.current_slot];
+}
 
 struct PlayerInputState {
     TickPoint timestamp = tickFromNanos(0);
@@ -212,8 +219,10 @@ struct PlayerInputState {
     /// detector (see physics_world.hpp's stepArm), so a press mid-cooldown is naturally ignored
     /// rather than queued.
     bool throw_held = false;
-    WeaponType desired_weapon = WeaponType::k_melee;  // whichever weapon-select key was most
-                                                      // recently pressed; level, not edge
+    /// Which inventory slot the player wants equipped: whichever slot-select key/cycle was most
+    /// recently resolved to; level, not edge. `step()` only switches when this names an occupied
+    /// slot (`< k_inventory_slot_count` and `weapons[desired_slot] != k_none`).
+    std::uint8_t desired_slot = 0;
 
     // Quantized look/heading angles, sampled at the tick boundary like the
     // rest of input (plain integers -- no mp-units on the wire). Convention
