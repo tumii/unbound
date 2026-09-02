@@ -386,6 +386,10 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
         for (int t = 0; t < 30; ++t) {
             in.timestamp = a.timestamp;
             a = step(a, in, map, LightSuit{}, freeHeading());
+            // Re-pin at zero every tick: passive regen would otherwise fund the
+            // grip brake (gated on energy > 0) a tick in, defeating this
+            // fixture's "no jets/energy, keep it a pure ground-walker" intent.
+            a.energy = 0;
         }
         EXPECT_TRUE(a.structure_supported);  // held the wall the whole run
         return magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
@@ -540,6 +544,9 @@ TEST(StepStructureSupportTest, NoDirectionWallRideFallsUnderFullTangentialGravit
     for (int t = 0; t < ticks; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, contradicting this test's name.
+        a.energy = 0;
     }
     ASSERT_TRUE(a.structure_supported);  // still riding the wall, just falling on it
     // A plumb face puts all of gravity in the tangent plane, so the fall is free
@@ -584,6 +591,10 @@ TEST(StepStructureSupportTest, UpTheFaceDeceleratesAtGravityAndComesBackDown) {
     for (int t = 0; t < 600; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, damping the excursion this test
+        // measures.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the face at tick " << t;
         double const vz = a.velocity.z.numerical_value_in(mm / s);
         if (rising && vz <= 0.0) rising = false;
@@ -710,6 +721,10 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     for (int t = 0; t < 250; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, taxing this energy audit outside
+        // the friction/drag terms it accounts for.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
         double const speed = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
         dissipated += (friction * speed + drag * speed * speed) * speed * dt;
@@ -776,6 +791,10 @@ PlayerState crestRiderAfter(double vx_mm_s, int ticks, bool* held) {
     for (int t = 0; t < ticks; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, contradicting lightAgentAt's
+        // "no jets/energy, keep it a pure ground-walker" fixture intent.
+        a.energy = 0;
         if (!a.structure_supported) {
             *held = false;
             break;
@@ -833,6 +852,10 @@ TEST(StepStructureSupportTest, FlatOverhangRideHeldWithinAdhesionBudget) {
     for (int t = 0; t < 10; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
+        // Re-pin at zero every tick: passive regen would otherwise fund the grip
+        // brake (gated on energy > 0) a tick in, bleeding the carried speed this
+        // test measures.
+        a.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "ceiling ride dropped at tick " << t;
     }
     // Held: no fall developed, and the ride speed is carried (minus ski bleed).

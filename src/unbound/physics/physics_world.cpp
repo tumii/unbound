@@ -996,6 +996,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool structure_supported_out = false;
     bool wall_supported_out = false;
     Vec3<double> attach_normal_out{};
+    // The grip's exerted acceleration this tick, for the energy block below --
+    // zero unless the grip brake below actually engaged.
+    Acceleration grip_exerted = 0.0 * (m / (s * s));
     if (!(attach_refused && !grab_committed)) {
         // A region boundary is vertical: a floor underfoot wins, so at most one
         // of the two latches is ever set.
@@ -1009,10 +1012,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                                         ? structure_support_active
                                         : wall_support_active;
             bool const riding = was_active && !jetting && !constraint.clamped();
-            bool const held = !riding || requiredAttachPull(new_v, normal0, face1.normal) <=
-                                             k_attach_adhesion_max;
+            Acceleration const required_pull = requiredAttachPull(new_v, normal0, face1.normal);
+            bool const held = !riding || required_pull <= k_attach_adhesion_max;
             if (held) {
                 if (riding) new_v = rotateVelocityOntoFace(new_v, normal0, face1.normal);
+                // Grip brake: a Coulomb-plus-drag contact of its own, off the
+                // clamp's normal load, on a riding, non-jetting, no-key ride
+                // funded by energy. A fresh grab this tick (grab_committed, not
+                // was_active) is not `riding`, so the grip starts the tick after
+                // the impact.
+                if (riding && !movement_key_held && prev.energy > 0) {
+                    Acceleration const normal_load = gripNormalLoad(required_pull);
+                    new_v = applyGripBrake(new_v, face1.normal, normal_load, &grip_exerted);
+                }
                 if (face1.kind == SupportedFaceKind::k_structure) {
                     structure_supported_out = true;
                 } else {
@@ -1041,15 +1053,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         }
     } else {
         new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
-        // Edge-hold drain competes with regen (shared pool with the jets, which
-        // is the point of the mechanic). Cost scales with exerted grip; the
-        // fractional per-tick amount is accumulated in milli-energy so a
-        // sub-unit tick can't truncate to a free hold.
-        double const exerted_ratio =
+        // Edge-hold and grip-brake drain both compete with regen (shared pool
+        // with the jets, which is the point of the mechanic); the two never
+        // exert on the same tick (one needs a movement key, the other needs
+        // none), but the accumulator is shared regardless. Cost scales with
+        // exerted grip; the fractional per-tick amount is accumulated in
+        // milli-energy so a sub-unit tick can't truncate to a free hold.
+        double const edge_hold_ratio =
             (edge_hold_exerted / k_gravity).numerical_value_in(mp_units::one);
-        new_edge_hold_millis +=
-            static_cast<std::int32_t>(std::llround(suit.energyDrainPerSecond() * exerted_ratio *
-                                                   k_edge_hold_cost_factor * dt_seconds * 1000.0));
+        double const grip_ratio = (grip_exerted / k_gravity).numerical_value_in(mp_units::one);
+        new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
+            suit.energyDrainPerSecond() *
+            (edge_hold_ratio * k_edge_hold_cost_factor + grip_ratio * k_attach_grip_cost_factor) *
+            dt_seconds * 1000.0));
         std::int32_t const drained = new_edge_hold_millis / 1000;
         new_edge_hold_millis -= drained * 1000;
         new_energy -= drained;
