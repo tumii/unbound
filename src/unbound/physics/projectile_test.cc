@@ -1117,9 +1117,9 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
 }
 
 // --- spawnThrownProjectile (PLAN-arm-weapon): same aim/spawn-point/
-// inheritance derivation as spawnFiredProjectile, but through ArmThrow's own
-// launch speed and projectileKindFor(state.arm_item) instead of
-// state.current_weapon. ---
+// inheritance derivation as spawnFiredProjectile, but through the arm's own
+// catalogue row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
+// instead of currentWeapon(state). ---
 
 TEST(SpawnThrownProjectileTest,
      MatchesSpawnFiredProjectilesSpawnPointAndOwnLaunchSpeedAndDirection) {
@@ -1138,7 +1138,8 @@ TEST(SpawnThrownProjectileTest,
     EXPECT_EQ(thrown.kind, ProjectileKind::k_grenade);
 
     PlayerState fired_state = state;
-    fired_state.current_weapon = WeaponType::k_grenade_launcher;
+    fired_state.weapons[0] = WeaponType::k_grenade_launcher_s;
+    fired_state.current_slot = 0;
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
 
@@ -1147,15 +1148,16 @@ TEST(SpawnThrownProjectileTest,
     EXPECT_EQ(thrown.position.y, fired.position.y);
     EXPECT_EQ(thrown.position.z, fired.position.z);
 
-    // Only the launch speed differs (ArmThrow's vs GrenadeLauncher's): the
-    // velocity added ON TOP OF the agent's own inherited velocity must point
+    // Only the launch speed differs (the arm's row vs the grenade launcher S's):
+    // the velocity added ON TOP OF the agent's own inherited velocity must point
     // the same direction for both, at each weapon's own documented speed.
     Vec3<Speed> const thrown_launch = Vec3<Speed>{thrown.velocity} - Vec3<Speed>{state.velocity};
     Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
     double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
     double const fired_speed = magnitude(fired_launch).numerical_value_in(mm / s);
-    EXPECT_NEAR(thrown_speed, ArmThrow::launchSpeedMmPerSecond(), 1.0);
-    EXPECT_NEAR(fired_speed, GrenadeLauncher::launchSpeedMmPerSecond(), 1.0);
+    EXPECT_NEAR(thrown_speed, weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second, 1.0);
+    EXPECT_NEAR(fired_speed,
+                weaponSpec(WeaponType::k_grenade_launcher_s).launch_speed_mm_per_second, 1.0);
     // Loose tolerance: each side's velocity is independently rounded to the
     // nearest whole mm/s (ExactSpeed) at its own, different launch speed, so
     // the two unit directions agree only up to that rounding, not bit-exactly.

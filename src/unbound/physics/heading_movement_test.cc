@@ -8,6 +8,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/map_data.hpp"

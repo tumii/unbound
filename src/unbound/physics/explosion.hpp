@@ -19,6 +19,10 @@ struct Explosion {
     ProjectileKind source_projectile_kind = ProjectileKind::k_test_ball;
     TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
                                                    // below is applied once, never re-applied
+    // Copied from the exploding ProjectileState's own damage_percent (weapon_table.hpp's
+    // WeaponSpec) at spawn -- applyExplosionForce scales its peak_damage argument by this before
+    // applying the falloff. 100 = unscaled.
+    std::uint8_t damage_percent = 100;
 };
 
 // One-shot outward impulse: falls off LINEARLY from peak_impulse at
@@ -31,7 +35,9 @@ struct Explosion {
 // `peak_impulse`/`peak_damage` are parameters, not looked up internally
 // from source_projectile_kind, keeping this a pure, independently-
 // testable physics function -- the caller passes in
-// yieldPropertiesForProjectile()'s values.
+// yieldPropertiesForProjectile()'s values. `peak_damage` is additionally scaled by
+// `explosion.damage_percent / 100` before the falloff below is applied (impulse/knockback is
+// NOT scaled by it) -- see ProjectileState::damage_percent's own comment for why.
 //
 // Damage uses a *different* falloff shape than the impulse: full
 // peak_damage out to half of explosion.radius_mm, then a linear taper to

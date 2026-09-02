@@ -68,7 +68,9 @@ WorldState makeInitialWorld() {
     WorldState w;
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
-    w.agents.push_back(makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light));      // ego (id 0)
+    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    w.agents.push_back(ego);                                                    // ego (id 0)
     w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
     w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
     // A grenade falling onto the forward bot (exercises fuse/proximity ->
@@ -112,7 +114,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
             ego.thrust_z = -1;
         }
         ego.fire_held = (t % 10) < 3;
-        ego.desired_weapon = WeaponType::k_chaingun;
+        ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
         WorldInput wi;

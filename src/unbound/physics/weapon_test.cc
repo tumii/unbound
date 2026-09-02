@@ -2,141 +2,166 @@
 
 #include <gtest/gtest.h>
 
+#include <string_view>
+#include <unordered_set>
+
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound {
 namespace {
 
-// --- WeaponEntityType: every concrete weapon must satisfy the
-// CRTP+concept contract. ---
+// --- weaponSpec/k_weapon_table: the one catalogue every lookup (and, later,
+// the loadout screen) reads. ---
 
-static_assert(WeaponEntityType<Melee>);
-static_assert(WeaponEntityType<Chaingun>);
-static_assert(WeaponEntityType<DiscLauncher>);
-static_assert(WeaponEntityType<GrenadeLauncher>);
-static_assert(WeaponEntityType<Mortar>);
-static_assert(WeaponEntityType<ArmThrow>);
-
-// --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
-// assumption) numbers, same regression-pin spirit as suit_test.cc. Each
-// weapon's own physical-body numbers (mass/shape/drag/restitution/
-// lifetime/explosion) are pinned in projectile_test.cc instead, against
-// the ProjectileKind it fires. ---
-
-TEST(MeleeTest, MatchesChosenConstants) {
-    EXPECT_EQ(Melee::weaponType(), WeaponType::k_melee);
-    EXPECT_EQ(Melee::name(), "Melee");
-    EXPECT_EQ(Melee::slotCategory(), SlotCategory::k_melee);
-    EXPECT_EQ(Melee::fireCooldown(), 0 * ns);
-    EXPECT_NEAR(Melee::launchSpeedMmPerSecond(), 130'000.0, 1e-2);  // 130 m/s
-    EXPECT_EQ(Melee::projectileKind(), ProjectileKind::k_test_ball);
+TEST(WeaponTableTest, RowCountMatchesEnumCount) {
+    EXPECT_EQ(k_weapon_table.size(), k_weapon_type_count);
 }
 
-TEST(ChaingunTest, MatchesChosenConstants) {
-    EXPECT_EQ(Chaingun::weaponType(), WeaponType::k_chaingun);
-    EXPECT_EQ(Chaingun::name(), "Chaingun");
-    EXPECT_EQ(Chaingun::slotCategory(), SlotCategory::k_sidearm);
-    EXPECT_EQ(Chaingun::fireCooldown(), 66'666'667 * ns);
-    EXPECT_NEAR(Chaingun::launchSpeedMmPerSecond(), 833'333.33, 1e-2);  // 3000 kph
-    EXPECT_EQ(Chaingun::projectileKind(), ProjectileKind::k_chaingun_round);
+TEST(WeaponTableTest, EveryRowTypeMatchesItsOwnIndex) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const t = static_cast<WeaponType>(i);
+        EXPECT_EQ(weaponSpec(t).type, t);
+    }
 }
 
-TEST(DiscLauncherTest, MatchesChosenConstants) {
-    EXPECT_EQ(DiscLauncher::weaponType(), WeaponType::k_disc_launcher);
-    EXPECT_EQ(DiscLauncher::name(), "Disc Launcher");
-    EXPECT_EQ(DiscLauncher::slotCategory(), SlotCategory::k_small);
-    EXPECT_EQ(DiscLauncher::fireCooldown(), 666'666'667 * ns);
-    EXPECT_NEAR(DiscLauncher::launchSpeedMmPerSecond(), 138'888.89, 1e-2);  // 500 kph
-    EXPECT_EQ(DiscLauncher::projectileKind(), ProjectileKind::k_disc);
+TEST(WeaponTableTest, EveryNameIsUnique) {
+    std::unordered_set<std::string_view> names;
+    for (WeaponSpec const& spec : k_weapon_table) names.insert(spec.name);
+    EXPECT_EQ(names.size(), k_weapon_table.size());
 }
 
-TEST(GrenadeLauncherTest, MatchesChosenConstants) {
-    EXPECT_EQ(GrenadeLauncher::weaponType(), WeaponType::k_grenade_launcher);
-    EXPECT_EQ(GrenadeLauncher::name(), "Grenade Launcher");
-    EXPECT_EQ(GrenadeLauncher::slotCategory(), SlotCategory::k_medium);
-    EXPECT_EQ(GrenadeLauncher::fireCooldown(), 666'666'667 * ns);
-    EXPECT_NEAR(GrenadeLauncher::launchSpeedMmPerSecond(), 69'444.44, 1e-2);  // 250 kph
-    EXPECT_EQ(GrenadeLauncher::projectileKind(), ProjectileKind::k_grenade);
+TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
+    WeaponSpec const& none = weaponSpec(WeaponType::k_none);
+    EXPECT_EQ(none.pellets, 0);
+    EXPECT_EQ(none.damage_percent, 0);
 }
 
-TEST(MortarTest, MatchesChosenConstants) {
-    EXPECT_EQ(Mortar::weaponType(), WeaponType::k_mortar);
-    EXPECT_EQ(Mortar::name(), "Mortar");
-    EXPECT_EQ(Mortar::slotCategory(), SlotCategory::k_large);
-    EXPECT_EQ(Mortar::fireCooldown(), 1'500'000'000 * ns);
-    EXPECT_NEAR(Mortar::launchSpeedMmPerSecond(), 55'555.56, 1e-2);  // 200 kph
-    EXPECT_EQ(Mortar::projectileKind(), ProjectileKind::k_mortar);
+TEST(WeaponTableTest, EveryRowButNoneHasAtLeastOnePellet) {
+    for (WeaponSpec const& spec : k_weapon_table) {
+        if (spec.type == WeaponType::k_none) continue;
+        EXPECT_GE(spec.pellets, 1) << spec.name;
+    }
 }
 
-// --- weaponAvailableForSuit: melee/sidearm/small are universal; medium
-// needs Medium/Heavy; large needs Heavy only -- see slot.hpp's
-// slotMeetsCapacity and each suit's own slots() in suit.hpp. ---
-
-TEST(WeaponAvailableForSuitTest, MeleeSidearmAndSmallAreUniversal) {
-    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_melee));
-    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_chaingun));
-    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_disc_launcher));
-    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_melee));
-    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_chaingun));
-    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_disc_launcher));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_melee));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_chaingun));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_disc_launcher));
+TEST(WeaponTableTest, ShotgunFiresSixPellets) {
+    EXPECT_EQ(weaponSpec(WeaponType::k_shotgun).pellets, 6);
 }
 
-TEST(WeaponAvailableForSuitTest, GrenadeLauncherNeedsMediumOrHeavy) {
-    EXPECT_FALSE(weaponAvailableForSuit<LightSuit>(WeaponType::k_grenade_launcher));
-    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_grenade_launcher));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_grenade_launcher));
+TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasingDamage) {
+    WeaponSpec const& s = weaponSpec(WeaponType::k_disc_launcher_s);
+    WeaponSpec const& m = weaponSpec(WeaponType::k_disc_launcher_m);
+    WeaponSpec const& l = weaponSpec(WeaponType::k_disc_launcher_l);
+    EXPECT_EQ(s.kind, m.kind);
+    EXPECT_EQ(m.kind, l.kind);
+    EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
+    EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
+    EXPECT_LT(s.damage_percent, m.damage_percent);
+    EXPECT_LT(m.damage_percent, l.damage_percent);
 }
 
-TEST(WeaponAvailableForSuitTest, MortarNeedsHeavyOnly) {
-    EXPECT_FALSE(weaponAvailableForSuit<LightSuit>(WeaponType::k_mortar));
-    EXPECT_FALSE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_mortar));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_mortar));
+TEST(WeaponTableTest, ChainGunSizesShareDamageWithStrictlyDecreasingCooldown) {
+    WeaponSpec const& s = weaponSpec(WeaponType::k_chaingun_s);
+    WeaponSpec const& m = weaponSpec(WeaponType::k_chaingun_m);
+    WeaponSpec const& l = weaponSpec(WeaponType::k_chaingun_l);
+    EXPECT_EQ(s.damage_percent, m.damage_percent);
+    EXPECT_EQ(m.damage_percent, l.damage_percent);
+    EXPECT_GT(s.fire_cooldown, m.fire_cooldown);
+    EXPECT_GT(m.fire_cooldown, l.fire_cooldown);
 }
 
-// --- The arm (PLAN-arm-weapon): a WeaponType that is never in hand -- melee
-// slot (every suit satisfies it) so it needs no slot of its own, throws a
-// grenade, and never appears in the hand-weapon cycle. Its cooldown/launch-
-// speed are hand-tuned invented numbers (per the plan's Numbers table) and
-// deliberately not pinned here, unlike the hand weapons above. ---
+TEST(WeaponTableTest, EveryRowsSlotIsANamedSlotCategory) {
+    for (WeaponSpec const& spec : k_weapon_table) {
+        EXPECT_TRUE(spec.slot == SlotCategory::k_melee || spec.slot == SlotCategory::k_sidearm ||
+                    spec.slot == SlotCategory::k_small || spec.slot == SlotCategory::k_medium ||
+                    spec.slot == SlotCategory::k_large)
+            << spec.name;
+    }
+}
+
+// --- weaponName/slotCategoryForWeapon/projectileKindForWeapon/
+// firingPropertiesForWeapon: one-line table reads, callers unchanged. ---
+
+TEST(WeaponLookupTest, NameSlotKindAndFiringPropertiesReadTheTable) {
+    EXPECT_EQ(weaponName(WeaponType::k_mortar), weaponSpec(WeaponType::k_mortar).name);
+    EXPECT_EQ(slotCategoryForWeapon(WeaponType::k_mortar), SlotCategory::k_large);
+    EXPECT_EQ(projectileKindForWeapon(WeaponType::k_mortar), ProjectileKind::k_mortar);
+    WeaponFiringProperties const firing = firingPropertiesForWeapon(WeaponType::k_mortar);
+    EXPECT_EQ(firing.fire_cooldown, weaponSpec(WeaponType::k_mortar).fire_cooldown);
+    EXPECT_DOUBLE_EQ(firing.launch_speed_mm_per_second,
+                     weaponSpec(WeaponType::k_mortar).launch_speed_mm_per_second);
+}
+
+// --- The arm (PLAN-arm-weapon): a WeaponType that is never in a slot -- melee
+// category (every suit satisfies it) so it needs no slot of its own, throws a
+// grenade. Its cooldown/launch-speed are hand-tuned invented numbers and
+// deliberately not pinned here, unlike the size-variant rows above. ---
 
 TEST(ArmThrowTest, IdentifiesAsTheArmWeaponTypeAndFiresGrenades) {
-    EXPECT_EQ(ArmThrow::weaponType(), WeaponType::k_arm_throw);
-    EXPECT_EQ(ArmThrow::slotCategory(), SlotCategory::k_melee);
-    EXPECT_EQ(ArmThrow::projectileKind(), ProjectileKind::k_grenade);
-    EXPECT_GT(ArmThrow::fireCooldown(), 0 * ns);
+    WeaponSpec const& arm = weaponSpec(WeaponType::k_arm_throw);
+    EXPECT_EQ(arm.slot, SlotCategory::k_melee);
+    EXPECT_EQ(arm.kind, ProjectileKind::k_grenade);
+    EXPECT_GT(arm.fire_cooldown, 0 * ns);
 }
 
 // Backlog: "less force" than the grenade launcher -- a relation on the two
-// weapons' own accessors, not either one's literal number.
-TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherItSharesAProjectileWith) {
-    EXPECT_LT(ArmThrow::launchSpeedMmPerSecond(), GrenadeLauncher::launchSpeedMmPerSecond());
-}
-
-TEST(WeaponAvailableForSuitTest, ArmThrowIsAvailableOnEverySuit) {
-    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_arm_throw));
-    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_arm_throw));
-    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_arm_throw));
+// weapons' own rows, not either one's literal number.
+TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherSItSharesAProjectileWith) {
+    EXPECT_LT(weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second,
+              weaponSpec(WeaponType::k_grenade_launcher_s).launch_speed_mm_per_second);
 }
 
 TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
     EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), ProjectileKind::k_grenade);
 }
 
-TEST(WeaponCycleTest, CycleOrderNeverContainsArmThrow) {
-    for (WeaponType const w : k_weapon_cycle_order) EXPECT_NE(w, WeaponType::k_arm_throw);
+// --- weaponFitsSlot: capacity ranking (a large slot may hold a small
+// weapon, never the reverse), suit gating, and the k_none/k_arm_throw
+// special cases. ---
+
+TEST(WeaponFitsSlotTest, DiscLauncherSFitsLightsSmallSlotButNotItsMediumSlot) {
+    EXPECT_TRUE(
+        weaponFitsSlot(WeaponType::k_disc_launcher_s, SuitType::k_light, InventorySlot::k_small));
+    EXPECT_FALSE(
+        weaponFitsSlot(WeaponType::k_disc_launcher_m, SuitType::k_light, InventorySlot::k_small));
 }
 
-// k_hand_weapon_count bounds the cycle array itself, so this is really
-// checking nextAvailableWeapon's own lookup never escapes it: cycling either
-// direction from every hand weapon, on the one suit that can carry all five,
-// must never land on the arm.
-TEST(NextAvailableWeaponTest, CyclingFromEveryHandWeaponNeverReturnsArmThrow) {
-    for (WeaponType const start : k_weapon_cycle_order) {
-        EXPECT_NE(nextAvailableWeapon(start, SuitType::k_heavy, 1), WeaponType::k_arm_throw);
-        EXPECT_NE(nextAvailableWeapon(start, SuitType::k_heavy, -1), WeaponType::k_arm_throw);
+TEST(WeaponFitsSlotTest, DiscLauncherSFitsHeavysLargeSlotByCapacityRanking) {
+    EXPECT_TRUE(
+        weaponFitsSlot(WeaponType::k_disc_launcher_s, SuitType::k_heavy, InventorySlot::k_large));
+}
+
+TEST(WeaponFitsSlotTest, PistolFitsOnlyTheSidearmSlotOfEverySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        EXPECT_TRUE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_sidearm));
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_melee));
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_small));
+    }
+}
+
+TEST(WeaponFitsSlotTest, MortarFitsOnlyHeavysLargeSlot) {
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_mortar, SuitType::k_light, InventorySlot::k_small));
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_mortar, SuitType::k_medium, InventorySlot::k_medium));
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_mortar, SuitType::k_heavy, InventorySlot::k_large));
+}
+
+TEST(WeaponFitsSlotTest, ArmThrowFitsNoSlotOnAnySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            EXPECT_FALSE(
+                weaponFitsSlot(WeaponType::k_arm_throw, suit, static_cast<InventorySlot>(i)));
+        }
+    }
+}
+
+TEST(WeaponFitsSlotTest, NoneFitsExactlyTheSlotsTheSuitHas) {
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        auto const slot = static_cast<InventorySlot>(i);
+        EXPECT_EQ(weaponFitsSlot(WeaponType::k_none, SuitType::k_light, slot),
+                  suitHasSlot(SuitType::k_light, slot));
+        EXPECT_EQ(weaponFitsSlot(WeaponType::k_none, SuitType::k_heavy, slot),
+                  suitHasSlot(SuitType::k_heavy, slot));
     }
 }
 
