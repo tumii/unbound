@@ -1,9 +1,20 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
-
-exports_files(["embed.py"])
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_test")
 
 cc_binary(
     name = "embed",
     srcs = ["embed.cc"],
     visibility = ["//tools/shaders:__pkg__"],
+)
+
+# Golden-output + CLI-contract test for the embed tool (PLAN-hermetic-toolchain
+# Test contract): spawns the binary via runfiles, no shell in between.
+cc_test(
+    name = "embed_test",
+    srcs = ["embed_test.cc"],
+    data = [":embed"],
+    deps = [
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )

@@ -1,10 +1,37 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 
-# Wraps the system-installed SDL3 (not available in the Bazel Central
-# Registry). Headers live on clang's default include path, so no extra
-# includes are needed beyond the link flag.
-cc_library(
+# //third_party/sdl3:sdl3 is the label every consumer depends on (render,
+# render3d, app, audio, the ImGui backends). No system SDL3 and no system
+# glslc: SDL3 is fetched and built by Bazel here; the Windows arm is
+# SDL's prebuilt devel zip (third_party/sdl3/BUILD.sdl3_windows.bazel).
+alias(
     name = "sdl3",
-    linkopts = ["-lSDL3"],
+    actual = select({
+        "@platforms//os:linux": ":sdl3_linux",
+        "@platforms//os:windows": "@sdl3_windows//:sdl3",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+# SDL3 built from source by CMake into a shared libSDL3.so.0 -- see
+# @sdl3_src's release-3.4.14 tarball in MODULE.bazel. SDL_*_SHARED backends
+# (X11/Wayland/PulseAudio/PipeWire/ALSA/...) keep their upstream defaults
+# (ON, dlopen'd at runtime), so this needs the matching system -dev headers
+# to configure but links none of them.
+cmake(
+    name = "sdl3_linux",
+    cache_entries = {
+        "SDL_SHARED": "ON",
+        "SDL_STATIC": "OFF",
+        "SDL_TEST_LIBRARY": "OFF",
+        "SDL_TESTS": "OFF",
+        "SDL_EXAMPLES": "OFF",
+        "SDL_INSTALL_DOCS": "OFF",
+        "CMAKE_BUILD_TYPE": "Release",
+    },
+    generate_args = ["-GNinja"],
+    lib_source = "@sdl3_src//:all_srcs",
+    out_include_dir = "include",
+    out_shared_libs = ["libSDL3.so.0"],
     visibility = ["//visibility:public"],
 )
