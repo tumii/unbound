@@ -110,8 +110,9 @@ WeaponType checkedWeapon(Reader& r) {
     if (raw >= k_weapon_type_count) throw std::runtime_error("deserialize: bad WeaponType");
     return static_cast<WeaponType>(raw);
 }
-// An inventory-slot index off the wire (PlayerState::current_slot) indexes straight into a
-// k_inventory_slot_count-wide array downstream -- reject anything at or past it.
+// An inventory-slot index off the wire (PlayerState::current_slot, PlayerInputState::
+// desired_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
+// anything at or past it, the same as every other index byte this module decodes.
 std::uint8_t checkedInventorySlot(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_inventory_slot_count) throw std::runtime_error("deserialize: bad inventory slot");
@@ -263,7 +264,7 @@ PlayerInputState getInput(Reader& r) {
     in.fire_held = r.boolean();
     in.fire_pressed = r.boolean();
     in.throw_held = r.boolean();
-    in.desired_slot = r.u8();
+    in.desired_slot = checkedInventorySlot(r);
     in.view_yaw = r.u16();
     in.view_pitch = r.i16();
     return in;

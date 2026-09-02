@@ -420,6 +420,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.position = toExactLengthPoint(new_pos);
     out.velocity = toExactSpeedVec(new_v);
     out.should_despawn = should_despawn;
+    // Set once at spawn (spawnFiredProjectile/spawnThrownProjectile) and otherwise immutable --
+    // must survive every tick's rebuild the same way owner/kind do, or a projectile's yield
+    // scaling silently resets to 100 on its very first step.
+    out.damage_percent = prev.damage_percent;
     return out;
 }
 
