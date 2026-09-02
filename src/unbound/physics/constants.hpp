@@ -149,14 +149,6 @@ inline constexpr PerSecondF64 k_jet_hold_level_rate = 8.0 / s;
 // playtest.
 inline constexpr double k_jet_hold_cost_factor = 0.02;
 
-// Fresh wall-attach stick limit. At the contact where a dive grabs a steep face
-// its velocity resolves like a ground landing (resolveImpactVelocity's bounce +
-// redirect + dissipation). If that reflected outward rebound would separate the
-// body farther than this in one tick, the grab is too hard/too perpendicular to
-// hold: the attach fails and the body bounces off as an ordinary structure
-// push-out instead. Loose seed, hand-tuned by playtest.
-inline constexpr double k_attach_stick_rebound_mm = 150.0;
-
 // The grip clamp's preload: the normal load an attachment bears on a plumb wall
 // (requiredAttachPull == 0), before any curvature adds tension. Chosen so a
 // plumb wall's grip bears the same load a floor does, and k_attach_grip_mu

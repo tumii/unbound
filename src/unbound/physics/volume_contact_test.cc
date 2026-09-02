@@ -404,6 +404,9 @@ TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
     GameMap const map = flatSlabWithShaft();
     PlayerState state =
         makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_ceiling_mm + 500.0);
+    // A small heading-in nudge (+x, toward the wall) satisfies the fresh-grab
+    // rule -- a body already touching a face at rest never latches on its own.
+    setVelocity(state, 1000.0, 0.0, 0.0);
     PlayerInputState ski;
     ski.ski_key_held = true;
 

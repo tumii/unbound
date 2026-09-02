@@ -621,8 +621,10 @@ TEST(StepStructureSupportTest, RightKeyAnglesDownTheFaceAndAccelerates) {
     EXPECT_GT(speed1, speed0);  // gravity accelerated it along the line
 }
 
-// A grab has no speed requirement: the ski key plus a grabbable face in the band
-// attaches from a crawl exactly as it does at ski speed.
+// A grab has no minimum TANGENTIAL speed requirement: given any heading-in
+// component (the fresh-grab rule's own gate), the ski key plus a grabbable face
+// in the band attaches from a crawl along the face exactly as it does at ski
+// speed.
 TEST(StepStructureSupportTest, FreshGrabNeedsNoMinSpeedThroughStep) {
     GameMap map = flatMap();
     map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
@@ -633,8 +635,10 @@ TEST(StepStructureSupportTest, FreshGrabNeedsNoMinSpeedThroughStep) {
     for (double vy : {3000.0, 12000.0}) {
         PlayerState a = lightAgentAt(1650.0, 0.0);
         a.position.z = 2000 * mm;
-        a.velocity =
-            Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
+        // A small heading-in component (+x, toward the face) satisfies the
+        // fresh-grab rule; vy is the tangential speed under test.
+        a.velocity = Vec3<ExactSpeed>{400 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
+                                      0 * (mm / s)};
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
         EXPECT_TRUE(a.structure_supported) << "no grab at vy=" << vy;
@@ -878,22 +882,24 @@ TEST(StepStructureSupportTest, SkiingIntoAWallGrabsOnTheContactTick) {
     EXPECT_GT(a.velocity.x.numerical_value_in(mm / s), -1000.0);
 }
 
-TEST(StepStructureSupportTest, TooHardPerpendicularDiveIsRefusedAndBounces) {
+TEST(StepStructureSupportTest, HeadOnDiveGrabsUnderCapAndRefusesAbove) {
     GameMap map = flatMap();
-    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));
-    // Almost straight into the face, fast enough that the resolved rebound
-    // (k_impact_bounce_fraction of the impact speed) separates the body by more
-    // than the hand-tuned k_attach_stick_rebound_mm in one tick, so the grab is
-    // refused and an ordinary wall push-out stands.
-    double const rebound_limit_mm_s =
-        k_attach_stick_rebound_mm / k_physics_tick.numerical_value_in(s);  // mm/s that sticks
-    double const dive_mm_s = 2.5 * rebound_limit_mm_s / k_impact_bounce_fraction;
-    // One tick: the dive covers the whole gap, and attach_refused is a per-tick
-    // one-shot a second step would recompute to false.
-    PlayerState const a = skiIntoWall(map, 0.0, dive_mm_s, dive_mm_s / 30.0, 1);
-    EXPECT_FALSE(a.structure_supported);
-    EXPECT_TRUE(a.attach_refused);
-    EXPECT_LT(a.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced back off the face (-x)
+    map.structures.push_back(box(2500, 0, 5000, 600, 50000, 5000));  // -x face x=1900
+
+    // Almost straight into the face at 11 m/s, under k_attach_grab_max_normal_speed
+    // (12 m/s): the grab takes.
+    PlayerState const under_cap = skiIntoWall(map, 0.0, 11000.0, 100.0, 40);
+    EXPECT_TRUE(under_cap.structure_supported);
+    EXPECT_FALSE(under_cap.attach_refused);
+
+    // Almost straight into the face at 13 m/s, over the cap: the fresh-grab rule
+    // refuses it and the ordinary wall push-out stands instead. The 300mm-radius
+    // capsule touches the face at x=1600; starting 100mm short of that (x=1500)
+    // puts the whole dive, and the refusal, within one tick.
+    PlayerState const over_cap = skiIntoWall(map, 1500.0, 13000.0, 100.0, 1);
+    EXPECT_FALSE(over_cap.structure_supported);
+    EXPECT_TRUE(over_cap.attach_refused);
+    EXPECT_LT(over_cap.velocity.x.numerical_value_in(mm / s), 0.0);  // bounced off the face (-x)
 }
 
 // --- Jetting while attached. Ski + jet (jump NOT held) engages the jet-gated
