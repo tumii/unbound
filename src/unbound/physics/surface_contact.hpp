@@ -68,8 +68,9 @@ struct StructureSupport {
 //    k_support_attach_mm of the face; once attached (`was_attached`) it stays
 //    within the wider k_support_detach_mm band.
 //  * angle gating: a fresh attach (`!was_attached`) needs the face normal within
-//    90 deg of vertical (normal.z >= -k_attach_overhang_slack), so a wall grips
-//    but an overhang does not. An already-attached body has no angle cap.
+//    90 deg of vertical (normal.z >= -k_attach_overhang_slack) AND
+//    judgeFreshGrab(velocity, face_normal) == k_grab (heading in, not too fast).
+//    An already-attached body has no angle cap and ignores `velocity` entirely.
 // Both shells of a thick pipe are supportable (ride the trough or the outer/top
 // shell of a full pipe); the deepest-penetration winner picks the nearer shell,
 // and step()'s adhesion budget judges convex rides on merit. When several faces
@@ -78,7 +79,8 @@ struct StructureSupport {
 StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
-                                          bool ski_held, bool was_attached);
+                                          bool ski_held, bool was_attached,
+                                          Vec3<Speed> const& velocity);
 
 // The nearest point on any structure primitive to an arbitrary world point,
 // with that face's outward unit normal (pointing from the surface toward the

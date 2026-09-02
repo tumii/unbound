@@ -399,7 +399,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     FaceSupport const face0 =
         classifyFaceSupport(map, toLengthVec(prev.position), volume, input.ski_key_held,
                             FaceAttachState{prev.structure_supported, prev.wall_supported},
-                            /*allow_region=*/!grounded);
+                            /*allow_region=*/!grounded, prev_v);
     bool structure_support_active = false;
     bool wall_support_active = false;
     Length attach_gap{};
@@ -998,7 +998,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             map, new_pos, volume, input.ski_key_held,
             FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
                             wall_support_active || grab_committed || prev.wall_supported},
-            /*allow_region=*/!on_ground_out);
+            /*allow_region=*/!on_ground_out, new_v);
         if (face1.supported) {
             bool const was_active = face1.kind == SupportedFaceKind::k_structure
                                         ? structure_support_active
