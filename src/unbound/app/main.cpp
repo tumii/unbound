@@ -21,6 +21,7 @@
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
+#include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/funnel_dialog_layout.hpp"
 #include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays_common.hpp"
@@ -42,9 +43,12 @@
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -91,6 +95,33 @@ constexpr unbound::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
     return unbound::Vec3d{static_cast<double>(unbound::toMillimeters(state.position.x)),
                           static_cast<double>(unbound::toMillimeters(state.position.y)),
                           static_cast<double>(unbound::toMillimeters(state.position.z))};
+}
+
+[[nodiscard]] unbound::Capsule physicsCapsuleForSuit(unbound::SuitType suit_type) {
+    switch (suit_type) {
+        case unbound::SuitType::k_light:
+            return unbound::LightSuit::collisionVolume();
+        case unbound::SuitType::k_medium:
+            return unbound::MediumSuit::collisionVolume();
+        case unbound::SuitType::k_heavy:
+            return unbound::HeavySuit::collisionVolume();
+    }
+    return unbound::LightSuit::collisionVolume();
+}
+
+// The attach-indicator arrow's own query (hud_overlays.cpp), reused here so the
+// key mapper's attach_with_direction check judges "facing a face" on the exact
+// same nearest-surface/band the sim's own fresh-attach rule uses.
+[[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
+                                                                unbound::PlayerState const& state) {
+    unbound::Capsule const capsule = physicsCapsuleForSuit(state.suit_type);
+    unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
+    unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
+                                                capsule.heightMm() * 0.5};
+    unbound::NearestSurface const near = unbound::nearestStructureSurface(
+        map.structures, feet + offset, unbound::k_support_attach_mm * unbound::mm);
+    if (!near.found) return std::nullopt;
+    return unbound::Vec3d{near.normal.x, near.normal.y, near.normal.z};
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
@@ -181,48 +212,61 @@ int main(int argc, char** argv) {
     unbound::InputBindings bindings;
     SDL_Scancode toggle_view_keys[2];
     SDL_Scancode toggle_slice_view_keys[2];
-    SDL_Scancode weapon_keys[5][2];
-    SDL_Scancode weapon_next_keys[2];
-    SDL_Scancode weapon_prev_keys[2];
-    SDL_Scancode weapon_last_keys[2];
     SDL_Scancode open_menu_keys[2];
     SDL_Scancode respawn_keys[2];
     SDL_Scancode map_keys[2];
     SDL_Scancode chat_keys[2];
     SDL_Scancode chat_team_keys[2];
     SDL_Scancode screenshot_keys[2];
+    unbound::KeymapSettings keymap_settings;
+    auto const action_binding = [&](unbound::InputAction action) {
+        return &bindings.actions[static_cast<std::size_t>(action)];
+    };
     auto const apply_bindings = [&] {
-        resolveAction(config.bind_move_left, &bindings.move_left);
-        resolveAction(config.bind_move_right, &bindings.move_right);
-        resolveAction(config.bind_move_forward, &bindings.move_forward);
-        resolveAction(config.bind_move_back, &bindings.move_back);
-        resolveAction(config.bind_jump, &bindings.jump);
-        resolveAction(config.bind_ski, &bindings.ski);
-        resolveAction(config.bind_jet, &bindings.jet);
-        // View toggle: key-down-edge driven like the weapon slots, so
-        // keyboard-only via resolveBinding.
+        resolveAction(config.bind_move_left, action_binding(unbound::InputAction::k_move_left));
+        resolveAction(config.bind_move_right, action_binding(unbound::InputAction::k_move_right));
+        resolveAction(config.bind_move_forward,
+                      action_binding(unbound::InputAction::k_move_forward));
+        resolveAction(config.bind_move_back, action_binding(unbound::InputAction::k_move_back));
+        resolveAction(config.bind_up, action_binding(unbound::InputAction::k_up));
+        resolveAction(config.bind_down, action_binding(unbound::InputAction::k_down));
+        resolveAction(config.bind_jump, action_binding(unbound::InputAction::k_jump));
+        resolveAction(config.bind_ski, action_binding(unbound::InputAction::k_ski));
+        resolveAction(config.bind_attach, action_binding(unbound::InputAction::k_attach));
+        resolveAction(config.bind_jet, action_binding(unbound::InputAction::k_jet));
+        resolveAction(config.bind_ski_down, action_binding(unbound::InputAction::k_ski_down));
+        resolveAction(config.bind_up_jump, action_binding(unbound::InputAction::k_up_jump));
+        resolveAction(config.bind_up_jump_jet, action_binding(unbound::InputAction::k_up_jump_jet));
+        resolveAction(config.bind_fire, action_binding(unbound::InputAction::k_fire));
+        resolveAction(config.bind_weapon_1, action_binding(unbound::InputAction::k_weapon_1));
+        resolveAction(config.bind_weapon_2, action_binding(unbound::InputAction::k_weapon_2));
+        resolveAction(config.bind_weapon_3, action_binding(unbound::InputAction::k_weapon_3));
+        resolveAction(config.bind_weapon_4, action_binding(unbound::InputAction::k_weapon_4));
+        resolveAction(config.bind_weapon_5, action_binding(unbound::InputAction::k_weapon_5));
+        resolveAction(config.bind_weapon_next, action_binding(unbound::InputAction::k_weapon_next));
+        resolveAction(config.bind_weapon_prev, action_binding(unbound::InputAction::k_weapon_prev));
+        resolveAction(config.bind_weapon_last, action_binding(unbound::InputAction::k_weapon_last));
+        // View toggle and the remaining app-level (non-gameplay) bindings stay
+        // key-down-edge driven directly in the SDL event loop, so keyboard-only
+        // via resolveBinding.
         resolveBinding(config.bind_toggle_view, toggle_view_keys);
         resolveBinding(config.bind_toggle_slice_view, toggle_slice_view_keys);
-        resolveBinding(config.bind_weapon_1, weapon_keys[0]);
-        resolveBinding(config.bind_weapon_2, weapon_keys[1]);
-        resolveBinding(config.bind_weapon_3, weapon_keys[2]);
-        resolveBinding(config.bind_weapon_4, weapon_keys[3]);
-        resolveBinding(config.bind_weapon_5, weapon_keys[4]);
-        resolveBinding(config.bind_weapon_next, weapon_next_keys);
-        resolveBinding(config.bind_weapon_prev, weapon_prev_keys);
-        resolveBinding(config.bind_weapon_last, weapon_last_keys);
         resolveBinding(config.bind_open_menu, open_menu_keys);
         resolveBinding(config.bind_respawn, respawn_keys);
         resolveBinding(config.bind_map, map_keys);
         resolveBinding(config.bind_chat, chat_keys);
         resolveBinding(config.bind_chat_team, chat_team_keys);
         resolveBinding(config.bind_screenshot, screenshot_keys);
+        keymap_settings.jet_down_enabled = config.jet_down_enabled;
+        keymap_settings.attach_with_ski = config.attach_with_ski;
+        keymap_settings.attach_with_direction = config.attach_with_direction;
+        keymap_settings.attach_mode = config.attach_mode == "toggle" ? unbound::AttachMode::k_toggle
+                                                                     : unbound::AttachMode::k_hold;
+        keymap_settings.dash_double_tap_window =
+            static_cast<std::int64_t>(config.dash_double_tap_ms) * 1'000'000 * unbound::ns;
     };
     apply_bindings();
-    constexpr unbound::WeaponType k_weapon_slots[5] = {
-        unbound::WeaponType::k_melee, unbound::WeaponType::k_chaingun,
-        unbound::WeaponType::k_disc_launcher, unbound::WeaponType::k_grenade_launcher,
-        unbound::WeaponType::k_mortar};
+    unbound::KeyMapper key_mapper;
     // Mutable: refreshed on a config-menu identity edit (see the local_identity
     // diff, right after drawConfigMenu below) so the ego's own capsule/trail
     // tint updates live, with no restart. SDL-free RenderColor -- the backend
@@ -525,14 +569,9 @@ int main(int argc, char** argv) {
     // the join prompt says why (app/join_prompt.hpp). Cleared by the next
     // accepted pick or by re-opening the picker.
     bool spawn_pick_refused = false;
-    // Unlike pending_suit_type, takes effect immediately -- there's no
-    // "next respawn" commit point for a weapon swap, since switching
-    // mid-air is fine. This is only a *request*: step() (physics thread)
-    // is what actually owns PlayerState::current_weapon, validating the
-    // switch against the equipped suit's slots every tick -- see
-    // weapon.hpp's weaponAvailableForSuit.
-    unbound::WeaponType desired_weapon = unbound::WeaponType::k_melee;
-    unbound::WeaponType previous_weapon = unbound::WeaponType::k_melee;
+    // Drives key_mapper.reset() on a has_body transition (spawn or death), so
+    // a key held across the transition fires no stale edge.
+    bool prev_ego_has_body = false;
     std::uint64_t next_respawn_request_id = 1;
     std::uint64_t next_team_request_id = 1;
     std::uint64_t next_suicide_request_id = 1;
@@ -1308,35 +1347,6 @@ int main(int argc, char** argv) {
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
-            // Gated to k_playing AND not watching -- the exact negation of
-            // funnelInputLive above, so the two bindings never collide even
-            // though the defaults reuse 1/2/3 (mutually exclusive by
-            // construction, watching included now). Weapon slot keys come
-            // from unbound.cfg (bind_weapon_1..5, two keys per slot); a
-            // request for a slot the equipped suit doesn't have is simply
-            // ignored by step().
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
-                app_mode == unbound::AppMode::k_playing && !join_funnel.watching) {
-                for (int slot = 0; slot < 5; ++slot) {
-                    if (matchesBinding(event.key.scancode, weapon_keys[slot])) {
-                        previous_weapon = desired_weapon;
-                        desired_weapon = k_weapon_slots[slot];
-                    }
-                }
-                if (matchesBinding(event.key.scancode, weapon_next_keys)) {
-                    previous_weapon = desired_weapon;
-                    desired_weapon =
-                        unbound::nextAvailableWeapon(desired_weapon, pending_suit_type, +1);
-                }
-                if (matchesBinding(event.key.scancode, weapon_prev_keys)) {
-                    previous_weapon = desired_weapon;
-                    desired_weapon =
-                        unbound::nextAvailableWeapon(desired_weapon, pending_suit_type, -1);
-                }
-                if (matchesBinding(event.key.scancode, weapon_last_keys)) {
-                    std::swap(desired_weapon, previous_weapon);
-                }
-            }
             if (!config_menu.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
@@ -1447,39 +1457,46 @@ int main(int argc, char** argv) {
             renderer->aimWorldPosition(view_mode, fly_active, active_slice, mouse_x, mouse_y);
 
         // In a mouselook view (third/first), view_yaw/view_pitch come from the
-        // shared mouselook heading and camera pitch (quantized inside
-        // sampleInput) -- the unclamped sim steers by the yaw. In side/2D, no
-        // override: the slice-direction placeholder fill stays byte-identical.
-        std::optional<unbound::MouseLookAngles> const mouselook =
+        // shared mouselook heading and camera pitch. In side/2D, no override:
+        // the slice-direction placeholder fill stays byte-identical.
+        unbound::MouseLookAngles const view_angles =
             view_mode != unbound::ViewMode::k_side
-                ? std::optional<unbound::MouseLookAngles>(
-                      unbound::MouseLookAngles{look_heading_yaw, look_view_pitch})
-                : std::nullopt;
-        unbound::PlayerInputState input =
-            unbound::sampleInput(unbound::tickFromNanos(now_ns), aim_world_position, desired_weapon,
-                                 bindings, active_slice, mouselook);
-        if (!unbound::app::simInputLive(app_mode,
-                                        /*spawn_countdown_active=*/respawn_fire_at_ns >= 0,
-                                        config_menu.open, chat_input_open)) {
-            // The sim receives input only while the app is actually playing:
-            // not the map/spawn picker, not a spawn countdown (app_mode still
-            // reads k_playing there so the 3D preview can own the frame), and
-            // not while a modal (menu or chat field) owns keyboard/mouse focus
-            // instead (the sim itself keeps running either way -- bots,
-            // projectiles, respawn timers).
-            input.move_left = false;
-            input.move_right = false;
-            input.move_forward = false;
-            input.move_back = false;
-            input.jump_key_held = false;
-            input.ski_key_held = false;
-            input.jet_modifier_held = false;
-            input.fire_held = false;
-        }
-        input_buffer.publish(input);
+                ? unbound::MouseLookAngles{look_heading_yaw, look_view_pitch}
+                : unbound::MouseLookAngles{
+                      std::atan2(active_slice.direction.y, active_slice.direction.x), 0.0};
 
         unbound::LocalPlayerView const local_view = state_buffer.read();
         unbound::PlayerState const& snapshot = local_view.state;
+        if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
+        prev_ego_has_body = local_view.has_body;
+
+        bool const input_live = unbound::app::simInputLive(
+            app_mode,
+            /*spawn_countdown_active=*/respawn_fire_at_ns >= 0, config_menu.open, chat_input_open);
+        unbound::ActionLevels levels =
+            input_live ? unbound::sampleActions(bindings) : unbound::ActionLevels{};
+        // Weapon-select actions default to the same keys (1/2/3) the join-funnel
+        // team picker uses while watching -- see funnelInputLive/matchesBinding
+        // above the event loop: those two bindings must never both be live, so
+        // weapon-select levels are dropped here whenever the funnel screen could
+        // be showing (not k_playing, or watching).
+        if (app_mode != unbound::AppMode::k_playing || join_funnel.watching) {
+            constexpr unbound::InputAction k_weapon_actions[] = {
+                unbound::InputAction::k_weapon_1,    unbound::InputAction::k_weapon_2,
+                unbound::InputAction::k_weapon_3,    unbound::InputAction::k_weapon_4,
+                unbound::InputAction::k_weapon_5,    unbound::InputAction::k_weapon_next,
+                unbound::InputAction::k_weapon_prev, unbound::InputAction::k_weapon_last};
+            for (unbound::InputAction action : k_weapon_actions) {
+                levels[static_cast<std::size_t>(action)] = false;
+            }
+        }
+        std::optional<unbound::Vec3d> const facing_normal =
+            local_view.has_body ? nearestFacingNormal(map, snapshot) : std::nullopt;
+        unbound::EgoContext const ego = unbound::app::egoContextFrom(local_view, facing_normal);
+        unbound::PlayerInputState const input =
+            key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
+                           aim_world_position, view_angles);
+        input_buffer.publish(input);
         // Zero-copy reads for the vector-valued buffers: readShared hands out
         // the physics thread's immutable snapshot; only the pointer crosses
         // the lock (the physics thread publishes a fresh one each tick).

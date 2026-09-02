@@ -94,18 +94,21 @@ PlayerInputState StressClient::buildInput() {
     //   jet until energy empty → ski until energy full → jump+jet → repeat
     switch (m_move_phase) {
         case MovePhase::k_jet:
-            in.jet_modifier_held = true;
+            in.jet_held = true;
             if (m_energy <= 0) m_move_phase = MovePhase::k_ski;
             break;
         case MovePhase::k_ski:
-            in.ski_key_held = true;
+            in.ski_held = true;
+            in.attach_held = true;
             if (m_energy >= m_energy_max) {
                 m_move_phase = MovePhase::k_jump;
                 m_jump_ticks_left = 2;
             }
             break;
         case MovePhase::k_jump:
-            in.jump_key_held = true;
+            // Only the first of the two ticks is a rising edge -- step() no
+            // longer edge-detects jump_pressed itself (input/keymap.hpp does).
+            if (m_jump_ticks_left == 2) in.jump_pressed = true;
             --m_jump_ticks_left;
             if (m_jump_ticks_left <= 0) m_move_phase = MovePhase::k_jet;
             break;
@@ -128,6 +131,7 @@ PlayerInputState StressClient::buildInput() {
         int const ticks_since_fire = m_tick - m_last_fire_ack_tick;
         if (!m_fire_pending && ticks_since_fire >= cooldown + 2) {
             in.fire_held = true;
+            in.fire_pressed = true;
             m_fire_pending = true;
         } else if (m_fire_pending) {
             in.fire_held = false;
@@ -141,7 +145,6 @@ PlayerInputState StressClient::buildInput() {
             if (m_weapon == WeaponType::k_chaingun) m_chaingun_hold_start = m_tick;
         }
     }
-    in.dash_double_tap_window = 250'000'000 * ns;
 
     // Aim at map center (0,0,0) — projectiles converge on the arena.
     in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -158,14 +161,14 @@ void StressClient::run(std::atomic<bool> const& stop) {
     sendHello();
 
     auto next_tick = std::chrono::steady_clock::now();
-    constexpr auto tick_period = std::chrono::nanoseconds(k_tick_ns);
+    constexpr auto k_tick_period = std::chrono::nanoseconds(k_tick_ns);
 
     while (!stop.load(std::memory_order_relaxed) && m_state != State::k_done) {
         auto const now = std::chrono::steady_clock::now();
         if (now < next_tick) {
             std::this_thread::sleep_until(next_tick);
         }
-        next_tick += tick_period;
+        next_tick += k_tick_period;
 
         processDatagrams();
 
