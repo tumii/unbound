@@ -226,7 +226,10 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
 }
 
 Acceleration gripNormalLoad(Acceleration required_pull) {
-    return std::max(0.0 * (m / (s * s)), k_attach_grip_preload + required_pull);
+    if (required_pull >= 0.0 * (m / (s * s))) return k_attach_grip_preload + required_pull;
+    double const taper_fraction = std::max(
+        0.0, 1.0 + (required_pull / k_attach_grip_taper).numerical_value_in(mp_units::one));
+    return k_attach_grip_preload * taper_fraction;
 }
 
 Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal,

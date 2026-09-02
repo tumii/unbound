@@ -163,10 +163,16 @@ inline constexpr double k_attach_grip_mu = 1.75;
 // gives a settle distance of ~0.30 m from 3 m/s and ~1.0 m from 16 m/s, with
 // settle time saturating at ~0.39 s. Loose seed, hand-tuned by playtest.
 inline constexpr PerMilliMeterF64 k_attach_grip_drag_coeff = 0.00218 / mm;
-// Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (exerted /
-// g) * this, mirroring k_edge_hold_cost_factor -- a full 1 g hold on a plumb
-// wall drains like jet-hover.
-inline constexpr double k_attach_grip_cost_factor = 0.8;
+// The compression at which the grip's hold tapers to zero: at rest that is a
+// face at acos(0.17) ~= 80 deg off flat; below it the ride is a plain ski
+// slide, never a grip. Loose seed, hand-tuned by playtest.
+inline constexpr Acceleration k_attach_grip_taper = 1700.0 * mm / (s * s);
+// Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (effective
+// load / g) * this, mirroring k_edge_hold_cost_factor -- a full 1 g hold drains
+// at about jet-hover rate. Chosen so a regen-only pool funds less than 1/mu of
+// the hold (funded * k_attach_grip_mu < 1): an empty bar on a plumb wall drifts
+// down instead of parking, rather than settling into a permanent partial hold.
+inline constexpr double k_attach_grip_cost_factor = 1.0;
 // Head-on speed cap for a FRESH ski grab: heading into a face faster than this
 // refuses the grab (the ordinary obstacle bounce stands instead of latching).
 // Developer's plan: "refusing above v_n ~= 12 m/s". Loose seed, hand-tuned by
