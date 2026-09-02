@@ -648,13 +648,21 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 }
 
-// `out.id` is deliberately left at its default (0): a fresh, never-reused
-// id is the caller's job (runPhysicsThread owns the one counter for it,
-// the same way it already owns next_processed_request_id-style counters),
-// not something this otherwise-pure function should mint itself.
+namespace {
+
+// Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
+// aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
+// differing only in which WeaponFiringProperties/ProjectileKind pair drives
+// the launch -- the hand weapon's own lookup for the former, ArmThrow's for
+// the latter (see each caller). `out.id` is deliberately left at its default
+// (0): a fresh, never-reused id is the caller's job (runPhysicsThread/
+// stepWorld own the one counter for it), not something this otherwise-pure
+// function should mint itself.
 template <SuitEntityType Suit>
-ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint) {
+ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
+                                          Suit const& suit, MovementConstraint const& constraint,
+                                          WeaponFiringProperties const& firing,
+                                          ProjectileKind kind) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -686,8 +694,6 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     };
     Vec3<double> const direction = dir_len > 1e-6 * mm ? normalized(to_aim) : fallback_direction();
 
-    WeaponFiringProperties const firing = firingPropertiesForWeapon(state.current_weapon);
-    ProjectileKind const kind = projectileKindForWeapon(state.current_weapon);
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
@@ -711,6 +717,25 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     return out;
 }
 
+}  // namespace
+
+template <SuitEntityType Suit>
+ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
+                                     Suit const& suit, MovementConstraint const& constraint) {
+    return spawnProjectileFromWeapon(state, input, suit, constraint,
+                                     firingPropertiesForWeapon(state.current_weapon),
+                                     projectileKindForWeapon(state.current_weapon));
+}
+
+template <SuitEntityType Suit>
+ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
+                                      Suit const& suit, MovementConstraint const& constraint) {
+    WeaponFiringProperties const firing{ArmThrow::fireCooldown(),
+                                        ArmThrow::launchSpeedMmPerSecond()};
+    return spawnProjectileFromWeapon(state, input, suit, constraint, firing,
+                                     projectileKindFor(state.arm_item));
+}
+
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
                                                          PlayerInputState const&, LightSuit const&,
                                                          MovementConstraint const&);
@@ -721,5 +746,15 @@ template ProjectileState spawnFiredProjectile<MediumSuit>(PlayerState const&,
 template ProjectileState spawnFiredProjectile<HeavySuit>(PlayerState const&,
                                                          PlayerInputState const&, HeavySuit const&,
                                                          MovementConstraint const&);
+template ProjectileState spawnThrownProjectile<LightSuit>(PlayerState const&,
+                                                          PlayerInputState const&, LightSuit const&,
+                                                          MovementConstraint const&);
+template ProjectileState spawnThrownProjectile<MediumSuit>(PlayerState const&,
+                                                           PlayerInputState const&,
+                                                           MediumSuit const&,
+                                                           MovementConstraint const&);
+template ProjectileState spawnThrownProjectile<HeavySuit>(PlayerState const&,
+                                                          PlayerInputState const&, HeavySuit const&,
+                                                          MovementConstraint const&);
 
 }  // namespace unbound
