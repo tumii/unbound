@@ -1413,8 +1413,8 @@ int main(int argc, char** argv) {
                     // reads PlayerInputState::fire_held every tick and
                     // owns the entire cooldown-gated fire decision, so
                     // render-thread lag can never affect how firing
-                    // feels. See sampleInput below for fire_held/
-                    // aim_world_position.
+                    // feels. See the key_mapper.map() call below for
+                    // fire_held/fire_pressed/aim_world_position.
                 }
             }
         }
