@@ -173,11 +173,16 @@ struct FaceAttachState {
 [[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm,
                                     bool ski_held, bool was_attached, Vec3<Speed> const& velocity);
 
-/// \brief One face-support classification over structure primitives and region boundaries.
-/// \detail As before, with `velocity` forwarded to classifyStructureSupport and faceSupportsBody
-/// for the fresh-grab
-///   rule; the body's velocity at the pose being classified (start-of-tick `prev_v` or end-of-tick
-///   `new_v`).
+/// \brief Whether any analytic face supports the upright capsule whose feet are at `feet` -- one
+///   classification over structure primitives and region boundaries, sharing faceSupportsBody's
+///   rules and constants.
+/// \detail A structure face wins whenever it qualifies (deepest contact among them); a region
+/// boundary is
+///   vertical and can only ever bear a body nothing else bears, which is what `allow_region` says
+///   -- the caller alone knows about terrain support. Among region boundaries the nearest wins.
+///   `velocity` is forwarded to classifyStructureSupport and faceSupportsBody for the fresh-grab
+///   rule: pass the body's velocity at the pose being classified (start-of-tick `prev_v` or
+///   end-of-tick `new_v`); ignored for any face where `was_attached` is already true. Pure.
 FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
                                 bool ski_held, FaceAttachState const& was_attached,
                                 bool allow_region, Vec3<Speed> const& velocity);

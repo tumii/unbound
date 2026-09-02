@@ -321,7 +321,7 @@ TEST(ClassifyStructureSupportTest, VerticalWallIsSkiOnlySupport) {
 // Proximity + ski key + a non-overhanging face heading in is the whole fresh
 // attach condition; refusing a grab or dropping a ride is step()'s job (impact
 // resolution / adhesion budget).
-TEST(ClassifyStructureSupportTest, SkiSupportIsGeometryOnly) {
+TEST(ClassifyStructureSupportTest, FreshSkiAttachNeedsProximityKeyAndHeadingIn) {
     std::vector<StructurePrimitive> const s = {box(2000, 0, 1000, 100, 1000, 2000)};
     Vec3<Length> const c = pos(1650, 0, 1000);
     EXPECT_TRUE(

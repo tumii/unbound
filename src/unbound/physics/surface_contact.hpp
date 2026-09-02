@@ -45,37 +45,37 @@ struct StructureSupport {
     double gap_mm = 0.0;
 };
 
-// Classifies whether any structure face supports the UPRIGHT capsule this tick
-// (the stand/ski surface).
-//
-// This answers GEOMETRY only -- "is there a face here, in band, on the ridable
-// side, and (for a fresh grab) not an overhang". Whether an attachment can
-// actually HOLD the body is dynamics, and belongs to step(): the impact
-// resolution refuses a grab that would rebound off, and the adhesion budget
-// (k_attach_adhesion_max) drops a ride whose face curves away faster than the
-// attachment can pull. Keep that split -- no velocity, no forces here.
-//
-//  * walking (not actively skiing): a face supports only if its outward normal
-//    is within k_walk_support_cos of +z AND the capsule is in true contact
-//    (within k_ground_epsilon_mm) -- terrain-tight, so a body never hovers with
-//    gravity cancelled above a roof.
-//  * actively skiing (`ski_held`): the angle cap is dropped -- ANY contacted
-//    face is support, so a vertical pipe wall becomes ridable. There is no speed
-//    requirement: proximity + the ski key + a non-overhanging face is what
-//    attaches. Here the distance uses the wider attach/detach band below
-//    (gravity runs tangentially down the face, so it can't float).
-//  * distance hysteresis (skiing): a fresh attach needs the capsule within
-//    k_support_attach_mm of the face; once attached (`was_attached`) it stays
-//    within the wider k_support_detach_mm band.
-//  * angle gating: a fresh attach (`!was_attached`) needs the face normal within
-//    90 deg of vertical (normal.z >= -k_attach_overhang_slack) AND
-//    judgeFreshGrab(velocity, face_normal) == k_grab (heading in, not too fast).
-//    An already-attached body has no angle cap and ignores `velocity` entirely.
-// Both shells of a thick pipe are supportable (ride the trough or the outer/top
-// shell of a full pipe); the deepest-penetration winner picks the nearer shell,
-// and step()'s adhesion budget judges convex rides on merit. When several faces
-// qualify the deepest (greatest penetration) wins. Pure -- structures are static
-// map data.
+/// \brief Whether any structure face supports the UPRIGHT capsule this tick (the stand/ski
+/// surface).
+/// \detail Answers "is there a face here, in band, on the ridable side, and -- for a fresh attach
+/// -- heading
+///   into it, not too fast, and not an overhang". Whether an attachment can actually HOLD the body
+///   once attached is dynamics and belongs to step(): the adhesion budget (k_attach_adhesion_max)
+///   drops a ride whose face curves away faster than the attachment can pull, and the grip
+///   brake/cost live there too.
+///
+///    * walking (not actively skiing): a face supports only if its outward normal is within
+///    k_walk_support_cos
+///      of +z AND the capsule is in true contact (within k_ground_epsilon_mm) -- terrain-tight, so
+///      a body never hovers with gravity cancelled above a roof. `velocity` plays no part here.
+///    * actively skiing (`ski_held`): the angle cap is dropped -- ANY contacted face is support, so
+///    a vertical
+///      pipe wall becomes ridable. There is no minimum SPEED requirement, but a fresh attach does
+///      need a heading-in velocity (see below); proximity + the ski key + a non-overhanging,
+///      heading-in approach is what attaches. Here the distance uses the wider attach/detach band
+///      below (gravity runs tangentially down the face, so it can't float).
+///    * distance hysteresis (skiing): a fresh attach needs the capsule within k_support_attach_mm
+///    of the
+///      face; once attached (`was_attached`) it stays within the wider k_support_detach_mm band.
+///    * fresh-grab gating: a fresh attach (`!was_attached`) needs the face normal within 90 deg of
+///    vertical
+///      (normal.z >= -k_attach_overhang_slack) AND `judgeFreshGrab(velocity, face_normal) ==
+///      k_grab` (heading in, not too fast) for the candidate face. An already-attached body has no
+///      angle cap and ignores `velocity` entirely.
+///   Both shells of a thick pipe are supportable (ride the trough or the outer/top shell of a full
+///   pipe); the deepest-penetration winner picks the nearer shell, and step()'s adhesion budget
+///   judges convex rides on merit. When several faces qualify the deepest (greatest penetration)
+///   wins. Pure -- structures are static map data.
 StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
