@@ -29,7 +29,7 @@ constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 5;
+constexpr std::uint8_t k_format_version = 6;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -43,6 +43,7 @@ void putU32(Bytes& b, std::uint32_t v) {
 void putU64(Bytes& b, std::uint64_t v) {
     for (int i = 0; i < 8; ++i) putU8(b, static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
 }
+void putI8(Bytes& b, std::int8_t v) { putU8(b, std::bit_cast<std::uint8_t>(v)); }
 void putI16(Bytes& b, std::int16_t v) { putU16(b, std::bit_cast<std::uint16_t>(v)); }
 void putI32(Bytes& b, std::int32_t v) { putU32(b, std::bit_cast<std::uint32_t>(v)); }
 void putI64(Bytes& b, std::int64_t v) { putU64(b, std::bit_cast<std::uint64_t>(v)); }
@@ -72,6 +73,7 @@ class Reader {
         for (int i = 0; i < 8; ++i) v |= static_cast<std::uint64_t>(u8()) << (8 * i);
         return v;
     }
+    std::int8_t i8() { return std::bit_cast<std::int8_t>(u8()); }
     std::int16_t i16() { return std::bit_cast<std::int16_t>(u16()); }
     std::int32_t i32() { return std::bit_cast<std::int32_t>(u32()); }
     std::int64_t i64() { return std::bit_cast<std::int64_t>(u64()); }
@@ -217,13 +219,16 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putBool(b, in.move_right);
     putBool(b, in.move_forward);
     putBool(b, in.move_back);
-    putBool(b, in.jump_key_held);
-    putBool(b, in.ski_key_held);
-    putBool(b, in.jet_modifier_held);
+    putBool(b, in.jet_held);
+    putI8(b, in.thrust_z);
+    putBool(b, in.jump_pressed);
+    putBool(b, in.ski_held);
+    putBool(b, in.attach_held);
+    putBool(b, in.dash_pressed);
     putPoint(b, in.aim_target);
     putBool(b, in.fire_held);
+    putBool(b, in.fire_pressed);
     putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
-    putNanos(b, in.dash_double_tap_window);
     putU16(b, in.view_yaw);
     putI16(b, in.view_pitch);
 }
@@ -234,13 +239,16 @@ PlayerInputState getInput(Reader& r) {
     in.move_right = r.boolean();
     in.move_forward = r.boolean();
     in.move_back = r.boolean();
-    in.jump_key_held = r.boolean();
-    in.ski_key_held = r.boolean();
-    in.jet_modifier_held = r.boolean();
+    in.jet_held = r.boolean();
+    in.thrust_z = r.i8();
+    in.jump_pressed = r.boolean();
+    in.ski_held = r.boolean();
+    in.attach_held = r.boolean();
+    in.dash_pressed = r.boolean();
     in.aim_target = getPoint(r);
     in.fire_held = r.boolean();
+    in.fire_pressed = r.boolean();
     in.desired_weapon = checkedWeapon(r);
-    in.dash_double_tap_window = getNanos(r);
     in.view_yaw = r.u16();
     in.view_pitch = r.i16();
     return in;
@@ -266,12 +274,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI32(b, p.edge_hold_drain_millis);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
-    putBool(b, p.prev_jump_held);
-    putBool(b, p.prev_jet_held);
-    putOptTick(b, p.last_jet_press);
     putU8(b, static_cast<std::uint8_t>(p.current_weapon));
     for (NanosecondI64 const& cooldown : p.weapon_cooldown_remaining) putNanos(b, cooldown);
-    putBool(b, p.prev_fire_held);
     putBool(b, p.fire_requested_this_tick);
     putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
     // PlayerState::debug intentionally omitted (render-side, recomputed).
@@ -297,12 +301,8 @@ PlayerState getPlayer(Reader& r) {
     p.edge_hold_drain_millis = r.i32();
     p.jetting = r.boolean();
     p.skiing = r.boolean();
-    p.prev_jump_held = r.boolean();
-    p.prev_jet_held = r.boolean();
-    p.last_jet_press = getOptTick(r);
     p.current_weapon = checkedWeapon(r);
     for (NanosecondI64& cooldown : p.weapon_cooldown_remaining) cooldown = getNanos(r);
-    p.prev_fire_held = r.boolean();
     p.fire_requested_this_tick = r.boolean();
     p.fired_weapon = checkedWeapon(r);
     return p;

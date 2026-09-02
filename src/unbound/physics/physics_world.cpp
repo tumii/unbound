@@ -381,7 +381,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double const ground0_height_mm =
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
-    bool const jetting = input.jet_modifier_held && prev.energy > 0;
+    bool const jetting = input.jet_held && prev.energy > 0;
     // Grounded is "at the top of the bearing interval", within the tolerance the
     // classification itself rests on.
     bool grounded = contact0.ground.has_value() &&
@@ -400,7 +400,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // floor already bears. No structures and no regions => terrain path
     // byte-unchanged.
     FaceSupport const face0 =
-        classifyFaceSupport(map, toLengthVec(prev.position), volume, input.ski_key_held,
+        classifyFaceSupport(map, toLengthVec(prev.position), volume, input.attach_held,
                             FaceAttachState{prev.structure_supported, prev.wall_supported},
                             /*allow_region=*/!grounded, prev_v);
     bool structure_support_active = false;
@@ -432,9 +432,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double dir_x = 0.0;
     if (input.move_left && !input.move_right) dir_x = -1.0;
     if (input.move_right && !input.move_left) dir_x = 1.0;
-    double dir_z = 0.0;
-    if (input.jump_key_held && !input.ski_key_held) dir_z = 1.0;
-    if (input.ski_key_held && !input.jump_key_held) dir_z = -1.0;
+    double const dir_z = static_cast<double>(input.thrust_z);
     // Forward/back: only meaningful unclamped (clamped ignores heading/W/S
     // entirely, see the walk_direction split below), but computed here,
     // ahead of that split, because the wall-ride line engage check below
@@ -461,7 +459,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // line (below). Holding jump routes to the into/off-face thrust maneuver
     // instead. `jetting` already implies jet held and energy > 0, so an empty
     // pool exerts nothing -- the ride falls to the non-jetting edge-hold path.
-    bool const jet_hold = attached_face && jetting && input.ski_key_held && !input.jump_key_held;
+    bool const jet_hold = attached_face && jetting && input.attach_held && input.thrust_z != 1;
     Vec3<double> wall_line{};
     if (attached_face && (movement_key_held || jet_hold)) {
         Vec3<Speed> const attach_tangential = prev_v - normal0 * dot(prev_v, normal0);
@@ -501,23 +499,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         walk_direction = forward_dir * dir_f + right_dir * dir_x;
     }
 
-    // Dash: hold a direction and double-tap jet within the window for an
-    // instant impulse in that direction -- dashing with the jets, since
-    // it spends jet energy anyway. Rising-edge + last-press-timestamp
-    // tracking lives in PlayerState so step() stays a pure function of
-    // (prev, input, map).
-    bool const jet_rising = input.jet_modifier_held && !prev.prev_jet_held;
-    std::optional<TickPoint> new_last_jet_press = prev.last_jet_press;
-    bool dash_double_tap = false;
-    if (jet_rising) {
-        if (prev.last_jet_press &&
-            prev.timestamp - *prev.last_jet_press <= input.dash_double_tap_window) {
-            dash_double_tap = true;
-        }
-        new_last_jet_press = prev.timestamp;
-    }
-    bool const dash_triggered =
-        dash_double_tap && (dir_x != 0.0 || dir_z != 0.0) && prev.energy >= suit.dashEnergyCost();
+    // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
+    // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
+    // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
+    bool const dash_triggered = input.dash_pressed &&
+                                (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
+                                prev.energy >= suit.dashEnergyCost();
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
     // While actually resting on the ground (not jetting -- thrust is
@@ -594,7 +581,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
-        jump_rising_edge = input.jump_key_held && !prev.prev_jump_held;
+        jump_rising_edge = input.jump_pressed;
 
         // The skiMinSpeed() gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
@@ -615,8 +602,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // no direction key -- until the ski key is released or the body leaves the
         // detach band. Terrain keeps its leg-drive speed gate; only a held
         // structure face bypasses it.
-        effective_skiing = input.ski_key_held &&
-                           (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
+        effective_skiing =
+            input.ski_held && (!walking || tangential_speed >= suit.skiMinSpeed() || attached_face);
 
         if (effective_skiing) {
             // Clamped (the 2D test view) skis along the fixed slice. Attached to
@@ -644,8 +631,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                 movement_accel = skiOmnidirectionalAccel(suit, prev_v, normal0);
             }
         } else {
-            movement_accel =
-                groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_key_held);
+            movement_accel = groundModeAccel(suit, prev_v, normal0, walk_direction, input.ski_held);
         }
         // Leg drive is independent of which friction mode is active above, so
         // crossing the ski-engage threshold doesn't yank it away as a hard cliff
@@ -787,7 +773,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // long as it isn't overhanging -- there is no speed or approach requirement;
     // only the impact itself may refuse the grab. Structure faces and region
     // boundaries are grabbed on identical terms.
-    bool const grab_wanted = input.ski_key_held && !constraint.clamped();
+    bool const grab_wanted = input.attach_held && !constraint.clamped();
     bool grab_committed = false;
     bool attach_refused = false;
 
@@ -1008,7 +994,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // A region boundary is vertical: a floor underfoot wins, so at most one
         // of the two latches is ever set.
         FaceSupport const face1 = classifyFaceSupport(
-            map, new_pos, volume, input.ski_key_held,
+            map, new_pos, volume, input.attach_held,
             FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
                             wall_support_active || grab_committed || prev.wall_supported},
             /*allow_region=*/!on_ground_out, new_v);
@@ -1152,7 +1138,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // single-shot weapon doesn't auto-repeat. Resets that weapon's own
     // cooldown entry immediately so the next tick's decay starts from a
     // full cooldown, not zero.
-    bool const fire_rising_edge = input.fire_held && !prev.prev_fire_held;
+    bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = new_current_weapon == WeaponType::k_chaingun;
     std::size_t const firing_weapon_index = static_cast<std::size_t>(new_current_weapon);
     bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
@@ -1188,12 +1174,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jetting = jetting;
     out.skiing = effective_skiing;
-    out.prev_jump_held = input.jump_key_held;
-    out.prev_jet_held = input.jet_modifier_held;
-    out.last_jet_press = new_last_jet_press;
     out.current_weapon = new_current_weapon;
     out.weapon_cooldown_remaining = new_cooldowns;
-    out.prev_fire_held = input.fire_held;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
     out.attach_refused = attach_refused;

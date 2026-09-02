@@ -37,11 +37,10 @@ PlayerInputState shooterInput(int t) {
     PlayerInputState in;
     in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
     in.move_right = (t / 10) % 2 == 0;
-    in.jet_modifier_held = (t % 3) != 0;
+    in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 5) < 2;
     in.desired_weapon = WeaponType::k_chaingun;
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
     return in;
 }
 
@@ -97,7 +96,6 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         in.desired_weapon = WeaponType::k_chaingun;
         in.fire_held = fire;
         in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
-        in.dash_double_tap_window = 250'000'000 * ns;
         return in;
     };
     // The whole burst is queued up-front (the client leads the server), with a
@@ -789,7 +787,6 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
     in.desired_weapon = WeaponType::k_chaingun;
     in.fire_held = true;
     in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
     for (int t = 0; t < max_ticks; ++t) {
         in.timestamp = server.state().tick;
         server.setInput(shooter, in);
@@ -966,7 +963,6 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     in.desired_weapon = WeaponType::k_chaingun;
     in.fire_held = true;
     in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
-    in.dash_double_tap_window = 250'000'000 * ns;
     for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
         in.timestamp = server.state().tick;
         server.setInput(a, in);
