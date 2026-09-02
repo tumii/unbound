@@ -163,8 +163,9 @@ struct ServerInfoData {
 // GameServer's match state (mode, phase clock, per-team scores, round index)
 // -- broadcast as metadata beside k_roster/k_stats, never in a snapshot.
 // Convergent: a client that misses one gets the next on cadence. team_scores
-// is indexed by team_id (k_max_teams slots; index 0 is the FFA/no-team
-// bucket, matching ModeRules::team_count = 0 in world/game_mode.hpp).
+// is indexed by team_id (k_max_teams + 1 slots, one per valid team id
+// [1, k_max_teams] plus index 0, the FFA/no-team bucket matching
+// ModeRules::team_count = 0 in world/game_mode.hpp).
 // `team_count` is the mode's own ModeRules::team_count -- a JOINING client has
 // no ModeRules of its own (only a config guess), so this is the authoritative
 // source its team picker must offer from (see ISSUES.md).
@@ -172,7 +173,7 @@ struct MatchStateData {
     ModeKind mode = ModeKind::k_roam;
     MatchPhase phase = MatchPhase::k_live;
     std::int64_t phase_ends_ns = 0;  // 0 = no clock running (e.g. roam, or an unlimited phase)
-    std::array<std::int64_t, k_max_teams> team_scores{};
+    std::array<std::int64_t, k_max_teams + 1> team_scores{};
     // The match ladder, front first: the first `team_count` entries hold the
     // duelist slots, everyone behind them spectates (GameServer::queue). It
     // rides this broadcast rather than a message of its own because it is
@@ -199,7 +200,7 @@ struct SimRulesData {
 enum class TeamRequestKind : std::uint8_t {
     k_join_team,
     k_spectate,
-    k_auto_team,  // let the server choose (team_id ignored, sent as 0)
+    k_auto_team,  ///< let the server choose (team_id ignored, sent as 0)
 };
 
 // A client's team pick, carried reliably (it is a one-shot: a lost datagram
@@ -211,10 +212,8 @@ struct TeamRequestData {
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
 };
 
-// The server's answer to an auto-join request (k_auto_team): the team it put
-// the requester on. Sent ONLY in answer to an auto request -- a manual pick
-// already knows its team, and a joiner with an id also sees the assignment on
-// the roster; an id-less joiner has no other way to learn a server-chosen team.
+/// \brief The server's answer to an auto-join request: the team it put the requester on.
+/// \detail Sent only for k_auto_team (a manual pick already knows its team). Reliable one-shot.
 struct TeamAssignedData {
     std::uint8_t team_id = 0;
 };
@@ -274,9 +273,9 @@ std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 // TeamRequestData). Decode rejects an unknown kind byte or a team outside
 // [0, k_max_teams] outright -- the mode's own team_count is checked server-side.
 std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request);
-// The server's answer to a k_auto_team request; send it through
-// net/reliable_stream (see TeamAssignedData). Decode rejects a wrong type tag,
-// a truncated payload, or team_id > k_max_teams.
+/// \brief Encodes a k_team_assigned datagram.
+/// \detail Send it through net/reliable_stream (see TeamAssignedData) -- the
+///   server's answer to a k_auto_team request.
 std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data);
 // Chat (world/chat.hpp), both directions through net/reliable_stream: what a
 // client asks to say, and the line the server routes to its recipients. The
@@ -327,6 +326,9 @@ std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_team_assigned datagram.
+/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, or team_id >
+/// k_max_teams.
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
