@@ -358,6 +358,23 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
     }
 }
 
+ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, NanosecondI64 spinup,
+                NanosecondI64 reload, NanosecondI64 dt) {
+    NanosecondI64 next_cooldown = std::max<NanosecondI64>(0 * ns, cooldown - dt);
+    NanosecondI64 next_charge = charge;
+    if (next_charge == 0 * ns) {
+        if (held && next_cooldown == 0 * ns) next_charge = dt;
+    } else {
+        next_charge = next_charge + dt;
+    }
+    bool const launch = next_charge >= spinup && !held;
+    if (launch) {
+        next_charge = 0 * ns;
+        next_cooldown = reload;
+    }
+    return {next_charge, next_cooldown, launch};
+}
+
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint) {
@@ -1111,9 +1128,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Weapon switching: instant, validated against the equipped suit's
     // slots (see weapon.hpp's weaponAvailableForSuit) -- there's no
     // "next respawn" commit point the way suit changes have, since
-    // swapping weapons mid-air is fine.
+    // swapping weapons mid-air is fine. k_arm_throw is never a hand weapon
+    // (PLAN-arm-weapon) -- weaponAvailableForSuit is true for it on every
+    // suit (it needs no slot of its own), so it must be excluded here
+    // explicitly, the same way an unavailable weapon already is.
     WeaponType new_current_weapon = prev.current_weapon;
     if (input.desired_weapon != prev.current_weapon &&
+        input.desired_weapon != WeaponType::k_arm_throw &&
         weaponAvailableForSuit<Suit>(input.desired_weapon)) {
         new_current_weapon = input.desired_weapon;
     }
@@ -1148,6 +1169,15 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
     }
 
+    // The arm: an independent second launcher (PLAN-arm-weapon) -- spins up on
+    // a throw_held press and launches on release once fully charged, per
+    // stepArm, so a hand weapon fired via the block above never pauses while
+    // the arm charges/throws.
+    NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
+    ArmTick const arm_tick =
+        stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held, k_arm_spinup_ns,
+                ArmThrow::fireCooldown(), tick_dt);
+
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
     // Identity/bookkeeping the physics never touches but that must survive
@@ -1178,6 +1208,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.weapon_cooldown_remaining = new_cooldowns;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
+    out.arm_charge_ns = arm_tick.charge;
+    out.arm_cooldown_remaining = arm_tick.cooldown;
+    out.arm_item = prev.arm_item;
+    out.throw_requested_this_tick = arm_tick.launch;
     out.attach_refused = attach_refused;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     out.debug.movement_accel = toVec3d(movement_accel);
