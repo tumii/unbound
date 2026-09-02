@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <numbers>
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
@@ -653,6 +655,205 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
 
     state = step(state, pressed_input, map, LightSuit{});
     EXPECT_TRUE(state.fire_requested_this_tick);
+}
+
+// The pistol is semi-auto (weaponSpec's own `automatic == false`): a single
+// press, held down for many ticks with no further rising edge, must still
+// fire exactly once -- mirrors SemiAutoWeaponDoesNotFireOnFireHeldAloneWith-
+// outFirePressed, but through a real hand-weapon slot rather than melee's
+// zero cooldown.
+TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEdge) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;  // the rising edge, tick 0 only
+
+    int fire_count = 0;
+    for (int i = 0; i < 10; ++i) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) ++fire_count;
+        input.fire_pressed = false;  // held, but no further press
+    }
+
+    EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
+}
+
+// Automatic weapons fire every tick their own cooldown allows: chaingun M's
+// 50ms cooldown recovers in exactly 5 ticks at the equipped (full-rate)
+// decay, chaingun S's 66.7ms in exactly 7 (ceil of 6.67) -- both read
+// straight from weaponSpec, not a duplicated constant here.
+TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_chaingun_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+
+    std::vector<int> fire_ticks;
+    for (int t = 1; t <= 21; ++t) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) fire_ticks.push_back(t);
+    }
+
+    ASSERT_GE(fire_ticks.size(), 3u) << "not enough fires in the window to check the cadence";
+    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], 5) << "fire " << i;
+    }
+}
+
+TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+
+    std::vector<int> fire_ticks;
+    for (int t = 1; t <= 29; ++t) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) fire_ticks.push_back(t);
+    }
+
+    ASSERT_GE(fire_ticks.size(), 3u) << "not enough fires in the window to check the cadence";
+    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], 7) << "fire " << i;
+    }
+}
+
+// Passive reload: the equipped slot recovers at full rate, every other
+// occupied slot at half rate, "regardless of whether that slot is even
+// occupied" per PlayerState::slot_cooldown_remaining's own comment -- here
+// both slots are occupied so the two rates are directly comparable in one
+// tick.
+TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // equipped: small
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+        200'000'000 * ns;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)] =
+        200'000'000 * ns;
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;  // no switch this tick
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    NanosecondI64 const full_tick_decay =
+        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] -
+        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)];
+    NanosecondI64 const off_hand_decay =
+        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)] -
+        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)];
+
+    EXPECT_GT(full_tick_decay, 0 * ns);
+    EXPECT_EQ(off_hand_decay * 2, full_tick_decay)
+        << "the off-hand slot must decay at exactly half the equipped slot's rate";
+}
+
+// --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
+// spawns weaponSpec(...).pellets projectiles per fire request, one FireEvent
+// each, with the spec's damage_percent copied onto every one of them -- this
+// is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
+// (see projectile_test.cc for that). ---
+
+TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsAndEvents) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.desired_slot = agent.current_slot;
+    in.fire_held = true;
+    in.fire_pressed = true;
+    // Far enough ahead that the capsule's own height offset from `position`
+    // (unspecified here) is negligible next to the distance -- the aim
+    // direction is effectively +x for every pellet.
+    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(in);
+    std::uint64_t const spawned_before = world.agents.front().projectiles_spawned;
+    WorldStepEvents events;
+    world = stepWorld(world, input_msg, map, nullptr, &events);
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_EQ(world.agents.front().projectiles_spawned, spawned_before + 6)
+        << "projectiles_spawned must advance by the shotgun's own pellet count";
+    EXPECT_EQ(events.fires.size(), 6u) << "one FireEvent per pellet";
+    ASSERT_EQ(world.projectiles.size(), 6u);
+
+    std::vector<std::uint64_t> ids;
+    for (ProjectileState const& p : world.projectiles) ids.push_back(p.id);
+    std::sort(ids.begin(), ids.end());
+    for (std::size_t i = 1; i < ids.size(); ++i) {
+        EXPECT_EQ(ids[i], ids[i - 1] + 1) << "pellet ids must be consecutive";
+    }
+
+    Vec3d const aim_dir{1.0, 0.0, 0.0};
+    std::vector<Vec3d> dirs;
+    for (ProjectileState const& p : world.projectiles) {
+        EXPECT_EQ(p.damage_percent, weaponSpec(WeaponType::k_shotgun).damage_percent);
+        Vec3d const v{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
+                      static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
+                      static_cast<double>(p.velocity.z.numerical_value_in(mm / s))};
+        dirs.push_back(normalized(v));
+    }
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        double const cos_to_aim = dot(dirs[i], aim_dir);
+        EXPECT_GT(cos_to_aim, std::cos(5.0 * std::numbers::pi / 180.0))
+            << "pellet " << i << " strayed more than 5 degrees from the aim";
+        for (std::size_t j = i + 1; j < dirs.size(); ++j) {
+            EXPECT_LT(dot(dirs[i], dirs[j]), 1.0 - 1e-6)
+                << "pellets " << i << " and " << j << " fired in the exact same direction";
+        }
+    }
+}
+
+TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDamagePercent) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_disc_launcher_l;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.desired_slot = agent.current_slot;
+    in.fire_held = true;
+    in.fire_pressed = true;
+    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(in);
+    world = stepWorld(world, input_msg, map);
+
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    EXPECT_EQ(world.projectiles.front().kind, ProjectileKind::k_disc);
+    EXPECT_EQ(world.projectiles.front().damage_percent,
+              weaponSpec(WeaponType::k_disc_launcher_l).damage_percent);
 }
 
 // --- Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints,

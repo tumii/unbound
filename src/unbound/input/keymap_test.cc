@@ -421,6 +421,21 @@ TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
     EXPECT_EQ(wrapped.desired_slot, 0);
 }
 
+TEST(KeyMapperWeaponsTest, WeaponPrevWrapsBackwardSkippingEmptySlots) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+                   WeaponType::k_none, WeaponType::k_none};
+    ego.current_slot = 0;
+
+    // Cycling prev from the first occupied slot wraps backward past the two
+    // empty slots to the last occupied one (slot 2), not to slot 4 (empty)
+    // and not a same-slot no-op.
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_prev}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(out.desired_slot, 2);
+}
+
 TEST(KeyMapperWeaponsTest, WeaponLastRecallsWhatWasEquippedBeforeTheMostRecentChange) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();

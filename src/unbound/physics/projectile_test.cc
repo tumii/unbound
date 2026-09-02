@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 #include <type_traits>
 
 #include "src/unbound/physics/collision.hpp"
@@ -532,6 +533,47 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_GT(damage[0].amount, 0);
     EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
+}
+
+// Direct-hit damage scales by ProjectileState::damage_percent (its own doc
+// comment: resolveProjectileCollisions multiplies the direct-hit damage by
+// percent/100) -- half the percent removes exactly half the hitpoints.
+TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProportionally) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    auto const hitpoints_lost_at = [&](std::uint8_t damage_percent) {
+        std::vector<ProjectileState> rounds(1);
+        rounds[0].kind = ProjectileKind::k_chaingun_round;
+        rounds[0].owner = 7;
+        rounds[0].damage_percent = damage_percent;
+        rounds[0].position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
+                                     10.0) *
+                mm,
+            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        rounds[0].prev_position = rounds[0].position;
+        // Fast enough that the raw (100%) damage lands well clear of the
+        // "floors at a 1 hitpoint minimum" floor the other direct-hit tests
+        // exercise -- otherwise a 50%-vs-100% comparison could pass by
+        // coincidence (both floored to the same 1).
+        rounds[0].velocity = Vec3<ExactSpeed>{-8'000'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+        std::vector<PlayerState> agents(1);
+        agents[0].agent_id = 2;
+        agents[0].shield = 0;         // drained, so the hit reaches armor directly
+        agents[0].armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+        return 1'000'000 - agents[0].armor;
+    };
+
+    std::int32_t const at_100 = hitpoints_lost_at(100);
+    std::int32_t const at_50 = hitpoints_lost_at(50);
+
+    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
+    EXPECT_EQ(at_50, at_100 / 2);
 }
 
 // The direct-hit path consults the same friendly-fire rule the splash does:
@@ -1167,6 +1209,86 @@ TEST(SpawnThrownProjectileTest,
                 fired_launch.y.numerical_value_in(mm / s) / fired_speed, 5e-5);
     EXPECT_NEAR(thrown_launch.z.numerical_value_in(mm / s) / thrown_speed,
                 fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
+}
+
+// --- spawnFiredProjectile: damage_percent and the shotgun's pellet_index. ---
+
+// Doc contract (projectile.hpp): "Sets the returned state's damage_percent
+// from weaponSpec(currentWeapon(state)).damage_percent" -- read straight off
+// the firing weapon's own catalogue row, not left at the struct's 100
+// default.
+TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    EXPECT_EQ(fired.damage_percent, weaponSpec(WeaponType::k_pistol).damage_percent);
+}
+
+// A weapon with a different damage_percent from the pistol's must produce a
+// different projectile damage_percent -- a same-value regression (e.g. the
+// struct default leaking through unchanged) would pass the test above by
+// coincidence if the pistol's own spec value ever happened to equal 100.
+TEST(SpawnFiredProjectileTest,
+     DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    ASSERT_NE(weaponSpec(WeaponType::k_shotgun).damage_percent,
+              weaponSpec(WeaponType::k_pistol).damage_percent)
+        << "test setup: the two weapons must differ for this to be a meaningful check";
+    EXPECT_EQ(fired.damage_percent, weaponSpec(WeaponType::k_shotgun).damage_percent);
+}
+
+// pellet_index > 0 rotates the aim by k_shotgun_pattern's (small) right/up
+// mix -- the exact angles are explicitly out of the test contract, but the
+// pellets must (a) differ from the unrotated centre pellet (index 0) and (b)
+// stay close to it, not fly off in some unrelated direction.
+TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCentrePellet) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const centre =
+        spawnFiredProjectile(state, input, suit, MovementConstraint{}, /*pellet_index=*/0);
+
+    auto const launch_dir = [&](ProjectileState const& p) {
+        return normalized(Vec3d{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
+                                static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
+                                static_cast<double>(p.velocity.z.numerical_value_in(mm / s))});
+    };
+    Vec3d const centre_dir = launch_dir(centre);
+
+    for (std::size_t pellet_index = 1; pellet_index < weaponSpec(WeaponType::k_shotgun).pellets;
+         ++pellet_index) {
+        ProjectileState const pellet =
+            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+        double const cos_to_centre = dot(launch_dir(pellet), centre_dir);
+        EXPECT_LT(cos_to_centre, 1.0 - 1e-9)
+            << "pellet " << pellet_index << " aimed identically to the centre pellet";
+        EXPECT_GT(cos_to_centre, std::cos(10.0 * std::numbers::pi / 180.0))
+            << "pellet " << pellet_index << " strayed more than 10 degrees from the centre pellet";
+    }
 }
 
 TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
