@@ -672,13 +672,18 @@ Vec3<double> crossVec3d(Vec3<double> const& a, Vec3<double> const& b) {
 // state as-is. `out.id` is deliberately left at its default (0): a fresh,
 // never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
 // counter for it), not something this otherwise-pure function should mint
-// itself.
+// itself. `origin_above_eye` (spawnThrownProjectile only, default false) starts the
+// surface-point cast from the capsule centre plus k_arm_throw_origin_z_offset_mm instead of
+// from the true centre, so the arm's shell appears near eye height rather than at the torso --
+// the hand-weapon path (origin_above_eye == false) is untouched, still casting from the exact
+// capsule centre via capsuleSurfacePointFromCenter.
 template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
                                           Suit const& suit, MovementConstraint const& constraint,
                                           WeaponFiringProperties const& firing, ProjectileKind kind,
                                           ShotgunPelletMix const& pellet_mix,
-                                          std::uint8_t damage_percent) {
+                                          std::uint8_t damage_percent,
+                                          bool origin_above_eye = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -737,9 +742,14 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     // already overlapping (and immediately self-colliding with) the ego.
     // See k_projectile_spawn_clearance_mm's own comment for why the
     // clearance margin is baked into the radius passed to the ray cast
-    // rather than applied afterward.
+    // rather than applied afterward. A thrown arm item (origin_above_eye) casts from the same
+    // capsule axis shifted up by k_arm_throw_origin_z_offset_mm instead of the true axis, so the
+    // shell appears near eye height rather than at the torso; the hand-weapon path is untouched.
+    Vec3<Length> const spawn_axis_offset =
+        origin_above_eye ? Vec3<Length>{0.0 * mm, 0.0 * mm, k_arm_throw_origin_z_offset_mm}
+                         : Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm};
     Vec3<Length> const spawn_position = capsuleSurfacePointFromCenter(
-        ego_capsule_bottom, ego_capsule_top,
+        ego_capsule_bottom + spawn_axis_offset, ego_capsule_top + spawn_axis_offset,
         ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
         direction);
 
@@ -777,7 +787,7 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
                                         arm_spec.launch_speed_mm_per_second};
     return spawnProjectileFromWeapon(state, input, suit, constraint, firing,
                                      projectileKindFor(state.arm_item), ShotgunPelletMix{},
-                                     arm_spec.damage_percent);
+                                     arm_spec.damage_percent, /*origin_above_eye=*/true);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,
