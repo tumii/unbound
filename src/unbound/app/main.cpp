@@ -834,6 +834,15 @@ int main(int argc, char** argv) {
         unbound::app::pickWatch(&join_funnel);
         team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/true});
     };
+    // F5 / the "Auto (F5)" button: asks the server to pick the team that needs
+    // a player. The funnel parks at the team step (auto_pending) until the
+    // answer arrives on LocalPlayerView::server_team -- see adoptServerTeam,
+    // polled every frame below.
+    auto const request_auto_team = [&] {
+        unbound::app::requestAutoTeam(&join_funnel);
+        team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/false,
+                                                 /*auto_pick=*/true});
+    };
     // The loadout step's confirmation: choosing a suit IS the confirmation, so
     // the funnel advances on the same press/click that picks one (ignored
     // before a team is picked -- the order only runs one way).
@@ -1178,10 +1187,11 @@ int main(int argc, char** argv) {
             // entering doesn't snap the view). Fly overrides third-person
             // mouselook while active. The camera itself + its WASD/mouse
             // integration live in the 3D backend (fed fly_active via FrameScene).
-            // F5 is no longer a team key, so the k_playing gate here is purely
-            // about the CURSOR: the map screen is pointer-driven and the fly
-            // camera would take the mouse away from the picker. (F3 keeps the
-            // same gate for the older reason too -- it is still team 3 there.)
+            // F5 is ALSO the map-screen auto-join key (below), but the
+            // k_playing gate here means the two can never fire on the same
+            // press: the map screen is pointer-driven and the fly camera would
+            // take the mouse away from the picker. (F3 keeps the same gate for
+            // the older reason too -- it is still team 3 there.)
             if (!config_menu.open && renderer->supportsMouselook() &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
@@ -1269,9 +1279,10 @@ int main(int argc, char** argv) {
                 }
                 // Team keys, same map-screen-only gate as the suit keys above,
                 // shaped by the server's team count: with teams, F1..F4 pick
-                // teams 1..k_max_teams; with none, the picker collapses to
-                // F1 = play (the no-team team). F8 always asks to spectate.
-                // F5 is NOT a team key -- it is the in-game fly camera only.
+                // teams 1..k_max_teams and F5 auto-joins; with none, the
+                // picker collapses to F1 = play (the no-team team). F8 always
+                // asks to spectate. F5 is otherwise (k_playing) the in-game
+                // fly camera, gated separately above -- the two never collide.
                 if (join_funnel.team_count == 0) {
                     if (event.key.scancode == SDL_SCANCODE_F1) request_team(0);
                 } else {
@@ -1281,6 +1292,9 @@ int main(int argc, char** argv) {
                             request_team(team);
                         }
                     }
+                    // F5 = auto-join, team modes only; a teamless mode has
+                    // nothing to auto-pick among, so F1 (play) stands alone.
+                    if (event.key.scancode == SDL_SCANCODE_F5) request_auto_team();
                 }
                 if (event.key.scancode == SDL_SCANCODE_F8) request_spectate();
             }
@@ -1498,7 +1512,17 @@ int main(int argc, char** argv) {
         // Only the first gets the spectator cameras; the second belongs in the
         // map overview, where the funnel's remaining steps live.
         join_funnel.has_body = local_view.has_body;
-        server_team = snapshot.team_id;
+        // The spectator sentinel never overwrites the last playable team: an
+        // id-less joiner's server_team starts at the sentinel too, and a
+        // watcher's is the sentinel by design -- neither should erase what
+        // picking_team()/the spawn-zone rule fall back to.
+        if (unbound::app::teamPlayable(local_view.server_team, join_funnel.team_count)) {
+            server_team = local_view.server_team;
+        }
+        // Adopts the server's answer to a pending auto-join (F5 / Auto
+        // button): once it is a playable team, the funnel advances exactly
+        // like a manual pick just landed.
+        (void)unbound::app::adoptServerTeam(&join_funnel, local_view.server_team);
         // Keyed on the local pick plus "no body", not on the server's spectator
         // sentinel: a joiner that has never spawned has no agent id yet, so the
         // server has no team to move -- but it is just as bodiless, and F8 must
@@ -1827,6 +1851,16 @@ int main(int argc, char** argv) {
                 if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) request_team(team);
                 ImGui::PopID();
                 if (selected) ImGui::PopStyleColor();
+            }
+            // Auto-join: team modes only (a teamless mode has nothing to pick
+            // among). Same request_auto_team the F5 key sends.
+            if (join_funnel.team_count > 0) {
+                bool const auto_selected = join_funnel.auto_pending;
+                if (auto_selected) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                }
+                if (ImGui::Button("Auto (F5)", ImVec2(120.0f, 0.0f))) request_auto_team();
+                if (auto_selected) ImGui::PopStyleColor();
             }
             bool const spectate_selected = join_funnel.watching;
             if (spectate_selected) {
