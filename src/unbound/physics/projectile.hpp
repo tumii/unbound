@@ -478,10 +478,10 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 
 /// \brief Builds the ProjectileState a thrown arm item becomes.
 /// \detail Identical aim derivation, spawn clearance and velocity inheritance as
-///   spawnFiredProjectile, but firing through weapon.hpp's ArmThrow (fireCooldown/
-///   launchSpeedMmPerSecond) and projectileKindFor(state.arm_item) instead of
-///   state.current_weapon -- so the arm never touches the hand weapon's own firing
-///   properties. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set.
+///   spawnFiredProjectile, but firing through weapon_table.hpp's weaponSpec(k_arm_throw) (fire
+///   cooldown/launch speed) and projectileKindFor(state.arm_item) instead of
+///   currentWeapon(state) -- so the arm never touches the hand weapon's own firing properties.
+///   Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);
