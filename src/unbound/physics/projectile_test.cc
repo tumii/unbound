@@ -1116,6 +1116,57 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
 }
 
+// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/spawn-point/
+// inheritance derivation as spawnFiredProjectile, but through ArmThrow's own
+// launch speed and projectileKindFor(state.arm_item) instead of
+// state.current_weapon. ---
+
+TEST(SpawnThrownProjectileTest,
+     MatchesSpawnFiredProjectilesSpawnPointAndOwnLaunchSpeedAndDirection) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    // Off-axis and non-degenerate, so the aim direction isn't accidentally
+    // axis-aligned in a way that would mask a bug in the shared derivation.
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    EXPECT_EQ(thrown.kind, ProjectileKind::k_grenade);
+
+    PlayerState fired_state = state;
+    fired_state.current_weapon = WeaponType::k_grenade_launcher;
+    ProjectileState const fired =
+        spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
+
+    // Same aim derivation and spawn clearance as the hand path.
+    EXPECT_EQ(thrown.position.x, fired.position.x);
+    EXPECT_EQ(thrown.position.y, fired.position.y);
+    EXPECT_EQ(thrown.position.z, fired.position.z);
+
+    // Only the launch speed differs (ArmThrow's vs GrenadeLauncher's): the
+    // velocity added ON TOP OF the agent's own inherited velocity must point
+    // the same direction for both, at each weapon's own documented speed.
+    Vec3<Speed> const thrown_launch = Vec3<Speed>{thrown.velocity} - Vec3<Speed>{state.velocity};
+    Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
+    double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
+    double const fired_speed = magnitude(fired_launch).numerical_value_in(mm / s);
+    EXPECT_NEAR(thrown_speed, ArmThrow::launchSpeedMmPerSecond(), 1.0);
+    EXPECT_NEAR(fired_speed, GrenadeLauncher::launchSpeedMmPerSecond(), 1.0);
+    // Loose tolerance: each side's velocity is independently rounded to the
+    // nearest whole mm/s (ExactSpeed) at its own, different launch speed, so
+    // the two unit directions agree only up to that rounding, not bit-exactly.
+    EXPECT_NEAR(thrown_launch.x.numerical_value_in(mm / s) / thrown_speed,
+                fired_launch.x.numerical_value_in(mm / s) / fired_speed, 5e-5);
+    EXPECT_NEAR(thrown_launch.y.numerical_value_in(mm / s) / thrown_speed,
+                fired_launch.y.numerical_value_in(mm / s) / fired_speed, 5e-5);
+    EXPECT_NEAR(thrown_launch.z.numerical_value_in(mm / s) / thrown_speed,
+                fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
+}
+
 TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
     GameMap map = makeFlatGroundMap();
     // Box top at z=2000, footprint x in [-2000, 2000].

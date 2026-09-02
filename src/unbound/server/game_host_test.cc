@@ -2060,6 +2060,68 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     EXPECT_TRUE(has_body(my_id));
 }
 
+// PLAN-arm-weapon's designated smoke test: a joiner holds throw_held (F) for
+// 1s and releases -- the host's next k_events batch must carry a k_grenade
+// FireEvent owned by the joiner, and a grenade owned by the joiner must
+// appear in the host's authoritative world.
+TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;  // lossless, zero latency: the wire framing is the point, not loss
+    GameHost host(
+        map, initial, &link.server(),
+        [](SuitType suit, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = suit;
+            return p;
+        },
+        256, 5);
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    std::int64_t const base_ns = toNanos(host.state().tick);
+    ReliableEventReceiver receiver;
+    bool grenade_fire_delivered = false;
+    bool grenade_in_world = false;
+
+    // Hold F (throw_held) for 1s (100 ticks -- well past k_arm_spinup_ns's
+    // 500ms), then release: the release tick is what launches the throw.
+    constexpr int k_hold_ticks = 100;
+    constexpr int k_ticks = k_hold_ticks + 60;  // margin for the k_events cadence to deliver it
+    for (int t = 1; t <= k_ticks; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
+            for (NetGameEvent const& ev : decodeDeliveredEvents(dg, &receiver)) {
+                if (ev.owner == my_id && ev.kind == NetEventKind::k_fire &&
+                    ev.projectile_kind == ProjectileKind::k_grenade) {
+                    grenade_fire_delivered = true;
+                }
+            }
+            link.client().send(encodeEventAck(receiver.ackSeq()));
+        }
+
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * 10'000'000);
+        in.throw_held = t <= k_hold_ticks;
+        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        link.client().send(encodeInputs({in}));
+
+        host.poll();
+        host.tick();
+
+        for (ProjectileState const& p : host.state().projectiles) {
+            if (p.owner == my_id && p.kind == ProjectileKind::k_grenade) grenade_in_world = true;
+        }
+    }
+
+    EXPECT_TRUE(grenade_fire_delivered)
+        << "the host's k_events batch never delivered the joiner's grenade FireEvent";
+    EXPECT_TRUE(grenade_in_world) << "no grenade owned by the joiner appeared in the host's world";
+}
+
 // The host's own suicide takes the same authoritative path (no local body
 // removal), leaving its joiner untouched.
 TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {

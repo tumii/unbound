@@ -159,6 +159,19 @@ TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     EXPECT_TRUE(warnings.empty());
 }
 
+// PLAN-arm-weapon: the arm's throw binding, default F, independent of
+// bind_fire.
+TEST(GameConfigTest, BindThrowDefaultsToFAndParsesAnOverride) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_throw.primary, "F");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_throw.secondary.empty());
+
+    GameConfig const config = parseGameConfig("bind_throw = G, Keypad 1\n", &warnings);
+    EXPECT_EQ(config.bind_throw.primary, "G");
+    EXPECT_EQ(config.bind_throw.secondary, "Keypad 1");
+    EXPECT_TRUE(warnings.empty());
+}
+
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Provisional default V (the user picks the final side-switch bind).
@@ -290,6 +303,17 @@ TEST(GameConfigTest, DomainRoundTripEveryDomain) {
     EXPECT_EQ(input.config.bind_move_left.secondary, "H");
     EXPECT_EQ(input.config.mouse_dpi, 1600);
     EXPECT_DOUBLE_EQ(input.config.mouse_cm_per_360, 24.5);
+}
+
+TEST(GameConfigTest, BindThrowRoundTripsThroughTheInputDomain) {
+    GameConfig custom;
+    custom.bind_throw = {"G", ""};
+    DomainParseResult const result = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, custom));
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.bind_throw.primary, "G");
+    EXPECT_TRUE(result.config.bind_throw.secondary.empty());
 }
 
 TEST(GameConfigTest, DomainParseRejectsCrossDomainKeyAsHardError) {

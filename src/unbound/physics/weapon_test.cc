@@ -15,6 +15,7 @@ static_assert(WeaponEntityType<Chaingun>);
 static_assert(WeaponEntityType<DiscLauncher>);
 static_assert(WeaponEntityType<GrenadeLauncher>);
 static_assert(WeaponEntityType<Mortar>);
+static_assert(WeaponEntityType<ArmThrow>);
 
 // --- CRTP class accessors -- pin the chosen (invented, clearly-flagged
 // assumption) numbers, same regression-pin spirit as suit_test.cc. Each
@@ -93,6 +94,50 @@ TEST(WeaponAvailableForSuitTest, MortarNeedsHeavyOnly) {
     EXPECT_FALSE(weaponAvailableForSuit<LightSuit>(WeaponType::k_mortar));
     EXPECT_FALSE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_mortar));
     EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_mortar));
+}
+
+// --- The arm (PLAN-arm-weapon): a WeaponType that is never in hand -- melee
+// slot (every suit satisfies it) so it needs no slot of its own, throws a
+// grenade, and never appears in the hand-weapon cycle. Its cooldown/launch-
+// speed are hand-tuned invented numbers (per the plan's Numbers table) and
+// deliberately not pinned here, unlike the hand weapons above. ---
+
+TEST(ArmThrowTest, IdentifiesAsTheArmWeaponTypeAndFiresGrenades) {
+    EXPECT_EQ(ArmThrow::weaponType(), WeaponType::k_arm_throw);
+    EXPECT_EQ(ArmThrow::slotCategory(), SlotCategory::k_melee);
+    EXPECT_EQ(ArmThrow::projectileKind(), ProjectileKind::k_grenade);
+    EXPECT_GT(ArmThrow::fireCooldown(), 0 * ns);
+}
+
+// Backlog: "less force" than the grenade launcher -- a relation on the two
+// weapons' own accessors, not either one's literal number.
+TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherItSharesAProjectileWith) {
+    EXPECT_LT(ArmThrow::launchSpeedMmPerSecond(), GrenadeLauncher::launchSpeedMmPerSecond());
+}
+
+TEST(WeaponAvailableForSuitTest, ArmThrowIsAvailableOnEverySuit) {
+    EXPECT_TRUE(weaponAvailableForSuit<LightSuit>(WeaponType::k_arm_throw));
+    EXPECT_TRUE(weaponAvailableForSuit<MediumSuit>(WeaponType::k_arm_throw));
+    EXPECT_TRUE(weaponAvailableForSuit<HeavySuit>(WeaponType::k_arm_throw));
+}
+
+TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
+    EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), ProjectileKind::k_grenade);
+}
+
+TEST(WeaponCycleTest, CycleOrderNeverContainsArmThrow) {
+    for (WeaponType const w : k_weapon_cycle_order) EXPECT_NE(w, WeaponType::k_arm_throw);
+}
+
+// k_hand_weapon_count bounds the cycle array itself, so this is really
+// checking nextAvailableWeapon's own lookup never escapes it: cycling either
+// direction from every hand weapon, on the one suit that can carry all five,
+// must never land on the arm.
+TEST(NextAvailableWeaponTest, CyclingFromEveryHandWeaponNeverReturnsArmThrow) {
+    for (WeaponType const start : k_weapon_cycle_order) {
+        EXPECT_NE(nextAvailableWeapon(start, SuitType::k_heavy, 1), WeaponType::k_arm_throw);
+        EXPECT_NE(nextAvailableWeapon(start, SuitType::k_heavy, -1), WeaponType::k_arm_throw);
+    }
 }
 
 }  // namespace
