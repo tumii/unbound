@@ -157,31 +157,31 @@ class GameServer {
     // while that agent is dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
-    // Number of present players the server has on `team_id`.
-    // present = a body in the world whose team_id == `team_id` (humans alive,
-    // bots alive) plus every id on the ladder (queue()) with teamOf(id) ==
-    // `team_id` and no body (a dead human awaiting respawn). Disconnected ids
-    // are absent even though m_teams still remembers them. Spectators are on
-    // no numbered team. Pure query.
+    /// \brief Number of present players the server has on `team_id`.
+    /// \detail present = a body in the world whose team_id == `team_id` (humans
+    ///   alive, bots alive) plus every id on the ladder (queue()) with
+    ///   teamOf(id) == `team_id` and no body (a dead human awaiting respawn).
+    ///   Disconnected ids are absent even though m_teams still remembers
+    ///   them. Spectators are on no numbered team. Pure query.
     [[nodiscard]] std::size_t teamPopulation(std::uint8_t team_id) const;
 
-    // Chooses the team an auto-join lands on.
-    // PRECONDITION: every entry of `reserved` is in [1, team_count] (teams
-    // promised to joiners that have no id yet).
-    // Over teams 1..team_count: fewest (teamPopulation(t) + occurrences of t
-    // in `reserved`); tie -> lowest teamScores()[t]; tie -> among the still-
-    // tied teams in ascending id, the one at index (parity % tied.size()),
-    // after which the parity counter advances by one. Returns 0 when
-    // team_count == 0 (teamless mode) without touching the parity.
-    // Deterministic: the same server state and `reserved` give the same
-    // answer, and consecutive full ties alternate.
+    /// \brief Chooses the team an auto-join lands on.
+    /// \pre every entry of `reserved` is in [1, team_count] (teams promised to
+    ///   joiners that have no id yet).
+    /// \detail Over teams 1..team_count: fewest (teamPopulation(t) +
+    ///   occurrences of t in `reserved`); tie -> lowest teamScores()[t]; tie ->
+    ///   among the still-tied teams in ascending id, the one at index (parity
+    ///   % tied.size()), after which the parity counter advances by one.
+    ///   Returns 0 when team_count == 0 (teamless mode) without touching the
+    ///   parity. Deterministic: the same server state and `reserved` give the
+    ///   same answer, and consecutive full ties alternate.
     [[nodiscard]] std::uint8_t chooseAutoTeam(std::vector<std::uint8_t> const& reserved);
 
-    // assignTeam(agent_id, chooseAutoTeam({})) and returns the team assigned.
-    // Same body-destroying switch semantics as assignTeam; a team the mode
-    // has not got cannot come out of chooseAutoTeam, so the assignment never
-    // fails.
-    std::uint8_t assignAutoTeam(std::uint64_t agent_id);
+    /// \brief assignTeam(agent_id, chooseAutoTeam({})) and returns the team assigned.
+    /// \detail Same body-destroying switch semantics as assignTeam; a team the
+    ///   mode has not got cannot come out of chooseAutoTeam, so the assignment
+    ///   never fails.
+    [[nodiscard]] std::uint8_t assignAutoTeam(std::uint64_t agent_id);
 
     // The map the authoritative world runs on -- read for spawn placement
     // (ground height, spawn zones) between ticks, never mutated.
@@ -243,8 +243,10 @@ class GameServer {
 
     // Per-team accumulated score (index = team_id; index 0 is the FFA/
     // no-team bucket every k_roam/team_count==0 mode scores into -- see
-    // world/game_mode.hpp). Fed from the same event stream stats() consumes.
-    std::array<std::int64_t, k_max_teams> const& teamScores() const { return m_team_scores; }
+    // world/game_mode.hpp). Sized k_max_teams + 1 so every valid team id
+    // [1, k_max_teams] has its own slot alongside bucket 0. Fed from the same
+    // event stream stats() consumes.
+    std::array<std::int64_t, k_max_teams + 1> const& teamScores() const { return m_team_scores; }
 
     std::uint32_t roundIndex() const { return m_round_index; }
 
@@ -321,7 +323,7 @@ class GameServer {
     std::deque<ChatLine> m_chat;
     ModeRules m_rules = rulesFor(ModeKind::k_roam);
     std::int64_t m_phase_ticks = 0;  // ticks elapsed in the CURRENT phase
-    std::array<std::int64_t, k_max_teams> m_team_scores{};
+    std::array<std::int64_t, k_max_teams + 1> m_team_scores{};
     std::uint32_t m_round_index = 0;
 
     // --- Round/queue algorithm over the data above (round-based modes only) ---

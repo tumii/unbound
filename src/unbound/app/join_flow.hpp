@@ -32,8 +32,8 @@ struct JoinFunnel {
     bool loadout_confirmed = false;
     bool has_body = false;
     bool watching = false;  // deliberate spectate, distinct from the entry state
-    bool auto_pending =
-        false;  // an auto-join was requested and the server's team has not arrived yet
+    /// \brief An auto-join was requested and the server's team has not arrived yet.
+    bool auto_pending = false;
 };
 
 // Whether `team_id` is a team a player may actually be PLAYED on under this
@@ -79,22 +79,22 @@ struct JoinFunnel {
     return true;
 }
 
-// Asks for an auto-join: no team is picked locally, the funnel waits at the
-// team step for the server's answer. Sets auto_pending, clears watching.
-// Leaves an already-picked team in place until the answer arrives
-// (adoptServerTeam then switches, destroying the body like any switch).
-// No-op on the stage.
+/// \brief Asks for an auto-join: no team is picked locally, the funnel waits
+///   at the team step for the server's answer.
+/// \detail Sets auto_pending, clears watching. Leaves an already-picked team
+///   in place until the answer arrives (adoptServerTeam then switches,
+///   destroying the body like any switch). No-op on the stage.
 inline void requestAutoTeam(JoinFunnel* funnel) {
     funnel->auto_pending = true;
     funnel->watching = false;
 }
 
-// Adopts the server's team for a pending auto-join. Only when auto_pending
-// and teamPlayable(server_team, funnel->team_count): calls
-// pickTeam(funnel, server_team), clears auto_pending, returns true. Otherwise
-// changes nothing and returns false -- a stale spectator sentinel, team 0 in
-// a team mode, or an answer that has not arrived yet never advances the
-// funnel.
+/// \brief Adopts the server's team for a pending auto-join.
+/// \detail Only when auto_pending and teamPlayable(server_team,
+///   funnel->team_count): calls pickTeam(funnel, server_team), clears
+///   auto_pending, returns true. Otherwise changes nothing and returns false
+///   -- a stale spectator sentinel, team 0 in a team mode, or an answer that
+///   has not arrived yet never advances the funnel.
 [[nodiscard]] inline bool adoptServerTeam(JoinFunnel* funnel, std::uint8_t server_team) {
     if (!funnel->auto_pending || !teamPlayable(server_team, funnel->team_count)) return false;
     bool const picked = pickTeam(funnel, server_team);

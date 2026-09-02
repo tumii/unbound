@@ -109,7 +109,8 @@ struct TeamRequest {
     std::uint64_t request_id = 0;
     std::uint8_t team_id = 0;  // 0 = no team (FFA); ignored when spectate or auto_pick is set
     bool spectate = false;     // a distinct request, never a team number
-    bool auto_pick = false;    // let the server choose; exclusive with spectate
+    /// \brief Let the server choose the team; exclusive with spectate.
+    bool auto_pick = false;
 };
 
 // Sent from the main thread to the session thread when the player sends a chat
@@ -156,7 +157,7 @@ struct MatchViewState {
     // Remaining time in the current phase; 0 when no clock is running (roam,
     // or a phase with neither a score nor a time limit).
     std::int64_t phase_remaining_ns = 0;
-    std::array<std::int64_t, k_max_teams> team_scores{};
+    std::array<std::int64_t, k_max_teams + 1> team_scores{};  // see MatchStateData::team_scores
     std::uint32_t round_index = 0;
     std::uint8_t team_count = 0;
     // The ladder, front first (GameServer::queue): the first `team_count`
@@ -199,10 +200,11 @@ struct LocalPlayerView {
     // has no `state.timestamp` (default-constructed), so anything timed off
     // that field instead would freeze at 0.
     TickPoint world_tick = tickFromNanos(0);
-    // The team the server has this player on right now (k_spectator_team
-    // while watching or unspawned in a ladder mode) -- valid without a body,
-    // unlike `state.team_id`. Published by all three thread mains every
-    // frame from their own session_team.
+    /// \brief The team the server has this player on right now
+    ///   (k_spectator_team while watching or unspawned in a ladder mode) --
+    ///   valid without a body, unlike `state.team_id`.
+    /// \detail Published by all three thread mains every frame from their own
+    ///   session_team.
     std::uint8_t server_team = 0;
 };
 

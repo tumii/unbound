@@ -448,13 +448,13 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     }
     // Kill-scoring modes bank every non-suicide kill into the KILLER's team;
     // a teamless mode (team_count == 0, e.g. arena) lands them all in bucket 0,
-    // the shared FFA tally. A spectator can never be a killer, so its sentinel
-    // team never indexes the table.
+    // the shared FFA tally. A spectator can never be a killer, and every real
+    // team id is in [1, k_max_teams], which m_team_scores has a slot for.
     if (m_rules.scoring == ScoringKind::k_kills) {
         for (DeathEvent const& e : events.deaths) {
             if (e.killer == e.victim) continue;
             std::uint8_t const team = teamOf(e.killer);
-            if (team < m_team_scores.size()) m_team_scores[team] += 1;
+            m_team_scores[team] += 1;
         }
     }
     // Round-based elimination: an entrant that dies inside a live round is out
@@ -539,7 +539,7 @@ void GameServer::endRoundIfDecided() {
     // double knockout) is a draw and scores nothing.
     std::uint64_t const winner = survivors.size() == 1 ? survivors.front() : 0;
     std::uint8_t const winner_team = winner != 0 ? teamOf(winner) : 0;
-    if (winner_team != 0 && winner_team < m_team_scores.size()) m_team_scores[winner_team] += 1;
+    if (winner_team != 0) m_team_scores[winner_team] += 1;
     ++m_round_index;
     m_match_events.push_back(
         MatchEventData{MatchEventKind::k_round_end, m_round_index, winner, 0, winner_team});
