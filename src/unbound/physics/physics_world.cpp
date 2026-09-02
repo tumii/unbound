@@ -999,9 +999,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     bool structure_supported_out = false;
     bool wall_supported_out = false;
     Vec3<double> attach_normal_out{};
-    // The grip's exerted acceleration this tick, for the energy block below --
-    // zero unless the grip brake below actually engaged.
+    // The grip's dissipation this tick (friction, not billed -- see the energy
+    // block below) and its funded normal load (billed), zero unless the grip
+    // brake below actually engaged.
     Acceleration grip_exerted = 0.0 * (m / (s * s));
+    Acceleration grip_effective_load = 0.0 * (m / (s * s));
     if (!(attach_refused && !grab_committed)) {
         // A region boundary is vertical: a floor underfoot wins, so at most one
         // of the two latches is ever set.
@@ -1025,8 +1027,21 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
                 // was_active) is not `riding`, so the grip starts the tick after
                 // the impact.
                 if (riding && !movement_key_held && prev.energy > 0) {
+                    // Funding: the pool pays for the load it bears, one tick
+                    // ahead. At prev.energy == 0 the gate above already skips
+                    // this; a pool only regen can fund still funds a
+                    // proportionally weak hold instead of an on/off stutter.
                     Acceleration const normal_load = gripNormalLoad(required_pull);
-                    new_v = applyGripBrake(new_v, face1.normal, normal_load, &grip_exerted);
+                    double const cost_per_tick =
+                        suit.energyDrainPerSecond() * dt_seconds *
+                        (normal_load / k_gravity).numerical_value_in(mp_units::one) *
+                        k_attach_grip_cost_factor;
+                    double const funded =
+                        cost_per_tick > 0.0
+                            ? std::min(1.0, static_cast<double>(prev.energy) / cost_per_tick)
+                            : 1.0;
+                    grip_effective_load = normal_load * funded;
+                    new_v = applyGripBrake(new_v, face1.normal, grip_effective_load, &grip_exerted);
                 }
                 if (face1.kind == SupportedFaceKind::k_structure) {
                     structure_supported_out = true;
@@ -1064,7 +1079,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // milli-energy so a sub-unit tick can't truncate to a free hold.
         double const edge_hold_ratio =
             (edge_hold_exerted / k_gravity).numerical_value_in(mp_units::one);
-        double const grip_ratio = (grip_exerted / k_gravity).numerical_value_in(mp_units::one);
+        // Drain the funded load, not the dissipation: the dissipation (up to
+        // ~58 g on a 16 m/s impact) is friction, not thrust, and charging it
+        // would empty a Light pool in seven ticks.
+        double const grip_ratio =
+            (grip_effective_load / k_gravity).numerical_value_in(mp_units::one);
         new_edge_hold_millis += static_cast<std::int32_t>(std::llround(
             suit.energyDrainPerSecond() *
             (edge_hold_ratio * k_edge_hold_cost_factor + grip_ratio * k_attach_grip_cost_factor) *
