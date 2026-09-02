@@ -1165,6 +1165,15 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
     }
 
+    // The arm: an independent second launcher (PLAN-arm-weapon) -- spins up on
+    // a throw_held press and launches on release once fully charged, per
+    // stepArm, so a hand weapon fired via the block above never pauses while
+    // the arm charges/throws.
+    NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
+    ArmTick const arm_tick =
+        stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held, k_arm_spinup_ns,
+                ArmThrow::fireCooldown(), tick_dt);
+
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
     // Identity/bookkeeping the physics never touches but that must survive
@@ -1195,6 +1204,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.weapon_cooldown_remaining = new_cooldowns;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
+    out.arm_charge_ns = arm_tick.charge;
+    out.arm_cooldown_remaining = arm_tick.cooldown;
+    out.arm_item = prev.arm_item;
+    out.throw_requested_this_tick = arm_tick.launch;
     out.attach_refused = attach_refused;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     out.debug.movement_accel = toVec3d(movement_accel);
