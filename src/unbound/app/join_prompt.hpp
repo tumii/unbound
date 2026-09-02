@@ -19,6 +19,7 @@ inline constexpr char const* k_play_key_hint = "F1";
 inline constexpr char const* k_spectate_key_hint = "F8";
 inline constexpr char const* k_suit_keys_hint = "1/2/3";
 inline constexpr char const* k_spawn_confirm_key_hint = "Enter";
+inline constexpr char const* k_auto_team_key_hint = "F5";
 
 // How loud the prompt reads: an unfinished step demands action, spectating is a
 // legitimate resting state. The colour per tone lives with the other shared
@@ -62,7 +63,7 @@ inline constexpr char const* k_spawn_zone_refusal_text =
                               1,
                               "CHOOSE YOUR TEAM",
                               has_teams ? k_team_keys_hint : k_play_key_hint,
-                              has_teams ? "or click a team in the Loadout panel"
+                              has_teams ? "or click a team in the Loadout panel, F5 auto-joins"
                                         : "or click Play in the Loadout panel",
                               k_spectate_key_hint,
                               "watch instead",
