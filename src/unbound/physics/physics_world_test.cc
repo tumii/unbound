@@ -955,17 +955,29 @@ double rideSpeedDelta(bool move_left, bool move_right) {
 
 }  // namespace
 
-TEST(WallRideSteeringTest, NoDirectionRidesOnTheFullAlongFaceGravity) {
-    // A plumb face puts all of gravity in the tangent plane and nothing cancels
-    // it, so an unsteered ride simply picks up fall speed along the wall.
-    double const delta_none = rideSpeedDelta(false, false);
-    EXPECT_GT(delta_none, 0.0);
-    // It is genuinely gravity-driven, not a trickle: 0.3 s of falling on top of
-    // 9 m/s of lateral ride, less the ski friction and drag paid on the way.
-    double const g = k_gravity.numerical_value_in(mm / (s * s));
-    double const fall = g * 30 * k_physics_tick.numerical_value_in(s);
-    double const free_ride = std::sqrt(9000.0 * 9000.0 + fall * fall) - 9000.0;
-    EXPECT_NEAR(delta_none, free_ride, 0.35 * free_ride);
+// A plumb face's grip contact -- Coulomb friction off the clamp's preload, plus
+// a quadratic drag term -- brakes an unsteered, non-jetting, energy-funded ride
+// to a park instead of letting it pick up fall speed: S1 of PLAN-attach-contact
+// (park from 3 m/s).
+TEST(WallRideSteeringTest, NoDirectionRideParksOnAPlumbWall) {
+    GameMap const map = makeWallMap();
+    PlayerState a = attachedWallRider(3000.0);
+    PlayerInputState in;
+    in.ski_key_held = true;
+    in.view_yaw = k_yaw_plus_y_wall;
+    Millimeters const y0 = a.position.y.numerical_value_in(mm);
+    Millimeters const z0 = a.position.z.numerical_value_in(mm);
+    std::int32_t const energy0 = a.energy;
+    for (int t = 0; t < 100; ++t) {
+        in.timestamp = a.timestamp;
+        a = step(a, in, map, LightSuit{}, freeHeading());
+        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
+    }
+    EXPECT_LT(rideSpeedMmS(a), 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
+    double const travelled_mm = std::abs(a.position.y.numerical_value_in(mm) - y0) +
+                                std::abs(a.position.z.numerical_value_in(mm) - z0);
+    EXPECT_LT(travelled_mm, 1500.0);
+    EXPECT_LT(a.energy, energy0);
 }
 
 // The spec's central example, now reachable: forward/back alone (no left/
@@ -1001,8 +1013,14 @@ TEST(WallRideSteeringTest, RightKeyAnglesDownTheFaceAndGainsMoreSpeed) {
     EXPECT_GT(rideSpeedDelta(false, true), rideSpeedDelta(false, false));
 }
 
-TEST(WallRideSteeringTest, LeftKeyAnglesUpTheFaceAndGainsLessSpeed) {
-    EXPECT_LT(rideSpeedDelta(true, false), rideSpeedDelta(false, false));
+// Up-angled steering costs relatively less speed than down-angled steering
+// (gravity works against the climb, for it on the way down). The no-key
+// baseline no longer sits between the two as a mild gravity-driven gain -- with
+// full energy it now parks under the grip brake (NoDirectionRideParksOnAPlumbWall),
+// a far larger deceleration than the edge-hold-capped climb -- so the
+// meaningful ordering is directly between the two steered lines.
+TEST(WallRideSteeringTest, LeftKeyAnglesUpTheFaceAndGainsLessSpeedThanRight) {
+    EXPECT_LT(rideSpeedDelta(true, false), rideSpeedDelta(false, true));
 }
 
 // The carve (skiSteerAccel) is perpendicular to velocity by construction and
