@@ -30,6 +30,7 @@ enum class InputAction : std::uint8_t {
     k_up_jump,
     k_up_jump_jet,
     k_fire,
+    k_throw,
     k_weapon_1,
     k_weapon_2,
     k_weapon_3,
@@ -105,10 +106,13 @@ struct MouseLookAngles {
 ///   itself the frame the ego stops being attached (`k_toggle`). `desired_weapon` follows a slot
 ///   key's rising edge, `k_weapon_next`/`k_weapon_prev` cycling to the next weapon
 ///   `ego.suit_type` can carry, `k_weapon_last` recalling the weapon equipped just before the most
-///   recent change to `ego.current_weapon`, and otherwise equals `ego.current_weapon`. `aim_target`
-///   rounds `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are `view`
-///   quantized the same way the SDL sampler used to. Pure with respect to its arguments and its own
-///   state; never reads devices, clocks or config.
+///   recent change to `ego.current_weapon`, and otherwise equals `ego.current_weapon`. `throw_held`
+///   is `levels[k_throw]` passed straight through, with no edge of its own: the arm's charge/
+///   cooldown state (PlayerState, see physics_world.hpp's stepArm) is the edge detector, so this
+///   is unaffected by `reset()` -- a still-held throw key reads `throw_held == true` on the very
+///   next `map()` after a `reset()`. `aim_target` rounds `aim_world_target` to the nearest
+///   millimetre; `view_yaw`/`view_pitch` are `view` quantized the same way the SDL sampler used to.
+///   Pure with respect to its arguments and its own state; never reads devices, clocks or config.
 class KeyMapper {
    public:
     [[nodiscard]] PlayerInputState map(ActionLevels const& levels, EgoContext const& ego,

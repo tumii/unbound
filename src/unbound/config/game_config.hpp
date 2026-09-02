@@ -170,6 +170,10 @@ struct GameConfig {
     Binding bind_up_jump{"Up", "Left Ctrl"};
     Binding bind_up_jump_jet{"", ""};
     Binding bind_fire{"Mouse Left", ""};
+    // The arm's throw (PLAN-arm-weapon): spins up on press, launches a
+    // grenade on release once fully charged. Independent of bind_fire -- the
+    // hand weapon keeps firing while the arm charges/throws.
+    Binding bind_throw{"F", ""};
     // Toggles first <-> third live, mid-life (no respawn); from side it enters
     // the last-used of the two (default third). 3D + local play only.
     Binding bind_toggle_view{"Z", ""};
