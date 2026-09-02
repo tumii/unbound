@@ -59,6 +59,24 @@ TEST(JoinPromptTest, KeyHintsComeFromTheOneKeyList) {
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).keys, k_suit_keys_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_spawn, true).keys, k_spawn_confirm_key_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_watching, false).keys, k_play_key_hint);
+
+    // F5 auto-join is named on the team step's action line, from the same
+    // constant the picker's own "Auto (F5)" button reads.
+    EXPECT_NE(
+        std::string(joinPromptFor(JoinStage::k_pick_team, true).action).find(k_auto_team_key_hint),
+        std::string::npos);
+}
+
+// F5 only makes sense where there is more than one team to land on: the
+// team-step prompt names it in team modes, and says nothing about it in a
+// teamless one, where F1 is play.
+TEST(JoinPromptTest, TeamStepNamesF5AutoJoinOnlyInTeamModes) {
+    EXPECT_NE(
+        std::string(joinPromptFor(JoinStage::k_pick_team, true).action).find(k_auto_team_key_hint),
+        std::string::npos);
+    EXPECT_EQ(
+        std::string(joinPromptFor(JoinStage::k_pick_team, false).action).find(k_auto_team_key_hint),
+        std::string::npos);
 }
 
 // Only the team step offers a second way out (spectate); the later steps do
