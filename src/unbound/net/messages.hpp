@@ -70,11 +70,12 @@ enum class JoinRefusalReason : std::uint8_t {
     k_server_full = 1,  // max_players reached
 };
 
-// A client's requested spawn: which suit, and where on the (shared, uniform)
-// plane. The server owns the actual spawn -- it resolves the ground height and
-// assigns the agent id -- so this only carries intent.
+// A client's requested spawn: which loadout (suit + per-slot weapons), and where on the
+// (shared, uniform) plane. The server owns the actual spawn -- it validates the loadout
+// (loadout.hpp's validateLoadout, falling back to defaultLoadout on a rejected one), resolves
+// the ground height, and assigns the agent id -- so this only carries intent.
 struct SpawnRequestData {
-    SuitType suit = SuitType::k_light;
+    Loadout loadout;
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
 };

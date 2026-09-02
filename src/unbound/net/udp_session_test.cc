@@ -43,9 +43,10 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
                       makeAgent(6000.0, 5000.0, 1)};           // one bot
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);  // id assigned server-side
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -64,8 +65,8 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
                 if (!spawn_requested) {  // connected -> ask to spawn
-                    client_link->send(
-                        encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 3000, 0}));
+                    client_link->send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(SuitType::k_light), 3000, 0}));
                     spawn_requested = true;
                 }
             } else {  // spawned
@@ -141,9 +142,10 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -185,7 +187,8 @@ TEST(UdpSessionTest, ReliableSubStreamCarriesJoinMessages) {
         }
         if (connected && !queued) {
             client_stream.send(encodePlayerInfo(info));
-            client_stream.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_medium, 2000, 0}));
+            client_stream.send(
+                encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 2000, 0}));
             queued = true;
         }
         for (std::vector<std::byte>& out : client_stream.drainOutgoing(now_ticks++)) {
@@ -220,8 +223,8 @@ TEST(UdpSessionTest, HostReAcceptsAReconnectingClientOnANewPort) {
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
-        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
-        512, 5);
+        map, initial, &*host_link,
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 512, 5);
 
     // First client latches onto the host.
     auto pump_until_welcome = [&](UdpChannel& link) {
@@ -273,8 +276,8 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
-        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
-        256, 5);
+        map, initial, &*host_link,
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.configureServerInfo("queryable", "flatmap", 8, /*local_player_is_playing=*/true);
     host_link->setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                                  [&host] { return encodeServerInfo(host.serverInfo()); });
@@ -349,8 +352,9 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
-        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
-        256, 1);  // snapshot every tick, so the legit client hears constantly
+        map, initial, &*host_link,
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256,
+        1);  // snapshot every tick, so the legit client hears constantly
 
     // Legit client latches via Hello.
     bool welcomed = false;
@@ -370,7 +374,8 @@ TEST(UdpSessionTest, StrangerDatagramsCannotStealTheSession) {
     // steal the snapshot stream.
     int snapshots_after_attack = 0;
     for (int t = 0; t < 200; ++t) {
-        attacker_link->send(encodeSpawnRequest(SpawnRequestData{SuitType::k_heavy, 0, 0}));
+        attacker_link->send(
+            encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_heavy), 0, 0}));
         attacker_link->send({std::byte{0x7F}, std::byte{0x00}});
         host.poll();
         host.tick();
@@ -412,8 +417,8 @@ TEST(UdpSessionTest, ForgedHelloWithoutTheAdmissionTokenNeverOpensASlot) {
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
-        map, initial, &*host_link, [](SuitType, double x, double y) { return makeAgent(x, y, 0); },
-        256, 5);
+        map, initial, &*host_link,
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     // A bare Hello (no trailing token at all -- exactly what the old, unfixed
     // wire format looked like) and a Hello with a WRONG token: the attacker
@@ -473,9 +478,10 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     GameHost host(
         map, initial, &*host_link,
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         512, 5);
@@ -499,8 +505,9 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
                 std::uint64_t const id = decodeWelcomeAgentId(dg);
                 if (id == k_unspawned_agent_id) {
                     if (spawn_requested[i]) continue;
-                    client_links[i].send(encodeSpawnRequest(SpawnRequestData{
-                        SuitType::k_light, 1000 * static_cast<std::int64_t>(i), 0}));
+                    client_links[i].send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(SuitType::k_light),
+                                         1000 * static_cast<std::int64_t>(i), 0}));
                     spawn_requested[i] = true;
                 } else {
                     ids[i] = id;

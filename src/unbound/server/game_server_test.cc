@@ -39,7 +39,7 @@ PlayerInputState shooterInput(int t) {
     in.move_right = (t / 10) % 2 == 0;
     in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 5) < 2;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
@@ -93,7 +93,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     auto tagged = [](int t, bool fire) {
         PlayerInputState in;
         in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.desired_weapon = WeaponType::k_chaingun;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.fire_held = fire;
         in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
@@ -784,7 +784,7 @@ ModeRules instantDuelRules(std::uint32_t score_limit) {
 bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
                      int max_ticks) {
     PlayerInputState in;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.fire_held = true;
     in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     for (int t = 0; t < max_ticks; ++t) {
@@ -960,7 +960,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     }
     ASSERT_EQ(server.state().phase, MatchPhase::k_live);
     PlayerInputState in;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.fire_held = true;
     in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
