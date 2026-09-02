@@ -50,12 +50,12 @@ WorldInput egoInput(int t, std::size_t agent_count) {
     ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
     ego.move_right = (t / 15) % 2 == 0;
     ego.move_left = (t / 15) % 2 == 1;
-    ego.jet_modifier_held = (t % 4) != 0;
-    ego.ski_key_held = (t / 25) % 2 == 0;
+    ego.jet_held = (t % 4) != 0;
+    ego.ski_held = (t / 25) % 2 == 0;
+    ego.attach_held = ego.ski_held;
     ego.fire_held = (t % 8) < 2;
     ego.desired_weapon = WeaponType::k_chaingun;
     ego.aim_target = Vec3Point<ExactLength>{40000 * mm, 0 * mm, 2000 * mm};
-    ego.dash_double_tap_window = 250'000'000 * ns;
 
     WorldInput wi;
     wi.agent_inputs.push_back(ego);

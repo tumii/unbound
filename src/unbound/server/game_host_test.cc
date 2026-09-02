@@ -154,7 +154,6 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         s.desired_weapon = WeaponType::k_chaingun;
         s.fire_held = fire;
         s.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
-        s.dash_double_tap_window = 250'000'000 * ns;
         return s;
     };
     // A lone click at k=1, surrounded by held-false -- and delivered as a batch.

@@ -67,12 +67,8 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.edge_hold_drain_millis);
     sig.push_back(p.jetting ? 1 : 0);
     sig.push_back(p.skiing ? 1 : 0);
-    sig.push_back(p.prev_jump_held ? 1 : 0);
-    sig.push_back(p.prev_jet_held ? 1 : 0);
-    appendOptTick(sig, p.last_jet_press);
     sig.push_back(static_cast<std::int64_t>(p.current_weapon));
     for (NanosecondI64 const& c : p.weapon_cooldown_remaining) sig.push_back(toNanos(c));
-    sig.push_back(p.prev_fire_held ? 1 : 0);
     sig.push_back(p.fire_requested_this_tick ? 1 : 0);
     sig.push_back(static_cast<std::int64_t>(p.fired_weapon));
 }
@@ -125,13 +121,9 @@ PlayerState makeAgentAlpha() {
     p.edge_hold_drain_millis = 734;
     p.jetting = false;
     p.skiing = true;
-    p.prev_jump_held = true;
-    p.prev_jet_held = true;
-    p.last_jet_press = tickFromNanos(1'050'000'000);  // present branch
     p.current_weapon = WeaponType::k_grenade_launcher;
     p.weapon_cooldown_remaining[0] = 10'000'000 * ns;
     p.weapon_cooldown_remaining[2] = 250'000'000 * ns;
-    p.prev_fire_held = true;
     p.fire_requested_this_tick = true;
     p.fired_weapon = WeaponType::k_chaingun;
     return p;
@@ -148,8 +140,7 @@ PlayerState makeAgentBeta() {
     // The other attachment latch, so a round trip has to carry both apart.
     p.wall_supported = true;
     p.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    p.last_damage = std::nullopt;     // absent branch
-    p.last_jet_press = std::nullopt;  // absent branch
+    p.last_damage = std::nullopt;  // absent branch
     p.current_weapon = WeaponType::k_melee;
     return p;
 }
@@ -279,11 +270,16 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.timestamp = tickFromNanos(990'000'000);
     ego.move_right = true;
     ego.move_forward = true;  // free-heading second axis
-    ego.jet_modifier_held = true;
+    ego.jet_held = true;
+    ego.thrust_z = -1;
+    ego.jump_pressed = true;
+    ego.ski_held = true;
+    ego.attach_held = true;
+    ego.dash_pressed = true;
     ego.fire_held = true;
+    ego.fire_pressed = true;
     ego.desired_weapon = WeaponType::k_mortar;
     ego.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
-    ego.dash_double_tap_window = 250'000'000 * ns;
     ego.view_yaw = 40000;    // arbitrary heading past the half circle
     ego.view_pitch = -5000;  // arbitrary negative (downward) pitch
     original.agent_inputs.push_back(ego);
@@ -301,15 +297,18 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.move_right, b.move_right);
         EXPECT_EQ(a.move_forward, b.move_forward);
         EXPECT_EQ(a.move_back, b.move_back);
-        EXPECT_EQ(a.jump_key_held, b.jump_key_held);
-        EXPECT_EQ(a.ski_key_held, b.ski_key_held);
-        EXPECT_EQ(a.jet_modifier_held, b.jet_modifier_held);
+        EXPECT_EQ(a.jet_held, b.jet_held);
+        EXPECT_EQ(a.thrust_z, b.thrust_z);
+        EXPECT_EQ(a.jump_pressed, b.jump_pressed);
+        EXPECT_EQ(a.ski_held, b.ski_held);
+        EXPECT_EQ(a.attach_held, b.attach_held);
+        EXPECT_EQ(a.dash_pressed, b.dash_pressed);
         EXPECT_EQ(a.fire_held, b.fire_held);
+        EXPECT_EQ(a.fire_pressed, b.fire_pressed);
         EXPECT_EQ(a.desired_weapon, b.desired_weapon);
         EXPECT_EQ(toMillimeters(a.aim_target.x), toMillimeters(b.aim_target.x));
         EXPECT_EQ(toMillimeters(a.aim_target.y), toMillimeters(b.aim_target.y));
         EXPECT_EQ(toMillimeters(a.aim_target.z), toMillimeters(b.aim_target.z));
-        EXPECT_EQ(toNanos(a.dash_double_tap_window), toNanos(b.dash_double_tap_window));
         EXPECT_EQ(a.view_yaw, b.view_yaw);
         EXPECT_EQ(a.view_pitch, b.view_pitch);
     }
@@ -348,8 +347,8 @@ TEST(SerializationTest, OutOfRangeEnumByteThrows) {
     PlayerInputState in;
     in.desired_weapon = WeaponType::k_chaingun;
     std::vector<std::byte> bytes = serializePlayerInput(in);
-    ASSERT_GE(bytes.size(), 13u);
-    bytes[bytes.size() - 13] = std::byte{0xEE};  // desired_weapon -> garbage
+    ASSERT_GE(bytes.size(), 5u);
+    bytes[bytes.size() - 5] = std::byte{0xEE};  // desired_weapon -> garbage
     EXPECT_THROW(deserializePlayerInput(bytes), std::runtime_error);
 }
 

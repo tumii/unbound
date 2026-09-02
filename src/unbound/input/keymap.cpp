@@ -1,0 +1,148 @@
+#include "src/unbound/input/keymap.hpp"
+
+#include <cmath>
+
+#include "src/unbound/core/angle.hpp"
+
+namespace unbound {
+
+namespace {
+
+double axisValue(bool positive, bool negative) {
+    if (positive && !negative) return 1.0;
+    if (negative && !positive) return -1.0;
+    return 0.0;
+}
+
+bool risingEdge(bool level, bool prev_level) { return level && !prev_level; }
+
+}  // namespace
+
+PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& ego,
+                                KeymapSettings const& settings, TickPoint now,
+                                Vec3d const& aim_world_target, MouseLookAngles const& view) {
+    auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
+
+    bool const can_jump = ego.has_body && (ego.grounded || ego.attached);
+    bool const up = at(InputAction::k_up) || at(InputAction::k_up_jump) ||
+                    (at(InputAction::k_up_jump_jet) && !can_jump);
+    bool const down = at(InputAction::k_down) || at(InputAction::k_ski_down);
+    bool const jump = at(InputAction::k_jump) || at(InputAction::k_up_jump) ||
+                      (at(InputAction::k_up_jump_jet) && can_jump);
+    bool const ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
+    bool const jet = at(InputAction::k_jet) || (at(InputAction::k_up_jump_jet) && !can_jump);
+    bool const attach_key = at(InputAction::k_attach);
+
+    PlayerInputState out;
+    out.move_left = at(InputAction::k_move_left);
+    out.move_right = at(InputAction::k_move_right);
+    out.move_forward = at(InputAction::k_move_forward);
+    out.move_back = at(InputAction::k_move_back);
+
+    out.jet_held = jet;
+    std::int8_t thrust_z = 0;
+    if (up) thrust_z += 1;
+    if (down && settings.jet_down_enabled) thrust_z -= 1;
+    out.thrust_z = thrust_z;
+
+    out.jump_pressed = risingEdge(jump, m_prev_jump);
+    out.ski_held = ski;
+
+    double const dir_x = axisValue(out.move_right, out.move_left);
+    double const dir_f = axisValue(out.move_forward, out.move_back);
+    double const cos_yaw = std::cos(view.yaw_radians);
+    double const sin_yaw = std::sin(view.yaw_radians);
+    double const move_world_x = cos_yaw * dir_f + sin_yaw * dir_x;
+    double const move_world_y = sin_yaw * dir_f - cos_yaw * dir_x;
+    bool const facing_engage =
+        settings.attach_with_direction && ego.facing_face_normal.has_value() &&
+        (-(ego.facing_face_normal->x) * move_world_x - (ego.facing_face_normal->y) * move_world_y >
+         0.0);
+    bool const engage = attach_key || (settings.attach_with_ski && ski) || facing_engage;
+    if (settings.attach_mode == AttachMode::k_hold) {
+        out.attach_held = engage;
+    } else {
+        if (risingEdge(engage, m_prev_engage)) m_attach_toggled = !m_attach_toggled;
+        if (ego.has_body && !ego.attached && m_prev_attached) m_attach_toggled = false;
+        out.attach_held = m_attach_toggled;
+    }
+
+    bool const jet_rising = risingEdge(jet, m_prev_jet);
+    out.dash_pressed = false;
+    if (jet_rising) {
+        if (m_last_jet_rise.has_value() &&
+            now - *m_last_jet_rise <= settings.dash_double_tap_window) {
+            out.dash_pressed = true;
+        }
+        m_last_jet_rise = now;
+    }
+
+    out.fire_held = at(InputAction::k_fire);
+    out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
+
+    if (m_seen_ego_weapon && ego.current_weapon != m_prev_ego_weapon) {
+        m_last_weapon = m_prev_ego_weapon;
+    }
+    m_prev_ego_weapon = ego.current_weapon;
+    m_seen_ego_weapon = true;
+
+    bool weapon_event = false;
+    WeaponType desired_weapon = ego.current_weapon;
+    for (std::size_t slot = 0; slot < 5; ++slot) {
+        InputAction const action =
+            static_cast<InputAction>(static_cast<std::size_t>(InputAction::k_weapon_1) + slot);
+        if (risingEdge(levels[static_cast<std::size_t>(action)],
+                       m_prev_levels[static_cast<std::size_t>(action)])) {
+            desired_weapon = weaponForSlot(slot);
+            weapon_event = true;
+        }
+    }
+    if (risingEdge(at(InputAction::k_weapon_next),
+                   m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_next)])) {
+        desired_weapon = nextAvailableWeapon(ego.current_weapon, ego.suit_type, +1);
+        weapon_event = true;
+    }
+    if (risingEdge(at(InputAction::k_weapon_prev),
+                   m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_prev)])) {
+        desired_weapon = nextAvailableWeapon(ego.current_weapon, ego.suit_type, -1);
+        weapon_event = true;
+    }
+    if (risingEdge(at(InputAction::k_weapon_last),
+                   m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_last)])) {
+        desired_weapon = m_last_weapon;
+        weapon_event = true;
+    }
+    out.desired_weapon = weapon_event ? desired_weapon : ego.current_weapon;
+
+    out.timestamp = now;
+    out.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_world_target.x)),
+                                            exactLengthFromMm(std::llround(aim_world_target.y)),
+                                            exactLengthFromMm(std::llround(aim_world_target.z))};
+    out.view_yaw = yawToQuantum(view.yaw_radians);
+    out.view_pitch = pitchToQuantum(view.pitch_radians);
+
+    m_prev_levels = levels;
+    m_prev_jump = jump;
+    m_prev_jet = jet;
+    m_prev_fire = out.fire_held;
+    m_prev_engage = engage;
+    m_prev_attached = ego.attached;
+
+    return out;
+}
+
+void KeyMapper::reset() {
+    m_prev_levels.fill(true);
+    m_prev_jump = true;
+    m_prev_jet = true;
+    m_prev_fire = true;
+    m_prev_engage = true;
+    m_prev_attached = false;
+    m_attach_toggled = false;
+    m_seen_ego_weapon = false;
+    m_prev_ego_weapon = WeaponType::k_melee;
+    m_last_weapon = WeaponType::k_melee;
+    m_last_jet_rise.reset();
+}
+
+}  // namespace unbound

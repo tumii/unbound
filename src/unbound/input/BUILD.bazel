@@ -1,11 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 cc_library(
+    name = "keymap",
+    srcs = ["keymap.cpp"],
+    hdrs = ["keymap.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_library(
     name = "input",
     srcs = ["input_sampler.cpp"],
     hdrs = ["input_sampler.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":keymap",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//third_party/sdl3",

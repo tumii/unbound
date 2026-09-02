@@ -87,18 +87,33 @@ WorldState makeInitialWorld() {
 std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
     std::vector<WorldInput> out;
     out.reserve(ticks);
+    bool prev_jet_held = false;
+    int last_jet_rise_tick = -1'000'000;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState ego;
         ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         ego.move_right = (t / 20) % 2 == 0;
         ego.move_left = (t / 20) % 2 == 1;
-        ego.jump_key_held = (t % 50) == 0;
-        ego.jet_modifier_held = (t % 3) != 0;
-        ego.ski_key_held = (t / 30) % 2 == 0;
+        bool const jump_now = (t % 50) == 0;
+        ego.jump_pressed = jump_now;
+        bool const jet_now = (t % 3) != 0;
+        ego.jet_held = jet_now;
+        bool const jet_rising = jet_now && !prev_jet_held;
+        if (jet_rising) {
+            if (t - last_jet_rise_tick <= 25) ego.dash_pressed = true;
+            last_jet_rise_tick = t;
+        }
+        prev_jet_held = jet_now;
+        ego.ski_held = (t / 30) % 2 == 0;
+        ego.attach_held = ego.ski_held;
+        if (jump_now && !ego.ski_held) {
+            ego.thrust_z = 1;
+        } else if (ego.ski_held && !jump_now) {
+            ego.thrust_z = -1;
+        }
         ego.fire_held = (t % 10) < 3;
         ego.desired_weapon = WeaponType::k_chaingun;
         ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
-        ego.dash_double_tap_window = 250'000'000 * ns;
 
         WorldInput wi;
         wi.agent_inputs.push_back(ego);
@@ -221,6 +236,8 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
 std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_count) {
     std::vector<WorldInput> out;
     out.reserve(ticks);
+    bool prev_jet_held = false;
+    int last_jet_rise_tick = -1'000'000;
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState ego;
         ego.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
@@ -232,10 +249,23 @@ std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_co
         ego.move_left = (t / 15) % 2 == 1;
         ego.view_yaw = static_cast<std::uint16_t>((t * 907) & 0xFFFF);  // wraps modularly
         ego.view_pitch = static_cast<std::int16_t>((t % 5) * 1000);     // must not affect movement
-        ego.jump_key_held = (t % 50) == 0;
-        ego.jet_modifier_held = (t % 3) != 0;
-        ego.ski_key_held = (t / 30) % 2 == 0;
-        ego.dash_double_tap_window = 250'000'000 * ns;
+        bool const jump_now = (t % 50) == 0;
+        ego.jump_pressed = jump_now;
+        bool const jet_now = (t % 3) != 0;
+        ego.jet_held = jet_now;
+        bool const jet_rising = jet_now && !prev_jet_held;
+        if (jet_rising) {
+            if (t - last_jet_rise_tick <= 25) ego.dash_pressed = true;
+            last_jet_rise_tick = t;
+        }
+        prev_jet_held = jet_now;
+        ego.ski_held = (t / 30) % 2 == 0;
+        ego.attach_held = ego.ski_held;
+        if (jump_now && !ego.ski_held) {
+            ego.thrust_z = 1;
+        } else if (ego.ski_held && !jump_now) {
+            ego.thrust_z = -1;
+        }
 
         WorldInput wi;
         wi.agent_inputs.push_back(ego);

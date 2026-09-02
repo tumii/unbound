@@ -459,7 +459,8 @@ TEST(StepTest, SkiingWithoutDirectionDoesNotStickViaStiction) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
-    input.ski_key_held = true;  // omnidirectional: no movement key held
+    input.ski_held = true;  // omnidirectional: no movement key held
+    input.attach_held = true;
 
     for (int i = 0; i < 300; ++i) {
         state = step(state, input, map, LightSuit{});
@@ -494,7 +495,8 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     state.position = Vec3Point<ExactLength>{start_x_mm * mm, 0 * mm,
                                             static_cast<Millimeters>(start_height_m * 1000.0) * mm};
     PlayerInputState input;
-    input.ski_key_held = true;  // omnidirectional: no movement key held
+    input.ski_held = true;  // omnidirectional: no movement key held
+    input.attach_held = true;
 
     Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
 
@@ -525,54 +527,30 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
 }
 
-// --- Dash double-tap window: lives on PlayerInputState (input handling
-// owns it), not as a suit accessor -- step() must actually consult
-// input.dash_double_tap_window, not a hardcoded/suit-derived value. ---
+// --- Dash: the double-tap timing that used to live in step() now lives in
+// the key mapper (input/keymap.hpp), which resolves it to this tick's
+// dash_pressed edge before step() ever sees it -- step() only checks a
+// direction is held and energy covers the cost. ---
 
-TEST(StepTest, DashTriggersOnDoubleTapWithinInputsWindow) {
+TEST(StepTest, DashTriggersOnDashPressedWithDirectionHeld) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // grounded
-    state.timestamp = tickFromNanos(200'000'000);  // 200ms after the first jet press
-    state.last_jet_press = tickFromNanos(0);
-    state.prev_jet_held = false;  // so this tick's jet_modifier_held is a rising edge
 
     PlayerInputState input;
-    input.jet_modifier_held = true;
-    input.move_right = true;                          // a direction must be held too
-    input.dash_double_tap_window = 300'000'000 * ns;  // 300ms -- 200ms elapsed is within it
+    input.jet_held = true;
+    input.dash_pressed = true;
+    input.move_right = true;
 
     PlayerState const next = step(state, input, map, LightSuit{});
 
     EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9);
 }
 
-// Same elapsed time (200ms) as above, but a window too small to cover
-// it -- confirms step() actually reads the input's own field rather than
-// some other (e.g. hardcoded) value, since shrinking just that field is
-// what flips the outcome.
-TEST(StepTest, NoDashWhenElapsedTimeExceedsInputsOwnWindow) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState state;
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.timestamp = tickFromNanos(200'000'000);
-    state.last_jet_press = tickFromNanos(0);
-    state.prev_jet_held = false;
-
-    PlayerInputState input;
-    input.jet_modifier_held = true;
-    input.move_right = true;
-    input.dash_double_tap_window = 50'000'000 * ns;  // 50ms -- the 200ms elapsed exceeds this
-
-    PlayerState const next = step(state, input, map, LightSuit{});
-
-    EXPECT_LT(next.velocity.x, LightSuit::dashImpulse() * 0.5);
-}
-
 // --- Weapon switching/cooldown/firing: step() owns all of this (not
 // main.cpp's render loop), so render frame rate can never affect it --
 // see suit.hpp's weaponAvailableForSuit and PlayerState's
-// current_weapon/weapon_cooldown_remaining/prev_fire_held/
+// current_weapon/weapon_cooldown_remaining/
 // fire_requested_this_tick fields. ---
 
 TEST(WeaponSwitchTest, SwitchesToDesiredWeaponWhenAvailableForSuit) {
@@ -631,12 +609,11 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
 // this guards against), holding the mouse down would fire it every
 // single tick, indistinguishable from an automatic weapon. It must only
 // fire once per press.
-TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
+TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.current_weapon = WeaponType::k_melee;
-    ASSERT_FALSE(state.prev_fire_held);
 
     PlayerInputState input;
     input.fire_held = true;
@@ -648,31 +625,32 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnlyOnceWhileHeldContinuously) {
         if (state.fire_requested_this_tick) ++fire_count;
     }
 
-    EXPECT_EQ(fire_count, 1);
+    EXPECT_EQ(fire_count, 0);
 }
 
-// Releasing and re-pressing produces a second rising edge, so a second
-// shot is allowed -- confirms the gate tracks fire_held's edge, not just
-// "never fire again after the first shot ever".
-TEST(WeaponFireTest, SemiAutoWeaponFiresAgainOnNextRisingEdge) {
+// The rising-edge decision itself now lives in the key mapper
+// (input/keymap.hpp); step() only consumes the resulting fire_pressed edge,
+// so re-pressing it (fire_pressed true again after a false tick) fires
+// again.
+TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.current_weapon = WeaponType::k_melee;
 
-    PlayerInputState held_input;
-    held_input.fire_held = true;
-    held_input.desired_weapon = WeaponType::k_melee;
-    state = step(state, held_input, map, LightSuit{});
+    PlayerInputState pressed_input;
+    pressed_input.fire_held = true;
+    pressed_input.fire_pressed = true;
+    pressed_input.desired_weapon = WeaponType::k_melee;
+    state = step(state, pressed_input, map, LightSuit{});
     ASSERT_TRUE(state.fire_requested_this_tick);
 
-    PlayerInputState released_input;
-    released_input.fire_held = false;
-    released_input.desired_weapon = WeaponType::k_melee;
-    state = step(state, released_input, map, LightSuit{});
+    PlayerInputState held_input = pressed_input;
+    held_input.fire_pressed = false;
+    state = step(state, held_input, map, LightSuit{});
     ASSERT_FALSE(state.fire_requested_this_tick);
 
-    state = step(state, held_input, map, LightSuit{});
+    state = step(state, pressed_input, map, LightSuit{});
     EXPECT_TRUE(state.fire_requested_this_tick);
 }
 
@@ -940,7 +918,8 @@ double rideSpeedDelta(bool move_left, bool move_right) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_left = move_left;
     in.move_right = move_right;
     in.view_yaw = k_yaw_plus_y_wall;
@@ -963,7 +942,8 @@ TEST(WallRideSteeringTest, NoDirectionRideParksOnAPlumbWall) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(3000.0);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
     Millimeters const y0 = a.position.y.numerical_value_in(mm);
     Millimeters const z0 = a.position.z.numerical_value_in(mm);
@@ -995,7 +975,8 @@ ParkRun parkFromVy(double vy_mm_s, int ticks) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(vy_mm_s);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
     double const y0 = a.position.y.numerical_value_in(mm);
     double const z0 = a.position.z.numerical_value_in(mm);
@@ -1042,7 +1023,8 @@ TEST(WallRideSteeringTest, RestingRideHoldsPositionAndDrainsEnergyEveryTick) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(0.0);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
     double const z0 = a.position.z.numerical_value_in(mm);
     for (int t = 0; t < 100; ++t) {
@@ -1064,7 +1046,8 @@ TEST(WallRideSteeringTest, RestingRideEmptiesThenDrifts) {
     PlayerState a = attachedWallRider(0.0);
     a.energy = 50;  // a small pool, so it drains within the run
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
 
     double const dt = k_physics_tick.numerical_value_in(s);
@@ -1108,7 +1091,8 @@ TEST(WallRideSteeringTest, ZeroEnergyNeverGripsAndFallsUnderTangentialGravity) {
     PlayerState a = attachedWallRider(3000.0);
     a.energy = 0;
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
     double const z0 = a.position.z.numerical_value_in(mm);
     int const ticks = 40;
@@ -1151,7 +1135,8 @@ TEST(WallRideSteeringTest, SubVerticalFaceIsAFreeSkiSlide) {
     a.prev_position = a.position;
     a.energy = LightSuit::energyMax();
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
 
     for (int t = 0; t < 30; ++t) {  // settle onto the ramp
         in.timestamp = a.timestamp;
@@ -1176,7 +1161,8 @@ TEST(WallRideSteeringTest, GripBrakeParkIsDeterministic) {
         GameMap const map = makeWallMap();
         PlayerState a = attachedWallRider(16000.0);
         PlayerInputState in;
-        in.ski_key_held = true;
+        in.ski_held = true;
+        in.attach_held = true;
         in.view_yaw = k_yaw_plus_y_wall;
         for (int t = 0; t < 100; ++t) {
             in.timestamp = a.timestamp;
@@ -1213,7 +1199,8 @@ TEST(WallRideSteeringTest, ForwardKeyAloneHoldsAltitudeOnAVerticalWall) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;  // W only -- no left/right
     in.view_yaw = k_yaw_plus_y_wall;
     Millimeters const z0 = a.position.z.numerical_value_in(mm);
@@ -1255,7 +1242,8 @@ TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(9000.0);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.view_yaw = k_yaw_plus_y_wall;
     for (int t = 0; t < 30; ++t) {  // ride "forward" (no steering key) first
         in.timestamp = a.timestamp;
@@ -1309,7 +1297,8 @@ double terrainCarveSpeedLoss(double vx, std::uint16_t yaw, int ticks) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(vx);
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;  // walk_direction = heading forward => the steer axis
     in.view_yaw = yaw;
     double const speed0 = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
@@ -1326,7 +1315,8 @@ TEST(CarveGuardrailTest, RateLimitCapsPerTickRotationUnderExtremeDemand) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(60000.0);  // 60 m/s: (speed/ref)^2 = 36, a huge carve force
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
 
@@ -1365,7 +1355,8 @@ TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
     GameMap const map = makeFlatTestMap();
     PlayerState a = flatSkier(40000.0);  // 40 m/s, well above the reference
     PlayerInputState in;
-    in.ski_key_held = true;  // skiing, but NO movement/steer key held
+    in.ski_held = true;  // skiing, but NO movement/steer key held
+    in.attach_held = true;
     for (int t = 0; t < 30; ++t) {
         in.timestamp = a.timestamp;
         a = step(a, in, map, LightSuit{}, freeHeading());
@@ -1388,7 +1379,8 @@ TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;  // horizontal ride line
     in.view_yaw = k_yaw_plus_y_wall;
 
@@ -1419,7 +1411,8 @@ int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
     PlayerState a = attachedWallRider(9000.0);
     a.energy = LightSuit::energyMax();
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = move_forward;
     in.move_right = move_right;
     in.view_yaw = k_yaw_plus_y_wall;
@@ -1481,7 +1474,8 @@ TEST(EdgeHoldEnergyTest, PlumbWallHoldDepletesThePoolThenTheRideSinks) {
     PlayerState a = attachedWallRider(9000.0);
     a.energy = 120;  // a small pool, so it empties within the run
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y_wall;
     bool depleted = false;
@@ -1511,7 +1505,8 @@ TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) 
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y_wall;
 
@@ -1544,7 +1539,8 @@ TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     a.energy = 100;
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     for (int t = 0; t < 50; ++t) {
         in.timestamp = a.timestamp;
@@ -1579,8 +1575,9 @@ Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
     PlayerState a = divingWallRider(9000.0, -4000.0);
     a.energy = energy;
     PlayerInputState in;
-    in.ski_key_held = ski;
-    in.jet_modifier_held = jet;
+    in.ski_held = ski;
+    in.attach_held = ski;
+    in.jet_held = jet;
     in.move_forward = true;  // horizontal line
     in.view_yaw = k_yaw_plus_y_wall;
     for (int t = 0; t < ticks; ++t) {
@@ -1610,8 +1607,9 @@ TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
         PlayerState a = divingWallRider(9000.0, -4000.0);
         a.energy = LightSuit::energyMax();
         PlayerInputState in;
-        in.ski_key_held = true;
-        in.jet_modifier_held = jet;
+        in.ski_held = true;
+        in.attach_held = true;
+        in.jet_held = jet;
         in.move_forward = true;
         in.view_yaw = k_yaw_plus_y_wall;
         for (int t = 0; t < ticks; ++t) {
@@ -1643,14 +1641,15 @@ TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
 TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
     GameMap const map = makeWallMap();
     PlayerInputState in;
-    in.ski_key_held = true;
+    in.ski_held = true;
+    in.attach_held = true;
     in.move_forward = true;
     in.view_yaw = k_yaw_plus_y_wall;
     auto one_step = [&](bool jet) {
         PlayerState a = divingWallRider(9000.0, -4000.0);
         a.energy = 0;  // empty: the jetting gate is closed
         PlayerInputState i = in;
-        i.jet_modifier_held = jet;
+        i.jet_held = jet;
         i.timestamp = a.timestamp;
         return step(a, i, map, LightSuit{}, freeHeading());
     };
@@ -1662,27 +1661,28 @@ TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
               no_jet.velocity.y.numerical_value_in(mm / s));
 }
 
-// Reconciliation: holding jump alongside ski + jet routes past the hold into the
-// existing surface-frame thrust branch (not the hold). With view +x, "right" is
-// the tangential -y direction, so the branch thrusts the body along the face --
-// a nonzero along-face speed the hold (no tangential thrust) would never build.
-TEST(JetHoldTest, JumpRoutesToSurfaceThrustManeuverNotTheHold) {
+// Reconciliation: thrust_z == +1 (off the face) routes past the passive hold
+// into the existing surface-frame thrust branch (not the hold) -- see
+// PLAN-keymapping's "Sim mapping": jet_hold requires thrust_z != +1. With
+// view +x, "right" is the tangential -y direction, so the branch thrusts the
+// body along the face (and, since thrust_z is +1, also off it) -- a nonzero
+// along-face speed the hold (no tangential thrust) would never build, visible
+// within the first tick before the outward push has a chance to detach it.
+TEST(JetHoldTest, ThrustZOffFaceRoutesToSurfaceThrustManeuverNotTheHold) {
     GameMap const map = makeWallMap();
     PlayerState a = attachedWallRider(0.0);  // resting on the wall
     PlayerInputState in;
-    in.ski_key_held = true;
-    in.jet_modifier_held = true;
-    in.jump_key_held = true;  // jump held => the surface maneuver, not the hold
-    in.move_right = true;     // view +x makes right the tangential -y direction
+    in.attach_held = true;
+    in.jet_held = true;
+    in.thrust_z = 1;
+    in.move_right = true;  // view +x makes right the tangential -y direction
     in.view_yaw = 0;
-    for (int t = 0; t < 20; ++t) {
-        in.timestamp = a.timestamp;
-        a = step(a, in, map, LightSuit{}, freeHeading());
-        ASSERT_TRUE(a.structure_supported) << "detached at tick " << t;
-    }
-    // The surface-frame thrust drove the resting body well along the face; the
+    in.timestamp = a.timestamp;
+    a = step(a, in, map, LightSuit{}, freeHeading());
+    ASSERT_TRUE(a.structure_supported);
+    // The surface-frame thrust drove the resting body along the face; the
     // hold applies no tangential thrust, so it would have left vy near zero.
-    EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -1200);
+    EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -50);
 }
 
 // The anisotropic ski edge filter itself: a pure decompose-and-scale with no
@@ -2041,7 +2041,8 @@ TEST(SmokeTest, StepWorldParksAFundedRiderAndDriftsAnUnfundedOne) {
     };
     auto tick_once = [&](WorldState const& world) {
         PlayerInputState in;
-        in.ski_key_held = true;
+        in.ski_held = true;
+        in.attach_held = true;
         in.view_yaw = k_yaw_plus_y_wall;
         in.timestamp = world.agents.front().timestamp;
         WorldInput input;
