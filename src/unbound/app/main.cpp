@@ -383,7 +383,7 @@ int main(int argc, char** argv) {
 
     unbound::Slice active_slice;  // origin (0,0), direction +x: the original default
     unbound::PlayerState const initial_state =
-        unbound::makeSpawnState(map, 0.0, 0.0, unbound::SuitType::k_light);
+        unbound::makeSpawnState(map, 0.0, 0.0, unbound::defaultLoadout(unbound::SuitType::k_light));
 
     unbound::LatchedInputBuffer input_buffer;
     unbound::SnapshotBuffer<unbound::LocalPlayerView> state_buffer;
@@ -554,8 +554,10 @@ int main(int argc, char** argv) {
     // confirms one.
     std::optional<unbound::Slice> remembered_spawn;
     // Persists across respawns (only changed by pressing 1/2/3), not
-    // reset every time the bird's-eye flow is entered.
-    unbound::SuitType pending_suit_type = unbound::SuitType::k_light;
+    // reset every time the bird's-eye flow is entered. choose_suit sets it to
+    // defaultLoadout(suit) -- the loadout editor (a later plan) is the only
+    // place a player will ever pick anything other than the suit's default.
+    unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
     // The join funnel (app/join_flow.hpp): which of team -> loadout -> spawn is
     // still owed before anything may ask for a body. Its `team_count` follows
     // the server's broadcast and its `has_body` the authoritative snapshot, so
@@ -821,7 +823,7 @@ int main(int argc, char** argv) {
     auto const announce_spawn_marker = [&](unbound::Vec3d const& point,
                                            unbound::Vec3d const& direction, bool spawning) {
         spawn_marker_buffer.publish(unbound::SpawnMarkerRequest{
-            next_spawn_marker_request_id++, point, direction, pending_suit_type, spawning});
+            next_spawn_marker_request_id++, point, direction, pending_loadout.suit, spawning});
     };
 
     // Commits a respawn at `point` facing `direction`: publishes the
@@ -839,7 +841,7 @@ int main(int argc, char** argv) {
 
         unbound::RespawnRequest respawn;
         respawn.request_id = next_respawn_request_id++;
-        respawn.initial_state = unbound::makeSpawnState(map, point.x, point.y, pending_suit_type);
+        respawn.initial_state = unbound::makeSpawnState(map, point.x, point.y, pending_loadout);
         respawn.slice = active_slice;
         respawn_buffer.publish(respawn);
         // Suppress the death re-trigger until this respawn's fresh (alive)
@@ -888,7 +890,7 @@ int main(int argc, char** argv) {
     // before a team is picked -- the order only runs one way).
     auto const choose_suit = [&](unbound::SuitType suit) {
         if (!unbound::app::suitAllowedForTeam(suit, join_funnel.team.value_or(0))) return;
-        pending_suit_type = suit;
+        pending_loadout = unbound::defaultLoadout(suit);
         unbound::app::confirmLoadout(&join_funnel);
     };
 
@@ -973,7 +975,7 @@ int main(int argc, char** argv) {
         pending_respawn_point = point;
         pending_respawn_direction = direction;
         unbound::PlayerState const preview =
-            unbound::makeSpawnState(map, point.x, point.y, pending_suit_type);
+            unbound::makeSpawnState(map, point.x, point.y, pending_loadout);
         spawn_preview_point = feetMm(preview);
         spawn_preview_heading = std::atan2(direction.y, direction.x);
         if (renderer->supportsMouselook()) {
@@ -1815,7 +1817,7 @@ int main(int argc, char** argv) {
 
         // Map-select loadout picker: a clickable alternative to the 1/2/3
         // keys (both stay live -- the key handler above sets the same
-        // pending_suit_type this does). Suit names come from the suit
+        // pending_loadout this does). Suit names come from the suit
         // tables (physics/suit.hpp) via suit_display_name, not a duplicated
         // string literal. Anchored by its top-right corner to the viewport's
         // top-right (pivot (1,0)) at the funnel dialog column's FIXED width
@@ -1900,7 +1902,7 @@ int main(int argc, char** argv) {
                                                  unbound::SuitType::k_heavy};
             for (int i = 0; i < 3; ++i) {
                 bool const selected =
-                    join_funnel.loadout_confirmed && pending_suit_type == choices[i];
+                    join_funnel.loadout_confirmed && pending_loadout.suit == choices[i];
                 if (selected) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                 }
@@ -2048,7 +2050,7 @@ int main(int argc, char** argv) {
         hud_state.has_player_state = !spectating || followed != nullptr;
         hud_state.snapshot = followed != nullptr ? *followed : snapshot;
         hud_state.app_mode = app_mode;
-        hud_state.pending_suit_type = pending_suit_type;
+        hud_state.pending_suit_type = pending_loadout.suit;
         hud_state.fps = fps;
         hud_state.max_fps = config.max_render_fps;
         hud_state.timing = timing;
@@ -2149,8 +2151,8 @@ int main(int argc, char** argv) {
                 marker.spawning = m.spawning;
                 marker.suit_type = m.suit;
                 if (m.spawning) {
-                    marker.ghost_feet_mm =
-                        feetMm(unbound::makeSpawnState(map, m.origin.x, m.origin.y, m.suit));
+                    marker.ghost_feet_mm = feetMm(unbound::makeSpawnState(
+                        map, m.origin.x, m.origin.y, unbound::defaultLoadout(m.suit)));
                 }
                 scene.spawn_markers.push_back(std::move(marker));
             }

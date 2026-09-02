@@ -375,49 +375,66 @@ TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
 
 TEST(KeyMapperWeaponsTest, SlotPressSelectsThatSlotThenTheLevelFollowsTheEgo) {
     KeyMapper mapper;
-    EgoContext ego = defaultEgo();
-    ego.current_weapon = WeaponType::k_melee;
+    EgoContext ego = defaultEgo();  // every slot occupied by default (see defaultEgo)
+    ego.current_slot = 0;
 
     PlayerInputState const pressed =
         mapAt(mapper, with({InputAction::k_weapon_3}), ego, KeymapSettings{}, 0);
-    EXPECT_EQ(pressed.desired_weapon, weaponForSlot(2));
+    EXPECT_EQ(pressed.desired_slot, 2);
 
     PlayerInputState const next_frame =
-        mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 10);  // ego.current_weapon unchanged
-    EXPECT_EQ(next_frame.desired_weapon, ego.current_weapon);
+        mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 10);  // ego.current_slot unchanged
+    EXPECT_EQ(next_frame.desired_slot, ego.current_slot);
 }
 
-TEST(KeyMapperWeaponsTest, WeaponNextSkipsWeaponsTheSuitCannotCarry) {
+TEST(KeyMapperWeaponsTest, SlotPressOnAnEmptySlotIsANoOp) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.current_weapon = WeaponType::k_disc_launcher;
-    ego.suit_type = SuitType::k_light;
+    ego.weapons[3] = WeaponType::k_none;
+    ego.current_slot = 0;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_4}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(out.desired_slot, ego.current_slot);
+}
+
+TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+                   WeaponType::k_none, WeaponType::k_none};
+    ego.current_slot = 0;
 
     PlayerInputState const out =
         mapAt(mapper, with({InputAction::k_weapon_next}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(out.desired_slot, 1);
 
-    EXPECT_EQ(out.desired_weapon,
-              nextAvailableWeapon(WeaponType::k_disc_launcher, SuitType::k_light, 1));
-    // The light suit has no medium/large slot, so grenade_launcher/mortar are
-    // both skipped -- this is a real cycle, not a same-weapon no-op.
-    EXPECT_NE(out.desired_weapon, WeaponType::k_grenade_launcher);
-    EXPECT_NE(out.desired_weapon, WeaponType::k_mortar);
+    // Release the key so the next press is a fresh rising edge, not the same
+    // held level.
+    mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 5);
+
+    // Cycling next from the last occupied slot wraps back to slot 0, skipping
+    // the two empty slots -- a real cycle, not a same-slot no-op.
+    ego.current_slot = 2;
+    PlayerInputState const wrapped =
+        mapAt(mapper, with({InputAction::k_weapon_next}), ego, KeymapSettings{}, 10);
+    EXPECT_EQ(wrapped.desired_slot, 0);
 }
 
 TEST(KeyMapperWeaponsTest, WeaponLastRecallsWhatWasEquippedBeforeTheMostRecentChange) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
 
-    ego.current_weapon = WeaponType::k_melee;  // establish a baseline frame
+    ego.current_slot = 0;  // establish a baseline frame
     mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 0);
 
-    ego.current_weapon = WeaponType::k_chaingun;  // the ego actually switched
+    ego.current_slot = 2;  // the ego actually switched
     mapAt(mapper, ActionLevels{}, ego, KeymapSettings{}, 10);
 
     PlayerInputState const out =
         mapAt(mapper, with({InputAction::k_weapon_last}), ego, KeymapSettings{}, 20);
 
-    EXPECT_EQ(out.desired_weapon, WeaponType::k_melee);
+    EXPECT_EQ(out.desired_slot, 0);
 }
 
 // --------------------------------------------------------------------------
@@ -467,7 +484,7 @@ bool commandsEqual(PlayerInputState const& a, PlayerInputState const& b) {
            toMillimeters(a.aim_target.y) == toMillimeters(b.aim_target.y) &&
            toMillimeters(a.aim_target.z) == toMillimeters(b.aim_target.z) &&
            a.fire_held == b.fire_held && a.fire_pressed == b.fire_pressed &&
-           a.desired_weapon == b.desired_weapon && a.view_yaw == b.view_yaw &&
+           a.desired_slot == b.desired_slot && a.view_yaw == b.view_yaw &&
            a.view_pitch == b.view_pitch;
 }
 
@@ -539,24 +556,6 @@ TEST(KeyMapperThrowTest, ResetDoesNotSuppressAStillHeldThrowKey) {
     mapper.reset();
 
     EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).throw_held);
-}
-
-// --------------------------------------------------------------------------
-// weaponForSlot: the numbered-slot -> WeaponType table.
-// --------------------------------------------------------------------------
-
-TEST(WeaponForSlotTest, FiveSlotsMapToFiveDistinctWeapons) {
-    WeaponType const slots[5] = {weaponForSlot(0), weaponForSlot(1), weaponForSlot(2),
-                                 weaponForSlot(3), weaponForSlot(4)};
-    for (std::size_t i = 0; i < 5; ++i) {
-        for (std::size_t j = i + 1; j < 5; ++j) {
-            EXPECT_NE(slots[i], slots[j]) << "slots " << i << " and " << j;
-        }
-    }
-}
-
-TEST(WeaponForSlotTest, SlotFourIsTheFifthWeapon) {
-    EXPECT_EQ(weaponForSlot(4), WeaponType::k_mortar);
 }
 
 }  // namespace

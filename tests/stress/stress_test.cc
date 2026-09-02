@@ -64,11 +64,11 @@ struct TestHarness {
         world.slice = Slice{};
         world.constraint = freeHeading();
 
-        auto spawn_factory = [](SuitType s, double x, double y) {
+        auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = s;
-            p.energy = energyMaxFor(s);
-            p.armor = armorMaxFor(s);
+            p.suit_type = loadout.suit;
+            p.energy = energyMaxFor(loadout.suit);
+            p.armor = armorMaxFor(loadout.suit);
             return p;
         };
         host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
@@ -102,10 +102,10 @@ struct TestHarness {
 
     void tickFor(int n) {
         auto next = std::chrono::steady_clock::now();
-        constexpr auto period = std::chrono::nanoseconds(k_tick_ns);
+        constexpr auto k_period = std::chrono::nanoseconds(k_tick_ns);
         for (int i = 0; i < n; ++i) {
             tick();
-            next += period;
+            next += k_period;
             std::this_thread::sleep_until(next);
         }
     }
@@ -188,7 +188,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
     std::int32_t prev_energy = LightSuit::energyMax();
 
     auto next = std::chrono::steady_clock::now();
-    constexpr auto period = std::chrono::nanoseconds(k_tick_ns);
+    constexpr auto k_period = std::chrono::nanoseconds(k_tick_ns);
 
     for (int i = 0; i < 600; ++i) {
         h.tick();
@@ -202,7 +202,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
             }
             prev_energy = e;
         }
-        next += period;
+        next += k_period;
         std::this_thread::sleep_until(next);
     }
 
@@ -245,7 +245,7 @@ TEST_P(CircleMovementTest, AgentStaysOnCircle) {
     int radius_samples = 0;
 
     auto next = std::chrono::steady_clock::now();
-    constexpr auto period = std::chrono::nanoseconds(k_tick_ns);
+    constexpr auto k_period = std::chrono::nanoseconds(k_tick_ns);
 
     for (int i = 0; i < 1000; ++i) {
         h.tick();
@@ -259,7 +259,7 @@ TEST_P(CircleMovementTest, AgentStaysOnCircle) {
             sum_radius += r;
             ++radius_samples;
         }
-        next += period;
+        next += k_period;
         std::this_thread::sleep_until(next);
     }
 
@@ -303,11 +303,11 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     world.slice = Slice{};
     world.constraint = freeHeading();
 
-    auto spawn_factory = [](SuitType suit, double x, double y) {
+    auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
-        p.suit_type = suit;
-        p.energy = energyMaxFor(suit);
-        p.armor = armorMaxFor(suit);
+        p.suit_type = loadout.suit;
+        p.energy = energyMaxFor(loadout.suit);
+        p.armor = armorMaxFor(loadout.suit);
         return p;
     };
     GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);
@@ -342,7 +342,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
 
     auto const start = std::chrono::steady_clock::now();
     auto next_tick = start;
-    constexpr auto tick_period = std::chrono::nanoseconds(k_tick_ns);
+    constexpr auto k_tick_period = std::chrono::nanoseconds(k_tick_ns);
     double total_tick_ms = 0.0;
     int tick_count = 0;
 
@@ -355,7 +355,7 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
         total_tick_ms += ms;
         ++tick_count;
 
-        next_tick += tick_period;
+        next_tick += k_tick_period;
         std::this_thread::sleep_until(next_tick);
     }
 
