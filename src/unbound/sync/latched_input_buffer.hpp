@@ -29,6 +29,7 @@ class LatchedInputBuffer {
         m_fire_pressed_latch |= sampled.fire_pressed;
         m_jump_pressed_latch |= sampled.jump_pressed;
         m_ski_held_latch |= sampled.ski_held;
+        m_throw_held_latch |= sampled.throw_held;
         m_attach_held_latch |= sampled.attach_held;
         m_jet_held_latch |= sampled.jet_held;
         m_dash_pressed_latch |= sampled.dash_pressed;
@@ -49,6 +50,7 @@ class LatchedInputBuffer {
         out.fire_pressed |= m_fire_pressed_latch;
         out.jump_pressed |= m_jump_pressed_latch;
         out.ski_held |= m_ski_held_latch;
+        out.throw_held |= m_throw_held_latch;
         out.attach_held |= m_attach_held_latch;
         out.jet_held |= m_jet_held_latch;
         out.dash_pressed |= m_dash_pressed_latch;
@@ -60,6 +62,7 @@ class LatchedInputBuffer {
         m_fire_pressed_latch = false;
         m_jump_pressed_latch = false;
         m_ski_held_latch = false;
+        m_throw_held_latch = false;
         m_attach_held_latch = false;
         m_jet_held_latch = false;
         m_dash_pressed_latch = false;
@@ -78,6 +81,7 @@ class LatchedInputBuffer {
     bool m_fire_pressed_latch = false;
     bool m_jump_pressed_latch = false;
     bool m_ski_held_latch = false;
+    bool m_throw_held_latch = false;
     bool m_attach_held_latch = false;
     bool m_jet_held_latch = false;
     bool m_dash_pressed_latch = false;

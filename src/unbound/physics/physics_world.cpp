@@ -1128,9 +1128,13 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // Weapon switching: instant, validated against the equipped suit's
     // slots (see weapon.hpp's weaponAvailableForSuit) -- there's no
     // "next respawn" commit point the way suit changes have, since
-    // swapping weapons mid-air is fine.
+    // swapping weapons mid-air is fine. k_arm_throw is never a hand weapon
+    // (PLAN-arm-weapon) -- weaponAvailableForSuit is true for it on every
+    // suit (it needs no slot of its own), so it must be excluded here
+    // explicitly, the same way an unavailable weapon already is.
     WeaponType new_current_weapon = prev.current_weapon;
     if (input.desired_weapon != prev.current_weapon &&
+        input.desired_weapon != WeaponType::k_arm_throw &&
         weaponAvailableForSuit<Suit>(input.desired_weapon)) {
         new_current_weapon = input.desired_weapon;
     }
