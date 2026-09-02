@@ -18,6 +18,29 @@ bazel_dep(name = "googletest", version = "1.17.0.bcr.2", repo_name = "googletest
 # toolchain we build with.
 bazel_dep(name = "fmt", version = "11.2.0")
 
+# Builds SDL3 from source on Linux via CMake, so the dev build needs neither
+# a system SDL3 nor a system CMake/Ninja on PATH (third_party/sdl3).
+bazel_dep(name = "rules_foreign_cc", version = "0.15.1")
+
+# NOTE: the "tools" extension only reads cmake/ninja version tags from
+# non-root modules (foreign_cc/extensions.bzl's _init skips mod.is_root), so
+# tags set here have no effect; it always fetches its own newest default
+# (cmake 3.31.8, ninja 1.13.0 as of rules_foreign_cc 0.15.1), which is what
+# the generated repo names below must match.
+tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
+use_repo(
+    tools,
+    "cmake_3.31.8_toolchains",
+    "ninja_1.13.0_toolchains",
+    "rules_foreign_cc_framework_toolchains",
+)
+
+register_toolchains(
+    "@rules_foreign_cc_framework_toolchains//:all",
+    "@cmake_3.31.8_toolchains//:all",
+    "@ninja_1.13.0_toolchains//:all",
+)
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
@@ -34,4 +57,27 @@ http_archive(
     sha256 = "a6bd48bee699f11f0ed5b04b8c5006d15f76e6d898e058db3880554d2e47a400",
     strip_prefix = "mp-units-2.5.0",
     url = "https://github.com/mpusz/mp-units/archive/refs/tags/v2.5.0.tar.gz",
+)
+
+# SDL3 source, built by rules_foreign_cc's cmake() rule into libSDL3.so.0 on
+# Linux (third_party/sdl3/BUILD.bazel). Not consumed on its own -- see the
+# sdl3_windows prebuilt archive below for the Windows arm of //third_party/sdl3.
+http_archive(
+    name = "sdl3_src",
+    build_file = "//third_party/sdl3:BUILD.sdl3_src.bazel",
+    sha256 = "30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb",
+    strip_prefix = "SDL3-3.4.14",
+    url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz",
+)
+
+# SDL's prebuilt Windows devel zip (MSVC import lib + DLL + headers), fetched
+# lazily -- costs nothing on Linux. Consumed by third_party/sdl3:sdl3's
+# windows select() arm; not buildable in this repo until PLAN-packaging
+# Phase 2 adds a Windows toolchain.
+http_archive(
+    name = "sdl3_windows",
+    build_file = "//third_party/sdl3:BUILD.sdl3_windows.bazel",
+    sha256 = "2fe279e70d426e9c644b625acb3083eb3cfb263a92f2c5718aff18d24a8b6e96",
+    strip_prefix = "SDL3-3.4.14",
+    url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-devel-3.4.14-VC.zip",
 )
