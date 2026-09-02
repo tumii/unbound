@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -95,6 +96,12 @@ struct ProjectileState {
                                   // read by the tick loop to both erase this entry AND, if
                                   // yieldPropertiesForProjectile(kind).has_explosion,
                                   // spawn an Explosion at its last position
+    // The firing weapon's own catalogue damage_percent (weapon_table.hpp's WeaponSpec), set once
+    // at spawn by spawnFiredProjectile -- scales this projectile's yield (both the direct-hit
+    // damage resolveProjectileCollisions deals and, for an exploding kind, the splash damage
+    // applyExplosionForce deals) relative to its ProjectileKind's own numbers. 100 = unscaled;
+    // never mutated after spawn.
+    std::uint8_t damage_percent = 100;
 };
 
 // A thrown/fired test ball. Not part of the default 1/2/3 playable
@@ -443,30 +450,35 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false);
 
-// Builds the ProjectileState a just-fired shot becomes: `state` (the
-// *post*-step PlayerState, already carrying the resolved `current_weapon`
-// and this tick's timestamp/position/velocity) plus `input.aim_target`
-// (the fixed-point world-space point the crosshair is on, computed
-// main-thread-side from screen/camera -- see input_sampler.hpp) are almost all
-// this needs; it derives the aim *direction* itself from
-// `aim_target - ego_capsule_center` (the {base, target} pair), so the physics
-// thread never touches camera/screen state directly, only this one plain
-// world-space point. `constraint` is only a degenerate-aim fallback direction
-// (mouse exactly on the capsule center): the clamped plane's direction, or the
-// input's view_yaw heading when unclamped.
-// Spawn clearance comes from capsuleSurfacePointFromCenter; launch
-// velocity is added on top of the ego's own. Called by runPhysicsThread
-// exactly when PlayerState::fire_requested_this_tick is set by step().
+/// \brief Builds the ProjectileState a just-fired shot becomes.
+/// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
+///   `weapons` and this tick's timestamp/position/velocity) plus `input.aim_target` (the
+///   fixed-point world-space point the crosshair is on, computed main-thread-side from
+///   screen/camera -- see input_sampler.hpp) are almost all this needs; it derives the aim
+///   *direction* itself from `aim_target - ego_capsule_center` (the {base, target} pair), so the
+///   physics thread never touches camera/screen state directly, only this one plain world-space
+///   point. `constraint` is only a degenerate-aim fallback direction (mouse exactly on the
+///   capsule center): the clamped plane's direction, or the input's view_yaw heading when
+///   unclamped. Spawn clearance comes from capsuleSurfacePointFromCenter; launch velocity is
+///   added on top of the ego's own. Sets the returned state's damage_percent from
+///   weaponSpec(currentWeapon(state)).damage_percent; for `pellet_index > 0`, rotates the aim
+///   direction by weapon_table.hpp's k_shotgun_pattern[pellet_index] (a trig-free right/up mix)
+///   before deriving the launch velocity and spawn position -- pellet_index == 0 is the
+///   unrotated centre shot, what every weapon but the shotgun ever passes. Called by
+///   runPhysicsThread/stepWorld exactly when PlayerState::fire_requested_this_tick is set by
+///   step(), once per weaponSpec(currentWeapon(state)).pellets.
+/// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
-                                     Suit const& suit, MovementConstraint const& constraint);
+                                     Suit const& suit, MovementConstraint const& constraint,
+                                     std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes.
 /// \detail Identical aim derivation, spawn clearance and velocity inheritance as
-///   spawnFiredProjectile, but firing through weapon.hpp's ArmThrow (fireCooldown/
-///   launchSpeedMmPerSecond) and projectileKindFor(state.arm_item) instead of
-///   state.current_weapon -- so the arm never touches the hand weapon's own firing
-///   properties. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set.
+///   spawnFiredProjectile, but firing through weapon_table.hpp's weaponSpec(k_arm_throw) (fire
+///   cooldown/launch speed) and projectileKindFor(state.arm_item) instead of
+///   currentWeapon(state) -- so the arm never touches the hand weapon's own firing properties.
+///   Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);

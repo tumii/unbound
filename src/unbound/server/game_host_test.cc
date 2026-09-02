@@ -45,7 +45,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                client.send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -79,7 +80,8 @@ std::uint64_t handshakeWithTeamPick(GameHost& host, LoopbackLink& link, Channel&
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
-                client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                client.send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
             } else {
                 my_id = id;
             }
@@ -115,7 +117,8 @@ std::uint64_t handshakeWithAutoTeam(GameHost& host, LoopbackLink& link, Channel&
             } else if (messageType(dg) == MessageType::k_welcome) {
                 std::uint64_t const id = decodeWelcomeAgentId(dg);
                 if (id == k_unspawned_agent_id) {
-                    client.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                    client.send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
                 } else {
                     my_id = id;
                 }
@@ -137,9 +140,10 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     LoopbackLink link;  // lossless, zero latency
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -151,8 +155,10 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     auto input_at = [&](int k, bool fire) {
         PlayerInputState s;
         s.timestamp = tickFromNanos(base + static_cast<std::int64_t>(k + 1) * 10'000'000);
-        s.desired_weapon = WeaponType::k_chaingun;
+        s.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         s.fire_held = fire;
+        s.fire_pressed = fire;  // the light default's small-slot weapon (a disc launcher) is
+                                // semi-auto: the rising edge IS the "click" this test is about.
         s.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         return s;
     };
@@ -184,7 +190,7 @@ TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     for (int t = 0; t < 50; ++t) host.tick();
     std::int64_t const before_ns = toNanos(host.state().tick);
@@ -209,7 +215,7 @@ TEST(GameHostTest, EchoesPingAsPong) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     ASSERT_NE(handshake(host, link), k_unspawned_agent_id);  // a Hello opens the slot
     link.client().send(encodePing(987654321));
@@ -237,7 +243,7 @@ TEST(GameHostTest, SendsDeltaSnapshotsOnceAcked) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     ASSERT_NE(handshake(host, link), k_unspawned_agent_id);
     // Grab the first full cadence snapshot as our baseline and ack it.
@@ -289,7 +295,7 @@ TEST(GameHostTest, DropsTimedOutClientAndAcceptsRejoin) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     std::uint64_t const first_id = handshake(host, link);
     ASSERT_NE(first_id, k_unspawned_agent_id);
@@ -322,7 +328,7 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
 
     std::uint64_t const my_id = handshake(host, link);
@@ -361,7 +367,7 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setLocalSpawnMarker(SpawnMarkerData{111, 222, 1000, 0, SuitType::k_heavy});
 
     std::uint64_t const my_id = handshake(host, link);
@@ -399,7 +405,7 @@ TEST(GameHostTest, BroadcastsStats) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     // Latch a peer so broadcasts actually go out.
     link.client().send(encodeHello());
 
@@ -424,7 +430,7 @@ TEST(GameHostTest, BroadcastsStats) {
 // join (Hello) and on the slow re-broadcast.
 TEST(GameHostTest, AnnouncesTheSessionClampToJoiners) {
     GameMap const map = makeFlatMap();
-    auto const spawn = [](SuitType, double x, double y) { return makeAgent(x, y, 0); };
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
 
     auto announced_unclamped = [&](MovementConstraint session) -> bool {
         WorldState initial;
@@ -456,7 +462,7 @@ TEST(GameHostTest, AnnouncesTheSessionClampToJoiners) {
 // SERVER's value, never fall back to its own config.
 TEST(GameHostTest, AnnouncesTheRespawnDelayToJoiners) {
     GameMap const map = makeFlatMap();
-    auto const spawn = [](SuitType, double x, double y) { return makeAgent(x, y, 0); };
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
 
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
@@ -482,7 +488,7 @@ TEST(GameHostTest, AnnouncesTheRespawnDelayToJoiners) {
 
 TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     GameMap const map = makeFlatMap();
-    auto const spawn = [](SuitType, double x, double y) { return makeAgent(x, y, 0); };
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
 
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
@@ -529,14 +535,15 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     // Spawn the joiner via poll() alone (no tick), so the seeded round is still
     // aloft when the first tick runs it into the ego.
     link.client().send(encodeHello());
     link.advance();
     host.poll();
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
     link.advance();
     host.poll();
     ASSERT_EQ(host.clientIds().size(), 1U);
@@ -573,7 +580,7 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     // tdm, not duel: team_count is 2 either way, but duel's round-based ladder
     // would move the joiner into the spectator queue -- tested in its own right
     // in game_server_test.cc, and beside the point here.
@@ -620,7 +627,8 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
     }
 
     // A spawn request while spectating must not resurrect it.
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 1000, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -628,7 +636,8 @@ TEST(GameHostTest, AppliesAJoinersTeamRequestAndRejectsAnOutOfRangeTeam) {
 
     // Picking a real team makes it spawnable again -- the next spawn lands.
     send_reliable(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 1000, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -646,7 +655,7 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
 
     ReliableStream peer_stream;
@@ -668,12 +677,109 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     for (int t = 0; t < 20; ++t) pump();
     EXPECT_EQ(host.state().agents.size(), 1u) << "a team pick alone must not spawn anyone";
 
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
     for (int t = 0; t < 20; ++t) pump();
     ASSERT_EQ(host.state().agents.size(), 2u);
     PlayerState const& joiner = host.state().agents.back();
     EXPECT_NE(joiner.agent_id, k_ego_agent_id);
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
+}
+
+// --- Loadout validation (PLAN-inventory-system) ----------------------------
+// GameHost::SpawnFactory's own doc contract: "The loadout handed here has
+// already passed validateLoadout (or is defaultLoadout's fallback)."
+
+// Like handshakeOn, but sends an explicit (caller-supplied) loadout on the
+// SpawnRequest instead of always defaultLoadout -- so the invalid/valid
+// loadout tests below can drive exactly the loadout under test through a
+// real k_spawn_request over the loopback link.
+std::uint64_t handshakeWithLoadout(GameHost& host, LoopbackLink& link, Loadout const& loadout) {
+    Channel& client = link.client();
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(SpawnRequestData{loadout, 0, 0}));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
+}
+
+// A GameHost spawn factory that carries the loadout it was handed straight
+// onto the spawned PlayerState -- what every test below needs to observe
+// which loadout actually reached it.
+GameHost::SpawnFactory loadoutCopyingSpawnFactory() {
+    return [](Loadout const& loadout, double x, double y) {
+        PlayerState p = makeAgent(x, y, 0);
+        p.suit_type = loadout.suit;
+        p.weapons = loadout.weapons;
+        return p;
+    };
+}
+
+TEST(GameHostTest, InvalidLoadoutSpawnsWithTheSuitsDefaultLoadoutInstead) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
+
+    // Light does not have a large slot at all, so a mortar (large-only)
+    // anywhere in a light loadout is invalid.
+    Loadout invalid;
+    invalid.suit = SuitType::k_light;
+    invalid.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+                       WeaponType::k_none, WeaponType::k_mortar};
+    ASSERT_FALSE(validateLoadout(invalid));
+
+    std::uint64_t const my_id = handshakeWithLoadout(host, link, invalid);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    Loadout const expected_fallback = defaultLoadout(SuitType::k_light);
+    bool checked = false;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id != my_id) continue;
+        EXPECT_EQ(a.suit_type, SuitType::k_light);
+        EXPECT_EQ(a.weapons, expected_fallback.weapons);
+        checked = true;
+    }
+    EXPECT_TRUE(checked) << "the joiner never got a body to check";
+}
+
+TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
+
+    Loadout custom;
+    custom.suit = SuitType::k_medium;
+    custom.weapons = {WeaponType::k_melee, WeaponType::k_thumper, WeaponType::k_chaingun_s,
+                      WeaponType::k_grenade_launcher_m, WeaponType::k_none};
+    ASSERT_TRUE(validateLoadout(custom));
+
+    std::uint64_t const my_id = handshakeWithLoadout(host, link, custom);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    bool checked = false;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id != my_id) continue;
+        EXPECT_EQ(a.suit_type, SuitType::k_medium);
+        EXPECT_EQ(a.weapons, custom.weapons);
+        checked = true;
+    }
+    EXPECT_TRUE(checked) << "the joiner never got a body to check";
 }
 
 // --- Auto-join (F5) -------------------------------------------------------
@@ -691,7 +797,7 @@ TEST(GameHostTest, AutoJoinResolvesImmediatelyForAnIdLessJoinerAndAnswersOnce) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
     ASSERT_TRUE(host.requestLocalTeam(1));         // someone is already on team 1
 
@@ -719,7 +825,7 @@ TEST(GameHostTest, TwoIdLessAutoRequestsReserveDistinctTeamsBackToBack) {
     Channel& second_link = link.addClient();
     GameHost host(
         map, WorldState{}, &link.server(),  // no ego: a dedicated-server shape
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
 
     ReliableStream stream_a;
@@ -765,8 +871,10 @@ TEST(GameHostTest, TwoIdLessAutoRequestsReserveDistinctTeamsBackToBack) {
 
     // Let both actually spawn: the real body population must match what the
     // reservation promised.
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
-    second_link.send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 2000, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    second_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
     for (int t = 0; t < 20; ++t) pump();
 
     ASSERT_EQ(host.state().agents.size(), 2u);
@@ -789,7 +897,7 @@ TEST(GameHostTest, AJoinerWithAnIdSendingAutoTeamIsAssignedPerTheRuleAndAnswered
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
     ASSERT_TRUE(host.requestLocalTeam(1));         // the ego sits on team 1 alone
 
@@ -830,7 +938,7 @@ TEST(GameHostTest, RequestLocalAutoTeamPicksTheEmptierTeamAndUpdatesLocalTeam) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));
 
     ReliableStream reliable;
@@ -880,7 +988,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count 2, kills scoring, friendly fire off
     ASSERT_TRUE(host.requestLocalTeam(1));         // the ego joins the ally's team
 
@@ -925,7 +1033,7 @@ TEST(GameHostTest, MalformedDatagramIsIgnored) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     link.client().send({std::byte{0xFF}});               // unknown type byte
     link.client().send({});                              // empty datagram
@@ -954,9 +1062,10 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
     LoopbackLink link(cond);
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -983,7 +1092,8 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
             if (messageType(dg) != MessageType::k_welcome) continue;
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id && !spawn_sent) {
-                link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 0, 0}));
+                link.client().send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
                 spawn_sent = true;
             } else if (id != k_unspawned_agent_id) {
                 my_id = id;
@@ -1077,7 +1187,7 @@ TEST(GameHostTest, DuelPutsTheHostAndJoinerOnTheLadderButNotTheBots) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     ModeRules rules = rulesFor(ModeKind::k_duel);
     rules.warmup_s = 0;
     host.setModeRules(rules);
@@ -1114,7 +1224,7 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     // tdm, not duel: team_count is 2 either way, but duel's round-based ladder
     // would move the joiner into the spectator queue -- tested in its own right
     // in game_server_test.cc, and beside the point here.
@@ -1196,7 +1306,7 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     // Said before anyone joined; the team line stays private to the host.
     host.postLocalChat(ChatScope::k_all, "anybody out there");
@@ -1297,7 +1407,7 @@ bool clientHeard(TestClient const& client, std::string const& text) {
 GameHost makeHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
     return GameHost(
         map, std::move(initial), &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 }
 
 // THE regression for the reported bug: two clients from one machine used to
@@ -1915,9 +2025,10 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
         link.client().send(encodeInputs({PlayerInputState{}}));
         second_link.send(encodeInputs({PlayerInputState{}}));
         if (find_agent(id_b) == nullptr) {
-            second_link.send(encodeSpawnRequest(SpawnRequestData{
-                SuitType::k_light, static_cast<std::int64_t>(survivor_x_mm + 50000.0),
-                static_cast<std::int64_t>(survivor_y_mm)}));
+            second_link.send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(SuitType::k_light),
+                                 static_cast<std::int64_t>(survivor_x_mm + 50000.0),
+                                 static_cast<std::int64_t>(survivor_y_mm)}));
         }
         link.advance();
         host.poll();
@@ -1999,9 +2110,9 @@ TEST(GameHostTest, DuelLoserRequestingTheSurvivorsExactSpotStillLandsClear) {
         if (find_agent(id_b) == nullptr) {
             // The exact same spot the survivor (A, never eliminated, never
             // moves in this test) is still standing on.
-            second_link.send(encodeSpawnRequest(
-                SpawnRequestData{SuitType::k_light, static_cast<std::int64_t>(survivor_x_mm),
-                                 static_cast<std::int64_t>(survivor_y_mm)}));
+            second_link.send(encodeSpawnRequest(SpawnRequestData{
+                defaultLoadout(SuitType::k_light), static_cast<std::int64_t>(survivor_x_mm),
+                static_cast<std::int64_t>(survivor_y_mm)}));
         }
         link.advance();
         host.poll();
@@ -2026,7 +2137,7 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
 
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
@@ -2053,7 +2164,8 @@ TEST(GameHostTest, AJoinersSuicideKillsOnlyItsOwnBodyAndCountsADeath) {
     }
 
     // And the ordinary spawn path brings it back.
-    link.client().send(encodeSpawnRequest(SpawnRequestData{SuitType::k_light, 1000, 0}));
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 1000, 0}));
     link.advance();
     host.poll();
     host.tick();
@@ -2071,9 +2183,10 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
     LoopbackLink link;  // lossless, zero latency: the wire framing is the point, not loss
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType suit, double x, double y) {
+        [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
-            p.suit_type = suit;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
             return p;
         },
         256, 5);
@@ -2131,7 +2244,7 @@ TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
     LoopbackLink link;
     GameHost host(
         map, initial, &link.server(),
-        [](SuitType, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 

@@ -53,7 +53,7 @@ TEST(MessagesTest, InputRoundTrips) {
     in.timestamp = tickFromNanos(50'000'000);
     in.move_right = true;
     in.fire_held = true;
-    in.desired_weapon = WeaponType::k_chaingun;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
 
     PlayerInputState in2;
@@ -80,11 +80,12 @@ TEST(MessagesTest, SnapshotRoundTrips) {
 }
 
 TEST(MessagesTest, SpawnRequestRoundTrips) {
-    std::vector<std::byte> const dg =
-        encodeSpawnRequest(SpawnRequestData{SuitType::k_heavy, 3000, -1500});
+    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 3000, -1500});
     EXPECT_EQ(messageType(dg), MessageType::k_spawn_request);
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(got.suit, SuitType::k_heavy);
+    EXPECT_EQ(got.loadout.suit, SuitType::k_heavy);
+    EXPECT_EQ(got.loadout.weapons, loadout.weapons);
     EXPECT_EQ(got.x_mm, 3000);
     EXPECT_EQ(got.y_mm, -1500);
 }

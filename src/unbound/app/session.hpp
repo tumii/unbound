@@ -342,11 +342,14 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   unbound::app::BodilessKind bodiless_kind = unbound::app::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
 
-// Builds a fresh spawn PlayerState for the suit at (x, y) mm: ground height
-// resolved from the map, flying-start height above it, full energy/armor.
-// Used by the local respawn flow (main thread), the session threads' world
-// composition, and the host's server-side spawn factory.
-PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y, SuitType suit_type);
+// Builds a fresh spawn PlayerState for `loadout` at (x, y) mm: ground height
+// resolved from the map, flying-start height above it, full energy/armor, the
+// loadout's own suit/weapons copied in, current_slot set to the sidearm slot
+// (index 1 -- a fresh spawn holds a gun; slot 0 is melee) and every slot
+// cooldown zeroed. Used by the local respawn flow (main thread), the session
+// threads' world composition, and the host's server-side spawn factory.
+PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
+                           Loadout const& loadout);
 
 // GameConfig::bot_team against the running mode's team_count: in range means
 // that real team, otherwise bots are teamless (spawnBots is dumb about modes,

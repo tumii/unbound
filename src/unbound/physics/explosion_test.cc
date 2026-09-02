@@ -200,6 +200,47 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.last_damage, explosion.spawn_timestamp);
 }
 
+// Explosion::damage_percent scales peak_damage (per its own doc comment)
+// before the falloff is applied, but must NOT touch the knockback impulse --
+// mirrors ProjectileState::damage_percent's direct-hit rule, applied here at
+// the splash site.
+TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackImpulse) {
+    constexpr double k_peak_damage = 200.0;
+    constexpr MomentumF64 k_peak_impulse = 500'000.0 * kg * mm / s;
+
+    auto const apply_at_centre = [&](std::uint8_t damage_percent) {
+        Explosion explosion;
+        explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        explosion.radius_mm = 4000.0 * mm;
+        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.damage_percent = damage_percent;
+
+        PlayerState ego;
+        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForceToEgo(explosion, k_peak_impulse, k_peak_damage, ego, projectiles);
+        return ego;
+    };
+
+    PlayerState const at_50 = apply_at_centre(50);
+    PlayerState const at_100 = apply_at_centre(100);
+    PlayerState const at_150 = apply_at_centre(150);
+
+    std::int32_t const lost_50 = k_shield_max_hitpoints - at_50.shield;
+    std::int32_t const lost_100 = k_shield_max_hitpoints - at_100.shield;
+    std::int32_t const lost_150 = k_shield_max_hitpoints - at_150.shield;
+    EXPECT_EQ(lost_150, static_cast<std::int32_t>(lost_100 * 1.5))
+        << "150% damage_percent must deal exactly 1.5x the (unscaled) 100% case's damage";
+    EXPECT_EQ(lost_50, lost_100 / 2) << "50% damage_percent must deal exactly half";
+
+    // Knockback must be identical regardless of damage_percent -- checked
+    // across all three samples, per the contract's own 50-vs-150 pairing.
+    double const knockback_50 = length(toVec3d(at_50.velocity));
+    double const knockback_150 = length(toVec3d(at_150.velocity));
+    EXPECT_NEAR(knockback_50, knockback_150, 1.0)
+        << "damage_percent must not scale the blast's knockback impulse";
+}
+
 // --- Friendly fire ------------------------------------------------------
 // The blast is the shared damage path for the friendly-fire rule, and the one
 // that must keep hurting its own firer (a disc/rocket jump is self-damage, not

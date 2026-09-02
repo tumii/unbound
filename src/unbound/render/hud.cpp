@@ -19,30 +19,6 @@ namespace unbound {
 
 namespace {
 
-// Every weapon, in slot order -- the weapon HUD shows whichever of these
-// `weaponAvailableForSuitType` accepts for the equipped suit (3/4/5 rows
-// depending on suit), rather than a fixed list.
-constexpr std::array<WeaponType, k_hand_weapon_count> k_all_weapons = {
-    WeaponType::k_melee, WeaponType::k_chaingun, WeaponType::k_disc_launcher,
-    WeaponType::k_grenade_launcher, WeaponType::k_mortar};
-
-// Bridges a runtime SuitType (all the HUD ever has) to weapon.hpp's
-// weaponAvailableForSuit, which is templated on the concrete suit type.
-// Same call-site-dispatch pattern as main.cpp/renderer.cpp's own
-// runtime-SuitType bridges -- purely a rendering concern, not something
-// weapon.hpp/suit.hpp need to know about.
-bool weaponAvailableForSuitType(WeaponType weapon_type, SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return weaponAvailableForSuit<LightSuit>(weapon_type);
-        case SuitType::k_medium:
-            return weaponAvailableForSuit<MediumSuit>(weapon_type);
-        case SuitType::k_heavy:
-            return weaponAvailableForSuit<HeavySuit>(weapon_type);
-    }
-    return weaponAvailableForSuit<LightSuit>(weapon_type);
-}
-
 // Runtime-SuitType bridges, same call-site-dispatch pattern as
 // main.cpp/renderer.cpp: suit.hpp deliberately doesn't export these, so
 // each app-layer file keeps its own small local copy.
@@ -82,29 +58,24 @@ std::string_view nameForSuitType(SuitType suit_type) {
     return LightSuit::name();
 }
 
-// HUD-only color per weapon, evoking (not reusing) colorForProjectileKind's
-// tracer/explosion colors (render/visuals.hpp) so a weapon's reload bar reads
-// as roughly the same "color" as its projectile. Deliberately not moved to
-// the shared visuals header: checked byte-for-byte against
-// colorForProjectileKind and these are a HUD-legibility retune, not the same
-// data -- e.g. mortar green is (60,200,80) here vs (64,204,89) there.
+// HUD-only color per weapon, keyed by the physical projectile it fires (weapon_table.hpp's
+// WeaponSpec::kind) -- evoking (not reusing) colorForProjectileKind's tracer/explosion colors
+// (render/visuals.hpp) so a weapon's reload bar reads as roughly the same "color" as its
+// projectile. Deliberately not moved to the shared visuals header: checked byte-for-byte against
+// colorForProjectileKind and these are a HUD-legibility retune, not the same data -- e.g. mortar
+// green is (60,200,80) here vs (64,204,89) there.
 ImU32 weaponHudColor(WeaponType weapon_type) {
-    switch (weapon_type) {
-        case WeaponType::k_melee:
+    switch (weaponSpec(weapon_type).kind) {
+        case ProjectileKind::k_test_ball:
             return IM_COL32(220, 40, 40, 255);  // red, matches the TestBall tracer
-        case WeaponType::k_chaingun:
+        case ProjectileKind::k_chaingun_round:
             return IM_COL32(255, 230, 50, 255);  // yellow
-        case WeaponType::k_disc_launcher:
+        case ProjectileKind::k_disc:
             return IM_COL32(50, 100, 255, 255);  // blue
-        case WeaponType::k_grenade_launcher:
+        case ProjectileKind::k_grenade:
             return IM_COL32(255, 140, 25, 255);  // orange
-        case WeaponType::k_mortar:
+        case ProjectileKind::k_mortar:
             return IM_COL32(60, 200, 80, 255);  // green
-        case WeaponType::k_arm_throw:
-            // Never reached: k_all_weapons only lists hand weapons (see its own
-            // comment), and this HUD has no arm row yet (PLAN-arm-weapon's HUD
-            // charge indicator is a follow-up).
-            return IM_COL32(220, 40, 40, 255);
     }
     return IM_COL32(220, 40, 40, 255);
 }
@@ -133,7 +104,7 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                             static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
                             static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
                 ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
-                std::string_view const current_weapon_name = weaponName(snapshot.current_weapon);
+                std::string_view const current_weapon_name = weaponName(currentWeapon(snapshot));
                 ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
                             current_weapon_name.data());
             }
@@ -368,18 +339,19 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
     if (!hud_state.has_player_state) return;
     PlayerState const& snapshot = hud_state.snapshot;
 
-    std::array<WeaponType, k_hand_weapon_count> available_weapons{};
-    std::size_t available_count = 0;
-    for (WeaponType weapon_type : k_all_weapons) {
-        if (weaponAvailableForSuitType(weapon_type, snapshot.suit_type)) {
-            available_weapons[available_count++] = weapon_type;
+    // The rows to draw: every occupied inventory slot, in slot order -- what's actually equipped
+    // reads from the player's own state (the one source of truth), never a suit-capacity guess.
+    std::array<std::uint8_t, k_inventory_slot_count> occupied_slots{};
+    std::size_t occupied_count = 0;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (snapshot.weapons[i] != WeaponType::k_none) {
+            occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
 
-    // Bottom-right overlay: one row per weapon available on the equipped
-    // suit, each showing its name (right-aligned) above a horizontal
-    // reload bar that fills from empty (just fired) to full (ready). The
-    // active weapon's row gets a highlighted border and a brighter name.
+    // Bottom-right overlay: one row per occupied inventory slot, each showing its name
+    // (right-aligned) above a horizontal reload bar that fills from empty (just fired) to full
+    // (ready). The equipped slot's row gets a highlighted border and a brighter name.
     constexpr float k_weapon_hud_width = 200.0f;
     constexpr float k_weapon_hud_bar_height = 12.0f;
     constexpr float k_weapon_hud_row_spacing = 6.0f;
@@ -388,7 +360,7 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
     // bottom-left pivot), not a hand-computed content height -- a height
     // estimate would need to replicate ImGui's own per-item trailing
     // spacing exactly. AlwaysAutoResize handles the row count varying with
-    // the equipped suit (3/4/5).
+    // the equipped loadout (however many slots are occupied).
     ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_weapon_hud_margin,
                                    static_cast<float>(window_height) - k_weapon_hud_margin),
                             ImGuiCond_Always, ImVec2(1.0f, 1.0f));  // pivot: bottom-right corner
@@ -399,9 +371,10 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
     ImDrawList* weapon_hud_draw_list = ImGui::GetWindowDrawList();
-    for (std::size_t i = 0; i < available_count; ++i) {
-        WeaponType const weapon_type = available_weapons[i];
-        bool const is_active = weapon_type == snapshot.current_weapon;
+    for (std::size_t i = 0; i < occupied_count; ++i) {
+        std::uint8_t const slot = occupied_slots[i];
+        WeaponType const weapon_type = snapshot.weapons[slot];
+        bool const is_active = slot == snapshot.current_slot;
         std::string_view const name = weaponName(weapon_type);
 
         ImVec2 const row_top_left = ImGui::GetCursorScreenPos();
@@ -414,9 +387,8 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
         ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
                                     weapon_bar_origin.y + k_weapon_hud_bar_height};
-        std::int64_t const cooldown = toNanos(firingPropertiesForWeapon(weapon_type).fire_cooldown);
-        std::int64_t const remaining =
-            toNanos(snapshot.weapon_cooldown_remaining[static_cast<std::size_t>(weapon_type)]);
+        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
+        std::int64_t const remaining = toNanos(snapshot.slot_cooldown_remaining[slot]);
         float const reload_fraction =
             cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                          : 1.0f;
@@ -437,7 +409,7 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
                                           0.0f, 0, 2.0f);
         }
 
-        if (i + 1 < available_count) {
+        if (i + 1 < occupied_count) {
             ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_row_spacing));
         }
     }

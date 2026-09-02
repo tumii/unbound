@@ -9,7 +9,8 @@ EgoContext egoContextFrom(LocalPlayerView const& view, std::optional<Vec3d> near
     ego.grounded = view.state.grounded;
     ego.attached = view.state.structure_supported || view.state.wall_supported;
     ego.jetting = view.state.jetting;
-    ego.current_weapon = view.state.current_weapon;
+    ego.weapons = view.state.weapons;
+    ego.current_slot = view.state.current_slot;
     ego.suit_type = view.state.suit_type;
     ego.facing_face_normal = nearest_face_normal;
     return ego;
