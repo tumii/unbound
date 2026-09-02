@@ -358,6 +358,23 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
     }
 }
 
+ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, NanosecondI64 spinup,
+                NanosecondI64 reload, NanosecondI64 dt) {
+    NanosecondI64 next_cooldown = std::max<NanosecondI64>(0 * ns, cooldown - dt);
+    NanosecondI64 next_charge = charge;
+    if (next_charge == 0 * ns) {
+        if (held && next_cooldown == 0 * ns) next_charge = dt;
+    } else {
+        next_charge = next_charge + dt;
+    }
+    bool const launch = next_charge >= spinup && !held;
+    if (launch) {
+        next_charge = 0 * ns;
+        next_cooldown = reload;
+    }
+    return {next_charge, next_cooldown, launch};
+}
+
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint) {
