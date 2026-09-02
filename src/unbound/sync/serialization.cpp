@@ -30,7 +30,7 @@ constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 7;
+constexpr std::uint8_t k_format_version = 8;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -109,6 +109,13 @@ WeaponType checkedWeapon(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_weapon_type_count) throw std::runtime_error("deserialize: bad WeaponType");
     return static_cast<WeaponType>(raw);
+}
+// An inventory-slot index off the wire (PlayerState::current_slot) indexes straight into a
+// k_inventory_slot_count-wide array downstream -- reject anything at or past it.
+std::uint8_t checkedInventorySlot(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_inventory_slot_count) throw std::runtime_error("deserialize: bad inventory slot");
+    return raw;
 }
 // A team byte off the wire is either a numbered team in [0, k_max_teams] (0 =
 // no team) or the spectator sentinel -- anything else is corrupt/forged.
@@ -235,7 +242,7 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putBool(b, in.fire_held);
     putBool(b, in.fire_pressed);
     putBool(b, in.throw_held);
-    putU8(b, static_cast<std::uint8_t>(in.desired_weapon));
+    putU8(b, in.desired_slot);
     putU16(b, in.view_yaw);
     putI16(b, in.view_pitch);
 }
@@ -256,7 +263,7 @@ PlayerInputState getInput(Reader& r) {
     in.fire_held = r.boolean();
     in.fire_pressed = r.boolean();
     in.throw_held = r.boolean();
-    in.desired_weapon = checkedWeapon(r);
+    in.desired_slot = r.u8();
     in.view_yaw = r.u16();
     in.view_pitch = r.i16();
     return in;
@@ -282,8 +289,9 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI32(b, p.edge_hold_drain_millis);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
-    putU8(b, static_cast<std::uint8_t>(p.current_weapon));
-    for (NanosecondI64 const& cooldown : p.weapon_cooldown_remaining) putNanos(b, cooldown);
+    for (WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
+    putU8(b, p.current_slot);
+    for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
     putBool(b, p.fire_requested_this_tick);
     putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
     putNanos(b, p.arm_charge_ns);
@@ -313,8 +321,9 @@ PlayerState getPlayer(Reader& r) {
     p.edge_hold_drain_millis = r.i32();
     p.jetting = r.boolean();
     p.skiing = r.boolean();
-    p.current_weapon = checkedWeapon(r);
-    for (NanosecondI64& cooldown : p.weapon_cooldown_remaining) cooldown = getNanos(r);
+    for (WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
+    p.current_slot = checkedInventorySlot(r);
+    for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
     p.fire_requested_this_tick = r.boolean();
     p.fired_weapon = checkedWeapon(r);
     p.arm_charge_ns = getNanos(r);
@@ -333,6 +342,7 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putVel(b, p.velocity);
     putU8(b, static_cast<std::uint8_t>(p.kind));
     putBool(b, p.should_despawn);
+    putU8(b, p.damage_percent);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -344,6 +354,7 @@ ProjectileState getProjectile(Reader& r) {
     p.velocity = getVel(r);
     p.kind = checkedKind(r);
     p.should_despawn = r.boolean();
+    p.damage_percent = r.u8();
     return p;
 }
 
@@ -352,6 +363,7 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putF64(b, e.radius_mm.numerical_value_in(mm));
     putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
     putTick(b, e.spawn_timestamp);
+    putU8(b, e.damage_percent);
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
@@ -359,6 +371,7 @@ Explosion getExplosion(Reader& r) {
     e.radius_mm = r.f64() * mm;
     e.source_projectile_kind = checkedKind(r);
     e.spawn_timestamp = getTick(r);
+    e.damage_percent = r.u8();
     return e;
 }
 

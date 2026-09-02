@@ -58,16 +58,16 @@ TEST(LatchedInputBufferTest, HeldButtonStaysHeldAcrossConsumes) {
 TEST(LatchedInputBufferTest, NonButtonFieldsAreLatestWins) {
     LatchedInputBuffer buffer;
     PlayerInputState first = idle();
-    first.desired_weapon = WeaponType::k_disc_launcher;
+    first.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     first.aim_target = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
     buffer.publish(first);
     PlayerInputState second = idle();
-    second.desired_weapon = WeaponType::k_chaingun;
+    second.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
     second.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
     buffer.publish(second);
 
     PlayerInputState const out = buffer.consume();
-    EXPECT_EQ(out.desired_weapon, WeaponType::k_chaingun);
+    EXPECT_EQ(out.desired_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
     EXPECT_EQ(toMillimeters(out.aim_target.x), 2000);
 }
 
