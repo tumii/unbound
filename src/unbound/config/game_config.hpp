@@ -149,11 +149,27 @@ struct GameConfig {
     // slice sim). Defaults W/S.
     Binding bind_move_forward{"W", ""};
     Binding bind_move_back{"S", ""};
-    Binding bind_jump{"Up", "Left Ctrl"};
-    Binding bind_ski{"Down", "Space"};
+    // Elemental bindings: each names one action the key mapper composes into
+    // commands (input/keymap.hpp). Unbound by default -- the shipped feel
+    // comes from the composite bindings below instead, so binding one of
+    // these is an opt-in toward a fully custom layout.
+    Binding bind_up{"", ""};
+    Binding bind_down{"", ""};
+    Binding bind_jump{"", ""};
+    Binding bind_ski{"", ""};
+    Binding bind_attach{"", ""};
     // Mouse Right only: W belongs to bind_move_forward (a W default here would
     // make holding forward also flip the jet modifier in free-heading mode).
     Binding bind_jet{"Mouse Right", ""};
+    // Composite bindings: each expands to more than one elemental action in
+    // the key mapper. These two carry today's default feel forward exactly
+    // (bind_ski_down = ski + down, bind_up_jump = jump + up); bind_up_jump_jet
+    // is the third composite (jump on the ground/attached, jet + up airborne)
+    // and is unbound by default so it doesn't fight the first two.
+    Binding bind_ski_down{"Down", "Space"};
+    Binding bind_up_jump{"Up", "Left Ctrl"};
+    Binding bind_up_jump_jet{"", ""};
+    Binding bind_fire{"Mouse Left", ""};
     // Toggles first <-> third live, mid-life (no respawn); from side it enters
     // the last-used of the two (default third). 3D + local play only.
     Binding bind_toggle_view{"Z", ""};
@@ -170,6 +186,23 @@ struct GameConfig {
     Binding bind_weapon_next{"", ""};
     Binding bind_weapon_prev{"", ""};
     Binding bind_weapon_last{"Q", ""};
+    // Whether the down action (elemental bind_down, or bind_ski_down while
+    // jetting) thrusts downward; off leaves ski/attach engagement itself
+    // untouched.
+    bool jet_down_enabled = true;
+    // The ski action (bind_ski, or bind_ski_down) also engages attachment,
+    // so a single key skis and grabs together (today's feel).
+    bool attach_with_ski = true;
+    // A held movement direction into a nearby face engages attachment with
+    // no key at all.
+    bool attach_with_direction = false;
+    // "hold": attach_held tracks the engage signal directly. "toggle": the
+    // engage signal's rising edge flips a latch that also clears itself the
+    // moment the ego stops being attached (input/keymap.hpp's KeyMapper).
+    std::string attach_mode = "hold";
+    // How large a window between two jet-key presses still counts as a
+    // double-tap (triggering a dash), milliseconds.
+    int dash_double_tap_ms = 300;
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
     // open, gameplay input and mouselook capture are suppressed.
     Binding bind_open_menu{"Escape", ""};

@@ -23,8 +23,9 @@ TEST(GameConfigTest, EmptyTextYieldsDefaults) {
     EXPECT_EQ(config.window_width, 1280);
     EXPECT_EQ(config.window_height, 720);
     EXPECT_EQ(config.player_name, "player");
-    EXPECT_EQ(config.bind_jump.primary, "Up");
-    EXPECT_EQ(config.bind_jump.secondary, "Left Ctrl");
+    EXPECT_TRUE(config.bind_jump.primary.empty());
+    EXPECT_EQ(config.bind_up_jump.primary, "Up");
+    EXPECT_EQ(config.bind_up_jump.secondary, "Left Ctrl");
     EXPECT_TRUE(warnings.empty());
 }
 
@@ -95,7 +96,7 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_move_back.primary, "Down");
     EXPECT_EQ(config.net_port, 12345);
     // Untouched keys keep their defaults.
-    EXPECT_EQ(config.bind_ski.primary, "Down");
+    EXPECT_EQ(config.bind_ski_down.primary, "Down");
 }
 
 TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {

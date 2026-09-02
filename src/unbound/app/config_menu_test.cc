@@ -9,6 +9,7 @@ namespace {
 
 TEST(ConfigMenuWidgetKindTest, MapsEachFieldSpecAlternative) {
     EXPECT_EQ(widgetKindForField(IntField{nullptr, 0, 1}), ConfigWidgetKind::k_slider_int);
+    EXPECT_EQ(widgetKindForField(BoolField{nullptr}), ConfigWidgetKind::k_checkbox);
     EXPECT_EQ(widgetKindForField(DoubleField{nullptr, 0.0, 1.0}), ConfigWidgetKind::k_slider_float);
     EXPECT_EQ(widgetKindForField(StringField{nullptr}), ConfigWidgetKind::k_input_text);
     EXPECT_EQ(widgetKindForField(EnumField{nullptr, {}}), ConfigWidgetKind::k_combo);
@@ -24,6 +25,7 @@ TEST(ConfigMenuWidgetKindTest, CoversEveryRealDescriptor) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         switch (widgetKindForField(field.spec)) {
             case ConfigWidgetKind::k_slider_int:
+            case ConfigWidgetKind::k_checkbox:
             case ConfigWidgetKind::k_slider_float:
             case ConfigWidgetKind::k_input_text:
             case ConfigWidgetKind::k_combo:
