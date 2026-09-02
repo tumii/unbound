@@ -2124,4 +2124,307 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     EXPECT_TRUE(approaching.structure_supported);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-arm-weapon: stepArm's spin-up/release timing table, pure and
+// unit-testable without a world. Values per the plan's own test contract
+// (spinup = 500 ms, reload = 1 s, dt = 10 ms, all as nanos).
+// ---------------------------------------------------------------------------
+
+TEST(StepArmTest, IdleNotHeldStaysIdle) {
+    ArmTick const t = stepArm(0 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns, 1'000'000'000 * ns,
+                              10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+TEST(StepArmTest, IdleHeldCommitsTheCharge) {
+    ArmTick const t = stepArm(0 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns, 1'000'000'000 * ns,
+                              10'000'000 * ns);
+    EXPECT_EQ(t.charge, 10'000'000 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// A press during cooldown is ignored (not queued) -- the cooldown still
+// decays on its own.
+TEST(StepArmTest, PressDuringCooldownIsIgnoredButCooldownStillDecays) {
+    ArmTick const t = stepArm(0 * ns, 300'000'000 * ns, /*held=*/true, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_EQ(t.cooldown, 290'000'000 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// Reaching spin-up while still held does not launch -- holding past it delays
+// the launch until release.
+TEST(StepArmTest, SpinningWhileHeldReachesSpinupWithoutLaunching) {
+    ArmTick const t = stepArm(490'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 500'000'000 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+TEST(StepArmTest, HoldingPastSpinupKeepsCountingWithoutLaunching) {
+    ArmTick const t = stepArm(500'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 510'000'000 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
+    ArmTick const t = stepArm(2'000'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 2'010'000'000 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// Release AFTER spin-up completed: launches immediately, charge resets to 0
+// and cooldown becomes the reload (overriding whatever it had decayed to).
+TEST(StepArmTest, ReleasingPastSpinupLaunchesAndResetsChargeAndSetsCooldown) {
+    ArmTick const t = stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
+    EXPECT_TRUE(t.launch);
+}
+
+TEST(StepArmTest, ReleasingExactlyAtSpinupLaunches) {
+    ArmTick const t = stepArm(500'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
+    EXPECT_TRUE(t.launch);
+}
+
+// A tap: released before spin-up completes, but a committed charge keeps
+// counting whether or not the key is still held.
+TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
+    ArmTick const t = stepArm(20'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 30'000'000 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// Documented discrepancy (PLAN-arm-weapon): the plan's own test-contract table
+// writes this exact case as {500 ms, 1 s, true}, but its numbered rule and
+// this header's \detail both say a launch always resets the returned charge
+// to 0 ("the returned charge is reset to 0"). Testing the header/rule, not
+// the contract table's literal charge value, per the tester's brief.
+TEST(StepArmTest, TapReachingSpinupOnReleaseLaunchesAndZerosTheCharge) {
+    ArmTick const t = stepArm(490'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
+    EXPECT_TRUE(t.launch);
+}
+
+TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
+    ArmTick const t = stepArm(0 * ns, 5'000'000 * ns, /*held=*/false, 500'000'000 * ns,
+                              1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.cooldown, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-arm-weapon: step()/stepWorld apply stepArm's timing to
+// PlayerState::arm_charge_ns/arm_cooldown_remaining/throw_requested_this_tick,
+// independently of the hand-weapon block. One Light agent on a flat map,
+// aimed 10 m ahead along +x.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerInputState armInput() {
+    PlayerInputState in;
+    in.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    return in;
+}
+
+// Ticks needed for the charge to reach k_arm_spinup_ns, one k_physics_tick at
+// a time -- derived from the two constants (not a pinned "50"), since both
+// live in constants.hpp and either could be retuned independently.
+std::int64_t armSpinupTicks() { return k_arm_spinup_ns.numerical_value_in(ns) / k_physics_tick_ns; }
+
+}  // namespace
+
+TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+    input.throw_held = true;
+
+    // Hold well past the spin-up threshold -- per stepArm's own rule a
+    // committed charge counts every tick whether or not the key is still
+    // held, so holding for only 30 ticks (300 ms, under the 500 ms spin-up)
+    // would not yet be launchable on release; hold comfortably past it
+    // instead, which is what "false while held, true only on release" means.
+    std::int64_t const hold_ticks = armSpinupTicks() + 30;
+    for (std::int64_t t = 0; t < hold_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "tick " << t;
+    }
+
+    input.throw_held = false;  // the release tick
+    state = step(state, input, map, LightSuit{});
+    EXPECT_TRUE(state.throw_requested_this_tick);
+    EXPECT_EQ(state.arm_cooldown_remaining, ArmThrow::fireCooldown());
+
+    state = step(state, input, map, LightSuit{});  // one tick later
+    EXPECT_FALSE(state.throw_requested_this_tick);
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns);
+    EXPECT_EQ(state.arm_cooldown_remaining, ArmThrow::fireCooldown() - k_physics_tick_ns * ns);
+}
+
+TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarlier) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+
+    // A tap: held for 5 ticks (committing the charge), released well before
+    // the spin-up completes -- a committed charge keeps counting either way.
+    input.throw_held = true;
+    for (int t = 0; t < 5; ++t) state = step(state, input, map, LightSuit{});
+    input.throw_held = false;
+
+    std::int64_t const spinup_ticks = armSpinupTicks();
+    ASSERT_GT(spinup_ticks, 5);
+    for (std::int64_t t = 5; t < spinup_ticks - 1; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "launched too early at tick " << t;
+    }
+    state = step(state, input, map, LightSuit{});  // the spinup_ticks-th call overall
+    EXPECT_TRUE(state.throw_requested_this_tick)
+        << "never launched on the tick charge reaches spin-up";
+}
+
+TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldownDoes) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+    std::int64_t const spinup_ticks = armSpinupTicks();
+
+    // Commit and launch a first throw.
+    input.throw_held = true;
+    for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
+    input.throw_held = false;
+    state = step(state, input, map, LightSuit{});
+    ASSERT_TRUE(state.throw_requested_this_tick) << "test setup: the first throw never launched";
+
+    // 10 ticks into the cooldown, press again -- it must not commit a charge,
+    // so releasing it cannot launch a second throw either.
+    for (int t = 0; t < 10; ++t) state = step(state, input, map, LightSuit{});
+    input.throw_held = true;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "a press during cooldown must not commit a charge";
+    input.throw_held = false;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_FALSE(state.throw_requested_this_tick) << "no charge was ever committed to launch";
+
+    // Run out the rest of the cooldown, then press again: this one launches.
+    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, map, LightSuit{});
+    input.throw_held = true;
+    for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
+    input.throw_held = false;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_TRUE(state.throw_requested_this_tick) << "a press after the cooldown ends must launch";
+}
+
+TEST(StepArmIntegrationTest, DesiredWeaponArmThrowNeverChangesCurrentWeapon) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.current_weapon, WeaponType::k_melee);
+
+    PlayerInputState input;
+    input.desired_weapon = WeaponType::k_arm_throw;
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_weapon, WeaponType::k_melee);
+}
+
+// Independence: the hand weapon keeps firing on its own cooldown while the
+// arm charges, and both produce a FireEvent on the tick the throw launches --
+// with consecutive projectile ids and projectiles_spawned advancing by 2.
+TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheReleaseTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.current_weapon = WeaponType::k_chaingun;
+    world.agents.push_back(agent);
+
+    PlayerInputState in = armInput();
+    in.fire_held = true;
+    in.desired_weapon = WeaponType::k_chaingun;
+    in.throw_held = true;
+
+    int chaingun_fires = 0;
+    std::int64_t const spinup_ticks = armSpinupTicks();
+    for (std::int64_t t = 0; t < spinup_ticks; ++t) {
+        WorldInput input_msg;
+        input_msg.agent_inputs.push_back(in);
+        WorldStepEvents events;
+        world = stepWorld(world, input_msg, map, nullptr, &events);
+        for (FireEvent const& f : events.fires) {
+            if (f.kind == ProjectileKind::k_chaingun_round) ++chaingun_fires;
+        }
+    }
+    EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
+
+    std::uint64_t const spawned_before_release = world.agents.front().projectiles_spawned;
+    // Force the chaingun's own cooldown ready on the release tick specifically
+    // (its ~6.67-tick period does not otherwise line up with the arm's 50-tick
+    // spin-up on every run) -- the point under test is that the hand weapon's
+    // cooldown gate is untouched by the arm, not the exact tick their cadences
+    // happen to coincide on.
+    world.agents.front()
+        .weapon_cooldown_remaining[static_cast<std::size_t>(WeaponType::k_chaingun)] = 0 * ns;
+    in.throw_held = false;  // the release tick
+    WorldInput release_input;
+    release_input.agent_inputs.push_back(in);
+    WorldStepEvents release_events;
+    world = stepWorld(world, release_input, map, nullptr, &release_events);
+
+    bool saw_chaingun = false;
+    bool saw_grenade = false;
+    std::uint64_t chaingun_id = 0;
+    std::uint64_t grenade_id = 0;
+    for (FireEvent const& f : release_events.fires) {
+        if (f.kind == ProjectileKind::k_chaingun_round) {
+            saw_chaingun = true;
+            chaingun_id = f.projectile_id;
+        }
+        if (f.kind == ProjectileKind::k_grenade) {
+            saw_grenade = true;
+            grenade_id = f.projectile_id;
+        }
+    }
+    EXPECT_TRUE(saw_chaingun) << "the chaingun paused on the release tick";
+    EXPECT_TRUE(saw_grenade) << "the grenade never launched on the release tick";
+    if (saw_chaingun && saw_grenade) {
+        std::uint64_t const hi = std::max(chaingun_id, grenade_id);
+        std::uint64_t const lo = std::min(chaingun_id, grenade_id);
+        EXPECT_EQ(hi - lo, 1u) << "the two fires on the same tick must get consecutive ids";
+    }
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_EQ(world.agents.front().projectiles_spawned, spawned_before_release + 2)
+        << "projectiles_spawned must advance by 2 on a tick with both a shot and a throw";
+
+    bool grenade_in_world_owned_by_agent = false;
+    for (ProjectileState const& p : world.projectiles) {
+        if (p.kind == ProjectileKind::k_grenade && p.owner == world.agents.front().agent_id) {
+            grenade_in_world_owned_by_agent = true;
+        }
+    }
+    EXPECT_TRUE(grenade_in_world_owned_by_agent)
+        << "the thrown grenade must land in stepWorld's projectiles, owned by the throwing agent";
+}
+
 }  // namespace unbound
