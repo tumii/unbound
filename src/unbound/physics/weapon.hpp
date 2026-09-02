@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -25,9 +26,18 @@ enum class WeaponType {
     k_disc_launcher,
     k_grenade_launcher,
     k_mortar,
+    // The suit's arm as a second, independent launcher (PLAN-arm-weapon) --
+    // never carried in hand, never selected by weapon-switch/cycle. Kept as a
+    // WeaponType (rather than a second taxonomy) so it reuses firingPropertiesForWeapon/
+    // projectileKindForWeapon/fired_weapon's existing lookup path.
+    k_arm_throw,
 };
 
-inline constexpr std::size_t k_weapon_type_count = 5;
+inline constexpr std::size_t k_weapon_type_count = 6;
+/// \brief Number of weapons a player can hold in hand (cycle / slot keys); k_arm_throw is not one
+/// of
+///   them.
+inline constexpr std::size_t k_hand_weapon_count = 5;
 
 // CRTP base for Chaingun/DiscLauncher/GrenadeLauncher -- a marker, not a
 // PhysicsEntity (a weapon isn't itself a dynamic body in the simulation;
@@ -133,6 +143,41 @@ class Mortar : public WeaponEntity<Mortar> {
         1'500'000'000 * ns;  // ~0.67 shots/s ("slow-" rof)
 };
 
+/// \brief The suit's arm as a launcher: what a thrown grenade leaves the arm with. Never
+///   `current_weapon` -- excluded from `k_weapon_cycle_order` and never selected by step()'s
+///   weapon-switch (PLAN-arm-weapon); reused only through the same firingPropertiesForWeapon /
+///   projectileKindForWeapon lookup the hand weapons go through.
+class ArmThrow : public WeaponEntity<ArmThrow> {
+   public:
+    static constexpr WeaponType weaponType() { return WeaponType::k_arm_throw; }
+    static constexpr std::string_view name() { return "Arm"; }
+    // The CSV files the arm under "melee" rate-of-fire, and every suit
+    // already satisfies a k_melee slot -- so the arm needs no slot of its
+    // own to be available on every suit.
+    static constexpr SlotCategory slotCategory() { return SlotCategory::k_melee; }
+    static constexpr NanosecondI64 fireCooldown() { return k_fire_cooldown; }
+    static constexpr double launchSpeedMmPerSecond() { return k_launch_speed_mm_per_second; }
+    static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
+
+   private:
+    // 60% of GrenadeLauncher's 250 kph -- "less force" than the launcher per
+    // the backlog, hand-tuned by playtest.
+    static constexpr double k_launch_speed_mm_per_second = 41'666.67;  // 150 kph
+    // Slower than GrenadeLauncher's 0.67s "medium" rof -- the arm is filed
+    // under "melee" rof in the CSV, read as slower than a launcher;
+    // hand-tuned by playtest.
+    static constexpr NanosecondI64 k_fire_cooldown = 1'000'000'000 * ns;  // 1s
+};
+
+/// \brief The projectile body an arm item becomes when thrown.
+[[nodiscard]] constexpr ProjectileKind projectileKindFor(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return ProjectileKind::k_grenade;
+    }
+    return ProjectileKind::k_grenade;
+}
+
 // HUD/debug text and the loadout/firing-control runtime lookups -- a
 // switch over WeaponType rather than a template parameter, mirroring
 // projectile.hpp's ProjectileKind lookups, since both the physics thread
@@ -149,6 +194,8 @@ inline std::string_view weaponName(WeaponType weapon_type) {
             return GrenadeLauncher::name();
         case WeaponType::k_mortar:
             return Mortar::name();
+        case WeaponType::k_arm_throw:
+            return ArmThrow::name();
     }
     return Melee::name();
 }
@@ -165,6 +212,8 @@ inline SlotCategory slotCategoryForWeapon(WeaponType weapon_type) {
             return GrenadeLauncher::slotCategory();
         case WeaponType::k_mortar:
             return Mortar::slotCategory();
+        case WeaponType::k_arm_throw:
+            return ArmThrow::slotCategory();
     }
     return Melee::slotCategory();
 }
@@ -181,6 +230,8 @@ inline ProjectileKind projectileKindForWeapon(WeaponType weapon_type) {
             return GrenadeLauncher::projectileKind();
         case WeaponType::k_mortar:
             return Mortar::projectileKind();
+        case WeaponType::k_arm_throw:
+            return ArmThrow::projectileKind();
     }
     return Melee::projectileKind();
 }
@@ -205,6 +256,8 @@ inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) 
             return {GrenadeLauncher::fireCooldown(), GrenadeLauncher::launchSpeedMmPerSecond()};
         case WeaponType::k_mortar:
             return {Mortar::fireCooldown(), Mortar::launchSpeedMmPerSecond()};
+        case WeaponType::k_arm_throw:
+            return {ArmThrow::fireCooldown(), ArmThrow::launchSpeedMmPerSecond()};
     }
     return {Melee::fireCooldown(), Melee::launchSpeedMmPerSecond()};
 }
@@ -224,7 +277,7 @@ constexpr bool weaponAvailableForSuit(WeaponType weapon_type) {
     return false;
 }
 
-inline constexpr WeaponType k_weapon_cycle_order[k_weapon_type_count] = {
+inline constexpr WeaponType k_weapon_cycle_order[k_hand_weapon_count] = {
     WeaponType::k_melee,         WeaponType::k_chaingun,
     WeaponType::k_disc_launcher, WeaponType::k_grenade_launcher,
     WeaponType::k_mortar,
@@ -251,14 +304,14 @@ inline bool weaponAvailableForSuitRuntime(WeaponType weapon_type, SuitType suit)
 
 inline WeaponType nextAvailableWeapon(WeaponType current, SuitType suit, int direction) {
     int idx = 0;
-    for (int i = 0; i < static_cast<int>(k_weapon_type_count); ++i) {
+    for (int i = 0; i < static_cast<int>(k_hand_weapon_count); ++i) {
         if (k_weapon_cycle_order[i] == current) {
             idx = i;
             break;
         }
     }
-    for (int step = 1; step < static_cast<int>(k_weapon_type_count); ++step) {
-        int const n = static_cast<int>(k_weapon_type_count);
+    for (int step = 1; step < static_cast<int>(k_hand_weapon_count); ++step) {
+        int const n = static_cast<int>(k_hand_weapon_count);
         int const next = ((idx + direction * step) % n + n) % n;
         if (weaponAvailableForSuitRuntime(k_weapon_cycle_order[next], suit))
             return k_weapon_cycle_order[next];
