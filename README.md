@@ -10,6 +10,8 @@ C++20, Bazel, clang-21, SDL3 + Dear ImGui.
 
 This README is a hub. The living documentation is under [`docs/`](docs/):
 
+- **[docs/MAP.md](docs/MAP.md)** — the module map: what each package is for,
+  its public headers, and the allowed dependency direction. Read this first.
 - **[docs/TARGET.md](docs/TARGET.md)** — the target picture (end state). The
   north star; changed only with explicit confirmation.
 - **[docs/STATUS.md](docs/STATUS.md)** — the status quo: what exists and how to
@@ -18,10 +20,14 @@ This README is a hub. The living documentation is under [`docs/`](docs/):
 - **[docs/GUIDELINES.md](docs/GUIDELINES.md)** — coding guidelines.
 - **[docs/KEYS.md](docs/KEYS.md)** — every key the game reads, and whether it
   is rebindable.
-- **[docs/backlog/PLAYTEST.md](docs/backlogPLAYTEST.md)** — the standing checklist of what a
+- **[docs/PLAYTEST.md](docs/PLAYTEST.md)** — the standing checklist of what a
   human still has to confirm, with exact steps.
+- **[docs/ORCHESTRATION.md](docs/ORCHESTRATION.md)** — how the agent loop
+  (planner, orchestrator, coder, tester, reviewer) is run, and who owns which
+  file.
 
-Forward-looking plans live alongside them as `docs/plans/PLAN-*.md`.
+Rough feature drafts live in `docs/backlog/` (human-owned); refined,
+implementable plans in `docs/plans/PLAN-*.md` (shape: `PLAN-TEMPLATE.md`).
 
 Design write-ups (game-design source of truth) live in [`csvs/`](csvs/).
 

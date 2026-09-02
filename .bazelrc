@@ -17,3 +17,8 @@ build --copt=-ffp-contract=off
 # to .bazelrc.local, which is try-import'd below and overrides this line.
 build --repo_env=CC=/usr/lib/llvm21/bin/clang-21
 try-import %workspace%/.bazelrc.local
+
+# Shared compiled-object cache across checkouts. Agent worktrees under
+# .claude/worktrees/ each get their own output base, so without this every
+# worktree pays a full build; with it, unchanged targets come from the cache.
+build --disk_cache=~/.cache/bazel/disk_cache

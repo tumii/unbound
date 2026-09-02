@@ -1,0 +1,4 @@
+# Gitignored files copied into every worktree Claude Code creates.
+# The local compiler choice written by tools/toolchain/select-compiler.sh,
+# so a worktree builds with the same clang as the main checkout.
+.bazelrc.local
