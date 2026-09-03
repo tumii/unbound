@@ -105,6 +105,41 @@ struct Loadout {
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] != WeaponType::k_none;
 }
 
+/// \brief Repairs `loadout` so `validateLoadout` holds on the result. Pure.
+/// \detail Per slot: an out-of-range weapon byte, or `k_arm_throw`, or a weapon in a slot the
+///   suit lacks, or a weapon whose category does not fit the slot
+///   (`weaponCategoryFitsInventoryCategory`) becomes `k_none`; a `k_none` in a slot the suit has
+///   stays `k_none`. After every slot is fixed, an empty melee slot (always present -- every suit
+///   has it) becomes `k_melee`.
+[[nodiscard]] constexpr Loadout sanitizeLoadout(Loadout const& loadout) {
+    Loadout result = loadout;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        auto const slot = static_cast<InventorySlot>(i);
+        WeaponType& w = result.weapons[i];
+        if (static_cast<std::size_t>(w) >= k_weapon_type_count) {
+            w = WeaponType::k_none;
+            continue;
+        }
+        if (w == WeaponType::k_arm_throw) {
+            w = WeaponType::k_none;
+            continue;
+        }
+        if (!suitHasSlot(result.suit, slot)) {
+            w = WeaponType::k_none;
+            continue;
+        }
+        if (w == WeaponType::k_none) continue;
+        if (!weaponCategoryFitsInventoryCategory(weaponSpec(w).slot, categoryOfSlot(slot))) {
+            w = WeaponType::k_none;
+        }
+    }
+    std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
+    if (result.weapons[melee_index] == WeaponType::k_none) {
+        result.weapons[melee_index] = WeaponType::k_melee;
+    }
+    return result;
+}
+
 /// \brief The loadout a suit spawns with when the player has chosen none of its own.
 /// \detail light: {melee, pistol, disc_launcher_s, none, none}; medium: {melee, pistol,
 ///   chaingun_s, disc_launcher_m, none}; heavy: {melee, shotgun, chaingun_s, disc_launcher_m,
