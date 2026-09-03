@@ -512,7 +512,10 @@ follow-ups below remain.
 - **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03): font
   type per element; minimap; artificial horizon; inheritance indicator;
   curved bars; per-weapon crosshairs; crosshair import from file; in-game
-  drag (today only the browser preview drags); scaling an element's contents
+  drag (today only the browser preview drags); preview resize handles
+  rewriting `size=` (PLAN-hud-editor follow-up, `1bf5071`); unique-name
+  validation across lines (names are labels today); the preview strokes a
+  `circle` even at `border=0` (1 px, cosmetic); scaling an element's contents
   beyond font size; nameplates / spawn markers / attach indicator / hit
   marker / scoreboard / match banner / join prompt / spawn dialogs are not
   layout elements (world-anchored or modal) and keep their old code paths.
