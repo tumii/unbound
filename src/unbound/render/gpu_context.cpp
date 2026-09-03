@@ -113,23 +113,46 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
     SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(m_device);
     if (command_buffer == nullptr) return;
 
+    // A hidden window (scene_viewer's headless mode -- SDL_WINDOW_HIDDEN, never
+    // shown) has no live swapchain to present into: SDL_GPU's Vulkan backend
+    // deliberately hands back a null swapchain texture for a hidden window
+    // rather than blocking on a compositor that will never map it. Render
+    // straight into the offscreen screenshot texture in that case, sized off
+    // the window itself since there is no swapchain to size off.
+    bool const window_hidden = (SDL_GetWindowFlags(m_window) & SDL_WINDOW_HIDDEN) != 0;
+
     SDL_GPUTexture* swapchain_texture = nullptr;
-    std::uint32_t swapchain_w = 0;
-    std::uint32_t swapchain_h = 0;
-    SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, m_window, &swapchain_texture,
-                                          &swapchain_w, &swapchain_h);
-    if (swapchain_texture == nullptr || is_minimized) {
+    std::uint32_t target_w = 0;
+    std::uint32_t target_h = 0;
+    if (window_hidden) {
+        int window_w = 0;
+        int window_h = 0;
+        SDL_GetWindowSizeInPixels(m_window, &window_w, &window_h);
+        target_w = static_cast<std::uint32_t>(window_w);
+        target_h = static_cast<std::uint32_t>(window_h);
+    } else {
+        SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, m_window, &swapchain_texture,
+                                              &target_w, &target_h);
+    }
+
+    bool const want_offscreen_target = window_hidden || screenshot_out != nullptr;
+    bool const has_offscreen_target =
+        want_offscreen_target && ensureScreenshotTexture(target_w, target_h);
+    bool const has_render_target =
+        window_hidden ? has_offscreen_target : swapchain_texture != nullptr;
+    if (!has_render_target || is_minimized) {
         SDL_SubmitGPUCommandBuffer(command_buffer);
         return;
     }
 
-    bool const has_depth = ensureDepthTexture(swapchain_w, swapchain_h);
-    bool const take_screenshot =
-        screenshot_out != nullptr && ensureScreenshotTexture(swapchain_w, swapchain_h);
+    bool const has_depth = ensureDepthTexture(target_w, target_h);
+    bool const take_screenshot = screenshot_out != nullptr && has_offscreen_target;
 
     ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, command_buffer);
 
-    SDL_GPUTexture* color_target = take_screenshot ? m_screenshot_texture : swapchain_texture;
+    SDL_GPUTexture* color_target =
+        window_hidden ? m_screenshot_texture
+                      : (take_screenshot ? m_screenshot_texture : swapchain_texture);
 
     SDL_GPUColorTargetInfo target_info = {};
     target_info.texture = color_target;
@@ -160,17 +183,19 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
     SDL_EndGPURenderPass(render_pass);
 
     if (take_screenshot) {
-        SDL_GPUBlitInfo blit_info = {};
-        blit_info.source.texture = m_screenshot_texture;
-        blit_info.source.w = swapchain_w;
-        blit_info.source.h = swapchain_h;
-        blit_info.destination.texture = swapchain_texture;
-        blit_info.destination.w = swapchain_w;
-        blit_info.destination.h = swapchain_h;
-        blit_info.filter = SDL_GPU_FILTER_NEAREST;
-        SDL_BlitGPUTexture(command_buffer, &blit_info);
+        if (!window_hidden) {
+            SDL_GPUBlitInfo blit_info = {};
+            blit_info.source.texture = m_screenshot_texture;
+            blit_info.source.w = target_w;
+            blit_info.source.h = target_h;
+            blit_info.destination.texture = swapchain_texture;
+            blit_info.destination.w = target_w;
+            blit_info.destination.h = target_h;
+            blit_info.filter = SDL_GPU_FILTER_NEAREST;
+            SDL_BlitGPUTexture(command_buffer, &blit_info);
+        }
 
-        std::uint32_t const byte_count = swapchain_w * swapchain_h * 4;
+        std::uint32_t const byte_count = target_w * target_h * 4;
         SDL_GPUTransferBufferCreateInfo tb_info = {};
         tb_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
         tb_info.size = byte_count;
@@ -179,13 +204,13 @@ void GpuContext::renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw
             SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
             SDL_GPUTextureRegion src_region = {};
             src_region.texture = m_screenshot_texture;
-            src_region.w = swapchain_w;
-            src_region.h = swapchain_h;
+            src_region.w = target_w;
+            src_region.h = target_h;
             src_region.d = 1;
             SDL_GPUTextureTransferInfo dst_transfer = {};
             dst_transfer.transfer_buffer = transfer;
-            dst_transfer.pixels_per_row = swapchain_w;
-            dst_transfer.rows_per_layer = swapchain_h;
+            dst_transfer.pixels_per_row = target_w;
+            dst_transfer.rows_per_layer = target_h;
             SDL_DownloadFromGPUTexture(copy_pass, &src_region, &dst_transfer);
             SDL_EndGPUCopyPass(copy_pass);
 
