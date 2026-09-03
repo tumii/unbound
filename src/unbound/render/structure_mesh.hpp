@@ -26,20 +26,22 @@
 
 namespace unbound::render3d {
 
-// One arc shell is split into this many quads across its sweep angle.
+/// \brief One arc shell is split into this many quads across its sweep angle.
 inline constexpr int k_arc_segments = 24;
 
-// A rounded pipe lip's semicircular profile is split into this many quads.
+/// \brief A rounded pipe lip's semicircular profile is split into this many quads.
 inline constexpr int k_arc_edge_segments = 6;
 
+/// \brief A standalone mesh: vertex/index buffers in the shared TerrainVertex layout,
+///   triangle-list indices (3 per triangle).
 struct StructureMesh {
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle
 };
 
-// Builds the combined mesh for every primitive in `map.structures`. Returns an
-// empty mesh when there are none. `arc_segments` is the per-arc tessellation
-// count (clamped to a sane minimum).
+/// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
+///   when there are none.
+/// \detail `arc_segments` is the per-arc tessellation count (clamped to a sane minimum).
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 

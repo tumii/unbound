@@ -26,29 +26,27 @@
 
 namespace unbound::render3d {
 
-// Number of fixed star directions.
+/// \brief Number of fixed star directions.
 inline constexpr int k_star_count = 400;
 
-// Deterministic seed for the star field -- fixed so the field is identical
-// across runs and machines (no wall-clock/RNG-from-time).
+/// \brief Deterministic seed for the star field -- fixed so the field is identical across runs
+///   and machines (no wall-clock/RNG-from-time).
 inline constexpr std::uint32_t k_star_seed = 1337;
 
-// Pure direction generator: `count` unit vectors from a std::mt19937 seeded
-// with `seed`, uniform over the upper hemisphere plus a little below the
-// horizon (terrain occludes the true lower hemisphere, so sampling it would
-// be wasted density). Deterministic: the same seed produces the same
-// sequence on every call.
+/// \brief Pure direction generator: `count` unit vectors from a `std::mt19937` seeded with `seed`,
+///   uniform over the upper hemisphere plus a little below the horizon (terrain occludes the true
+///   lower hemisphere, so sampling it would be wasted density).
+/// \detail Deterministic: the same seed produces the same sequence on every call.
 [[nodiscard]] std::vector<Vec3> generateStarDirections(std::uint32_t seed, int count);
 
 class StarRenderer {
    public:
-    // Generates the fixed star field (generateStarDirections(k_star_seed,
-    // k_star_count)), uploads it to a GPU vertex buffer, and creates the
-    // point-list graphics pipeline matching `color_format` (the swapchain
-    // format) and `depth_format` (the GpuContext depth texture format). The
-    // shaders are the embedded star.vert/.frag SPIR-V. Throws
-    // std::runtime_error on any GPU-object creation failure. `device` must
-    // outlive this renderer.
+    /// \brief Generates the fixed star field (`generateStarDirections(k_star_seed,
+    ///   k_star_count)`), uploads it to a GPU vertex buffer, and creates the point-list graphics
+    ///   pipeline matching `color_format` (the swapchain format) and `depth_format` (the
+    ///   GpuContext depth texture format). The shaders are the embedded star.vert/.frag SPIR-V.
+    /// \pre `device` must outlive this renderer.
+    /// \throws std::runtime_error on any GPU-object creation failure.
     StarRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                  SDL_GPUTextureFormat depth_format);
     ~StarRenderer();
@@ -58,13 +56,13 @@ class StarRenderer {
     StarRenderer(StarRenderer&&) = delete;
     StarRenderer& operator=(StarRenderer&&) = delete;
 
-    // Records the star draw into `pass` (already begun by the caller with a
-    // depth target). Call FIRST, before terrain/entities, so it never
-    // occludes anything drawn later in the same pass (depth write is off
-    // regardless, but drawing first keeps the ordering intent obvious).
-    // `view_proj` is 16 floats, column-major (projection * view, camera3d.hpp
-    // -- upload-ready). `camera_pos_mm` is the active camera's world position
-    // in millimetres.
+    /// \brief Records the star draw into `pass`.
+    /// \pre `pass` is already begun by the caller with a depth target. Call FIRST, before
+    ///   terrain/entities, so it never occludes anything drawn later in the same pass (depth write
+    ///   is off regardless, but drawing first keeps the ordering intent obvious).
+    /// \detail `view_proj` is 16 floats, column-major (projection * view, camera3d.hpp --
+    ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the active camera's world
+    ///   position in millimetres.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const view_proj[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm);
 
