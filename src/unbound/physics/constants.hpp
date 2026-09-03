@@ -12,32 +12,31 @@
 
 namespace unbound {
 
-// Below this speed, velocity is hard-zeroed rather than left to decay
-// asymptotically, so integer-rounding residue can't linger forever.
-// Must stay well below any real single-tick velocity contribution
-// (gravity alone adds ~98.1 mm/s per tick), or it fights legitimate
-// accumulation: a threshold above that zeroes every tick of free-fall
-// from rest, freezing the object in place instead of accelerating.
+/// \brief Speed floor below which velocity is hard-zeroed rather than left to decay
+///   asymptotically, so integer-rounding residue can't linger forever.
+/// \detail Must stay well below any real single-tick velocity contribution (gravity alone adds
+///   ~98.1 mm/s per tick), or it fights legitimate accumulation: a threshold above that zeroes
+///   every tick of free-fall from rest, freezing the object in place instead of accelerating.
 inline constexpr Speed k_zero_velocity_threshold = 5.0 * mm / s;  // 0.005 m/s
 
-// Impact energy transfer: of the velocity component pointing into a
-// surface, this fraction reflects back as a bounce (a restitution
-// coefficient); the remaining *energy* budget redirects into existing
-// tangential motion or dissipates, weighted by impact angle (head-on:
-// all dissipates; grazing: keeps sliding). See ResolveImpactVelocity()
-// and physics_world_test.cc for why this must be done in energy (v^2)
-// terms: summing speed deltas directly can produce a resultant speed
-// *larger* than the incoming speed.
+/// \brief Impact energy transfer: of the velocity component pointing into a surface, this fraction
+///   reflects back as a bounce (a restitution coefficient).
+/// \detail The remaining *energy* budget redirects into existing tangential motion or dissipates,
+///   weighted by impact angle (head-on: all dissipates; grazing: keeps sliding). See
+///   ResolveImpactVelocity() and physics_world_test.cc for why this must be done in energy (v^2)
+///   terms: summing speed deltas directly can produce a resultant speed *larger* than the incoming
+///   speed.
 inline constexpr double k_impact_bounce_fraction = 0.05;
 
-inline constexpr double k_ground_epsilon_mm = 2.0;  // grounded-contact tolerance
+/// \brief Grounded-contact tolerance in millimetres.
+inline constexpr double k_ground_epsilon_mm = 2.0;
 
-// A structure contact whose outward normal is this close to horizontal
-// (|normal.z| below this) is treated as a vertical wall -- resolved with
-// resolveWallImpact, which never bleeds horizontal impact energy into fall
-// speed. Steeper faces (a ramp, a box top/underside) resolve like ground via
-// resolveImpactVelocity. Support classification (standing/skiing on a face) is
-// a later phase; this only splits the push-out response.
+/// \brief A structure contact whose outward normal is this close to horizontal (|normal.z| below
+///   this) is treated as a vertical wall.
+/// \detail Resolved with resolveWallImpact, which never bleeds horizontal impact energy into fall
+///   speed. Steeper faces (a ramp, a box top/underside) resolve like ground via
+///   resolveImpactVelocity. Support classification (standing/skiing on a face) is a later phase;
+///   this only splits the push-out response.
 inline constexpr double k_structure_wall_max_normal_z = 0.5;
 
 // Skiable-support classification (structures only -- terrain support is
@@ -45,47 +44,52 @@ inline constexpr double k_structure_wall_max_normal_z = 0.5;
 // gravity's into-face component, feeds the walk/ski accel normal) rather than a
 // mere push-out obstacle per these thresholds. Loose seeds, hand-tuned by
 // playtest.
-//
-// Walking (not actively skiing): a face supports only if its outward normal is
-// within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 =
-// up to vertical). A steeper face is a wall you slide off.
+
+/// \brief Walking (not actively skiing) support cutoff: a face supports only if its outward normal
+///   is within this cosine of +z (a walkable-slope cutoff; 1.0 = flat only, 0.0 = up to vertical).
+/// \detail A steeper face is a wall you slide off.
 inline constexpr double k_walk_support_cos = 0.5;  // ~60 deg off flat still walkable
 
-// Contact-distance hysteresis band: a fresh attach needs the capsule within
-// k_support_attach_mm of the face; once attached it stays until past the wider
-// k_support_detach_mm, so a face doesn't flicker support<->obstacle at the edge.
+/// \brief Contact-distance hysteresis band, fresh-attach side: a fresh attach needs the capsule
+///   within this many mm of the face.
+/// \detail Once attached it stays until past the wider k_support_detach_mm, so a face doesn't
+///   flicker support<->obstacle at the edge.
 inline constexpr double k_support_attach_mm = 100.0;
+
+/// \brief Contact-distance hysteresis band, detach side: see k_support_attach_mm.
 inline constexpr double k_support_detach_mm = 200.0;
 
-// Attachment angle gating. A FRESH ski attach (agent not already attached) only
-// grips a face whose outward normal is within 90 deg of vertical plus this slack
-// (normal.z >= -k_attach_overhang_slack): flat ground through a plumb wall grip,
-// an overhang/ceiling does not. An already-attached body has no angle gate at
-// all -- whether it keeps riding is a question of dynamics, answered by the
-// adhesion budget below.
+/// \brief Attachment angle gating for a FRESH ski attach (agent not already attached): only grips a
+///   face whose outward normal is within 90 deg of vertical plus this slack (normal.z >=
+///   -k_attach_overhang_slack) -- flat ground through a plumb wall grip, an overhang/ceiling does
+///   not.
+/// \detail An already-attached body has no angle gate at all -- whether it keeps riding is a
+///   question of dynamics, answered by the adhesion budget below.
 inline constexpr double k_attach_overhang_slack = 0.035;  // ~2 deg past vertical
 
-// Adhesion budget: the largest normal acceleration the attachment can PULL the
-// body toward a face with. Pushing is free (that is the surface's own reaction),
-// so only the tension side is charged: following a face that curves away, plus
-// gravity's outward component past vertical. Exceed it and the attachment lets
-// go and the body continues ballistically -- this is the one shape-agnostic
-// continuation rule, covering convex seams and past-vertical pipe rides alike.
-// Larger = stickier (holds tighter convex crests, hangs further past vertical);
-// 0 means the surface can only ever push, i.e. pure centripetal support.
+/// \brief Adhesion budget: the largest normal acceleration the attachment can PULL the body toward
+///   a face with.
+/// \detail Pushing is free (that is the surface's own reaction), so only the tension side is
+///   charged: following a face that curves away, plus gravity's outward component past vertical.
+///   Exceed it and the attachment lets go and the body continues ballistically -- this is the one
+///   shape-agnostic continuation rule, covering convex seams and past-vertical pipe rides alike.
+///   Larger = stickier (holds tighter convex crests, hangs further past vertical); 0 means the
+///   surface can only ever push, i.e. pure centripetal support.
 inline constexpr Acceleration k_attach_adhesion_max = 3. * 4905.0 * mm / (s * s);  // ~0.5 g
-// Gap-tracking spring: acceleration toward an attached face per mm of capsule-
-// to-face gap, so a body follows a face that curves AWAY from it (a convex ride;
-// a concave one under-shoots INTO the surface instead, where the push-out owns
-// it) rather than drifting out of the detach band. It never fights the push-out
-// -- it only ever acts on a real gap, and the push-out damps whatever inward
-// speed it built once the gap shuts. Larger = snappier tracking and a harder
-// arrival; a ride settles at roughly (needed centripetal accel) / this of gap,
-// which must stay well inside k_support_detach_mm.
+
+/// \brief Gap-tracking spring: acceleration toward an attached face per mm of capsule-to-face gap,
+///   so a body follows a face that curves AWAY from it (a convex ride; a concave one under-shoots
+///   INTO the surface instead, where the push-out owns it) rather than drifting out of the detach
+///   band.
+/// \detail It never fights the push-out -- it only ever acts on a real gap, and the push-out damps
+///   whatever inward speed it built once the gap shuts. Larger = snappier tracking and a harder
+///   arrival; a ride settles at roughly (needed centripetal accel) / this of gap, which must stay
+///   well inside k_support_detach_mm.
 inline constexpr PerSecondSquaredF64 k_attach_track_spring = 1000.0 / (s * s);
-// The stored attachment normal is quantized to this many fixed-point units per
-// unit length before it enters authoritative state / the wire (int16 per axis),
-// so a locally-simulated agent and one reconstructed from a snapshot agree.
+
+/// \brief Quantization step for the stored attachment normal: fixed-point units per unit length
+///   before it enters authoritative state / the wire (int16 per axis), so a locally-simulated agent
+///   and one reconstructed from a snapshot agree.
 inline constexpr double k_attach_normal_scale = 10000.0;
 
 // Surface-relative wall-ride steering. While attached to a structure face, a
@@ -94,43 +98,51 @@ inline constexpr double k_attach_normal_scale = 10000.0;
 // velocity onto it; with no left/right key the ride is a plain omnidirectional
 // slide under the full along-face gravity. Loose seed, hand-tuned by playtest.
 // Stored as a cos/sin pair so the in-plane rotation needs no runtime trig.
+
+/// \brief Cosine of the surface-relative wall-ride steer angle (45 deg); see the section comment
+///   above.
 inline constexpr double k_wall_steer_cos = 0.70710678118654752;  // cos 45 deg
+
+/// \brief Sine of the surface-relative wall-ride steer angle; pairs with k_wall_steer_cos.
 inline constexpr double k_wall_steer_sin = 0.70710678118654752;  // sin 45 deg
 
-// Speed-scaled carve. skiSteerAccel is a fixed lateral force, so its turn rate
-// omega = accel / speed collapses at high speed -- a fast wall-rider cannot flatten
-// a dive on a flat face (unlike a pipe, a plumb face redirects no velocity for
-// free). At or below this reference speed the carve authority is unchanged; above
-// it, it grows with (speed / ref)^2 -- a carving edge bites harder the faster you
-// go -- so omega stays adequate. Loose seed, hand-tuned by playtest.
+/// \brief Speed-scaled carve reference speed.
+/// \detail skiSteerAccel is a fixed lateral force, so its turn rate omega = accel / speed collapses
+///   at high speed -- a fast wall-rider cannot flatten a dive on a flat face (unlike a pipe, a
+///   plumb face redirects no velocity for free). At or below this reference speed the carve
+///   authority is unchanged; above it, it grows with (speed / ref)^2 -- a carving edge bites harder
+///   the faster you go -- so omega stays adequate. Loose seed, hand-tuned by playtest.
 inline constexpr Speed k_ski_carve_speed_ref = 10000.0 * mm / s;  // 10 m/s
-// Per-tick angular cap on the carve: no single tick may rotate the velocity past
-// k_ski_carve_max_omega * dt, so the speed-scaled force gives a quick but bounded
-// turn instead of an instant snap. Larger = snappier flatten-out. Loose seed.
+
+/// \brief Per-tick angular cap on the carve: no single tick may rotate the velocity past this times
+///   dt, so the speed-scaled force gives a quick but bounded turn instead of an instant snap.
+/// \detail Larger = snappier flatten-out. Loose seed.
 inline constexpr PerSecondF64 k_ski_carve_max_omega = 3.0 / s;  // rad/s
-// Kinetic-energy scrub on the carve: the fraction of speed bled per radian of
-// heading turned this tick, so a hard/fast carve costs speed (edging into a turn)
-// -- this is what keeps the shared carve from being free ground mobility. Larger =
-// harder turns scrub more speed. Loose seed, hand-tuned by playtest.
+
+/// \brief Kinetic-energy scrub on the carve: the fraction of speed bled per radian of heading
+///   turned this tick, so a hard/fast carve costs speed (edging into a turn).
+/// \detail This is what keeps the shared carve from being free ground mobility. Larger = harder
+///   turns scrub more speed. Loose seed, hand-tuned by playtest.
 inline constexpr double k_ski_carve_turn_bleed = 0.25;  // speed fraction per radian
 
-// Anisotropic ski edge: while riding an attached face, the tangential
-// acceleration (gravity's along-face pull, ski friction, air drag -- every
-// force, not just friction) is decomposed against the current ride line; the
-// component perpendicular to it is scaled by this fraction. Larger = more
-// off-line drift (a duller edge); 0 = a perfect rail. Loose seed, hand-tuned
-// by playtest.
+/// \brief Anisotropic ski edge fraction: while riding an attached face, the tangential
+///   acceleration (gravity's along-face pull, ski friction, air drag -- every force, not just
+///   friction) is decomposed against the current ride line; the component perpendicular to it is
+///   scaled by this fraction.
+/// \detail Larger = more off-line drift (a duller edge); 0 = a perfect rail. Loose seed, hand-tuned
+///   by playtest.
 inline constexpr double k_ski_offline_accel_fraction = 0.0005;
 
-// Energy-fed ski-edge hold. On an attached, non-jetting ride with a movement
-// key held, the edge exerts an off-line counter-acceleration bounded by this
-// grip cap; demand beyond it passes through unfiltered, so a load past grip
-// sinks before the carve levels it (and at zero energy the edge exerts nothing,
-// mirroring the jetting gate). Seed ~1 g. Loose seed, hand-tuned by playtest.
+/// \brief Energy-fed ski-edge hold cap: on an attached, non-jetting ride with a movement key held,
+///   the edge exerts an off-line counter-acceleration bounded by this grip cap.
+/// \detail Demand beyond it passes through unfiltered, so a load past grip sinks before the carve
+///   levels it (and at zero energy the edge exerts nothing, mirroring the jetting gate). Seed ~1 g.
+///   Loose seed, hand-tuned by playtest.
 inline constexpr Acceleration k_edge_hold_max_accel = 5. * 9810.0 * mm / (s * s);  // 1 g
-// Cost scale for that hold: drain/s = energyDrainPerSecond() * (exerted / g) *
-// this, so a full-1 g hold across a plumb wall costs like jet-hover and a
-// down-line ride costs ~nothing. Loose seed, hand-tuned by playtest.
+
+/// \brief Cost scale for the edge hold: drain/s = energyDrainPerSecond() * (exerted / g) * this, so
+///   a full-1 g hold across a plumb wall costs like jet-hover and a down-line ride costs ~nothing.
+/// \detail Loose seed, hand-tuned by playtest.
 inline constexpr double k_edge_hold_cost_factor = 0.8;
 
 // Jet-gated active hold. While ski + jet are held (and NOT jump) on an attached
@@ -138,55 +150,62 @@ inline constexpr double k_edge_hold_cost_factor = 0.8;
 // line each tick, so the ride actively tracks its line instead of drifting down
 // it -- the velocity-space complement to the edge-hold, which only cancels the
 // off-line ACCELERATION and leaves the residual downward velocity untouched.
-//
-// Leveling rate: the fraction of off-line velocity nulled per second (applied as
-// rate * dt each tick, capped at a full null). Larger = a stiffer, snappier
-// hold. Loose seed, hand-tuned by playtest.
+
+/// \brief Jet-gated active hold leveling rate: the fraction of off-line velocity nulled per second
+///   (applied as rate * dt each tick, capped at a full null).
+/// \detail Larger = a stiffer, snappier hold. Loose seed, hand-tuned by playtest.
 inline constexpr PerSecondF64 k_jet_hold_level_rate = 8.0 / s;
-// Cost of that hold: energy units drained per mm/s of off-line velocity nulled,
-// on top of the flat jet drain. An already-level ride nulls nothing and so costs
-// only the flat jet drain. Larger = a costlier hold. Loose seed, hand-tuned by
-// playtest.
+
+/// \brief Cost of the jet-gated active hold: energy units drained per mm/s of off-line velocity
+///   nulled, on top of the flat jet drain.
+/// \detail An already-level ride nulls nothing and so costs only the flat jet drain. Larger = a
+///   costlier hold. Loose seed, hand-tuned by playtest.
 inline constexpr double k_jet_hold_cost_factor = 0.02;
 
-// The grip clamp's preload: the normal load an attachment bears on a plumb wall
-// (requiredAttachPull == 0), before any curvature adds tension. Chosen so a
-// plumb wall's grip bears the same load a floor does, and k_attach_grip_mu
-// reads like an ordinary floor friction coefficient. Engineering choice.
+/// \brief The grip clamp's preload: the normal load an attachment bears on a plumb wall
+///   (requiredAttachPull == 0), before any curvature adds tension.
+/// \detail Chosen so a plumb wall's grip bears the same load a floor does, and k_attach_grip_mu
+///   reads like an ordinary floor friction coefficient. Engineering choice.
 inline constexpr Acceleration k_attach_grip_preload = 9810.0 * mm / (s * s);  // 1 g
-// The grip clamp's Coulomb friction coefficient: the developer's reference
-// curve wants a net downslide deceleration on a plumb wall of a_f ~= 7.3 m/s^2,
-// so friction = 7.3 + 9.81 = 17.1 m/s^2 = k_attach_grip_mu * k_attach_grip_preload.
+
+/// \brief The grip clamp's Coulomb friction coefficient.
+/// \detail The developer's reference curve wants a net downslide deceleration on a plumb wall of
+///   a_f ~= 7.3 m/s^2, so friction = 7.3 + 9.81 = 17.1 m/s^2 = k_attach_grip_mu *
+///   k_attach_grip_preload.
 inline constexpr double k_attach_grip_mu = 1.75;
-// The grip clamp's ploughing (quadratic) drag coefficient -- the same shape as
-// airDragAccel's, a force term rather than a limit. Reference curve c ~= 2.18/m
-// gives a settle distance of ~0.30 m from 3 m/s and ~1.0 m from 16 m/s, with
-// settle time saturating at ~0.39 s. Loose seed, hand-tuned by playtest.
+
+/// \brief The grip clamp's ploughing (quadratic) drag coefficient -- the same shape as
+///   airDragAccel's, a force term rather than a limit.
+/// \detail Reference curve c ~= 2.18/m gives a settle distance of ~0.30 m from 3 m/s and ~1.0 m
+///   from 16 m/s, with settle time saturating at ~0.39 s. Loose seed, hand-tuned by playtest.
 inline constexpr PerMilliMeterF64 k_attach_grip_drag_coeff = 0.00218 / mm;
-// The compression at which the grip's hold tapers to zero: at rest that is a
-// face at acos(0.17) ~= 80 deg off flat; below it the ride is a plain ski
-// slide, never a grip. Loose seed, hand-tuned by playtest.
+
+/// \brief The compression at which the grip's hold tapers to zero: at rest that is a face at
+///   acos(0.17) ~= 80 deg off flat; below it the ride is a plain ski slide, never a grip.
+/// \detail Loose seed, hand-tuned by playtest.
 inline constexpr Acceleration k_attach_grip_taper = 1700.0 * mm / (s * s);
-// Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (effective
-// load / g) * this, mirroring k_edge_hold_cost_factor -- a full 1 g hold drains
-// at about jet-hover rate. Chosen so a regen-only pool funds less than 1/mu of
-// the hold (funded * k_attach_grip_mu < 1): an empty bar on a plumb wall drifts
-// down instead of parking, rather than settling into a permanent partial hold.
+
+/// \brief Cost scale for the grip brake: drain/s = energyDrainPerSecond() * (effective load / g) *
+///   this, mirroring k_edge_hold_cost_factor -- a full 1 g hold drains at about jet-hover rate.
+/// \detail Chosen so a regen-only pool funds less than 1/mu of the hold (funded * k_attach_grip_mu
+///   < 1): an empty bar on a plumb wall drifts down instead of parking, rather than settling into a
+///   permanent partial hold.
 inline constexpr double k_attach_grip_cost_factor = 1.0;
-// Head-on speed cap for a FRESH ski grab: heading into a face faster than this
-// refuses the grab (the ordinary obstacle bounce stands instead of latching).
-// Developer's plan: "refusing above v_n ~= 12 m/s". Loose seed, hand-tuned by
-// playtest.
+
+/// \brief Head-on speed cap for a FRESH ski grab: heading into a face faster than this refuses the
+///   grab (the ordinary obstacle bounce stands instead of latching).
+/// \detail Developer's plan: "refusing above v_n ~= 12 m/s". Loose seed, hand-tuned by playtest.
 inline constexpr Speed k_attach_grab_max_normal_speed = 12000.0 * mm / s;  // 12 m/s
 
-// Stiction: below this speed, with no run/ski input, an *extra*
-// deceleration is added on top of normal ground friction -- 0 extra at
-// k_stiction_speed, growing linearly as speed drops, maxing out at v=0.
-// Must be additive, not a replacement, or the jump in total deceleration
-// at the threshold makes speed stutter around the boundary instead of
-// settling. A property of contact/friction itself, not of any suit, so
-// it's global rather than a PhysicsEntity accessor.
-inline constexpr Speed k_stiction_speed = 3000.0 * mm / s;                    // 3 m/s
+/// \brief Stiction speed threshold: below this speed, with no run/ski input, an *extra*
+///   deceleration is added on top of normal ground friction -- 0 extra at this speed, growing
+///   linearly as speed drops, maxing out at v=0 (see k_stiction_max_decel).
+/// \detail Must be additive, not a replacement, or the jump in total deceleration at the threshold
+///   makes speed stutter around the boundary instead of settling. A property of contact/friction
+///   itself, not of any suit, so it's global rather than a PhysicsEntity accessor.
+inline constexpr Speed k_stiction_speed = 3000.0 * mm / s;  // 3 m/s
+
+/// \brief The extra deceleration magnitude at v=0 for the stiction described at k_stiction_speed.
 inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  // extra decel at v=0
 
 /// \brief Time the suit's arm (weapon.hpp's ArmThrow) needs to spin up before a throw can
