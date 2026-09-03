@@ -542,17 +542,13 @@ follow-ups below remain.
   layout elements (world-anchored or modal) and keep their old code paths.
   Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the
   `[[nodiscard]]` the old free operators had (reviewer nit).
-- **Shield bar lost its regen effect** (user 2026-09-03, first look at the
-  merged HUD-as-data build): "The regen effect is also gone from the shield
-  bar -> defect." Correction 2026-09-03: the pre-refactor `drawStatusBars`
-  (`git show 7fe0510^:src/unbound/render/hud.cpp`) never drew a regen effect
-  on the HUD bar; the effect the developer remembers is the world-space
-  shield-border blink (`renderer.cpp` `drawPlayer`, `suit_render.cpp`). A HUD
-  pulse mirroring that blink's logic and constants (`k_shield_regen_delay`,
-  `k_shield_blink_half_period_ns`) is on the ISSUES-fruit branch
-  (2026-09-03); playtest decides whether it is the effect meant. The rest of
-  the developer's HUD editor notes are a backlog draft,
-  `docs/backlog/improve-hud-editor.md`.
+- **Shield-regen gate logic lives in three render files** (reviewer
+  2026-09-03): `render/hud.cpp` `shieldRegenActive`, `renderer.cpp`
+  `drawPlayer`, `suit_render.cpp` `shieldDrawBorder` all repeat
+  `!last_damage || timestamp - last_damage >= k_shield_regen_delay &&
+  shield < max`; one helper next to `shieldDrawBorder` would do. (The HUD
+  shield pulse landed 2026-09-03, PLAYTEST §W 119a; the developer's HUD editor
+  notes are `docs/backlog/improve-hud-editor.md`.)
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
   whatever's there (see `ensureConfigDir`). Before shipping, a first run with
@@ -937,8 +933,8 @@ follow-ups below remain.
 
 ## Hygiene
 
-- **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/` and
-  `platform/` are DONE** (orchestrator-owned standing task; may run alongside a
+- **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/`,
+  `platform/` and `audio/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read
   every function, prefer references/`std::optional` over pointers, `///`
   Doxygen comments with a real `@pre` where a precondition is genuinely
@@ -948,7 +944,7 @@ follow-ups below remain.
   no capability to move to STATUS, which is why it lives here.
   `core/` finished 2026-08-11, `sync/` 2026-08-14, `platform/` 2026-08-31
   (two files changed, `process.hpp` and `socket.hpp`, `///` plus two real
-  `@pre`; the other seven were already compliant); **`audio/` claimed 2026-09-03** by an ISSUES low-hanging-fruit coder round (alongside the shield-regen fix and the recompile.sh trap); pick the next one after it merges.
+  `@pre`; the other seven were already compliant); **`audio/` finished 2026-09-03** (`8af4ce9`: `sound.hpp`, `sound_player.hpp`; `runSoundThread` keeps raw pointers as a `std::jthread` target, documented as `\pre`). **`server/` + `client/` claimed 2026-09-03** by the next fruit round.
   The conventions the two finished directories settled, so the next one does
   not re-derive them:
   - `///` goes on **public header declarations** only. Anonymous-namespace
@@ -982,8 +978,6 @@ follow-ups below remain.
   sound. Fix is in `third_party/sdl3/BUILD.bazel` (`cmake()` env or
   `cache_entries`), not in code. CMake summary:
   `bazel-bin/third_party/sdl3/sdl3_linux_foreign_cc/CMake.log`.
-- **`tools/shaders/recompile.sh --check` leaks its temp dir** if `glslc` fails
-  (`set -e` skips the `rm -rf`); add a `trap` when touched.
 - **Hermetic `clang`**: `.bazelrc` still pins the system clang-21 via
   `--repo_env=CC`; the last non-Bazel dependency of the build.
 - **`layering_check` blocked on `fmt`'s own module layering.** Every `cc_test`
