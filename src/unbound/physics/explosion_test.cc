@@ -241,6 +241,34 @@ TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackI
         << "damage_percent must not scale the blast's knockback impulse";
 }
 
+// Explosion::impulse_percent scales peak_impulse BEFORE the falloff (per its
+// own doc comment): a kinetic grenade's 200 must double the velocity change
+// at distance 0 relative to the unscaled 100 case, while damage_percent
+// (independent of impulse_percent) stays untouched.
+TEST(ApplyExplosionForceTest, ImpulsePercent200DoublesVelocityChangeAtDistanceZero100IsUnchanged) {
+    constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
+
+    auto const knockback_at_centre = [&](std::uint8_t impulse_percent) {
+        Explosion explosion;
+        explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        explosion.radius_mm = 6000.0 * mm;
+        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.impulse_percent = impulse_percent;
+
+        PlayerState ego;
+        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
+        return length(toVec3d(ego.velocity));
+    };
+
+    double const at_100 = knockback_at_centre(100);
+    double const at_200 = knockback_at_centre(200);
+
+    EXPECT_NEAR(at_100, (k_peak_impulse / LightSuit{}.mass()).numerical_value_in(mm / s), 1.0);
+    EXPECT_NEAR(at_200, at_100 * 2.0, 1.0);
+}
+
 // --- Friendly fire ------------------------------------------------------
 // The blast is the shared damage path for the friendly-fire rule, and the one
 // that must keep hurting its own firer (a disc/rocket jump is self-damage, not

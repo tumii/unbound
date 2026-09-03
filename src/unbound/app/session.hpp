@@ -342,8 +342,11 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
 // resolved from the map, flying-start height above it, full energy/armor, the
 // loadout's own suit/weapons copied in, current_slot set to the sidearm slot
 // (index 1 -- a fresh spawn holds a gun; slot 0 is melee) and every slot
-// cooldown zeroed. Used by the local respawn flow (main thread), the session
-// threads' world composition, and the host's server-side spawn factory.
+// cooldown zeroed. Also copies loadout.grenade (the arm's modular grenade),
+// sets grenades_ready to grenadeCountForSuit(loadout.suit) (a full pouch),
+// and zeros grenade_reload_remaining_ns. Used by the local respawn flow
+// (main thread), the session threads' world composition, and the host's
+// server-side spawn factory.
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout);
 

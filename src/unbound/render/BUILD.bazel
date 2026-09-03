@@ -359,6 +359,19 @@ cc_library(
     ],
 )
 
+# grenadePipFills only -- pure, no ImGui/SDL involved, so it's exercised directly by gtest instead
+# of playtest like the rest of this package's ImGui drawers.
+cc_test(
+    name = "hud_test",
+    srcs = ["hud_test.cc"],
+    deps = [
+        ":hud",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the
 # birds-eye scene draw + the ImGui SDL_Renderer HUD glue. `defines` lets the
 # shell compile in the 2D factory + hot-swap leg only when this backend is

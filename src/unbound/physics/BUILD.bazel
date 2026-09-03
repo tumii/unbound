@@ -16,6 +16,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "match_phase.hpp",
@@ -178,6 +179,16 @@ cc_test(
 cc_test(
     name = "loadout_test",
     srcs = ["loadout_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "grenade_test",
+    srcs = ["grenade_test.cc"],
     deps = [
         ":types",
         "@googletest//:gtest",
