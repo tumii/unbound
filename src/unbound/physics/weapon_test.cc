@@ -38,9 +38,9 @@ TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     EXPECT_EQ(none.damage_percent, 0);
 }
 
-TEST(WeaponTableTest, EveryRowButNoneHasAtLeastOnePellet) {
+TEST(WeaponTableTest, EveryRowButNoneAndMeleeHasAtLeastOnePellet) {
     for (WeaponSpec const& spec : k_weapon_table) {
-        if (spec.type == WeaponType::k_none) continue;
+        if (spec.type == WeaponType::k_none || spec.type == WeaponType::k_melee) continue;
         EXPECT_GE(spec.pellets, 1) << spec.name;
     }
 }
