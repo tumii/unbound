@@ -2524,6 +2524,62 @@ TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
     EXPECT_FALSE(t.launch);
 }
 
+// --- PLAN-weapons-balance: release_locked (the melee-lock rewrite) blocks
+// only the RELEASE (launch), never the commit; grenades_ready gates the
+// COMMIT, not the release. ---
+
+// A press while release_locked is true is ignored entirely -- not queued,
+// per stepArm's own \detail ("a press during cooldown, with an empty pouch,
+// or while release_locked is ignored, not queued").
+TEST(StepArmTest, ReleaseLockedHeldDoesNotCommitACharge) {
+    ArmTick const t =
+        stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/true,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// A charge already past spin-up, held false (a release), but release_locked
+// true (a melee swing still out): no launch -- the charge keeps counting
+// instead, held or not.
+TEST(StepArmTest, ReleaseLockedWithheldFalsePastSpinupWithholdsTheLaunchAndKeepsCounting) {
+    ArmTick const t =
+        stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/true,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 520'000'000 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// The same charge/held pair, release_locked now false, launches -- isolating
+// release_locked (not some other input) as what withheld the launch above.
+TEST(StepArmTest, TheSameChargeLaunchesOnceReleaseLockedIsFalse) {
+    ArmTick const t =
+        stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_TRUE(t.launch);
+}
+
+// An empty pouch (grenades_ready == 0) blocks the COMMIT exactly like a press
+// during cooldown or a locked release -- charge stays at 0.
+TEST(StepArmTest, AnEmptyPouchDoesNotCommitACharge) {
+    ArmTick const t =
+        stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
+                /*grenades_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
+// grenades_ready gates the COMMIT only: a charge already committed (grenades_
+// ready was > 0 on an earlier tick) still advances and launches even if the
+// pouch reads 0 on this exact tick (stepArm is pure per-tick; it has no
+// memory of what grenades_ready was when the charge was first committed).
+TEST(StepArmTest, AnAlreadyCommittedChargeStillLaunchesEvenIfGrenadesReadyReadsZeroThisTick) {
+    ArmTick const t =
+        stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/0, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
+    EXPECT_TRUE(t.launch);
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-arm-weapon: step()/stepWorld apply stepArm's timing to
 // PlayerState::arm_charge_ns/arm_cooldown_remaining/throw_requested_this_tick,
@@ -3124,6 +3180,121 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
 }
 
 // ---------------------------------------------------------------------------
+// PLAN-weapons-balance: the stepArm rewrite's own bug fix -- E (melee) with
+// throw_held FALSE the entire time must never commit an arm charge or throw a
+// grenade (step()'s melee commit rule only sets release_locked, which
+// stepArm's own \detail says withholds a LAUNCH, never commits one). This is
+// the regression test for ISSUES "Melee throws a grenade": before the
+// rewrite, step() passed held = melee_locks_other_weapons || input.throw_held,
+// so a melee swing alone (with throw_held == false) still primed the arm.
+// ---------------------------------------------------------------------------
+
+TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAFullSwingAndAfter) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerInputState commit;
+    commit.melee_pressed = true;  // E -- throw_held stays false the whole test
+    state = step(state, commit, map, LightSuit{});
+    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns)
+        << "test setup: the swing must have committed";
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "the commit tick itself must not prime the arm";
+    EXPECT_FALSE(state.throw_requested_this_tick);
+
+    PlayerInputState idle;  // throw_held false, melee_pressed false: just let the swing run out
+    while (state.melee_swing_remaining_ns > 0 * ns) {
+        state = step(state, idle, map, LightSuit{});
+        EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "arm_charge_ns must stay 0 for the whole swing";
+        EXPECT_FALSE(state.throw_requested_this_tick) << "no throw during the swing";
+    }
+    // Five ticks after the swing ends too -- the arm was never charged, so
+    // there is nothing left to deferred-launch.
+    for (int t = 0; t < 5; ++t) {
+        state = step(state, idle, map, LightSuit{});
+        EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t << " after the swing ended";
+        EXPECT_FALSE(state.throw_requested_this_tick) << "tick " << t << " after the swing ended";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: PlayerState::grenades_ready/grenade_reload_remaining_ns
+// -- a launch decrements the pouch; refill is k_grenade_reload_ns per grenade,
+// sequential (one at a time, not all in parallel).
+// ---------------------------------------------------------------------------
+
+TEST(StepArmIntegrationTest,
+     ThreeThrowsInSuccessionOnALightDrainThePouchThenTheFourthPressDoesNothing) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+    ASSERT_EQ(state.grenades_ready, grenadeCountForSuit(SuitType::k_light));
+    std::int64_t const spinup_ticks = armSpinupTicks();
+
+    auto const throw_one = [&] {
+        input.throw_held = true;
+        for (std::int64_t t = 0; t < spinup_ticks; ++t)
+            state = step(state, input, map, LightSuit{});
+        input.throw_held = false;
+        state = step(state, input, map, LightSuit{});
+    };
+
+    std::uint8_t const start = state.grenades_ready;
+    throw_one();
+    ASSERT_TRUE(state.throw_requested_this_tick) << "the first throw never launched";
+    EXPECT_EQ(state.grenades_ready, start - 1);
+
+    // Run out this throw's own arm cooldown before priming the next one.
+    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, map, LightSuit{});
+    throw_one();
+    ASSERT_TRUE(state.throw_requested_this_tick) << "the second throw never launched";
+    EXPECT_EQ(state.grenades_ready, start - 2);
+
+    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, map, LightSuit{});
+    throw_one();
+    ASSERT_TRUE(state.throw_requested_this_tick) << "the third throw never launched";
+    EXPECT_EQ(state.grenades_ready, 0);
+
+    // The pouch is now empty: a fourth press never even commits a charge.
+    while (state.arm_cooldown_remaining > 0 * ns) state = step(state, input, map, LightSuit{});
+    input.throw_held = true;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "an empty pouch must not commit a charge";
+    input.throw_held = false;
+}
+
+TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequentially) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    // Start with an empty pouch (as if every grenade had just been thrown) so
+    // the refill timer starts immediately.
+    state.grenades_ready = 0;
+    PlayerInputState const idle;  // never touches the arm -- only the refill rule under test
+
+    std::int64_t const ticks_per_reload =
+        k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+
+    // "10 s ± 1 tick" per the plan's own test contract -- the per-tick refill
+    // rule arms the timer on one tick without decrementing it that same tick
+    // (state.hpp's own doc comment), so the exact boundary tick is allowed a
+    // one-tick margin either way; this checks well clear of it on both sides.
+    for (std::int64_t t = 0; t < ticks_per_reload - 2; ++t)
+        state = step(state, idle, map, LightSuit{});
+    EXPECT_EQ(state.grenades_ready, 0) << "must not grant a grenade well before the reload elapses";
+
+    for (int t = 0; t < 4; ++t) state = step(state, idle, map, LightSuit{});
+    EXPECT_EQ(state.grenades_ready, 1)
+        << "the first grenade must arrive at k_grenade_reload_ns +/- 1 tick";
+
+    for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t)
+        state = step(state, idle, map, LightSuit{});
+    EXPECT_EQ(state.grenades_ready, 2)
+        << "a second k_grenade_reload_ns later, sequentially, grants the next one";
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-melee-slot: stepWorld's own resolveMeleeHits call -- damage, the
 // melee_swings event, and the existing death path all flow through the same
 // step() -> stepWorld() path the app uses.
@@ -3188,5 +3359,78 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     EXPECT_EQ(events.deaths.front().killer, 1u);
     EXPECT_EQ(events.deaths.front().victim, 2u);
 }
+
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance smoke test: a sticky grenade's payload through the
+// SAME stepWorld() entry point runPhysicsThread drives every tick -- a
+// {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
+// damage and roughly DOUBLE the knockback of the identical {sticky, explosive}
+// fixture (Explosion::damage_percent/impulse_percent's own doc comments).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct StickyFuseResult {
+    std::int32_t shield_lost = 0;
+    double velocity_after_mm_s = 0.0;
+};
+
+StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, GrenadePayload payload,
+                                        std::uint8_t damage_percent) {
+    WorldState world;
+    PlayerState owner;
+    owner.agent_id = 1;
+    owner.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+    owner.prev_position = owner.position;
+    PlayerState target;
+    target.agent_id = 2;
+    target.suit_type = SuitType::k_medium;
+    target.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {owner, target};
+
+    ProjectileState grenade;
+    grenade.kind = ProjectileKind::k_grenade;
+    grenade.chassis = GrenadeChassis::k_sticky;
+    grenade.payload = payload;
+    grenade.damage_percent = damage_percent;
+    grenade.owner = owner.agent_id;
+    grenade.spawn_timestamp = world.tick;
+    grenade.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};  // about to hit the ground
+    grenade.prev_position = grenade.position;
+    grenade.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    world.projectiles = {grenade};
+
+    WorldInput const input;  // no-op every tick -- the point is the fuse/explosion alone
+    for (int t = 0; t < 400 && !world.projectiles.empty(); ++t) {
+        world = stepWorld(world, input, map);
+    }
+
+    StickyFuseResult result;
+    for (PlayerState const& a : world.agents) {
+        if (a.agent_id != target.agent_id) continue;
+        result.shield_lost = k_shield_max_hitpoints - a.shield;
+        result.velocity_after_mm_s = speedMag(Vec3<Speed>{a.velocity});
+    }
+    return result;
+}
+
+TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbackVsExplosive) {
+    GameMap const map = makeFlatTestMap();
+
+    StickyFuseResult const explosive =
+        runStickyGrenadeToFuse(map, GrenadePayload::k_explosive, 100);
+    StickyFuseResult const kinetic = runStickyGrenadeToFuse(map, GrenadePayload::k_kinetic, 50);
+
+    ASSERT_GT(explosive.shield_lost, 0) << "test setup: the explosive fixture must have exploded";
+    EXPECT_EQ(kinetic.shield_lost, explosive.shield_lost / 2);
+
+    ASSERT_GT(explosive.velocity_after_mm_s, 0.0)
+        << "test setup: the explosive fixture must have knocked the target back";
+    EXPECT_NEAR(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s * 2.0,
+                explosive.velocity_after_mm_s * 0.25);
+}
+
+}  // namespace
 
 }  // namespace unbound
