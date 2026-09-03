@@ -20,10 +20,11 @@
 // uniform-scale into each other and a non-uniform scale would break the
 // normal transform -- see shaders/entity.vert) and one unit sphere that
 // projectiles/explosions/trails scale uniformly per draw. addOrientedBox
-// (weapon models) is the one genuinely non-uniform-scale primitive: it draws
-// one shared unit box, non-uniformly scaled per draw via its own basis
-// matrix, with a SEPARATELY derived normal-transform matrix (see addDraw's
-// own doc comment) rather than reusing the placement matrix the way every
+// (weapon models) and addOrientedCone (thruster flames, PLAN-jetpack-blast.md
+// Phase B) are the genuinely non-uniform-scale primitives: each draws one
+// shared unit mesh, non-uniformly scaled per draw via its own basis matrix,
+// with a SEPARATELY derived normal-transform matrix (see addDraw's own doc
+// comment) rather than reusing the placement matrix the way every
 // uniform-scale add* above does.
 //
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
@@ -144,6 +145,27 @@ class EntityRenderer {
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
 
+    /// \brief Submits an OPAQUE cone (thruster body highlights) with its apex at `apex_mm` and a
+    ///   circular base of `base_radius_mm` centered at `base_center_mm`.
+    /// \detail The shared unit cone mesh (`primitives.hpp` `buildCone`, apex at model +z, base at
+    ///   model z = 0) is placed by a basis matrix whose +z column is `(apex_mm - base_center_mm)`
+    ///   (so the model's height axis both orients AND scales to the requested apex/base span) and
+    ///   whose other two columns are an orthonormal pair perpendicular to it (built here from an
+    ///   arbitrary world reference, right-handed by construction -- the cone's circular
+    ///   cross-section makes that pair's specific orientation irrelevant, unlike `addOrientedBox`'s
+    ///   caller-supplied basis, so there is no left-handed case to correct), each scaled by
+    ///   `base_radius_mm`. Non-uniform scale whenever `base_radius_mm != |apex_mm -
+    ///   base_center_mm|`, so the normal transform is the same kind of separately-derived
+    ///   inverse-transpose matrix `addOrientedBox` builds. Any half extent `<= 0` (via
+    ///   `base_radius_mm <= 0` or a degenerate `apex_mm == base_center_mm`) is ignored.
+    void addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm, double base_radius_mm,
+                         SDL_FColor const& color);
+
+    /// \brief Submits a TRANSLUCENT cone (thruster flames): same placement as `addOrientedCone`,
+    ///   drawn in the alpha-blended, depth-sorted translucent pass instead of the opaque one.
+    void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
+                                    double base_radius_mm, SDL_FColor const& color);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
@@ -193,6 +215,7 @@ class EntityRenderer {
     std::array<double, k_suit_mesh_count> m_capsule_half_height_mm{};
     MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
     MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
+    MeshRange m_cone_mesh{};  // unit cone (base radius 1mm, height 1mm), scaled by addOrientedCone
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();
