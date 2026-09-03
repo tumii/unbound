@@ -35,13 +35,14 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
                   SDL_FColor effect_color);
 
-/// \brief The melee wedge: apex at the capsule centre, range and arc read from `meleeSpec` of the
-///   weapon in `state`'s own melee inventory slot, fading with the swing's remaining time. Drawn
-///   only while `state.melee_swing_remaining_ns > 0`, from state alone (so a joined client draws a
-///   remote swing identically). A fan of translucent spheres along the arc's outer edge plus one
-///   at the apex.
-void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor effect_color);
+/// \brief The melee swing: the blade slab (opaque, `blade_color`) at `physics/weapon_pose.hpp`'s
+///   `meleeBladePose` while `meleeSwingProgress` is below 1, plus `render/melee_trail.hpp`'s
+///   `buildMeleeTrail`'s slabs as translucent boxes in `effect_color` at each slab's own alpha.
+///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). From
+///   state alone, so a joined client draws a remote swing identically.
+void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor blade_color,
+                   SDL_FColor effect_color);
 
 /// \brief One opaque box per entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state, aim_dir)`
 ///   (PLAN-weapon-models-2): mount, swap blend and melee sweep are all `weaponBoxPoses`' own

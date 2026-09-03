@@ -794,7 +794,7 @@ cc_test(
     ],
 )
 
-# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee wedge, weapon boxes).
+# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee swing, weapon boxes).
 cc_library(
     name = "entity_effects",
     visibility = ["//visibility:public"],
@@ -804,6 +804,7 @@ cc_library(
         ":camera3d",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":melee_trail",
         ":suit_render",
         ":thruster_layout",
         "//src/unbound/physics:types",

@@ -7,12 +7,11 @@
 #include <numbers>
 #include <optional>
 
-#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/thruster_layout.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -166,34 +165,23 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     }
 }
 
-void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor effect_color) {
-    if (state.melee_swing_remaining_ns <= 0 * unbound::ns) return;
-    unbound::MeleeSpec const& spec = unbound::meleeSpec(
-        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)]);
-    if (spec.swing <= 0 * unbound::ns) return;
+void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor blade_color,
+                   SDL_FColor effect_color) {
+    std::optional<double> const progress = unbound::meleeSwingProgress(state);
+    if (!progress.has_value()) return;
 
-    double const fade =
-        std::clamp(static_cast<double>(unbound::toNanos(state.melee_swing_remaining_ns)) /
-                       static_cast<double>(unbound::toNanos(spec.swing)),
-                   0.0, 1.0);
-    SDL_FColor color = effect_color;
-    color.a = k_melee_wedge_alpha * static_cast<float>(fade);
+    if (*progress < 1.0) {
+        addWeaponBox(entity_renderer, unbound::meleeBladePose(state, *progress), blade_color);
+    }
 
-    unbound::render3d::Vec3 apex = toRenderVec3(state.position);
-    apex.z += capsuleCenterUpMm(state.suit_type);
-
-    double const heading = unbound::yawFromQuantum(state.melee_swing_yaw);
-    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    double const range_mm = unbound::toMillimetersF64(spec.range_mm);
-
-    entity_renderer.addTranslucentSphere(apex, k_melee_wedge_apex_radius_mm, color);
-    for (int i = 0; i <= k_melee_wedge_arc_sphere_count; ++i) {
-        double const t = static_cast<double>(i) / k_melee_wedge_arc_sphere_count;
-        double const angle = heading - half_angle + 2.0 * half_angle * t;
-        unbound::render3d::Vec3 const point{apex.x + std::cos(angle) * range_mm,
-                                            apex.y + std::sin(angle) * range_mm, apex.z};
-        entity_renderer.addTranslucentSphere(point, k_melee_wedge_edge_radius_mm, color);
+    for (MeleeTrailSlab const& slab : buildMeleeTrail(state)) {
+        SDL_FColor color = effect_color;
+        color.a = slab.alpha;
+        entity_renderer.addTranslucentOrientedBox(
+            toRenderVec3(slab.pose.center), toRenderVec3(slab.pose.half_extents),
+            toRenderDir(slab.pose.forward), toRenderDir(slab.pose.right), toRenderDir(slab.pose.up),
+            color);
     }
 }
 
