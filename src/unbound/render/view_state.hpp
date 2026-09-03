@@ -85,24 +85,25 @@ struct HudState {
     PhysicsTickTiming timing;
     int projectile_count = 0;
     NetworkPing ping;
-    // The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the active
-    // `hud` config file about once a second by main.cpp; nullptr draws nothing (drawHudLayout is a
-    // no-op). Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
-    // at least as long as this frame's drawFrame call.
+    /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
+    ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
+    ///   (drawHudLayout is a no-op).
+    /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
+    ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;
-    // This frame's action levels, for the `keymap` element.
+    /// \brief This frame's action levels, for the `keymap` element.
     HudKeyLevels keys;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
-    ///   (ego_has_body
-    ///   || follow_active)`), now gating every HudState.layout element type except fps/ping in
-    ///   drawHudLayout. Filled by each backend's drawFrame from its FrameScene, since HudState
-    ///   alone does not carry scene state.
+    ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except
+    ///   fps/ping in drawHudLayout. Filled by each backend's drawFrame from its FrameScene, since
+    ///   HudState alone does not carry scene state.
     bool gameplay_hud = false;
-    /// \brief `gameplay_hud` narrowed to the old crosshair's own condition: a mouselook view (not
-    ///   side), not free-flying, not previewing a spawn. Gates the `line`/`circle`/`text`/`keymap`
-    ///   element types in drawHudLayout (a strict subset of `gameplay_hud`'s gate, since it always
-    ///   implies `gameplay_hud`).
+    /// \brief The old crosshair's own condition: playing with the ego's own body (a spectator
+    ///   following a player does not qualify, unlike for `gameplay_hud`), and in the 3D backend
+    ///   additionally a mouselook view (not side), not free-flying, not previewing a spawn; the 2D
+    ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element
+    ///   types in drawHudLayout. Implies `gameplay_hud` (a strict subset of its gate).
     bool aim_hud = false;
 };
 
