@@ -89,6 +89,7 @@ render:common -> render:entity_visual_tuning
 render:common -> render:hud
 render:common -> render:hud_common
 render:common -> render:hud_overlay_tuning
+render:common -> render:melee_trail
 render:common -> render:primitives
 render:common -> render:region_wall_mesh
 render:common -> render:spawn_zone_mesh
@@ -148,6 +149,10 @@ render:hud_overlays_3d -> render:suit_render
 render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
 render:hud_overlays_3d -> world
+
+render:melee_trail -> core
+render:melee_trail -> physics
+render:melee_trail -> render:entity_visual_tuning
 
 render:primitives -> render:terrain_mesh
 
