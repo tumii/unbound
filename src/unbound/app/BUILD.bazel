@@ -166,6 +166,93 @@ cc_test(
     ],
 )
 
+# The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
+# dependency (MAP.md), so this is the first module on both edges. Shared by both binaries (the
+# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
+cc_library(
+    name = "loadout_config",
+    srcs = ["loadout_config.cpp"],
+    hdrs = ["loadout_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "loadout_config_test",
+    srcs = ["loadout_config_test.cc"],
+    deps = [
+        ":loadout_config",
+        "//src/unbound/client:game_client",
+        "//src/unbound/config",
+        "//src/unbound/net",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Read-only per-loadout stats readout (suit + per-slot weapon name/DPS) for the loadout screen,
+# read straight from the game's own tables. Pure, renderer-free leaf.
+cc_library(
+    name = "loadout_stats",
+    srcs = ["loadout_stats.cpp"],
+    hdrs = ["loadout_stats.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "loadout_stats_test",
+    srcs = ["loadout_stats_test.cc"],
+    deps = [
+        ":loadout_stats",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
+# walking the nine named loadouts through the loadout_config bridge and loadout_stats readout.
+cc_library(
+    name = "loadout_screen",
+    srcs = ["loadout_screen.cpp"],
+    hdrs = ["loadout_screen.hpp"],
+    deps = [
+        ":loadout_config",
+        ":loadout_stats",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "@imgui",
+    ],
+)
+
+# openLoadoutScreen only -- drawLoadoutScreen is ImGui and is a playtest item (see the plan's Test
+# contract).
+cc_test(
+    name = "loadout_screen_test",
+    srcs = ["loadout_screen_test.cc"],
+    deps = [
+        ":loadout_config",
+        ":loadout_screen",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The config panel's process launcher: a panel start action -> a detached child
 # of this binary. Client-only; the dedicated server spawns nothing.
 cc_library(
@@ -240,6 +327,9 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":ego_context",
+        ":loadout_config",
+        ":loadout_screen",
+        ":loadout_stats",
         ":mouse_sensitivity",
         ":cli_args",
         ":launch",
@@ -293,6 +383,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":cli_args",
+        ":loadout_config",
         ":session",
         "//src/unbound/config",
         "//src/unbound/physics:types",

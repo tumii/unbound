@@ -222,6 +222,10 @@ struct GameConfig {
     // re-broadcasts the spawn marker) and returns to play -- it never publishes
     // a respawn. Distinct from bind_respawn, which is the death/respawn path.
     Binding bind_map{"M", ""};
+    // Opens/closes the in-game loadout screen (app/loadout_screen.hpp): from play or the map
+    // screen, edit/select one of the nine named loadouts. While open, gameplay input and
+    // mouselook capture are suppressed exactly as the settings menu's are.
+    Binding bind_loadout_screen{"N", ""};
     // Opens the chat input (all-chat). While it owns the keyboard, gameplay
     // input and mouselook capture are suppressed exactly as the settings menu
     // does; Escape cancels without sending.
@@ -232,6 +236,73 @@ struct GameConfig {
 
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";
+
+    // -- Loadouts --
+    // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
+    // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
+    // this module stays free of a `physics` dependency (world only, see docs/MAP.md) -- and mapped
+    // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). The melee slot
+    // is not a field: it is always the melee weapon until melee variants exist. Suit choices are
+    // "light"/"medium"/"heavy"; weapon-slot choices are "none" plus each fitting weapon's
+    // lowercase snake_case config token (physics/weapon_table.hpp's weaponConfigToken, e.g.
+    // "disc_launcher_s" -- NOT the capitalized display name a screen or a form label shows),
+    // filled at startup by app/loadout_config.hpp's installLoadoutChoices (this struct's own
+    // defaults below are spelled out independently of that fill, matching physics/loadout.hpp's
+    // defaultLoadout for 1-3, the light loadout for 4-9).
+    std::string loadout_1_name = "Light";
+    std::string loadout_1_suit = "light";
+    std::string loadout_1_sidearm = "pistol";
+    std::string loadout_1_small = "disc_launcher_s";
+    std::string loadout_1_medium = "none";
+    std::string loadout_1_large = "none";
+    std::string loadout_2_name = "Medium";
+    std::string loadout_2_suit = "medium";
+    std::string loadout_2_sidearm = "pistol";
+    std::string loadout_2_small = "chaingun_s";
+    std::string loadout_2_medium = "disc_launcher_m";
+    std::string loadout_2_large = "none";
+    std::string loadout_3_name = "Heavy";
+    std::string loadout_3_suit = "heavy";
+    std::string loadout_3_sidearm = "shotgun";
+    std::string loadout_3_small = "chaingun_s";
+    std::string loadout_3_medium = "disc_launcher_m";
+    std::string loadout_3_large = "mortar";
+    std::string loadout_4_name = "Loadout 4";
+    std::string loadout_4_suit = "light";
+    std::string loadout_4_sidearm = "pistol";
+    std::string loadout_4_small = "disc_launcher_s";
+    std::string loadout_4_medium = "none";
+    std::string loadout_4_large = "none";
+    std::string loadout_5_name = "Loadout 5";
+    std::string loadout_5_suit = "light";
+    std::string loadout_5_sidearm = "pistol";
+    std::string loadout_5_small = "disc_launcher_s";
+    std::string loadout_5_medium = "none";
+    std::string loadout_5_large = "none";
+    std::string loadout_6_name = "Loadout 6";
+    std::string loadout_6_suit = "light";
+    std::string loadout_6_sidearm = "pistol";
+    std::string loadout_6_small = "disc_launcher_s";
+    std::string loadout_6_medium = "none";
+    std::string loadout_6_large = "none";
+    std::string loadout_7_name = "Loadout 7";
+    std::string loadout_7_suit = "light";
+    std::string loadout_7_sidearm = "pistol";
+    std::string loadout_7_small = "disc_launcher_s";
+    std::string loadout_7_medium = "none";
+    std::string loadout_7_large = "none";
+    std::string loadout_8_name = "Loadout 8";
+    std::string loadout_8_suit = "light";
+    std::string loadout_8_sidearm = "pistol";
+    std::string loadout_8_small = "disc_launcher_s";
+    std::string loadout_8_medium = "none";
+    std::string loadout_8_large = "none";
+    std::string loadout_9_name = "Loadout 9";
+    std::string loadout_9_suit = "light";
+    std::string loadout_9_sidearm = "pistol";
+    std::string loadout_9_small = "disc_launcher_s";
+    std::string loadout_9_medium = "none";
+    std::string loadout_9_large = "none";
 };
 
 // Parses `key = value` lines ('#' comments, blank lines ignored). Unknown

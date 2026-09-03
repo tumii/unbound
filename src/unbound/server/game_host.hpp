@@ -46,8 +46,8 @@ class GameHost {
    public:
     // Builds a spawn PlayerState for a validated loadout at (x, y) mm on the plane -- the host
     // owns spawn placement (ground height, etc.). The loadout handed here has already passed
-    // validateLoadout (or is defaultLoadout's fallback) -- see the k_spawn_request handling in
-    // poll()/spawnPromoted/respawnLocal.
+    // validateLoadout (or is sanitizeLoadout's repair of one that didn't) -- see the
+    // k_spawn_request handling in poll()/spawnPromoted/respawnLocal.
     using SpawnFactory = std::function<PlayerState(Loadout const&, double x_mm, double y_mm)>;
 
     GameHost(GameMap map, WorldState initial, Channel* client_link, SpawnFactory spawn_factory,

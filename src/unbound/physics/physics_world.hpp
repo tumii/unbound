@@ -19,9 +19,10 @@ namespace unbound {
 // Templated on the concrete suit type (LightSuit/MediumSuit/HeavySuit,
 // see suit.hpp) -- no virtual dispatch, per this project's CRTP
 // PhysicsEntity convention (entity.hpp). A runtime suit choice (e.g. the
-// respawn screen's 1/2/3 picker) bridges to this via a plain value
-// switch at the call site, choosing which already-compiled monomorphic
-// instantiation to call -- see main.cpp's RunPhysicsThread.
+// loadout screen's suit combo, or a saved loadout's own suit field)
+// bridges to this via a plain value switch at the call site, choosing
+// which already-compiled monomorphic instantiation to call -- see
+// main.cpp's RunPhysicsThread.
 //
 // `constraint` selects the movement mode (see MovementConstraint).
 // CLAMPED (the default -- implicitly built from a

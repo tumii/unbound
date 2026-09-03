@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/app/cli_args.hpp"
+#include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
@@ -15,6 +16,9 @@
 // ImGui or shader anywhere in its link. Config and map resolve exactly as the
 // client resolves them, so a server tree is the client tree minus the window.
 int main(int argc, char** argv) {
+    // Fills the loadouts domain's enum choices before anything touches the schema: the dedicated
+    // server parses the same domain set as the client and needs the choices to validate a file.
+    unbound::app::installLoadoutChoices();
     // A bootstrap parse just for the flags needed before the config loads; the
     // real one below needs config.net_port as its default port.
     unbound::app::NetConfig const early_args = unbound::app::parseNetConfig(argc, argv, 0);

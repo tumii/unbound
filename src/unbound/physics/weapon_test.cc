@@ -32,6 +32,40 @@ TEST(WeaponTableTest, EveryNameIsUnique) {
     EXPECT_EQ(names.size(), k_weapon_table.size());
 }
 
+// --- weaponConfigToken/weaponFromConfigToken: the loadouts config domain's
+// on-disk representation of a WeaponType (lowercase snake_case, as opposed
+// to weaponSpec(t).name's capitalized display text). ---
+
+TEST(WeaponTableTest, WeaponConfigTokenIsExhaustiveLowercaseAndDistinct) {
+    std::unordered_set<std::string_view> tokens;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const t = static_cast<WeaponType>(i);
+        std::string_view const token = weaponConfigToken(t);
+        EXPECT_FALSE(token.empty()) << "index " << i;
+        for (char c : token) {
+            EXPECT_TRUE((c >= 'a' && c <= 'z') || c == '_')
+                << "token '" << token << "' (index " << i << ") has a non-lowercase-snake char";
+        }
+        tokens.insert(token);
+    }
+    EXPECT_EQ(tokens.size(), k_weapon_type_count) << "every WeaponType must get its own token";
+}
+
+TEST(WeaponTableTest, WeaponConfigTokenOfNoneIsNone) {
+    EXPECT_EQ(weaponConfigToken(WeaponType::k_none), "none");
+}
+
+TEST(WeaponTableTest, WeaponConfigTokenRoundTripsThroughWeaponFromConfigToken) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const t = static_cast<WeaponType>(i);
+        EXPECT_EQ(weaponFromConfigToken(weaponConfigToken(t)), t) << "index " << i;
+    }
+}
+
+TEST(WeaponTableTest, WeaponFromConfigTokenRejectsAnUnknownTokenAsNone) {
+    EXPECT_EQ(weaponFromConfigToken("frobnicator"), WeaponType::k_none);
+}
+
 TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     WeaponSpec const& none = weaponSpec(WeaponType::k_none);
     EXPECT_EQ(none.pellets, 0);
