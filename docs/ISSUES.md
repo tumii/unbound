@@ -708,7 +708,14 @@ follow-ups below remain.
   has a green glow above the capsule; in first person `250.bmp` shows a green
   cone with a trail leaving the bottom-centre. Whether green is the mortar
   shell's colour and where the red box went is the developer's call
-  (PLAYTEST §Z 137–138 annotated).
+  (PLAYTEST §Z 137–138 annotated). (l) **Root cause for (i) and for every
+  "where is the ground" frame** (reviewer, 2026-09-04): the viewer spawns
+  through `makeSpawnState`, i.e. `k_spawn_height_above_ground_mm` = 10 m above
+  the slab, so at t = 0 the agent is falling from 10 m; `--camera top` looks
+  past it, shots meant to be "near the ground" are not, and any effect gated on
+  ground clearance (backfire sphere, ground-effect gain) needs the agent to
+  fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
+  that places the agent on the surface.
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
