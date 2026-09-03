@@ -1,11 +1,87 @@
 #include "src/unbound/config/game_config_fields.hpp"
 
+#include <array>
+#include <cstddef>
+#include <iterator>
+#include <string>
+#include <variant>
+
 #include "src/unbound/world/game_mode.hpp"
 
 namespace unbound {
 
-std::vector<FieldDescriptor> const& fieldDescriptors() {
-    static std::vector<FieldDescriptor> const k_table = {
+namespace {
+
+// Six keys per loadout ("loadout_<i>_name/suit/sidearm/small/medium/large"), `i` in 1-9: STATIC
+// storage so the `string_view` keys in loadoutFieldDescriptors' FieldDescriptors below stay valid
+// for the program's lifetime (fieldDescriptors()'s table is itself a function-static, so its rows
+// must outlive any one call).
+std::vector<std::string> const& loadoutFieldKeys() {
+    static std::vector<std::string> const k_keys = [] {
+        std::vector<std::string> keys;
+        for (int i = 1; i <= 9; ++i) {
+            std::string const n = std::to_string(i);
+            for (char const* suffix :
+                 {"_name", "_suit", "_sidearm", "_small", "_medium", "_large"}) {
+                keys.push_back("loadout_" + n + suffix);
+            }
+        }
+        return keys;
+    }();
+    return k_keys;
+}
+
+// One row per `i` (1-9) x {name, suit, sidearm, small, medium, large}: 54 fields. Suit/weapon-slot
+// fields are `EnumField`s with EMPTY choices -- filled at runtime by `setEnumFieldChoices` (see
+// game_config_fields.hpp), never here, so this file stays free of a `physics` dependency.
+std::vector<FieldDescriptor> loadoutFieldDescriptors() {
+    std::vector<FieldDescriptor> fields;
+    std::vector<std::string> const& keys = loadoutFieldKeys();
+    struct Row {
+        std::string GameConfig::* name;
+        std::string GameConfig::* suit;
+        std::string GameConfig::* sidearm;
+        std::string GameConfig::* small;
+        std::string GameConfig::* medium;
+        std::string GameConfig::* large;
+    };
+    std::array<Row, 9> const rows = {{
+        {&GameConfig::loadout_1_name, &GameConfig::loadout_1_suit, &GameConfig::loadout_1_sidearm,
+         &GameConfig::loadout_1_small, &GameConfig::loadout_1_medium, &GameConfig::loadout_1_large},
+        {&GameConfig::loadout_2_name, &GameConfig::loadout_2_suit, &GameConfig::loadout_2_sidearm,
+         &GameConfig::loadout_2_small, &GameConfig::loadout_2_medium, &GameConfig::loadout_2_large},
+        {&GameConfig::loadout_3_name, &GameConfig::loadout_3_suit, &GameConfig::loadout_3_sidearm,
+         &GameConfig::loadout_3_small, &GameConfig::loadout_3_medium, &GameConfig::loadout_3_large},
+        {&GameConfig::loadout_4_name, &GameConfig::loadout_4_suit, &GameConfig::loadout_4_sidearm,
+         &GameConfig::loadout_4_small, &GameConfig::loadout_4_medium, &GameConfig::loadout_4_large},
+        {&GameConfig::loadout_5_name, &GameConfig::loadout_5_suit, &GameConfig::loadout_5_sidearm,
+         &GameConfig::loadout_5_small, &GameConfig::loadout_5_medium, &GameConfig::loadout_5_large},
+        {&GameConfig::loadout_6_name, &GameConfig::loadout_6_suit, &GameConfig::loadout_6_sidearm,
+         &GameConfig::loadout_6_small, &GameConfig::loadout_6_medium, &GameConfig::loadout_6_large},
+        {&GameConfig::loadout_7_name, &GameConfig::loadout_7_suit, &GameConfig::loadout_7_sidearm,
+         &GameConfig::loadout_7_small, &GameConfig::loadout_7_medium, &GameConfig::loadout_7_large},
+        {&GameConfig::loadout_8_name, &GameConfig::loadout_8_suit, &GameConfig::loadout_8_sidearm,
+         &GameConfig::loadout_8_small, &GameConfig::loadout_8_medium, &GameConfig::loadout_8_large},
+        {&GameConfig::loadout_9_name, &GameConfig::loadout_9_suit, &GameConfig::loadout_9_sidearm,
+         &GameConfig::loadout_9_small, &GameConfig::loadout_9_medium, &GameConfig::loadout_9_large},
+    }};
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        Row const& row = rows[i];
+        fields.push_back({keys[i * 6 + 0], ConfigSection::k_loadouts, StringField{row.name}});
+        fields.push_back({keys[i * 6 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
+        fields.push_back({keys[i * 6 + 2], ConfigSection::k_loadouts, EnumField{row.sidearm, {}}});
+        fields.push_back({keys[i * 6 + 3], ConfigSection::k_loadouts, EnumField{row.small, {}}});
+        fields.push_back({keys[i * 6 + 4], ConfigSection::k_loadouts, EnumField{row.medium, {}}});
+        fields.push_back({keys[i * 6 + 5], ConfigSection::k_loadouts, EnumField{row.large, {}}});
+    }
+    return fields;
+}
+
+// The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
+// former exposing it as `const&` (every field FIXED once built) and the latter alone reaching in
+// to replace one `EnumField`'s runtime-filled `choices` (see game_config_fields.hpp).
+std::vector<FieldDescriptor>& mutableFieldDescriptors() {
+    static std::vector<FieldDescriptor> k_table = {
         {"window_width", ConfigSection::k_graphics,
          IntField{&GameConfig::window_width, 320, 16384}},
         {"window_height", ConfigSection::k_graphics,
@@ -98,7 +174,28 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
 
         {"screenshot_dir", ConfigSection::k_graphics, StringField{&GameConfig::screenshot_dir}},
     };
+    static bool const k_loadout_fields_appended = [] {
+        std::vector<FieldDescriptor> loadout_fields = loadoutFieldDescriptors();
+        k_table.insert(k_table.end(), std::make_move_iterator(loadout_fields.begin()),
+                       std::make_move_iterator(loadout_fields.end()));
+        return true;
+    }();
+    (void)k_loadout_fields_appended;
     return k_table;
+}
+
+}  // namespace
+
+std::vector<FieldDescriptor> const& fieldDescriptors() { return mutableFieldDescriptors(); }
+
+void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices) {
+    for (FieldDescriptor& field : mutableFieldDescriptors()) {
+        if (field.key != key) continue;
+        if (auto* enum_field = std::get_if<EnumField>(&field.spec)) {
+            enum_field->choices = std::move(choices);
+        }
+        return;
+    }
 }
 
 }  // namespace unbound
