@@ -108,6 +108,19 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
         action.kind = SceneAction::Kind::k_move;
         action.move_dir = tokens[1][0];
         action.duration_ms = *dur;
+    } else if (name == "dash") {
+        if (tokens.size() != 1) return std::string("dash takes no arguments");
+        action.kind = SceneAction::Kind::k_dash;
+    } else if (name == "thrust_z") {
+        if (tokens.size() != 3 || tokens[1].size() != 1 ||
+            tokens[1].find_first_of("ud") == std::string_view::npos) {
+            return std::string("thrust_z needs a direction (u|d) and a duration");
+        }
+        auto const dur = parseI64(std::string(tokens[2]));
+        if (!dur) return "thrust_z: invalid duration '" + std::string(tokens[2]) + "'";
+        action.kind = SceneAction::Kind::k_thrust_z;
+        action.move_dir = tokens[1][0];
+        action.duration_ms = *dur;
     } else if (name == "look") {
         std::vector<std::string_view> const angles =
             tokens.size() == 2 ? splitOnChar(tokens[1], ',') : std::vector<std::string_view>{};
@@ -304,6 +317,14 @@ PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
                         default:
                             break;
                     }
+                }
+                break;
+            case SceneAction::Kind::k_dash:
+                if (tick == start_tick) input.dash_pressed = true;
+                break;
+            case SceneAction::Kind::k_thrust_z:
+                if (tick >= start_tick && tick < start_tick + duration_ticks) {
+                    input.thrust_z = action.move_dir == 'u' ? std::int8_t{1} : std::int8_t{-1};
                 }
                 break;
             case SceneAction::Kind::k_look:
