@@ -128,12 +128,13 @@ class Renderer2d final : public Renderer {
         drawPlayerDebugPanel(hud);
         // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): gameplay_hud
         // is the condition status bars/weapons/the speed bar used to draw under here before they
-        // became layout elements; aim_hud equals it because the 2D side view has no mouselook
+        // became layout elements; aim_hud needs the ego's own body (a spectator following a
+        // player gets no crosshair) and nothing more, because the 2D side view has no mouselook
         // view mode, free-fly or spawn-preview camera to narrow it by (renderer3d_impl.cpp does).
         // `hud` is `const&`, so a local copy carries them in.
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = hud_for_layout.gameplay_hud;
+        hud_for_layout.aim_hud = playing && s.ego_has_body;
         drawHudLayout(hud_for_layout, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
