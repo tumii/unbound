@@ -38,6 +38,7 @@ physics -> core
 physics -> world
 
 render:api -> core
+render:api -> render:hud_layout
 render:api -> physics
 render:api -> world
 

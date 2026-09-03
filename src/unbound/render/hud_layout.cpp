@@ -1,0 +1,607 @@
+#include "src/unbound/render/hud_layout.hpp"
+
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <optional>
+#include <sstream>
+
+namespace unbound::render {
+
+namespace {
+
+struct HudToken {
+    std::string key;
+    std::string value;
+};
+
+std::string_view ltrim(std::string_view s) {
+    std::size_t i = 0;
+    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])) != 0) ++i;
+    return s.substr(i);
+}
+
+// Splits `line` into `key=value` tokens; a value starting with `"` runs to the next `"`
+// (space-preserving), otherwise to the next space. Returns std::nullopt and fills `error` on any
+// malformed token (no `=` before the next space) or an unterminated quote.
+std::optional<std::vector<HudToken>> tokenizeHudLine(std::string_view line, std::string* error) {
+    std::vector<HudToken> tokens;
+    std::string_view rest = line;
+    while (true) {
+        rest = ltrim(rest);
+        if (rest.empty()) break;
+        std::size_t const eq = rest.find('=');
+        std::size_t const first_space = rest.find(' ');
+        if (eq == std::string_view::npos ||
+            (first_space != std::string_view::npos && first_space < eq)) {
+            std::size_t const end =
+                first_space == std::string_view::npos ? rest.size() : first_space;
+            *error = "malformed token near '" + std::string(rest.substr(0, end)) + "'";
+            return std::nullopt;
+        }
+        std::string key(rest.substr(0, eq));
+        rest = rest.substr(eq + 1);
+        std::string value;
+        if (!rest.empty() && rest.front() == '"') {
+            rest = rest.substr(1);
+            std::size_t const close = rest.find('"');
+            if (close == std::string_view::npos) {
+                *error = "unterminated quote for key '" + key + "'";
+                return std::nullopt;
+            }
+            value = std::string(rest.substr(0, close));
+            rest = rest.substr(close + 1);
+        } else {
+            std::size_t const next_space = rest.find(' ');
+            std::size_t const end = next_space == std::string_view::npos ? rest.size() : next_space;
+            value = std::string(rest.substr(0, end));
+            rest =
+                next_space == std::string_view::npos ? std::string_view{} : rest.substr(next_space);
+        }
+        tokens.push_back(HudToken{std::move(key), std::move(value)});
+    }
+    return tokens;
+}
+
+bool parseFloatValue(std::string const& s, float* out) {
+    if (s.empty()) return false;
+    try {
+        std::size_t consumed = 0;
+        float const v = std::stof(s, &consumed);
+        if (consumed != s.size()) return false;
+        *out = v;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parseTwoFloats(std::string const& s, float* a, float* b) {
+    std::size_t const comma = s.find(',');
+    if (comma == std::string::npos) return false;
+    std::string const first = s.substr(0, comma);
+    std::string const rest = s.substr(comma + 1);
+    if (rest.find(',') != std::string::npos) return false;
+    return parseFloatValue(first, a) && parseFloatValue(rest, b);
+}
+
+bool hexNibble(char c, int* out) {
+    if (c >= '0' && c <= '9') {
+        *out = c - '0';
+        return true;
+    }
+    if (c >= 'a' && c <= 'f') {
+        *out = c - 'a' + 10;
+        return true;
+    }
+    if (c >= 'A' && c <= 'F') {
+        *out = c - 'A' + 10;
+        return true;
+    }
+    return false;
+}
+
+bool parseColorValue(std::string const& s, HudColor* out) {
+    if ((s.size() != 7 && s.size() != 9) || s[0] != '#') return false;
+    auto const byte = [&](std::size_t i, std::uint8_t* v) {
+        int hi = 0;
+        int lo = 0;
+        if (!hexNibble(s[i], &hi) || !hexNibble(s[i + 1], &lo)) return false;
+        *v = static_cast<std::uint8_t>(hi * 16 + lo);
+        return true;
+    };
+    HudColor c{0, 0, 0, 255};
+    if (!byte(1, &c.r) || !byte(3, &c.g) || !byte(5, &c.b)) return false;
+    if (s.size() == 9 && !byte(7, &c.a)) return false;
+    *out = c;
+    return true;
+}
+
+std::string colorToString(HudColor const& c) {
+    char buf[10];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
+    return std::string(buf);
+}
+
+std::string formatFloat(float v) {
+    if (std::floor(v) == v && std::abs(v) < 1.0e6f)
+        return std::to_string(static_cast<long long>(v));
+    std::ostringstream out;
+    out << v;
+    return out.str();
+}
+
+std::optional<HudAnchor> anchorFromString(std::string const& s) {
+    if (s == "top-left") return HudAnchor::k_top_left;
+    if (s == "top") return HudAnchor::k_top;
+    if (s == "top-right") return HudAnchor::k_top_right;
+    if (s == "left") return HudAnchor::k_left;
+    if (s == "center") return HudAnchor::k_center;
+    if (s == "right") return HudAnchor::k_right;
+    if (s == "bottom-left") return HudAnchor::k_bottom_left;
+    if (s == "bottom") return HudAnchor::k_bottom;
+    if (s == "bottom-right") return HudAnchor::k_bottom_right;
+    return std::nullopt;
+}
+
+std::string_view anchorToString(HudAnchor a) {
+    switch (a) {
+        case HudAnchor::k_top_left:
+            return "top-left";
+        case HudAnchor::k_top:
+            return "top";
+        case HudAnchor::k_top_right:
+            return "top-right";
+        case HudAnchor::k_left:
+            return "left";
+        case HudAnchor::k_center:
+            return "center";
+        case HudAnchor::k_right:
+            return "right";
+        case HudAnchor::k_bottom_left:
+            return "bottom-left";
+        case HudAnchor::k_bottom:
+            return "bottom";
+        case HudAnchor::k_bottom_right:
+            return "bottom-right";
+    }
+    return "top-left";
+}
+
+std::optional<HudElementType> typeFromString(std::string const& s) {
+    if (s == "status_bars") return HudElementType::k_status_bars;
+    if (s == "bar") return HudElementType::k_bar;
+    if (s == "weapons") return HudElementType::k_weapons;
+    if (s == "chat") return HudElementType::k_chat;
+    if (s == "fps") return HudElementType::k_fps;
+    if (s == "ping") return HudElementType::k_ping;
+    if (s == "debug_vectors") return HudElementType::k_debug_vectors;
+    if (s == "text") return HudElementType::k_text;
+    if (s == "line") return HudElementType::k_line;
+    if (s == "circle") return HudElementType::k_circle;
+    if (s == "keymap") return HudElementType::k_keymap;
+    return std::nullopt;
+}
+
+std::string_view typeToString(HudElementType t) {
+    switch (t) {
+        case HudElementType::k_status_bars:
+            return "status_bars";
+        case HudElementType::k_bar:
+            return "bar";
+        case HudElementType::k_weapons:
+            return "weapons";
+        case HudElementType::k_chat:
+            return "chat";
+        case HudElementType::k_fps:
+            return "fps";
+        case HudElementType::k_ping:
+            return "ping";
+        case HudElementType::k_debug_vectors:
+            return "debug_vectors";
+        case HudElementType::k_text:
+            return "text";
+        case HudElementType::k_line:
+            return "line";
+        case HudElementType::k_circle:
+            return "circle";
+        case HudElementType::k_keymap:
+            return "keymap";
+    }
+    return "text";
+}
+
+bool typeRequiresSize(HudElementType t) {
+    switch (t) {
+        case HudElementType::k_status_bars:
+        case HudElementType::k_bar:
+        case HudElementType::k_weapons:
+        case HudElementType::k_chat:
+        case HudElementType::k_debug_vectors:
+        case HudElementType::k_keymap:
+            return true;
+        default:
+            return false;
+    }
+}
+
+struct HudAnchorFraction {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+HudAnchorFraction anchorFraction(HudAnchor a) {
+    switch (a) {
+        case HudAnchor::k_top_left:
+            return {0.0f, 0.0f};
+        case HudAnchor::k_top:
+            return {0.5f, 0.0f};
+        case HudAnchor::k_top_right:
+            return {1.0f, 0.0f};
+        case HudAnchor::k_left:
+            return {0.0f, 0.5f};
+        case HudAnchor::k_center:
+            return {0.5f, 0.5f};
+        case HudAnchor::k_right:
+            return {1.0f, 0.5f};
+        case HudAnchor::k_bottom_left:
+            return {0.0f, 1.0f};
+        case HudAnchor::k_bottom:
+            return {0.5f, 1.0f};
+        case HudAnchor::k_bottom_right:
+            return {1.0f, 1.0f};
+    }
+    return {0.0f, 0.0f};
+}
+
+}  // namespace
+
+std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
+                                                        std::size_t line_index) {
+    std::string tokenize_error;
+    std::optional<std::vector<HudToken>> const tokens_opt = tokenizeHudLine(line, &tokenize_error);
+    if (!tokens_opt.has_value()) return HudParseError{line_index, tokenize_error};
+    std::vector<HudToken> const& tokens = *tokens_opt;
+    if (tokens.empty() || tokens[0].key != "type") {
+        return HudParseError{line_index, "missing required key: type"};
+    }
+    std::optional<HudElementType> const type_opt = typeFromString(tokens[0].value);
+    if (!type_opt.has_value()) {
+        return HudParseError{line_index, "unknown type: " + tokens[0].value};
+    }
+
+    HudElement e;
+    e.type = *type_opt;
+    bool seen_anchor = false;
+    bool seen_offset = false;
+    bool seen_size = false;
+    bool seen_pivot = false;
+    bool seen_stat = false;
+    bool seen_text = false;
+    bool seen_from = false;
+    bool seen_to = false;
+    bool seen_thickness = false;
+    bool seen_radius = false;
+    bool seen_border = false;
+
+    for (std::size_t i = 1; i < tokens.size(); ++i) {
+        std::string const& key = tokens[i].key;
+        std::string const& value = tokens[i].value;
+        if (key == "type") {
+            std::optional<HudElementType> const t = typeFromString(value);
+            if (!t.has_value()) return HudParseError{line_index, "unknown type: " + value};
+            e.type = *t;
+        } else if (key == "enabled") {
+            if (value == "0") {
+                e.enabled = false;
+            } else if (value == "1") {
+                e.enabled = true;
+            } else {
+                return HudParseError{line_index, "enabled must be 0 or 1"};
+            }
+        } else if (key == "anchor") {
+            std::optional<HudAnchor> const a = anchorFromString(value);
+            if (!a.has_value()) return HudParseError{line_index, "unknown anchor: " + value};
+            e.anchor = *a;
+            seen_anchor = true;
+        } else if (key == "pivot") {
+            std::optional<HudAnchor> const a = anchorFromString(value);
+            if (!a.has_value()) return HudParseError{line_index, "unknown anchor: " + value};
+            e.pivot = *a;
+            seen_pivot = true;
+        } else if (key == "offset") {
+            if (!parseTwoFloats(value, &e.offset_x, &e.offset_y)) {
+                return HudParseError{line_index, "offset must be two comma-separated numbers"};
+            }
+            seen_offset = true;
+        } else if (key == "size") {
+            if (!parseTwoFloats(value, &e.width, &e.height)) {
+                return HudParseError{line_index, "size must be two comma-separated numbers"};
+            }
+            seen_size = true;
+        } else if (key == "color") {
+            if (!parseColorValue(value, &e.color)) {
+                return HudParseError{line_index, "color must be #RRGGBB or #RRGGBBAA"};
+            }
+        } else if (key == "bg") {
+            if (!parseColorValue(value, &e.bg)) {
+                return HudParseError{line_index, "bg must be #RRGGBB or #RRGGBBAA"};
+            }
+        } else if (key == "fill") {
+            if (!parseColorValue(value, &e.fill)) {
+                return HudParseError{line_index, "fill must be #RRGGBB or #RRGGBBAA"};
+            }
+        } else if (key == "border") {
+            if (!parseFloatValue(value, &e.border_px)) {
+                return HudParseError{line_index, "border must be a number"};
+            }
+            seen_border = true;
+        } else if (key == "font") {
+            if (!parseFloatValue(value, &e.font_px)) {
+                return HudParseError{line_index, "font must be a number"};
+            }
+        } else if (key == "orientation") {
+            if (value == "h") {
+                e.horizontal = true;
+            } else if (value == "v") {
+                e.horizontal = false;
+            } else {
+                return HudParseError{line_index, "orientation must be h or v"};
+            }
+        } else if (key == "label") {
+            if (value == "0") {
+                e.label = false;
+            } else if (value == "1") {
+                e.label = true;
+            } else {
+                return HudParseError{line_index, "label must be 0 or 1"};
+            }
+        } else if (key == "box") {
+            if (value == "0") {
+                e.box = false;
+            } else if (value == "1") {
+                e.box = true;
+            } else {
+                return HudParseError{line_index, "box must be 0 or 1"};
+            }
+        } else if (key == "keys") {
+            if (value == "0") {
+                e.keys = false;
+            } else if (value == "1") {
+                e.keys = true;
+            } else {
+                return HudParseError{line_index, "keys must be 0 or 1"};
+            }
+        } else if (key == "text") {
+            e.text = value;
+            seen_text = true;
+        } else if (key == "stat") {
+            if (value != "health" && value != "shield" && value != "energy" && value != "speed" &&
+                value != "arm") {
+                return HudParseError{line_index,
+                                     "stat must be health, shield, energy, speed or arm"};
+            }
+            e.stat = value;
+            seen_stat = true;
+        } else if (key == "from") {
+            if (!parseTwoFloats(value, &e.from_x, &e.from_y)) {
+                return HudParseError{line_index, "from must be two comma-separated numbers"};
+            }
+            seen_from = true;
+        } else if (key == "to") {
+            if (!parseTwoFloats(value, &e.to_x, &e.to_y)) {
+                return HudParseError{line_index, "to must be two comma-separated numbers"};
+            }
+            seen_to = true;
+        } else if (key == "thickness") {
+            if (!parseFloatValue(value, &e.thickness_px)) {
+                return HudParseError{line_index, "thickness must be a number"};
+            }
+            seen_thickness = true;
+        } else if (key == "radius") {
+            if (!parseFloatValue(value, &e.radius_px)) {
+                return HudParseError{line_index, "radius must be a number"};
+            }
+            seen_radius = true;
+        } else {
+            return HudParseError{line_index, "unknown key: " + key};
+        }
+    }
+
+    if (!seen_pivot) e.pivot = e.anchor;
+    if (!seen_anchor) return HudParseError{line_index, "missing required key: anchor"};
+    if (!seen_offset) return HudParseError{line_index, "missing required key: offset"};
+    if (typeRequiresSize(e.type) && !seen_size) {
+        return HudParseError{line_index, "missing required key: size"};
+    }
+    if (e.type == HudElementType::k_bar && !seen_stat) {
+        return HudParseError{line_index, "missing required key: stat"};
+    }
+    if (e.type == HudElementType::k_text && !seen_text) {
+        return HudParseError{line_index, "missing required key: text"};
+    }
+    if (e.type == HudElementType::k_line) {
+        if (!seen_from) return HudParseError{line_index, "missing required key: from"};
+        if (!seen_to) return HudParseError{line_index, "missing required key: to"};
+        if (!seen_thickness) return HudParseError{line_index, "missing required key: thickness"};
+    }
+    if (e.type == HudElementType::k_circle) {
+        if (!seen_radius) return HudParseError{line_index, "missing required key: radius"};
+        if (!seen_border) return HudParseError{line_index, "missing required key: border"};
+    }
+    return e;
+}
+
+std::string serializeHudElement(HudElement const& e) {
+    std::ostringstream out;
+    out << "type=" << typeToString(e.type);
+    if (!e.enabled) out << " enabled=0";
+    out << " anchor=" << anchorToString(e.anchor);
+    if (e.pivot != e.anchor) out << " pivot=" << anchorToString(e.pivot);
+    out << " offset=" << formatFloat(e.offset_x) << "," << formatFloat(e.offset_y);
+    if (typeRequiresSize(e.type) || e.width != 0.0f || e.height != 0.0f) {
+        out << " size=" << formatFloat(e.width) << "," << formatFloat(e.height);
+    }
+    if (e.color != HudColor{255, 255, 255, 255}) out << " color=" << colorToString(e.color);
+    if (e.bg != HudColor{0, 0, 0, 0}) out << " bg=" << colorToString(e.bg);
+    if (e.fill != HudColor{0, 0, 0, 0}) out << " fill=" << colorToString(e.fill);
+    if (e.border_px != 0.0f || e.type == HudElementType::k_circle) {
+        out << " border=" << formatFloat(e.border_px);
+    }
+    if (e.font_px != 16.0f) out << " font=" << formatFloat(e.font_px);
+    if (e.type == HudElementType::k_line || e.from_x != 0.0f || e.from_y != 0.0f) {
+        out << " from=" << formatFloat(e.from_x) << "," << formatFloat(e.from_y);
+    }
+    if (e.type == HudElementType::k_line || e.to_x != 0.0f || e.to_y != 0.0f) {
+        out << " to=" << formatFloat(e.to_x) << "," << formatFloat(e.to_y);
+    }
+    if (!e.horizontal) out << " orientation=v";
+    if (!e.label) out << " label=0";
+    if (!e.box) out << " box=0";
+    if (!e.keys) out << " keys=0";
+    if (e.type == HudElementType::k_text || !e.text.empty()) out << " text=\"" << e.text << "\"";
+    if (e.type == HudElementType::k_bar || !e.stat.empty()) out << " stat=" << e.stat;
+    if (e.type == HudElementType::k_line || e.thickness_px != 1.0f) {
+        out << " thickness=" << formatFloat(e.thickness_px);
+    }
+    if (e.type == HudElementType::k_circle || e.radius_px != 0.0f) {
+        out << " radius=" << formatFloat(e.radius_px);
+    }
+    return out.str();
+}
+
+HudLayout parseHudLayout(std::array<std::string, 64> const& lines) {
+    HudLayout layout;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (ltrim(lines[i]).empty()) continue;
+        std::variant<HudElement, HudParseError> result = parseHudElement(lines[i], i);
+        if (std::holds_alternative<HudElement>(result)) {
+            layout.elements.push_back(std::get<HudElement>(std::move(result)));
+        } else {
+            layout.errors.push_back(std::get<HudParseError>(std::move(result)));
+        }
+    }
+    return layout;
+}
+
+HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, float content_w,
+                       float content_h) {
+    bool const has_explicit_size = e.width > 0.0f && e.height > 0.0f;
+    float const w = has_explicit_size ? e.width : content_w;
+    float const h = has_explicit_size ? e.height : content_h;
+    HudAnchorFraction const anchor_frac = anchorFraction(e.anchor);
+    float const anchor_x = anchor_frac.x * viewport_w + e.offset_x;
+    float const anchor_y = anchor_frac.y * viewport_h + e.offset_y;
+    HudAnchorFraction const pivot_frac = anchorFraction(e.pivot);
+    return HudRect{anchor_x - pivot_frac.x * w, anchor_y - pivot_frac.y * h, w, h};
+}
+
+std::array<std::string, 64> defaultHudLines() {
+    std::array<std::string, 64> lines{};
+    std::size_t next = 0;
+
+    HudElement ping;
+    ping.type = HudElementType::k_ping;
+    ping.anchor = HudAnchor::k_top_left;
+    ping.offset_x = 12.0f;
+    ping.offset_y = 12.0f;
+    lines[next++] = serializeHudElement(ping);
+
+    HudElement fps;
+    fps.type = HudElementType::k_fps;
+    fps.anchor = HudAnchor::k_top_left;
+    fps.offset_x = 12.0f;
+    fps.offset_y = 34.0f;
+    lines[next++] = serializeHudElement(fps);
+
+    HudElement status_bars;
+    status_bars.type = HudElementType::k_status_bars;
+    status_bars.anchor = HudAnchor::k_bottom_left;
+    status_bars.pivot = HudAnchor::k_bottom_left;
+    status_bars.offset_x = 24.0f;
+    status_bars.offset_y = -24.0f;
+    status_bars.width = 240.0f;
+    status_bars.height = 110.0f;
+    lines[next++] = serializeHudElement(status_bars);
+
+    HudElement speed_bar;
+    speed_bar.type = HudElementType::k_bar;
+    speed_bar.stat = "speed";
+    speed_bar.anchor = HudAnchor::k_right;
+    speed_bar.pivot = HudAnchor::k_right;
+    speed_bar.offset_x = -24.0f;
+    speed_bar.offset_y = 0.0f;
+    speed_bar.width = 28.0f;
+    speed_bar.height = 200.0f;
+    speed_bar.horizontal = false;
+    lines[next++] = serializeHudElement(speed_bar);
+
+    HudElement weapons;
+    weapons.type = HudElementType::k_weapons;
+    weapons.anchor = HudAnchor::k_bottom_right;
+    weapons.pivot = HudAnchor::k_bottom_right;
+    weapons.offset_x = -24.0f;
+    weapons.offset_y = -24.0f;
+    weapons.width = 200.0f;
+    weapons.height = 160.0f;
+    lines[next++] = serializeHudElement(weapons);
+
+    HudElement chat;
+    chat.type = HudElementType::k_chat;
+    chat.anchor = HudAnchor::k_top_left;
+    chat.offset_x = 12.0f;
+    chat.offset_y = 56.0f;
+    chat.width = 320.0f;
+    chat.height = 240.0f;
+    lines[next++] = serializeHudElement(chat);
+
+    // Crosshair: four short arms around a center gap (today's k_crosshair_gap_px = 3,
+    // k_crosshair_arm_px = 8, k_crosshair_thickness_px = 1.5, k_crosshair_color = 235,235,235,220,
+    // render/hud_overlay_tuning.hpp), each a `line` anchored at center with `offset` staying 0,0
+    // and `from`/`to` carrying the arm's own geometry.
+    constexpr float k_gap = 3.0f;
+    constexpr float k_outer = k_gap + 8.0f;
+    HudColor const crosshair_color{235, 235, 235, 220};
+    HudElement crosshair_left;
+    crosshair_left.type = HudElementType::k_line;
+    crosshair_left.anchor = HudAnchor::k_center;
+    crosshair_left.from_x = -k_outer;
+    crosshair_left.from_y = 0.0f;
+    crosshair_left.to_x = -k_gap;
+    crosshair_left.to_y = 0.0f;
+    crosshair_left.thickness_px = 1.5f;
+    crosshair_left.color = crosshair_color;
+    lines[next++] = serializeHudElement(crosshair_left);
+
+    HudElement crosshair_right = crosshair_left;
+    crosshair_right.from_x = k_gap;
+    crosshair_right.to_x = k_outer;
+    lines[next++] = serializeHudElement(crosshair_right);
+
+    HudElement crosshair_top = crosshair_left;
+    crosshair_top.from_x = 0.0f;
+    crosshair_top.to_x = 0.0f;
+    crosshair_top.from_y = -k_outer;
+    crosshair_top.to_y = -k_gap;
+    lines[next++] = serializeHudElement(crosshair_top);
+
+    HudElement crosshair_bottom = crosshair_top;
+    crosshair_bottom.from_y = k_gap;
+    crosshair_bottom.to_y = k_outer;
+    lines[next++] = serializeHudElement(crosshair_bottom);
+
+    HudElement debug_vectors;
+    debug_vectors.type = HudElementType::k_debug_vectors;
+    debug_vectors.enabled = false;
+    debug_vectors.anchor = HudAnchor::k_top_right;
+    debug_vectors.pivot = HudAnchor::k_top_right;
+    debug_vectors.offset_x = -16.0f;
+    debug_vectors.offset_y = 16.0f;
+    debug_vectors.width = 160.0f;
+    debug_vectors.height = 160.0f;
+    lines[next++] = serializeHudElement(debug_vectors);
+
+    return lines;
+}
+
+}  // namespace unbound::render
