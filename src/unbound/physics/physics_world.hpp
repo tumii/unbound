@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -54,8 +53,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 // impact is a second moving body instead of static terrain. No-op if
 // velocity isn't actually moving into the surface. Exposed publicly
 // (not just used internally by step()) so it's unit-testable.
+//
+// Two overloads, not a default argument: the two-arg form's default
+// bounce_fraction (k_impact_bounce_fraction) is a physics-private tuning
+// value that lives in constants.hpp, and this header must not include
+// constants.hpp (every tuning knob edit would otherwise rebuild every
+// :types consumer) -- see physics_world.cpp for where the two-arg form
+// sources it.
+Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
-                                  double bounce_fraction = k_impact_bounce_fraction);
+                                  double bounce_fraction);
 
 // Resolves a collision with a vertical wall (a purely horizontal unit
 // normal). Unlike a sloped ground contact, a wall must never affect
@@ -65,9 +72,11 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 // redistribute horizontal impact energy into fall speed (the bug behind
 // "sticks to the wall instead of falling"). This excludes z from the
 // redistribution entirely and restores it untouched. Restitution overloads
-// mirror resolveImpactVelocity's.
+// mirror resolveImpactVelocity's, including the reason it's two overloads
+// rather than a default argument.
+Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
-                              double bounce_fraction = k_impact_bounce_fraction);
+                              double bounce_fraction);
 
 // Re-expresses an attached body's velocity in the frame of a face whose outward
 // normal has rotated from `from_normal` to `to_normal` under it (pipe curvature,

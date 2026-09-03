@@ -47,7 +47,7 @@ cc_test(
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_events",
-        "//src/unbound/physics",
+        "//src/unbound/physics:sim",
         "//src/unbound/server:game_host",
         "//src/unbound/sync:serialization",
         "//src/unbound/world",

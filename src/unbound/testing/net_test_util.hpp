@@ -33,13 +33,14 @@ inline GameMap makeFlatMap() {
     return map;
 }
 
-inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0) {
+inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,
+                             SuitType suit = SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
-    p.suit_type = SuitType::k_light;
+    p.suit_type = suit;
     // A chaingun in the small slot -- egoInput below selects it, so every suite that fires
     // through this fixture gets the old chaingun's automatic, cooldown-gated behaviour.
     p.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;

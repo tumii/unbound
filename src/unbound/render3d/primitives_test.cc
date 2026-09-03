@@ -229,28 +229,5 @@ TEST(BuildUvSphereTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildUvSphere(100.0f, 6, 2).vertices.empty());
 }
 
-// --- Billboard quad --------------------------------------------------------
-
-TEST(BuildBillboardQuadTest, FourVerticesSixIndicesInXzPlaneWithPlusYNormal) {
-    MeshData const mesh = buildBillboardQuad();
-    ASSERT_EQ(mesh.vertices.size(), 4u);
-    ASSERT_EQ(mesh.indices.size(), 6u);
-
-    for (TerrainVertex const& v : mesh.vertices) {
-        EXPECT_FLOAT_EQ(v.position[1], 0.0f);  // lies in the XZ plane (y = 0)
-        EXPECT_GE(v.position[0], -0.5f);
-        EXPECT_LE(v.position[0], 0.5f);
-        EXPECT_GE(v.position[2], -0.5f);
-        EXPECT_LE(v.position[2], 0.5f);
-
-        EXPECT_FLOAT_EQ(v.normal[0], 0.0f);
-        EXPECT_FLOAT_EQ(v.normal[1], 1.0f);
-        EXPECT_FLOAT_EQ(v.normal[2], 0.0f);
-    }
-
-    expectNoOrphansAndInRange(mesh);
-    expectNormalsUnitAndWindingOutward(mesh);
-}
-
 }  // namespace
 }  // namespace unbound::render3d

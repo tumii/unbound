@@ -1,0 +1,91 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
+
+namespace unbound {
+
+// DATA, not algorithm: every ProjectileKind's physics/yield numbers as one
+// constexpr table row each, with no dependency on the entity classes
+// (TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile/MortarShell,
+// projectile.hpp) or the step/collision kernel that operate over them. Split
+// out so a neutral consumer that only ever *reads* these two lookups --
+// audio's explosion timbre, the render layer's ball radius/trail geometry --
+// depends on physics:types alone instead of physics:sim (previously the only
+// definition of these two functions lived in projectile.cpp, :sim's object
+// code, which pulled the whole simulation kernel into every such consumer's
+// link for two data reads). projectile.hpp's entity classes remain the one
+// place each kind's own numbers are authored; the rows below are copied
+// verbatim from them and projectile.hpp's stepProjectile/
+// resolveProjectileCollisions read the same two functions this header
+// defines, so there is exactly one source of truth per kind.
+
+// What stepProjectile/resolveProjectileCollisions need for every element of
+// a heterogeneous std::vector<ProjectileState> (which can hold a live mix of
+// all ProjectileKinds at once), uniformly, every tick.
+struct ProjectilePhysicsProperties {
+    MilliMeterF64 radius_mm = 0.0 * mm;
+    KilogramF64 mass = 0.0 * kg;
+    double restitution = 0.0;
+    PerMilliMeterF64 air_drag_coeff = 0.0 / mm;
+    // Discs self-propel on a flat trajectory (the one kind that ignores
+    // gravity); everything else drops ballistically.
+    bool affected_by_gravity = true;
+};
+
+// The ProjectileEntity-level (as opposed to PhysicsEntity-level) data:
+// lifetime backstop, terrain bounce-vs-despawn behavior, and explosion
+// yield. has_explosion is false for k_test_ball/k_chaingun_round (silent
+// despawn, no blast).
+struct ProjectileYieldProperties {
+    NanosecondI64 lifetime = 0 * ns;
+    bool bounces_on_impact = false;
+    bool has_explosion = false;
+    MilliMeterF64 explosion_radius_mm = 0.0 * mm;
+    MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
+    double explosion_peak_damage = 0.0;  // hitpoints, see ProjectileEntity::explosionPeakDamage()
+};
+
+namespace detail {
+
+// Row order mirrors ProjectileKind's declaration order (projectile_kind.hpp):
+// k_test_ball, k_chaingun_round, k_disc, k_grenade, k_mortar.
+inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count>
+    k_projectile_physics_properties{{
+        {150.0 * mm, 5.0 * kg, 0.9, 2e-7 / mm, true},     // k_test_ball
+        {60.0 * mm, 0.25 * kg, 0.0, 5e-8 / mm, true},     // k_chaingun_round
+        {130.0 * mm, 6.0 * kg, 0.0, 1e-8 / mm, false},    // k_disc
+        {70.0 * mm, 1.2 * kg, 0.5, 1e-6 / mm, true},      // k_grenade
+        {150.0 * mm, 10.0 * kg, 0.2, 1.5e-6 / mm, true},  // k_mortar
+    }};
+
+inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
+    k_projectile_yield_properties{{
+        {3'000'000'000 * ns, true, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},   // k_test_ball
+        {1'500'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_chaingun_round
+        {5'000'000'000 * ns, false, true, 3000.0 * mm, 4'000'000.0 * kg * mm / s, 500.0},  // k_disc
+        {3'000'000'000 * ns, true, true, 4000.0 * mm, 800'000.0 * kg * mm / s, 300.0},  // k_grenade
+        {21'000'000'000 * ns, true, true, 6000.0 * mm, 10'000'000.0 * kg * mm / s,
+         1000.0},  // k_mortar
+    }};
+
+}  // namespace detail
+
+/// \brief The physical body of each ProjectileKind (radius, mass, drag, bounce...), one constexpr
+///   table row per kind.
+[[nodiscard]] constexpr ProjectilePhysicsProperties const& physicsPropertiesForProjectile(
+    ProjectileKind kind) {
+    return detail::k_projectile_physics_properties[static_cast<std::size_t>(kind)];
+}
+
+/// \brief The yield of each ProjectileKind (explosion radius, peak damage, fuse...), one
+///   constexpr table row per kind.
+[[nodiscard]] constexpr ProjectileYieldProperties const& yieldPropertiesForProjectile(
+    ProjectileKind kind) {
+    return detail::k_projectile_yield_properties[static_cast<std::size_t>(kind)];
+}
+
+}  // namespace unbound
