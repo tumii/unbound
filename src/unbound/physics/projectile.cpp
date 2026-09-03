@@ -13,6 +13,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 
 namespace unbound {
 
@@ -661,24 +662,24 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
-    // Spawn just clear of the capsule's own surface in the firing
-    // direction, not at its center -- so the projectile doesn't start out
-    // already overlapping (and immediately self-colliding with) the ego.
-    // See k_projectile_spawn_clearance_mm's own comment for why the
-    // clearance margin is baked into the radius passed to the ray cast
-    // rather than applied afterward. A thrown arm item (origin_above_eye) casts from the same
+    // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint) --
+    // the box is drawn there in both renderers, so the round visibly leaves it. The arm
+    // (origin_above_eye) is the one exception: it is thrown from the body, not a held box, so it
+    // keeps casting from the capsule's own surface just clear of contact -- see
+    // k_projectile_spawn_clearance_mm's own comment for why the clearance margin is baked into
+    // the radius passed to the ray cast rather than applied afterward. The cast starts from the
     // capsule axis shifted up by this suit's own half-height (ego_height_mm / 2) minus
     // k_arm_throw_eye_inset_mm instead of the true axis, so the shell appears near eye height
-    // rather than at the torso, correctly for whichever suit is throwing; the hand-weapon path is
-    // untouched.
+    // rather than at the torso, correctly for whichever suit is throwing.
     MilliMeterF64 const arm_origin_z_offset = ego_height_mm * 0.5 - k_arm_throw_eye_inset_mm;
-    Vec3<Length> const spawn_axis_offset =
-        origin_above_eye ? Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset}
-                         : Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm};
-    Vec3<Length> const spawn_position = capsuleSurfacePointFromCenter(
-        ego_capsule_bottom + spawn_axis_offset, ego_capsule_top + spawn_axis_offset,
-        ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
-        direction);
+    Vec3<Length> const spawn_position =
+        origin_above_eye
+            ? capsuleSurfacePointFromCenter(
+                  ego_capsule_bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
+                  ego_capsule_top + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
+                  ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
+                  direction)
+            : muzzlePoint(state, direction);
 
     ProjectileState out;
     out.spawn_timestamp = state.timestamp;
