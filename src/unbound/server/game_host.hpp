@@ -23,64 +23,60 @@
 
 namespace unbound {
 
-// A listen-server host that serves N remote joiners over a Channel while the
-// host also plays locally (its own ego is k_ego_agent_id). It owns the
-// authoritative GameServer and drives the wire protocol (net/messages):
-//   - poll(): drain the link. Every arrival is tagged with the transport's
-//     PeerId, which is what keeps two joiners apart end to end. Hello opens (or
-//     re-opens) that peer's slot and (re)sends a Welcome (the world + the
-//     client's id, or the unspawned sentinel) -- it does NOT spawn a body, and
-//     it is refused with k_join_refused once the session is at max_players.
-//     A SpawnRequest is what actually spawns/respawns that joiner,
-//     server-side, via the spawn factory (which resolves ground height); Input
-//     is routed to that joiner's agent.
-//   - tick(): advance one authoritative tick and send each joiner ITS snapshot
-//     on cadence -- delta compression is per client, against the baseline that
-//     client itself acked.
-// Everything per-joiner (id, inputs, ack baseline, reliable streams, identity,
-// spawn marker, liveness) lives in one Joiner record, so nothing is special
-// about the first client to connect.
-// Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
-// unit-testable over a real UdpChannel.
+/// \brief A listen-server host that serves N remote joiners over a Channel while the host also
+///   plays locally (its own ego is k_ego_agent_id).
+/// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
+///   - poll(): drain the link. Every arrival is tagged with the transport's PeerId, which is what
+///     keeps two joiners apart end to end. Hello opens (or re-opens) that peer's slot and
+///     (re)sends a Welcome (the world + the client's id, or the unspawned sentinel) -- it does
+///     NOT spawn a body, and it is refused with k_join_refused once the session is at
+///     max_players. A SpawnRequest is what actually spawns/respawns that joiner, server-side, via
+///     the spawn factory (which resolves ground height); Input is routed to that joiner's agent.
+///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
+///     delta compression is per client, against the baseline that client itself acked.
+///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
+///   liveness) lives in one Joiner record, so nothing is special about the first client to
+///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
+///   unit-testable over a real UdpChannel.
 class GameHost {
    public:
-    // Builds a spawn PlayerState for a validated loadout at (x, y) mm on the plane -- the host
-    // owns spawn placement (ground height, etc.). The loadout handed here has already passed
-    // validateLoadout (or is sanitizeLoadout's repair of one that didn't) -- see the
-    // k_spawn_request handling in poll()/spawnPromoted/respawnLocal.
+    /// \brief Builds a spawn PlayerState for a validated loadout at (x, y) mm on the plane -- the
+    ///   host owns spawn placement (ground height, etc.).
+    /// \pre The loadout handed here has already passed validateLoadout (or is sanitizeLoadout's
+    ///   repair of one that didn't) -- see the k_spawn_request handling in
+    ///   poll()/spawnPromoted/respawnLocal.
     using SpawnFactory = std::function<PlayerState(Loadout const&, double x_mm, double y_mm)>;
 
     GameHost(GameMap map, WorldState initial, Channel* client_link, SpawnFactory spawn_factory,
              std::size_t history_capacity, int snapshot_period_ticks);
 
-    // The host's own ego input for the next tick (routed to k_ego_agent_id).
+    /// The host's own ego input for the next tick (routed to k_ego_agent_id).
     void setLocalInput(PlayerInputState input);
 
-    // Respawn the host's own ego in place (server-authoritative), keeping the
-    // world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
+    /// Respawn the host's own ego in place (server-authoritative), keeping the world (bots,
+    ///   joiners) intact -- so the host dying doesn't disturb anyone.
     void respawnLocal(PlayerState spawn);
 
-    // The host's own suicide -- the local counterpart of a joiner's
-    // k_suicide_request, through the same authoritative death path (false = no
-    // living body to kill).
+    /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
+    ///   the same authoritative death path (false = no living body to kill).
     [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
 
-    // Re-clamp/unclamp the served session live (the host owns its clamp). Call
-    // between ticks; the next k_session_info broadcast announces the new mode to
-    // every joiner, whose view gates react.
+    /// \brief Re-clamp/unclamp the served session live (the host owns its clamp).
+    /// \detail The next k_session_info broadcast announces the new mode to every joiner, whose
+    ///   view gates react.
+    /// \pre Call between ticks.
     void setConstraint(MovementConstraint const& constraint) { m_server.setConstraint(constraint); }
 
-    // Configures the served match rules, forwarded to the underlying
-    // GameServer. Call between ticks, like setConstraint.
+    /// \brief Configures the served match rules, forwarded to the underlying GameServer.
+    /// \pre Call between ticks, like setConstraint.
     void setModeRules(ModeRules const& rules) { m_server.setModeRules(rules); }
 
-    // The announced respawn countdown (GameConfig::respawn_delay_s), captured
-    // once like setModeRules -- a match rule, not something a live edit
-    // re-broadcasts mid-session.
+    /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
+    ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
     void setRespawnDelay(double respawn_delay_s) { m_respawn_delay_s = respawn_delay_s; }
 
-    // The host's own team pick -- the local counterpart of a joiner's
-    // k_team_request, validated by the same GameServer rule (false = rejected).
+    /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated
+    ///   by the same GameServer rule (false = rejected).
     [[nodiscard]] bool requestLocalTeam(std::uint8_t team_id) {
         return m_server.assignTeam(k_ego_agent_id, team_id);
     }
@@ -92,78 +88,75 @@ class GameHost {
         return m_server.assignAutoTeam(k_ego_agent_id);
     }
 
-    // The host's own team as the server has it -- k_spectator_team while
-    // spectating, which is how the local app learns it has no body by choice.
+    /// The host's own team as the server has it -- k_spectator_team while spectating, which is
+    ///   how the local app learns it has no body by choice.
     [[nodiscard]] std::uint8_t localTeam() const { return m_server.teamOf(k_ego_agent_id); }
 
-    // The host's own chat line -- the local counterpart of a joiner's k_chat.
-    // Routed by the same authoritative rule, so a team line never reaches a
-    // joiner unless the server has it on the host's team.
+    /// The host's own chat line -- the local counterpart of a joiner's k_chat. Routed by the same
+    ///   authoritative rule, so a team line never reaches a joiner unless the server has it on the
+    ///   host's team.
     void postLocalChat(ChatScope scope, std::string_view text);
 
-    // Lines delivered to the LOCAL player since the last call (its overlay's
-    // only source), drained so each is shown exactly once.
+    /// Lines delivered to the LOCAL player since the last call (its overlay's only source),
+    ///   drained so each is shown exactly once.
     [[nodiscard]] std::vector<ChatLine> takeLocalChat();
 
-    // Handle everything queued on the client link (join / spawn / inputs).
+    /// Handle everything queued on the client link (join / spawn / inputs).
     void poll();
 
-    // Advance one authoritative tick, then send snapshots every
-    // snapshot_period_ticks (a no-op until a client is connected).
+    /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
+    /// \detail A no-op until a client is connected.
     void tick(WorldStepTiming* timing_out = nullptr);
 
     WorldState const& state() const { return m_server.state(); }
 
-    // The authoritative events from the most recent tick() (fires/explosions for
-    // the host's local-origin sounds), forwarded from the underlying server.
+    /// The authoritative events from the most recent tick() (fires/explosions for the host's
+    ///   local-origin sounds), forwarded from the underlying server.
     WorldStepEvents const& events() const { return m_server.events(); }
 
-    // The match announcements from the most recent tick() (round transitions,
-    // promotions, eliminations), forwarded from the underlying server -- the
-    // local ego's source, mirroring events(). Every joiner gets the same set
-    // over its own reliable stream as k_match_event.
+    /// The match announcements from the most recent tick() (round transitions, promotions,
+    ///   eliminations), forwarded from the underlying server -- the local ego's source, mirroring
+    ///   events(). Every joiner gets the same set over its own reliable stream as k_match_event.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const {
         return m_server.matchEvents();
     }
 
-    // Connected joiners, spawned or still choosing a spawn.
+    /// Connected joiners, spawned or still choosing a spawn.
     [[nodiscard]] std::size_t joinerCount() const { return m_joiners.size(); }
-    // The agent ids of the joiners that have spawned, in join order.
+    /// The agent ids of the joiners that have spawned, in join order.
     [[nodiscard]] std::vector<std::uint64_t> clientIds() const;
 
-    // Join metadata (names/colors -- NOT sim state, never in a snapshot): the
-    // host's own identity comes from its config; each joiner announces its own
-    // via k_player_info. The known set is broadcast as k_roster on change and
-    // on a slow cadence (loss heals itself); bots carry no entry -- every
-    // screen derives "bot_<suit>" locally.
+    /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
+    ///   identity comes from its config; each joiner announces its own via k_player_info.
+    /// \detail The known set is broadcast as k_roster on change and on a slow cadence (loss heals
+    ///   itself); bots carry no entry -- every screen derives "bot_<suit>" locally.
     void setLocalIdentity(PlayerInfoData identity);
-    // The currently known id -> identity set (host ego + spawned joiners).
+    /// The currently known id -> identity set (host ego + spawned joiners).
     std::vector<RosterEntryData> roster() const;
 
-    // The host's own chosen spawn (its ego marker), broadcast like the roster
-    // so every joiner's map-select overlay can draw it. Join-metadata, never
-    // sim state.
+    /// The host's own chosen spawn (its ego marker), broadcast like the roster so every joiner's
+    ///   map-select overlay can draw it. Join-metadata, never sim state.
     void setLocalSpawnMarker(SpawnMarkerData marker);
-    // The known id -> chosen-spawn set (host ego + spawned joiners) -- what the
-    // k_spawn_markers broadcast carries.
+    /// The known id -> chosen-spawn set (host ego + spawned joiners) -- what the k_spawn_markers
+    ///   broadcast carries.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
-    // Scoreboard rows (per-agent stats) from the underlying GameServer -- what
-    // the k_stats broadcast carries.
+    /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
+    ///   broadcast carries.
     std::vector<ScoreEntryData> scores() const;
 
-    // Match state (mode/phase/scores/round) from the underlying GameServer --
-    // what the k_match_state broadcast carries.
+    /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
+    ///   k_match_state broadcast carries.
     MatchStateData matchState() const;
-    // The announced sim rules (phase + friendly_fire) -- what k_sim_rules
-    // carries, and what the client feeds to GameClient::setMatchOverride.
+    /// The announced sim rules (phase + friendly_fire) -- what k_sim_rules carries, and what the
+    ///   client feeds to GameClient::setMatchOverride.
     SimRulesData simRules() const;
 
-    // Server-browser info: name/map/max set once (`local_player_is_playing`
-    // distinguishes a listen-server, whose host counts as a player, from the
-    // dedicated `--serve` runnable, which has no ego); the player count is
-    // computed live -- the transport's out-of-band query responder calls this.
-    // `max_players` is also the admission limit poll() enforces (0 = no limit).
+    /// \brief Server-browser info: name/map/max set once (`local_player_is_playing`
+    ///   distinguishes a listen-server, whose host counts as a player, from the dedicated
+    ///   `--serve` runnable, which has no ego); the player count is computed live -- the
+    ///   transport's out-of-band query responder calls this.
+    /// \detail `max_players` is also the admission limit poll() enforces (0 = no limit).
     void configureServerInfo(std::string server_name, std::string map_name, int max_players,
                              bool local_player_is_playing);
     ServerInfoData serverInfo() const;
