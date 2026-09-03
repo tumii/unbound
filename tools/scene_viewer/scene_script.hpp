@@ -24,12 +24,13 @@ namespace unbound::tools {
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
 
 /// \brief One scripted command and when it starts.
-/// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`move` kinds (an
-///   instantaneous kind -- `k_fire`/`k_throw`/`k_jump` -- ignores it: see `inputForTick`). `slot`
-///   is only meaningful for `k_switch` (an `InventorySlot` value, 0..4); `move_dir` only for
-///   `k_move` (`'f'`/`'b'`/`'l'`/`'r'`); `yaw_deg`/`pitch_deg` only for `k_look`. `at_ms == 0` is
-///   a perfectly ordinary start time, not a special case: tick 0 is stepped like every other
-///   tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires.
+/// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`move`/`thrust_z` kinds
+///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash` -- ignores it: see
+///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
+///   `move_dir` is the travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical
+///   thrust direction for `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`.
+///   `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is stepped like
+///   every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires.
 struct SceneAction {
     enum class Kind {
         k_fire,
@@ -41,7 +42,16 @@ struct SceneAction {
         k_jump,
         k_ski,
         k_move,
-        k_look
+        k_look,
+        /// A dash impulse request this tick (`PlayerInputState::dash_pressed`) -- the real game
+        /// derives this from a jet double-tap (`input/keymap.hpp`); the script sets it directly
+        /// since it drives `PlayerInputState` without the key mapper. Instantaneous.
+        k_dash,
+        /// Vertical thrust component (`PlayerInputState::thrust_z`), independent of `k_jet`'s own
+        /// `jet_held` -- the real game's separate up/down keys (`input/keymap.hpp`'s `up`/`down`),
+        /// combined here so a script can express "jet straight up/down" as `jet:<ms>` plus
+        /// `thrust_z:u|d:<ms>` at the same `@ms`. Held.
+        k_thrust_z
     };
     Kind kind = Kind::k_fire;
     std::int64_t at_ms = 0;
