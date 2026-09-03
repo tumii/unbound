@@ -253,7 +253,7 @@ struct GameConfig {
     std::string hud_element_4 =
         "type=bar anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
     std::string hud_element_5 = "type=weapons anchor=bottom-right offset=-24,-24 size=200,160";
-    std::string hud_element_6 = "type=chat anchor=top-left offset=12,56 size=320,240";
+    std::string hud_element_6 = "type=chat anchor=top-left offset=12,56 size=520,240";
     std::string hud_element_7 =
         "type=line anchor=center offset=0,0 color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
     std::string hud_element_8 =

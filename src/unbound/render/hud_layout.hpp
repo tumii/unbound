@@ -49,19 +49,16 @@ enum class HudElementType : std::uint8_t {
 };
 
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
+/// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
+///   when every one of r/g/b/a matches.
 struct HudColor {
     std::uint8_t r = 255;
     std::uint8_t g = 255;
     std::uint8_t b = 255;
     std::uint8_t a = 255;
-};
 
-[[nodiscard]] constexpr bool operator==(HudColor const& lhs, HudColor const& rhs) {
-    return lhs.r == rhs.r && lhs.g == rhs.g && lhs.b == rhs.b && lhs.a == rhs.a;
-}
-[[nodiscard]] constexpr bool operator!=(HudColor const& lhs, HudColor const& rhs) {
-    return !(lhs == rhs);
-}
+    friend bool operator==(HudColor const&, HudColor const&) = default;
+};
 
 /// \brief One parsed HUD element line: every token the grammar accepts. Type-specific tokens a
 ///   given `type` does not use are left at their default. `width`/`height` of 0 means "no `size=`

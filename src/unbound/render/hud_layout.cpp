@@ -551,7 +551,7 @@ std::array<std::string, 64> defaultHudLines() {
     chat.anchor = HudAnchor::k_top_left;
     chat.offset_x = 12.0f;
     chat.offset_y = 56.0f;
-    chat.width = 320.0f;
+    chat.width = 520.0f;
     chat.height = 240.0f;
     lines[next++] = serializeHudElement(chat);
 

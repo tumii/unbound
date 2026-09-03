@@ -225,11 +225,15 @@ class Renderer3d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         drawPlayerDebugPanel(hud);
-        // Every layout element (fps/ping/status bars/weapons/the crosshair lines/...) draws
-        // uniformly off hud.layout's own `enabled` flags -- no scene-state gating here any more
-        // (the old per-panel `playing && ...` / view-mode checks are gone; a user who wants an
-        // element hidden outside active play sets `enabled=0` on it instead).
-        drawHudLayout(hud, m_width, m_height);
+        // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): the same
+        // conditions status bars/weapons/the speed bar and the crosshair used to draw under
+        // individually, before they became layout elements. `hud` is `const&`, so a local copy
+        // carries them in -- see view_state.hpp's HudState for what each one means.
+        HudState hud_for_layout = hud;
+        hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = hud_for_layout.gameplay_hud && s.view_mode != ViewMode::k_side &&
+                                 !s.fly_active && !spawn_preview;
+        drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
             !spawn_preview) {
