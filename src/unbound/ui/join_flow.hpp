@@ -15,17 +15,19 @@
 // it beyond the team_id it already carried.
 namespace unbound::ui {
 
+/// The join funnel's stage, in walk order.
 enum class JoinStage : std::uint8_t {
-    k_pick_team,     // joined, nothing chosen yet -- the funnel's entry state
-    k_pick_loadout,  // team accepted, no suit confirmed for it yet
-    k_pick_spawn,    // loadout confirmed, waiting on a spawn point
-    k_playing,       // has a body: the funnel is complete
-    k_watching,      // chose to watch instead -- parked, not in the funnel
+    k_pick_team,     ///< joined, nothing chosen yet -- the funnel's entry state
+    k_pick_loadout,  ///< team accepted, no suit confirmed for it yet
+    k_pick_spawn,    ///< loadout confirmed, waiting on a spawn point
+    k_playing,       ///< has a body: the funnel is complete
+    k_watching,      ///< chose to watch instead -- parked, not in the funnel
 };
 
-// Everything the ordering rule is measured against. `team_count` is the
-// SERVER's announced count (k_match_state), never local config; `has_body` is
-// the authoritative snapshot's answer, never a local assumption.
+/// \brief Everything the ordering rule is measured against.
+/// \detail `team_count` is the SERVER's announced count (k_match_state), never
+///   local config; `has_body` is the authoritative snapshot's answer, never a
+///   local assumption.
 struct JoinFunnel {
     std::uint8_t team_count = 0;
     std::optional<std::uint8_t> team;  // the team picked, unset until one is
@@ -36,17 +38,18 @@ struct JoinFunnel {
     bool auto_pending = false;
 };
 
-// Whether `team_id` is a team a player may actually be PLAYED on under this
-// team count -- the client-side mirror of GameServer::assignTeam's rule. A mode
-// with teams has no "no team" slot (team 0 is unreachable there), a mode
-// without them has team 0 as its only option, and the spectator sentinel is
-// never a team at all.
+/// \brief Whether `team_id` is a team a player may actually be PLAYED on under this
+///   team count -- the client-side mirror of GameServer::assignTeam's rule.
+/// \detail A mode with teams has no "no team" slot (team 0 is unreachable there), a
+///   mode without them has team 0 as its only option, and the spectator sentinel is
+///   never a team at all.
 [[nodiscard]] constexpr bool teamPlayable(std::uint8_t team_id, std::uint8_t team_count) {
     if (team_id == k_spectator_team) return false;
     if (team_count == 0) return team_id == 0;
     return team_id >= 1 && team_id <= team_count;
 }
 
+/// The funnel's current stage, derived from `funnel`'s fields alone.
 [[nodiscard]] constexpr JoinStage joinStage(JoinFunnel const& funnel) {
     if (funnel.watching) return JoinStage::k_watching;
     if (funnel.has_body) return JoinStage::k_playing;
@@ -55,18 +58,19 @@ struct JoinFunnel {
     return JoinStage::k_pick_spawn;
 }
 
-// Whether a spawn may be asked for at all: only once the funnel has been walked
-// (or is already complete, which is what a mid-life re-pick does). The single
-// gate every spawn-confirm path consults.
+/// \brief Whether a spawn may be asked for at all: only once the funnel has been
+///   walked (or is already complete, which is what a mid-life re-pick does).
+/// \detail The single gate every spawn-confirm path consults.
 [[nodiscard]] constexpr bool canRequestSpawn(JoinFunnel const& funnel) {
     JoinStage const stage = joinStage(funnel);
     return stage == JoinStage::k_pick_spawn || stage == JoinStage::k_playing;
 }
 
-// Applies a team pick, rejecting (and changing nothing for) a team this mode
-// has not got. Switching AWAY from the team already picked destroys the body --
-// the server does the same, so a client cannot keep one by not cooperating --
-// and rewinds the funnel to the loadout step.
+/// \brief Applies a team pick, rejecting (and changing nothing for) a team this
+///   mode has not got.
+/// \detail Switching AWAY from the team already picked destroys the body -- the
+///   server does the same, so a client cannot keep one by not cooperating -- and
+///   rewinds the funnel to the loadout step.
 [[nodiscard]] inline bool pickTeam(JoinFunnel* funnel, std::uint8_t team_id) {
     if (!teamPlayable(team_id, funnel->team_count)) return false;
     bool const switching = funnel->team.has_value() && *funnel->team != team_id;
@@ -102,30 +106,32 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
     return picked;
 }
 
-// A deliberate suicide (bind_respawn): the body is forfeited, but the team and
-// loadout already chosen stand, so the funnel lands back on the spawn step --
-// "die and re-pick". Local intent only; `has_body` is re-derived from the
-// authoritative snapshot on the very next frame either way.
+/// \brief A deliberate suicide (bind_respawn): the body is forfeited, but the team
+///   and loadout already chosen stand, so the funnel lands back on the spawn step
+///   -- "die and re-pick".
+/// \detail Local intent only; `has_body` is re-derived from the authoritative
+///   snapshot on the very next frame either way.
 inline void forfeitBody(JoinFunnel* funnel) { funnel->has_body = false; }
 
-// Chooses to watch: bodiless by choice, funnel parked. The team already picked
-// is kept, so coming back needs only the loadout/spawn steps.
+/// \brief Chooses to watch: bodiless by choice, funnel parked.
+/// \detail The team already picked is kept, so coming back needs only the
+///   loadout/spawn steps.
 inline void pickWatch(JoinFunnel* funnel) {
     funnel->watching = true;
     funnel->has_body = false;
 }
 
-// The loadout step's confirmation. A no-op before a team is picked, so the
-// order can never be walked backwards.
+/// The loadout step's confirmation. A no-op before a team is picked, so the
+/// order can never be walked backwards.
 inline void confirmLoadout(JoinFunnel* funnel) {
     if (funnel->watching || !funnel->team) return;
     funnel->loadout_confirmed = true;
 }
 
-// Re-points the funnel at the server's announced team count. A pick the mode
-// turns out not to have (a stale count from local config, or a server that
-// changed modes) drops the player back to the team step rather than leaving a
-// team the server would refuse.
+/// \brief Re-points the funnel at the server's announced team count.
+/// \detail A pick the mode turns out not to have (a stale count from local
+///   config, or a server that changed modes) drops the player back to the team
+///   step rather than leaving a team the server would refuse.
 inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     funnel->team_count = team_count;
     if (funnel->team && !teamPlayable(*funnel->team, team_count)) {
@@ -134,51 +140,56 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     }
 }
 
-// The per-team loadout seam: server rules may restrict which suits a team may
-// field. Declared, not built -- loadout data is still a placeholder, so every
-// suit is allowed for every team and no per-team table exists to consult.
+/// \brief The per-team loadout seam: server rules may restrict which suits a team
+///   may field.
+/// \detail Declared, not built -- loadout data is still a placeholder, so every
+///   suit is allowed for every team and no per-team table exists to consult.
 [[nodiscard]] constexpr bool suitAllowedForTeam(SuitType /*suit*/, std::uint8_t /*team_id*/) {
     return true;
 }
 
-// Whether the funnel's own input (team/suit keys, F8) should answer right
-// now. `on_map_screen` is the ordinary case (whatever screen shows the
-// picker). A watcher's OWN screen also answers to it -- its prompt promises
-// "F1-F4 to join in whenever you want" -- even while the app's own render
-// mode still reads "playing" for the spectator cameras' unrelated sake; that
-// collision (one render mode, two meanings) is exactly what leaves a watcher
-// with no working way back if this is missed. `on_map_screen` is supplied by
-// the caller (an app_mode compare) rather than read here, keeping this
-// header renderer-free.
+/// \brief Whether the funnel's own input (team/suit keys, F8) should answer right
+///   now.
+/// \detail `on_map_screen` is the ordinary case (whatever screen shows the
+///   picker). A watcher's OWN screen also answers to it -- its prompt promises
+///   "F1-F4 to join in whenever you want" -- even while the app's own render
+///   mode still reads "playing" for the spectator cameras' unrelated sake; that
+///   collision (one render mode, two meanings) is exactly what leaves a watcher
+///   with no working way back if this is missed. `on_map_screen` is supplied by
+///   the caller (an app_mode compare) rather than read here, keeping this
+///   header renderer-free.
 [[nodiscard]] constexpr bool funnelInputLive(JoinFunnel const& funnel, bool on_map_screen) {
     return on_map_screen || funnel.watching;
 }
 
-// What reopening the map/spawn screen from a live state entails: whether a
-// body must be discarded first, and whether the reopen may instead PRESERVE
-// one (a non-destructive re-pick). bind_respawn (K) always discards what it
-// finds and never preserves; bind_map (M) never discards and preserves
-// exactly when there is a body to preserve -- bodiless (watching, a funnel
-// step still owed, or a countdown not yet landed) leaves nothing an edit
-// could protect, so it collapses to the same reopen K would do.
+/// \brief What reopening the map/spawn screen from a live state entails: whether a
+///   body must be discarded first, and whether the reopen may instead PRESERVE
+///   one (a non-destructive re-pick).
+/// \detail bind_respawn (K) always discards what it finds and never preserves;
+///   bind_map (M) never discards and preserves exactly when there is a body to
+///   preserve -- bodiless (watching, a funnel step still owed, or a countdown not
+///   yet landed) leaves nothing an edit could protect, so it collapses to the
+///   same reopen K would do.
 struct FunnelReopen {
     bool discard_body = false;
     bool preserve_body = false;
 };
 
+/// The reopen effect for bind_respawn (K): always discards a body, never preserves.
 [[nodiscard]] constexpr FunnelReopen respawnKeyReopen(bool has_body) {
     return FunnelReopen{/*discard_body=*/has_body, /*preserve_body=*/false};
 }
 
+/// The reopen effect for bind_map (M): never discards, preserves iff `has_body`.
 [[nodiscard]] constexpr FunnelReopen mapKeyReopen(bool has_body) {
     return FunnelReopen{/*discard_body=*/false, /*preserve_body=*/has_body};
 }
 
-// Which camera set a bodiless session gets: the spectator follow/fly cameras
-// (F6/F7) belong ONLY to a deliberate watch, never to a funnel step still
-// owed -- that one belongs on the map screen instead. A body makes the
-// question moot (never called with has_body true by any real caller, but
-// answering false keeps it total).
+/// \brief Which camera set a bodiless session gets: the spectator follow/fly
+///   cameras (F6/F7) belong ONLY to a deliberate watch, never to a funnel step
+///   still owed -- that one belongs on the map screen instead.
+/// \detail A body makes the question moot (never called with has_body true by any
+///   real caller, but answering false keeps it total).
 [[nodiscard]] constexpr bool usesSpectatorCameras(bool has_body, BodilessKind kind) {
     return !has_body && kind == BodilessKind::k_watching;
 }
