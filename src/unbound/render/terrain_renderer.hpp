@@ -40,35 +40,32 @@
 
 namespace unbound::render3d {
 
-// Rasterizer depth-bias constant factor (SDL_GPURasterizerState::
-// depth_bias_constant_factor) for every chunk built from a layer above 0.
-// Negative: camera3d.hpp's depth convention is near -> 0, far -> 1 with a
-// LESS compare (see the pipeline's compare_op in terrain_renderer.cpp), so a
-// SMALLER depth value is nearer and wins a tied compare -- pulling the
-// biased layer's rasterized depth down is what makes it draw in front of the
-// near-coincident quad below it at the seam, instead of the two swapping
-// unpredictably frame to frame. Magnitude follows common depth-bias guidance
-// for a floating-point depth buffer (this renderer's k_depth_format is
-// D32_FLOAT, gpu_context.hpp): the factor multiplies the format's own
-// per-fragment resolvable step, not world millimetres, so a small constant
-// (single digits) is already enough to dominate float noise at the seam
-// without visibly detaching anything -- there is no vertex to detach.
+/// \brief Rasterizer depth-bias constant factor (`SDL_GPURasterizerState::
+///   depth_bias_constant_factor`) for every chunk built from a layer above 0.
+/// \detail Negative: camera3d.hpp's depth convention is near -> 0, far -> 1 with a LESS compare
+///   (see the pipeline's compare_op in terrain_renderer.cpp), so a SMALLER depth value is nearer
+///   and wins a tied compare -- pulling the biased layer's rasterized depth down is what makes it
+///   draw in front of the near-coincident quad below it at the seam, instead of the two swapping
+///   unpredictably frame to frame. Magnitude follows common depth-bias guidance for a
+///   floating-point depth buffer (this renderer's `k_depth_format` is D32_FLOAT,
+///   gpu_context.hpp): the factor multiplies the format's own per-fragment resolvable step, not
+///   world millimetres, so a small constant (single digits) is already enough to dominate float
+///   noise at the seam without visibly detaching anything -- there is no vertex to detach.
 inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 
-// True for every layer above 0 (layer 0 is the map's own floor -- nothing
-// sits below it to tie with, so it never needs the biased pipeline). Pure
-// predicate for which chunks draw through m_pipeline_biased; gtest-able
-// without a GPU device -- see terrain_renderer_test.cc.
+/// \brief True for every layer above 0 (layer 0 is the map's own floor -- nothing sits below it to
+///   tie with, so it never needs the biased pipeline).
+/// \detail Pure predicate for which chunks draw through `m_pipeline_biased`; gtest-able without a
+///   GPU device -- see terrain_renderer_test.cc.
 [[nodiscard]] constexpr bool needsDepthBiasPipeline(std::size_t layer) { return layer > 0; }
 
 class TerrainRenderer {
    public:
-    // Builds the terrain mesh from `map`, uploads it to GPU buffers, and
-    // creates the graphics pipeline matching `color_format` (the swapchain
-    // format) and `depth_format` (the GpuContext depth texture format). The
-    // shaders are the embedded terrain.vert/.frag SPIR-V. Throws
-    // std::runtime_error on any GPU-object creation failure. `device` must
-    // outlive this renderer.
+    /// \brief Builds the terrain mesh from `map`, uploads it to GPU buffers, and creates the
+    ///   graphics pipeline matching `color_format` (the swapchain format) and `depth_format` (the
+    ///   GpuContext depth texture format). The shaders are the embedded terrain.vert/.frag SPIR-V.
+    /// \pre `device` must outlive this renderer.
+    /// \throws std::runtime_error on any GPU-object creation failure.
     TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                     SDL_GPUTextureFormat depth_format, GameMap const& map);
     ~TerrainRenderer();
@@ -78,13 +75,13 @@ class TerrainRenderer {
     TerrainRenderer(TerrainRenderer&&) = delete;
     TerrainRenderer& operator=(TerrainRenderer&&) = delete;
 
-    // Records the terrain draws into `pass` (already begun by the caller with a
-    // depth target). `mvp` is 16 floats, column-major (projection * view, as
-    // laid out by camera3d.hpp -- upload-ready). `camera_pos_mm` is the camera
-    // world position in millimetres (x, y, z), used for distance fog. Pushes
-    // the vertex + fragment uniforms on `cmd`, binds the pipeline/buffers, and
-    // issues one indexed draw per chunk. `overview` selects the shadeless
-    // grayscale-by-height, fog-free look for the map-select camera.
+    /// \brief Records the terrain draws into `pass`.
+    /// \pre `pass` is already begun by the caller with a depth target.
+    /// \detail `mvp` is 16 floats, column-major (projection * view, as laid out by camera3d.hpp --
+    ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the camera world position in
+    ///   millimetres, used for distance fog. Pushes the vertex + fragment uniforms on `cmd`, binds
+    ///   the pipeline/buffers, and issues one indexed draw per chunk. `overview` selects the
+    ///   shadeless grayscale-by-height, fog-free look for the map-select camera.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 

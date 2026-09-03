@@ -12,14 +12,14 @@
 // set. Pure presentation, no history buffer.
 namespace unbound::render {
 
-// Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an
-// OPAQUE sphere, slightly inflated past the capsule radius, centered on the
-// capsule's bottom cap, drawn only while skiing.
+/// \brief Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an OPAQUE sphere,
+///   slightly inflated past the capsule radius, centered on the capsule's bottom cap, drawn only
+///   while skiing.
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-// Thruster plume: an exhaust cone of fading translucent spheres opposite the
-// thrust vector, emitted only while jetting.
+/// \brief Thruster plume: an exhaust cone of fading translucent spheres opposite the thrust
+///   vector, emitted only while jetting.
 void addThrusterPlume(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, SDL_FColor effect_color);
 

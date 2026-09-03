@@ -79,16 +79,16 @@
 
 namespace unbound::render3d {
 
-// One terrain mesh vertex. Standard-layout, tightly packed: this struct IS
-// the 6-float interleaved layout described above.
+/// \brief One terrain mesh vertex. Standard-layout, tightly packed: this struct IS the 6-float
+///   interleaved layout described above.
 struct TerrainVertex {
     std::array<float, 3> position{};  // world millimetres (x, y, z)
     std::array<float, 3> normal{};    // unit vector, passthrough from map data
 };
 
-// One terrain chunk: an independent, self-contained mesh (own vertex/index
-// buffers) covering a sub-rectangle of one map layer, plus its horizontal
-// extent for later frustum/distance culling.
+/// \brief One terrain chunk: an independent, self-contained mesh (own vertex/index buffers)
+///   covering a sub-rectangle of one map layer, plus its horizontal extent for later
+///   frustum/distance culling.
 struct TerrainChunk {
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle
@@ -102,23 +102,24 @@ struct TerrainChunk {
     float max_y_mm = 0.0f;
 };
 
-// Builds the terrain mesh for every layer of `map`, each layer split into
-// chunks of at most `cells_per_chunk` x `cells_per_chunk` grid cells. Ordered
-// by layer, then row, then column; chunks that would carry no triangles (an
-// all-hole tile) are dropped rather than emitted empty. Returns an empty
-// vector if the map has no layers, or if no layer has a grid of at least 2x2
-// samples (i.e. no cells to triangulate).
+/// \brief Builds the terrain mesh for every layer of `map`, each layer split into chunks of at
+///   most `cells_per_chunk` x `cells_per_chunk` grid cells.
+/// \detail Ordered by layer, then row, then column; chunks that would carry no triangles (an
+///   all-hole tile) are dropped rather than emitted empty. Returns an empty vector if the map has
+///   no layers, or if no layer has a grid of at least 2x2 samples (i.e. no cells to triangulate).
 [[nodiscard]] std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map,
                                                            int cells_per_chunk = 64);
 
-// Min/max height over EVERY layer of `map`, in millimetres, for the shading
-// palette both the terrain and structure passes normalize against. Non-finite
-// heights (k_hole cells) are skipped, so a hole cannot collapse the range;
-// a map with no finite sample at all yields {0, 0}.
+/// \brief Min/max height over EVERY layer of a map, in millimetres, the result type of
+///   `heightRangeMm`.
 struct HeightRangeMm {
     float min_mm = 0.0f;
     float max_mm = 0.0f;
 };
+/// \brief Min/max height over EVERY layer of `map`, in millimetres, for the shading palette both
+///   the terrain and structure passes normalize against.
+/// \detail Non-finite heights (`k_hole` cells) are skipped, so a hole cannot collapse the range; a
+///   map with no finite sample at all yields `{0, 0}`.
 [[nodiscard]] HeightRangeMm heightRangeMm(GameMap const& map);
 
 }  // namespace unbound::render3d

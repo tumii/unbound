@@ -71,6 +71,8 @@ constexpr int k_tracer_max_fill_per_segment =
 
 // Per-kind overrides: chaingun rounds render as a bright, constant-width beam
 // (90% of the inter-shot gap is trail, 10% is dark → near-continuous stream).
+
+/// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`.
 constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
@@ -79,6 +81,8 @@ constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
             return k_tracer_head_alpha;
     }
 }
+/// \brief The tracer streak's radius factor at the window's old (tail) edge, for a projectile of
+///   `kind`.
 constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
