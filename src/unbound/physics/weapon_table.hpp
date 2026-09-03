@@ -61,11 +61,11 @@ struct WeaponSpec {
     std::uint8_t pellets = 1;
 };
 
-// Every number below without a direct CSV figure ("csvs/unbound - numbers - weapons.csv" gives
-// qualitative rate-of-fire/damage tags, not literal numbers, beyond the muzzle speeds it does
-// state) is an invented, clearly-flagged seed -- tune by playtest. Rows are declared in
-// `WeaponType`'s own order, one per enumerator, so `weaponSpec` can index straight into this
-// array.
+/// \brief The weapon catalogue: one `WeaponSpec` row per `WeaponType` enumerator, in that same
+///   declaration order, so `weaponSpec` can index straight into this array.
+/// \detail Every number below without a direct CSV figure ("csvs/unbound - numbers - weapons.csv"
+///   gives qualitative rate-of-fire/damage tags, not literal numbers, beyond the muzzle speeds it
+///   does state) is an invented, clearly-flagged seed -- tune by playtest.
 inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // melee: never spawns a projectile (pellets 0) -- resolveMeleeHits (physics_world.hpp) and
     // melee_table.hpp's k_melee_table own its actual reach/damage/timing. kind/fire_cooldown/
