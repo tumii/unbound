@@ -585,12 +585,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 namespace {
 
-// Local cross product for the pellet-pattern basis below: vec3.hpp has no general cross()
-// (dot()/normalized() only), and this is the only place projectile.cpp needs one.
-Vec3<double> crossVec3d(Vec3<double> const& a, Vec3<double> const& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
 // Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
 // aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
 // differing only in which WeaponFiringProperties/ProjectileKind pair drives
@@ -652,10 +646,10 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     // `aim_direction`.
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(aim_direction.z) > 0.999;
-    Vec3<double> const right = near_vertical ? Vec3<double>{1.0, 0.0, 0.0}
-                                             : normalized(crossVec3d(aim_direction, world_up));
+    Vec3<double> const right =
+        near_vertical ? Vec3<double>{1.0, 0.0, 0.0} : normalized(cross(aim_direction, world_up));
     Vec3<double> const up =
-        near_vertical ? Vec3<double>{0.0, 1.0, 0.0} : crossVec3d(right, aim_direction);
+        near_vertical ? Vec3<double>{0.0, 1.0, 0.0} : cross(right, aim_direction);
     Vec3<double> const direction =
         (pellet_mix.right_mix == 0.0 && pellet_mix.up_mix == 0.0)
             ? aim_direction
