@@ -12,8 +12,9 @@ namespace unbound {
 // event's origin distinguishes locally-predicted from server-confirmed: the
 // same action plays a crisp local variant and a duller remote confirmation.
 enum class SoundKind : std::uint8_t {
-    k_fire,       // a projectile was spawned
-    k_explosion,  // a projectile detonated
+    k_fire,         // a projectile was spawned
+    k_explosion,    // a projectile detonated
+    k_melee_swing,  // a melee attack was committed
 };
 
 enum class SoundOrigin : std::uint8_t {
