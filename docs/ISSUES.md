@@ -939,7 +939,7 @@ follow-ups below remain.
 ## Hygiene
 
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/`,
-  `platform/`, `audio/`, `server/`, `client/`, `net/` and `ui/` are DONE** (orchestrator-owned standing task; may run alongside a
+  `platform/`, `audio/`, `server/`, `client/`, `net/`, `ui/` and `world/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read
   every function, prefer references/`std::optional` over pointers, `///`
   Doxygen comments with a real `@pre` where a precondition is genuinely
@@ -949,7 +949,7 @@ follow-ups below remain.
   no capability to move to STATUS, which is why it lives here.
   `core/` finished 2026-08-11, `sync/` 2026-08-14, `platform/` 2026-08-31
   (two files changed, `process.hpp` and `socket.hpp`, `///` plus two real
-  `@pre`; the other seven were already compliant); **`audio/` finished 2026-09-03** (`8af4ce9`: `sound.hpp`, `sound_player.hpp`; `runSoundThread` keeps raw pointers as a `std::jthread` target, documented as `\pre`). **`server/` + `client/` finished 2026-09-03** (six headers, comment-only, no signature change; "call between ticks" and loadout-validated contracts now `\pre`). **`net/` + `ui/` finished 2026-09-03** (`22820b8`: 18 headers, comment-only; `decodeDeliveredEvents` got its `\pre`; `messages.hpp`'s encode/decode siblings share one group contract — tag them individually if wanted). **`world/` claimed 2026-09-03.** Remaining after that: `physics/`, `render/`, `app/`, `config/`, `input/`, `serve/`, `testing/`.
+  `@pre`; the other seven were already compliant); **`audio/` finished 2026-09-03** (`8af4ce9`: `sound.hpp`, `sound_player.hpp`; `runSoundThread` keeps raw pointers as a `std::jthread` target, documented as `\pre`). **`server/` + `client/` finished 2026-09-03** (six headers, comment-only, no signature change; "call between ticks" and loadout-validated contracts now `\pre`). **`net/` + `ui/` finished 2026-09-03** (`22820b8`: 18 headers, comment-only; `decodeDeliveredEvents` got its `\pre`; `messages.hpp`'s encode/decode siblings share one group contract — tag them individually if wanted). **`world/` finished 2026-09-03** (`e8931bd`: 12 files, comment-only; `setPlanShape`'s `Region*` got its `\pre`). **`physics/` claimed 2026-09-03** (except `loadout.hpp`, on the housekeep branch). Remaining after that: `render/`, `app/`, `config/`, `input/`, `serve/`, `testing/`.
   The conventions the two finished directories settled, so the next one does
   not re-derive them:
   - `///` goes on **public header declarations** only. Anonymous-namespace
