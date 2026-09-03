@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <system_error>
 
 namespace unbound::app {
 
@@ -35,7 +36,11 @@ std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& di
 bool saveScreenshotTo(ScreenshotPixels const& pixels, std::string const& path) {
     if (pixels.width <= 0 || pixels.height <= 0) return false;
     std::filesystem::path const target(path);
-    if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
+    if (target.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(target.parent_path(), ec);
+        if (ec) return false;
+    }
 
     SDL_Surface* surface = SDL_CreateSurfaceFrom(
         pixels.width, pixels.height, SDL_PIXELFORMAT_RGBA32,

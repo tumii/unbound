@@ -243,10 +243,11 @@ int main(int argc, char** argv) {
         }
     };
 
-    if (!script.shots_ms.empty() && script.shots_ms.front() == 0) {
-        render_tick(0, unbound::tools::inputForTick(script, 0));
-    }
-    for (std::int64_t tick = 1; tick <= last_tick; ++tick) {
+    // Tick 0 is a tick like any other: its own scripted edges (`fire@0`,
+    // `jump@0`, ...) are stepped into the sim before the tick-0 screenshot,
+    // exactly as tick 1..last_tick's are -- `0.bmp` is therefore one 10 ms
+    // tick past the raw spawn, not the untouched spawn state.
+    for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         unbound::PlayerInputState input = unbound::tools::inputForTick(script, tick);
         if (!world.agents.empty()) {
             input.aim_target = aimTargetFor(world.agents.front(), input.view_yaw, input.view_pitch);
