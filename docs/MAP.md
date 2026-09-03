@@ -83,7 +83,9 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
-`jet_ground_effect.hpp` (the jet ground-effect gain + its constants).
+`jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
+`weapon_pose.hpp` (held/holstered box poses, `muzzlePoint`; header-only),
+`suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
 point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
 no vtables. 13 test targets, `replay_test` pins determinism.
@@ -145,7 +147,10 @@ longer exist):
   leaves `view_tuning.hpp`, `hud_overlay_tuning.hpp`, `entity_visual_tuning.hpp`,
   `suit_render.hpp`, `hud_common.hpp`, plus the mesh builders `terrain_mesh`,
   `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `primitives`.
-  `visuals.hpp` (`:visuals`, the one team/entity palette, `TrailEntry`).
+  `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
+  `TrailEntry`). `primitives` has `buildBoxMesh`; `entity_renderer` has
+  `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
+  the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
   `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends;
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/

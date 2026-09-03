@@ -547,7 +547,7 @@ then 2D (X).
 
 Settings: a machine with a GPU; any checkout state.
 
-127. **First picture** (2026-09-03: crashed — ImGui assertion, no context; fix on the Phase B branch, re-run after it merges). `bazel run //tools/scene_viewer -- --out $TMPDIR/s
+127. **First picture** (2026-09-03: crashed with an ImGui assertion; fixed in Phase B's merge — re-run). `bazel run //tools/scene_viewer -- --out $TMPDIR/s
     --suit light --camera front --at 0,500 --do fire@100`: exit 0; a window
     opens briefly and closes; `$TMPDIR/s/0.bmp` and `500.bmp` exist and open
     as images; `0.bmp` shows a Light suit on the flat slab seen from the
@@ -582,3 +582,28 @@ Settings: any map with flat ground, light suit, default constants
     long as before — the gain costs nothing.
 136. **Structures.** Jet up from the roof of a structure and from under an
     overhang thrusting down into it: the kick applies against structures too.
+
+## Z. Weapon boxes and muzzle spawn (PLAN-weapon-models Phase B, merged 2026-09-03, never seen on a GPU)
+
+Settings: GPU machine; `scene_viewer` first, then the game in 3D and 2D.
+
+137. **Viewer, third person.** `bazel run //tools/scene_viewer -- --out $TMPDIR/w
+    --suit heavy --camera front --at 0,250,600 --do switch:4@0,fire@200`:
+    `0.bmp` shows a Heavy holding the mortar box (dark red) in front of and
+    below the eye, the other boxes stacked on its back; `250.bmp` a mortar
+    shell just in front of the box; `600.bmp` it in flight. Wrong: no boxes at
+    all (a culling/handedness regression — report at once); boxes inside the
+    body; the shell leaving the chest.
+138. **Viewer, first person.** Same with `--camera first`: the held box sits
+    in the lower right of the frame.
+139. **In game.** First person: the held box lower-right; switch slots (1–4):
+    the boxes swap instantly held ↔ back. Third person: the same on your own
+    back. Every suit.
+140. **Muzzle.** Fire every weapon: the round starts at the box's front, not
+    the chest; chaingun tracers begin at the box; the arm's grenade still
+    leaves from the body. Aim straight down on a Heavy: the round still
+    clears your own capsule.
+141. **Remote and 2D.** Two machines: the joiner sees your held box pointing
+    roughly where you move (velocity proxy, not your look — known); your
+    rounds leave it. 2D (X): a rotated rectangle at the hand, small ones
+    behind the capsule.

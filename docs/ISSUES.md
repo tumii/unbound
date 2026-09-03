@@ -618,13 +618,18 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
-- **scene_viewer aborts on a GPU machine: no ImGui context** (user
-  2026-09-03, PLAYTEST §X 127): "window popped up shortly and crashed" with
-  `imgui.cpp:5177: ImGui::GetIO(): Assertion 'GImGui != __null && "No current
-  context…"'`. The 3D backend's drawFrame draws through ImGui and expects the
-  context + SDL3/SDL_GPU backends main.cpp sets up; scene_viewer never
-  creates them. Fix in flight on the PLAN-weapon-models Phase B branch
-  (2026-09-03); the sandbox cannot verify it — re-run step 127 after merge.
+- **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03):
+  (a) a remote agent's held box aims along its horizontal velocity
+  (`renderer3d_impl.cpp` `aimDirFromVelocity`) because `PlayerState` carries
+  no view yaw/pitch — put the aim on the wire (also useful for spectators)
+  and read it here; (b) `WeaponBoxPose::center` is `Vec3<Length>` (a
+  displacement) for a world position — `Vec3Point<ExactLength>` would keep
+  the affine discipline; (c) `EntityRenderer` has no unit-testable seam (needs
+  a live `SDL_GPUDevice`), so `addOrientedBox`'s basis handling is checked
+  only via `scene_viewer` on real hardware; (d) `EntityRenderer`'s methods,
+  `addOrientedBox` included, carry `//` blocks rather than `///` Doxygen
+  (whole class, pre-existing style).
+
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
