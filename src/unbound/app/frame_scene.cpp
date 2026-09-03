@@ -7,10 +7,9 @@ namespace unbound::app {
 
 namespace {
 
-// The RenderColor analogue of a bot with no roster entry (main.cpp's old
-// k_bot_body_color / k_bot_effect_color, duplicated here rather than shared
-// across the module boundary -- see main.cpp's own copy, still used for its
-// spawn-marker/scoreboard fallbacks).
+// The RenderColor analogue of a bot with no roster entry -- main.cpp's old
+// k_bot_body_color / k_bot_effect_color, moved here with the code that used
+// them (A.1's factor-out); main.cpp itself no longer has a copy.
 constexpr RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
 constexpr RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 

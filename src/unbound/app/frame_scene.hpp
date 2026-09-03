@@ -18,11 +18,11 @@
 // buffers. GUIDELINES "the main loop shall be only minimal orchestration."
 namespace unbound::app {
 
-// Everything buildFrameScene needs. The purely HUD/overlay FrameScene fields
-// (spawn markers, hit marker, scoreboard, match HUD, spawn preview/zones)
-// are NOT here -- they stay in main.cpp, next to the roster/match/chat
-// buffers they are joined from, and the returned FrameScene leaves them
-// default-constructed.
+/// \brief Everything `buildFrameScene` needs.
+/// \detail The purely HUD/overlay `FrameScene` fields (spawn markers, hit marker, scoreboard,
+///   match HUD, spawn preview/zones) are NOT here -- they stay in main.cpp, next to the
+///   roster/match/chat buffers they are joined from, and the returned `FrameScene` leaves them
+///   default-constructed.
 struct FrameSceneInput {
     std::int64_t now_ns = 0;
     std::int64_t snapshot_ns = 0;
@@ -37,7 +37,7 @@ struct FrameSceneInput {
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
 
-    // Spectator follow camera; `follow_state` is read only when `follow_active`.
+    /// Spectator follow camera; `follow_state` is read only when `follow_active`.
     bool follow_active = false;
     bool follow_first_person = false;
     PlayerState follow_state;
@@ -48,10 +48,10 @@ struct FrameSceneInput {
     RenderColor ego_effect_color;
     std::string ego_name;
 
-    // Every other agent to draw; each is resolved against `roster` by
-    // `agent_id` into a `RenderAgent` (a matching tag's name/colors, or the
-    // bot default tint + `render::botName(suit_type)` when `roster` has no
-    // entry for it). `roster` may be empty (a scene with no other players).
+    /// Every other agent to draw; each is resolved against `roster` by `agent_id` into a
+    /// `RenderAgent` (a matching tag's name/colors, or the bot default tint +
+    /// `render::botName(suit_type)` when `roster` has no entry for it). `roster` may be empty (a
+    /// scene with no other players).
     std::vector<PlayerState> bots;
     std::vector<PlayerTag> roster;
 
@@ -61,13 +61,12 @@ struct FrameSceneInput {
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
 
-    // The sub-tick blend factor already resolved by the caller (main.cpp's
-    // `subTickFraction(now_ns, snapshot_arrival_ns, k_physics_tick_ns)`, or
-    // `1.0` for a caller with no wall clock to blend against -- e.g.
-    // scene_viewer renders at the exact simulated tick, so `1.0` keeps
-    // `position` as-is instead of lerping toward a stale `prev_position`).
-    // Applied to the ego, the follow target and every bot alike, via
-    // `lerpPoint(prev_position, position, agent_frac)`.
+    /// The sub-tick blend factor already resolved by the caller (main.cpp's
+    /// `subTickFraction(now_ns, snapshot_arrival_ns, k_physics_tick_ns)`, or `1.0` for a caller
+    /// with no wall clock to blend against -- e.g. scene_viewer renders at the exact simulated
+    /// tick, so `1.0` keeps `position` as-is instead of lerping toward a stale `prev_position`).
+    /// Applied to the ego, the follow target and every bot alike, via
+    /// `lerpPoint(prev_position, position, agent_frac)`.
     double agent_frac = 1.0;
 };
 
