@@ -83,12 +83,11 @@ p.dim { color:#778; }
 <div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
-<p class="dim">HUD layout customization is coming. It will use a small layout
-language per element (health bar, energy, speed gauge, weapon panel):</p>
-<p class="dim">&nbsp;&nbsp;anchor: top | bottom | left | right | center,
-each +/- N pixels;<br>&nbsp;&nbsp;size: width / height N pixels;
-orientation: horizontal | vertical;<br>&nbsp;&nbsp;plus per-element on/off.</p>
-<p class="dim">Later: drag &amp; drop on a live preview.</p>
+<p class="dim">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
+pivot, offset, size, colours, per-type options. Drag a box on the preview to move it (rewrites its
+`offset`); the color pickers edit each `#RRGGBB[AA]` token in place.</p>
+<canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
+<div id="form-hud"></div>
 </div>
 <div class="tab" id="tab-bindings">
 <div class="cfgbar" id="cfg-input"></div>
@@ -174,6 +173,168 @@ function makeRow(parent, field, key, value) {
   input.value = value;
   input.oninput = () => { values[key] = input.value; };
   row.append(input);
+  parent.append(row);
+}
+
+// -- HUD tab (PLAN-hud-layout): one text row per hud_element_N line, a colour input + alpha
+// slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
+// both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
+// preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
+const k_hud_ref_w = 1920, k_hud_ref_h = 1080;  // the preview's reference viewport (16:9)
+const k_hud_color_re = /#([0-9a-fA-F]{6}([0-9a-fA-F]{2})?)/g;
+
+function parseHudLineTokens(line) {
+  const tokens = {};
+  const re = /(\w+)=("([^"]*)"|[^\s]+)/g;
+  let m;
+  while ((m = re.exec(line)) !== null) tokens[m[1]] = m[3] !== undefined ? m[3] : m[2];
+  return tokens.type ? tokens : null;
+}
+
+const k_hud_anchor_fraction = {
+  'top-left': [0, 0], 'top': [0.5, 0], 'top-right': [1, 0],
+  'left': [0, 0.5], 'center': [0.5, 0.5], 'right': [1, 0.5],
+  'bottom-left': [0, 1], 'bottom': [0.5, 1], 'bottom-right': [1, 1],
+};
+
+// Same anchor+pivot+offset -> rect shape as resolveHudRect (render/hud_layout.hpp); content-sized
+// types (no `size=`) get a fixed placeholder box -- the preview shows their position, not their
+// true text/line/circle extent.
+function resolveHudRectPreview(tokens) {
+  const anchorFrac = k_hud_anchor_fraction[tokens.anchor] || [0, 0];
+  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || anchorFrac;
+  const offsetParts = (tokens.offset || '0,0').split(',').map(Number);
+  const ax = anchorFrac[0] * k_hud_ref_w + (offsetParts[0] || 0);
+  const ay = anchorFrac[1] * k_hud_ref_h + (offsetParts[1] || 0);
+  let w = 0, h = 0;
+  if (tokens.size) {
+    const sizeParts = tokens.size.split(',').map(Number);
+    w = sizeParts[0] || 0;
+    h = sizeParts[1] || 0;
+  }
+  if (!w || !h) { w = 96; h = 24; }
+  return { x: ax - pivotFrac[0] * w, y: ay - pivotFrac[1] * h, w, h };
+}
+
+let hudPreviewRects = [];  // [{key, rect}], rebuilt every renderHudPreview() call
+
+function renderHudPreview() {
+  const canvas = document.getElementById('hud-preview');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const scale = canvas.width / k_hud_ref_w;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hudPreviewRects = [];
+  for (const field of fieldsForDomain('hud')) {
+    const line = (values[field.key] || '').trim();
+    if (!line) continue;
+    const tokens = parseHudLineTokens(line);
+    if (!tokens || tokens.enabled === '0') continue;
+    const rect = resolveHudRectPreview(tokens);
+    hudPreviewRects.push({key: field.key, rect});
+    const px = rect.x * scale, py = rect.y * scale, pw = rect.w * scale, ph = rect.h * scale;
+    ctx.fillStyle = 'rgba(143, 214, 160, 0.15)';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = '#8fd6a0';
+    ctx.strokeRect(px, py, pw, ph);
+    ctx.fillStyle = '#dde';
+    ctx.font = '10px monospace';
+    ctx.fillText(tokens.type, px + 2, py + 10);
+  }
+}
+
+// Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
+function hudPreviewRefPos(canvas, event) {
+  const bounds = canvas.getBoundingClientRect();
+  const toRef = k_hud_ref_w / bounds.width;
+  return {x: (event.clientX - bounds.left) * toRef, y: (event.clientY - bounds.top) * toRef};
+}
+
+let hudDrag = null;
+
+function setupHudPreviewDrag() {
+  const canvas = document.getElementById('hud-preview');
+  if (!canvas || canvas.dataset.hudDragWired) return;
+  canvas.dataset.hudDragWired = '1';
+  canvas.addEventListener('mousedown', (event) => {
+    const pos = hudPreviewRefPos(canvas, event);
+    for (let i = hudPreviewRects.length - 1; i >= 0; i--) {
+      const r = hudPreviewRects[i].rect;
+      if (pos.x < r.x || pos.x > r.x + r.w || pos.y < r.y || pos.y > r.y + r.h) continue;
+      const tokens = parseHudLineTokens(values[hudPreviewRects[i].key] || '');
+      const offsetParts = (tokens.offset || '0,0').split(',').map(Number);
+      hudDrag = {key: hudPreviewRects[i].key, startX: pos.x, startY: pos.y,
+                startOffsetX: offsetParts[0] || 0, startOffsetY: offsetParts[1] || 0};
+      break;
+    }
+  });
+  canvas.addEventListener('mousemove', (event) => {
+    if (!hudDrag) return;
+    const pos = hudPreviewRefPos(canvas, event);
+    const newOffsetX = Math.round(hudDrag.startOffsetX + (pos.x - hudDrag.startX));
+    const newOffsetY = Math.round(hudDrag.startOffsetY + (pos.y - hudDrag.startY));
+    const rewritten = (values[hudDrag.key] || '')
+        .replace(/offset=[^\s]+/, 'offset=' + newOffsetX + ',' + newOffsetY);
+    values[hudDrag.key] = rewritten;
+    const input = document.getElementById('k_' + hudDrag.key);
+    if (input) input.value = rewritten;
+    renderHudPreview();
+  });
+  window.addEventListener('mouseup', () => {
+    if (hudDrag === null) return;
+    hudDrag = null;
+    renderHudPreview();
+  });
+}
+
+// One text row (the whole grammar line) plus a colour input + alpha slider per #RRGGBB[AA] token
+// the line currently contains -- editing either rewrites just that token's substring in place.
+function makeHudRow(parent, field, key, value) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('label');
+  label.textContent = key;
+  row.append(label);
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'k_' + key;
+  input.value = value;
+  input.oninput = () => { values[key] = input.value; renderHudPreview(); };
+  row.append(input);
+
+  let matchIndex = -1;
+  let match;
+  k_hud_color_re.lastIndex = 0;
+  while ((match = k_hud_color_re.exec(value)) !== null) {
+    matchIndex++;
+    const thisIndex = matchIndex;
+    const hex = match[1];
+    const colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.value = '#' + hex.slice(0, 6);
+    const alphaInput = document.createElement('input');
+    alphaInput.type = 'range';
+    alphaInput.min = '0';
+    alphaInput.max = '255';
+    alphaInput.value = hex.length === 8 ? String(parseInt(hex.slice(6, 8), 16)) : '255';
+    alphaInput.style.width = '4em';
+    const commit = () => {
+      const alphaHex = Number(alphaInput.value).toString(16).padStart(2, '0');
+      const newToken = '#' + colorInput.value.slice(1).toUpperCase() + alphaHex.toUpperCase();
+      let seen = -1;
+      const rewritten = input.value.replace(k_hud_color_re, (whole) => {
+        seen++;
+        return seen === thisIndex ? newToken : whole;
+      });
+      input.value = rewritten;
+      values[key] = rewritten;
+      renderHudPreview();
+    };
+    colorInput.oninput = commit;
+    alphaInput.oninput = commit;
+    row.append(colorInput);
+    row.append(alphaInput);
+  }
   parent.append(row);
 }
 
@@ -283,6 +444,7 @@ async function load() {
     serve: document.getElementById('form-serve'),
     bindings: document.getElementById('form-bindings'),
     loadouts: document.getElementById('form-loadouts'),
+    hud: document.getElementById('form-hud'),
   };
   for (const tab in forms) forms[tab].innerHTML = '';
   let lastLoadoutGroup = null;
@@ -300,8 +462,11 @@ async function load() {
     }
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
+    else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
     else makeRow(parent, field, key, values[key]);
   }
+  renderHudPreview();
+  setupHudPreviewDrag();
 
   for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
   await loadConfigsList();
@@ -367,8 +532,8 @@ function appendGroupHeading(parent, label) {
 // tab's form today) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
   const formId = { graphics: 'form-settings', input: 'form-bindings', player: 'form-player',
-                    server: 'form-serve', loadouts: 'form-loadouts' }[domain];
-  if (!formId) return;  // hud: no fields yet
+                    server: 'form-serve', loadouts: 'form-loadouts', hud: 'form-hud' }[domain];
+  if (!formId) return;
   const parent = document.getElementById(formId);
   parent.innerHTML = '';
   let lastLoadoutGroup = null;
@@ -382,8 +547,10 @@ function renderDomainForm(domain) {
     }
     if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
     else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
+    else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
     else makeRow(parent, field, field.key, values[field.key] || '');
   }
+  if (domain === 'hud') { renderHudPreview(); setupHudPreviewDrag(); }
 }
 
 async function loadDomainConfig(domain, name) {
