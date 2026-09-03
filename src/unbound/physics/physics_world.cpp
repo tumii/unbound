@@ -402,10 +402,15 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
 
             PlayerState& target = (*agents)[t];
             if (!damageLands(attacker_id, attacker_team, target, friendly_fire)) continue;
+            // Already dead this tick (an earlier attacker in this same call zeroed its armor):
+            // no knockback, no last_damage touch, no event -- matches resolveProjectileCollisions'
+            // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
+            // attribution pointed at whichever attacker actually finished the target off.
+            if (target.armor <= 0) continue;
             std::int32_t const removed = applyArmorDamage(target, spec.armor_damage, now);
             Vec3<Speed> const target_velocity{target.velocity};
             target.velocity = toExactSpeedVec(target_velocity + swing_dir * spec.knockback);
-            if (damage_out != nullptr) {
+            if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(DamageEvent{attacker_id, target.agent_id, removed});
             }
         }
@@ -1269,10 +1274,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.prev_position = prev.position;
     out.velocity = toExactSpeedVec(new_v);
     out.energy = new_energy;
-    out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage
-                             // (resolveProjectileCollisions/applyExplosionForce own that)
+    out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage/
+                             // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
+                             // resolveMeleeHits own that)
     out.shield = new_shield;
-    out.last_damage = prev.last_damage;  // only applyDamage() ever moves this forward
+    out.last_damage = prev.last_damage;  // only applyDamage()/applyArmorDamage() ever move this
+                                         // forward
     out.suit_type = Suit::suitType();
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;

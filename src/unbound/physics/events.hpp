@@ -74,11 +74,13 @@ struct DespawnEvent {
     Vec3Point<ExactLength> position;  // impact/despawn point, mm
 };
 
-// A melee swing was committed this tick: `owner`'s stable agent id, `position` (its own position
-// at the commit tick -- the sound origin) and `yaw` (the same quantized heading step() wrote to
-// PlayerState::melee_swing_yaw). One per commit, the local/host sound path's trigger; the wedge
-// visual itself is drawn from PlayerState::melee_swing_remaining_ns/melee_swing_yaw directly, not
-// from this event, so a joined client sees it without ever seeing this.
+/// \brief A melee swing was committed this tick.
+/// \detail `owner` is the attacker's stable agent id, `position` its own position at the commit
+///   tick (the sound origin), and `yaw` the same quantized heading step() wrote to
+///   PlayerState::melee_swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
+///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
+///   visual itself is drawn from PlayerState::melee_swing_remaining_ns/melee_swing_yaw directly,
+///   not from this event, so a joined client sees it without ever seeing this.
 struct MeleeSwingEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
