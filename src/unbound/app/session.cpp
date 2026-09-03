@@ -543,6 +543,8 @@ void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int
             SoundEvent{SoundKind::k_fire, origin, f.kind, toSoundVec3(f.position), play_at_ns});
     }
     for (MeleeSwingEvent const& m : events.melee_swings) {
+        // A swing carries no ProjectileKind; k_test_ball is inert filler ignored by
+        // synthesize()'s melee branch (see SoundEvent::projectile_kind's own comment).
         queue->push(SoundEvent{SoundKind::k_melee_swing, origin, ProjectileKind::k_test_ball,
                                toSoundVec3(m.position), play_at_ns});
     }

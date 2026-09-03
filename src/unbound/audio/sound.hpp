@@ -35,7 +35,9 @@ struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
     // The firing/detonating projectile's kind -- selects the fire timbre and
-    // (via the sim's own blast figure) scales the explosion's oomph.
+    // (via the sim's own blast figure) scales the explosion's oomph. Meaningless for
+    // k_melee_swing (a swing carries no projectile): synthesize()'s melee branch never reads it,
+    // so producers pass k_test_ball there as inert filler, not a claim about what swung.
     ProjectileKind projectile_kind = ProjectileKind::k_test_ball;
     SoundVec3 source_position;  // where it happened, world mm -- for spatialization
     // When the sound should start, as steady_clock ns (producers convert the
