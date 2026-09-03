@@ -373,13 +373,14 @@ TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
 // Weapon selection.
 // --------------------------------------------------------------------------
 
-TEST(KeyMapperWeaponsTest, SlotPressSelectsThatSlotThenTheLevelFollowsTheEgo) {
+TEST(KeyMapperWeaponsTest, SlotPressSelectsTheNthOccupiedNonMeleeSlotThenTheLevelFollowsTheEgo) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();  // every slot occupied by default (see defaultEgo)
     ego.current_slot = 0;
 
+    // k_weapon_slot_2 -> the 2nd occupied non-melee slot -- slot index 2 (small).
     PlayerInputState const pressed =
-        mapAt(mapper, with({InputAction::k_weapon_3}), ego, KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_weapon_slot_2}), ego, KeymapSettings{}, 0);
     EXPECT_EQ(pressed.desired_slot, 2);
 
     PlayerInputState const next_frame =
@@ -387,15 +388,39 @@ TEST(KeyMapperWeaponsTest, SlotPressSelectsThatSlotThenTheLevelFollowsTheEgo) {
     EXPECT_EQ(next_frame.desired_slot, ego.current_slot);
 }
 
-TEST(KeyMapperWeaponsTest, SlotPressOnAnEmptySlotIsANoOp) {
+TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons[3] = WeaponType::k_none;
+    // A light-style loadout: only sidearm (index 1) and small (index 2) occupied.
+    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+                   WeaponType::k_none, WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_weapon_4}), ego, KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_weapon_slot_3}), ego, KeymapSettings{}, 0);
     EXPECT_EQ(out.desired_slot, ego.current_slot);
+}
+
+TEST(KeyMapperWeaponsTest, SlotMeleeAlwaysSelectsSlotZero) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.current_slot = 2;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_slot_melee}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(out.desired_slot, 0);
+}
+
+TEST(KeyMapperWeaponsTest, SlotArmChangesNothing) {
+    KeyMapper mapper_a;
+    KeyMapper mapper_b;
+    EgoContext ego = defaultEgo();
+    ego.current_slot = 1;
+
+    PlayerInputState const with_arm =
+        mapAt(mapper_a, with({InputAction::k_weapon_slot_arm}), ego, KeymapSettings{}, 0);
+    PlayerInputState const without = mapAt(mapper_b, ActionLevels{}, ego, KeymapSettings{}, 0);
+    EXPECT_EQ(with_arm.desired_slot, without.desired_slot);
 }
 
 TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
@@ -523,7 +548,7 @@ TEST(KeyMapperDeterminismTest, TheSameSequenceOnTwoFreshMappersProducesIdentical
         {ActionLevels{}, airborne_ego, 32},
         {with({InputAction::k_jet, InputAction::k_move_right}), airborne_ego, 200},
         {with({InputAction::k_ski_down, InputAction::k_attach}), grounded_ego, 216},
-        {with({InputAction::k_weapon_2}), grounded_ego, 232},
+        {with({InputAction::k_weapon_slot_1}), grounded_ego, 232},
     };
 
     std::vector<PlayerInputState> outputs_a;
