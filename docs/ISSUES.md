@@ -934,10 +934,6 @@ follow-ups below remain.
 
 ## Hygiene
 
-- **`render/hud.cpp` anonymous-namespace helpers** mostly still carry `//`
-  comment blocks rather than `\brief` Doxygen (pre-existing; noted by the
-  PLAN-hud-layout fix round 2026-09-03).
-
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/` and
   `platform/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read
@@ -949,8 +945,7 @@ follow-ups below remain.
   no capability to move to STATUS, which is why it lives here.
   `core/` finished 2026-08-11, `sync/` 2026-08-14, `platform/` 2026-08-31
   (two files changed, `process.hpp` and `socket.hpp`, `///` plus two real
-  `@pre`; the other seven were already compliant); **no directory is claimed
-  next** — pick one and start it, there is no journal to resume.
+  `@pre`; the other seven were already compliant); **`audio/` claimed 2026-09-03** by an ISSUES low-hanging-fruit coder round (alongside the shield-regen fix and the recompile.sh trap); pick the next one after it merges.
   The conventions the two finished directories settled, so the next one does
   not re-derive them:
   - `///` goes on **public header declarations** only. Anonymous-namespace
