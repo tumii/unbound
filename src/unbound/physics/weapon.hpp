@@ -21,6 +21,17 @@ namespace unbound {
     return ProjectileKind::k_grenade;
 }
 
+/// \brief The display name for `item`, for HUD text that names what the arm currently holds --
+///   `weaponSpec(WeaponType::k_arm_throw).name` ("Arm") names the throw mechanism, not the item,
+///   so it is looked up separately here (`ArmItem` carries no catalogue row of its own).
+[[nodiscard]] constexpr std::string_view armItemName(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return "Grenade";
+    }
+    return "Grenade";
+}
+
 /// \brief The display name for `weapon_type`, read straight from the catalogue
 ///   (`weapon_table.hpp`) -- the loadout screen and every HUD text read this, never a duplicated
 ///   string.

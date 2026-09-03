@@ -1158,13 +1158,16 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
 }
 
-// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/spawn-point/
-// inheritance derivation as spawnFiredProjectile, but through the arm's own
-// catalogue row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
-// instead of currentWeapon(state). ---
+// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/inheritance
+// derivation as spawnFiredProjectile, but through the arm's own catalogue
+// row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
+// instead of currentWeapon(state), and its own spawn origin (the throwing
+// suit's own half-height minus constants.hpp's k_arm_throw_eye_inset_mm
+// above the hand path's, so a thrown shell appears near eye height rather
+// than at the torso, correctly for whichever suit is throwing). ---
 
 TEST(SpawnThrownProjectileTest,
-     MatchesSpawnFiredProjectilesSpawnPointAndOwnLaunchSpeedAndDirection) {
+     MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeedButSpawnsAboveEyeHeight) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1185,10 +1188,19 @@ TEST(SpawnThrownProjectileTest,
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
 
-    // Same aim derivation and spawn clearance as the hand path.
+    // Same aim derivation and spawn clearance as the hand path in x/y (a mostly
+    // horizontal aim here, so both spawn points sit on the capsule's
+    // cylindrical side wall, at the same tangent distance from their own
+    // axis); the arm's spawn point sits exactly this suit's own half-height
+    // minus k_arm_throw_eye_inset_mm above the hand path's, from the shifted
+    // axis this cylindrical-side cast starts from.
     EXPECT_EQ(thrown.position.x, fired.position.x);
     EXPECT_EQ(thrown.position.y, fired.position.y);
-    EXPECT_EQ(thrown.position.z, fired.position.z);
+    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
+    std::int64_t const expected_offset_mm =
+        static_cast<std::int64_t>(expected_offset.numerical_value_in(mm));
+    EXPECT_EQ(thrown.position.z.numerical_value_in(mm),
+              fired.position.z.numerical_value_in(mm) + expected_offset_mm);
 
     // Only the launch speed differs (the arm's row vs the grenade launcher S's):
     // the velocity added ON TOP OF the agent's own inherited velocity must point
@@ -1209,6 +1221,113 @@ TEST(SpawnThrownProjectileTest,
                 fired_launch.y.numerical_value_in(mm / s) / fired_speed, 5e-5);
     EXPECT_NEAR(thrown_launch.z.numerical_value_in(mm / s) / thrown_speed,
                 fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
+}
+
+// The throw-origin offset is derived per suit -- each suit's own
+// half-height (its collisionVolume().heightMm() / 2) minus constants.hpp's
+// k_arm_throw_eye_inset_mm -- not a single fixed amount shared by every
+// suit. Every suit's thrown spawn point must sit exactly ITS OWN such
+// offset above its own hand-weapon spawn point.
+template <SuitEntityType Suit>
+void expectThrownSpawnOffsetMatchesFiredForSuit() {
+    Suit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+
+    PlayerState fired_state = state;
+    fired_state.weapons[0] = WeaponType::k_grenade_launcher_s;
+    fired_state.current_slot = 0;
+    ProjectileState const fired =
+        spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
+
+    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
+
+    EXPECT_QUANTITY_EQ(fired.position.x, thrown.position.x);
+    EXPECT_QUANTITY_EQ(fired.position.y, thrown.position.y);
+    EXPECT_QUANTITY_EQ(fired.position.z + expected_offset, thrown.position.z);
+}
+
+TEST(SpawnThrownProjectileTest,
+     SpawnOffsetAboveTheFiredPointIsEachSuitsOwnHalfHeightLessTheEyeInset) {
+    expectThrownSpawnOffsetMatchesFiredForSuit<LightSuit>();
+    expectThrownSpawnOffsetMatchesFiredForSuit<MediumSuit>();
+    expectThrownSpawnOffsetMatchesFiredForSuit<HeavySuit>();
+}
+
+// The shifted-axis cast (see spawnThrownProjectile's own doc comment) must
+// still land the shell outside the thrower's REAL, unshifted capsule --
+// never spawn inside the body that just threw it -- for every suit and for
+// both a mostly-horizontal aim and a steep upward one (the case closest to
+// actually landing inside the real capsule if the fix were wrong).
+template <SuitEntityType Suit>
+void expectThrownSpawnNeverOverlapsTheRealCapsule(Vec3Point<ExactLength> const& aim_target) {
+    Suit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.aim_target = aim_target;
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+
+    Vec3<Length> const capsule_bottom{0 * mm, 0 * mm, suit.radiusMm()};
+    Vec3<Length> const capsule_top{0 * mm, 0 * mm, suit.heightMm() - suit.radiusMm()};
+    Vec3<Length> const spawn_point{static_cast<double>(toMillimeters(thrown.position.x)) * mm,
+                                   static_cast<double>(toMillimeters(thrown.position.y)) * mm,
+                                   static_cast<double>(toMillimeters(thrown.position.z)) * mm};
+
+    Vec3<double> normal{};
+    Length penetration{};
+    bool const overlaps = sphereCapsuleOverlap(spawn_point, 0.0 * mm, capsule_bottom, capsule_top,
+                                               suit.radiusMm(), &normal, &penetration);
+    EXPECT_FALSE(overlaps);
+}
+
+TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuitOrAimDirection) {
+    Vec3Point<ExactLength> const horizontal_aim{10'000 * mm, 3'000 * mm, 900 * mm};
+    Vec3Point<ExactLength> const steep_upward_aim{500 * mm, 0 * mm, 50'000 * mm};
+
+    expectThrownSpawnNeverOverlapsTheRealCapsule<LightSuit>(horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule<LightSuit>(steep_upward_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule<MediumSuit>(horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule<MediumSuit>(steep_upward_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule<HeavySuit>(horizontal_aim);
+    expectThrownSpawnNeverOverlapsTheRealCapsule<HeavySuit>(steep_upward_aim);
+}
+
+// Regression: the arm's own state must never leak into the hand-weapon spawn
+// point -- this fix only touches spawnThrownProjectile's own cast (see its
+// doc comment: "so the arm never touches the hand weapon's own firing
+// properties"). Same state/aim, only the arm's charge differs.
+TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[0] = WeaponType::k_grenade_launcher_s;
+    state.current_slot = 0;
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    state.arm_charge_ns = 0 * ns;
+    ProjectileState const arm_idle = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    state.arm_charge_ns = k_arm_spinup_ns;  // arm mid-charge
+    ProjectileState const arm_charging =
+        spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    EXPECT_QUANTITY_EQ(arm_idle.position.x, arm_charging.position.x);
+    EXPECT_QUANTITY_EQ(arm_idle.position.y, arm_charging.position.y);
+    EXPECT_QUANTITY_EQ(arm_idle.position.z, arm_charging.position.z);
 }
 
 // --- spawnFiredProjectile: damage_percent and the shotgun's pellet_index. ---
