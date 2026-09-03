@@ -460,6 +460,7 @@ cc_library(
         ":api",
         ":hud",
         ":hud_common",
+        ":melee_trail",
         ":spawn_zone_mesh",
         ":view_tuning",
         ":visuals",
