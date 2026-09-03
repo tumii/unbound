@@ -17,12 +17,61 @@ cc_library(
     deps = ["//src/unbound/core"],
 )
 
+# Point-in-primitive test for a StructurePrimitive, split from :world so a
+# pure-geometry consumer (jet_clearance) can name it without any query-side
+# algorithm baggage.
+cc_library(
+    name = "structure_contains",
+    srcs = ["structure_contains.cpp"],
+    hdrs = ["structure_contains.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//src/unbound/core",
+    ],
+)
+
+# Marching clearance cast against the map's solid volume (terrain, solid
+# regions, structures) -- the jet ground-effect's line-of-sight query.
+cc_library(
+    name = "jet_clearance",
+    srcs = ["jet_clearance.cpp"],
+    hdrs = ["jet_clearance.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_contains",
+        ":world",
+        "//src/unbound/core",
+    ],
+)
+
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "structure_contains_test",
+    srcs = ["structure_contains_test.cc"],
+    deps = [
+        ":structure_contains",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "jet_clearance_test",
+    srcs = ["jet_clearance_test.cc"],
+    deps = [
+        ":jet_clearance",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

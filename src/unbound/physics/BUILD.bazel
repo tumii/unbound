@@ -16,6 +16,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "jet_ground_effect.hpp",
         "loadout.hpp",
         "match_phase.hpp",
         "melee_table.hpp",
@@ -62,7 +63,10 @@ cc_library(
         "world_step.cpp",
     ],
     visibility = ["//visibility:public"],
-    deps = [":types"],
+    deps = [
+        ":types",
+        "//src/unbound/world:jet_clearance",
+    ],
 )
 
 cc_test(
@@ -71,6 +75,16 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "jet_ground_effect_test",
+    srcs = ["jet_ground_effect_test.cc"],
+    deps = [
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

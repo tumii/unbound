@@ -1,0 +1,261 @@
+#include "src/unbound/physics/jet_ground_effect.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
+
+// PLAN-jetpack-blast Phase A's step()-level contract: the thrust-vectoring branch's thrust is
+// scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
+// branch are unaffected; a dash sets/decays PlayerState::dash_flash_ticks.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+// A tiny flat map, matching physics_world_test.cc's makeFlatTestMap -- just enough for step()
+// tests that don't care about terrain shape.
+GameMap makeFlatGroundMap() {
+    GameMap map;
+    map.width_m = 100.0;
+    map.depth_m = 100.0;
+    map.cell_size_m = 50.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
+    return map;
+}
+
+double magnitude(Vec3d const& v) { return std::sqrt(dot(v, v)); }
+
+}  // namespace
+
+// --- jetGroundEffectGain: pure function, per the plan's Test contract. ---
+
+TEST(JetGroundEffectGainTest, ContactGivesExactlyDoubleGain) {
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(0.0), 2.0);
+}
+
+TEST(JetGroundEffectGainTest, MidRangeMatchesTheQuadraticFormula) {
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1500.0), 1.25);
+}
+
+TEST(JetGroundEffectGainTest, JustBelowRangeIsStillAboveUnity) {
+    double const gain = jetGroundEffectGain(2999.9);
+    EXPECT_GT(gain, 1.0);
+    EXPECT_LT(gain, 1.0000001);
+}
+
+TEST(JetGroundEffectGainTest, AtAndBeyondRangeIsExactlyUnity) {
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(3000.0), 1.0);
+    EXPECT_DOUBLE_EQ(jetGroundEffectGain(1'000'000.0), 1.0);
+}
+
+TEST(JetGroundEffectGainTest, IsMonotoneNonIncreasingAcrossTheRangeIn100mmSteps) {
+    double prev = jetGroundEffectGain(0.0);
+    for (int i = 1; i <= 30; ++i) {
+        double const d = static_cast<double>(i) * 100.0;
+        double const gain = jetGroundEffectGain(d);
+        EXPECT_LE(gain, prev) << "d=" << d;
+        prev = gain;
+    }
+}
+
+// --- step(): the thrust-vectoring branch applies the gain; every other branch and the energy
+// drain do not. ---
+
+TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZeroClearance) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    PlayerInputState input;
+    input.jet_held = true;
+    input.thrust_z = 1;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.debug.jet_clearance_mm, 0.0);
+    double const pre_plan_mag = LightSuit::thrustAccel().numerical_value_in(mm / (s * s));
+    EXPECT_NEAR(magnitude(next.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
+}
+
+TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    PlayerInputState input;
+    input.jet_held = true;
+    input.thrust_z = 1;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    double const pre_plan_mag = LightSuit::thrustAccel().numerical_value_in(mm / (s * s));
+    double const actual_gain = magnitude(next.debug.thrust_accel) / pre_plan_mag;
+    EXPECT_NEAR(actual_gain, 1.25, 0.0125);
+}
+
+TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactlyUnityGain) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    PlayerInputState input;
+    input.jet_held = true;
+    input.thrust_z = 1;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // nothing solid within the cast's range
+    double const pre_plan_mag = LightSuit::thrustAccel().numerical_value_in(mm / (s * s));
+    EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
+}
+
+// Regression guard for the plan's explicit exclusion ("Gain on hover ... hover cancels gravity
+// exactly; doubling it near ground would launch a hovering player"): jet-only input with no
+// direction held is the hover branch, not thrust vectoring, even close to the ground.
+TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    PlayerInputState input;
+    input.jet_held = true;  // no thrust_z, no move keys: hover
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
+}
+
+TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState jet_input;
+    jet_input.jet_held = true;
+    jet_input.thrust_z = 1;
+    PlayerState const jetted = step(state, jet_input, map, LightSuit{});
+    ASSERT_EQ(jetted.debug.jet_clearance_mm, 0.0);  // sanity: the branch actually ran
+
+    PlayerState const next = step(jetted, PlayerInputState{}, map, LightSuit{});
+
+    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);
+}
+
+TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGain) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerInputState input;
+    input.jet_held = true;
+    input.thrust_z = 1;
+
+    PlayerState grounded;
+    grounded.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
+    PlayerState const grounded_next = step(grounded, input, map, LightSuit{});
+
+    PlayerState high;
+    high.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // gain 1
+    PlayerState const high_next = step(high, input, map, LightSuit{});
+
+    ASSERT_EQ(grounded.energy, high.energy);  // same starting pool
+    EXPECT_EQ(grounded.energy - grounded_next.energy, high.energy - high_next.energy);
+}
+
+// --- dash_flash_ticks: set on the dash tick, decays to 0, a fresh dash resets it. ---
+
+TEST(DashFlashTicksTest, DashSetsItToTheConfiguredConstant) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input;
+    input.jet_held = true;
+    input.dash_pressed = true;
+    input.move_right = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.dash_flash_ticks, k_dash_flash_ticks);
+}
+
+TEST(DashFlashTicksTest, DecaysByOnePerTickToZeroAndStaysThere) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    state = step(state, dash_input, map, LightSuit{});
+    ASSERT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
+
+    PlayerInputState const idle_input;
+    for (std::uint8_t remaining = k_dash_flash_ticks; remaining > 0; --remaining) {
+        state = step(state, idle_input, map, LightSuit{});
+        EXPECT_EQ(state.dash_flash_ticks, remaining - 1)
+            << "remaining before this tick=" << static_cast<int>(remaining);
+    }
+    ASSERT_EQ(state.dash_flash_ticks, 0);
+
+    state = step(state, idle_input, map, LightSuit{});  // must not underflow past 0
+    EXPECT_EQ(state.dash_flash_ticks, 0);
+}
+
+TEST(DashFlashTicksTest, ASecondDashResetsItToTheConfiguredConstant) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    state = step(state, dash_input, map, LightSuit{});
+    ASSERT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
+
+    PlayerInputState const idle_input;
+    for (int i = 0; i < 5; ++i) state = step(state, idle_input, map, LightSuit{});
+    ASSERT_LT(state.dash_flash_ticks, k_dash_flash_ticks);  // partially decayed
+
+    state = step(state, dash_input, map, LightSuit{});
+
+    EXPECT_EQ(state.dash_flash_ticks, k_dash_flash_ticks);
+}
+
+// --- Smoke: the plan's own end-to-end scenario, through stepWorld like the app does. ---
+
+TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJetOutOfRange) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerInputState jet_input;
+    jet_input.jet_held = true;
+    jet_input.thrust_z = 1;
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(jet_input);
+
+    WorldState grounded_world;
+    PlayerState grounded_agent;
+    grounded_agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    grounded_world.agents.push_back(grounded_agent);
+
+    WorldState high_world;
+    PlayerState high_agent;
+    high_agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 4000 * mm};  // clear of the gain
+    high_world.agents.push_back(high_agent);
+
+    for (int i = 0; i < 50; ++i) {
+        grounded_world = stepWorld(grounded_world, input_msg, map);
+        high_world = stepWorld(high_world, input_msg, map);
+    }
+
+    ASSERT_EQ(grounded_world.agents.size(), 1u);
+    ASSERT_EQ(high_world.agents.size(), 1u);
+    ExactLength const grounded_climb = grounded_world.agents.front().position.z - 0 * mm;
+    ExactLength const high_climb = high_world.agents.front().position.z - 4000 * mm;
+
+    EXPECT_GT(grounded_climb, high_climb);
+    EXPECT_EQ(grounded_world.agents.front().energy, high_world.agents.front().energy);
+}
+
+}  // namespace unbound
