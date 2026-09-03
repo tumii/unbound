@@ -124,6 +124,19 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherServerFieldsAreNotLive) {
     }
 }
 
+// hud_element_* edits apply live in the running game (main.cpp re-reads the active hud file and
+// reparses it into the layout about once a second regardless, but the in-game HUD tab's own edits
+// must not wait for that poll -- PLAN-hud-layout's "Edits in the in-game tab apply live").
+TEST(ConfigMenuFieldAppliesLiveTest, WholeHudDomainIsLive) {
+    int found = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_hud) continue;
+        ++found;
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(found, 64) << "expected all 64 hud_element_* fields";
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, WholeInputAndPlayerDomainsAreLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_input && field.section != ConfigSection::k_player) {
