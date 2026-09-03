@@ -237,6 +237,87 @@ struct GameConfig {
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";
 
+    // -- HUD layout --
+    // Up to 64 HUD element lines (src/unbound/render/hud_layout.hpp's grammar: one `type=...
+    // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
+    // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
+    // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
+    // reported and the last good layout is kept. hud_element_1..11 default to
+    // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
+    // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
+    // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
+    // hud_element_12..64 are empty (no element) until the user (or the browser panel) adds more.
+    std::string hud_element_1 = "type=ping anchor=top-left offset=12,12";
+    std::string hud_element_2 = "type=fps anchor=top-left offset=12,34";
+    std::string hud_element_3 = "type=status_bars anchor=bottom-left offset=24,-24 size=240,110";
+    std::string hud_element_4 =
+        "type=bar anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
+    std::string hud_element_5 = "type=weapons anchor=bottom-right offset=-24,-24 size=200,160";
+    std::string hud_element_6 = "type=chat anchor=top-left offset=12,56 size=320,240";
+    std::string hud_element_7 =
+        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
+    std::string hud_element_8 =
+        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5";
+    std::string hud_element_9 =
+        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5";
+    std::string hud_element_10 =
+        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
+    std::string hud_element_11 =
+        "type=debug_vectors enabled=0 anchor=top-right offset=-16,16 size=160,160";
+    std::string hud_element_12;
+    std::string hud_element_13;
+    std::string hud_element_14;
+    std::string hud_element_15;
+    std::string hud_element_16;
+    std::string hud_element_17;
+    std::string hud_element_18;
+    std::string hud_element_19;
+    std::string hud_element_20;
+    std::string hud_element_21;
+    std::string hud_element_22;
+    std::string hud_element_23;
+    std::string hud_element_24;
+    std::string hud_element_25;
+    std::string hud_element_26;
+    std::string hud_element_27;
+    std::string hud_element_28;
+    std::string hud_element_29;
+    std::string hud_element_30;
+    std::string hud_element_31;
+    std::string hud_element_32;
+    std::string hud_element_33;
+    std::string hud_element_34;
+    std::string hud_element_35;
+    std::string hud_element_36;
+    std::string hud_element_37;
+    std::string hud_element_38;
+    std::string hud_element_39;
+    std::string hud_element_40;
+    std::string hud_element_41;
+    std::string hud_element_42;
+    std::string hud_element_43;
+    std::string hud_element_44;
+    std::string hud_element_45;
+    std::string hud_element_46;
+    std::string hud_element_47;
+    std::string hud_element_48;
+    std::string hud_element_49;
+    std::string hud_element_50;
+    std::string hud_element_51;
+    std::string hud_element_52;
+    std::string hud_element_53;
+    std::string hud_element_54;
+    std::string hud_element_55;
+    std::string hud_element_56;
+    std::string hud_element_57;
+    std::string hud_element_58;
+    std::string hud_element_59;
+    std::string hud_element_60;
+    std::string hud_element_61;
+    std::string hud_element_62;
+    std::string hud_element_63;
+    std::string hud_element_64;
+
     // -- Loadouts --
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
