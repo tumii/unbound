@@ -258,8 +258,8 @@ struct GameConfig {
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
     // hud_element_15..64 are empty (no element) until the user (or the browser panel) adds more.
-    std::string hud_element_1 = "type=ping anchor=top-left offset=12,12";
-    std::string hud_element_2 = "type=fps anchor=top-left offset=12,34";
+    std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=12,12";
+    std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=12,34";
     std::string hud_element_3 =
         "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,126 "
         "bg=#00000070";
