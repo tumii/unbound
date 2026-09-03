@@ -1,5 +1,8 @@
 #include "src/unbound/app/config_menu.hpp"
 
+#include <string>
+#include <utility>
+
 #include "gtest/gtest.h"
 
 // The field-kind -> widget-kind mapping, headless: no ImGui context needed
@@ -144,6 +147,63 @@ TEST(ConfigMenuFieldAppliesLiveTest, WholeInputAndPlayerDomainsAreLive) {
         }
         EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
     }
+}
+
+// -- feedConfigMenuEvent: mouse-wheel capture (PLAN-housekeep-config-files) --
+
+SDL_Event wheelEvent(float y, SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_NORMAL) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.y = y;
+    event.wheel.direction = direction;
+    return event;
+}
+
+TEST(ConfigMenuCaptureWheelTest, PositiveYAssignsMouseWheelUpAndEndsCapture) {
+    ConfigMenuState menu;
+    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
+    GameConfig config;
+    EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f)));
+    EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Up");
+    EXPECT_FALSE(menu.capturing.has_value());
+}
+
+TEST(ConfigMenuCaptureWheelTest, NegativeYAssignsMouseWheelDownAndEndsCapture) {
+    ConfigMenuState menu;
+    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
+    GameConfig config;
+    EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(-1.0f)));
+    EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Down");
+    EXPECT_FALSE(menu.capturing.has_value());
+}
+
+// SDL_MOUSEWHEEL_FLIPPED inverts the sign before the up/down decision, so the
+// same raw y = +1 that means "up" when SDL_MOUSEWHEEL_NORMAL means "down"
+// once flipped.
+TEST(ConfigMenuCaptureWheelTest, FlippedDirectionInvertsWhichNameAPositiveYAssigns) {
+    ConfigMenuState menu;
+    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
+    GameConfig config;
+    EXPECT_TRUE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f, SDL_MOUSEWHEEL_FLIPPED)));
+    EXPECT_EQ(config.bind_open_menu.primary, "Mouse Wheel Down");
+}
+
+TEST(ConfigMenuCaptureWheelTest, ZeroYIsIgnoredAndCaptureContinues) {
+    ConfigMenuState menu;
+    menu.capturing = std::make_pair(std::string("bind_open_menu"), 0);
+    GameConfig config;
+    std::string const before = config.bind_open_menu.primary;
+    EXPECT_FALSE(feedConfigMenuEvent(&menu, &config, wheelEvent(0.0f)));
+    EXPECT_EQ(config.bind_open_menu.primary, before);
+    EXPECT_TRUE(menu.capturing.has_value());
+}
+
+TEST(ConfigMenuCaptureWheelTest, WheelEventWhenNothingIsCapturingReturnsFalse) {
+    ConfigMenuState menu;  // capturing left at nullopt
+    GameConfig config;
+    std::string const before = config.bind_open_menu.primary;
+    EXPECT_FALSE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f)));
+    EXPECT_EQ(config.bind_open_menu.primary, before);
 }
 
 }  // namespace

@@ -1,0 +1,95 @@
+#include "src/unbound/app/binding_resolve.hpp"
+
+#include <SDL3/SDL.h>
+#include <gtest/gtest.h>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/input/input_sampler.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+
+// wheelMaskForName / resolveAction: the app-edge translation from GameConfig's
+// SDL-free binding NAMES to InputBindings::Action -- see
+// docs/plans/PLAN-housekeep-config-files.md's test contract.
+namespace unbound::app {
+namespace {
+
+// -- wheelMaskForName ---------------------------------------------------
+
+TEST(WheelMaskForNameTest, TheTwoExactNamesMapToTheirBits) {
+    EXPECT_EQ(wheelMaskForName("Mouse Wheel Up"), k_wheel_up_bit);
+    EXPECT_EQ(wheelMaskForName("Mouse Wheel Down"), k_wheel_down_bit);
+}
+
+TEST(WheelMaskForNameTest, AnythingElseIsZero) {
+    EXPECT_EQ(wheelMaskForName("mouse wheel up"), 0);  // case-sensitive
+    EXPECT_EQ(wheelMaskForName("Mouse Wheel"), 0);     // not a full match
+    EXPECT_EQ(wheelMaskForName(""), 0);
+    EXPECT_EQ(wheelMaskForName("Mouse Left"), 0);  // a mouse-button name, not a wheel name
+}
+
+// -- resolveAction --------------------------------------------------------
+
+TEST(ResolveActionTest, AWheelUpNameAloneSetsOnlyTheWheelMask) {
+    GameConfig::Binding const binding{"Mouse Wheel Up", ""};
+    InputBindings::Action out;
+    resolveAction(binding, &out);
+    EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
+    EXPECT_EQ(out.keys[0], SDL_SCANCODE_UNKNOWN);
+    EXPECT_EQ(out.keys[1], SDL_SCANCODE_UNKNOWN);
+    EXPECT_EQ(out.mouse_mask, 0u);
+}
+
+TEST(ResolveActionTest, AKeyPlusAWheelDownNameSetsBothTheKeyAndTheWheelMask) {
+    GameConfig::Binding const binding{"Q", "Mouse Wheel Down"};
+    InputBindings::Action out;
+    resolveAction(binding, &out);
+    EXPECT_EQ(out.keys[0], SDL_SCANCODE_Q);
+    EXPECT_EQ(out.wheel_mask, k_wheel_down_bit);
+}
+
+TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWheelMask) {
+    GameConfig::Binding const binding{"Mouse Left", "Mouse Wheel Up"};
+    InputBindings::Action out;
+    resolveAction(binding, &out);
+    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_LMASK);
+    EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
+}
+
+// -- Smoke: config default -> resolved binding -> wheel notch -> mapper -----
+// The same path main.cpp takes: GameConfig's default bind_weapon_next
+// ("Mouse Wheel Down") resolves to a wheel-bound Action, a down notch turns
+// into a one-frame action level, and KeyMapper advances desired_slot to the
+// next occupied slot exactly as a real wheel-down would in play.
+TEST(WheelBindingSmokeTest, DefaultWeaponNextOnAWheelDownNotchAdvancesToTheNextOccupiedSlot) {
+    GameConfig const config;  // bind_weapon_next default = "Mouse Wheel Down"
+    InputBindings bindings;
+    resolveAction(config.bind_weapon_next,
+                  &bindings.actions[static_cast<std::size_t>(InputAction::k_weapon_next)]);
+    resolveAction(config.bind_weapon_prev,
+                  &bindings.actions[static_cast<std::size_t>(InputAction::k_weapon_prev)]);
+
+    WheelNotches notches;
+    notches.down = true;
+    ActionLevels levels{};
+    applyWheelNotches(bindings, notches, &levels);
+    ASSERT_TRUE(levels[static_cast<std::size_t>(InputAction::k_weapon_next)]);
+
+    KeyMapper mapper;
+    EgoContext ego;
+    ego.has_body = true;
+    ego.grounded = true;
+    ego.weapons = defaultLoadout(SuitType::k_heavy).weapons;  // every slot occupied, no gaps
+    ego.current_slot = 1;                                     // sidearm
+
+    PlayerInputState const out =
+        mapper.map(levels, ego, KeymapSettings{}, tickFromNanos(0), Vec3d{}, MouseLookAngles{});
+    EXPECT_EQ(out.desired_slot, 2);  // the next occupied slot after sidearm (1) is small (2)
+}
+
+}  // namespace
+}  // namespace unbound::app
