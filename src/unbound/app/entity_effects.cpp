@@ -4,13 +4,15 @@
 #include <cmath>
 #include <cstddef>
 
-#include "src/unbound/app/entity_visual_tuning.hpp"
-#include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/melee_table.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/suit_render.hpp"
 
 namespace unbound::app {
+
+using namespace unbound::render;
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color) {

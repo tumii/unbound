@@ -181,7 +181,7 @@ cc_library(
     name = "scoreboard_layout",
     hdrs = ["scoreboard_layout.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/render_api"],
+    deps = ["//src/unbound/render:api"],
 )
 
 cc_test(

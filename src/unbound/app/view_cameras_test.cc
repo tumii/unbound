@@ -5,11 +5,13 @@
 #include <cmath>
 #include <tuple>
 
-#include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render3d/camera3d.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound::app {
+
+using namespace unbound::render;
 namespace {
 
 GameMap makeSquareTestMap() {

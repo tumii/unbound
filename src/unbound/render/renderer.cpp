@@ -11,12 +11,12 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
 namespace unbound {
@@ -840,7 +840,7 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
     // map in what's left instead of the full window, so the column never
     // overlaps it (ISSUES.md, ship-gating playtest 2026-08-09). The 3D
     // counterpart is app/view_cameras.cpp's makeMapSelectCamera.
-    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;
     double const usable_height = window_height - 2.0 * margin_px;
     double const pixels_per_mm =

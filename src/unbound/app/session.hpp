@@ -11,6 +11,7 @@
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
@@ -18,7 +19,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render_api/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -262,14 +263,9 @@ struct PlayerScore {
     std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
 };
 
-// Render/trail boundary: the typed authoritative position (affine point,
-// mm int64) down to the render layer's raw-mm Vec3i, the spatial analogue
-// of toNanos for the trail timestamps. Render-side coords are deliberately
-// untyped (out of the physics-migration's scope), crossed here. Shared by
-// the session threads (correction measuring) and main.cpp (trails).
-inline Vec3i toRenderVec3i(Vec3Point<ExactLength> const& p) {
-    return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
-}
+// toRenderVec3i (the render/trail boundary crossing helper) now lives in
+// core/vec3.hpp, alongside core/units.hpp's other typed->untyped crossings --
+// render/suit_render.cpp needs it too, and render must never depend on app.
 
 // What a serving session advertises to server browsers (the Play tab's query;
 // answered out-of-band at the transport, see UdpChannel::setQueryResponder).

@@ -11,7 +11,7 @@
 // the projectile tracer streak. 3D-only knobs (values shared with the 2D path
 // live in render/visuals.hpp, referenced here). Data leaf, apart from the
 // submission code in entity_effects.cpp / main.cpp.
-namespace unbound::app {
+namespace unbound::render {
 
 // Render color for the uncontrolled bot capsules -- a neutral gray, so they
 // read as "other agents on the field" distinct from the player's color.
@@ -88,6 +88,6 @@ constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
     }
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_ENTITY_VISUAL_TUNING_HPP

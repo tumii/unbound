@@ -14,16 +14,16 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/hud_overlays_common.hpp"
-#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/hud.hpp"
+#include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/renderer.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/render_api/renderer.hpp"
 
-// The 2D (SDL_Renderer) backend behind the render_api Renderer seam: the slice
+// The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the slice
 // side view + birds-eye map-select, owning the SDL_Renderer, the ImGui
 // SDLRenderer3 backend, the pan/zoom camera, and the motion/projectile trail
 // history. All the concrete render/ drawing calls live here, not in the shell.
@@ -133,9 +133,9 @@ class Renderer2d final : public Renderer {
             drawSpeedGauge(hud, m_width, m_height);
             drawWeaponHud(hud, m_width, m_height);
         }
-        if (s.show_hit_marker) app::drawHitMarker(s.mouse_x, s.mouse_y);
-        if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
-        app::drawMatchHud(s.match, m_width, m_height);
+        if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
+        if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
+        render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body) drawDebugVectors(m_camera, s.slice, snapshot);
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
@@ -267,8 +267,9 @@ class Renderer2d final : public Renderer {
                                                 m.origin.x * m_birds_eye.pixels_per_mm);
             float const cy = static_cast<float>(m_birds_eye.origin_screen_y +
                                                 m.origin.y * m_birds_eye.pixels_per_mm);
-            app::drawSpawnMarkerScreen(
-                cx, cy, static_cast<float>(app::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
+            render::drawSpawnMarkerScreen(
+                cx, cy,
+                static_cast<float>(render::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
                 toColorU8(m.fill), toColorU8(m.ring), m.name.c_str(),
                 static_cast<float>(m.direction.x), static_cast<float>(m.direction.y));
         }

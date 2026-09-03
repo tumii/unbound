@@ -4,12 +4,14 @@
 #include <cmath>
 #include <limits>
 
-#include "src/unbound/app/suit_render.hpp"
-#include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render3d/camera_arm.hpp"
 #include "src/unbound/render3d/heightfield_pick.hpp"
 
 namespace unbound::app {
+
+using namespace unbound::render;
 
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
                        unbound::Slice const& slice, double dolly_distance_mm,

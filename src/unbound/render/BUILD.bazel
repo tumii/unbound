@@ -1,27 +1,356 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# The renderer-agnostic view contract: the SDL-free data types the
+# simulation/session layer hands to *any* renderer (HUD snapshot, per-tick
+# timing, network ping, app/view mode). Depending on this instead of a
+# concrete renderer is what lets the 2D or 3D backend be replaced without
+# perturbing the sim/session layer or the app shell's upstream wiring.
+#
+# This package is the seam for "rendering is replaceable": it holds the
+# *interface* (data today; an abstract Renderer facade can join it later),
+# never any SDL/ImGui/GPU implementation.
 cc_library(
-    name = "render",
-    srcs = [
-        "hud.cpp",
-        "renderer.cpp",
-    ],
+    name = "api",
     hdrs = [
-        "hud.hpp",
-        "renderer.hpp",
-        "visuals.hpp",
+        "renderer_api.hpp",
+        "screenshot.hpp",
+        "view_state.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
-        # physicsPropertiesForProjectile() is a constexpr table
-        # (projectile_properties.hpp); hud.cpp calls it, but :types (data
-        # only) is enough -- this never pulls in the simulation kernel.
-        "//src/unbound/app:view_tuning",
+        "//src/unbound/core",
         "//src/unbound/physics:types",
-        # The zone overlay's geometry: a pure mesh builder that lives with the
-        # other mesh builders, consumed by BOTH paths (no second tessellator).
-        "//src/unbound/render3d:spawn_zone_mesh",
-        "//src/unbound/render_api",
+        "//src/unbound/world",
+    ],
+)
+
+# Build-time renderer backend selection. `both` (default) links the 2D and 3D
+# backends so the runtime X/Z hot-swap works; `2d`/`3d` are slim single-backend
+# builds (the shell compiles the swap out when only one is linked).
+string_flag(
+    name = "backend",
+    build_setting_default = "both",
+    values = [
+        "both",
+        "2d",
+        "3d",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_both",
+    flag_values = {":backend": "both"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_2d",
+    flag_values = {":backend": "2d"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "backend_3d",
+    flag_values = {":backend": "3d"},
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "renderer_api_test",
+    srcs = ["renderer_api_test.cc"],
+    deps = [
+        ":api",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The one team/entity palette both render paths draw from. SDL-free (SDL_FColor
+# is a plain-old-data struct, not a live SDL resource).
+cc_library(
+    name = "visuals",
+    hdrs = ["visuals.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "//third_party/sdl3",
+    ],
+)
+
+# Tuning-constant leaves: plain constexpr data shared by both render backends
+# and the app shell -- camera/view, HUD overlays, 3D entity visuals.
+cc_library(
+    name = "view_tuning",
+    hdrs = ["view_tuning.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party/sdl3"],
+)
+
+cc_library(
+    name = "hud_overlay_tuning",
+    hdrs = ["hud_overlay_tuning.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@imgui",
+    ],
+)
+
+cc_library(
+    name = "entity_visual_tuning",
+    visibility = ["//visibility:public"],
+    hdrs = ["entity_visual_tuning.hpp"],
+    deps = [
+        ":visuals",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
+cc_library(
+    name = "suit_render",
+    visibility = ["//visibility:public"],
+    srcs = ["suit_render.cpp"],
+    hdrs = ["suit_render.hpp"],
+    deps = [
+        ":visuals",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render3d:entity_renderer",
+    ],
+)
+
+# Pure spawn-ghost-shell geometry (capsuleCenterUpMm/spawnGhostShellRadiusMm):
+# the suit-table -> shell-radius derivation, exercised without a GPU device.
+cc_test(
+    name = "suit_render_test",
+    srcs = ["suit_render_test.cc"],
+    deps = [
+        ":suit_render",
+        "//src/unbound/physics:types",
+        "//src/unbound/render3d:entity_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Backend-agnostic ImGui HUD overlays (hit marker, spawn-selection ring,
+# scoreboard): render3d-free, so BOTH renderer backends draw them without
+# pulling the other's package.
+cc_library(
+    name = "hud_common",
+    srcs = ["hud_common.cpp"],
+    hdrs = ["hud_common.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":hud_overlay_tuning",
+        ":view_tuning",
+        ":visuals",
+        "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:scoreboard_layout",
+        "//src/unbound/ui:spawn_marker",
+        "//third_party/sdl3",
+        "@imgui",
+    ],
+)
+
+# Pure region wall mesh builder: extrudes every region's own plan-view
+# boundary loop (world/volume_sample.hpp's regionBoundaryLoop) between the
+# interpolated heights of the faces it connects -- the renderer's half of the
+# analytic-region doctrine, sharing terrain_mesh's surface clip vertices along
+# the seam. Standard-library only -- no SDL, no mp-units, no I/O -- exercised
+# entirely by gtest.
+cc_library(
+    name = "region_wall_mesh",
+    srcs = ["region_wall_mesh.cpp"],
+    hdrs = ["region_wall_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "region_wall_mesh_test",
+    srcs = ["region_wall_mesh_test.cc"],
+    deps = [
+        ":region_wall_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure structure mesh builder: turns a GameMap's structure primitives into one
+# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
+# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "structure_mesh",
+    srcs = ["structure_mesh.cpp"],
+    hdrs = ["structure_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "structure_mesh_test",
+    srcs = ["structure_mesh_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
+# the one tessellator (regionBoundaryLoop), draped over the ground as a filled
+# disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
+# same triangles), so no backend tessellates a footprint of its own.
+# Standard-library + world only -- no SDL, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "spawn_zone_mesh",
+    srcs = ["spawn_zone_mesh.cpp"],
+    hdrs = ["spawn_zone_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "spawn_zone_mesh_test",
+    srcs = ["spawn_zone_mesh_test.cc"],
+    deps = [
+        ":spawn_zone_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure terrain mesh builder: turns every layer of a GameMap heightfield --
+# slabs, holes and shaft walls -- into per-chunk vertex/index buffers, and
+# reports the shading palette's height range. Standard-library only -- no SDL,
+# no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "terrain_mesh",
+    srcs = ["terrain_mesh.cpp"],
+    hdrs = ["terrain_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "terrain_mesh_test",
+    srcs = ["terrain_mesh_test.cc"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure primitive mesh generators: capsule and UV sphere, in the same
+# TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
+# no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "primitives",
+    srcs = ["primitives.cpp"],
+    hdrs = ["primitives.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terrain_mesh",
+    ],
+)
+
+cc_test(
+    name = "primitives_test",
+    srcs = ["primitives_test.cc"],
+    deps = [
+        ":primitives",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Umbrella re-export of every backend-agnostic render leaf above, for the two
+# backends' convenience -- depending on :common pulls in :api, :visuals, the
+# tuning leaves, suit_render, hud_common and every mesh builder at once.
+cc_library(
+    name = "common",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":entity_visual_tuning",
+        ":hud",
+        ":hud_common",
+        ":hud_overlay_tuning",
+        ":primitives",
+        ":region_wall_mesh",
+        ":spawn_zone_mesh",
+        ":structure_mesh",
+        ":suit_render",
+        ":terrain_mesh",
+        ":view_tuning",
+        ":visuals",
+    ],
+)
+
+# Shared HUD chrome (fps/ping/status text, the map/2D-only overlay pieces the
+# 2D backend draws itself): SDL-free besides the view_state.hpp contract.
+cc_library(
+    name = "hud",
+    srcs = ["hud.cpp"],
+    hdrs = ["hud.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":view_tuning",
+        ":visuals",
+        "//src/unbound/physics:types",
+        "@imgui",
+    ],
+)
+
+# The 2D (SDL_Renderer) backend behind the render:api Renderer seam.
+# `defines` lets the shell compile in the 2D factory + hot-swap leg only when
+# this backend is actually linked. Named :render for now (today's
+# render/renderer.{hpp,cpp}); PLAN-housekeep-architecture's next step renames
+# this to :backend_2d alongside merging in renderer2d_impl.cpp.
+cc_library(
+    name = "render",
+    srcs = [
+        "renderer.cpp",
+    ],
+    hdrs = [
+        "renderer.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":spawn_zone_mesh",
+        ":view_tuning",
+        ":visuals",
+        "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
@@ -31,20 +360,19 @@ cc_library(
     ],
 )
 
-# The 2D (SDL_Renderer) backend behind the render_api Renderer seam.
-# `defines` lets the shell compile in the 2D factory + hot-swap leg only when
-# this backend is actually linked.
 cc_library(
     name = "renderer2d",
     srcs = ["renderer2d_impl.cpp"],
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":api",
+        ":hud",
+        ":hud_common",
         ":render",
-        "//src/unbound/app:hud_overlays_common",
-        "//src/unbound/app:view_tuning",
+        ":view_tuning",
+        ":visuals",
         "//src/unbound/core",
-        "//src/unbound/render_api",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",
@@ -57,6 +385,7 @@ cc_test(
     srcs = ["renderer_test.cc"],
     deps = [
         ":render",
+        ":view_tuning",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//third_party/sdl3",

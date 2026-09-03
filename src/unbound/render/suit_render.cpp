@@ -1,12 +1,12 @@
-#include "src/unbound/app/suit_render.hpp"
+#include "src/unbound/render/suit_render.hpp"
 
 #include <algorithm>
 
-#include "src/unbound/app/session.hpp"  // toRenderVec3i
+#include "src/unbound/core/vec3.hpp"  // toRenderVec3i
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/visuals.hpp"
 
-namespace unbound::app {
+namespace unbound::render {
 
 char const* botName(unbound::SuitType suit_type) {
     switch (suit_type) {
@@ -91,4 +91,4 @@ bool shieldDrawBorder(unbound::PlayerState const& state) {
     return regenerating ? blink_on : (state.shield > 0);
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render

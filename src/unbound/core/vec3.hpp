@@ -6,6 +6,7 @@
 #include <cmath>
 #include <type_traits>
 
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 
 namespace unbound {
@@ -142,6 +143,14 @@ constexpr auto operator+(Vec3Point<A> const& p, Vec3<B> const& d) {
 template <typename A, typename B>
 constexpr auto operator+(Vec3<B> const& d, Vec3Point<A> const& p) {
     return p + d;
+}
+
+/// \brief The render/trail boundary crossing: a typed authoritative position (affine point, mm
+///   int64) down to the render layer's raw-mm Vec3i, the spatial analogue of core/units.hpp's
+///   toNanos for trail timestamps. Render-side coordinates are deliberately untyped; this is the
+///   one place a typed position becomes one.
+constexpr Vec3i toRenderVec3i(Vec3Point<ExactLength> const& p) {
+    return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
 }  // namespace unbound

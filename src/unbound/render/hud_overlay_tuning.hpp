@@ -13,7 +13,7 @@
 // corner debug force widget, and the attach-indicator arrow. Screen-pixel
 // geometry and ImU32 colors, kept apart from the drawing code (hud_overlays.cpp)
 // as a data leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp.
-namespace unbound::app {
+namespace unbound::render {
 
 // Center-screen crosshair for the mouselook views: four short arms around a
 // central gap.
@@ -112,6 +112,6 @@ constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.
 constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAY_TUNING_HPP

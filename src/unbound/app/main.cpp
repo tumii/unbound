@@ -22,16 +22,12 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
-#include "src/unbound/app/hud_overlay_tuning.hpp"
-#include "src/unbound/app/hud_overlays_common.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
-#include "src/unbound/app/suit_render.hpp"
-#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/config/game_config.hpp"
@@ -46,8 +42,12 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
+#include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/render_api/renderer.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -60,15 +60,16 @@
 #include "src/unbound/world/map_data.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
-// per-frame FrameScene assembly it hands to the abstract render_api Renderer.
+// per-frame FrameScene assembly it hands to the abstract render:api Renderer.
 // The concrete 2D (SDL_Renderer) / 3D (SDL_GPU) backend is a build-time choice
-// (see //src/unbound/render_api:backend); the shell never touches SDL_Renderer,
+// (see //src/unbound/render:backend); the shell never touches SDL_Renderer,
 // SDL_GPU, the cameras, the trails or the pick math -- the backend owns all of
 // that behind the Renderer seam. app/session.{hpp,cpp} holds the per-net-role
 // simulation threads; all three feed the same snapshot buffers, so this file is
 // identical for every mode.
 
 using namespace unbound::app;
+using namespace unbound::render;
 
 namespace {
 
@@ -349,7 +350,7 @@ int main(int argc, char** argv) {
     ImGui::GetIO().ConfigDragClickToInputText = true;
 
     // Clamp the launch backend to what this build actually links. A single-
-    // backend build (--//src/unbound/render_api:backend=2d|3d) links exactly one;
+    // backend build (--//src/unbound/render:backend=2d|3d) links exactly one;
     // the default `both` keeps the configured default and the X/Z hot-swap.
 #if !defined(UNBOUND_HAVE_2D)
     render3d = true;
@@ -1736,9 +1737,9 @@ int main(int argc, char** argv) {
             auto const line_alpha = [&](unbound::ChatLineTag const& line) {
                 if (chat_input_open) return 1.0f;
                 double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
-                if (age_s <= unbound::app::k_chat_line_hold_s) return 1.0f;
-                double const fade = 1.0 - (age_s - unbound::app::k_chat_line_hold_s) /
-                                              unbound::app::k_chat_line_fade_s;
+                if (age_s <= unbound::render::k_chat_line_hold_s) return 1.0f;
+                double const fade = 1.0 - (age_s - unbound::render::k_chat_line_hold_s) /
+                                              unbound::render::k_chat_line_fade_s;
                 return static_cast<float>(std::clamp(fade, 0.0, 1.0));
             };
             bool const any_visible =
@@ -1746,11 +1747,11 @@ int main(int argc, char** argv) {
                 std::any_of(chat_lines.begin(), chat_lines.end(),
                             [&](unbound::ChatLineTag const& l) { return line_alpha(l) > 0.0f; });
             if (any_visible) {
-                float const chat_top_y = unbound::app::k_hud_corner_margin_px +
+                float const chat_top_y = unbound::render::k_hud_corner_margin_px +
                                          2.0f * ImGui::GetTextLineHeightWithSpacing();
-                ImGui::SetNextWindowPos(ImVec2(unbound::app::k_hud_corner_margin_px, chat_top_y),
+                ImGui::SetNextWindowPos(ImVec2(unbound::render::k_hud_corner_margin_px, chat_top_y),
                                         ImGuiCond_Always, ImVec2(0.0f, 0.0f));
-                ImGui::SetNextWindowSize(ImVec2(unbound::app::k_chat_panel_width_px, 0.0f),
+                ImGui::SetNextWindowSize(ImVec2(unbound::render::k_chat_panel_width_px, 0.0f),
                                          ImGuiCond_Always);
                 ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
                 ImGui::Begin("Chat", nullptr,
@@ -1939,7 +1940,7 @@ int main(int argc, char** argv) {
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
-            unbound::app::drawJoinPrompt(
+            unbound::render::drawJoinPrompt(
                 unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel),
                                                 join_funnel.team_count > 0, spawn_pick_refused),
                 window_width, join_prompt_anchor_y);
@@ -2104,7 +2105,7 @@ int main(int argc, char** argv) {
             } else {
                 agent.body_color = k_bot_body_color;
                 agent.effect_color = k_bot_effect_color;
-                agent.name = unbound::app::botName(other.suit_type);
+                agent.name = unbound::render::botName(other.suit_type);
             }
             scene.agents.push_back(std::move(agent));
         }
@@ -2196,7 +2197,7 @@ int main(int argc, char** argv) {
                 if (unbound::PlayerTag const* tag = findTag(roster, id); tag != nullptr)
                     return tag->name;
                 for (unbound::PlayerState const& b : bots) {
-                    if (b.agent_id == id) return unbound::app::botName(b.suit_type);
+                    if (b.agent_id == id) return unbound::render::botName(b.suit_type);
                 }
                 return "agent " + std::to_string(id);
             };

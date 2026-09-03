@@ -7,16 +7,18 @@
 #include <cstdint>
 #include <string>
 
-#include "src/unbound/app/entity_visual_tuning.hpp"  // k_shield_bar_color
-#include "src/unbound/app/hud_overlay_tuning.hpp"
-#include "src/unbound/app/hud_overlays_common.hpp"  // drawSpawnMarkerScreen
-#include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"  // k_shield_bar_color
+#include "src/unbound/render/hud_common.hpp"            // drawSpawnMarkerScreen
+#include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render3d/entity_renderer.hpp"
 #include "src/unbound/ui/attach_support.hpp"  // isFaceSupported
 
 namespace unbound::app {
+
+using namespace unbound::render;
 
 void drawCrosshair(int viewport_w, int viewport_h) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -85,7 +87,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
     draw_list->AddRectFilled(
         ImVec2(inner_left - b, bar_top_y - b),
         ImVec2(inner_left - b + (bar_w + 2.0f * b) * shield_frac, bar_bottom_y + b),
-        k_shield_bar_color);
+        render::k_shield_bar_color);
 
     if (name != nullptr && name[0] != '\0') {
         ImVec2 const text_size = ImGui::CalcTextSize(name);

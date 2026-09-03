@@ -3,6 +3,8 @@
 #include "gtest/gtest.h"
 
 namespace unbound::app {
+
+using namespace unbound::render;
 namespace {
 
 TEST(PitchLimitForViewTest, FirstPersonIsNearVertical) {

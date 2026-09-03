@@ -5,15 +5,15 @@
 
 #include <vector>
 
-#include "src/unbound/render_api/renderer.hpp"
-#include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
 // marker, the screen-space spawn-selection ring, and the Tab scoreboard. No
 // camera, no GPU, no render3d -- pure ImGui over view data -- so BOTH the 2D
 // and 3D backends draw them without either pulling the other's package.
-namespace unbound::app {
+namespace unbound::render {
 
 // Hit-confirmation X over the aim point (screen center in mouselook, else the
 // mouse cursor).
@@ -53,6 +53,6 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
 // `show`-false prompt (the funnel is complete) draws nothing.
 void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAYS_COMMON_HPP

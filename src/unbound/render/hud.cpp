@@ -9,11 +9,11 @@
 #include <cstdio>
 #include <string_view>
 
-#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
 namespace unbound {
@@ -184,7 +184,7 @@ void drawPingOverlay(HudState const& hud_state) {
         std::snprintf(text, sizeof(text), "--- ms");
     }
     ImGui::GetForegroundDrawList()->AddText(
-        ImVec2(app::k_hud_corner_margin_px, app::k_hud_corner_margin_px),
+        ImVec2(render::k_hud_corner_margin_px, render::k_hud_corner_margin_px),
         IM_COL32(255, 255, 255, 255), text);
 }
 
@@ -202,8 +202,8 @@ void drawFpsOverlay(HudState const& hud_state) {
             color = IM_COL32(240, 210, 60, 255);
         }
     }
-    float const y = app::k_hud_corner_margin_px + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::GetForegroundDrawList()->AddText(ImVec2(app::k_hud_corner_margin_px, y), color, text);
+    float const y = render::k_hud_corner_margin_px + ImGui::GetTextLineHeightWithSpacing();
+    ImGui::GetForegroundDrawList()->AddText(ImVec2(render::k_hud_corner_margin_px, y), color, text);
 }
 
 void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {

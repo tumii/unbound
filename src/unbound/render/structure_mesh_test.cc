@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/structure_mesh.hpp"
+#include "src/unbound/render/structure_mesh.hpp"
 
 #include <algorithm>
 #include <cmath>

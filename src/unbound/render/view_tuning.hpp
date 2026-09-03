@@ -9,7 +9,7 @@
 // are plain millimetres/radians -- render3d is untyped. Hand-edited knobs, not
 // gameplay balance. Data leaf: no algorithm, so both the camera helpers and the
 // main loop can name it without a cycle.
-namespace unbound::app {
+namespace unbound::render {
 
 // Debug fly-camera tuning: hand-edited knobs for the free-fly debug camera in
 // the 3D path -- not gameplay balance. World units are millimetres; the
@@ -177,6 +177,6 @@ constexpr double k_camera_arm_clearance_mm = 250.0;
 constexpr double k_camera_arm_min_distance_mm = 1'000.0;
 constexpr double k_camera_arm_step_mm = 250.0;
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_VIEW_TUNING_HPP

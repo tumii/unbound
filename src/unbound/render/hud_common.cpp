@@ -1,4 +1,4 @@
-#include "src/unbound/app/hud_overlays_common.hpp"
+#include "src/unbound/render/hud_common.hpp"
 
 #include <imgui.h>
 
@@ -8,13 +8,13 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/app/hud_overlay_tuning.hpp"
-#include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 
-namespace unbound::app {
+namespace unbound::render {
 
 void drawHitMarker(float center_x, float center_y) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -234,7 +234,7 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
     // chat stack under it, the bottom-left to the ego status bars, and the
     // top-right to the map-select loadout panel.
     ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f, unbound::app::k_hud_corner_margin_px),
+        ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_hud_corner_margin_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
     ImGui::Begin("Match", nullptr,
@@ -341,4 +341,4 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor
     ImGui::End();
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render

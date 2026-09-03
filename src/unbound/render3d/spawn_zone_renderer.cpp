@@ -6,11 +6,11 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/spawn_zone_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render3d/entity_frag.spv.h"
 #include "src/unbound/render3d/entity_vert.spv.h"
-#include "src/unbound/render3d/spawn_zone_mesh.hpp"
-#include "src/unbound/render3d/terrain_mesh.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 
 namespace unbound::render3d {

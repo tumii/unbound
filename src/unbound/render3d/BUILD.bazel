@@ -17,7 +17,7 @@ cc_library(
     ],
 )
 
-# The 3D (SDL_GPU) backend behind the render_api Renderer seam: owns the scene
+# The 3D (SDL_GPU) backend behind the render:api Renderer seam: owns the scene
 # passes + cameras + 3D HUD overlays, hiding the seven sub-passes from the
 # shell. `defines` lets the shell compile in the 3D factory + hot-swap leg only
 # when this backend is actually linked.
@@ -36,18 +36,20 @@ cc_library(
         ":structure_renderer",
         ":terrain_renderer",
         "//src/unbound/app:entity_effects",
-        "//src/unbound/app:entity_visual_tuning",
-        "//src/unbound/app:hud_overlay_tuning",
         "//src/unbound/app:hud_overlays",
-        "//src/unbound/app:hud_overlays_common",
-        "//src/unbound/ui:projectile_tracer",
-        "//src/unbound/app:suit_render",
         "//src/unbound/app:view_cameras",
-        "//src/unbound/app:view_tuning",
         "//src/unbound/core",
         "//src/unbound/physics:types",
-        "//src/unbound/render",
-        "//src/unbound/render_api",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/render:hud",
+        "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_overlay_tuning",
+        "//src/unbound/render:render",
+        "//src/unbound/render:suit_render",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/render:visuals",
+        "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
         "//third_party/sdl3",
         "@imgui",
@@ -77,10 +79,10 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":region_wall_mesh",
         ":terrain_frag",
-        ":terrain_mesh",
         ":terrain_vert",
+        "//src/unbound/render:region_wall_mesh",
+        "//src/unbound/render:terrain_mesh",
         "//src/unbound/world",
         "//third_party/sdl3",
     ],
@@ -96,66 +98,12 @@ cc_test(
     ],
 )
 
-# Pure region wall mesh builder: extrudes every region's own plan-view
-# boundary loop (world/volume_sample.hpp's regionBoundaryLoop) between the
-# interpolated heights of the faces it connects -- the renderer's half of the
-# analytic-region doctrine, sharing terrain_mesh's surface clip vertices along
-# the seam. Standard-library only -- no SDL, no mp-units, no I/O -- exercised
-# entirely by gtest.
-cc_library(
-    name = "region_wall_mesh",
-    srcs = ["region_wall_mesh.cpp"],
-    hdrs = ["region_wall_mesh.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":terrain_mesh",
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "region_wall_mesh_test",
-    srcs = ["region_wall_mesh_test.cc"],
-    deps = [
-        ":region_wall_mesh",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Structure fragment shader: terrain-like height palette + key light + fog,
 # but no grid/contour lines. Reuses the terrain vertex shader.
 glsl_shader(
     name = "structure_frag",
     spv = "shaders/structure.frag.spv",
     visibility = ["//visibility:public"],
-)
-
-# Pure structure mesh builder: turns a GameMap's structure primitives into one
-# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
-# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
-cc_library(
-    name = "structure_mesh",
-    srcs = ["structure_mesh.cpp"],
-    hdrs = ["structure_mesh.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":terrain_mesh",
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "structure_mesh_test",
-    srcs = ["structure_mesh_test.cc"],
-    deps = [
-        ":structure_mesh",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
 )
 
 # Structure draw pass: uploads the structure mesh once, owns the pipeline
@@ -167,39 +115,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":structure_frag",
-        ":structure_mesh",
-        ":terrain_mesh",
         ":terrain_vert",
+        "//src/unbound/render:structure_mesh",
+        "//src/unbound/render:terrain_mesh",
         "//src/unbound/world",
         "//third_party/sdl3",
-    ],
-)
-
-# Pure spawn-zone overlay builder: every authored SpawnZone's footprint through
-# the one tessellator (regionBoundaryLoop), draped over the ground as a filled
-# disc. BOTH render paths consume this one build (the 2D bird's-eye projects the
-# same triangles), so no backend tessellates a footprint of its own.
-# Standard-library + world only -- no SDL, no I/O -- exercised entirely by gtest.
-cc_library(
-    name = "spawn_zone_mesh",
-    srcs = ["spawn_zone_mesh.cpp"],
-    hdrs = ["spawn_zone_mesh.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":terrain_mesh",
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "spawn_zone_mesh_test",
-    srcs = ["spawn_zone_mesh_test.cc"],
-    deps = [
-        ":spawn_zone_mesh",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 
@@ -213,9 +133,9 @@ cc_library(
     deps = [
         ":entity_frag",
         ":entity_vert",
-        ":spawn_zone_mesh",
-        ":terrain_mesh",
-        "//src/unbound/render",
+        "//src/unbound/render:spawn_zone_mesh",
+        "//src/unbound/render:terrain_mesh",
+        "//src/unbound/render:visuals",
         "//src/unbound/world",
         "//third_party/sdl3",
     ],
@@ -248,8 +168,8 @@ cc_library(
         ":camera3d",
         ":entity_frag",
         ":entity_vert",
-        ":primitives",
-        ":terrain_mesh",
+        "//src/unbound/render:primitives",
+        "//src/unbound/render:terrain_mesh",
         "//third_party/sdl3",
     ],
 )
@@ -326,56 +246,6 @@ cc_test(
     srcs = ["camera3d_test.cc"],
     deps = [
         ":camera3d",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Pure terrain mesh builder: turns every layer of a GameMap heightfield --
-# slabs, holes and shaft walls -- into per-chunk vertex/index buffers, and
-# reports the shading palette's height range. Standard-library only -- no SDL,
-# no mp-units, no I/O -- exercised entirely by gtest.
-cc_library(
-    name = "terrain_mesh",
-    srcs = ["terrain_mesh.cpp"],
-    hdrs = ["terrain_mesh.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "terrain_mesh_test",
-    srcs = ["terrain_mesh_test.cc"],
-    deps = [
-        ":terrain_mesh",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Pure primitive mesh generators (docs/PLAN-3d-render.md, item 2a): capsule,
-# UV sphere, and unit billboard quad, in the same TerrainVertex layout as the
-# terrain mesh. Standard-library only -- no SDL, no mp-units, no I/O --
-# exercised entirely by gtest.
-cc_library(
-    name = "primitives",
-    srcs = ["primitives.cpp"],
-    hdrs = ["primitives.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":terrain_mesh",
-    ],
-)
-
-cc_test(
-    name = "primitives_test",
-    srcs = ["primitives_test.cc"],
-    deps = [
-        ":primitives",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
