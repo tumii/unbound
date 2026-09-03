@@ -394,7 +394,7 @@ TEST(ConfigServerTest, SchemaListsHudElementFieldsAsStringFields) {
                   std::string::npos);
         // The seeded default for line 1 is served as the schema's own default text, same as any
         // other string field.
-        EXPECT_NE(schema->find(R"("default":"type=ping anchor=top-left offset=12,12")"),
+        EXPECT_NE(schema->find(R"("default":"type=ping name=ping anchor=top-left offset=12,12")"),
                   std::string::npos);
     });
 }
@@ -420,6 +420,19 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
         // The other 63 lines fall back to their seeded defaults, untouched by this one-line edit.
         GameConfig const defaults;
         EXPECT_EQ(merged.hud_element_1, defaults.hud_element_1);
+    });
+}
+
+// PLAN-hud-editor: the preview's undo-drag button and the click-to-select state variable, the same
+// page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
+// itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
+TEST(ConfigServerTest, PageCarriesTheHudUndoButtonAndTheSelectionState) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_undo_selection");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find(R"(id="hud-undo")"), std::string::npos);
+        EXPECT_NE(page->find("hudSelectedKey"), std::string::npos);
     });
 }
 

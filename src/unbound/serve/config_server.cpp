@@ -45,6 +45,7 @@ nav button.active { background:#2a5c3a; color:#dfe; }
 .tab { display:none; padding:1em 0; }
 .tab.active { display:block; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
+.row.selected { outline: 1px solid #ffd866; }
 label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
@@ -84,8 +85,10 @@ p.dim { color:#778; }
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
 <p class="dim">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
-pivot, offset, size, colours, per-type options. Drag a box on the preview to move it (rewrites its
-`offset`); the color pickers edit each `#RRGGBB[AA]` token in place.</p>
+pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
+round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
+`undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
+<button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
 <div id="form-hud"></div>
 </div>
@@ -197,26 +200,105 @@ const k_hud_anchor_fraction = {
   'bottom-left': [0, 1], 'bottom': [0.5, 1], 'bottom-right': [1, 1],
 };
 
-// Same anchor+pivot+offset -> rect shape as resolveHudRect (render/hud_layout.hpp); content-sized
-// types (no `size=`) get a fixed placeholder box -- the preview shows their position, not their
-// true text/line/circle extent.
-function resolveHudRectPreview(tokens) {
+// The `type=`s render/hud_layout.hpp derives their extent from at draw time (fps/ping/text
+// measured text, line/circle their own from/to/radius) rather than a `size=` token.
+const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle']);
+const k_hud_content_pad = 6;
+
+// Colour reference: hud.cpp's naturalBarColor / weaponHudColor(k_arm_throw), copied by value (the
+// preview has no C++ to read them from) -- a `color=` token still overrides.
+const k_hud_bar_colors = {
+  health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C19',
+};
+
+function hudAnchorPoint(tokens) {
   const anchorFrac = k_hud_anchor_fraction[tokens.anchor] || [0, 0];
-  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || anchorFrac;
   const offsetParts = (tokens.offset || '0,0').split(',').map(Number);
-  const ax = anchorFrac[0] * k_hud_ref_w + (offsetParts[0] || 0);
-  const ay = anchorFrac[1] * k_hud_ref_h + (offsetParts[1] || 0);
+  return {x: anchorFrac[0] * k_hud_ref_w + (offsetParts[0] || 0),
+          y: anchorFrac[1] * k_hud_ref_h + (offsetParts[1] || 0)};
+}
+
+function hudColorHex(tokens, key, fallbackHex) {
+  return tokens[key] || fallbackHex;
+}
+
+function hudColorAlpha(hex) {
+  const clean = hex.replace('#', '');
+  return clean.length === 8 ? parseInt(clean.slice(6, 8), 16) : 255;
+}
+
+function hudColorRgba(hex) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + (hudColorAlpha(hex) / 255).toFixed(3) + ')';
+}
+
+// Same anchor+pivot+offset+size -> rect shape as resolveHudRect (render/hud_layout.hpp), for a
+// type that carries an explicit `size=` token (panel/bar/weapons/chat/debug_vectors/keymap).
+function resolveHudRectPreview(tokens) {
+  const anchor = hudAnchorPoint(tokens);
+  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
   let w = 0, h = 0;
   if (tokens.size) {
     const sizeParts = tokens.size.split(',').map(Number);
     w = sizeParts[0] || 0;
     h = sizeParts[1] || 0;
   }
-  if (!w || !h) { w = 96; h = 24; }
-  return { x: ax - pivotFrac[0] * w, y: ay - pivotFrac[1] * h, w, h };
+  return { x: anchor.x - pivotFrac[0] * w, y: anchor.y - pivotFrac[1] * h, w, h };
 }
 
-let hudPreviewRects = [];  // [{key, rect}], rebuilt every renderHudPreview() call
+// The rect a content-sized type actually draws in, in reference px: text/fps/ping measured with
+// ctx.measureText at `font` px (default 16, fps/ping measuring their widest reading), line/circle
+// the bounding box of their own from/to/radius around the anchor point, padded 6px each side --
+// so the preview never falls back to a placeholder box for these.
+function hudContentRect(ctx, tokens) {
+  const anchor = hudAnchorPoint(tokens);
+  if (tokens.type === 'line') {
+    const fromParts = (tokens.from || '0,0').split(',').map(Number);
+    const toParts = (tokens.to || '0,0').split(',').map(Number);
+    const minX = Math.min(fromParts[0] || 0, toParts[0] || 0) - k_hud_content_pad;
+    const maxX = Math.max(fromParts[0] || 0, toParts[0] || 0) + k_hud_content_pad;
+    const minY = Math.min(fromParts[1] || 0, toParts[1] || 0) - k_hud_content_pad;
+    const maxY = Math.max(fromParts[1] || 0, toParts[1] || 0) + k_hud_content_pad;
+    return { x: anchor.x + minX, y: anchor.y + minY, w: maxX - minX, h: maxY - minY };
+  }
+  if (tokens.type === 'circle') {
+    const r = (Number(tokens.radius) || 0) + k_hud_content_pad;
+    return { x: anchor.x - r, y: anchor.y - r, w: r * 2, h: r * 2 };
+  }
+  const fontPx = Number(tokens.font) || 16;
+  const sample = tokens.type === 'fps' ? '999 fps' : tokens.type === 'ping' ? '999 ms' :
+                 (tokens.text || '');
+  ctx.font = fontPx + 'px monospace';
+  const w = ctx.measureText(sample).width;
+  const h = fontPx;
+  const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
+  return { x: anchor.x - pivotFrac[0] * w, y: anchor.y - pivotFrac[1] * h, w, h };
+}
+
+// One entry per non-empty, parsing HUD line, in field order -- the preview's whole model (drawing,
+// hit-testing, selection and group-drag membership all read this SAME rect, so a line/circle's hit
+// box is its true bounding box, never a placeholder).
+function hudElementsFromValues(ctx) {
+  const elements = [];
+  for (const field of fieldsForDomain('hud')) {
+    const line = (values[field.key] || '').trim();
+    if (!line) continue;
+    const tokens = parseHudLineTokens(line);
+    if (!tokens) continue;
+    const rect = k_hud_content_sized_types.has(tokens.type) ? hudContentRect(ctx, tokens)
+                                                             : resolveHudRectPreview(tokens);
+    elements.push({key: field.key, tokens, rect, hit: rect,
+                   name: tokens.name || '', group: tokens.group || '',
+                   enabled: tokens.enabled !== '0'});
+  }
+  return elements;
+}
+
+let hudElements = [];  // rebuilt every renderHudPreview() call
+let hudSelectedKey = null;
 
 function renderHudPreview() {
   const canvas = document.getElementById('hud-preview');
@@ -224,23 +306,111 @@ function renderHudPreview() {
   const ctx = canvas.getContext('2d');
   const scale = canvas.width / k_hud_ref_w;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  hudPreviewRects = [];
-  for (const field of fieldsForDomain('hud')) {
-    const line = (values[field.key] || '').trim();
-    if (!line) continue;
-    const tokens = parseHudLineTokens(line);
-    if (!tokens || tokens.enabled === '0') continue;
-    const rect = resolveHudRectPreview(tokens);
-    hudPreviewRects.push({key: field.key, rect});
-    const px = rect.x * scale, py = rect.y * scale, pw = rect.w * scale, ph = rect.h * scale;
-    ctx.fillStyle = 'rgba(143, 214, 160, 0.15)';
-    ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = '#8fd6a0';
-    ctx.strokeRect(px, py, pw, ph);
+  hudElements = hudElementsFromValues(ctx);
+  const selected = hudElements.find(el => el.key === hudSelectedKey);
+  const selectedGroup = selected && selected.group ? selected.group : null;
+  for (const el of hudElements) {
+    if (!el.enabled) continue;
+    const t = el.tokens, r = el.rect;
+    const px = r.x * scale, py = r.y * scale, pw = r.w * scale, ph = r.h * scale;
+    if (t.type === 'line') {
+      const anchor = hudAnchorPoint(t);
+      const fromParts = (t.from || '0,0').split(',').map(Number);
+      const toParts = (t.to || '0,0').split(',').map(Number);
+      ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.lineWidth = Math.max(1, (Number(t.thickness) || 1) * scale);
+      ctx.beginPath();
+      ctx.moveTo((anchor.x + (fromParts[0] || 0)) * scale, (anchor.y + (fromParts[1] || 0)) * scale);
+      ctx.lineTo((anchor.x + (toParts[0] || 0)) * scale, (anchor.y + (toParts[1] || 0)) * scale);
+      ctx.stroke();
+    } else if (t.type === 'circle') {
+      const anchor = hudAnchorPoint(t);
+      const radius = (Number(t.radius) || 0) * scale;
+      const fillHex = hudColorHex(t, 'fill', '#00000000');
+      if (hudColorAlpha(fillHex) > 0) {
+        ctx.fillStyle = hudColorRgba(fillHex);
+        ctx.beginPath();
+        ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
+      ctx.beginPath();
+      ctx.arc(anchor.x * scale, anchor.y * scale, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (t.type === 'text') {
+      const bgHex = hudColorHex(t, 'bg', '#00000000');
+      if (hudColorAlpha(bgHex) > 0) {
+        ctx.fillStyle = hudColorRgba(bgHex);
+        ctx.fillRect(px, py, pw, ph);
+      }
+      ctx.fillStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.font = ((Number(t.font) || 16) * scale) + 'px monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillText(t.text || '', px, py);
+    } else if (t.type === 'fps' || t.type === 'ping') {
+      ctx.fillStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.font = ((Number(t.font) || 16) * scale) + 'px monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillText(t.type === 'fps' ? '60 fps' : '-- ms', px, py);
+    } else if (t.type === 'bar') {
+      ctx.fillStyle = 'rgba(143, 214, 160, 0.12)';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = '#8fd6a0';
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.fillStyle = hudColorRgba(hudColorHex(t, 'color', k_hud_bar_colors[t.stat] || '#8fd6a0'));
+      const fillFrac = 0.6;
+      if (t.orientation === 'v') ctx.fillRect(px, py + ph * (1 - fillFrac), pw, ph * fillFrac);
+      else ctx.fillRect(px, py, pw * fillFrac, ph);
+    } else if (t.type === 'panel') {
+      const bgHex = hudColorHex(t, 'bg', '#00000000');
+      if (hudColorAlpha(bgHex) > 0) {
+        ctx.fillStyle = hudColorRgba(bgHex);
+        ctx.fillRect(px, py, pw, ph);
+      }
+      const borderPx = Number(t.border) || 0;
+      if (borderPx > 0) {
+        ctx.strokeStyle = hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+        ctx.lineWidth = Math.max(1, borderPx * scale);
+        ctx.strokeRect(px, py, pw, ph);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(143, 214, 160, 0.15)';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = '#8fd6a0';
+      ctx.strokeRect(px, py, pw, ph);
+    }
+
+    if (el.key === hudSelectedKey) {
+      ctx.strokeStyle = '#FFD866';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px, py, pw, ph);
+    } else if (selectedGroup && el.group === selectedGroup) {
+      ctx.strokeStyle = 'rgba(255, 216, 102, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px, py, pw, ph);
+    }
+
+    const label = el.name || (t.type === 'bar' && t.stat ? t.type + ' ' + t.stat : t.type);
     ctx.fillStyle = '#dde';
     ctx.font = '10px monospace';
-    ctx.fillText(tokens.type, px + 2, py + 10);
+    ctx.fillText(label, px + 2, py + 10);
   }
+}
+
+// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` scrolls the row
+// into view (a click on the row itself is already visible).
+function selectHudElement(key, fromPreview) {
+  hudSelectedKey = key;
+  document.querySelectorAll('.row.selected').forEach(el => el.classList.remove('selected'));
+  if (key !== null) {
+    const row = document.getElementById('row_' + key);
+    if (row) {
+      row.classList.add('selected');
+      if (fromPreview) row.scrollIntoView({block: 'nearest'});
+    }
+  }
+  renderHudPreview();
 }
 
 // Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
@@ -251,6 +421,21 @@ function hudPreviewRefPos(canvas, event) {
 }
 
 let hudDrag = null;
+const k_hud_undo_max = 32;
+let hudUndoStack = [];  // [{entries: [{key, before}]}], most recent last
+
+function hudUpdateUndoButton() {
+  const button = document.getElementById('hud-undo');
+  if (!button) return;
+  button.textContent = 'undo drag (' + hudUndoStack.length + ')';
+  button.disabled = hudUndoStack.length === 0;
+}
+
+function hudResetUndoAndSelection() {
+  hudUndoStack = [];
+  hudSelectedKey = null;
+  hudUpdateUndoButton();
+}
 
 function setupHudPreviewDrag() {
   const canvas = document.getElementById('hud-preview');
@@ -258,33 +443,69 @@ function setupHudPreviewDrag() {
   canvas.dataset.hudDragWired = '1';
   canvas.addEventListener('mousedown', (event) => {
     const pos = hudPreviewRefPos(canvas, event);
-    for (let i = hudPreviewRects.length - 1; i >= 0; i--) {
-      const r = hudPreviewRects[i].rect;
+    let hit = null;
+    for (let i = hudElements.length - 1; i >= 0; i--) {
+      const el = hudElements[i];
+      if (!el.enabled) continue;
+      const r = el.hit;
       if (pos.x < r.x || pos.x > r.x + r.w || pos.y < r.y || pos.y > r.y + r.h) continue;
-      const tokens = parseHudLineTokens(values[hudPreviewRects[i].key] || '');
-      const offsetParts = (tokens.offset || '0,0').split(',').map(Number);
-      hudDrag = {key: hudPreviewRects[i].key, startX: pos.x, startY: pos.y,
-                startOffsetX: offsetParts[0] || 0, startOffsetY: offsetParts[1] || 0};
+      hit = el;
       break;
     }
+    if (!hit) {
+      selectHudElement(null, true);
+      return;
+    }
+    selectHudElement(hit.key, true);
+    const members = hit.group ? hudElements.filter(el => el.group === hit.group) : [hit];
+    const startEntries = members.map(m => ({key: m.key, before: values[m.key] || ''}));
+    const memberOffsets = {};
+    for (const m of members) {
+      const parts = (m.tokens.offset || '0,0').split(',').map(Number);
+      memberOffsets[m.key] = {x: parts[0] || 0, y: parts[1] || 0};
+    }
+    hudDrag = {members, startX: pos.x, startY: pos.y, memberOffsets, startEntries, moved: false};
   });
   canvas.addEventListener('mousemove', (event) => {
     if (!hudDrag) return;
     const pos = hudPreviewRefPos(canvas, event);
-    const newOffsetX = Math.round(hudDrag.startOffsetX + (pos.x - hudDrag.startX));
-    const newOffsetY = Math.round(hudDrag.startOffsetY + (pos.y - hudDrag.startY));
-    const rewritten = (values[hudDrag.key] || '')
-        .replace(/offset=[^\s]+/, 'offset=' + newOffsetX + ',' + newOffsetY);
-    values[hudDrag.key] = rewritten;
-    const input = document.getElementById('k_' + hudDrag.key);
-    if (input) input.value = rewritten;
+    const dx = Math.round(pos.x - hudDrag.startX);
+    const dy = Math.round(pos.y - hudDrag.startY);
+    if (dx !== 0 || dy !== 0) hudDrag.moved = true;
+    for (const m of hudDrag.members) {
+      const start = hudDrag.memberOffsets[m.key];
+      const rewritten = (values[m.key] || '')
+          .replace(/offset=[^\s]+/, 'offset=' + (start.x + dx) + ',' + (start.y + dy));
+      values[m.key] = rewritten;
+      const input = document.getElementById('k_' + m.key);
+      if (input) input.value = rewritten;
+    }
     renderHudPreview();
   });
   window.addEventListener('mouseup', () => {
     if (hudDrag === null) return;
+    if (hudDrag.moved) {
+      hudUndoStack.push({entries: hudDrag.startEntries});
+      if (hudUndoStack.length > k_hud_undo_max) hudUndoStack.shift();
+      hudUpdateUndoButton();
+    }
     hudDrag = null;
     renderHudPreview();
   });
+}
+
+// Pops the most recent drag's snapshot back into `values`/the row inputs; a no-op with nothing to
+// undo (the button is disabled in that state, but the handler stays safe either way).
+function undoHudDrag() {
+  const entry = hudUndoStack.pop();
+  if (!entry) return;
+  for (const e of entry.entries) {
+    values[e.key] = e.before;
+    const input = document.getElementById('k_' + e.key);
+    if (input) input.value = e.before;
+  }
+  hudUpdateUndoButton();
+  renderHudPreview();
 }
 
 // One text row (the whole grammar line) plus a colour input + alpha slider per #RRGGBB[AA] token
@@ -292,6 +513,7 @@ function setupHudPreviewDrag() {
 function makeHudRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  row.id = 'row_' + key;
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -300,6 +522,7 @@ function makeHudRow(parent, field, key, value) {
   input.id = 'k_' + key;
   input.value = value;
   input.oninput = () => { values[key] = input.value; renderHudPreview(); };
+  input.onfocus = () => selectHudElement(key);
   row.append(input);
 
   let matchIndex = -1;
@@ -473,6 +696,7 @@ async function load() {
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
     else makeRow(parent, field, key, values[key]);
   }
+  hudResetUndoAndSelection();
   renderHudPreview();
   setupHudPreviewDrag();
 
@@ -558,7 +782,11 @@ function renderDomainForm(domain) {
     else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
     else makeRow(parent, field, field.key, values[field.key] || '');
   }
-  if (domain === 'hud') { renderHudPreview(); setupHudPreviewDrag(); }
+  if (domain === 'hud') {
+    hudResetUndoAndSelection();
+    renderHudPreview();
+    setupHudPreviewDrag();
+  }
 }
 
 async function loadDomainConfig(domain, name) {

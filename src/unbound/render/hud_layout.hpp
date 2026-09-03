@@ -33,9 +33,11 @@ enum class HudAnchor : std::uint8_t {
     k_bottom_right,
 };
 
-/// \brief Every element type the grammar's `type=` token accepts.
+/// \brief Every element type the grammar's `type=` token accepts. `k_panel` is a plain backdrop:
+///   a `bg`-filled rectangle with an optional `color` outline `border` px thick (draws nothing when
+///   `bg` is transparent and `border` is 0).
 enum class HudElementType : std::uint8_t {
-    k_status_bars,
+    k_panel,
     k_bar,
     k_weapons,
     k_chat,
@@ -47,6 +49,10 @@ enum class HudElementType : std::uint8_t {
     k_circle,
     k_keymap,
 };
+
+/// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
+///   `health` | `shield` | `energy` | `speed` | `arm`, in this order.
+enum class HudBarStat : std::uint8_t { k_health, k_shield, k_energy, k_speed, k_arm };
 
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
 /// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
@@ -93,8 +99,14 @@ struct HudElement {
     bool box = true;
     bool keys = true;
     std::string text;
-    /// `bar`'s stat token: "health" | "shield" | "energy" | "speed" | "arm".
-    std::string stat;
+    /// `bar`'s reading; meaningless for every other type (left at k_health).
+    HudBarStat stat = HudBarStat::k_health;
+    /// \brief Optional label the browser preview shows instead of the type; empty = none. Only
+    ///   `[A-Za-z0-9_-]` characters (parseHudElement rejects anything else). Never drawn in game.
+    std::string name;
+    /// \brief Optional group tag; the browser preview drags every element sharing a non-empty
+    ///   tag together. Same character rule as `name`. Never drawn in game.
+    std::string group;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -109,25 +121,32 @@ struct HudParseError {
 ///   double-quoted (`text="two words"` keeps the space, `text=two words` fails to tokenize and
 ///   is an error). The first token must be `type=<type>`; `anchor=<ref>` and `offset=<dx>,<dy>`
 ///   are required on every line; every other generic token (`enabled`, `pivot`, `size`, `color`,
-///   `bg`, `border`, `font`, `orientation`, `label`, `box`, `keys`) is optional and defaults as
-///   documented on HudElement's members. `size=` is additionally required (not just optional) for
-///   `status_bars`, `bar`, `weapons`, `chat`, `debug_vectors` and `keymap`; `bar` also requires
-///   `stat=`; `text` requires `text=`; `line` requires `from=`, `to=` and `thickness=`; `circle`
-///   requires `radius=` and `border=`. A colour token is `#RRGGBB` or `#RRGGBBAA` (alpha defaults
-///   to 255 when omitted); anything else -- wrong digit count, no `#`, an `offset`/`size` that
-///   isn't exactly two comma-separated numbers, an unknown `anchor`/`pivot` reference, an unknown
-///   `type`, an unknown key, a missing required key -- is an error naming the offending token.
-///   Never throws: every failure returns a HudParseError instead. Pure.
+///   `bg`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is optional
+///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
+///   every type; their value must be non-empty and consist of letters, digits, `_` or `-` only
+///   (error "name must be letters, digits, _ or -" / same for group). `size=` is additionally
+///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `debug_vectors` and
+///   `keymap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires `from=`,
+///   `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its five
+///   words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is the
+///   error "stat must be health, shield, energy, speed or arm". `type=status_bars` is an "unknown
+///   type" error (the type was removed; a `panel` plus three `bar`s replaces it). A colour token
+///   is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong
+///   digit count, no `#`, an `offset`/`size` that isn't exactly two comma-separated numbers, an
+///   unknown `anchor`/`pivot` reference, an unknown `type`, an unknown key, a missing required key
+///   -- is an error naming the offending token. Never throws: every failure returns a
+///   HudParseError instead. Pure.
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 
 /// \brief Serializes an element to the canonical single-line form parseHudElement accepts.
-/// \detail Token order is fixed: `type`, `enabled=0` (only if false), `anchor`, `pivot` (only if
-///   different from `anchor`), `offset`, `size` (whenever the type requires it, or width/height
-///   are both nonzero), `color`/`bg`/`fill` (each only if different from its default), then every
-///   type-specific token in the order HudElement declares them, each omitted when it still equals
-///   its HudElement default (so a value parseHudElement would already reconstruct without the
-///   token is never spelled out). Round-trip identity holds:
+/// \detail Token order is fixed: `type`, `name` (only if non-empty), `group` (only if non-empty),
+///   `enabled=0` (only if false), `anchor`, `pivot` (only if different from `anchor`), `offset`,
+///   `size` (whenever the type requires it, or width/height are both nonzero), `color`/`bg`/`fill`
+///   (each only if different from its default), then every type-specific token in the order
+///   HudElement declares them, each omitted when it still equals its HudElement default (so a
+///   value parseHudElement would already reconstruct without the token is never spelled out);
+///   `stat=` is emitted only for `bar`. Round-trip identity holds:
 ///   parseHudElement(serializeHudElement(e))
 ///   == e for any `e` a real parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
@@ -167,10 +186,10 @@ struct HudRect {
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: today's HUD (ping/fps top-left, status bars
-///   bottom-left, a speed bar on the right edge, the weapons panel bottom-right, chat above the
-///   status bars, a four-line crosshair at center, a disabled debug-vectors box top-right),
-///   reproduced in the new grammar. Lines past the seeded elements are empty. Parses with zero
+/// \brief The 64 lines `default.hud.cfg` seeds from: 14 elements (ping, fps, a `status` group of
+///   one panel and shield/health/energy bars bottom-left, a vertical speed bar right, weapons
+///   bottom-right, chat top-left, a `crosshair` group of four center lines, a disabled
+///   debug_vectors top-right), every one carrying a `name=`; lines 15..64 empty. Parses with zero
 ///   errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 

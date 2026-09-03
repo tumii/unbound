@@ -253,31 +253,45 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..11 default to
+    // reported and the last good layout is kept. hud_element_1..14 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_12..64 are empty (no element) until the user (or the browser panel) adds more.
-    std::string hud_element_1 = "type=ping anchor=top-left offset=12,12";
-    std::string hud_element_2 = "type=fps anchor=top-left offset=12,34";
-    std::string hud_element_3 = "type=status_bars anchor=bottom-left offset=24,-24 size=240,110";
+    // hud_element_15..64 are empty (no element) until the user (or the browser panel) adds more.
+    std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=12,12";
+    std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=12,34";
+    std::string hud_element_3 =
+        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,126 "
+        "bg=#00000070";
     std::string hud_element_4 =
-        "type=bar anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
-    std::string hud_element_5 = "type=weapons anchor=bottom-right offset=-24,-24 size=200,160";
-    std::string hud_element_6 = "type=chat anchor=top-left offset=12,56 size=520,240";
+        "type=bar name=shield group=status anchor=bottom-left offset=24,-100 size=240,34 "
+        "stat=shield";
+    std::string hud_element_5 =
+        "type=bar name=health group=status anchor=bottom-left offset=24,-62 size=240,34 "
+        "stat=health";
+    std::string hud_element_6 =
+        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=240,34 "
+        "stat=energy";
     std::string hud_element_7 =
-        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
+        "type=bar name=speed anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
     std::string hud_element_8 =
-        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5";
-    std::string hud_element_9 =
-        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5";
+        "type=weapons name=weapons anchor=bottom-right offset=-24,-24 size=200,160";
+    std::string hud_element_9 = "type=chat name=chat anchor=top-left offset=12,56 size=520,240";
     std::string hud_element_10 =
-        "type=line anchor=center offset=0,0 color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
+        "type=line name=crosshair_left group=crosshair anchor=center offset=0,0 "
+        "color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
     std::string hud_element_11 =
-        "type=debug_vectors enabled=0 anchor=top-right offset=-16,16 size=160,160";
-    std::string hud_element_12;
-    std::string hud_element_13;
-    std::string hud_element_14;
+        "type=line name=crosshair_right group=crosshair anchor=center offset=0,0 "
+        "color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5";
+    std::string hud_element_12 =
+        "type=line name=crosshair_top group=crosshair anchor=center offset=0,0 "
+        "color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5";
+    std::string hud_element_13 =
+        "type=line name=crosshair_bottom group=crosshair anchor=center offset=0,0 "
+        "color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
+    std::string hud_element_14 =
+        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,16 "
+        "size=160,160";
     std::string hud_element_15;
     std::string hud_element_16;
     std::string hud_element_17;

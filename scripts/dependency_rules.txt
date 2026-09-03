@@ -117,9 +117,13 @@ render:heightfield_pick -> world
 
 render:hud -> physics
 render:hud -> render:api
+render:hud -> render:hud_bar_values
 render:hud -> render:hud_layout
 render:hud -> render:view_tuning
 render:hud -> render:visuals
+
+render:hud_bar_values -> physics
+render:hud_bar_values -> render:hud_layout
 
 render:hud_common -> render:api
 render:hud_common -> render:hud_overlay_tuning

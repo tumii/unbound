@@ -1,5 +1,6 @@
 #include "src/unbound/render/hud_layout.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -169,7 +170,7 @@ std::string_view anchorToString(HudAnchor a) {
 }
 
 std::optional<HudElementType> typeFromString(std::string const& s) {
-    if (s == "status_bars") return HudElementType::k_status_bars;
+    if (s == "panel") return HudElementType::k_panel;
     if (s == "bar") return HudElementType::k_bar;
     if (s == "weapons") return HudElementType::k_weapons;
     if (s == "chat") return HudElementType::k_chat;
@@ -185,8 +186,8 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
 
 std::string_view typeToString(HudElementType t) {
     switch (t) {
-        case HudElementType::k_status_bars:
-            return "status_bars";
+        case HudElementType::k_panel:
+            return "panel";
         case HudElementType::k_bar:
             return "bar";
         case HudElementType::k_weapons:
@@ -213,7 +214,7 @@ std::string_view typeToString(HudElementType t) {
 
 bool typeRequiresSize(HudElementType t) {
     switch (t) {
-        case HudElementType::k_status_bars:
+        case HudElementType::k_panel:
         case HudElementType::k_bar:
         case HudElementType::k_weapons:
         case HudElementType::k_chat:
@@ -223,6 +224,39 @@ bool typeRequiresSize(HudElementType t) {
         default:
             return false;
     }
+}
+
+std::optional<HudBarStat> barStatFromString(std::string const& s) {
+    if (s == "health") return HudBarStat::k_health;
+    if (s == "shield") return HudBarStat::k_shield;
+    if (s == "energy") return HudBarStat::k_energy;
+    if (s == "speed") return HudBarStat::k_speed;
+    if (s == "arm") return HudBarStat::k_arm;
+    return std::nullopt;
+}
+
+std::string_view barStatToString(HudBarStat s) {
+    switch (s) {
+        case HudBarStat::k_health:
+            return "health";
+        case HudBarStat::k_shield:
+            return "shield";
+        case HudBarStat::k_energy:
+            return "energy";
+        case HudBarStat::k_speed:
+            return "speed";
+        case HudBarStat::k_arm:
+            return "arm";
+    }
+    return "health";
+}
+
+// letters, digits, `_` or `-`, non-empty -- the shared `name=`/`group=` identifier rule.
+bool isValidHudIdentifier(std::string const& s) {
+    if (s.empty()) return false;
+    return std::all_of(s.begin(), s.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-';
+    });
 }
 
 struct HudAnchorFraction {
@@ -376,13 +410,23 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             e.text = value;
             seen_text = true;
         } else if (key == "stat") {
-            if (value != "health" && value != "shield" && value != "energy" && value != "speed" &&
-                value != "arm") {
+            std::optional<HudBarStat> const stat = barStatFromString(value);
+            if (!stat.has_value()) {
                 return HudParseError{line_index,
                                      "stat must be health, shield, energy, speed or arm"};
             }
-            e.stat = value;
+            e.stat = *stat;
             seen_stat = true;
+        } else if (key == "name") {
+            if (!isValidHudIdentifier(value)) {
+                return HudParseError{line_index, "name must be letters, digits, _ or -"};
+            }
+            e.name = value;
+        } else if (key == "group") {
+            if (!isValidHudIdentifier(value)) {
+                return HudParseError{line_index, "group must be letters, digits, _ or -"};
+            }
+            e.group = value;
         } else if (key == "from") {
             if (!parseTwoFloats(value, &e.from_x, &e.from_y)) {
                 return HudParseError{line_index, "from must be two comma-separated numbers"};
@@ -435,6 +479,8 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
 std::string serializeHudElement(HudElement const& e) {
     std::ostringstream out;
     out << "type=" << typeToString(e.type);
+    if (!e.name.empty()) out << " name=" << e.name;
+    if (!e.group.empty()) out << " group=" << e.group;
     if (!e.enabled) out << " enabled=0";
     out << " anchor=" << anchorToString(e.anchor);
     if (e.pivot != e.anchor) out << " pivot=" << anchorToString(e.pivot);
@@ -460,7 +506,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
     if (e.type == HudElementType::k_text || !e.text.empty()) out << " text=\"" << e.text << "\"";
-    if (e.type == HudElementType::k_bar || !e.stat.empty()) out << " stat=" << e.stat;
+    if (e.type == HudElementType::k_bar) out << " stat=" << barStatToString(e.stat);
     if (e.type == HudElementType::k_line || e.thickness_px != 1.0f) {
         out << " thickness=" << formatFloat(e.thickness_px);
     }
@@ -502,6 +548,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement ping;
     ping.type = HudElementType::k_ping;
+    ping.name = "ping";
     ping.anchor = HudAnchor::k_top_left;
     ping.offset_x = 12.0f;
     ping.offset_y = 12.0f;
@@ -509,24 +556,57 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement fps;
     fps.type = HudElementType::k_fps;
+    fps.name = "fps";
     fps.anchor = HudAnchor::k_top_left;
     fps.offset_x = 12.0f;
     fps.offset_y = 34.0f;
     lines[next++] = serializeHudElement(fps);
 
-    HudElement status_bars;
-    status_bars.type = HudElementType::k_status_bars;
-    status_bars.anchor = HudAnchor::k_bottom_left;
-    status_bars.pivot = HudAnchor::k_bottom_left;
-    status_bars.offset_x = 24.0f;
-    status_bars.offset_y = -24.0f;
-    status_bars.width = 240.0f;
-    status_bars.height = 110.0f;
-    lines[next++] = serializeHudElement(status_bars);
+    // The old status_bars rect (bottom-left, offset 24,-24, size 240x110) split into three 34px
+    // rows 4px apart (bottoms at 980/1018/1056 on a 1080-tall viewport), with a panel behind them
+    // grown by 8px on every side (16/-16/256x126) and a translucent dark fill.
+    HudElement status_panel;
+    status_panel.type = HudElementType::k_panel;
+    status_panel.name = "status_box";
+    status_panel.group = "status";
+    status_panel.anchor = HudAnchor::k_bottom_left;
+    status_panel.pivot = HudAnchor::k_bottom_left;
+    status_panel.offset_x = 16.0f;
+    status_panel.offset_y = -16.0f;
+    status_panel.width = 256.0f;
+    status_panel.height = 126.0f;
+    status_panel.bg = HudColor{0, 0, 0, 0x70};
+    lines[next++] = serializeHudElement(status_panel);
+
+    HudElement shield_bar;
+    shield_bar.type = HudElementType::k_bar;
+    shield_bar.stat = HudBarStat::k_shield;
+    shield_bar.name = "shield";
+    shield_bar.group = "status";
+    shield_bar.anchor = HudAnchor::k_bottom_left;
+    shield_bar.pivot = HudAnchor::k_bottom_left;
+    shield_bar.offset_x = 24.0f;
+    shield_bar.offset_y = -100.0f;
+    shield_bar.width = 240.0f;
+    shield_bar.height = 34.0f;
+    lines[next++] = serializeHudElement(shield_bar);
+
+    HudElement health_bar = shield_bar;
+    health_bar.stat = HudBarStat::k_health;
+    health_bar.name = "health";
+    health_bar.offset_y = -62.0f;
+    lines[next++] = serializeHudElement(health_bar);
+
+    HudElement energy_bar = shield_bar;
+    energy_bar.stat = HudBarStat::k_energy;
+    energy_bar.name = "energy";
+    energy_bar.offset_y = -24.0f;
+    lines[next++] = serializeHudElement(energy_bar);
 
     HudElement speed_bar;
     speed_bar.type = HudElementType::k_bar;
-    speed_bar.stat = "speed";
+    speed_bar.stat = HudBarStat::k_speed;
+    speed_bar.name = "speed";
     speed_bar.anchor = HudAnchor::k_right;
     speed_bar.pivot = HudAnchor::k_right;
     speed_bar.offset_x = -24.0f;
@@ -538,6 +618,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement weapons;
     weapons.type = HudElementType::k_weapons;
+    weapons.name = "weapons";
     weapons.anchor = HudAnchor::k_bottom_right;
     weapons.pivot = HudAnchor::k_bottom_right;
     weapons.offset_x = -24.0f;
@@ -548,6 +629,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement chat;
     chat.type = HudElementType::k_chat;
+    chat.name = "chat";
     chat.anchor = HudAnchor::k_top_left;
     chat.offset_x = 12.0f;
     chat.offset_y = 56.0f;
@@ -564,6 +646,8 @@ std::array<std::string, 64> defaultHudLines() {
     HudColor const crosshair_color{235, 235, 235, 220};
     HudElement crosshair_left;
     crosshair_left.type = HudElementType::k_line;
+    crosshair_left.name = "crosshair_left";
+    crosshair_left.group = "crosshair";
     crosshair_left.anchor = HudAnchor::k_center;
     crosshair_left.pivot = HudAnchor::k_center;
     crosshair_left.from_x = -k_outer;
@@ -575,11 +659,13 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(crosshair_left);
 
     HudElement crosshair_right = crosshair_left;
+    crosshair_right.name = "crosshair_right";
     crosshair_right.from_x = k_gap;
     crosshair_right.to_x = k_outer;
     lines[next++] = serializeHudElement(crosshair_right);
 
     HudElement crosshair_top = crosshair_left;
+    crosshair_top.name = "crosshair_top";
     crosshair_top.from_x = 0.0f;
     crosshair_top.to_x = 0.0f;
     crosshair_top.from_y = -k_outer;
@@ -587,12 +673,14 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(crosshair_top);
 
     HudElement crosshair_bottom = crosshair_top;
+    crosshair_bottom.name = "crosshair_bottom";
     crosshair_bottom.from_y = k_gap;
     crosshair_bottom.to_y = k_outer;
     lines[next++] = serializeHudElement(crosshair_bottom);
 
     HudElement debug_vectors;
     debug_vectors.type = HudElementType::k_debug_vectors;
+    debug_vectors.name = "debug_vectors";
     debug_vectors.enabled = false;
     debug_vectors.anchor = HudAnchor::k_top_right;
     debug_vectors.pivot = HudAnchor::k_top_right;
