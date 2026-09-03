@@ -180,6 +180,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "loadout_config_test",
+    srcs = ["loadout_config_test.cc"],
+    deps = [
+        ":loadout_config",
+        "//src/unbound/client:game_client",
+        "//src/unbound/config",
+        "//src/unbound/net",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Read-only per-loadout stats readout (suit + per-slot weapon name/DPS) for the loadout screen,
 # read straight from the game's own tables. Pure, renderer-free leaf.
 cc_library(
@@ -190,6 +208,18 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "loadout_stats_test",
+    srcs = ["loadout_stats_test.cc"],
+    deps = [
+        ":loadout_stats",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -205,6 +235,21 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "@imgui",
+    ],
+)
+
+# openLoadoutScreen only -- drawLoadoutScreen is ImGui and is a playtest item (see the plan's Test
+# contract).
+cc_test(
+    name = "loadout_screen_test",
+    srcs = ["loadout_screen_test.cc"],
+    deps = [
+        ":loadout_config",
+        ":loadout_screen",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
