@@ -504,7 +504,8 @@ class Renderer3d final : public Renderer {
                 render::addSkiingGlow(*m_entity, agent.state, effect);
                 render::addThrusterPlume(*m_entity, agent.state, effect);
                 render::addMeleeWedge(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state));
+                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
+                                       weaponColor);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
@@ -523,7 +524,8 @@ class Renderer3d final : public Renderer {
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body && !spawn_preview) {
                 render::addWeaponBoxes(*m_entity, s.ego,
-                                       aimDirFromLook(s.look_heading_yaw, s.look_view_pitch));
+                                       aimDirFromLook(s.look_heading_yaw, s.look_view_pitch),
+                                       weaponColor);
             }
 
             // Countdown ghost shells: the ego's own during its countdown, plus
