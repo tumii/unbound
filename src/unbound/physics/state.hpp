@@ -17,13 +17,11 @@
 
 namespace unbound {
 
-// Debug/visualization only, not authoritative physics state: the
-// force-vector breakdown from the most recent step(), in mm/s^2
-// (ground_normal is a unit vector, not an acceleration). Pulled out of
-// PlayerState itself (rather than flat fields there) so "what does the
-// game actually need" and "what's only ever drawn as an overlay" are
-// visibly two different things, even though the latter still rides along
-// on the former for convenience.
+/// \brief Debug/visualization only, not authoritative physics state: the force-vector breakdown
+///   from the most recent step(), in mm/s^2 (ground_normal is a unit vector, not an acceleration).
+/// \detail Pulled out of PlayerState itself (rather than flat fields there) so "what does the game
+///   actually need" and "what's only ever drawn as an overlay" are visibly two different things,
+///   even though the latter still rides along on the former for convenience.
 struct PlayerDebugInfo {
     Vec3d gravity_accel;
     Vec3d movement_accel;  // GroundModeAccel or Ski*Accel's contribution, see movement.hpp
@@ -38,6 +36,12 @@ struct PlayerDebugInfo {
     double jet_clearance_mm = -1.0;
 };
 
+/// \brief Everything the sim tracks for one agent (player or bot) across ticks -- the state
+///   WorldState::agents stores and stepWorld() advances for each agent every 100 Hz tick.
+/// \detail Position/velocity/energy/shield/armor are the core physics numbers; the remaining fields
+///   carry attachment/ski/weapon/arm/melee state needed to keep step() deterministic from the state
+///   alone, plus fields recomputed fresh every tick (documented per field below). Which fields ride
+///   the network wire is documented per field; see also serialization.cpp.
 struct PlayerState {
     TickPoint timestamp = tickFromNanos(0);  // tick_index * 10ms, derived not wall-clock-sampled
     // Stable identity of this agent within the world (ego = 0; bots and,
@@ -198,6 +202,11 @@ struct PlayerState {
     return s.weapons[s.current_slot];
 }
 
+/// \brief One agent's sampled input for one tick -- what KeyMapper produces and stepWorld() reads
+///   to advance PlayerState.
+/// \detail Fields already resolved to sim-level commands (jets/jump/ski/attach/dash/fire/melee/
+///   throw/slot-select), not raw keys, plus the quantized aim/view angles -- documented per field
+///   below (edge vs. level, and which sim mode each is consumed in).
 struct PlayerInputState {
     TickPoint timestamp = tickFromNanos(0);
     bool move_left = false;

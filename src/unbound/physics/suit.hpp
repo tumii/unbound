@@ -11,23 +11,22 @@
 
 namespace unbound {
 
-// Light/medium/heavy armor classes -- numbers sourced from
-// "csvs/unbound - numbers - armors.csv" where the design doc gives one
-// (mass, height, energy pool/regen, dash energy cost, #thrusters,
-// relative air drag), and otherwise noted per-constant below.
+/// \brief Light/medium/heavy armor classes.
+/// \detail Numbers sourced from "csvs/unbound - numbers - armors.csv" where the design doc gives
+///   one (mass, height, energy pool/regen, dash energy cost, #thrusters, relative air drag), and
+///   otherwise noted per-constant below.
 enum class SuitType {
     k_light,
     k_medium,
     k_heavy,
 };
 
-// Number of SuitType values -- the wire-decode range check
-// (sync/serialization) rejects any raw byte at/past this.
+/// \brief Number of SuitType values -- the wire-decode range check (sync/serialization) rejects any
+///   raw byte at/past this.
 inline constexpr std::size_t k_suit_type_count = 3;
 
-// Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3
-// thrust bonus). Applied uniformly below since the CSV gives thruster
-// *count*, not force.
+/// \brief Per-thruster force: 2 thrusters produce a combined 1950N (1500N * 1.3 thrust bonus).
+/// \detail Applied uniformly below since the CSV gives thruster *count*, not force.
 inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 
 // Movement-feel constants the armors CSV doesn't (yet) differentiate by
@@ -37,36 +36,40 @@ inline constexpr double k_thruster_force_newtons_per_unit = 1950.0 / 2.0;
 // sync. (Stiction is the analogous case one level further out: it isn't a
 // suit property at all, so it lives as a true global in constants.hpp
 // instead of here -- see k_stiction_speed.)
+
+/// \brief Shared top running speed, every suit.
 inline constexpr double k_shared_run_top_speed_mm_per_second = 10000.0;  // 10 m/s
+/// \brief Shared running acceleration, every suit.
 inline constexpr double k_shared_run_accel_mm_per_second2 = 64000.0;
+/// \brief Shared ski friction coefficient, every suit.
 inline constexpr double k_shared_ski_friction_coeff = 0.01;
+/// \brief Shared minimum speed at which skiing engages, every suit.
 inline constexpr Speed k_shared_ski_min_speed = 8000.0 * mm / s;  // 8 m/s
-// Carve while skiing with a movement key held: a lateral accel that turns
-// the ski line toward the held axis without adding speed (see
-// skiSteerAccel). ~Tenth of run accel -- a noticeable but unsnappy carve;
-// hand-tune here.
+/// \brief Shared ski-steer carve strength while skiing with a movement key held: a lateral accel
+///   that turns the ski line toward the held axis without adding speed (see skiSteerAccel).
+/// \detail ~Tenth of run accel -- a noticeable but unsnappy carve; hand-tune here.
 inline constexpr double k_shared_ski_steer_accel_mm_per_second2 = 6400.0;
+/// \brief Shared jump impulse (vertical), every suit.
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
+/// \brief Shared jump directional boost added along the held movement axis, every suit.
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
+/// \brief Shared dash impulse, every suit.
 inline constexpr double k_shared_dash_impulse_mm_per_second = 4500.0;
+/// \brief Shared energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 
-// CRTP base for LightSuit/MediumSuit/HeavySuit, on top of PhysicsEntity's
-// generic (mass/airDragCoeff/collisionVolume) contract. Centralizes
-// everything that today would otherwise be hand-copied identically across
-// all three concrete suits:
-//  - the k_shared_* constants above are genuinely suit-independent today,
-//    so they're returned directly here instead of an identical one-line
-//    accessor on each suit;
-//  - collisionVolume(), thrustAccel(), and groundFrictionCoeff()
-//    are *formulas* whose inputs vary per suit (radiusMm()/heightMm()/
-//    thrusterCount()/mass()/airDragCoeff()) but whose shape doesn't, so
-//    they're computed once here from Derived's raw data rather than
-//    re-derived identically in every suit.
-// Derived need only supply the genuinely suit-specific raw values:
-// suitType(), name(), mass(), airDragCoeff(), heightMm(), radiusMm(),
-// thrusterCount(), dashEnergyCost(), energyMax(), energyRegenPerSecond(),
-// armorMax().
+/// \brief CRTP base for LightSuit/MediumSuit/HeavySuit, on top of PhysicsEntity's generic
+///   (mass/airDragCoeff/collisionVolume) contract.
+/// \detail Centralizes everything that today would otherwise be hand-copied identically across all
+///   three concrete suits: the k_shared_* constants above are genuinely suit-independent today, so
+///   they're returned directly here instead of an identical one-line accessor on each suit;
+///   collisionVolume(), thrustAccel(), and groundFrictionCoeff() are *formulas* whose inputs vary
+///   per suit (radiusMm()/heightMm()/thrusterCount()/mass()/airDragCoeff()) but whose shape
+///   doesn't, so they're computed once here from Derived's raw data rather than re-derived
+///   identically in every suit.
+/// \pre `Derived` supplies the genuinely suit-specific raw values: suitType(), name(), mass(),
+///   airDragCoeff(), heightMm(), radiusMm(), thrusterCount(), dashEnergyCost(), energyMax(),
+///   energyRegenPerSecond(), armorMax().
 template <typename Derived>
 class SuitEntity : public PhysicsEntity<Derived> {
    public:
@@ -107,14 +110,15 @@ class SuitEntity : public PhysicsEntity<Derived> {
     }
 };
 
-// Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything
-// that publicly derives from SuitEntity<T> -- as every concrete suit does
-// -- satisfies this automatically. Lets movement.hpp/physics_world.hpp
-// require "a real suit" via `template <SuitEntityType Suit>` instead of an
-// unconstrained `typename Suit`.
+/// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
+///   derives from SuitEntity<T> -- as every concrete suit does -- satisfies this automatically.
+/// \detail Lets movement.hpp/physics_world.hpp require "a real suit" via
+///   `template <SuitEntityType Suit>` instead of an unconstrained `typename Suit`.
 template <typename T>
 concept SuitEntityType = PhysicsEntityType<T> && std::derived_from<T, SuitEntity<T>>;
 
+/// \brief The Light armor class -- numbers from "csvs/unbound - numbers - armors.csv" (see
+///   SuitType); see the per-constant comments below for anything not sourced directly from it.
 class LightSuit : public SuitEntity<LightSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_light; }
@@ -146,6 +150,7 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr std::int32_t k_armor_max = 500;                // CSV armor [hitpoints]
 };
 
+/// \brief The Medium armor class -- see LightSuit's class comment.
 class MediumSuit : public SuitEntity<MediumSuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_medium; }
@@ -179,6 +184,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr std::int32_t k_armor_max = 1500;               // CSV armor [hitpoints]
 };
 
+/// \brief The Heavy armor class -- see LightSuit's class comment.
 class HeavySuit : public SuitEntity<HeavySuit> {
    public:
     static constexpr SuitType suitType() { return SuitType::k_heavy; }
