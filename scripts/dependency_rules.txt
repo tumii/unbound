@@ -38,6 +38,7 @@ physics -> core
 physics -> world
 
 render:api -> core
+render:api -> render:hud_layout
 render:api -> physics
 render:api -> world
 
@@ -116,6 +117,7 @@ render:heightfield_pick -> world
 
 render:hud -> physics
 render:hud -> render:api
+render:hud -> render:hud_layout
 render:hud -> render:view_tuning
 render:hud -> render:visuals
 

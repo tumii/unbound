@@ -4,6 +4,7 @@
 #include <string>
 
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
@@ -46,6 +47,23 @@ struct NetworkPing {
     double rtt_ms = 0.0;
 };
 
+/// \brief The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up
+///   as keycaps: elemental movement, jump, ski, jet, attach.
+/// \detail A render:api-owned mirror of input/keymap.hpp's ActionLevels/InputAction --
+///   render:api may not depend on `input` (see docs/MAP.md's dependency direction; HudState
+///   lives here, not in an upstream package) -- filled by the app each frame from the same
+///   ActionLevels sampleActions() already produces.
+struct HudKeyLevels {
+    bool move_left = false;
+    bool move_right = false;
+    bool move_forward = false;
+    bool move_back = false;
+    bool jump = false;
+    bool ski = false;
+    bool jet = false;
+    bool attach = false;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -67,6 +85,26 @@ struct HudState {
     PhysicsTickTiming timing;
     int projectile_count = 0;
     NetworkPing ping;
+    /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
+    ///   active `hud` config file about once a second by main.cpp; nullptr draws nothing
+    ///   (drawHudLayout is a no-op).
+    /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
+    ///   at least as long as this frame's drawFrame call.
+    render::HudLayout const* layout = nullptr;
+    /// \brief This frame's action levels, for the `keymap` element.
+    HudKeyLevels keys;
+    /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
+    ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
+    ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except
+    ///   fps/ping in drawHudLayout. Filled by each backend's drawFrame from its FrameScene, since
+    ///   HudState alone does not carry scene state.
+    bool gameplay_hud = false;
+    /// \brief The old crosshair's own condition: playing with the ego's own body (a spectator
+    ///   following a player does not qualify, unlike for `gameplay_hud`), and in the 3D backend
+    ///   additionally a mouselook view (not side), not free-flying, not previewing a spawn; the 2D
+    ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element
+    ///   types in drawHudLayout. Implies `gameplay_hud` (a strict subset of its gate).
+    bool aim_hud = false;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
