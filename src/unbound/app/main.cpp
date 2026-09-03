@@ -22,19 +22,14 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
-#include "src/unbound/app/funnel_dialog_layout.hpp"
 #include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays_common.hpp"
-#include "src/unbound/app/join_flow.hpp"
-#include "src/unbound/app/join_prompt.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
-#include "src/unbound/app/spawn_marker.hpp"
-#include "src/unbound/app/spectate.hpp"
 #include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/audio/sound.hpp"
@@ -56,6 +51,11 @@
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/funnel_dialog_layout.hpp"
+#include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/spawn_marker.hpp"
+#include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -559,18 +559,18 @@ int main(int argc, char** argv) {
     // defaultLoadout(suit) -- the loadout editor (a later plan) is the only
     // place a player will ever pick anything other than the suit's default.
     unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
-    // The join funnel (app/join_flow.hpp): which of team -> loadout -> spawn is
+    // The join funnel (ui/join_flow.hpp): which of team -> loadout -> spawn is
     // still owed before anything may ask for a body. Its `team_count` follows
     // the server's broadcast and its `has_body` the authoritative snapshot, so
     // the only local part is the ordering itself. A team pick is intent -- the
     // server validates it and the truth arrives as PlayerState::team_id.
-    unbound::app::JoinFunnel join_funnel;
+    unbound::ui::JoinFunnel join_funnel;
     // The team the server has this player on, refreshed from every snapshot --
     // what picking_team falls back to for a mid-life re-pick, when the funnel
     // holds no pick of its own.
     std::uint8_t server_team = 0;
     // Latched by a click outside this team's spawn zones: no pick is placed and
-    // the join prompt says why (app/join_prompt.hpp). Cleared by the next
+    // the join prompt says why (ui/join_prompt.hpp). Cleared by the next
     // accepted pick or by re-opening the picker.
     bool spawn_pick_refused = false;
     // Drives key_mapper.reset() on a has_body transition (spawn or death), so
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
     // snapshot must not slam the picker shut again. Cleared by the first
     // bodiless snapshot.
     bool awaiting_suicide = false;
-    // Whether the spectator camera SET applies (app/join_flow.hpp's
+    // Whether the spectator camera SET applies (ui/join_flow.hpp's
     // usesSpectatorCameras, keyed off the session's authoritative
     // LocalPlayerView::bodiless_kind, not the local pick): a watcher has no
     // body at all, so the death check must leave it alone and the camera
@@ -633,7 +633,7 @@ int main(int argc, char** argv) {
     // The spectator camera, render-only: free-fly (the F5 camera) until F6
     // follows a live agent; F7 steps to the next one, bind_toggle_view flips
     // that follow between third and first person.
-    unbound::app::SpectateState spectate;
+    unbound::ui::SpectateState spectate;
 
     // Debug free-fly camera, 3D path only. Controls (while active):
     //   F5           toggle fly mode (grabs the mouse via relative mode)
@@ -870,11 +870,11 @@ int main(int argc, char** argv) {
     // mode has not got, so nothing the server would reject is ever published;
     // a switch away from the current team drops the body on both sides.
     auto const request_team = [&](std::uint8_t team) {
-        if (!unbound::app::pickTeam(&join_funnel, team)) return;
+        if (!unbound::ui::pickTeam(&join_funnel, team)) return;
         team_buffer.publish(unbound::TeamRequest{next_team_request_id++, team, /*spectate=*/false});
     };
     auto const request_spectate = [&] {
-        unbound::app::pickWatch(&join_funnel);
+        unbound::ui::pickWatch(&join_funnel);
         team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/true});
     };
     // F5 / the "Auto (F5)" button: asks the server to pick the team that needs
@@ -882,7 +882,7 @@ int main(int argc, char** argv) {
     // answer arrives on LocalPlayerView::server_team -- see adoptServerTeam,
     // polled every frame below.
     auto const request_auto_team = [&] {
-        unbound::app::requestAutoTeam(&join_funnel);
+        unbound::ui::requestAutoTeam(&join_funnel);
         team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/false,
                                                  /*auto_pick=*/true});
     };
@@ -890,9 +890,9 @@ int main(int argc, char** argv) {
     // the funnel advances on the same press/click that picks one (ignored
     // before a team is picked -- the order only runs one way).
     auto const choose_suit = [&](unbound::SuitType suit) {
-        if (!unbound::app::suitAllowedForTeam(suit, join_funnel.team.value_or(0))) return;
+        if (!unbound::ui::suitAllowedForTeam(suit, join_funnel.team.value_or(0))) return;
         pending_loadout = unbound::defaultLoadout(suit);
-        unbound::app::confirmLoadout(&join_funnel);
+        unbound::ui::confirmLoadout(&join_funnel);
     };
 
     // Chat input capture. Opening arms an empty field for `scope`; closing
@@ -946,7 +946,7 @@ int main(int argc, char** argv) {
         // The join funnel gates the body: a team and a loadout come first, and
         // a watcher asked for none at all. The server refuses such a spawn
         // anyway -- this is what keeps the screen honest about why.
-        if (!unbound::app::canRequestSpawn(join_funnel)) return;
+        if (!unbound::ui::canRequestSpawn(join_funnel)) return;
         // Also covers the no-click confirms (Enter, "Spawn Here" reusing the
         // remembered spawn), whose point can have gone out of zone since -- a
         // team switch is enough.
@@ -988,21 +988,21 @@ int main(int argc, char** argv) {
         std::int64_t const now_local_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                               std::chrono::steady_clock::now() - start_time)
                                               .count();
-        respawn_fire_at_ns = unbound::app::respawnFireNs(now_local_ns, session_respawn_delay_s());
+        respawn_fire_at_ns = unbound::ui::respawnFireNs(now_local_ns, session_respawn_delay_s());
     };
 
     // bind_respawn (K) and bind_map (M) share this tail: reopen the map/spawn
-    // screen per app/join_flow.hpp's FunnelReopen (the pure fact that
+    // screen per ui/join_flow.hpp's FunnelReopen (the pure fact that
     // distinguishes the two keys -- K always discards, M preserves only a
     // body that exists), and undo any spawn already committed and counting
     // down -- a fresh K/M press supersedes it rather than letting it land
     // later regardless of what the player meant by pressing the key.
     // Unconditional on app_mode: reliable from any live state (playing,
     // watching, mid countdown, already on the map screen) is the point.
-    auto const reopen_funnel_screen = [&](unbound::app::FunnelReopen const& reopen) {
+    auto const reopen_funnel_screen = [&](unbound::ui::FunnelReopen const& reopen) {
         if (reopen.discard_body) {
             suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
-            unbound::app::forfeitBody(&join_funnel);
+            unbound::ui::forfeitBody(&join_funnel);
             awaiting_suicide = true;
         }
         if (respawn_fire_at_ns >= 0) {
@@ -1082,7 +1082,7 @@ int main(int argc, char** argv) {
                     // (which re-clamps the local sim onto the slice) and drop
                     // fly + spectator follow.
                     fly_active = false;
-                    spectate = unbound::app::SpectateState{};
+                    spectate = unbound::ui::SpectateState{};
                     leave_mouselook();
                 }
                 std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
@@ -1125,7 +1125,7 @@ int main(int argc, char** argv) {
         // The picker shapes itself to the SERVER's team count (k_match_state,
         // republished on team_count_buffer), never to local config: a pick the
         // mode turns out not to have sends the player back to the team step.
-        unbound::app::syncTeamCount(&join_funnel, team_count_buffer.read());
+        unbound::ui::syncTeamCount(&join_funnel, team_count_buffer.read());
 
         // Spectator camera key presses, consumed once this frame's agent
         // snapshot has been read (the target list is what they act on).
@@ -1204,7 +1204,7 @@ int main(int argc, char** argv) {
             if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
                 event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                reopen_funnel_screen(unbound::app::respawnKeyReopen(join_funnel.has_body));
+                reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
             }
             // bind_map (default M): open the SAME map-select screen while alive
             // to change the NEXT spawn/loadout without killing the ego
@@ -1217,7 +1217,7 @@ int main(int argc, char** argv) {
             if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
-                    reopen_funnel_screen(unbound::app::mapKeyReopen(join_funnel.has_body));
+                    reopen_funnel_screen(unbound::ui::mapKeyReopen(join_funnel.has_body));
                 } else if (map_edit_mode &&
                            app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
                            remembered_spawn) {
@@ -1303,7 +1303,7 @@ int main(int argc, char** argv) {
                 event.key.scancode == SDL_SCANCODE_F3) {
                 debug3d_visible = !debug3d_visible;
             }
-            // Live whenever the funnel itself is (app/join_flow.hpp's
+            // Live whenever the funnel itself is (ui/join_flow.hpp's
             // funnelInputLive): the ordinary map screen, OR a watcher's own
             // screen -- its prompt promises these keys even though app_mode
             // still reads k_playing there for the spectator cameras' unrelated
@@ -1311,8 +1311,8 @@ int main(int argc, char** argv) {
             // with no working way back into the funnel.
             if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
                 event.type == SDL_EVENT_KEY_DOWN &&
-                unbound::app::funnelInputLive(join_funnel,
-                                              app_mode != unbound::AppMode::k_playing)) {
+                unbound::ui::funnelInputLive(join_funnel,
+                                             app_mode != unbound::AppMode::k_playing)) {
                 if (event.key.scancode == SDL_SCANCODE_1) {
                     choose_suit(unbound::SuitType::k_light);
                 } else if (event.key.scancode == SDL_SCANCODE_2) {
@@ -1385,7 +1385,7 @@ int main(int argc, char** argv) {
                     // never be undone. Refused silently: the funnel's own
                     // on-screen prompt already says what step is owed.
                     if (app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
-                        unbound::app::canRequestSpawn(join_funnel)) {
+                        unbound::ui::canRequestSpawn(join_funnel)) {
                         std::optional<unbound::Vec3d> const picked =
                             pick_world(event.button.x, event.button.y);
                         if (picked && accept_spawn_pick(*picked)) {
@@ -1537,13 +1537,13 @@ int main(int argc, char** argv) {
         // id-less joiner's server_team starts at the sentinel too, and a
         // watcher's is the sentinel by design -- neither should erase what
         // picking_team()/the spawn-zone rule fall back to.
-        if (unbound::app::teamPlayable(local_view.server_team, join_funnel.team_count)) {
+        if (unbound::ui::teamPlayable(local_view.server_team, join_funnel.team_count)) {
             server_team = local_view.server_team;
         }
         // Adopts the server's answer to a pending auto-join (F5 / Auto
         // button): once it is a playable team, the funnel advances exactly
         // like a manual pick just landed.
-        (void)unbound::app::adoptServerTeam(&join_funnel, local_view.server_team);
+        (void)unbound::ui::adoptServerTeam(&join_funnel, local_view.server_team);
         // Keyed on the local pick plus "no body", not on the server's spectator
         // sentinel: a joiner that has never spawned has no agent id yet, so the
         // server has no team to move -- but it is just as bodiless, and F8 must
@@ -1553,14 +1553,14 @@ int main(int argc, char** argv) {
         // the level-check state below -- distinct from `watching` above (this
         // client's own intent, used only to edge-detect a fresh F8/team pick).
         bool const server_watching =
-            unbound::app::usesSpectatorCameras(local_view.has_body, local_view.bodiless_kind);
+            unbound::ui::usesSpectatorCameras(local_view.has_body, local_view.bodiless_kind);
         if (server_watching != spectating || watching != watching_cameras) {
             spectating = server_watching;
             watching_cameras = watching;
             // No body to frame: fall back to the free-fly camera, the one
             // camera that needs no ego (3D backend only -- see ISSUES.md).
             // F6 picks the follow camera up from there.
-            spectate = unbound::app::SpectateState{};
+            spectate = unbound::ui::SpectateState{};
             if (renderer->supportsMouselook()) fly_active = watching;
             if (watching) {
                 map_edit_mode = false;
@@ -1576,14 +1576,14 @@ int main(int argc, char** argv) {
             if (spectate_follow_requested) {
                 spectate.following = !spectate.following;
                 if (spectate.following && !spectate.target_id) {
-                    spectate.target_id = unbound::app::nextSpectateTarget(bots, std::nullopt);
+                    spectate.target_id = unbound::ui::nextSpectateTarget(bots, std::nullopt);
                 }
             }
             if (spectate.following && spectate_cycle_requested) {
-                spectate.target_id = unbound::app::nextSpectateTarget(bots, spectate.target_id);
+                spectate.target_id = unbound::ui::nextSpectateTarget(bots, spectate.target_id);
             }
-            if (spectate.following && unbound::app::followedAgent(bots, spectate) == nullptr) {
-                spectate.target_id = unbound::app::nextSpectateTarget(bots, spectate.target_id);
+            if (spectate.following && unbound::ui::followedAgent(bots, spectate) == nullptr) {
+                spectate.target_id = unbound::ui::nextSpectateTarget(bots, spectate.target_id);
                 spectate.following = spectate.target_id.has_value();
             }
             if (fly_active == spectate.following) {
@@ -1623,7 +1623,7 @@ int main(int argc, char** argv) {
         // Publish the listener pose for the sound thread's 3D placement. Not
         // spectating: the ego's own world position + the heading it faces (the
         // mouselook yaw, or the slice direction in side view) -- unchanged.
-        // Spectating: unbound::app::listenerPose picks the followed agent's
+        // Spectating: unbound::ui::listenerPose picks the followed agent's
         // position (at the spectator's own view yaw) or the free-fly camera's
         // own pose instead, so audio comes from where the spectator is
         // actually watching, not the ego's last live spot. Panning/
@@ -1642,7 +1642,7 @@ int main(int argc, char** argv) {
                                                      return unbound::SoundVec3{p.x, p.y, p.z};
                                                  }(),
                                                  renderer->flyCameraYaw()};
-            listener_buffer.publish(unbound::app::listenerPose(
+            listener_buffer.publish(unbound::ui::listenerPose(
                 bots, spectate, spectating, look_heading_yaw, fly_pose, ego_pose));
         }
 
@@ -1837,11 +1837,11 @@ int main(int argc, char** argv) {
             ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
             ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_NoResize);
             // The panel's heading is the SAME resolved prompt the big centre
-            // window shows (app/join_prompt.hpp) -- one mapping, not two that
+            // window shows (ui/join_prompt.hpp) -- one mapping, not two that
             // can drift. A complete funnel has no prompt: the panel is then
             // only reachable as a mid-life re-pick.
-            unbound::app::JoinPrompt const panel_prompt = unbound::app::joinPromptFor(
-                unbound::app::joinStage(join_funnel), join_funnel.team_count > 0);
+            unbound::ui::JoinPrompt const panel_prompt = unbound::ui::joinPromptFor(
+                unbound::ui::joinStage(join_funnel), join_funnel.team_count > 0);
             ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
             // Team pick FIRST, above the suits: the funnel's order is the
             // panel's order. Its shape follows the server's team count --
@@ -1853,9 +1853,9 @@ int main(int argc, char** argv) {
             // overwritten by the server's k_match_state once it arrives.
             std::string const team_heading =
                 std::string("Team (") +
-                (join_funnel.team_count > 0 ? unbound::app::k_team_keys_hint
-                                            : unbound::app::k_play_key_hint) +
-                " / " + unbound::app::k_spectate_key_hint + "):";
+                (join_funnel.team_count > 0 ? unbound::ui::k_team_keys_hint
+                                            : unbound::ui::k_play_key_hint) +
+                " / " + unbound::ui::k_spectate_key_hint + "):";
             ImGui::TextUnformatted(team_heading.c_str());
             for (std::uint8_t team = join_funnel.team_count > 0 ? 1 : 0;
                  team <= join_funnel.team_count; ++team) {
@@ -1888,7 +1888,7 @@ int main(int argc, char** argv) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
             }
             std::string const spectate_label =
-                std::string(unbound::app::k_spectate_key_hint) + ": spectate";
+                std::string(unbound::ui::k_spectate_key_hint) + ": spectate";
             if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f))) request_spectate();
             if (spectate_selected) ImGui::PopStyleColor();
             ImGui::Separator();
@@ -1896,7 +1896,7 @@ int main(int argc, char** argv) {
             // and each one asks the per-team loadout seam whether this team may
             // field it -- every suit, for every team, until loadout data exists.
             std::string const suit_heading =
-                std::string("Suit (") + unbound::app::k_suit_keys_hint + "):";
+                std::string("Suit (") + unbound::ui::k_suit_keys_hint + "):";
             ImGui::TextUnformatted(suit_heading.c_str());
             unbound::SuitType const choices[] = {unbound::SuitType::k_light,
                                                  unbound::SuitType::k_medium,
@@ -1912,7 +1912,7 @@ int main(int argc, char** argv) {
                 ImGui::PushID(i);
                 ImGui::BeginDisabled(
                     !join_funnel.team.has_value() ||
-                    !unbound::app::suitAllowedForTeam(choices[i], join_funnel.team.value_or(0)));
+                    !unbound::ui::suitAllowedForTeam(choices[i], join_funnel.team.value_or(0)));
                 // One per row (no SameLine): stacked vertically.
                 if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) choose_suit(choices[i]);
                 ImGui::EndDisabled();
@@ -1936,12 +1936,12 @@ int main(int argc, char** argv) {
         // already owns the screen with its own message, so the spawn step's
         // prompt stands down once the spawn is confirmed.
         if (!config_menu.open && !connecting && respawn_fire_at_ns < 0) {
-            float const join_prompt_anchor_y = unbound::app::joinPromptAnchorY(
+            float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
             unbound::app::drawJoinPrompt(
-                unbound::app::spawnPickPromptFor(unbound::app::joinStage(join_funnel),
-                                                 join_funnel.team_count > 0, spawn_pick_refused),
+                unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel),
+                                                join_funnel.team_count > 0, spawn_pick_refused),
                 window_width, join_prompt_anchor_y);
         }
 
@@ -1979,7 +1979,7 @@ int main(int argc, char** argv) {
             // Also disabled while the funnel still owes a step -- confirming
             // would be refused anyway, on both sides.
             ImGui::BeginDisabled(!current_selection.has_value() ||
-                                 !unbound::app::canRequestSpawn(join_funnel));
+                                 !unbound::ui::canRequestSpawn(join_funnel));
             if (ImGui::Button(confirm_label, ImVec2(160.0f, 0.0f)) && current_selection) {
                 confirm_respawn(current_selection->origin, current_selection->direction);
             }
@@ -2042,7 +2042,7 @@ int main(int argc, char** argv) {
         // The agent a spectator follows, if any: the follow camera's anchor and
         // the source of every per-player HUD panel this frame.
         unbound::PlayerState const* const followed =
-            spectating ? unbound::app::followedAgent(bots, spectate) : nullptr;
+            spectating ? unbound::ui::followedAgent(bots, spectate) : nullptr;
 
         // --- HUD snapshot for the backend's overlays ---
         unbound::HudState hud_state;

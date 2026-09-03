@@ -4,11 +4,11 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/app/join_prompt.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
@@ -437,14 +437,14 @@ TEST(SpawnPickAllowed, SelectSpawnMayStillRelocateALegalPickWhenCrowded) {
 TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZonePrompt) {
     GameMap const map = twoTeamZoneMap();
 
-    app::JoinPrompt const refused = app::spawnPickPromptFor(
-        app::JoinStage::k_pick_spawn, /*has_teams=*/true, !spawnPickAllowed(map, 1, 6000.0, 0.0));
+    ui::JoinPrompt const refused = ui::spawnPickPromptFor(
+        ui::JoinStage::k_pick_spawn, /*has_teams=*/true, !spawnPickAllowed(map, 1, 6000.0, 0.0));
     EXPECT_TRUE(refused.show);
-    EXPECT_STREQ(refused.action, app::k_spawn_zone_refusal_text);
+    EXPECT_STREQ(refused.action, ui::k_spawn_zone_refusal_text);
 
-    app::JoinPrompt const accepted = app::spawnPickPromptFor(
-        app::JoinStage::k_pick_spawn, /*has_teams=*/true, !spawnPickAllowed(map, 1, -6000.0, 0.0));
-    EXPECT_STRNE(accepted.action, app::k_spawn_zone_refusal_text);
+    ui::JoinPrompt const accepted = ui::spawnPickPromptFor(
+        ui::JoinStage::k_pick_spawn, /*has_teams=*/true, !spawnPickAllowed(map, 1, -6000.0, 0.0));
+    EXPECT_STRNE(accepted.action, ui::k_spawn_zone_refusal_text);
     EXPECT_STREQ(accepted.title, "CHOOSE YOUR SPAWN POINT");
 }
 

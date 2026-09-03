@@ -1,10 +1,10 @@
-#include "src/unbound/app/join_prompt.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
 
 #include <gtest/gtest.h>
 
 #include <string>
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 // Every unfinished step names itself in plain language, in the funnel's order.
@@ -141,4 +141,4 @@ TEST(JoinPromptTest, AcceptedPickLeavesTheFunnelPromptAlone) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

@@ -40,7 +40,7 @@ cc_library(
         "//src/unbound/app:hud_overlay_tuning",
         "//src/unbound/app:hud_overlays",
         "//src/unbound/app:hud_overlays_common",
-        "//src/unbound/app:projectile_tracer",
+        "//src/unbound/ui:projectile_tracer",
         "//src/unbound/app:suit_render",
         "//src/unbound/app:view_cameras",
         "//src/unbound/app:view_tuning",

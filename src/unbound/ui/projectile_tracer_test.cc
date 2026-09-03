@@ -1,11 +1,11 @@
-#include "src/unbound/app/projectile_tracer.hpp"
+#include "src/unbound/ui/projectile_tracer.hpp"
 
 #include <array>
 
 #include "gtest/gtest.h"
 #include "src/unbound/render3d/camera3d.hpp"
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 using render3d::Vec3;
@@ -95,4 +95,4 @@ TEST(BuildTracerStreakTest, CapsFillPerSegment) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

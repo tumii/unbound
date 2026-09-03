@@ -1,5 +1,5 @@
-#ifndef UNBOUND_APP_PROJECTILE_TRACER_HPP
-#define UNBOUND_APP_PROJECTILE_TRACER_HPP
+#ifndef UNBOUND_UI_PROJECTILE_TRACER_HPP
+#define UNBOUND_UI_PROJECTILE_TRACER_HPP
 
 #include <cstdint>
 #include <span>
@@ -11,7 +11,7 @@
 // smoothly-interpolated head, spanning a fixed TIME window. Kept out of
 // main.cpp so it can be unit-tested without a renderer -- the render loop feeds
 // it a timestamped path and draws the samples.
-namespace unbound::app {
+namespace unbound::ui {
 
 // Linear interpolation of a point along the segment a->b at parameter t.
 // t is used unclamped; callers clamp to [0, 1] to avoid overshoot.
@@ -50,6 +50,6 @@ struct TracerParams {
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
     std::int64_t window_ns, std::int64_t now_ns);
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_PROJECTILE_TRACER_HPP
+#endif  // UNBOUND_UI_PROJECTILE_TRACER_HPP

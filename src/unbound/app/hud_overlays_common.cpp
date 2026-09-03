@@ -9,10 +9,10 @@
 #include <string>
 
 #include "src/unbound/app/hud_overlay_tuning.hpp"
-#include "src/unbound/app/scoreboard_layout.hpp"
-#include "src/unbound/app/spawn_marker.hpp"
 #include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
+#include "src/unbound/ui/spawn_marker.hpp"
 
 namespace unbound::app {
 
@@ -36,9 +36,9 @@ void drawHitMarker(float center_x, float center_y) {
 
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
                            SDL_Color ring, char const* name, float heading_dx, float heading_dy) {
-    SpawnMarkerRing const geom =
-        spawnMarkerRing(projected_radius_px, k_spawn_marker_min_radius_px,
-                        k_spawn_marker_min_thickness_px, k_spawn_marker_ring_thickness_fraction);
+    ui::SpawnMarkerRing const geom = ui::spawnMarkerRing(
+        projected_radius_px, k_spawn_marker_min_radius_px, k_spawn_marker_min_thickness_px,
+        k_spawn_marker_ring_thickness_fraction);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImU32 const fill_col = IM_COL32(fill.r, fill.g, fill.b, k_spawn_marker_fill_alpha);
     ImU32 const ring_col = IM_COL32(ring.r, ring.g, ring.b, 255);
@@ -122,7 +122,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
 
-    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+    std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     std::vector<ScoreboardBlockFrame> frames;
     frames.reserve(blocks.size());
 
@@ -137,7 +137,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
             ImGui::TableSetupColumn(header);
         }
         for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
-            ScoreboardBlock const& block = blocks[block_i];
+            ui::ScoreboardBlock const& block = blocks[block_i];
             if (block_i > 0)
                 ImGui::TableNextRow(ImGuiTableRowFlags_None, k_scoreboard_block_gap_px);
             // Stable until the next TableNextRow() call, i.e. exactly this
@@ -150,9 +150,9 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
             ImU32 const frame_color =
                 team_hue ? imColorFromFColor(*team_hue) : k_scoreboard_neutral_color;
 
-            for (ScoreboardRow const& row : block.rows) {
+            for (ui::ScoreboardRow const& row : block.rows) {
                 switch (row.kind) {
-                    case ScoreboardRowKind::k_team_name: {
+                    case ui::ScoreboardRowKind::k_team_name: {
                         ImGui::TableNextRow();
                         ImGui::TableSetBgColor(
                             ImGuiTableBgTarget_RowBg0,
@@ -168,11 +168,11 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                         }
                         break;
                     }
-                    case ScoreboardRowKind::k_header: {
+                    case ui::ScoreboardRowKind::k_header: {
                         ImGui::TableHeadersRow();
                         break;
                     }
-                    case ScoreboardRowKind::k_player: {
+                    case ui::ScoreboardRowKind::k_player: {
                         unbound::ScoreRow const& s = rows[row.player_index];
                         ImGui::TableNextRow();
                         ImGui::TableSetColumnIndex(0);
@@ -181,7 +181,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                                                 s.top_speed_mm_s);
                         break;
                     }
-                    case ScoreboardRowKind::k_total: {
+                    case ui::ScoreboardRowKind::k_total: {
                         ImGui::TableNextRow();
                         ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
                                                k_scoreboard_total_row_bg_color);
@@ -292,10 +292,10 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
-void drawJoinPrompt(JoinPrompt const& prompt, int window_width, float anchor_top_y) {
+void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y) {
     if (!prompt.show) return;
 
-    SDL_FColor const accent = prompt.tone == JoinPromptTone::k_step
+    SDL_FColor const accent = prompt.tone == ui::JoinPromptTone::k_step
                                   ? unbound::k_join_prompt_step_color
                                   : unbound::k_join_prompt_resting_color;
     // Fixed top-right corner, same edge as main.cpp's Loadout panel and the
@@ -323,7 +323,7 @@ void drawJoinPrompt(JoinPrompt const& prompt, int window_width, float anchor_top
             ImVec4(unbound::k_join_prompt_hint_color.r, unbound::k_join_prompt_hint_color.g,
                    unbound::k_join_prompt_hint_color.b, 1.0f),
             "step %u of %u", static_cast<unsigned>(prompt.step),
-            static_cast<unsigned>(k_join_prompt_step_count));
+            static_cast<unsigned>(ui::k_join_prompt_step_count));
     }
     ImGui::Separator();
     // A prompt with no key to press (the out-of-zone refusal) is all action.

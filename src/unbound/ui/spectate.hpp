@@ -1,5 +1,5 @@
-#ifndef UNBOUND_APP_SPECTATE_HPP
-#define UNBOUND_APP_SPECTATE_HPP
+#ifndef UNBOUND_UI_SPECTATE_HPP
+#define UNBOUND_UI_SPECTATE_HPP
 
 #include <cstdint>
 #include <optional>
@@ -11,7 +11,7 @@
 // The spectator camera's pure state + target selection: which agent a bodiless
 // spectator watches, and which state the per-player HUD panels must read. A
 // render/app concern only -- the sim never sees any of it.
-namespace unbound::app {
+namespace unbound::ui {
 
 // Free-fly (no target) unless `following`; a follower watches `target_id` in
 // third person, or first person when `first_person` is set.
@@ -50,6 +50,6 @@ struct SpectateState {
                                                  unbound::ListenerPose const& fly_pose,
                                                  unbound::ListenerPose const& ego_pose);
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_SPECTATE_HPP
+#endif  // UNBOUND_UI_SPECTATE_HPP

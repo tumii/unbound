@@ -1,8 +1,8 @@
-#include "src/unbound/app/funnel_dialog_layout.hpp"
+#include "src/unbound/ui/funnel_dialog_layout.hpp"
 
 #include <gtest/gtest.h>
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 TEST(FunnelDialogLayoutTest, PanelShownStacksBelowItPlusGap) {
@@ -30,4 +30,4 @@ TEST(FunnelDialogLayoutTest, ZeroHeightPanelStillLeavesTheGap) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

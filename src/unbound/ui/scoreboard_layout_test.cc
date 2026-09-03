@@ -1,8 +1,8 @@
-#include "src/unbound/app/scoreboard_layout.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
 
 #include <gtest/gtest.h>
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 unbound::ScoreRow makeRow(char const* name, std::uint8_t team_id, std::int64_t kills,
@@ -120,4 +120,4 @@ TEST(ScoreboardLayoutTest, SinglePlayerTotalEqualsThatPlayersRow) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

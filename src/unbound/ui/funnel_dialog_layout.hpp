@@ -1,5 +1,5 @@
-#ifndef UNBOUND_APP_FUNNEL_DIALOG_LAYOUT_HPP
-#define UNBOUND_APP_FUNNEL_DIALOG_LAYOUT_HPP
+#ifndef UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP
+#define UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP
 
 // Pure layout arithmetic for the join funnel's fixed right-hand dialog column
 // (main.cpp's Loadout panel + join prompt window, both anchored top-right at
@@ -8,7 +8,7 @@
 // ship-gating playtest bug (ISSUES.md, 2026-08-09) where the prompt floated
 // centre-screen, unaligned with the dialog its text names and drawn over the
 // map overview it must not cover.
-namespace unbound::app {
+namespace unbound::ui {
 
 // Where the join prompt's own top-right anchor sits this frame. The Loadout
 // panel is measured (its rendered ImGui height, ONE frame stale -- the
@@ -26,6 +26,6 @@ namespace unbound::app {
     return top_margin_px + loadout_panel_height_px + gap_px;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_FUNNEL_DIALOG_LAYOUT_HPP
+#endif  // UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP

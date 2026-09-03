@@ -1,5 +1,5 @@
-#ifndef UNBOUND_APP_DUEL_SPAWN_HPP
-#define UNBOUND_APP_DUEL_SPAWN_HPP
+#ifndef UNBOUND_UI_DUEL_SPAWN_HPP
+#define UNBOUND_UI_DUEL_SPAWN_HPP
 
 #include <cstdint>
 
@@ -11,7 +11,7 @@
 // every between-rounds intermission) waits for a duelist that never arrives
 // unless the promoted client asks to spawn. Pure and renderer-free, so the
 // rule is unit-testable without a session.
-namespace unbound::app {
+namespace unbound::ui {
 
 // What the local player's spawn decision is measured against, all of it
 // server-authoritative: the mode's life kind, the team the server has us on
@@ -78,6 +78,6 @@ class DuelSpawnIntent {
     std::int64_t m_sent_at_ns = 0;
 };
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_DUEL_SPAWN_HPP
+#endif  // UNBOUND_UI_DUEL_SPAWN_HPP

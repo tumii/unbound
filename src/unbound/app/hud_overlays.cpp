@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <string>
 
-#include "src/unbound/app/attach_support.hpp"        // isFaceSupported
 #include "src/unbound/app/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays_common.hpp"  // drawSpawnMarkerScreen
@@ -15,6 +14,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render3d/entity_renderer.hpp"
+#include "src/unbound/ui/attach_support.hpp"  // isFaceSupported
 
 namespace unbound::app {
 
@@ -257,11 +257,11 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     unbound::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
     ImU32 color = 0;
 
-    if (isFaceSupported(state) && unbound::isWalkableFace(state.attach_normal)) {
+    if (ui::isFaceSupported(state) && unbound::isWalkableFace(state.attach_normal)) {
         return;  // walkable roof/bridge/floor, not a wall ride: no arrow
     }
 
-    if (isFaceSupported(state)) {
+    if (ui::isFaceSupported(state)) {
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
         unbound::Vec3<double> const& n = state.attach_normal;

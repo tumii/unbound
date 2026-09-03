@@ -1,10 +1,10 @@
-#include "src/unbound/app/duel_spawn.hpp"
+#include "src/unbound/ui/duel_spawn.hpp"
 
 #include <gtest/gtest.h>
 
 #include "src/unbound/world/game_mode.hpp"
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 // A promoted duelist in the warmup that promoted it: teamed, bodiless, and
@@ -120,4 +120,4 @@ TEST(DuelSpawnTest, AnUnansweredIntentRetriesAfterTheInterval) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

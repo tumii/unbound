@@ -1,9 +1,9 @@
-#include "src/unbound/app/projectile_tracer.hpp"
+#include "src/unbound/ui/projectile_tracer.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace unbound::app {
+namespace unbound::ui {
 
 render3d::Vec3 lerpVec3(render3d::Vec3 const& a, render3d::Vec3 const& b, double t) {
     return a + (b - a) * t;
@@ -49,4 +49,4 @@ std::vector<TracerSample> buildTracerStreak(std::span<TracerPathPoint const> pat
     return samples;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
