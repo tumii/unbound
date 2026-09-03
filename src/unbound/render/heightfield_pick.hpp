@@ -17,33 +17,28 @@ struct GameMap;
 
 namespace unbound::render3d {
 
-// Result of a ray/heightfield raymarch. `point` is meaningful only when
-// `hit` is true.
+/// \brief Result of a ray/heightfield raymarch. `point` is meaningful only when `hit` is true.
 struct HeightfieldHit {
     Vec3 point;        // world millimetres
     bool hit = false;  // false => the ray never crossed below the terrain
 };
 
-// Bisection refinement steps taken once the marching step has bracketed the
-// first surface crossing; each halves the residual interval along the ray, so
-// 20 steps drive a 0.5 m coarse step down to sub-micrometre along the ray.
+/// \brief Bisection refinement steps taken once the marching step has bracketed the first surface
+///   crossing; each halves the residual interval along the ray, so 20 steps drive a 0.5 m coarse
+///   step down to sub-micrometre along the ray.
 inline constexpr int k_heightfield_refine_iterations = 20;
 
-// Raymarch `ray` against layer 0 of `map`'s heightfield and return the first
-// point where the ray crosses from above the terrain to at/below it.
-//
-// The ray is walked in `step_mm` increments out to `max_distance_mm`. On the
-// first step whose endpoint is at/below the ground the crossing is bracketed
-// in the previous step interval and refined by bisection
-// (k_heightfield_refine_iterations). `step_mm` must be small relative to the
-// terrain's vertical feature size so a step cannot tunnel through a hill; the
-// caller picks it from the map scale.
-//
-// Below-terrain start (ray origin already at or under the ground): there is no
-// "first crossing" to march to, so the origin itself is returned as the hit.
-// A spawn pick from a camera buried under the terrain is degenerate; clamping
-// to the origin is well-defined and keeps callers branch-free. A ray pointing
-// away from (or never reaching) the terrain returns hit == false.
+/// \brief Raymarches `ray` against layer 0 of `map`'s heightfield and returns the first point
+///   where the ray crosses from above the terrain to at/below it.
+/// \detail The ray is walked in `step_mm` increments out to `max_distance_mm`. On the first step
+///   whose endpoint is at/below the ground the crossing is bracketed in the previous step interval
+///   and refined by bisection (k_heightfield_refine_iterations). `step_mm` must be small relative
+///   to the terrain's vertical feature size so a step cannot tunnel through a hill; the caller
+///   picks it from the map scale. Below-terrain start (ray origin already at or under the ground):
+///   there is no "first crossing" to march to, so the origin itself is returned as the hit. A
+///   spawn pick from a camera buried under the terrain is degenerate; clamping to the origin is
+///   well-defined and keeps callers branch-free. A ray pointing away from (or never reaching) the
+///   terrain returns `hit == false`.
 [[nodiscard]] HeightfieldHit intersectRayWithHeightfield(Ray const& ray, GameMap const& map,
                                                          double max_distance_mm, double step_mm);
 
