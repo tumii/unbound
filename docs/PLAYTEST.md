@@ -573,6 +573,10 @@ the expected picture (no dark-red mortar box, no shell at 250 ms, no held box
 in heavy first person) — details and the contact sheet in ISSUES
 "scene_viewer: what the first pictures showed" (j),(k). Developer to judge
 whether the pictures or the expectations are wrong; 139–141 need the game.
+Developer 2026-09-03 played 139–141: boxes render; two defects filed in ISSUES
+("Shot origin is not viewport-relative across armours", "Fired projectile does
+not start at the muzzle while moving"); model-placement/colour/animation
+direction is the developer's backlog draft. 139–141 struck.
 
 137. **Viewer, third person.** `bazel run //tools/scene_viewer -- --out $TMPDIR/w
     --suit heavy --camera front --at 0,250,600 --do switch:4@0,fire@200`:
@@ -583,17 +587,6 @@ whether the pictures or the expectations are wrong; 139–141 need the game.
     body; the shell leaving the chest.
 138. **Viewer, first person.** Same with `--camera first`: the held box sits
     in the lower right of the frame.
-139. **In game.** First person: the held box lower-right; switch slots (1–4):
-    the boxes swap instantly held ↔ back. Third person: the same on your own
-    back. Every suit.
-140. **Muzzle.** Fire every weapon: the round starts at the box's front, not
-    the chest; chaingun tracers begin at the box; the arm's grenade still
-    leaves from the body. Aim straight down on a Heavy: the round still
-    clears your own capsule.
-141. **Remote and 2D.** Two machines: the joiner sees your held box pointing
-    roughly where you move (velocity proxy, not your look — known); your
-    rounds leave it. 2D (X): a rotated rectangle at the hand, small ones
-    behind the capsule.
 
 ## AA. Default configs, wheel bindings, slot keys (PLAN-housekeep-config-files, merged 2026-09-03, not yet playtested)
 

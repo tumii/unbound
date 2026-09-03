@@ -650,6 +650,36 @@ follow-ups below remain.
   not in the game. In the sandbox the viewer cannot run at all (no display
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
+- **Shot origin is not viewport-relative across armours** (developer playtest
+  2026-09-03, PLAYTEST §Z, verbatim: "viewport per armor differs, but
+  apparently attachment point NOT => weapons are barely or not at all visible
+  from heavy armor, hard from medium -> adapt shot spawn position such that it
+  is the same relative to the viewport (this is a gameplay change)"). The held
+  box and the muzzle come from `physics/weapon_pose.hpp` (`muzzlePoint`,
+  `k_held_forward_mm`, Light-exact numbers) and are consumed by
+  `spawnFiredProjectile` (`physics/projectile.hpp` ~420) and the box renderer;
+  the first-person eye per suit is elsewhere (`render/view_cameras`/
+  `camera3d`). The fix is to derive the held pose from the suit's eye/viewport,
+  not from a fixed capsule offset — sim-visible, so the replay fixtures move.
+- **Fired projectile does not start at the muzzle while moving; own fire
+  origin must be authoritative** (developer playtest 2026-09-03, verbatim:
+  "when moving, you can see even as host that the spawning position is not
+  exactly the weapon muzzle, but what the server confirms where the shot
+  started => i thought we had it such that the player firing position is
+  authoritive ... This may also explain why the trails are not starting from
+  the muzzle => revisit shooting net loop regarding this. target is that for
+  every player shooting online with any ping feels like shooting without ping.
+  this means, that a shot may spawn where a model is not (anymore) due to,
+  e.g., knockback a few ms earlier, but that is a price I am willing to pay").
+  Seen as host too, so not only the reconstruction path: check the tick the
+  fire input is applied versus the state `muzzlePoint(state, aim)` is read
+  from (`physics/projectile.hpp` `spawnFiredProjectile`, `physics_world` fire
+  step order), the render-side interpolation of the held box versus the
+  projectile's first rendered position, and for clients STATUS "Client-side
+  projectile prediction" / `client/remote_projectile_reconstructor` (own shots
+  are predicted; the server's confirmed origin must not replace the predicted
+  one). Design intent, developer's words: shooter's advantage, as in hitscan
+  games.
 - **scene_viewer: what the first pictures showed** (orchestrator, 2026-09-03,
   contact sheet sent to the developer; every frame is `light`/`heavy` on
   `flat`, 1280×720): (g) an ImGui "Player Debug / spectating: free fly" panel
