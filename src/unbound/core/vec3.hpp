@@ -72,6 +72,15 @@ constexpr auto dot(Vec3<A> const& a, Vec3<B> const& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+/// Cross product; component type is the multiplied-then-subtracted scalar product of `A`/`B`
+/// (mirroring `dot`'s type composition -- `cross(Vec3<double>, Vec3<double>)` is a plain
+/// `Vec3<double>` direction, `cross(Vec3<double>, Vec3<Length>)` is a `Vec3<Length>`).
+template <typename A, typename B>
+constexpr auto cross(Vec3<A> const& a, Vec3<B> const& b) {
+    return Vec3<decltype(a.y * b.z - a.z * b.y)>{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
+                                                 a.x * b.y - a.y * b.x};
+}
+
 namespace detail {
 // sqrt that works for both plain floating-point and mp-units quantities
 // (the latter halving the dimension, e.g. sqrt(area) -> length).

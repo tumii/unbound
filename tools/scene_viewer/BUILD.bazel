@@ -51,6 +51,7 @@ cc_binary(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "//third_party/sdl3",
+        "@imgui",
     ],
 )
 

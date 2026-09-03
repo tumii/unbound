@@ -13,6 +13,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 
 namespace unbound {
 
@@ -36,19 +37,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
             roundToMm(v.y.numerical_value_in(mm / s)) * (mm / s),
             roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
-
-// Extra clearance beyond the exact tangent point when spawning a
-// projectile just outside the ego's capsule (see
-// capsuleSurfacePointFromCenter in collision.hpp). Without this, the
-// spawn position is mathematically exact (zero gap) but gets rounded to
-// the nearest integer millimeter for storage, which can tip it into a
-// sub-millimeter overlap depending on the firing angle -- and that
-// overlap gets caught as a hit_t~=0 collision on the projectile's very
-// first tick, snapping its position back near the spawn point instead
-// of letting it travel. This is about the gap between two *different*
-// entities' shapes at spawn time, not an intrinsic property of either
-// one, so it lives here rather than as a TestBall/suit accessor.
-constexpr double k_projectile_spawn_clearance_mm = 20.0;
 
 // A just-fired projectile ignores its OWNER agent (the one that fired it)
 // for this long after spawn, so firing back through/around yourself --
@@ -585,19 +573,16 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
 namespace {
 
-// Local cross product for the pellet-pattern basis below: vec3.hpp has no general cross()
-// (dot()/normalized() only), and this is the only place projectile.cpp needs one.
-Vec3<double> crossVec3d(Vec3<double> const& a, Vec3<double> const& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
 // Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
 // aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
 // differing only in which WeaponFiringProperties/ProjectileKind pair drives
 // the launch -- the hand weapon's own lookup for the former, ArmThrow's for
-// the latter (see each caller). `pellet_mix` rotates the aim direction off a
-// right/up basis built from `direction` (a no-op {0,0} mix for every caller but
-// a multi-pellet shotgun round); `damage_percent` is copied onto the returned
+// the latter (see each caller). `pellet_mix` rotates `aim_direction` off a
+// right/up basis into `direction` (a no-op {0,0} mix for every caller but a
+// multi-pellet shotgun round) for the LAUNCH VELOCITY only -- the hand-weapon
+// spawn position below is muzzlePoint(state, aim_direction), the unrotated
+// direction, since every pellet of one shot leaves the same held box's same
+// muzzle. `damage_percent` is copied onto the returned
 // state as-is. `out.id` is deliberately left at its default (0): a fresh,
 // never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
 // counter for it), not something this otherwise-pure function should mint
@@ -652,10 +637,10 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     // `aim_direction`.
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(aim_direction.z) > 0.999;
-    Vec3<double> const right = near_vertical ? Vec3<double>{1.0, 0.0, 0.0}
-                                             : normalized(crossVec3d(aim_direction, world_up));
+    Vec3<double> const right =
+        near_vertical ? Vec3<double>{1.0, 0.0, 0.0} : normalized(cross(aim_direction, world_up));
     Vec3<double> const up =
-        near_vertical ? Vec3<double>{0.0, 1.0, 0.0} : crossVec3d(right, aim_direction);
+        near_vertical ? Vec3<double>{0.0, 1.0, 0.0} : cross(right, aim_direction);
     Vec3<double> const direction =
         (pellet_mix.right_mix == 0.0 && pellet_mix.up_mix == 0.0)
             ? aim_direction
@@ -667,24 +652,26 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
-    // Spawn just clear of the capsule's own surface in the firing
-    // direction, not at its center -- so the projectile doesn't start out
-    // already overlapping (and immediately self-colliding with) the ego.
-    // See k_projectile_spawn_clearance_mm's own comment for why the
-    // clearance margin is baked into the radius passed to the ray cast
-    // rather than applied afterward. A thrown arm item (origin_above_eye) casts from the same
+    // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint), from
+    // `aim_direction` -- NOT the pellet-mixed `direction` above -- so a shotgun's six pellets all
+    // leave the same single muzzle point and only fan out afterward, in their launch velocities;
+    // the box is drawn there in both renderers, so the round visibly leaves it. The arm
+    // (origin_above_eye) is the one exception: it is thrown from the body, not a held box, so it
+    // keeps casting from the capsule's own surface just clear of contact -- see
+    // k_projectile_spawn_clearance_mm's own comment for why the clearance margin is baked into
+    // the radius passed to the ray cast rather than applied afterward. The cast starts from the
     // capsule axis shifted up by this suit's own half-height (ego_height_mm / 2) minus
     // k_arm_throw_eye_inset_mm instead of the true axis, so the shell appears near eye height
-    // rather than at the torso, correctly for whichever suit is throwing; the hand-weapon path is
-    // untouched.
+    // rather than at the torso, correctly for whichever suit is throwing.
     MilliMeterF64 const arm_origin_z_offset = ego_height_mm * 0.5 - k_arm_throw_eye_inset_mm;
-    Vec3<Length> const spawn_axis_offset =
-        origin_above_eye ? Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset}
-                         : Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm};
-    Vec3<Length> const spawn_position = capsuleSurfacePointFromCenter(
-        ego_capsule_bottom + spawn_axis_offset, ego_capsule_top + spawn_axis_offset,
-        ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
-        direction);
+    Vec3<Length> const spawn_position =
+        origin_above_eye
+            ? capsuleSurfacePointFromCenter(
+                  ego_capsule_bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
+                  ego_capsule_top + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
+                  ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm,
+                  direction)
+            : muzzlePoint(state, aim_direction);
 
     ProjectileState out;
     out.spawn_timestamp = state.timestamp;

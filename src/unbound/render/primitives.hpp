@@ -42,6 +42,15 @@
 //   * Closed form: vertices = (rings-1)*segments + 2,
 //                  triangles = 2*segments*(rings-1) (indices = 6*segments*(rings-1)).
 //
+// Box (buildBoxMesh): axis-aligned, centered at the origin, half extents
+//   (half_width_mm along x, half_height_mm along y, half_length_mm along z)
+//   -- the same (x, y, z) = (width, height, length) axis order as
+//   physics/weapon_pose.hpp's WeaponBoxPose, so a caller's (right, up,
+//   forward) basis maps directly onto this mesh's local axes via the
+//   per-instance model matrix. Hard edges: 24 vertices (4 per face, one
+//   un-shared normal each), 12 triangles (36 indices). Any extent <= 0
+//   returns an empty mesh.
+//
 // Winding: counter-clockwise as seen from OUTSIDE the solid (matching
 // terrain_mesh.hpp's CCW-from-above convention for its up-facing patches --
 // "outside" here means from the side the vertex normal points toward). This
@@ -61,5 +70,8 @@ struct MeshData {
                                     int segments);
 
 [[nodiscard]] MeshData buildUvSphere(float radius_mm, int rings, int segments);
+
+[[nodiscard]] MeshData buildBoxMesh(float half_width_mm, float half_height_mm,
+                                    float half_length_mm);
 
 }  // namespace unbound::render3d

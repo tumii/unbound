@@ -58,6 +58,31 @@ using render3d::Vec3;
 }
 [[nodiscard]] Vec3 toRenderVec3d(Vec3d const& v) { return Vec3{v.x, v.y, v.z}; }
 
+// The ego's own weapon-box aim direction: the same (yaw, pitch) -> forward formula as
+// camera3d.hpp's cameraBasis, applied to the shared mouselook state (FrameScene::
+// look_heading_yaw/look_view_pitch) that drives every gameplay camera -- side/chase mode seeds it
+// from the active slice direction (main.cpp), so this is meaningful in every view_mode, not just
+// first/third mouselook.
+[[nodiscard]] unbound::Vec3<double> aimDirFromLook(double look_heading_yaw,
+                                                   double look_view_pitch) {
+    return {std::cos(look_view_pitch) * std::cos(look_heading_yaw),
+            std::cos(look_view_pitch) * std::sin(look_heading_yaw), std::sin(look_view_pitch)};
+}
+
+// A remote agent's own aim/view angles never ride the wire (PlayerState carries no view_yaw/
+// pitch -- only the local player's transient PlayerInputState does), so its held box has no
+// authoritative direction to draw from. Falls back to its horizontal velocity direction (where it
+// is actually heading reads as a reasonable aim proxy for a moving agent) and world +x when
+// nearly stationary -- cosmetic only, never fed back into the sim.
+[[nodiscard]] unbound::Vec3<double> aimDirFromVelocity(PlayerState const& state) {
+    double const vx = static_cast<double>(state.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(state.velocity.y.numerical_value_in(mm / s));
+    double const horizontal_speed_sq = vx * vx + vy * vy;
+    if (horizontal_speed_sq < 1.0) return {1.0, 0.0, 0.0};
+    double const horizontal_speed = std::sqrt(horizontal_speed_sq);
+    return {vx / horizontal_speed, vy / horizontal_speed, 0.0};
+}
+
 class Renderer3d final : public Renderer {
    public:
     Renderer3d(SDL_Window* window, GameMap const& map, int width, int height)
@@ -479,6 +504,8 @@ class Renderer3d final : public Renderer {
                 render::addSkiingGlow(*m_entity, agent.state, effect);
                 render::addThrusterPlume(*m_entity, agent.state, effect);
                 render::addMeleeWedge(*m_entity, agent.state, effect);
+                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
+                                       weaponColor);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
@@ -491,6 +518,14 @@ class Renderer3d final : public Renderer {
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 render::addThrusterPlume(*m_entity, s.ego, player_effect_color);
                 render::addMeleeWedge(*m_entity, s.ego, player_effect_color);
+            }
+            // The ego's own held/holstered boxes draw in every view mode, including first person
+            // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
+            // unlike the capsule body above, which the first-person view hides.
+            if (s.ego_has_body && !spawn_preview) {
+                render::addWeaponBoxes(*m_entity, s.ego,
+                                       aimDirFromLook(s.look_heading_yaw, s.look_view_pitch),
+                                       weaponColor);
             }
 
             // Countdown ghost shells: the ego's own during its countdown, plus

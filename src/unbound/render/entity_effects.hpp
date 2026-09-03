@@ -31,6 +31,21 @@ void addThrusterPlume(unbound::render3d::EntityRenderer& entity_renderer,
 void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
+/// \brief The equipped weapon's held box plus one holstered box per occupied non-current
+///   inventory slot (PLAN-weapon-models.md's Phase B): poses from
+///   `physics/weapon_pose.hpp`'s `heldWeaponPose`/`holsteredWeaponPose`. `aim_dir` drives both the
+///   held box's orientation and the holstered boxes' yaw (`holsteredWeaponPose` reads only its
+///   horizontal component) -- the caller supplies it (the ego's own input-derived aim for itself;
+///   a remote agent has no authoritative aim direction on the wire, so the call site derives a
+///   presentation-only proxy, see renderer3d_impl.cpp). `color_for_weapon` resolves each box's
+///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays decoupled
+///   from the colour palette, same as `effect_color` above being a parameter rather than a lookup
+///   here). A slot holding `WeaponType::k_none` (including the current slot, drawn as the held box
+///   instead) draws nothing.
+void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    SDL_FColor (*color_for_weapon)(unbound::WeaponType));
+
 }  // namespace unbound::render
 
 #endif  // UNBOUND_APP_ENTITY_EFFECTS_HPP
