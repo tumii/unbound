@@ -264,4 +264,63 @@ MeshData buildBoxMesh(float half_width_mm, float half_height_mm, float half_leng
     return mesh;
 }
 
+MeshData buildCone(float base_radius_mm, float height_mm, int segments) {
+    MeshData mesh;
+    if (base_radius_mm <= 0.0f || height_mm <= 0.0f || segments < 3) {
+        return mesh;
+    }
+
+    double const r = base_radius_mm;
+    double const h = height_mm;
+
+    mesh.vertices.reserve(static_cast<std::size_t>(segments) * 6);
+    mesh.indices.reserve(static_cast<std::size_t>(segments) * 6);
+
+    for (int j = 0; j < segments; ++j) {
+        double const phi0 = static_cast<double>(j) * (2.0 * k_pi) / segments;
+        double const phi1 = static_cast<double>((j + 1) % segments) * (2.0 * k_pi) / segments;
+        double const x0 = r * std::cos(phi0);
+        double const y0 = r * std::sin(phi0);
+        double const x1 = r * std::cos(phi1);
+        double const y1 = r * std::sin(phi1);
+
+        // Lateral face (apex, base[j], base[j+1]): the flat normal is cross(base[j] - apex,
+        // base[j+1] - apex), which for increasing phi is a positive multiple of the cone's own
+        // outward slant normal normalize(cos phi, sin phi, r/h) -- this vertex order is therefore
+        // already CCW-outward, no reversal needed.
+        double const ax = x0, ay = y0, az = -h;
+        double const bx = x1, by = y1, bz = -h;
+        double nx = ay * bz - az * by;
+        double ny = az * bx - ax * bz;
+        double nz = ax * by - ay * bx;
+        double const nlen = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (nlen > 1e-12) {
+            nx /= nlen;
+            ny /= nlen;
+            nz /= nlen;
+        }
+
+        std::uint32_t const side_base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back(makeVertex(0.0, 0.0, h, nx, ny, nz));
+        mesh.vertices.push_back(makeVertex(x0, y0, 0.0, nx, ny, nz));
+        mesh.vertices.push_back(makeVertex(x1, y1, 0.0, nx, ny, nz));
+        mesh.indices.push_back(side_base);
+        mesh.indices.push_back(side_base + 1);
+        mesh.indices.push_back(side_base + 2);
+
+        // Base cap (center, base[j+1], base[j]): the reversed sweep direction relative to the
+        // lateral face above flips the flat normal to point straight down (0, 0, -1), the cap's
+        // own outward direction.
+        std::uint32_t const cap_base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back(makeVertex(0.0, 0.0, 0.0, 0.0, 0.0, -1.0));
+        mesh.vertices.push_back(makeVertex(x1, y1, 0.0, 0.0, 0.0, -1.0));
+        mesh.vertices.push_back(makeVertex(x0, y0, 0.0, 0.0, 0.0, -1.0));
+        mesh.indices.push_back(cap_base);
+        mesh.indices.push_back(cap_base + 1);
+        mesh.indices.push_back(cap_base + 2);
+    }
+
+    return mesh;
+}
+
 }  // namespace unbound::render3d

@@ -7,7 +7,7 @@
 #include "src/unbound/render/visuals.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
-// translucent shield shell, the skiing bottom-cap glow, the thruster plume, and
+// translucent shield shell, the skiing bottom-cap glow, the modelled thrusters, and
 // the projectile tracer streak. 3D-only knobs (values shared with the 2D path
 // live in render/visuals.hpp, referenced here). Data leaf, apart from the
 // submission code in entity_effects.cpp / main.cpp.
@@ -37,21 +37,47 @@ constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled abo
 // capsule's bottom cap, in the agent's effect color, drawn only while skiing.
 constexpr double k_skiing_glow_inflate_scale = 1.02;  // just past the capsule surface
 
-// Thruster plume: exhaust cone opposite the thrust vector, emitted only while
-// jetting -- instantaneous per-frame geometry, starting in the capsule's lower
-// half. Deliberately the brightest thing on an agent.
-constexpr int k_thruster_plume_sphere_count = 6;
-constexpr double k_thruster_plume_length_mm = 1500.0;
-constexpr double k_thruster_plume_start_radius_mm = 160.0;
-constexpr double k_thruster_plume_end_radius_mm = 50.0;
-constexpr float k_thruster_plume_start_alpha = 0.95f;
-constexpr float k_thruster_plume_end_alpha = 0.25f;
-// Fraction of the feet-to-center height where the plume originates -- the
-// capsule's lower half, not the exact center.
-constexpr double k_thruster_plume_origin_height_fraction = 0.5;
-// Below this thrust magnitude the direction is unreliable; fall back to
-// straight down (the common case is thrusting up).
-constexpr double k_thruster_plume_min_thrust_mm_per_s2 = 1.0;
+// Modelled thrusters (PLAN-jetpack-blast.md Phase B): bodies + glowing outlets (always), cone
+// flames while jetting, a dash flash, and a backfire sphere from the shared ground-effect
+// clearance cast (world/jet_clearance.hpp, physics/jet_ground_effect.hpp) -- instantaneous
+// per-frame geometry, like the plume it replaced. Deliberately the brightest thing on an agent.
+
+// Below this thrust magnitude the direction is unreliable; fall back to straight up (the common
+// case is thrusting up) -- same threshold and fallback direction the old plume used (inverted,
+// since this names the thrust direction rather than the exhaust one).
+constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
+
+// Thruster body sphere: the suit's own body colour, darkened by this scale (30% darker).
+constexpr double k_thruster_body_darken_scale = 0.7;
+
+// Outlet ("cut") sphere: radius and along-exhaust offset, both in fractions of the thruster body
+// sphere's own radius.
+constexpr double k_thruster_outlet_radius_scale = 0.7;
+constexpr double k_thruster_outlet_offset_scale = 0.55;
+constexpr float k_thruster_outlet_idle_alpha = 0.35f;
+// Lerp-toward-white fraction for a firing outlet's opaque colour.
+constexpr float k_thruster_outlet_firing_whiten = 0.4f;
+
+// Flame cones: apex distance and base radius are absolute mm (draft: "3m" cones); the base's
+// along-exhaust offset and (for a multi-flame thruster) ring radius are fractions of the
+// thruster body sphere's own radius.
+constexpr double k_thruster_flame_length_mm = 3000.0;
+constexpr double k_thruster_flame_base_radius_mm = 70.0;
+constexpr double k_thruster_flame_base_offset_scale = 0.9;
+constexpr double k_thruster_flame_ring_radius_scale = 0.45;
+constexpr float k_thruster_flame_alpha = 0.55f;
+
+// Dash flash (PlayerState::dash_flash_ticks > 0): a firing flame turns fully opaque, lerps toward
+// white by this fraction, and its base radius scales up.
+constexpr float k_thruster_dash_flame_alpha = 1.0f;
+constexpr float k_thruster_dash_whiten = 0.6f;
+constexpr double k_thruster_dash_base_radius_scale = 1.5;
+
+// Backfire sphere: max radius at zero clearance distance (draft: "3m radius on zero distance, 0
+// radius on 3m distance"), and the minimum radius still worth drawing.
+constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
+constexpr double k_thruster_backfire_min_radius_mm = 50.0;
+constexpr float k_thruster_backfire_alpha = 0.18f;
 
 // Melee wedge: a fan of translucent spheres along the swing's arc (apex + outer edge), drawn only
 // while PlayerState::melee_swing_remaining_ns > 0, fading out over the swing.

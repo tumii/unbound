@@ -729,7 +729,32 @@ cc_test(
     ],
 )
 
-# 3D entity-pass per-agent effects (skiing glow, thruster plume).
+# Per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase B): pure
+# data plus thrusterFires. Standard-library only -- no SDL, no GPU -- exercised entirely by gtest.
+cc_library(
+    name = "thruster_layout",
+    srcs = ["thruster_layout.cpp"],
+    hdrs = ["thruster_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "thruster_layout_test",
+    srcs = ["thruster_layout_test.cc"],
+    deps = [
+        ":thruster_layout",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee wedge, weapon boxes).
 cc_library(
     name = "entity_effects",
     visibility = ["//visibility:public"],
@@ -740,7 +765,10 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":suit_render",
+        ":thruster_layout",
         "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
         "//third_party/sdl3",
     ],
 )

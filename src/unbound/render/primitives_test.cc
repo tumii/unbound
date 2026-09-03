@@ -283,5 +283,87 @@ TEST(BuildBoxMeshTest, InvalidExtentsReturnEmptyMesh) {
     EXPECT_TRUE(buildBoxMesh(-1.0f, 70.0f, 200.0f).vertices.empty());
 }
 
+// --- Cone (PLAN-jetpack-blast.md Phase B: thruster flames / addOrientedCone) ---
+
+TEST(BuildConeTest, VertexAndIndexCountsMatchClosedForm) {
+    constexpr int k_segments = 10;
+    MeshData const mesh = buildCone(500.0f, 1000.0f, k_segments);
+
+    EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>(6 * k_segments));
+    EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(6 * k_segments));
+}
+
+TEST(BuildConeTest, ApexSitsAtOriginPlusHeightAlongZ) {
+    constexpr float k_height = 1000.0f;
+    MeshData const mesh = buildCone(500.0f, k_height, 10);
+
+    bool found_apex = false;
+    for (TerrainVertex const& v : mesh.vertices) {
+        if (std::abs(v.position[2] - k_height) < 1e-3) {
+            EXPECT_NEAR(v.position[0], 0.0f, 1e-4);
+            EXPECT_NEAR(v.position[1], 0.0f, 1e-4);
+            found_apex = true;
+        }
+    }
+    EXPECT_TRUE(found_apex);
+}
+
+TEST(BuildConeTest, BaseRimVerticesAtExactRadiusFromAxisAtZZero) {
+    constexpr float k_radius = 500.0f;
+    MeshData const mesh = buildCone(k_radius, 1000.0f, 10);
+
+    int rim_checked = 0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        if (std::abs(v.position[2]) > 1e-3) continue;
+        double const horiz = std::sqrt(static_cast<double>(v.position[0]) * v.position[0] +
+                                       static_cast<double>(v.position[1]) * v.position[1]);
+        if (horiz < 1e-3) continue;  // the base cap's own center vertex, not a rim vertex
+        EXPECT_NEAR(horiz, k_radius, 1e-3);
+        ++rim_checked;
+    }
+    EXPECT_GT(rim_checked, 0);
+}
+
+// "the reversed vertex order on the cap is what flips its flat normal to
+// point outward (-z) instead of into the solid" -- a base-cap triangle is
+// identified geometrically (all three vertices at z == 0), independent of
+// where in the buffer it falls.
+TEST(BuildConeTest, BaseCapTriangleNormalsPointAwayFromTheApex) {
+    constexpr int k_segments = 10;
+    MeshData const mesh = buildCone(500.0f, 1000.0f, k_segments);
+
+    int cap_triangles_found = 0;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        std::array<std::uint32_t, 3> const idx{mesh.indices[t], mesh.indices[t + 1],
+                                               mesh.indices[t + 2]};
+        bool all_at_base = true;
+        for (std::uint32_t i : idx) all_at_base &= std::abs(mesh.vertices[i].position[2]) < 1e-3;
+        if (!all_at_base) continue;
+
+        for (std::uint32_t i : idx) EXPECT_LT(mesh.vertices[i].normal[2], 0.0f);
+        ++cap_triangles_found;
+    }
+    // Closed form: exactly `segments` base-cap triangles.
+    EXPECT_EQ(cap_triangles_found, k_segments);
+}
+
+TEST(BuildConeTest, NormalsUnitLengthAndWindingIsOutward) {
+    MeshData const mesh = buildCone(500.0f, 1000.0f, 10);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+TEST(BuildConeTest, NoOrphanOrOutOfRangeIndices) {
+    MeshData const mesh = buildCone(500.0f, 1000.0f, 10);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildConeTest, InvalidParamsReturnEmptyMesh) {
+    EXPECT_TRUE(buildCone(0.0f, 1000.0f, 10).vertices.empty());
+    EXPECT_TRUE(buildCone(-1.0f, 1000.0f, 10).vertices.empty());
+    EXPECT_TRUE(buildCone(500.0f, 0.0f, 10).vertices.empty());
+    EXPECT_TRUE(buildCone(500.0f, -1.0f, 10).vertices.empty());
+    EXPECT_TRUE(buildCone(500.0f, 1000.0f, 2).vertices.empty());
+}
+
 }  // namespace
 }  // namespace unbound::render3d
