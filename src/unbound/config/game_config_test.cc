@@ -28,7 +28,7 @@ namespace {
 bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
-        "none", "Pistol", "Shotgun", "Chaingun S", "Disc Launcher S", "Disc Launcher M", "Mortar"};
+        "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);

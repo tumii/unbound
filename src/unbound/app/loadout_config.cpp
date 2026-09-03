@@ -86,15 +86,11 @@ SuitType suitFromConfigName(std::string_view name) {
     return SuitType::k_light;
 }
 
-std::string weaponConfigName(WeaponType weapon) {
-    if (weapon == WeaponType::k_none) return "none";
-    return std::string(weaponSpec(weapon).name);
-}
+std::string weaponConfigName(WeaponType weapon) { return std::string(weaponConfigToken(weapon)); }
 
 WeaponType weaponFromConfigName(std::string_view name) {
-    if (name == "none") return WeaponType::k_none;
     for (WeaponSpec const& row : k_weapon_table) {
-        if (row.name == name) return row.type;
+        if (weaponConfigToken(row.type) == name) return row.type;
     }
     return WeaponType::k_none;
 }
@@ -122,7 +118,7 @@ void installLoadoutChoices() {
                 continue;
             }
             if (weaponCategoryFitsInventoryCategory(row.slot, categoryOfSlot(k_weapon_slots[s]))) {
-                choices.push_back(row.name);
+                choices.push_back(weaponConfigToken(row.type));
             }
         }
         for (int i = 1; i <= 9; ++i) {
