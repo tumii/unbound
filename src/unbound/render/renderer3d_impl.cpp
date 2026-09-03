@@ -223,7 +223,8 @@ class Renderer3d final : public Renderer {
         SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
-        render::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
+        double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
+        render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
                                         m_third_distance, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos,
                                         render::firstPersonEyeHeightMm(anchor_suit),
@@ -249,7 +250,7 @@ class Renderer3d final : public Renderer {
         updateTrails(s);
 
         // --- ImGui HUD overlays (composited over the world below) ---
-        drawPlayerDebugPanel(hud);
+        if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): the same
         // conditions status bars/weapons/the speed bar and the crosshair used to draw under
         // individually, before they became layout elements. aim_hud is the crosshair's own gate
