@@ -18,7 +18,7 @@ namespace unbound::render {
 // Positions the gameplay chase camera from the ego's position and the active
 // slice. Called directly each frame (no smoothing), so it always tracks the ego
 // exactly and needs no respawn snap. `dolly_distance_mm` is the wheel-controlled
-// perpendicular offset. `map` resolves a spring arm (render3d/camera_arm.hpp)
+// perpendicular offset. `map` resolves a spring arm (render/camera_arm.hpp)
 // that shortens the offset toward the ego when solid volume (terrain, a slab,
 // a cave wall) blocks the line of sight -- see view_tuning.hpp's
 // k_camera_arm_* constants and ISSUES.md "Third-person / chase camera clips

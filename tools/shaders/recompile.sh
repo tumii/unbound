@@ -1,11 +1,11 @@
 #!/bin/sh
-# Regenerates the checked-in .spv files under src/unbound/render3d/shaders
+# Regenerates the checked-in .spv files under src/unbound/render/shaders
 # from their .vert/.frag sources. Run this after editing any GLSL shader --
 # the Bazel build never compiles GLSL itself; it only embeds the committed
 # .spv as a C++ header (see tools/shaders/shader.bzl).
 #
 # usage: tools/shaders/recompile.sh [--check]
-#   (no flag)  recompiles every .vert/.frag under src/unbound/render3d/shaders
+#   (no flag)  recompiles every .vert/.frag under src/unbound/render/shaders
 #              to <src>.spv with glslc
 #   --check    compiles to a temp dir under ${TMPDIR:-/tmp} and cmp's against
 #              the checked-in .spv; exits 1 and names the stale file(s)
@@ -14,7 +14,7 @@
 set -eu
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
-shader_dir="$repo_root/src/unbound/render3d/shaders"
+shader_dir="$repo_root/src/unbound/render/shaders"
 
 if ! command -v glslc >/dev/null 2>&1; then
     echo "recompile.sh: glslc not found on PATH" >&2

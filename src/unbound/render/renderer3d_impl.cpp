@@ -494,7 +494,7 @@ class Renderer3d final : public Renderer {
             // every peer mid-countdown (their broadcast spawning flag). Each
             // encloses a translucent preview capsule -- there is no live body
             // in the world yet -- sized/centered from that agent's OWN suit
-            // (app/suit_render.hpp), never a fixed guess (ISSUES.md "Spawn
+            // (render/suit_render.hpp), never a fixed guess (ISSUES.md "Spawn
             // sphere must ENCLOSE the capsule, not sit next to it").
             if (spawn_preview) {
                 int const suit_index = render::suitMeshIndex(s.ego.suit_type);

@@ -8,7 +8,7 @@
 // must ENCLOSE the capsule, not sit next to it"): the radius/center must come
 // from the suit's own capsule table, never a hardcoded number. These tests
 // exercise that arithmetic directly -- no GPU device involved, same pattern
-// as render3d/terrain_renderer_test.cc's pure free-function tests.
+// as render/terrain_renderer_test.cc's pure free-function tests.
 
 namespace unbound::render {
 namespace {
