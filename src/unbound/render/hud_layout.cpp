@@ -565,6 +565,7 @@ std::array<std::string, 64> defaultHudLines() {
     HudElement crosshair_left;
     crosshair_left.type = HudElementType::k_line;
     crosshair_left.anchor = HudAnchor::k_center;
+    crosshair_left.pivot = HudAnchor::k_center;
     crosshair_left.from_x = -k_outer;
     crosshair_left.from_y = 0.0f;
     crosshair_left.to_x = -k_gap;
