@@ -11,6 +11,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
@@ -1494,6 +1495,124 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
         EXPECT_GT(cos_to_centre, std::cos(10.0 * std::numbers::pi / 180.0))
             << "pellet " << pellet_index << " strayed more than 10 degrees from the centre pellet";
     }
+}
+
+// --- spawnFiredProjectile: spawns at the held box's muzzle (PLAN-weapon-models.md's Phase B). ---
+
+// The capsule center spawnFiredProjectile's own doc comment derives the aim direction from
+// (feet + half the suit's own height) -- shared by the tests below so each computes its own
+// expectation the same way projectile.cpp does.
+Vec3<Length> capsuleCenterOf(PlayerState const& state, MilliMeterF64 suit_height_mm) {
+    return Vec3<Length>{state.position.x, state.position.y,
+                        state.position.z + suit_height_mm * 0.5};
+}
+
+// Doc contract (projectile.hpp's spawnFiredProjectile / physics/weapon_pose.hpp's muzzlePoint):
+// a fired round's spawn position is the held box's muzzle for every weapon but the arm.
+TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_disc_launcher_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<double> const dir = normalized(aim_target - capsule_center);
+    Vec3<Length> const expected_muzzle = muzzlePoint(state, dir);
+
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.x)),
+                expected_muzzle.x.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.y)),
+                expected_muzzle.y.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.z)),
+                expected_muzzle.z.numerical_value_in(mm), 1.0);
+}
+
+// Doc contract: only the spawn POINT moved to the muzzle -- the aim direction itself is still
+// normalize(aim_target - capsule center), so where you aim is still where the round goes.
+TEST(SpawnFiredProjectileTest, LaunchDirectionStillEqualsNormalizedAimTargetMinusCapsuleCentre) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{20'000 * mm, -4'000 * mm, 1'000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<double> const expected_dir = normalized(aim_target - capsule_center);
+
+    Vec3<double> const launch_dir =
+        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity});
+    EXPECT_NEAR(launch_dir.x, expected_dir.x, 1e-6);
+    EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-6);
+    EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-6);
+}
+
+// Doc contract: a shotgun's pellets spawn at their OWN per-pellet muzzle -- pellet_index > 0
+// rotates the aim direction before deriving both the launch velocity AND the spawn position, so
+// each pellet's own launch direction (read off its velocity) predicts its own spawn point.
+TEST(SpawnFiredProjectileTest, ShotgunPelletsEachSpawnAtTheirOwnPerPelletMuzzle) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+
+    std::uint8_t const pellets = weaponSpec(WeaponType::k_shotgun).pellets;
+    ASSERT_EQ(pellets, 6);
+    for (std::size_t pellet_index = 0; pellet_index < pellets; ++pellet_index) {
+        ProjectileState const pellet =
+            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+
+        Vec3<double> const dir =
+            normalized(Vec3<Speed>{pellet.velocity} - Vec3<Speed>{state.velocity});
+        Vec3<Length> const expected_muzzle = muzzlePoint(state, dir);
+
+        EXPECT_NEAR(static_cast<double>(toMillimeters(pellet.position.x)),
+                    expected_muzzle.x.numerical_value_in(mm), 1.0)
+            << "pellet " << pellet_index;
+        EXPECT_NEAR(static_cast<double>(toMillimeters(pellet.position.y)),
+                    expected_muzzle.y.numerical_value_in(mm), 1.0)
+            << "pellet " << pellet_index;
+        EXPECT_NEAR(static_cast<double>(toMillimeters(pellet.position.z)),
+                    expected_muzzle.z.numerical_value_in(mm), 1.0)
+            << "pellet " << pellet_index;
+    }
+}
+
+// spawnFiredProjectile is a pure function of (state, input, suit, constraint, pellet_index): the
+// same arguments must reproduce the identical spawn position every call -- the property replay/
+// rollback netcode depends on (see replay_test.cc's own determinism tests at the stepWorld level).
+TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_disc_launcher_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
+
+    ProjectileState const a = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ProjectileState const b = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
+    EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
+    EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
 }
 
 TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {

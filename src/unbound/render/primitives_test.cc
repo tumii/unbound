@@ -229,5 +229,59 @@ TEST(BuildUvSphereTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildUvSphere(100.0f, 6, 2).vertices.empty());
 }
 
+// --- Box (weapon models, PLAN-weapon-models.md's Phase B) ----------------
+
+TEST(BuildBoxMeshTest, VertexAndIndexCountsMatchClosedForm) {
+    MeshData const mesh = buildBoxMesh(60.0f, 70.0f, 200.0f);
+
+    // 24 vertices (4 per face, one un-shared normal each), 12 triangles.
+    EXPECT_EQ(mesh.vertices.size(), 24u);
+    EXPECT_EQ(mesh.indices.size(), 36u);
+}
+
+TEST(BuildBoxMeshTest, EveryVertexSitsAtOneOfTheEightCornersOfTheHalfExtentBox) {
+    constexpr float k_half_width = 60.0f;
+    constexpr float k_half_height = 70.0f;
+    constexpr float k_half_length = 200.0f;
+    MeshData const mesh = buildBoxMesh(k_half_width, k_half_height, k_half_length);
+
+    for (TerrainVertex const& v : mesh.vertices) {
+        EXPECT_NEAR(std::abs(v.position[0]), k_half_width, 1e-3);
+        EXPECT_NEAR(std::abs(v.position[1]), k_half_height, 1e-3);
+        EXPECT_NEAR(std::abs(v.position[2]), k_half_length, 1e-3);
+    }
+}
+
+TEST(BuildBoxMeshTest, NormalsAreUnitLengthAxisAlignedAndWindingIsOutward) {
+    MeshData const mesh = buildBoxMesh(60.0f, 70.0f, 200.0f);
+    expectNormalsUnitAndWindingOutward(mesh);
+
+    // A box's face normals are exactly axis-aligned (one component +-1, the
+    // other two exactly 0), unlike the capsule/sphere's continuously-varying
+    // normals.
+    for (TerrainVertex const& v : mesh.vertices) {
+        int near_unit_components = 0;
+        for (float component : v.normal) {
+            if (std::abs(std::abs(component) - 1.0f) < 1e-5f)
+                ++near_unit_components;
+            else
+                EXPECT_NEAR(component, 0.0f, 1e-5f);
+        }
+        EXPECT_EQ(near_unit_components, 1);
+    }
+}
+
+TEST(BuildBoxMeshTest, NoOrphanOrOutOfRangeIndices) {
+    MeshData const mesh = buildBoxMesh(60.0f, 70.0f, 200.0f);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildBoxMeshTest, InvalidExtentsReturnEmptyMesh) {
+    EXPECT_TRUE(buildBoxMesh(0.0f, 70.0f, 200.0f).vertices.empty());
+    EXPECT_TRUE(buildBoxMesh(60.0f, 0.0f, 200.0f).vertices.empty());
+    EXPECT_TRUE(buildBoxMesh(60.0f, 70.0f, 0.0f).vertices.empty());
+    EXPECT_TRUE(buildBoxMesh(-1.0f, 70.0f, 200.0f).vertices.empty());
+}
+
 }  // namespace
 }  // namespace unbound::render3d

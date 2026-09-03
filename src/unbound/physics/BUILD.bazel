@@ -155,6 +155,17 @@ cc_test(
 )
 
 cc_test(
+    name = "weapon_pose_test",
+    srcs = ["weapon_pose_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [
