@@ -218,7 +218,7 @@ TEST(ResolveBotTeamTest, OutOfRangeTeamResolvesToTeamless) {
 // (which would otherwise shove a spectator into the respawn picker forever)
 // and its camera fallback on exactly that pair. A funnel step still owed is
 // bodiless too, but tagged k_owed instead -- the OTHER case the app must never
-// confuse with a deliberate watch (see app/join_flow.hpp's usesSpectatorCameras).
+// confuse with a deliberate watch (see ui/join_flow.hpp's usesSpectatorCameras).
 TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     GameMap const map = makeFlatMap();
     WorldState world;
@@ -234,10 +234,10 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
 
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+                 &explosion_buffer, Vec3i{}, ui::BodilessKind::k_watching);
     LocalPlayerView const spectator = state_buffer.read();
     EXPECT_FALSE(spectator.has_body);
-    EXPECT_EQ(spectator.bodiless_kind, app::BodilessKind::k_watching);
+    EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
     EXPECT_EQ(spectator.state.armor, 0);
     EXPECT_EQ(bots_buffer.read().size(), 1u) << "everyone else is still published";
 
@@ -247,7 +247,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
                  &explosion_buffer);
     LocalPlayerView const dead = state_buffer.read();
     EXPECT_FALSE(dead.has_body);
-    EXPECT_EQ(dead.bodiless_kind, app::BodilessKind::k_owed);
+    EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
 
     // And a live ego has a body, whatever kind was passed. world.tick is
     // pushed nonzero here (was 0 above) and the spawned agent's timestamp is
@@ -259,7 +259,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     live.timestamp = world.tick;
     world.agents.push_back(live);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+                 &explosion_buffer, Vec3i{}, ui::BodilessKind::k_watching);
     LocalPlayerView const alive = state_buffer.read();
     EXPECT_TRUE(alive.has_body);
     // The embodied no-op guarantee: main.cpp switches scene.snapshot_ns from
@@ -285,14 +285,14 @@ TEST(PublishWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
 
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+                 &explosion_buffer, Vec3i{}, ui::BodilessKind::k_watching);
     LocalPlayerView const first = state_buffer.read();
     EXPECT_FALSE(first.has_body);
     EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
 
     world.tick = tickFromNanos(2'000'000'000);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, Vec3i{}, app::BodilessKind::k_watching);
+                 &explosion_buffer, Vec3i{}, ui::BodilessKind::k_watching);
     LocalPlayerView const second = state_buffer.read();
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));

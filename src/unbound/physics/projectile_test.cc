@@ -1012,6 +1012,84 @@ TEST(MortarShellTest, MatchesChosenConstants) {
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
 // own accessors, for every ProjectileKind. ---
 
+// Test contract (PLAN-housekeep-architecture): physicsPropertiesForProjectile
+// is required to be constexpr-evaluable -- a static_assert on one kind. If
+// this stopped compiling, the table (or the accessor) quietly stopped being a
+// real constexpr constant, which is the whole point of the projectile_properties.hpp
+// split (a neutral consumer that only reads these two lookups must not pull in
+// object code, per that header's own doc comment).
+static_assert(physicsPropertiesForProjectile(ProjectileKind::k_test_ball).mass == 5.0 * kg);
+static_assert(yieldPropertiesForProjectile(ProjectileKind::k_disc).has_explosion);
+
+// Test contract (PLAN-housekeep-architecture): "for every ProjectileKind, the
+// table's row equals the value the entity class reported before the move" --
+// every field, every kind, not just the spot checks below. Pinned against the
+// same CRTP accessors MatchesChosenConstants above already pins, so this is a
+// property of the *pairing*, not a second set of invented numbers.
+TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryKind) {
+    auto const expect_matches = [](ProjectileKind kind, MilliMeterF64 radius_mm, KilogramF64 mass,
+                                   double restitution, PerMilliMeterF64 air_drag_coeff) {
+        ProjectilePhysicsProperties const props = physicsPropertiesForProjectile(kind);
+        EXPECT_EQ(props.radius_mm, radius_mm) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.mass, mass) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.restitution, restitution) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.air_drag_coeff, air_drag_coeff) << "kind " << static_cast<int>(kind);
+    };
+    expect_matches(ProjectileKind::k_test_ball, TestBall::collisionVolume().radius_mm,
+                   TestBall::mass(), TestBall::restitution(), TestBall::airDragCoeff());
+    expect_matches(ProjectileKind::k_chaingun_round, ChaingunRound::collisionVolume().radius_mm,
+                   ChaingunRound::mass(), ChaingunRound::restitution(),
+                   ChaingunRound::airDragCoeff());
+    expect_matches(ProjectileKind::k_disc, DiscProjectile::collisionVolume().radius_mm,
+                   DiscProjectile::mass(), DiscProjectile::restitution(),
+                   DiscProjectile::airDragCoeff());
+    expect_matches(ProjectileKind::k_grenade, GrenadeProjectile::collisionVolume().radius_mm,
+                   GrenadeProjectile::mass(), GrenadeProjectile::restitution(),
+                   GrenadeProjectile::airDragCoeff());
+    expect_matches(ProjectileKind::k_mortar, MortarShell::collisionVolume().radius_mm,
+                   MortarShell::mass(), MortarShell::restitution(), MortarShell::airDragCoeff());
+
+    // affected_by_gravity has no CRTP accessor of its own (it's read directly
+    // by stepProjectile) -- pinned here against the one other place this
+    // project documents it: projectile_properties.hpp's own struct comment
+    // ("Discs self-propel on a flat trajectory ... the one kind that ignores
+    // gravity"); DiscIgnoresGravityBallisticKindsDrop above exercises the
+    // behavior this flag drives.
+    EXPECT_FALSE(physicsPropertiesForProjectile(ProjectileKind::k_disc).affected_by_gravity);
+    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_test_ball).affected_by_gravity);
+    EXPECT_TRUE(
+        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).affected_by_gravity);
+    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_grenade).affected_by_gravity);
+    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_mortar).affected_by_gravity);
+}
+
+TEST(YieldPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryExplodingKind) {
+    auto const expect_matches = [](ProjectileKind kind, NanosecondI64 lifetime,
+                                   bool bounces_on_impact) {
+        ProjectileYieldProperties const props = yieldPropertiesForProjectile(kind);
+        EXPECT_EQ(props.lifetime, lifetime) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.bounces_on_impact, bounces_on_impact) << "kind " << static_cast<int>(kind);
+    };
+    expect_matches(ProjectileKind::k_test_ball, TestBall::lifetime(), TestBall::bouncesOnImpact());
+    expect_matches(ProjectileKind::k_chaingun_round, ChaingunRound::lifetime(),
+                   ChaingunRound::bouncesOnImpact());
+    expect_matches(ProjectileKind::k_disc, DiscProjectile::lifetime(),
+                   DiscProjectile::bouncesOnImpact());
+    expect_matches(ProjectileKind::k_grenade, GrenadeProjectile::lifetime(),
+                   GrenadeProjectile::bouncesOnImpact());
+    expect_matches(ProjectileKind::k_mortar, MortarShell::lifetime(),
+                   MortarShell::bouncesOnImpact());
+
+    // The non-exploding kinds' yield fields (has_explosion already covered by
+    // NonExplodingKindsReportNoExplosion above) -- radius/impulse/damage stay
+    // at the struct's zero default for k_test_ball/k_chaingun_round, per
+    // projectile_properties.hpp's own table comment.
+    EXPECT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_test_ball).explosion_radius_mm,
+              0.0 * mm);
+    EXPECT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).explosion_radius_mm,
+              0.0 * mm);
+}
+
 TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     ProjectilePhysicsProperties const ball_props =
         physicsPropertiesForProjectile(ProjectileKind::k_test_ball);

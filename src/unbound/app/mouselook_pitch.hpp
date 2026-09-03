@@ -2,8 +2,8 @@
 
 #include <algorithm>
 
-#include "src/unbound/app/view_tuning.hpp"
-#include "src/unbound/render_api/renderer.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 
 // The shared third/first-person mouselook pitch clamp: pure data/algorithm
 // leaf so the shell (main.cpp, which must not name a concrete renderer's
@@ -19,12 +19,12 @@ namespace unbound::app {
 [[nodiscard]] inline double pitchLimitForView(unbound::ViewMode view_mode) {
     switch (view_mode) {
         case unbound::ViewMode::k_first:
-            return k_first_pitch_limit;
+            return render::k_first_pitch_limit;
         case unbound::ViewMode::k_third:
         case unbound::ViewMode::k_side:
-            return k_third_pitch_limit;
+            return render::k_third_pitch_limit;
     }
-    return k_third_pitch_limit;  // unreachable; keeps the switch exhaustive
+    return render::k_third_pitch_limit;  // unreachable; keeps the switch exhaustive
 }
 
 // Clamps `pitch` to the bound for `view_mode`. Used both for the live

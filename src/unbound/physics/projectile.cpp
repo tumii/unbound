@@ -98,81 +98,10 @@ KilogramF64 massForSuitType(SuitType suit_type) {
 
 }  // namespace
 
-ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind) {
-    switch (kind) {
-        case ProjectileKind::k_test_ball: {
-            TestBall const ball;
-            return {ball.collisionVolume().radius_mm, ball.mass(), ball.restitution(),
-                    ball.airDragCoeff(), ball.affectedByGravity()};
-        }
-        case ProjectileKind::k_chaingun_round: {
-            ChaingunRound const round;
-            return {round.collisionVolume().radius_mm, round.mass(), round.restitution(),
-                    round.airDragCoeff(), round.affectedByGravity()};
-        }
-        case ProjectileKind::k_disc: {
-            DiscProjectile const disc;
-            return {disc.collisionVolume().radius_mm, disc.mass(), disc.restitution(),
-                    disc.airDragCoeff(), disc.affectedByGravity()};
-        }
-        case ProjectileKind::k_grenade: {
-            GrenadeProjectile const grenade;
-            return {grenade.collisionVolume().radius_mm, grenade.mass(), grenade.restitution(),
-                    grenade.airDragCoeff(), grenade.affectedByGravity()};
-        }
-        case ProjectileKind::k_mortar: {
-            MortarShell const mortar;
-            return {mortar.collisionVolume().radius_mm, mortar.mass(), mortar.restitution(),
-                    mortar.airDragCoeff(), mortar.affectedByGravity()};
-        }
-    }
-    return physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
-}
-
-ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind) {
-    switch (kind) {
-        case ProjectileKind::k_test_ball: {
-            TestBall const ball;
-            return {
-                ball.lifetime(),          ball.bouncesOnImpact(),      ball.hasExplosion(),
-                ball.explosionRadiusMm(), ball.explosionPeakImpulse(), ball.explosionPeakDamage()};
-        }
-        case ProjectileKind::k_chaingun_round: {
-            ChaingunRound const round;
-            return {round.lifetime(),
-                    round.bouncesOnImpact(),
-                    round.hasExplosion(),
-                    round.explosionRadiusMm(),
-                    round.explosionPeakImpulse(),
-                    round.explosionPeakDamage()};
-        }
-        case ProjectileKind::k_disc: {
-            DiscProjectile const disc;
-            return {
-                disc.lifetime(),          disc.bouncesOnImpact(),      disc.hasExplosion(),
-                disc.explosionRadiusMm(), disc.explosionPeakImpulse(), disc.explosionPeakDamage()};
-        }
-        case ProjectileKind::k_grenade: {
-            GrenadeProjectile const grenade;
-            return {grenade.lifetime(),
-                    grenade.bouncesOnImpact(),
-                    grenade.hasExplosion(),
-                    grenade.explosionRadiusMm(),
-                    grenade.explosionPeakImpulse(),
-                    grenade.explosionPeakDamage()};
-        }
-        case ProjectileKind::k_mortar: {
-            MortarShell const mortar;
-            return {mortar.lifetime(),
-                    mortar.bouncesOnImpact(),
-                    mortar.hasExplosion(),
-                    mortar.explosionRadiusMm(),
-                    mortar.explosionPeakImpulse(),
-                    mortar.explosionPeakDamage()};
-        }
-    }
-    return yieldPropertiesForProjectile(ProjectileKind::k_test_ball);
-}
+// physicsPropertiesForProjectile/yieldPropertiesForProjectile now live as
+// constexpr tables in projectile_properties.hpp (included above), copied
+// verbatim from the entity classes' own numbers above -- no out-of-line
+// definition needed here anymore.
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {

@@ -1,0 +1,284 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2380" height="836" font-family="Helvetica" font-size="11">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888888"/></marker></defs>
+<line x1="230" y1="57.0" x2="1190" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="500" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="270" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="57.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="57.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="57.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="111.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="111.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1840" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1840" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="165.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="730" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="500" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="111.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="500" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="111.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="165.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="165.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="165.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="165.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="57.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="57.0" x2="1190" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="57.0" x2="1190" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="57.0" x2="1190" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="57.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="165.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="219.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="273.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="273.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="273.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="273.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="273.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="273.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="273.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="111.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="730" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="730" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="960" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="960" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1380" y1="327.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="327.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="381.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="381.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="1190" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="1190" y2="273.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="730" y2="381.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="381.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="435.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="435.0" x2="730" y2="435.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="435.0" x2="730" y2="489.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="597.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="597.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="489.0" x2="730" y2="543.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="489.0" x2="730" y2="597.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="489.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="489.0" x2="730" y2="759.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="489.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="651.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="651.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="651.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="651.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="920" y1="651.0" x2="960" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1610" y1="57.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="543.0" x2="730" y2="327.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="543.0" x2="730" y2="705.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="543.0" x2="1420" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="543.0" x2="730" y2="759.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="543.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="730" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="960" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="730" y2="219.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="730" y2="651.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="960" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="690" y1="597.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="219.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="219.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="273.0" x2="500" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="273.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="273.0" x2="730" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="327.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="327.0" x2="500" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="327.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="327.0" x2="1420" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="460" y1="327.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1610" y1="111.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1610" y1="111.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="165.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="165.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="230" y1="165.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="273.0" x2="1190" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="273.0" x2="1650" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="273.0" x2="1190" y2="111.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="273.0" x2="1190" y2="165.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="1150" y1="273.0" x2="1880" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<line x1="2070" y1="57.0" x2="2110" y2="57.0" stroke="#888888" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="40" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="135.0" y="61.0" text-anchor="middle">app</text>
+<rect x="1190" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="61.0" text-anchor="middle">audio</text>
+<rect x="270" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="61.0" text-anchor="middle">client</text>
+<rect x="500" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="61.0" text-anchor="middle">config</text>
+<rect x="2110" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="2205.0" y="61.0" text-anchor="middle">core</text>
+<rect x="270" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="115.0" text-anchor="middle">input</text>
+<rect x="500" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="115.0" text-anchor="middle">net</text>
+<rect x="1650" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1745.0" y="61.0" text-anchor="middle">physics</text>
+<rect x="730" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="61.0" text-anchor="middle">platform</text>
+<rect x="1190" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="115.0" text-anchor="middle">render:api</text>
+<rect x="270" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="169.0" text-anchor="middle">render:backend_2d</text>
+<rect x="270" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="223.0" text-anchor="middle">render:backend_3d</text>
+<rect x="1190" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="169.0" text-anchor="middle">render:camera3d</text>
+<rect x="730" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="115.0" text-anchor="middle">render:camera_arm</text>
+<rect x="40" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="135.0" y="115.0" text-anchor="middle">render:common</text>
+<rect x="500" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="169.0" text-anchor="middle">render:entity_effects</text>
+<rect x="1190" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="223.0" text-anchor="middle">render:entity_frag</text>
+<rect x="960" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1055.0" y="61.0" text-anchor="middle">render:entity_renderer</text>
+<rect x="1190" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="277.0" text-anchor="middle">render:entity_vert</text>
+<rect x="730" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="169.0" text-anchor="middle">render:entity_visual_tuning</text>
+<rect x="500" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="223.0" text-anchor="middle">render:gpu_context</text>
+<rect x="730" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="223.0" text-anchor="middle">render:heightfield_pick</text>
+<rect x="500" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="277.0" text-anchor="middle">render:hud</text>
+<rect x="730" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="277.0" text-anchor="middle">render:hud_common</text>
+<rect x="960" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1055.0" y="115.0" text-anchor="middle">render:hud_overlay_tuning</text>
+<rect x="500" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="331.0" text-anchor="middle">render:hud_overlays_3d</text>
+<rect x="1190" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1285.0" y="331.0" text-anchor="middle">render:primitives</text>
+<rect x="730" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="331.0" text-anchor="middle">render:region_wall_mesh</text>
+<rect x="730" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="385.0" text-anchor="middle">render:spawn_zone_mesh</text>
+<rect x="500" y="364" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="385.0" text-anchor="middle">render:spawn_zone_renderer</text>
+<rect x="730" y="418" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="439.0" text-anchor="middle">render:star_frag</text>
+<rect x="500" y="418" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="439.0" text-anchor="middle">render:star_renderer</text>
+<rect x="730" y="472" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="493.0" text-anchor="middle">render:star_vert</text>
+<rect x="730" y="526" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="547.0" text-anchor="middle">render:structure_frag</text>
+<rect x="730" y="580" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="601.0" text-anchor="middle">render:structure_mesh</text>
+<rect x="500" y="472" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="493.0" text-anchor="middle">render:structure_renderer</text>
+<rect x="730" y="634" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="655.0" text-anchor="middle">render:suit_render</text>
+<rect x="730" y="688" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="709.0" text-anchor="middle">render:terrain_frag</text>
+<rect x="1420" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1515.0" y="61.0" text-anchor="middle">render:terrain_mesh</text>
+<rect x="500" y="526" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="547.0" text-anchor="middle">render:terrain_renderer</text>
+<rect x="730" y="742" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="825.0" y="763.0" text-anchor="middle">render:terrain_vert</text>
+<rect x="500" y="580" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="595.0" y="601.0" text-anchor="middle">render:view_cameras</text>
+<rect x="960" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1055.0" y="169.0" text-anchor="middle">render:view_tuning</text>
+<rect x="960" y="202" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1055.0" y="223.0" text-anchor="middle">render:visuals</text>
+<rect x="270" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="277.0" text-anchor="middle">serve</text>
+<rect x="270" y="310" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="365.0" y="331.0" text-anchor="middle">server</text>
+<rect x="1420" y="94" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1515.0" y="115.0" text-anchor="middle">sync</text>
+<rect x="40" y="148" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="135.0" y="169.0" text-anchor="middle">testing</text>
+<rect x="960" y="256" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1055.0" y="277.0" text-anchor="middle">ui</text>
+<rect x="1880" y="40" width="190" height="34" fill="#c6e0f8" stroke="#2255aa"/>
+<text x="1975.0" y="61.0" text-anchor="middle">world</text>
+</svg>

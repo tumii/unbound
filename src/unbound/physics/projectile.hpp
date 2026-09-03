@@ -11,6 +11,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -294,39 +295,18 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr MilliMeterF64 k_proximity_radius_mm = 900.0 * mm;  // matches the huge blast
 };
 
-// What stepProjectile/resolveProjectileCollisions need for every element
-// of a heterogeneous std::vector<ProjectileState> (which can hold a live
-// mix of all ProjectileKinds at once), uniformly, every tick -- a switch
-// over ProjectileKind rather than a template parameter, since a single
-// compile-time type can't describe a runtime-mixed collection, invoked
-// once per projectile per tick. Exported from this module (not pushed to
-// a call site) because, unlike a runtime SuitType, there's no point where
-// the heterogeneous-vector-ness goes away: the physics engine itself
-// needs this lookup, not just the application layer.
-struct ProjectilePhysicsProperties {
-    MilliMeterF64 radius_mm = 0.0 * mm;
-    KilogramF64 mass = 0.0 * kg;
-    double restitution = 0.0;
-    PerMilliMeterF64 air_drag_coeff = 0.0 / mm;
-    // Discs self-propel on a flat trajectory (the one kind that ignores
-    // gravity); everything else drops ballistically.
-    bool affected_by_gravity = true;
-};
-ProjectilePhysicsProperties physicsPropertiesForProjectile(ProjectileKind kind);
-
-// The ProjectileEntity-level (as opposed to PhysicsEntity-level) data:
-// lifetime backstop, terrain bounce-vs-despawn behavior, and explosion
-// yield. has_explosion is false for k_test_ball/k_chaingun_round (silent
-// despawn, no blast).
-struct ProjectileYieldProperties {
-    NanosecondI64 lifetime = 0 * ns;
-    bool bounces_on_impact = false;
-    bool has_explosion = false;
-    MilliMeterF64 explosion_radius_mm = 0.0 * mm;
-    MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
-    double explosion_peak_damage = 0.0;  // hitpoints, see ProjectileEntity::explosionPeakDamage()
-};
-ProjectileYieldProperties yieldPropertiesForProjectile(ProjectileKind kind);
+// ProjectilePhysicsProperties/physicsPropertiesForProjectile and
+// ProjectileYieldProperties/yieldPropertiesForProjectile: what
+// stepProjectile/resolveProjectileCollisions need for every element of a
+// heterogeneous std::vector<ProjectileState> (which can hold a live mix of
+// all ProjectileKinds at once), uniformly, every tick -- a switch over
+// ProjectileKind rather than a template parameter, since a single
+// compile-time type can't describe a runtime-mixed collection, invoked once
+// per projectile per tick. Split into their own data leaf
+// (projectile_properties.hpp) rather than declared alongside the entity
+// classes above: a neutral consumer (audio, render) that only ever reads
+// these two lookups depends on physics:types without pulling in this
+// header's algorithms.
 
 // A "small" projectile is a fast, low-mass round (the chaingun's) whose
 // ball-vs-ball collisions against another small round are cut entirely (see

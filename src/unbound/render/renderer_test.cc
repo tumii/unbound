@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
-#include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
@@ -298,7 +298,7 @@ TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
     int const window_height = 900;
     BirdsEyeCamera const camera = makeBirdsEyeCamera(map, window_width, window_height);
 
-    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     EXPECT_NEAR(camera.origin_screen_x, (window_width - reserved_px) / 2.0, 1e-6);
     // Only the horizontal axis shifts -- the strip is a right-hand column, not
     // a top/bottom band.
@@ -319,7 +319,7 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     // subtraction makeBirdsEyeCamera always applies, leaving the SAME usable
     // width a plain (unreserved) `window_width`-wide window would have gotten
     // -- the baseline the funnel column's fit is shrinking away from.
-    double const reserved_px = static_cast<double>(app::k_funnel_dialog_reserved_width_px);
+    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     BirdsEyeCamera const baseline =
         makeBirdsEyeCamera(map, window_width + static_cast<int>(reserved_px), window_height);
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);

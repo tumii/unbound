@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -311,9 +312,9 @@ inline constexpr float k_match_banner_text_scale = 2.0f;
 
 // --- Join funnel prompt -----------------------------------------------------
 // Styling for the map/spawn screen's "what am I waiting for" window (the text
-// itself is app/join_prompt.hpp's pure mapping). POSITION is not here: it is
+// itself is ui/join_prompt.hpp's pure mapping). POSITION is not here: it is
 // fixed to the Loadout panel's own top-right corner and stacked under it
-// (app/funnel_dialog_layout.hpp, app/view_tuning.hpp's k_funnel_dialog_width_px),
+// (ui/funnel_dialog_layout.hpp, render/view_tuning.hpp's k_funnel_dialog_width_px),
 // not a floating fraction of the viewport -- see hud_overlays_common.cpp's
 // drawJoinPrompt.
 inline constexpr float k_join_prompt_title_scale = 1.9f;
@@ -387,5 +388,19 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
     }
     return MatchBanner{};
 }
+
+// One historical ego or projectile position, used to render a fading trail.
+// `kind` is only meaningful for a projectile's own trail -- the ego's trail
+// never sets or reads it. Carried per-entry (rather than looked up from the
+// live projectile by id) so a trail keeps its correct color even after its
+// source projectile has despawned -- trails are explicitly allowed to
+// outlive their projectile already. Shared by both render backends (the 2D
+// path's own trail draw and the 3D path's projectile streak), so it lives
+// here rather than in either backend's own header.
+struct TrailEntry {
+    std::int64_t timestamp_ns = 0;
+    Vec3i position;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+};
 
 }  // namespace unbound

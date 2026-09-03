@@ -198,7 +198,7 @@ inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 ///   (suit.hpp's SuitEntity::collisionVolume().heightMm() / 2) to place a thrown arm item's
 ///   spawn origin near eye height, per suit -- fixes a thrown shell appearing from below the
 ///   viewport instead of above it (developer playtest finding). Same numeric inset
-///   app/view_tuning.hpp's k_first_eye_offset_mm uses for the first-person eye camera; physics
+///   render/view_tuning.hpp's k_first_eye_offset_mm uses for the first-person eye camera; physics
 ///   cannot depend on app, so this is its own copy of the same design choice, not a shared
 ///   symbol. E.g. Light (half-height 900mm): 900mm - 150mm = 750mm above centre; Heavy
 ///   (half-height 1100mm): 1100mm - 150mm = 950mm above centre.
