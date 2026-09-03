@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -138,6 +139,23 @@ struct Loadout {
         result.weapons[melee_index] = WeaponType::k_melee;
     }
     return result;
+}
+
+/// \brief The inventory index of the n-th OCCUPIED non-melee slot (1-based) of `weapons`, in
+///   `InventorySlot` order (sidearm, small, medium, large), skipping `k_none`.
+/// \pre None; every input is answered.
+/// \detail Returns nullopt when `n == 0`, `n > 4`, or fewer than `n` non-melee slots are occupied.
+///   The melee slot (index 0) is never counted and never returned. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<std::uint8_t> nthWeaponSlot(
+    std::array<WeaponType, k_inventory_slot_count> const& weapons, std::uint8_t n) {
+    if (n == 0 || n > k_inventory_slot_count - 1) return std::nullopt;
+    std::uint8_t occupied_seen = 0;
+    for (std::size_t i = 1; i < k_inventory_slot_count; ++i) {
+        if (weapons[i] == WeaponType::k_none) continue;
+        ++occupied_seen;
+        if (occupied_seen == n) return static_cast<std::uint8_t>(i);
+    }
+    return std::nullopt;
 }
 
 /// \brief The loadout a suit spawns with when the player has chosen none of its own.

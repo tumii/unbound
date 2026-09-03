@@ -1,0 +1,139 @@
+#include <cctype>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
+
+// Pins the shipped configs/default.<domain>.cfg files against the live schema
+// (game_config_fields.hpp's fieldDescriptors()): every descriptor key of a
+// domain must appear in that domain's default file exactly once, the file
+// must parse with zero warnings, and re-serializing the parsed config must
+// reproduce a text that reparses to the identical config (a fixed point) --
+// see docs/plans/PLAN-housekeep-config-files.md.
+namespace unbound {
+namespace {
+
+// The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices
+// (config stays free of a `physics` dependency -- see
+// game_config_fields.hpp's setEnumFieldChoices, filled for real by
+// app/loadout_config.hpp's installLoadoutChoices at startup). This test
+// binary's own parses need SOME choices installed so the shipped defaults
+// parse back rather than warning -- a global constructor installs a minimal
+// set (covering exactly GameConfig's own loadout defaults) once, before any
+// TEST body runs, mirroring game_config_test.cc's own setup.
+bool const k_g_loadout_test_choices_installed = [] {
+    std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
+    std::vector<std::string_view> const weapon_choices = {
+        "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+    }
+    return true;
+}();
+
+std::string readFile(std::string const& path) {
+    std::ifstream file(path);
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+std::string trim(std::string const& s) {
+    std::size_t begin = 0;
+    std::size_t end = s.size();
+    while (begin < end && std::isspace(static_cast<unsigned char>(s[begin])) != 0) ++begin;
+    while (end > begin && std::isspace(static_cast<unsigned char>(s[end - 1])) != 0) --end;
+    return s.substr(begin, end - begin);
+}
+
+// The set of `key`s actually written in `text`'s `key = value` lines
+// ('#' comments and blank lines skipped), independent of the production
+// parser -- what pins the FILE's own literal key set, not just what the
+// parser accepted.
+std::vector<std::string> keysInText(std::string const& text) {
+    std::vector<std::string> keys;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        std::string const trimmed = trim(line);
+        if (trimmed.empty() || trimmed[0] == '#') continue;
+        std::size_t const eq = trimmed.find('=');
+        if (eq == std::string::npos) continue;
+        keys.push_back(trim(trimmed.substr(0, eq)));
+    }
+    return keys;
+}
+
+std::set<std::string> descriptorKeysFor(ConfigSection section) {
+    std::set<std::string> keys;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == section) keys.emplace(field.key);
+    }
+    return keys;
+}
+
+std::string defaultCfgPath(ConfigSection section) {
+    return "configs/default." + std::string(configSectionName(section)) + ".cfg";
+}
+
+class DefaultConfigFileTest : public ::testing::TestWithParam<ConfigSection> {};
+
+TEST_P(DefaultConfigFileTest, ContainsEveryDescriptorKeyExactlyOnceAndParsesCleanly) {
+    ConfigSection const section = GetParam();
+    std::string const text = readFile(defaultCfgPath(section));
+    ASSERT_FALSE(text.empty()) << "missing or empty " << defaultCfgPath(section);
+
+    std::vector<std::string> const keys_in_file = keysInText(text);
+    std::set<std::string> const unique_keys_in_file(keys_in_file.begin(), keys_in_file.end());
+    EXPECT_EQ(keys_in_file.size(), unique_keys_in_file.size())
+        << "a key repeats in " << defaultCfgPath(section);
+    EXPECT_EQ(unique_keys_in_file, descriptorKeysFor(section))
+        << defaultCfgPath(section) << " does not list exactly the section's own descriptor keys";
+
+    DomainParseResult const parsed = parseGameConfigDomain(section, text, GameConfig{});
+    EXPECT_TRUE(parsed.ok());
+    EXPECT_TRUE(parsed.warnings.empty())
+        << (parsed.warnings.empty() ? std::string{} : parsed.warnings.front());
+}
+
+TEST_P(DefaultConfigFileTest, SerializeParseIsAFixedPoint) {
+    ConfigSection const section = GetParam();
+    std::string const text = readFile(defaultCfgPath(section));
+    ASSERT_FALSE(text.empty()) << "missing or empty " << defaultCfgPath(section);
+
+    DomainParseResult const first = parseGameConfigDomain(section, text, GameConfig{});
+    ASSERT_TRUE(first.ok());
+    std::string const reserialized = serializeGameConfigDomain(section, first.config);
+    DomainParseResult const second = parseGameConfigDomain(section, reserialized, GameConfig{});
+    ASSERT_TRUE(second.ok());
+    EXPECT_TRUE(second.warnings.empty());
+    EXPECT_EQ(serializeGameConfigDomain(section, second.config), reserialized);
+}
+
+INSTANTIATE_TEST_SUITE_P(AllDomains, DefaultConfigFileTest,
+                         ::testing::ValuesIn(allConfigSections()));
+
+TEST(DefaultConfigFileTest, InputDomainSchemaDefaultsRoundTripEmptyBindingsWithNoWarning) {
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_input, GameConfig{});
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_input, text, GameConfig{});
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_TRUE(result.config.bind_jump.primary.empty());
+    EXPECT_TRUE(result.config.bind_weapon_slot_melee.primary.empty());
+    EXPECT_TRUE(result.config.bind_weapon_slot_arm.primary.empty());
+}
+
+}  // namespace
+}  // namespace unbound

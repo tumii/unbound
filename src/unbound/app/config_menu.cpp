@@ -446,6 +446,14 @@ bool feedConfigMenuEvent(ConfigMenuState* menu, GameConfig* config, SDL_Event co
         menu->capturing.reset();
         return true;
     }
+    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+        float const wheel_y =
+            event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+        if (wheel_y == 0.0f) return false;
+        *target = wheel_y > 0.0f ? "Mouse Wheel Up" : "Mouse Wheel Down";
+        menu->capturing.reset();
+        return true;
+    }
     return false;
 }
 

@@ -345,11 +345,18 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_fire, action_binding(unbound::InputAction::k_fire));
         resolveAction(config.bind_throw, action_binding(unbound::InputAction::k_throw));
         resolveAction(config.bind_melee, action_binding(unbound::InputAction::k_melee_attack));
-        resolveAction(config.bind_weapon_1, action_binding(unbound::InputAction::k_weapon_1));
-        resolveAction(config.bind_weapon_2, action_binding(unbound::InputAction::k_weapon_2));
-        resolveAction(config.bind_weapon_3, action_binding(unbound::InputAction::k_weapon_3));
-        resolveAction(config.bind_weapon_4, action_binding(unbound::InputAction::k_weapon_4));
-        resolveAction(config.bind_weapon_5, action_binding(unbound::InputAction::k_weapon_5));
+        resolveAction(config.bind_weapon_slot_1,
+                      action_binding(unbound::InputAction::k_weapon_slot_1));
+        resolveAction(config.bind_weapon_slot_2,
+                      action_binding(unbound::InputAction::k_weapon_slot_2));
+        resolveAction(config.bind_weapon_slot_3,
+                      action_binding(unbound::InputAction::k_weapon_slot_3));
+        resolveAction(config.bind_weapon_slot_4,
+                      action_binding(unbound::InputAction::k_weapon_slot_4));
+        resolveAction(config.bind_weapon_slot_melee,
+                      action_binding(unbound::InputAction::k_weapon_slot_melee));
+        resolveAction(config.bind_weapon_slot_arm,
+                      action_binding(unbound::InputAction::k_weapon_slot_arm));
         resolveAction(config.bind_weapon_next, action_binding(unbound::InputAction::k_weapon_next));
         resolveAction(config.bind_weapon_prev, action_binding(unbound::InputAction::k_weapon_prev));
         resolveAction(config.bind_weapon_last, action_binding(unbound::InputAction::k_weapon_last));
@@ -1238,6 +1245,10 @@ int main(int argc, char** argv) {
         bool spectate_follow_requested = false;
         bool spectate_cycle_requested = false;
 
+        // Accumulated from this frame's SDL_EVENT_MOUSE_WHEEL events, consumed once by
+        // sampleActions below and reset next frame -- see input/input_sampler.hpp's WheelNotches.
+        unbound::WheelNotches wheel_notches;
+
         SDL_Event event;
         bool chat_opened_this_frame = false;
         while (SDL_PollEvent(&event)) {
@@ -1277,7 +1288,8 @@ int main(int argc, char** argv) {
             // toggling -- Escape cancels the capture rather than closing the
             // menu (see feedConfigMenuEvent).
             if (config_menu.capturing.has_value() &&
-                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_WHEEL)) {
                 if (unbound::app::feedConfigMenuEvent(&config_menu, &config, event))
                     apply_bindings();
                 continue;
@@ -1486,10 +1498,24 @@ int main(int argc, char** argv) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
-                // 2D zoom or 3D gameplay-camera dolly, owned by the backend
-                // (first-person is a fixed eye-height view -- the 3D backend
-                // ignores the notch there).
-                renderer->onMouseWheel(wheel_y, active_view_mode());
+                // Recorded for this frame's sampleActions -- a notch whose direction is bound to
+                // any action fires that action for exactly one frame (input/keymap.hpp's
+                // KeyMapper turns the level into one rising edge).
+                std::uint8_t wheel_bit = 0;
+                if (wheel_y > 0.0f) {
+                    wheel_notches.up = true;
+                    wheel_bit = unbound::k_wheel_up_bit;
+                } else if (wheel_y < 0.0f) {
+                    wheel_notches.down = true;
+                    wheel_bit = unbound::k_wheel_down_bit;
+                }
+                // 2D zoom or 3D gameplay-camera dolly, owned by the backend (first-person is a
+                // fixed eye-height view -- the 3D backend ignores the notch there). Only reaches
+                // the renderer when this direction is unbound -- a notch consumed by a binding
+                // (e.g. weapon next/prev) must not ALSO dolly/zoom the camera.
+                if (wheel_bit == 0 || !unbound::wheelDirectionBound(bindings, wheel_bit)) {
+                    renderer->onMouseWheel(wheel_y, active_view_mode());
+                }
             }
             if (!config_menu.open && !loadout_screen.open &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -1612,18 +1638,20 @@ int main(int argc, char** argv) {
                                        /*spawn_countdown_active=*/respawn_fire_at_ns >= 0,
                                        config_menu.open, chat_input_open, loadout_screen.open);
         unbound::ActionLevels levels =
-            input_live ? unbound::sampleActions(bindings) : unbound::ActionLevels{};
-        // Weapon-select actions default to keys (1-5) that overlap the join-funnel's
+            input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
+        wheel_notches = unbound::WheelNotches{};
+        // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
         // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
         // event loop: those two bindings must never both be live, so weapon-select
         // levels are dropped here whenever the funnel screen could be showing
         // (not k_playing, or watching).
         if (app_mode != unbound::AppMode::k_playing || join_funnel.watching) {
             constexpr unbound::InputAction k_weapon_actions[] = {
-                unbound::InputAction::k_weapon_1,    unbound::InputAction::k_weapon_2,
-                unbound::InputAction::k_weapon_3,    unbound::InputAction::k_weapon_4,
-                unbound::InputAction::k_weapon_5,    unbound::InputAction::k_weapon_next,
-                unbound::InputAction::k_weapon_prev, unbound::InputAction::k_weapon_last};
+                unbound::InputAction::k_weapon_slot_1,     unbound::InputAction::k_weapon_slot_2,
+                unbound::InputAction::k_weapon_slot_3,     unbound::InputAction::k_weapon_slot_4,
+                unbound::InputAction::k_weapon_slot_melee, unbound::InputAction::k_weapon_slot_arm,
+                unbound::InputAction::k_weapon_next,       unbound::InputAction::k_weapon_prev,
+                unbound::InputAction::k_weapon_last};
             for (unbound::InputAction action : k_weapon_actions) {
                 levels[static_cast<std::size_t>(action)] = false;
             }

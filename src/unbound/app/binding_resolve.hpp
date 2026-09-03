@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdint>
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
@@ -23,7 +24,12 @@ void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&
 // an SDL scancode name.
 [[nodiscard]] SDL_MouseButtonFlags mouseMaskForName(std::string const& name);
 
-// A two-slot binding -> a movement Action (keys plus mouse mask).
+/// \brief "Mouse Wheel Up" -> k_wheel_up_bit, "Mouse Wheel Down" -> k_wheel_down_bit, anything
+///   else (including empty and the mouse-button names) -> 0. Exact, case-sensitive match.
+[[nodiscard]] std::uint8_t wheelMaskForName(std::string const& name);
+
+/// \brief A two-slot binding -> an Action: each name becomes a mouse-button mask bit, a wheel
+///   mask bit, or a scancode (an unknown scancode name warns and leaves that key slot unbound).
 void resolveAction(unbound::GameConfig::Binding const& binding,
                    unbound::InputBindings::Action* out);
 

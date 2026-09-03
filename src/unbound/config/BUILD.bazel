@@ -29,3 +29,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "default_config_files_test",
+    srcs = ["default_config_files_test.cc"],
+    data = ["//configs:default_cfgs"],
+    deps = [
+        ":config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
