@@ -90,6 +90,17 @@ TEST(MessagesTest, SpawnRequestRoundTrips) {
     EXPECT_EQ(got.y_mm, -1500);
 }
 
+// PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
+// payload -- a non-default chassis/payload must survive the round trip too.
+TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
+    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    loadout.grenade = GrenadeSpec{GrenadeChassis::k_sticky, GrenadePayload::k_kinetic};
+    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
+    SpawnRequestData const got = decodeSpawnRequest(dg);
+    EXPECT_EQ(got.loadout.grenade.chassis, GrenadeChassis::k_sticky);
+    EXPECT_EQ(got.loadout.grenade.payload, GrenadePayload::k_kinetic);
+}
+
 TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(messageType(std::vector<std::byte>{}), std::runtime_error);
     std::vector<std::byte> const hello = encodeHello();

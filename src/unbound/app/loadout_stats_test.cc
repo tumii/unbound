@@ -56,5 +56,27 @@ TEST(LoadoutStatsTest, EmptySlotHasNoNameAndZeroDps) {
     EXPECT_EQ(stats.dps_estimate[large_index], 0.0);
 }
 
+// PLAN-weapons-balance: grenade_count/grenade_line -- the arm's own line, read straight from
+// suit.hpp/grenade.hpp's token functions, per loadoutStats' own doc comment.
+TEST(LoadoutStatsTest, GrenadeCountMatchesGrenadeCountForSuit) {
+    Loadout const heavy = defaultLoadout(SuitType::k_heavy);
+    LoadoutStats const stats = loadoutStats(heavy);
+    EXPECT_EQ(stats.grenade_count, grenadeCountForSuit(SuitType::k_heavy));
+}
+
+TEST(LoadoutStatsTest, GrenadeLineIsTheDocumentedCountTimesCapitalizedChassisPayload) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.grenade = GrenadeSpec{GrenadeChassis::k_bouncy, GrenadePayload::k_explosive};
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_line, "3 x Bouncy Explosive");
+}
+
+TEST(LoadoutStatsTest, GrenadeLineReflectsANonDefaultChassisAndPayload) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_line, "5 x Mine Kinetic");
+}
+
 }  // namespace
 }  // namespace unbound::app

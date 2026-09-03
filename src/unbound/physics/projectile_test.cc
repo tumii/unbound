@@ -1641,5 +1641,429 @@ TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
               2000.0);  // left the box footprint
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: chassisProperties -- per-chassis timing, per the
+// struct's own doc comment.
+// ---------------------------------------------------------------------------
+
+TEST(ChassisPropertiesTest, ImpactNeverBouncesAndHasAFiveSecondHardFuse) {
+    ChassisProperties const p = chassisProperties(GrenadeChassis::k_impact);
+    EXPECT_FALSE(p.bounces);
+    EXPECT_EQ(p.hard_fuse, 5'000'000'000 * ns);
+}
+
+TEST(ChassisPropertiesTest, BouncyHasAOneSecondBounceWindowAndATwoSecondFuse) {
+    ChassisProperties const p = chassisProperties(GrenadeChassis::k_bouncy);
+    EXPECT_TRUE(p.bounces);
+    EXPECT_EQ(p.bounce_window, 1'000'000'000 * ns);
+    EXPECT_EQ(p.hard_fuse, 2'000'000'000 * ns);
+}
+
+TEST(ChassisPropertiesTest, StickyArmsATwoSecondFuseAfterImpactAndNeverBounces) {
+    ChassisProperties const p = chassisProperties(GrenadeChassis::k_sticky);
+    EXPECT_FALSE(p.bounces);
+    EXPECT_EQ(p.fuse_after_impact, 2'000'000'000 * ns);
+}
+
+TEST(ChassisPropertiesTest, MineSettlesAfterOneSecondAndLivesSixtySeconds) {
+    ChassisProperties const p = chassisProperties(GrenadeChassis::k_mine);
+    EXPECT_FALSE(p.bounces);
+    EXPECT_EQ(p.settle, 1'000'000'000 * ns);
+    EXPECT_EQ(p.lifetime, 60'000'000'000 * ns);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: stepProjectile's per-chassis behavior for
+// kind == k_grenade -- impact/sticky/mine, alongside the existing bouncy
+// coverage above.
+// ---------------------------------------------------------------------------
+
+// --- impact: explodes on its first surface contact, never bounces -- unlike
+// bouncy, this holds even well before any bounce-window-style grace. ---
+
+TEST(StepProjectileChassisTest, ImpactExplodesOnFirstGroundContactRegardlessOfHowSoonAfterSpawn) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_impact;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    // Shortly after spawn -- a bouncy grenade would still be safely inside
+    // its own bounce window here (see GrenadeBouncesNormallyBeforeBounceWindowElapses
+    // above), but impact never bounces at all.
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(10'000'000));
+
+    EXPECT_TRUE(next.should_despawn);
+    EXPECT_LE(next.velocity.z, 0 * mm / s);  // not bounced back up
+    // The despawn position is where it made contact, not some other point.
+    EXPECT_LT(static_cast<double>(next.position.z.numerical_value_in(mm)), 100.0);
+}
+
+TEST(StepProjectileChassisTest, ImpactHardFuseFiresAtFiveSecondsMidAirWithNoImpact) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_impact;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const before = stepProjectile(state, map, tickFromNanos(4'900'000'000));
+    EXPECT_FALSE(before.should_despawn);
+
+    ProjectileState const after = stepProjectile(state, map, tickFromNanos(5'000'000'000));
+    EXPECT_TRUE(after.should_despawn);
+}
+
+// --- sticky: sticks on first surface contact (motion -> k_stuck, velocity
+// zeroed, fuse armed), then explodes 2s later. ---
+
+TEST(StepProjectileChassisTest, StickySticksOnFirstContactZeroingVelocityAndArmingTheFuse) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_sticky;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(10'000'000));
+
+    EXPECT_FALSE(next.should_despawn);
+    EXPECT_EQ(next.motion, ProjectileMotion::k_stuck);
+    EXPECT_EQ(next.velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.velocity.z, 0 * mm / s);
+    EXPECT_EQ(next.armed_remaining_ns,
+              chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact);
+}
+
+TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayingPutInBetween) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_sticky;
+    state.motion = ProjectileMotion::k_stuck;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 70 * mm};
+    state.armed_remaining_ns = chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact;
+
+    std::int64_t const ticks_to_fuse =
+        chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact.numerical_value_in(ns) /
+        k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_to_fuse - 1; ++t) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_FALSE(state.should_despawn) << "tick " << t;
+        EXPECT_EQ(toMillimeters(state.position.z), 70) << "tick " << t;  // stayed put while stuck
+    }
+    state = stepProjectile(state, map, tickFromNanos(0));
+    EXPECT_TRUE(state.should_despawn);
+}
+
+// --- mine: settles to a stationary hover after 1s (even mid-air, no
+// contact needed), stays put with no gravity, and explodes alone after 60s. ---
+
+TEST(StepProjectileChassisTest, MineSettlesToHoverAfterOneSecondEvenWithNoContactAtAll) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_mine;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};  // high in the air
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const before_settle = stepProjectile(state, map, tickFromNanos(900'000'000));
+    EXPECT_EQ(before_settle.motion, ProjectileMotion::k_free);
+
+    ProjectileState const after_settle = stepProjectile(state, map, tickFromNanos(1'000'000'000));
+    EXPECT_EQ(after_settle.motion, ProjectileMotion::k_hover);
+    EXPECT_EQ(after_settle.velocity.x, 0 * mm / s);
+    EXPECT_EQ(after_settle.velocity.y, 0 * mm / s);
+    EXPECT_EQ(after_settle.velocity.z, 0 * mm / s);
+    EXPECT_FALSE(after_settle.should_despawn);
+}
+
+TEST(StepProjectileChassisTest, MineStaysPutOnceHoveringNoGravityDriftOverManyTicks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_mine;
+    state.motion = ProjectileMotion::k_hover;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+
+    // Comfortably inside the 60s lifetime the whole time -- this is purely
+    // about the "stays put, no gravity" half of the k_hover contract.
+    TickPoint const now = tickFromNanos(10'000'000'000);
+    for (int t = 0; t < 100; ++t) {
+        state = stepProjectile(state, map, now);
+        EXPECT_FALSE(state.should_despawn) << "tick " << t;
+        EXPECT_EQ(toMillimeters(state.position.z), 50'000) << "tick " << t;
+        EXPECT_EQ(state.velocity.z, 0 * mm / s) << "tick " << t;
+    }
+}
+
+TEST(StepProjectileChassisTest, MineExplodesAtSixtySecondsAloneViaItsOwnLifetime) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_mine;
+    state.motion = ProjectileMotion::k_hover;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+
+    ProjectileState const before = stepProjectile(state, map, tickFromNanos(59'000'000'000));
+    EXPECT_FALSE(before.should_despawn);
+
+    ProjectileState const after = stepProjectile(state, map, tickFromNanos(60'000'000'000));
+    EXPECT_TRUE(after.should_despawn);
+}
+
+// --- resolveProjectileCollisions: a settled mine detonates via proximity to
+// ANY agent (owner included, past the same owner grace every kind gets). ---
+
+TEST(ResolveProjectileCollisionsChassisTest,
+     SettledMineDetonatesWhenAnAgentEntersItsProximityRadius) {
+    LightSuit const suit;
+    MilliMeterF64 const mine_proximity_mm =
+        chassisProperties(GrenadeChassis::k_mine).proximity_radius_mm;
+    double const contact_distance =
+        asMm(suit.radiusMm() + GrenadeProjectile{}.collisionVolume().radius_mm);
+    double const proximity_distance = asMm(suit.radiusMm()) + asMm(mine_proximity_mm);
+    ASSERT_LT(contact_distance, proximity_distance);
+    double const placement_distance = (contact_distance + proximity_distance) / 2.0;
+
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_grenade;
+    projectiles[0].chassis = GrenadeChassis::k_mine;
+    projectiles[0].motion = ProjectileMotion::k_hover;
+    projectiles[0].owner = 5;  // NOT the agent below -- no owner grace involved
+    projectiles[0].spawn_timestamp = tickFromNanos(0);
+    projectiles[0].position =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(placement_distance) * mm, 0 * mm,
+                               static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+
+    PlayerState ego;
+    ego.agent_id = 2;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    resolveEgoCollisions(ego, tickFromNanos(200'000'000), projectiles);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+}
+
+// The owner grace (k_owner_collision_grace) applies to a grenade's AGENT
+// CONTACT regardless of chassis: an impact grenade (which, per its own doc
+// comment, explodes on "any surface or agent contact") overlapping its own
+// owner's capsule within the grace window passes through -- mirroring the
+// existing disc regression (FreshlyFiredProjectileDoesNotDetonateOnItsOwnerWithinGrace)
+// above, just for a different kind/chassis -- but the identical overlap
+// detonates it once that window has elapsed.
+TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTheGraceWindow) {
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    auto const make_grenade = [&] {
+        ProjectileState p;
+        p.kind = ProjectileKind::k_grenade;
+        p.chassis = GrenadeChassis::k_impact;
+        p.owner = 0;  // the same id as the agent below -- its own owner
+        p.spawn_timestamp = tickFromNanos(0);
+        p.position = Vec3Point<ExactLength>{
+            static_cast<Millimeters>(asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm) -
+                                     10.0) *
+                mm,
+            0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+        p.prev_position = p.position;
+        return p;
+    };
+
+    PlayerState ego;
+    ego.agent_id = 0;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    std::vector<ProjectileState> within = {make_grenade()};
+    resolveEgoCollisions(ego, tickFromNanos(10'000'000), within);
+    EXPECT_FALSE(within[0].should_despawn);
+
+    std::vector<ProjectileState> past = {make_grenade()};
+    resolveEgoCollisions(ego, tickFromNanos(200'000'000), past);
+    EXPECT_TRUE(past[0].should_despawn);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: direct-hit damage gains WeaponSpec::flat_hit_damage,
+// added to the kinetic-energy term BEFORE damage_percent scales the sum (see
+// ProjectileState::weapon's own doc comment). Bullet-firing rows (chaingun/
+// pistol) carry a nonzero flat_hit_damage; every exploding kind's is 0.
+// ---------------------------------------------------------------------------
+
+TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedDealsAboutThirtyFiveOnALight) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].weapon = WeaponType::k_chaingun_s;
+    rounds[0].damage_percent = weaponSpec(WeaponType::k_chaingun_s).damage_percent;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    auto const speed_mm_s = static_cast<std::int64_t>(
+        std::llround(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second));
+    rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].shield = 0;
+    agents[0].armor = 1'000'000;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    EXPECT_NEAR(damage, 35, 2);
+}
+
+TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedDealsAboutSixteenOnALight) {
+    LightSuit const suit;
+    ChaingunRound const round;  // the pistol fires the same physical round kind
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].weapon = WeaponType::k_pistol;
+    rounds[0].damage_percent = weaponSpec(WeaponType::k_pistol).damage_percent;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    auto const speed_mm_s = static_cast<std::int64_t>(
+        std::llround(weaponSpec(WeaponType::k_pistol).launch_speed_mm_per_second));
+    rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].shield = 0;
+    agents[0].armor = 1'000'000;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    EXPECT_NEAR(damage, 16, 2);
+}
+
+// The same round, but tagged with a weapon whose flat_hit_damage is 0 (every
+// exploding kind's, per weaponSpec's own doc comment): the direct hit falls
+// back to the kinetic-energy-only term alone, well under the bullet weapons'
+// own damage above.
+TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchLessThanChaingunS) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    ASSERT_DOUBLE_EQ(weaponSpec(WeaponType::k_disc_launcher_s).flat_hit_damage, 0.0);
+
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].weapon = WeaponType::k_disc_launcher_s;
+    rounds[0].damage_percent = 100;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    auto const speed_mm_s = static_cast<std::int64_t>(
+        std::llround(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second));
+    rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].shield = 0;
+    agents[0].armor = 1'000'000;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    EXPECT_GT(damage, 0);
+    EXPECT_LT(damage, 15)
+        << "a zero flat_hit_damage weapon must deal far less than chaingun S's ~35";
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: spawnFiredProjectile/spawnThrownProjectile set the
+// new weapon/chassis/payload fields -- per ProjectileState::weapon's own doc
+// ("set once at spawn by spawnFiredProjectile/spawnThrownProjectile") and
+// PlayerState::grenade's own doc ("read by projectile.hpp's
+// spawnThrownProjectile").
+// ---------------------------------------------------------------------------
+
+TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    EXPECT_EQ(fired.weapon, WeaponType::k_chaingun_s);
+}
+
+TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    EXPECT_EQ(thrown.weapon, WeaponType::k_arm_throw);
+}
+
+TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrenadeSpec) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+
+    EXPECT_EQ(thrown.chassis, GrenadeChassis::k_mine);
+    EXPECT_EQ(thrown.payload, GrenadePayload::k_kinetic);
+    // A kinetic payload halves the arm's own catalogue damage_percent.
+    EXPECT_EQ(thrown.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent / 2);
+}
+
+TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade = GrenadeSpec{GrenadeChassis::k_impact, GrenadePayload::k_explosive};
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+
+    EXPECT_EQ(thrown.chassis, GrenadeChassis::k_impact);
+    EXPECT_EQ(thrown.payload, GrenadePayload::k_explosive);
+    EXPECT_EQ(thrown.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent);
+}
+
 }  // namespace
 }  // namespace unbound
