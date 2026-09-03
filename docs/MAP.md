@@ -84,7 +84,7 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_pose.hpp` (held/holstered box poses, `muzzlePoint`; header-only),
+`weapon_shape.hpp` (mounts, silhouettes, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `muzzlePoint`, `throwOrigin`; header-only),
 `suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
 point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
