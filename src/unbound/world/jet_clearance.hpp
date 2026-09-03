@@ -18,8 +18,10 @@ struct ClearanceHit {
 ///   k = 1..floor(range_mm/step_mm). A sample is solid iff its z lies within (inclusive) a
 ///   solidIntervals interval at its (x, y) -- a nullopt bound is unbounded -- or
 ///   structureContainsPoint holds for any map structure. Returns the first solid sample's k*step
-///   (0 for p_0); `hit == false` when none is solid. A start point outside the map's bounds
-///   samples an empty column (never solid). Pure -- a function of (map, start, direction) only.
+///   (0 for p_0); `hit == false` when none is solid. A sample outside the map's horizontal bounds
+///   is NOT air: solidIntervals clamps (x, y) to the nearest edge column and reports that
+///   column's solidity, so a cast marching past the map edge keeps reading the edge column, not
+///   empty space. Pure -- a function of (map, start, direction) only.
 [[nodiscard]] ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
                                           Vec3<double> const& direction, double range_mm,
                                           double step_mm, double probe_mm);

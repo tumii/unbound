@@ -118,10 +118,10 @@ struct PlayerState {
     // mispredict the reconcile. See serialization.cpp.
     std::int32_t edge_hold_drain_millis = 0;
     bool jetting = false;
-    // Ticks left of the dash flash: set to k_dash_flash_ticks (physics/jet_ground_effect.hpp)
-    // on the tick a dash impulse is applied, decremented by 1 per tick down to 0 otherwise.
-    // Presentation reads it (Phase B's brighter dash flame); the sim itself never branches on
-    // it. Authoritative, rides the wire.
+    /// Ticks left of the dash flash: set to k_dash_flash_ticks (physics/jet_ground_effect.hpp)
+    /// on the tick a dash impulse is applied, decremented by 1 per tick down to 0 otherwise.
+    /// Presentation reads it (Phase B's brighter dash flame); the sim itself never branches on
+    /// it. Authoritative, rides the wire.
     std::uint8_t dash_flash_ticks = 0;
     // Presentation flag: true when this tick's step() had ski friction actually
     // engaged (grounded, ski held, past the leg-drive gate) -- the "skiing
