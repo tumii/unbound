@@ -634,6 +634,20 @@ follow-ups below remain.
   only via `scene_viewer` on real hardware. ((d), the `//` blocks on
   `EntityRenderer`'s methods, closed by the render/ sweep 2026-09-03.)
 
+- **scene_viewer hangs in `SDL_CreateWindow` on the developer's box** (developer
+  report; reproduced by the orchestrator 2026-09-03 on the real display,
+  outside the sandbox): `bazel run //tools/scene_viewer -- --out D --suit light
+  --camera front --at 0,500 --do fire@100` prints nothing, writes nothing and
+  never exits. gdb: main thread in `SDL_CreateWindow` → `SDL_FinishWindowCreation`
+  → `SDL_ShowWindow` → `X11_ShowWindow` → `XIfEvent` → `xcb_wait_for_event`,
+  i.e. waiting for a MapNotify that never comes. `SDL_LOGGING=*=verbose`:
+  "Detected XWayland", "SDL chose video backend 'x11'"; the hermetic SDL has no
+  Wayland backend (`SDL_VIDEO_DRIVER=wayland` → "wayland not available"). The
+  viewer needs no visible window (it renders to `.bmp` via the GPU swapchain
+  path); the fix is in `tools/scene_viewer/scene_viewer.cpp`'s window creation,
+  not in the game. In the sandbox the viewer cannot run at all (no display
+  socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
+  not installed); the orchestrator runs it outside the sandbox.
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
