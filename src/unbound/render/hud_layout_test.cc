@@ -58,7 +58,7 @@ struct TypeLine {
 
 std::vector<TypeLine> const& typeLines() {
     static std::vector<TypeLine> const k_lines = {
-        {HudElementType::k_status_bars, "type=status_bars anchor=top-left offset=0,0 size=100,50"},
+        {HudElementType::k_panel, "type=panel anchor=top-left offset=0,0 size=100,50"},
         {HudElementType::k_bar, "type=bar anchor=top-left offset=0,0 size=20,100 stat=health"},
         {HudElementType::k_weapons, "type=weapons anchor=top-left offset=0,0 size=100,50"},
         {HudElementType::k_chat, "type=chat anchor=top-left offset=0,0 size=100,50"},
@@ -305,14 +305,17 @@ TEST(DefaultHudLinesTest, ParsesWithZeroErrors) {
 
 TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterLines) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int weapons = 0, status_bars = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
+    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
     for (HudElement const& e : layout.elements) {
         switch (e.type) {
             case HudElementType::k_weapons:
                 ++weapons;
                 break;
-            case HudElementType::k_status_bars:
-                ++status_bars;
+            case HudElementType::k_panel:
+                ++panel;
+                break;
+            case HudElementType::k_bar:
+                ++bar;
                 break;
             case HudElementType::k_chat:
                 ++chat;
@@ -331,7 +334,8 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
         }
     }
     EXPECT_EQ(weapons, 1);
-    EXPECT_EQ(status_bars, 1);
+    EXPECT_EQ(panel, 1);
+    EXPECT_EQ(bar, 4);
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
     EXPECT_EQ(ping, 1);
