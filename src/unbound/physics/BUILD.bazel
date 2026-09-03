@@ -16,6 +16,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "jet_ground_effect.hpp",
         "loadout.hpp",
         "match_phase.hpp",
         "melee_table.hpp",
@@ -62,7 +63,10 @@ cc_library(
         "world_step.cpp",
     ],
     visibility = ["//visibility:public"],
-    deps = [":types"],
+    deps = [
+        ":types",
+        "//src/unbound/world:jet_clearance",
+    ],
 )
 
 cc_test(

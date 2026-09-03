@@ -292,6 +292,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI32(b, p.edge_hold_drain_millis);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
+    putU8(b, p.dash_flash_ticks);
     for (WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
     putU8(b, p.current_slot);
     for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
@@ -327,6 +328,7 @@ PlayerState getPlayer(Reader& r) {
     p.edge_hold_drain_millis = r.i32();
     p.jetting = r.boolean();
     p.skiing = r.boolean();
+    p.dash_flash_ticks = r.u8();
     for (WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
     p.current_slot = checkedInventorySlot(r);
     for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
