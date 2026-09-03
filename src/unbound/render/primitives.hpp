@@ -64,4 +64,16 @@ struct MeshData {
 [[nodiscard]] MeshData buildBoxMesh(float half_width_mm, float half_height_mm,
                                     float half_length_mm);
 
+/// \brief A cone mesh with its apex at `(0, 0, height_mm)` and a circular base of `base_radius_mm`
+///   centered at the origin (z = 0) -- a closed solid (lateral surface plus the base cap).
+/// \detail Hard edges throughout (each triangle its own 3 vertices, one flat face normal computed
+///   from its own two edge vectors -- same "un-shared normal" style as `buildBoxMesh`, not the
+///   sphere/capsule's smooth per-vertex normals): `segments` lateral triangles (apex, base[j],
+///   base[j+1]) plus `segments` base-cap triangles (center, base[j+1], base[j]) -- the reversed
+///   vertex order on the cap is what flips its flat normal to point outward (-z) instead of into
+///   the solid. Closed form: `vertices = 6*segments`, `triangles = 2*segments` (`indices =
+///   6*segments`).
+/// \pre `base_radius_mm > 0`, `height_mm > 0`, `segments >= 3` -- returns an empty mesh otherwise.
+[[nodiscard]] MeshData buildCone(float base_radius_mm, float height_mm, int segments);
+
 }  // namespace unbound::render3d

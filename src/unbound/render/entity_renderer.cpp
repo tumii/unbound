@@ -1,6 +1,7 @@
 #include "src/unbound/render/entity_renderer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <stdexcept>
@@ -33,6 +34,12 @@ constexpr float k_unit_sphere_radius_mm = 1.0f;
 // non-uniformly per draw to the requested world half extents via its own basis matrix.
 constexpr float k_unit_box_half_extent_mm = 1.0f;
 
+// Model-space base radius and height of the shared unit cone mesh (mm, buildCone's own unit
+// convention). addOrientedCone/addTranslucentOrientedCone scale it non-uniformly per draw via
+// their own basis matrix.
+constexpr float k_unit_cone_base_radius_mm = 1.0f;
+constexpr float k_unit_cone_height_mm = 1.0f;
+
 // std140 uniform blocks matching the GLSL declarations (two mat4s for the
 // vertex block, one vec4 for the fragment block -- trivially aligned, no
 // vec3-straddling scalars, so no padding surprises).
@@ -60,6 +67,33 @@ Mat4 basisModel(Vec3 const& col_x, Vec3 const& col_y, Vec3 const& col_z, Vec3 co
     m.at(2, 3) = translate.z;
     return m;
 }
+// The (model, normal_matrix) pair addOrientedCone/addTranslucentOrientedCone need: places the
+// shared unit cone (apex at model +z, base at model z = 0) so its axis runs from base_center_mm to
+// apex_mm and its circular cross-section scales to base_radius_mm. `right`/`up` are built here
+// (not caller-supplied, unlike addOrientedBox) from an arbitrary world reference perpendicular to
+// the axis -- right-handed by construction (up = cross(axis, right), so right x up = axis), so
+// unlike addOrientedBox there is no winding correction to make.
+struct OrientedConeMatrices {
+    Mat4 model;
+    Mat4 normal_matrix;
+};
+
+OrientedConeMatrices orientedConeMatrices(Vec3 const& apex_mm, Vec3 const& base_center_mm,
+                                          double base_radius_mm) {
+    Vec3 const axis_vec = apex_mm - base_center_mm;
+    double const height_mm = std::sqrt(dot(axis_vec, axis_vec));
+    Vec3 const axis = axis_vec * (1.0 / height_mm);
+    Vec3 const reference = std::fabs(axis.z) > 0.999 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 0.0, 1.0};
+    Vec3 const right = normalized(cross(reference, axis));
+    Vec3 const up = cross(axis, right);
+    Mat4 const model =
+        basisModel(right * base_radius_mm, up * base_radius_mm, axis * height_mm, base_center_mm);
+    Mat4 const normal_matrix =
+        basisModel(right * (1.0 / base_radius_mm), up * (1.0 / base_radius_mm),
+                   axis * (1.0 / height_mm), Vec3{});
+    return {model, normal_matrix};
+}
+
 struct FragUniforms {
     float color[4];  // rgba, straight alpha
 };
@@ -120,6 +154,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         append(buildUvSphere(k_unit_sphere_radius_mm, k_sphere_rings, k_sphere_segments));
     m_box_mesh = append(buildBoxMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
                                      k_unit_box_half_extent_mm));
+    m_cone_mesh =
+        append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, k_capsule_segments));
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
@@ -368,6 +404,26 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
         basisModel(corrected_right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
                    forward * (1.0 / half_extents_mm.z), Vec3{});
     addDraw(&m_opaque, m_box_mesh, model, normal_matrix, color);
+}
+
+void EntityRenderer::addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
+                                     double base_radius_mm, SDL_FColor const& color) {
+    if (base_radius_mm <= 0.0) return;
+    Vec3 const axis_vec = apex_mm - base_center_mm;
+    if (dot(axis_vec, axis_vec) <= 0.0) return;
+    OrientedConeMatrices const matrices =
+        orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
+    addDraw(&m_opaque, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
+void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
+                                                double base_radius_mm, SDL_FColor const& color) {
+    if (base_radius_mm <= 0.0) return;
+    Vec3 const axis_vec = apex_mm - base_center_mm;
+    if (dot(axis_vec, axis_vec) <= 0.0) return;
+    OrientedConeMatrices const matrices =
+        orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
+    addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
