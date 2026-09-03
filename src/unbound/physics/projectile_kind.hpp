@@ -11,12 +11,11 @@ namespace unbound {
 // without pulling in (or cycling through) the physics algorithms. projectile.hpp
 // includes this and adds the entity classes / step functions on top.
 
-// The physical body a fired weapon becomes -- numbers sourced from
-// "csvs/unbound - numbers - weapons.csv" where it gives one (muzzle
-// velocity), and otherwise an invented, clearly-flagged assumption. Named
-// after the body, not the weapon that fires it -- weapon.hpp's Chaingun/
-// DiscLauncher/GrenadeLauncher reference these, since multiple weapons can
-// fire the same physical projectile.
+/// \brief The physical body a fired weapon becomes.
+/// \detail Numbers sourced from "csvs/unbound - numbers - weapons.csv" where it gives one (muzzle
+///   velocity), and otherwise an invented, clearly-flagged assumption. Named after the body, not
+///   the weapon that fires it -- weapon.hpp's Chaingun/DiscLauncher/GrenadeLauncher reference
+///   these, since multiple weapons can fire the same physical projectile.
 enum class ProjectileKind {
     k_test_ball,
     k_chaingun_round,
@@ -25,8 +24,8 @@ enum class ProjectileKind {
     k_mortar,
 };
 
-// Number of ProjectileKind values -- the wire-decode range check
-// (sync/serialization) rejects any raw byte at/past this.
+/// \brief Number of ProjectileKind values -- the wire-decode range check (sync/serialization)
+///   rejects any raw byte at/past this.
 inline constexpr std::size_t k_projectile_kind_count = 5;
 
 }  // namespace unbound
