@@ -1,0 +1,84 @@
+#include "src/unbound/app/frame_scene.hpp"
+
+#include "src/unbound/core/interp.hpp"
+#include "src/unbound/render/suit_render.hpp"
+
+namespace unbound::app {
+
+namespace {
+
+// The RenderColor analogue of a bot with no roster entry (main.cpp's old
+// k_bot_body_color / k_bot_effect_color, duplicated here rather than shared
+// across the module boundary -- see main.cpp's own copy, still used for its
+// spawn-marker/scoreboard fallbacks).
+constexpr RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
+constexpr RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
+
+[[nodiscard]] PlayerTag const* findRosterTag(std::vector<PlayerTag> const& roster,
+                                             std::uint64_t agent_id) {
+    for (PlayerTag const& tag : roster) {
+        if (tag.agent_id == agent_id) return &tag;
+    }
+    return nullptr;
+}
+
+[[nodiscard]] RenderColor colorFromRgb255(int r, int g, int b) {
+    return RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
+                       static_cast<float>(b) / 255.0f, 1.0f};
+}
+
+}  // namespace
+
+FrameScene buildFrameScene(FrameSceneInput const& input) {
+    FrameScene scene;
+    scene.now_ns = input.now_ns;
+    scene.snapshot_ns = input.snapshot_ns;
+    scene.snapshot_arrival_ns = input.snapshot_arrival_ns;
+    scene.slice = input.slice;
+    scene.app_mode = input.app_mode;
+    scene.view_mode = input.view_mode;
+    scene.fly_active = input.fly_active;
+    scene.debug_overlay = input.debug_overlay;
+    scene.allow_camera_input = input.allow_camera_input;
+    scene.look_heading_yaw = input.look_heading_yaw;
+    scene.look_view_pitch = input.look_view_pitch;
+
+    auto const interpolate_agent = [frac = input.agent_frac](PlayerState agent) {
+        agent.position = lerpPoint(agent.prev_position, agent.position, frac);
+        return agent;
+    };
+
+    scene.follow_active = input.follow_active;
+    scene.follow_first_person = input.follow_first_person;
+    if (input.follow_active) scene.follow_state = interpolate_agent(input.follow_state);
+
+    scene.ego_has_body = input.ego_has_body;
+    scene.ego = interpolate_agent(input.ego);
+    scene.ego_body_color = input.ego_body_color;
+    scene.ego_effect_color = input.ego_effect_color;
+    scene.ego_name = input.ego_name;
+
+    scene.agents.reserve(input.bots.size());
+    for (PlayerState const& other : input.bots) {
+        RenderAgent agent;
+        agent.state = interpolate_agent(other);
+        if (PlayerTag const* tag = findRosterTag(input.roster, other.agent_id); tag != nullptr) {
+            agent.body_color = colorFromRgb255(tag->color_r, tag->color_g, tag->color_b);
+            agent.effect_color = colorFromRgb255(tag->effect_r, tag->effect_g, tag->effect_b);
+            agent.name = tag->name;
+        } else {
+            agent.body_color = k_bot_body_color;
+            agent.effect_color = k_bot_effect_color;
+            agent.name = render::botName(other.suit_type);
+        }
+        scene.agents.push_back(std::move(agent));
+    }
+
+    scene.projectiles = input.projectiles;
+    scene.explosions = input.explosions;
+    scene.mouse_x = input.mouse_x;
+    scene.mouse_y = input.mouse_y;
+    return scene;
+}
+
+}  // namespace unbound::app

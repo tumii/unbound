@@ -32,4 +32,20 @@ std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& di
     return path;
 }
 
+bool saveScreenshotTo(ScreenshotPixels const& pixels, std::string const& path) {
+    if (pixels.width <= 0 || pixels.height <= 0) return false;
+    std::filesystem::path const target(path);
+    if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
+
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(
+        pixels.width, pixels.height, SDL_PIXELFORMAT_RGBA32,
+        const_cast<void*>(static_cast<void const*>(pixels.data.data())), pixels.width * 4);
+    if (surface == nullptr) return false;
+
+    bool const ok = SDL_SaveBMP(surface, path.c_str());
+    SDL_DestroySurface(surface);
+    if (ok) std::printf("[screenshot] %s\n", path.c_str());
+    return ok;
+}
+
 }  // namespace unbound::app

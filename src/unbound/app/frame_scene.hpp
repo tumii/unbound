@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+
+// The world-facing half of a FrameScene's assembly, factored out of
+// main.cpp's render loop so a caller with no ImGui/roster/match state of its
+// own (tools/scene_viewer) can build the same camera/ego/agents/projectiles
+// fields the game does, from plain values instead of the shell's live
+// buffers. GUIDELINES "the main loop shall be only minimal orchestration."
+namespace unbound::app {
+
+// Everything buildFrameScene needs. The purely HUD/overlay FrameScene fields
+// (spawn markers, hit marker, scoreboard, match HUD, spawn preview/zones)
+// are NOT here -- they stay in main.cpp, next to the roster/match/chat
+// buffers they are joined from, and the returned FrameScene leaves them
+// default-constructed.
+struct FrameSceneInput {
+    std::int64_t now_ns = 0;
+    std::int64_t snapshot_ns = 0;
+    std::int64_t snapshot_arrival_ns = -1;
+
+    Slice slice;
+    AppMode app_mode = AppMode::k_playing;
+    ViewMode view_mode = ViewMode::k_side;
+    bool fly_active = false;
+    bool debug_overlay = true;
+    bool allow_camera_input = true;
+    double look_heading_yaw = 0.0;
+    double look_view_pitch = 0.0;
+
+    // Spectator follow camera; `follow_state` is read only when `follow_active`.
+    bool follow_active = false;
+    bool follow_first_person = false;
+    PlayerState follow_state;
+
+    bool ego_has_body = false;
+    PlayerState ego;
+    RenderColor ego_body_color;
+    RenderColor ego_effect_color;
+    std::string ego_name;
+
+    // Every other agent to draw; each is resolved against `roster` by
+    // `agent_id` into a `RenderAgent` (a matching tag's name/colors, or the
+    // bot default tint + `render::botName(suit_type)` when `roster` has no
+    // entry for it). `roster` may be empty (a scene with no other players).
+    std::vector<PlayerState> bots;
+    std::vector<PlayerTag> roster;
+
+    std::vector<ProjectileState> projectiles;
+    std::vector<Explosion> explosions;
+
+    float mouse_x = 0.0f;
+    float mouse_y = 0.0f;
+
+    // The sub-tick blend factor already resolved by the caller (main.cpp's
+    // `subTickFraction(now_ns, snapshot_arrival_ns, k_physics_tick_ns)`, or
+    // `1.0` for a caller with no wall clock to blend against -- e.g.
+    // scene_viewer renders at the exact simulated tick, so `1.0` keeps
+    // `position` as-is instead of lerping toward a stale `prev_position`).
+    // Applied to the ego, the follow target and every bot alike, via
+    // `lerpPoint(prev_position, position, agent_frac)`.
+    double agent_frac = 1.0;
+};
+
+/// \brief Builds the world-facing part of a `FrameScene` from `input`: timing and camera fields
+///   copied straight through, the ego/follow-target/bots sub-tick blended by `input.agent_frac`,
+///   and each bot resolved to a `RenderAgent` against `input.roster`. Every `FrameScene` field this
+///   function does not list on `FrameSceneInput` is left default-constructed. Pure.
+[[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
+
+}  // namespace unbound::app
