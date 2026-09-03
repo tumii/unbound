@@ -15,25 +15,21 @@
 
 namespace unbound {
 
-// The entire dynamic simulation state at one tick -- "the whole gamestate"
-// the netcode snapshots and the replay/rollback machinery rewinds to. Every
-// per-tick input plus one of these fully determines the next one via
-// stepWorld(), which is what makes the sim deterministically re-computable
-// (see stepWorld's own contract).
-//
-// The ego (local player) has this stable agent id by convention; the app
-// reads it back for the camera/HUD. Death is signaled by ABSENCE: every dead
-// agent (the ego included) is pruned by stepWorld, and the app's publish layer
-// reports "no body" to drive the respawn picker.
+/// \brief The stable agent id the ego (local player) carries by convention; the app reads it back
+///   for the camera/HUD.
+/// \detail Death is signaled by ABSENCE: every dead agent (the ego included) is pruned by
+///   stepWorld, and the app's publish layer reports "no body" to drive the respawn picker.
 inline constexpr std::uint64_t k_ego_agent_id = 0;
 
-// Each agent carries its own stable PlayerState::agent_id (the ego is
-// k_ego_agent_id), so identity does not depend on position in `agents` -- a
-// dead agent can be removed without invalidating any
-// ProjectileState::owner. The ego is kept at index 0 as a convenience for the
-// app, but nothing in the sim relies on that ordering. Projectile ids are
-// minted from each firer's own PlayerState::projectiles_spawned, so there is
-// no central id counter here.
+/// \brief The entire dynamic simulation state at one tick -- "the whole gamestate" the netcode
+///   snapshots and the replay/rollback machinery rewinds to.
+/// \detail Every per-tick input plus one of these fully determines the next one via stepWorld(),
+///   which is what makes the sim deterministically re-computable (see stepWorld's own contract).
+///   Each agent carries its own stable PlayerState::agent_id (the ego is k_ego_agent_id), so
+///   identity does not depend on position in `agents` -- a dead agent can be removed without
+///   invalidating any ProjectileState::owner. The ego is kept at index 0 as a convenience for the
+///   app, but nothing in the sim relies on that ordering. Projectile ids are minted from each
+///   firer's own PlayerState::projectiles_spawned, so there is no central id counter here.
 struct WorldState {
     TickPoint tick = tickFromNanos(0);
     // One world-level playable slice shared by every agent (the mini-
@@ -64,18 +60,18 @@ struct WorldState {
     std::vector<Explosion> explosions;
 };
 
-// All agents' inputs for one tick, parallel to WorldState::agents by index.
-// A missing entry (fewer inputs than agents) is treated as a default
-// (no-keys-held) input -- e.g. the uncontrolled bots.
+/// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
+/// \detail A missing entry (fewer inputs than agents) is treated as a default (no-keys-held) input
+///   -- e.g. the uncontrolled bots.
 struct WorldInput {
     std::vector<PlayerInputState> agent_inputs;
 };
 
-// Per-phase wall-clock costs of one stepWorld() call, in microseconds -- a
-// side-channel measurement that NEVER affects the returned WorldState (so
-// determinism/replay is unaffected; the replay path passes nullptr). The
-// physics layer's own timing type; the app maps it onto the render layer's
-// PhysicsTickTiming for the debug HUD, keeping physics free of a render dep.
+/// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
+/// \detail A side-channel measurement that NEVER affects the returned WorldState (so
+///   determinism/replay is unaffected; the replay path passes nullptr). The physics layer's own
+///   timing type; the app maps it onto the render layer's PhysicsTickTiming for the debug HUD,
+///   keeping physics free of a render dep.
 struct WorldStepTiming {
     std::int64_t agents_step_us = 0;
     std::int64_t projectiles_step_us = 0;
@@ -85,19 +81,16 @@ struct WorldStepTiming {
     int projectile_count = 0;
 };
 
-// Advances the whole world by one 100Hz tick: steps every agent by its own
-// input (each dispatched to its suit), spawns any fired projectiles, steps
-// the projectiles, resolves projectile/agent and agent/agent collisions,
-// spawns+applies explosions, and prunes despawned projectiles / dead
-// agents / faded explosions. Pure with respect to state: the same
-// (prev, input, map-via-prev.slice) always yields the same result, so a
-// recorded WorldInput stream re-simulates identically (see replay_test).
-//
-// `timing_out` (optional) receives the per-phase costs; pass nullptr on the
-// hot deterministic path where timing isn't wanted. `events_out` (optional)
-// receives the tick's damage + death events for attribution stats -- a
-// deterministic side-channel that never feeds back into the sim; nullptr skips
-// collecting them entirely (client prediction / replay).
+/// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
+///   dispatched to its suit), spawns any fired projectiles, steps the projectiles, resolves
+///   projectile/agent and agent/agent collisions, spawns+applies explosions, and prunes despawned
+///   projectiles / dead agents / faded explosions.
+/// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
+///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test).
+///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
+///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death
+///   events for attribution stats -- a deterministic side-channel that never feeds back into the
+///   sim; nullptr skips collecting them entirely (client prediction / replay).
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
 
