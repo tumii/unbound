@@ -17,75 +17,81 @@
 
 namespace unbound {
 
-// A Welcome carrying this agent id means "connected but not spawned yet": the
-// client has the world (to render) but no body -- it must send a SpawnRequest
-// (from the bird's-eye picker) to get one. Also what a client reports as its
-// local id while dead/unspawned, so the app shows the respawn screen.
+/// \brief A Welcome carrying this agent id means "connected but not spawned
+///   yet": the client has the world (to render) but no body -- it must send a
+///   SpawnRequest (from the bird's-eye picker) to get one.
+/// \detail Also what a client reports as its local id while dead/unspawned, so
+///   the app shows the respawn screen.
 inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 
-// The tiny wire protocol layered on the datagram Channel: every datagram is one
-// message, tagged by a leading type byte, with a serialized payload (from
-// sync/serialization) after it. Just enough for a joiner to connect to a
-// listen-server host, choose a spawn, and exchange inputs/snapshots; who a
-// datagram is from/for is the transport's PeerId, never part of the message.
+/// \brief The tiny wire protocol layered on the datagram Channel: every
+///   datagram is one message, tagged by a leading type byte, with a serialized
+///   payload (from sync/serialization) after it.
+/// \detail Just enough for a joiner to connect to a listen-server host, choose a
+///   spawn, and exchange inputs/snapshots; who a datagram is from/for is the
+///   transport's PeerId, never part of the message.
 enum class MessageType : std::uint8_t {
-    k_hello = 1,                 // client -> server: request to join (no body yet)
-    k_welcome = 2,               // server -> client: assigned agent id + WorldState
-    k_inputs = 3,                // client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,              // server -> client: authoritative WorldState
-    k_spawn_request = 5,         // client -> server: spawn/respawn me here (server owns spawn)
-    k_ping = 6,                  // client -> server: latency probe (opaque i64 stamp)
-    k_pong = 7,                  // server -> client: the ping's stamp echoed verbatim
-    k_snapshot_ack = 8,          // client -> server: tick of the last snapshot it applied
-    k_delta_snapshot = 9,        // server -> client: byte-delta vs the acked baseline
-    k_player_info = 10,          // client -> server: display name + color (join metadata)
-    k_roster = 11,               // server -> client: agent_id -> name/color for known players
-    k_server_info_request = 12,  // anyone -> server: out-of-band browser query
-    k_server_info = 13,          // server -> querier: name/map/players (never latches)
-    k_stats = 14,                // server -> client: per-agent scoreboard stats
-    k_session_info = 15,         // server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,          // server -> client: your shot damaged another agent
-    k_spawn_marker = 17,         // client -> server: my chosen spawn point/dir (join metadata)
-    k_spawn_markers = 18,        // server -> client: agent_id -> chosen spawn for known players
-    k_events = 19,               // server -> client: reliable game-event batch
-    k_event_ack = 20,            // client -> server: highest contiguous event seq
-    k_reliable = 21,             // both ways: sequenced envelope around an inner datagram
-    k_reliable_ack = 22,         // both ways: highest contiguous reliable seq received
-    k_match_state = 23,          // server -> client: mode/phase/scores/round (convergent)
-    k_sim_rules = 24,            // server -> client: phase + friendly_fire (cadence + on change)
-    k_team_request = 25,         // client -> server: join a team, or spectate (reliable)
-    k_chat = 26,                 // client -> server: scope + text (reliable)
-    k_chat_line = 27,            // server -> recipients: from_agent + scope + text (reliable)
-    k_match_event = 28,          // server -> clients: one match announcement (reliable)
-    k_join_refused = 29,         // server -> client: your join was declined, and why
-    k_suicide_request = 30,      // client -> server: kill my body now (reliable, no payload)
-    k_team_assigned = 31,        // server -> client: the team an auto-join landed on (reliable)
-    k_num_messages,              // always keep unnumbered at back
+    k_hello = 1,                 ///< client -> server: request to join (no body yet)
+    k_welcome = 2,               ///< server -> client: assigned agent id + WorldState
+    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,              ///< server -> client: authoritative WorldState
+    k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
+    k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
+    k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
+    k_snapshot_ack = 8,          ///< client -> server: tick of the last snapshot it applied
+    k_delta_snapshot = 9,        ///< server -> client: byte-delta vs the acked baseline
+    k_player_info = 10,          ///< client -> server: display name + color (join metadata)
+    k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
+    k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
+    k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
+    k_stats = 14,                ///< server -> client: per-agent scoreboard stats
+    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
+    k_spawn_marker = 17,         ///< client -> server: my chosen spawn point/dir (join metadata)
+    k_spawn_markers = 18,        ///< server -> client: agent_id -> chosen spawn for known players
+    k_events = 19,               ///< server -> client: reliable game-event batch
+    k_event_ack = 20,            ///< client -> server: highest contiguous event seq
+    k_reliable = 21,             ///< both ways: sequenced envelope around an inner datagram
+    k_reliable_ack = 22,         ///< both ways: highest contiguous reliable seq received
+    k_match_state = 23,          ///< server -> client: mode/phase/scores/round (convergent)
+    k_sim_rules = 24,            ///< server -> client: phase + friendly_fire (cadence + on change)
+    k_team_request = 25,         ///< client -> server: join a team, or spectate (reliable)
+    k_chat = 26,                 ///< client -> server: scope + text (reliable)
+    k_chat_line = 27,            ///< server -> recipients: from_agent + scope + text (reliable)
+    k_match_event = 28,          ///< server -> clients: one match announcement (reliable)
+    k_join_refused = 29,         ///< server -> client: your join was declined, and why
+    k_suicide_request = 30,      ///< client -> server: kill my body now (reliable, no payload)
+    k_team_assigned = 31,        ///< server -> client: the team an auto-join landed on (reliable)
+    k_num_messages,              ///< always keep unnumbered at back
 };
 
-// Why a server declined a join. A refusal is the answer to a Hello the server
-// will not serve -- the client must be able to say why rather than sit in a
-// silent connect loop.
+/// \brief Why a server declined a join.
+/// \detail A refusal is the answer to a Hello the server will not serve -- the
+///   client must be able to say why rather than sit in a silent connect loop.
 enum class JoinRefusalReason : std::uint8_t {
-    k_server_full = 1,  // max_players reached
+    k_server_full = 1,  ///< max_players reached
 };
 
-// A client's requested spawn: which loadout (suit + per-slot weapons), and where on the
-// (shared, uniform) plane. The server owns the actual spawn -- it validates the loadout
-// (loadout.hpp's validateLoadout, falling back to defaultLoadout on a rejected one), resolves
-// the ground height, and assigns the agent id -- so this only carries intent.
+/// \brief A client's requested spawn: which loadout (suit + per-slot weapons),
+///   and where on the (shared, uniform) plane.
+/// \detail The server owns the actual spawn -- it validates the loadout
+///   (loadout.hpp's validateLoadout, falling back to defaultLoadout on a
+///   rejected one), resolves the ground height, and assigns the agent id -- so
+///   this only carries intent.
 struct SpawnRequestData {
     Loadout loadout;
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
 };
 
-// Join-time display metadata -- deliberately NOT part of the 100 Hz sim state
-// (never rides a snapshot): a client announces it once via k_player_info, and
-// the server broadcasts the known set as a k_roster so every screen shows the
-// same names/colors. Name is capped at k_max_player_name_bytes on the wire.
+/// \brief Join-time display metadata -- deliberately NOT part of the 100 Hz sim
+///   state (never rides a snapshot): a client announces it once via
+///   k_player_info, and the server broadcasts the known set as a k_roster so
+///   every screen shows the same names/colors.
+/// \detail Name is capped at k_max_player_name_bytes on the wire.
 inline constexpr std::size_t k_max_player_name_bytes = 32;
 
+/// The k_player_info payload; see k_max_player_name_bytes above.
 struct PlayerInfoData {
     std::string name;
     std::uint8_t color_r = 0;
@@ -106,15 +112,17 @@ struct PlayerInfoData {
     std::uint64_t uid = 0;
 };
 
+/// One k_roster row: `info` for `agent_id`.
 struct RosterEntryData {
     std::uint64_t agent_id = 0;
     PlayerInfoData info;
 };
 
-// One agent's scoreboard line -- accumulated authoritatively server-side
-// (GameServer stats) and broadcast to every client on cadence, like the
-// roster. Never part of the sim/snapshot. Names/colors come from the roster;
-// this carries only the numbers, keyed by agent id.
+/// \brief One agent's scoreboard line -- accumulated authoritatively
+///   server-side (GameServer stats) and broadcast to every client on cadence,
+///   like the roster.
+/// \detail Never part of the sim/snapshot. Names/colors come from the roster;
+///   this carries only the numbers, keyed by agent id.
 struct ScoreEntryData {
     std::uint64_t agent_id = 0;
     std::int64_t kills = 0;
@@ -127,13 +135,14 @@ struct ScoreEntryData {
     std::uint8_t team_id = 0;
 };
 
-// A player's chosen spawn -- deliberately NOT sim state (never rides a
-// snapshot): a client announces it via k_spawn_marker and the server broadcasts
-// the known set as k_spawn_markers, so every screen can draw every player's
-// spawn marker (name + colors from the roster). Loss-tolerant / rebroadcast on
-// the roster cadence, exactly like k_player_info / k_roster. Direction is a
-// horizontal unit vector carried as milli-units (component * 1000, rounded);
-// position is integer world millimetres, matching the sim's fixed-point rule.
+/// \brief A player's chosen spawn -- deliberately NOT sim state (never rides a
+///   snapshot): a client announces it via k_spawn_marker and the server
+///   broadcasts the known set as k_spawn_markers, so every screen can draw
+///   every player's spawn marker (name + colors from the roster).
+/// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like
+///   k_player_info / k_roster. Direction is a horizontal unit vector carried as
+///   milli-units (component * 1000, rounded); position is integer world
+///   millimetres, matching the sim's fixed-point rule.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
@@ -146,14 +155,16 @@ struct SpawnMarkerData {
     bool spawning_now = false;
 };
 
+/// One k_spawn_markers row: `marker` for `agent_id`.
 struct SpawnMarkerEntryData {
     std::uint64_t agent_id = 0;
     SpawnMarkerData marker;
 };
 
-// What a server browser shows about a running server, answered OUT-OF-BAND
-// at the transport (UdpChannel's query responder) so a stranger's query can
-// never latch/disturb the served session. Strings capped like player names.
+/// \brief What a server browser shows about a running server, answered
+///   OUT-OF-BAND at the transport (UdpChannel's query responder) so a
+///   stranger's query can never latch/disturb the served session.
+/// \detail Strings capped like player names.
 struct ServerInfoData {
     std::string server_name;
     std::string map_name;
@@ -161,15 +172,16 @@ struct ServerInfoData {
     std::uint8_t max_players = 0;
 };
 
-// GameServer's match state (mode, phase clock, per-team scores, round index)
-// -- broadcast as metadata beside k_roster/k_stats, never in a snapshot.
-// Convergent: a client that misses one gets the next on cadence. team_scores
-// is indexed by team_id (k_max_teams + 1 slots, one per valid team id
-// [1, k_max_teams] plus index 0, the FFA/no-team bucket matching
-// ModeRules::team_count = 0 in world/game_mode.hpp).
-// `team_count` is the mode's own ModeRules::team_count -- a JOINING client has
-// no ModeRules of its own (only a config guess), so this is the authoritative
-// source its team picker must offer from (see ISSUES.md).
+/// \brief GameServer's match state (mode, phase clock, per-team scores, round
+///   index) -- broadcast as metadata beside k_roster/k_stats, never in a
+///   snapshot.
+/// \detail Convergent: a client that misses one gets the next on cadence.
+///   team_scores is indexed by team_id (k_max_teams + 1 slots, one per valid
+///   team id [1, k_max_teams] plus index 0, the FFA/no-team bucket matching
+///   ModeRules::team_count = 0 in world/game_mode.hpp). `team_count` is the
+///   mode's own ModeRules::team_count -- a JOINING client has no ModeRules of
+///   its own (only a config guess), so this is the authoritative source its
+///   team picker must offer from (see ISSUES.md).
 struct MatchStateData {
     ModeKind mode = ModeKind::k_roam;
     MatchPhase phase = MatchPhase::k_live;
@@ -186,28 +198,29 @@ struct MatchStateData {
     std::uint8_t team_count = 0;
 };
 
-// The announced, non-serialized sim state a client must consult to predict
-// correctly (see WorldState::phase/friendly_fire): sent on the roster cadence
-// like k_match_state, but ALSO immediately on change -- a late phase flip is a
-// mispredicted tick.
+/// \brief The announced, non-serialized sim state a client must consult to
+///   predict correctly (see WorldState::phase/friendly_fire): sent on the
+///   roster cadence like k_match_state, but ALSO immediately on change -- a
+///   late phase flip is a mispredicted tick.
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;
     bool friendly_fire = false;
 };
 
-// Spectating is its OWN request kind, not the k_spectator_team number sent as
-// a team -- so a client can never claim the spectator slot as if it were a
-// numbered team, and the server validates the two cases separately.
+/// \brief Spectating is its OWN request kind, not the k_spectator_team number
+///   sent as a team -- so a client can never claim the spectator slot as if it
+///   were a numbered team, and the server validates the two cases separately.
 enum class TeamRequestKind : std::uint8_t {
     k_join_team,
     k_spectate,
     k_auto_team,  ///< let the server choose (team_id ignored, sent as 0)
 };
 
-// A client's team pick, carried reliably (it is a one-shot: a lost datagram
-// would silently leave the player on the wrong team). Intent only -- the
-// server validates `team_id` against the active ModeRules::team_count and the
-// accepted assignment comes back on the snapshot, as PlayerState::team_id.
+/// \brief A client's team pick, carried reliably (it is a one-shot: a lost
+///   datagram would silently leave the player on the wrong team).
+/// \detail Intent only -- the server validates `team_id` against the active
+///   ModeRules::team_count and the accepted assignment comes back on the
+///   snapshot, as PlayerState::team_id.
 struct TeamRequestData {
     TeamRequestKind kind = TeamRequestKind::k_join_team;
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
@@ -219,21 +232,26 @@ struct TeamAssignedData {
     std::uint8_t team_id = 0;
 };
 
+/// Encoders for the message set above -- each builds one complete, tagged
+/// datagram from its payload struct/args, ready for Channel::send/sendTo.
 std::vector<std::byte> encodeHello();
 std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& world);
 std::vector<std::byte> encodeInputs(std::vector<PlayerInputState> const& inputs);
 std::vector<std::byte> encodeSnapshot(WorldState const& world,
                                       SnapshotSections sections = SnapshotSections::k_full);
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request);
-// The stamp is opaque to the server (the client uses its own monotonic clock
-// and measures RTT when the echo returns) -- the server just echoes it.
+/// \brief The stamp is opaque to the server (the client uses its own monotonic
+///   clock and measures RTT when the echo returns) -- the server just echoes
+///   it.
 std::vector<std::byte> encodePing(std::int64_t stamp);
 std::vector<std::byte> encodePong(std::int64_t stamp);
-// Snapshot delta compression: the client acks each applied snapshot's tick;
-// the server may then send later snapshots as a byte-delta (sync/byte_delta)
-// against the acked baseline's serialized bytes instead of the full world.
-// The delta names its base tick explicitly, so loss/reorder of acks can never
-// desync the two ends -- worst case the server falls back to full snapshots.
+/// \brief Snapshot delta compression: the client acks each applied snapshot's
+///   tick; the server may then send later snapshots as a byte-delta
+///   (sync/byte_delta) against the acked baseline's serialized bytes instead of
+///   the full world.
+/// \detail The delta names its base tick explicitly, so loss/reorder of acks
+///   can never desync the two ends -- worst case the server falls back to full
+///   snapshots.
 std::vector<std::byte> encodeSnapshotAck(std::int64_t tick_ns);
 std::vector<std::byte> encodeDeltaSnapshot(std::int64_t base_tick_ns,
                                            std::vector<std::byte> const& delta);
@@ -243,70 +261,82 @@ std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 
-// The server's session-fixed announcements -- set once at serve time and
-// never changed mid-session, so a cadence re-broadcast heals a lost datagram
-// cheaply. `constraint` is the movement clamp (present plane => clamped;
-// absent => free heading); `respawn_delay_s` is GameConfig::respawn_delay_s,
-// the shared countdown every client must use (a match rule, not a per-client
-// preference).
+/// \brief The server's session-fixed announcements -- set once at serve time
+///   and never changed mid-session, so a cadence re-broadcast heals a lost
+///   datagram cheaply.
+/// \detail `constraint` is the movement clamp (present plane => clamped;
+///   absent => free heading); `respawn_delay_s` is GameConfig::respawn_delay_s,
+///   the shared countdown every client must use (a match rule, not a
+///   per-client preference).
 struct SessionInfoData {
     MovementConstraint constraint;
     double respawn_delay_s = 1.0;
     std::string map_name;
 };
 
-// Sent at join and re-broadcast on cadence, so late joiners and reconnects
-// converge; the client feeds the constraint to GameClient::setConstraintOverride
-// (a snapshot never carries it) and the respawn delay to its own respawn
-// scheduling (app/main.cpp).
+/// \brief Sent at join and re-broadcast on cadence, so late joiners and
+///   reconnects converge; the client feeds the constraint to
+///   GameClient::setConstraintOverride (a snapshot never carries it) and the
+///   respawn delay to its own respawn scheduling (app/main.cpp).
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info);
-// A cosmetic one-shot: the host tells a joiner one of ITS shots landed on
-// another agent this tick, so the joiner can flash its hit marker (a pure
-// client has no per-hit damage events of its own). Carries the target agent's
-// id; loss-tolerant (no ack/resend -- a dropped one just misses one flash).
+/// \brief A cosmetic one-shot: the host tells a joiner one of ITS shots landed
+///   on another agent this tick, so the joiner can flash its hit marker (a pure
+///   client has no per-hit damage events of its own).
+/// \detail Carries the target agent's id; loss-tolerant (no ack/resend -- a
+///   dropped one just misses one flash).
 std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent);
-// GameServer's match state; see MatchStateData.
+/// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
-// The announced sim rules; the client feeds this to
-// GameClient::setMatchOverride (a snapshot never carries phase/friendly_fire).
+/// \brief The announced sim rules; the client feeds this to
+///   GameClient::setMatchOverride (a snapshot never carries
+///   phase/friendly_fire).
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
-// A client's team pick; send it through net/reliable_stream (see
-// TeamRequestData). Decode rejects an unknown kind byte or a team outside
-// [0, k_max_teams] outright -- the mode's own team_count is checked server-side.
+/// \brief A client's team pick; send it through net/reliable_stream (see
+///   TeamRequestData).
+/// \detail Decode rejects an unknown kind byte or a team outside
+///   [0, k_max_teams] outright -- the mode's own team_count is checked
+///   server-side.
 std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request);
 /// \brief Encodes a k_team_assigned datagram.
 /// \detail Send it through net/reliable_stream (see TeamAssignedData) -- the
 ///   server's answer to a k_auto_team request.
 std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data);
-// Chat (world/chat.hpp), both directions through net/reliable_stream: what a
-// client asks to say, and the line the server routes to its recipients. The
-// text is capped like a player name -- over-long or truncated payloads are
-// rejected on DECODE, not merely trimmed at the UI.
+/// \brief Chat (world/chat.hpp), both directions through net/reliable_stream:
+///   what a client asks to say, and the line the server routes to its
+///   recipients.
+/// \detail The text is capped like a player name -- over-long or truncated
+///   payloads are rejected on DECODE, not merely trimmed at the UI.
 std::vector<std::byte> encodeChat(ChatMessage const& message);
 std::vector<std::byte> encodeChatLine(ChatLine const& line);
-// One match announcement (world/match_event.hpp), server -> clients through
-// net/reliable_stream: a round transition, a promotion or an elimination.
-// One-shot by nature -- nothing later restates it, so it must not be dropped.
-// Decode rejects an unknown kind byte or a truncated payload outright.
+/// \brief One match announcement (world/match_event.hpp), server -> clients
+///   through net/reliable_stream: a round transition, a promotion or an
+///   elimination.
+/// \detail One-shot by nature -- nothing later restates it, so it must not be
+///   dropped. Decode rejects an unknown kind byte or a truncated payload
+///   outright.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
-// A client asking the server to kill its own body ("die and re-pick"): payload-
-// free, since who is asking is the transport's PeerId. Send it through
-// net/reliable_stream -- a one-shot whose loss would leave the player alive and
-// staring at the picker. The server applies it through the ordinary death path
-// (GameServer::killAgent), so a suicide counts exactly like any other death.
+/// \brief A client asking the server to kill its own body ("die and re-pick"):
+///   payload-free, since who is asking is the transport's PeerId.
+/// \detail Send it through net/reliable_stream -- a one-shot whose loss would
+///   leave the player alive and staring at the picker. The server applies it
+///   through the ordinary death path (GameServer::killAgent), so a suicide
+///   counts exactly like any other death.
 std::vector<std::byte> encodeSuicideRequest();
-// The server's answer to a join it will not serve (see JoinRefusalReason).
-// Unreliable like the Hello it answers: the client keeps Helloing, so a lost
-// refusal is simply re-sent on the next attempt. Decode rejects an unknown
-// reason byte.
+/// \brief The server's answer to a join it will not serve (see
+///   JoinRefusalReason).
+/// \detail Unreliable like the Hello it answers: the client keeps Helloing, so
+///   a lost refusal is simply re-sent on the next attempt. Decode rejects an
+///   unknown reason byte.
 std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason);
 
-// The datagram's message type. Throws std::runtime_error on an empty datagram or
-// an unrecognized type byte.
+/// \brief The datagram's message type.
+/// \throws std::runtime_error on an empty datagram or an unrecognized type
+///   byte.
 MessageType messageType(std::vector<std::byte> const& datagram);
 
-// Decoders. Each throws std::runtime_error if the datagram's type doesn't match
-// or its payload is truncated.
+/// \brief Decoders for the message set above.
+/// \detail Each throws std::runtime_error if the datagram's type doesn't match
+///   or its payload is truncated.
 std::uint64_t decodeWelcomeAgentId(std::vector<std::byte> const& datagram);
 WorldState decodeWelcomeWorld(std::vector<std::byte> const& datagram);
 std::vector<PlayerInputState> decodeInputs(std::vector<std::byte> const& datagram);
@@ -336,25 +366,28 @@ ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 
-// One reliable envelope off the wire: the sender's monotonic sequence number
-// and the inner datagram it carries. The envelope layer never inspects `inner`
-// -- it is itself a complete message, re-dispatched by the receiver.
+/// \brief One reliable envelope off the wire: the sender's monotonic sequence
+///   number and the inner datagram it carries.
+/// \detail The envelope layer never inspects `inner` -- it is itself a complete
+///   message, re-dispatched by the receiver.
 struct ReliableEnvelope {
     std::uint64_t seq = 0;
     std::vector<std::byte> inner;
 };
 
-// The reliable sub-stream's two wire messages (net/reliable_stream drives
-// them): a sequenced envelope, and the cumulative ack naming the highest
-// contiguous seq the peer has delivered. Both directions use both.
+/// \brief The reliable sub-stream's two wire messages (net/reliable_stream
+///   drives them): a sequenced envelope, and the cumulative ack naming the
+///   highest contiguous seq the peer has delivered.
+/// \detail Both directions use both.
 std::vector<std::byte> encodeReliable(std::uint64_t seq, std::vector<std::byte> const& inner);
 ReliableEnvelope decodeReliable(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeReliableAck(std::uint64_t seq);
 std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 
-// Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: a single
-// client-announced marker, and the server's broadcast of the known set (capped
-// at 255 rows, one datagram). Both bounds-checked on decode.
+/// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: a
+///   single client-announced marker, and the server's broadcast of the known
+///   set (capped at 255 rows, one datagram).
+/// \detail Both bounds-checked on decode.
 std::vector<std::byte> encodeSpawnMarker(SpawnMarkerData const& marker);
 SpawnMarkerData decodeSpawnMarker(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
