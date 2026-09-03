@@ -6,9 +6,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/render/view_state.hpp"
 
-// Pure layout for the Tab scoreboard: how `ScoreRow`s (render_api/view_state.hpp)
+// Pure layout for the Tab scoreboard: how `ScoreRow`s (render/view_state.hpp)
 // group into per-team blocks and what rows each block draws, in order --
 // renderer-free so the grouping/derivation is unit-tested here instead of only
 // visible on screen. hud_overlays_common.cpp's drawScoreboard draws exactly

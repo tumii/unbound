@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/render3d/terrain_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Pure spawn-zone overlay builder for the map/spawn-picking screen.

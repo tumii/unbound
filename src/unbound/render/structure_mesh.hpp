@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/render3d/terrain_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Pure structure mesh builder for the 3D render path.

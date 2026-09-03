@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/primitives.hpp"
+#include "src/unbound/render/primitives.hpp"
 
 #include <array>
 #include <cmath>

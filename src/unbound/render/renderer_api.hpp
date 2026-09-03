@@ -10,13 +10,13 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/render_api/screenshot.hpp"
-#include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/render/screenshot.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
 // with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
-// time (see //src/unbound/render_api:backend). Everything here is SDL-free -- the
+// time (see //src/unbound/render:backend). Everything here is SDL-free -- the
 // shell hands the renderer plain view/scene data (this header + view_state.hpp
 // + physics:types + world) and gets back an aim point / spawn pick; no SDL,
 // ImGui or GPU type ever crosses this boundary.

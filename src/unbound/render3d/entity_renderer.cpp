@@ -6,10 +6,10 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/primitives.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render3d/entity_frag.spv.h"
 #include "src/unbound/render3d/entity_vert.spv.h"
-#include "src/unbound/render3d/primitives.hpp"
-#include "src/unbound/render3d/terrain_mesh.hpp"
 
 namespace unbound::render3d {
 

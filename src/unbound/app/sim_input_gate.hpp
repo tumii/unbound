@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/render/view_state.hpp"
 
 // Whether the physics sim should receive this frame's live device input at
 // all. Pure data/algorithm leaf (see join_flow.hpp's respawnKeyReopen /

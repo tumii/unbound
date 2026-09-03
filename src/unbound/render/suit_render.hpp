@@ -16,7 +16,7 @@
 // crossings and the shield display gates. Call-site dispatch (a small switch),
 // preferred over a shared runtime bridge in suit.hpp; one source of truth: the
 // dimensions come from the suit table via volumeOf(), never restated.
-namespace unbound::app {
+namespace unbound::render {
 
 // Nameplate for an agent with no roster entry -- an uncontrolled bot, named
 // identically on every machine without any transmission.
@@ -65,6 +65,6 @@ namespace unbound::app {
 // remains; while regenerating it blinks keyed on the tick timestamp.
 [[nodiscard]] bool shieldDrawBorder(unbound::PlayerState const& state);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_SUIT_RENDER_HPP

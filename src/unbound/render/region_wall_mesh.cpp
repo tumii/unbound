@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/region_wall_mesh.hpp"
+#include "src/unbound/render/region_wall_mesh.hpp"
 
 #include <cmath>
 #include <cstdint>

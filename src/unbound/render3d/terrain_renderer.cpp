@@ -5,9 +5,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "src/unbound/render3d/region_wall_mesh.hpp"
+#include "src/unbound/render/region_wall_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render3d/terrain_frag.spv.h"
-#include "src/unbound/render3d/terrain_mesh.hpp"
 #include "src/unbound/render3d/terrain_vert.spv.h"
 
 namespace unbound::render3d {

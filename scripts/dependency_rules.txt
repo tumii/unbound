@@ -7,13 +7,16 @@
 # need enumerating one by one).
 #
 # `render` is kept at *target* granularity (`render:api`, `render:common`,
-# `render:backend_2d`, `render:backend_3d`, ...) everywhere else is
-# package-level -- see docs/MAP.md and PLAN-housekeep-architecture's Design
-# section for the target ("after") picture this file is tightened towards,
-# one Sequencing step at a time. This revision is tightened after each step;
-# `--check` is not required to be green until the plan's final step (the
-# app<->render package cycle measured at step 1 is real and only the render
-# re-cut, steps 3-5, removes it).
+# `render:render`/`render:renderer2d` today, `render:backend_2d`/
+# `render:backend_3d` after the next step, plus every :common member) --
+# everywhere else is package-level. See docs/MAP.md and
+# PLAN-housekeep-architecture's Design section for the target ("after")
+# picture this file is tightened towards, one Sequencing step at a time.
+# This revision is tightened after each step; `--check` is not required to
+# be green until the plan's final step (the app<->render3d<->ui package
+# cycle measured at step 1/3 is real and only step 5's backend_2d/backend_3d
+# split, which finally removes every render3d/render edge into app, clears
+# it).
 
 app -> *
 
@@ -42,25 +45,99 @@ physics -> world
 render3d -> app
 render3d -> core
 render3d -> physics
+render3d -> render:api
+render3d -> render:entity_visual_tuning
+render3d -> render:hud
+render3d -> render:hud_common
+render3d -> render:hud_overlay_tuning
+render3d -> render:primitives
+render3d -> render:region_wall_mesh
 render3d -> render:render
-render3d -> render_api
+render3d -> render:spawn_zone_mesh
+render3d -> render:structure_mesh
+render3d -> render:suit_render
+render3d -> render:terrain_mesh
+render3d -> render:view_tuning
+render3d -> render:visuals
 render3d -> ui
 render3d -> world
 
-render:render -> app
+render:api -> core
+render:api -> physics
+render:api -> world
+
+# :common is the umbrella re-export (Design section); its "edges" are just
+# its own member list, kept here so --check doesn't flag them.
+render:common -> render:api
+render:common -> render:entity_visual_tuning
+render:common -> render:hud
+render:common -> render:hud_common
+render:common -> render:hud_overlay_tuning
+render:common -> render:primitives
+render:common -> render:region_wall_mesh
+render:common -> render:spawn_zone_mesh
+render:common -> render:structure_mesh
+render:common -> render:suit_render
+render:common -> render:terrain_mesh
+render:common -> render:view_tuning
+render:common -> render:visuals
+
+render:entity_visual_tuning -> render:visuals
+
+render:hud -> physics
+render:hud -> render:api
+render:hud -> render:view_tuning
+render:hud -> render:visuals
+
+render:hud_common -> render:api
+render:hud_common -> render:hud_overlay_tuning
+render:hud_common -> render:view_tuning
+render:hud_common -> render:visuals
+render:hud_common -> ui
+
+render:hud_overlay_tuning -> core
+render:hud_overlay_tuning -> physics
+
+render:primitives -> render:terrain_mesh
+
+render:region_wall_mesh -> render:terrain_mesh
+render:region_wall_mesh -> world
+
 render:render -> physics
-render:render -> render3d
-render:render -> render_api
+render:render -> render:spawn_zone_mesh
+render:render -> render:view_tuning
+render:render -> render:visuals
 render:render -> world
 
-render:renderer2d -> app
 render:renderer2d -> core
+render:renderer2d -> render:api
+render:renderer2d -> render:hud
+render:renderer2d -> render:hud_common
 render:renderer2d -> render:render
-render:renderer2d -> render_api
+render:renderer2d -> render:view_tuning
+render:renderer2d -> render:visuals
 
-render_api -> core
-render_api -> physics
-render_api -> world
+render:spawn_zone_mesh -> render:terrain_mesh
+render:spawn_zone_mesh -> world
+
+render:structure_mesh -> render:terrain_mesh
+render:structure_mesh -> world
+
+# suit_render -> render3d is a known deviation from the plan's target picture
+# (render:common should never reach a backend): suit_render.hpp needs
+# render3d::EntityRenderer::CapsuleDims and camera3d::Vec3 -- the step 5
+# backend_3d merge folds render3d into this same package, which resolves it
+# structurally (both become "render"); until then it's flagged here rather
+# than silently allowed by a wildcard.
+render:suit_render -> core
+render:suit_render -> physics
+render:suit_render -> render3d
+render:suit_render -> render:visuals
+
+render:terrain_mesh -> world
+
+render:visuals -> physics
+render:visuals -> world
 
 serve -> config
 serve -> net
@@ -86,7 +163,7 @@ testing -> world
 ui -> audio
 ui -> physics
 ui -> render3d
-ui -> render_api
+ui -> render:api
 ui -> world
 
 world -> core

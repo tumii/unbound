@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/terrain_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 
 #include <algorithm>
 #include <array>

@@ -11,8 +11,8 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/render3d/spawn_zone_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound {

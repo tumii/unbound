@@ -12,18 +12,19 @@
 #include <vector>
 
 #include "src/unbound/app/entity_effects.hpp"
-#include "src/unbound/app/entity_visual_tuning.hpp"
-#include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays.hpp"
-#include "src/unbound/app/hud_overlays_common.hpp"
-#include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/app/view_cameras.hpp"
-#include "src/unbound/app/view_tuning.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hud.hpp"
+#include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer.hpp"  // TrailEntry
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render3d/camera3d.hpp"
 #include "src/unbound/render3d/entity_renderer.hpp"
@@ -33,10 +34,9 @@
 #include "src/unbound/render3d/star_renderer.hpp"
 #include "src/unbound/render3d/structure_renderer.hpp"
 #include "src/unbound/render3d/terrain_renderer.hpp"
-#include "src/unbound/render_api/renderer.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
 
-// The 3D (SDL_GPU) backend behind the render_api Renderer seam: the star/
+// The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
 // 3D HUD overlays, and the sub-tick projectile streaks -- everything the shell
 // used to drive inline. Owns the GpuContext (which also cycles the ImGui
@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-using app::toRenderVec3;
+using render::toRenderVec3;
 using render3d::Camera3D;
 using render3d::Vec3;
 
@@ -74,9 +74,9 @@ class Renderer3d final : public Renderer {
         m_entity.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
-                             app::capsuleDimsForSuit(SuitType::k_light),
-                             app::capsuleDimsForSuit(SuitType::k_medium),
-                             app::capsuleDimsForSuit(SuitType::k_heavy)});
+                             render::capsuleDimsForSuit(SuitType::k_light),
+                             render::capsuleDimsForSuit(SuitType::k_medium),
+                             render::capsuleDimsForSuit(SuitType::k_heavy)});
         m_star.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format);
         // Zones are static map data: tessellated + uploaded once, here.
         m_spawn_zones.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
@@ -132,9 +132,10 @@ class Renderer3d final : public Renderer {
             Camera3D const& look = view_mode == ViewMode::k_first ? m_first : m_third;
             render3d::Ray const ray = render3d::screenRay(look, w * 0.5, h * 0.5, w, h);
             render3d::HeightfieldHit const hit = render3d::intersectRayWithHeightfield(
-                ray, *m_map, app::k_third_aim_max_distance_mm, app::k_third_aim_step_mm);
-            Vec3 const aim =
-                hit.hit ? hit.point : ray.origin + ray.direction * app::k_third_aim_max_distance_mm;
+                ray, *m_map, render::k_third_aim_max_distance_mm, render::k_third_aim_step_mm);
+            Vec3 const aim = hit.hit
+                                 ? hit.point
+                                 : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
             m_last_aim = Vec3d{aim.x, aim.y, aim.z};
         } else {
             // Side view: the picking ray through the active camera crossing the
@@ -171,8 +172,8 @@ class Renderer3d final : public Renderer {
     void onMouseWheel(float wheel_y, ViewMode view_mode) override {
         if (view_mode == ViewMode::k_first) return;  // fixed eye-height view
         double& dolly = view_mode == ViewMode::k_third ? m_third_distance : m_chase_distance;
-        dolly *= std::pow(app::k_chase_dolly_step, -wheel_y);
-        dolly = std::clamp(dolly, app::k_chase_distance_min_mm, app::k_chase_distance_max_mm);
+        dolly *= std::pow(render::k_chase_dolly_step, -wheel_y);
+        dolly = std::clamp(dolly, render::k_chase_distance_min_mm, render::k_chase_distance_max_mm);
     }
 
     void onSliceChanged(Slice const& /*slice*/) override {}  // no slice-dependent camera clamp
@@ -239,14 +240,14 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
-                app::drawHitMarker(s.mouse_x, s.mouse_y);
+                render::drawHitMarker(s.mouse_x, s.mouse_y);
             } else {
-                app::drawHitMarker(static_cast<float>(m_width) * 0.5f,
-                                   static_cast<float>(m_height) * 0.5f);
+                render::drawHitMarker(static_cast<float>(m_width) * 0.5f,
+                                      static_cast<float>(m_height) * 0.5f);
             }
         }
-        if (s.show_scoreboard) app::drawScoreboard(s.scoreboard, m_width, m_height);
-        app::drawMatchHud(s.match, m_width, m_height);
+        if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
+        render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
             app::drawDebugVectors3d(cam, m_width, m_height, snapshot);
         }
@@ -295,13 +296,15 @@ class Renderer3d final : public Renderer {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-            m_fly.yaw -= rel_dx * app::k_fly_mouse_sensitivity;
-            m_fly.pitch -= rel_dy * app::k_fly_mouse_sensitivity;
-            m_fly.pitch = std::clamp(m_fly.pitch, -app::k_fly_pitch_limit, app::k_fly_pitch_limit);
+            m_fly.yaw -= rel_dx * render::k_fly_mouse_sensitivity;
+            m_fly.pitch -= rel_dy * render::k_fly_mouse_sensitivity;
+            m_fly.pitch =
+                std::clamp(m_fly.pitch, -render::k_fly_pitch_limit, render::k_fly_pitch_limit);
 
             bool const* keys = SDL_GetKeyboardState(nullptr);
             bool const boost = keys[SDL_SCANCODE_LSHIFT];
-            double const speed = app::k_fly_speed_mm_per_s * dt * (boost ? app::k_fly_boost : 1.0);
+            double const speed =
+                render::k_fly_speed_mm_per_s * dt * (boost ? render::k_fly_boost : 1.0);
             double const cy = std::cos(m_fly.yaw);
             double const sy = std::sin(m_fly.yaw);
             Vec3 const fwd{cy, sy, 0.0};
@@ -372,14 +375,14 @@ class Renderer3d final : public Renderer {
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
         double const ground_mm = toMillimetersF64(
             sampleGround(*m_map, milliMetersF64(p.x), milliMetersF64(p.y)).height_mm);
-        return Vec3{p.x, p.y, ground_mm + app::k_map_preview_z_offset_mm};
+        return Vec3{p.x, p.y, ground_mm + render::k_map_preview_z_offset_mm};
     }
 
     void drawSpawnMarkerRings(FrameScene const& s, Camera3D const& cam) {
         for (SpawnMarker const& m : s.spawn_markers) {
             app::drawSpawnMarker3d(cam, m_width, m_height, groundLift(m.origin),
                                    Vec3{m.direction.x, m.direction.y, m.direction.z},
-                                   app::k_map_marker_radius_mm, toColorU8(m.fill),
+                                   render::k_map_marker_radius_mm, toColorU8(m.fill),
                                    toColorU8(m.ring), m.name.c_str());
         }
     }
@@ -404,10 +407,10 @@ class Renderer3d final : public Renderer {
         // fixed orthographic top-down view, so this one measurement holds for
         // every dot the direction trail below draws too.
         render3d::CameraBasis const basis = render3d::cameraBasis(cam);
-        Vec3 const edge = origin + basis.right * app::k_map_marker_radius_mm;
+        Vec3 const edge = origin + basis.right * render::k_map_marker_radius_mm;
         render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
             cam, static_cast<double>(m_width), static_cast<double>(m_height), edge);
-        float marker_radius_px = app::k_spawn_marker_min_radius_px;
+        float marker_radius_px = render::k_spawn_marker_min_radius_px;
         if (!edge_sp.behind) {
             double const dx = edge_sp.x - origin_sp.x;
             double const dy = edge_sp.y - origin_sp.y;
@@ -415,7 +418,7 @@ class Renderer3d final : public Renderer {
         }
         float const dot_radius_px =
             marker_radius_px *
-            static_cast<float>(app::k_map_dir_dot_radius_mm / app::k_map_marker_radius_mm);
+            static_cast<float>(render::k_map_dir_dot_radius_mm / render::k_map_marker_radius_mm);
 
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         auto const im_color = [](SDL_FColor c) {
@@ -424,12 +427,12 @@ class Renderer3d final : public Renderer {
         };
         draw_list->AddCircleFilled(
             ImVec2(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y)),
-            marker_radius_px, im_color(app::k_map_spawn_marker_color));
+            marker_radius_px, im_color(render::k_map_spawn_marker_color));
 
         std::optional<Vec3d> const cursor = pickSpawnWorld(s.mouse_x, s.mouse_y);
         if (!cursor) return;
-        for (int i = 1; i <= app::k_map_dir_dot_count; ++i) {
-            double const t = static_cast<double>(i) / app::k_map_dir_dot_count;
+        for (int i = 1; i <= render::k_map_dir_dot_count; ++i) {
+            double const t = static_cast<double>(i) / render::k_map_dir_dot_count;
             Vec3d const ground_xy{s.live_pick_point.x + (cursor->x - s.live_pick_point.x) * t,
                                   s.live_pick_point.y + (cursor->y - s.live_pick_point.y) * t, 0.0};
             render3d::ScreenPoint const dot_sp =
@@ -438,7 +441,7 @@ class Renderer3d final : public Renderer {
             if (dot_sp.behind) continue;
             draw_list->AddCircleFilled(
                 ImVec2(static_cast<float>(dot_sp.x), static_cast<float>(dot_sp.y)), dot_radius_px,
-                im_color(app::k_map_dir_line_color));
+                im_color(render::k_map_dir_line_color));
         }
     }
 
@@ -462,13 +465,13 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const color =
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
-                m_entity->addCapsule(app::suitMeshIndex(agent.state.suit_type),
+                m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
                                      toRenderVec3(agent.state.position), color);
-                if (app::shieldDrawBorder(agent.state)) {
-                    m_entity->addTranslucentCapsule(app::suitMeshIndex(agent.state.suit_type),
+                if (render::shieldDrawBorder(agent.state)) {
+                    m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                     toRenderVec3(agent.state.position),
-                                                    app::k_shield_shell_inflate_scale,
-                                                    app::k_shield_shell_color);
+                                                    render::k_shield_shell_inflate_scale,
+                                                    render::k_shield_shell_color);
                 }
                 app::addSkiingGlow(*m_entity, agent.state, effect);
                 app::addThrusterPlume(*m_entity, agent.state, effect);
@@ -476,11 +479,11 @@ class Renderer3d final : public Renderer {
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
-                m_entity->addCapsule(app::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
-                if (app::shieldDrawBorder(s.ego)) {
-                    m_entity->addTranslucentCapsule(app::suitMeshIndex(s.ego.suit_type), ego_pos,
-                                                    app::k_shield_shell_inflate_scale,
-                                                    app::k_shield_shell_color);
+                m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
+                if (render::shieldDrawBorder(s.ego)) {
+                    m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
+                                                    render::k_shield_shell_inflate_scale,
+                                                    render::k_shield_shell_color);
                 }
                 app::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 app::addThrusterPlume(*m_entity, s.ego, player_effect_color);
@@ -494,35 +497,35 @@ class Renderer3d final : public Renderer {
             // (app/suit_render.hpp), never a fixed guess (ISSUES.md "Spawn
             // sphere must ENCLOSE the capsule, not sit next to it").
             if (spawn_preview) {
-                int const suit_index = app::suitMeshIndex(s.ego.suit_type);
+                int const suit_index = render::suitMeshIndex(s.ego.suit_type);
                 SDL_FColor capsule_color = player_color;
-                capsule_color.a = app::k_spawn_preview_capsule_alpha;
+                capsule_color.a = render::k_spawn_preview_capsule_alpha;
                 m_entity->addTranslucentCapsule(suit_index, toRenderVec3d(s.spawn_preview_point),
                                                 /*inflate_scale=*/1.0, capsule_color);
 
                 SDL_FColor ghost = player_effect_color;
-                ghost.a = app::k_spawn_ghost_sphere_alpha;
+                ghost.a = render::k_spawn_ghost_sphere_alpha;
                 Vec3 center = toRenderVec3d(s.spawn_preview_point);
-                center.z += app::capsuleCenterUpMm(s.ego.suit_type);
-                double const radius = app::spawnGhostShellRadiusMm(
-                    s.ego.suit_type, app::k_spawn_ghost_shell_margin_scale);
+                center.z += render::capsuleCenterUpMm(s.ego.suit_type);
+                double const radius = render::spawnGhostShellRadiusMm(
+                    s.ego.suit_type, render::k_spawn_ghost_shell_margin_scale);
                 m_entity->addGhostShell(center, radius, ghost);
             }
             for (SpawnMarker const& m : s.spawn_markers) {
                 if (!m.spawning) continue;
-                int const suit_index = app::suitMeshIndex(m.suit_type);
+                int const suit_index = render::suitMeshIndex(m.suit_type);
                 SDL_FColor capsule_color = toFColor(m.fill);
-                capsule_color.a = app::k_spawn_preview_capsule_alpha;
+                capsule_color.a = render::k_spawn_preview_capsule_alpha;
                 Vec3 const feet_pos = toRenderVec3d(m.ghost_feet_mm);
                 m_entity->addTranslucentCapsule(suit_index, feet_pos, /*inflate_scale=*/1.0,
                                                 capsule_color);
 
                 SDL_FColor ghost = toFColor(m.ring);
-                ghost.a = app::k_spawn_ghost_sphere_alpha;
+                ghost.a = render::k_spawn_ghost_sphere_alpha;
                 Vec3 ghost_pos = feet_pos;
-                ghost_pos.z += app::capsuleCenterUpMm(m.suit_type);
-                double const radius = app::spawnGhostShellRadiusMm(
-                    m.suit_type, app::k_spawn_ghost_shell_margin_scale);
+                ghost_pos.z += render::capsuleCenterUpMm(m.suit_type);
+                double const radius = render::spawnGhostShellRadiusMm(
+                    m.suit_type, render::k_spawn_ghost_shell_margin_scale);
                 m_entity->addGhostShell(ghost_pos, radius, ghost);
             }
 
@@ -582,9 +585,9 @@ class Renderer3d final : public Renderer {
             }
 
             ui::TracerParams const params{
-                radius_mm, radius_mm * app::k_tracer_fill_step_radius_factor,
-                app::k_tracer_max_fill_per_segment, app::tracerHeadAlphaForProjectile(p.kind),
-                app::tracerTailRadiusScaleForProjectile(p.kind)};
+                radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
+                render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(p.kind),
+                render::tracerTailRadiusScaleForProjectile(p.kind)};
             for (ui::TracerSample const& sample : ui::buildTracerStreak(
                      path, params, trailWindowNsForProjectile(p.kind), sim_now_ns)) {
                 SDL_FColor streak_color = color;
@@ -627,8 +630,8 @@ class Renderer3d final : public Renderer {
     Camera3D m_fly;
     Camera3D m_spawn_preview;
     Camera3D const m_map_camera;
-    double m_chase_distance = app::k_chase_distance_default_mm;
-    double m_third_distance = app::k_third_distance_default_mm;
+    double m_chase_distance = render::k_chase_distance_default_mm;
+    double m_third_distance = render::k_third_distance_default_mm;
     Vec3d m_last_aim;
     std::int64_t m_last_fly_ns = -1;
 

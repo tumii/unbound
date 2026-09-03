@@ -1,4 +1,4 @@
-#include "src/unbound/app/suit_render.hpp"
+#include "src/unbound/render/suit_render.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,7 +10,7 @@
 // exercise that arithmetic directly -- no GPU device involved, same pattern
 // as render3d/terrain_renderer_test.cc's pure free-function tests.
 
-namespace unbound::app {
+namespace unbound::render {
 namespace {
 
 // A capsule's tightest bounding sphere, computed independently of
@@ -75,4 +75,4 @@ TEST(SuitRenderTest, LargerSuitsGetLargerShells) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::render

@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/spawn_zone_mesh.hpp"
+#include "src/unbound/render/spawn_zone_mesh.hpp"
 
 #include <algorithm>
 #include <array>
