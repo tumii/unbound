@@ -1,0 +1,25 @@
+#pragma once
+
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+namespace unbound {
+
+/// \brief Whether `point_mm` lies inside `structure` (surface inclusive).
+/// \pre None.
+/// \detail Worked in the structure's yaw-local frame (world - center, rotated by -yaw_rad).
+///   Box: inside its local half-extents on all three axes. Wedge: inside the box footprint
+///   (|local x| <= half_x, |local y| <= half_y, local z >= -half_z) AND on the solid side of
+///   the slanted top face (local z <= local x * half_z / half_x, the ramp rising from
+///   -half_z at local -x to +half_z at local +x). Pipe (k_arc): within the extrusion span
+///   (|local y| <= length_mm / 2) and either (a) the radial distance from the local x-z axis
+///   lies within [inner, outer] shell radius (arc_concave selects which shell is radius_mm)
+///   and the point's sweep angle (0 at local -z, increasing toward local +x) lies within
+///   [sweep_start_rad, sweep_start_rad + sweep_rad] (a sweep_rad >= 2*pi covers every angle),
+///   or (b) arc_edge is k_rounded and the point falls within the rounded lip disc (radius
+///   (outer - inner) / 2, centered at the shell midline along one sweep end's radial
+///   direction) that fills in the corner a straight cut would leave empty. Pure.
+[[nodiscard]] bool structureContainsPoint(StructurePrimitive const& structure,
+                                          Vec3<double> const& point_mm);
+
+}  // namespace unbound
