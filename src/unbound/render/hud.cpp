@@ -17,6 +17,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -25,33 +26,11 @@ namespace unbound {
 
 namespace {
 
-// Runtime-SuitType bridges, same call-site-dispatch pattern as
+// Runtime-SuitType bridge, same call-site-dispatch pattern as
 // main.cpp/renderer.cpp: suit.hpp deliberately doesn't export these, so
-// each app-layer file keeps its own small local copy.
-std::int32_t armorMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
-
-std::int32_t energyMaxForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::energyMax();
-        case SuitType::k_medium:
-            return MediumSuit::energyMax();
-        case SuitType::k_heavy:
-            return HeavySuit::energyMax();
-    }
-    return LightSuit::energyMax();
-}
-
+// each app-layer file keeps its own small local copy. The armor/energy-max
+// bridges moved to render/hud_bar_values.cpp with the bar-fraction math they
+// fed.
 std::string_view nameForSuitType(SuitType suit_type) {
     switch (suit_type) {
         case SuitType::k_light:
@@ -242,26 +221,22 @@ void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fract
     if (box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
 }
 
-// The arm's fill fraction: while charging (arm_charge_ns > 0) it climbs toward k_arm_spinup_ns;
-// once launched it instead drains arm_cooldown_remaining like a slot's reload bar.
-float armFillFraction(PlayerState const& snap) {
-    std::int64_t const arm_charge = toNanos(snap.arm_charge_ns);
-    if (arm_charge > 0) {
-        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
-        return spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
+// naturalBarColor keys off render::HudBarStat now (render/hud_bar_values.hpp owns the fraction
+// and label math; this stays here since it's an ImU32/ImGui-facing colour choice, not a pure
+// reading).
+ImU32 naturalBarColor(render::HudBarStat stat) {
+    switch (stat) {
+        case render::HudBarStat::k_shield:
+            return IM_COL32(120, 220, 255, 255);
+        case render::HudBarStat::k_energy:
+            return IM_COL32(40, 150, 255, 255);
+        case render::HudBarStat::k_speed:
+            return IM_COL32(80, 180, 255, 255);
+        case render::HudBarStat::k_arm:
+            return weaponHudColor(WeaponType::k_arm_throw);
+        case render::HudBarStat::k_health:
+            return IM_COL32(50, 230, 90, 255);
     }
-    std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
-    std::int64_t const remaining = toNanos(snap.arm_cooldown_remaining);
-    return cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                        : 1.0f;
-}
-
-ImU32 naturalBarColor(std::string const& stat) {
-    if (stat == "shield") return IM_COL32(120, 220, 255, 255);
-    if (stat == "energy") return IM_COL32(40, 150, 255, 255);
-    if (stat == "speed") return IM_COL32(80, 180, 255, 255);
-    if (stat == "arm") return weaponHudColor(WeaponType::k_arm_throw);
-    // "health" (PlayerState::armor) and any unrecognised stat.
     return IM_COL32(50, 230, 90, 255);
 }
 
@@ -299,84 +274,34 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2
         k_regen_pulse_color, 0.0f, 0, k_regen_pulse_thickness_px);
 }
 
-void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rect,
-                           render::HudElement const& e) {
-    if (!hud_state.has_player_state) return;
-    PlayerState const& snap = hud_state.snapshot;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    struct Row {
-        char const* label;
-        std::int32_t value;
-        std::int32_t max_value;
-        ImU32 color;
-        bool is_shield;
-    };
-    std::array<Row, 3> const rows{{
-        {"Shield", snap.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255), true},
-        {"Armor", snap.armor, armorMaxForSuitType(snap.suit_type), IM_COL32(50, 230, 90, 255),
-         false},
-        {"Energy", snap.energy, energyMaxForSuitType(snap.suit_type), IM_COL32(40, 150, 255, 255),
-         false},
-    }};
-    constexpr float k_row_gap = 4.0f;
-    float const bar_h = (rect.h - k_row_gap * static_cast<float>(rows.size() - 1)) /
-                        static_cast<float>(rows.size());
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        ImVec2 const origin(rect.x, rect.y + static_cast<float>(i) * (bar_h + k_row_gap));
-        float const fraction = rows[i].max_value > 0 ? static_cast<float>(rows[i].value) /
-                                                           static_cast<float>(rows[i].max_value)
-                                                     : 0.0f;
-        if (e.label) {
-            char value_text[32];
-            std::snprintf(value_text, sizeof(value_text), "%s %d/%d", rows[i].label, rows[i].value,
-                          rows[i].max_value);
-            addTextAt(draw_list, ImVec2(origin.x, origin.y), IM_COL32(255, 255, 255, 255),
-                      value_text, 12.0f);
-        }
-        drawBarShape(draw_list, origin, ImVec2(rect.w, bar_h), fraction, rows[i].color,
-                     e.horizontal, e.box);
-        if (rows[i].is_shield) {
-            drawShieldRegenPulse(draw_list, snap, origin, ImVec2(rect.w, bar_h));
-        }
-    }
-}
-
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                     render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
     PlayerState const& snap = hud_state.snapshot;
-    float fraction = 0.0f;
-    if (e.stat == "health") {
-        std::int32_t const max_value = armorMaxForSuitType(snap.suit_type);
-        fraction =
-            max_value > 0 ? static_cast<float>(snap.armor) / static_cast<float>(max_value) : 0.0f;
-    } else if (e.stat == "shield") {
-        fraction = static_cast<float>(snap.shield) / static_cast<float>(k_shield_max_hitpoints);
-    } else if (e.stat == "energy") {
-        std::int32_t const max_value = energyMaxForSuitType(snap.suit_type);
-        fraction =
-            max_value > 0 ? static_cast<float>(snap.energy) / static_cast<float>(max_value) : 0.0f;
-    } else if (e.stat == "speed") {
-        double const vx = static_cast<double>(snap.velocity.x.numerical_value_in(mm / s));
-        double const vy = static_cast<double>(snap.velocity.y.numerical_value_in(mm / s));
-        double const vz = static_cast<double>(snap.velocity.z.numerical_value_in(mm / s));
-        double const speed_kph = std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0 * 3.6;
-        constexpr double k_speed_bar_max_kph = 360.0;
-        fraction = static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
-    } else if (e.stat == "arm") {
-        fraction = armFillFraction(snap);
-    }
+    float const fraction = render::hudBarFraction(e.stat, snap);
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     if (e.label) {
-        addTextAt(draw_list, ImVec2(rect.x, rect.y - 14.0f), IM_COL32(255, 255, 255, 255),
-                  e.stat.c_str(), 12.0f);
+        std::string const label = render::hudBarLabel(e.stat, snap);
+        ImVec2 const label_pos =
+            e.horizontal ? ImVec2(rect.x, rect.y) : ImVec2(rect.x, rect.y - 14.0f);
+        addTextAt(draw_list, label_pos, IM_COL32(255, 255, 255, 255), label.c_str(), 12.0f);
     }
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
-    if (e.stat == "shield") {
+    if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+    }
+}
+
+void drawPanelElement(render::HudRect const& rect, render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, colorU32(e.color), 0.0f, 0, e.border_px);
     }
 }
 
@@ -488,7 +413,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     if (snap.arm_item == ArmItem::k_grenade) {
         draw_grenade_row(occupied_count);
     } else {
-        draw_row(occupied_count, armItemName(snap.arm_item), false, armFillFraction(snap),
+        draw_row(occupied_count, armItemName(snap.arm_item), false, render::armFillFraction(snap),
                  weaponHudColor(WeaponType::k_arm_throw), -1);
     }
 }
@@ -621,7 +546,7 @@ void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& r
 ///   filled by each backend's drawFrame from its FrameScene) allow `type` to draw at all this
 ///   frame.
 /// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; every other type
-///   (status_bars/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before
+///   (panel/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before
 ///   asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType type) {
     switch (type) {
@@ -652,8 +577,8 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
         render::HudRect const rect =
             resolveHudRect(element, viewport_w, viewport_h, content.x, content.y);
         switch (element.type) {
-            case render::HudElementType::k_status_bars:
-                drawStatusBarsElement(hud_state, rect, element);
+            case render::HudElementType::k_panel:
+                drawPanelElement(rect, element);
                 break;
             case render::HudElementType::k_bar:
                 drawBarElement(hud_state, rect, element);
