@@ -541,7 +541,7 @@ then 2D (X).
 
 Settings: a machine with a GPU; any checkout state.
 
-127. **First picture.** `bazel run //tools/scene_viewer -- --out $TMPDIR/s
+127. **First picture** (2026-09-03: crashed — ImGui assertion, no context; fix on the Phase B branch, re-run after it merges). `bazel run //tools/scene_viewer -- --out $TMPDIR/s
     --suit light --camera front --at 0,500 --do fire@100`: exit 0; a window
     opens briefly and closes; `$TMPDIR/s/0.bmp` and `500.bmp` exist and open
     as images; `0.bmp` shows a Light suit on the flat slab seen from the
