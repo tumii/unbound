@@ -23,6 +23,12 @@ struct Explosion {
     // WeaponSpec) at spawn -- applyExplosionForce scales its peak_damage argument by this before
     // applying the falloff. 100 = unscaled.
     std::uint8_t damage_percent = 100;
+    // The exploding grenade's own payload knockback scale (physics/grenade.hpp's GrenadePayload):
+    // 100 for k_explosive (unscaled) or every non-grenade kind, 200 for a k_kinetic grenade ("half
+    // damage, double knockback") -- applyExplosionForce scales its peak_impulse argument by this
+    // BEFORE the falloff (damage_percent above is a separate, independent scale, never touched by
+    // this one).
+    std::uint8_t impulse_percent = 100;
 };
 
 /// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
@@ -31,11 +37,13 @@ struct Explosion {
 ///   explosion has no mass/velocity to conserve momentum against) -- does not reuse
 ///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
 ///   internally from source_projectile_kind, keeping this a pure, independently-testable physics
-///   function -- the caller passes in yieldPropertiesForProjectile()'s values. `peak_damage` is
-///   additionally scaled by `explosion.damage_percent / 100` before the falloff below is applied
-///   (impulse/knockback is NOT scaled by it) -- see ProjectileState::damage_percent's own comment
-///   for why. Damage uses a *different* falloff shape than the impulse: full peak_damage out to
-///   half of explosion.radius_mm, then a linear taper to 0 at the full radius -- see
+///   function -- the caller passes in yieldPropertiesForProjectile()'s values. `peak_impulse` is
+///   first scaled by `explosion.impulse_percent / 100` (100 = unscaled, 200 for a kinetic
+///   grenade), THEN the falloff below is applied. `peak_damage` is separately scaled by
+///   `explosion.damage_percent / 100` before its own falloff (impulse/knockback is NOT scaled by
+///   it, nor is damage scaled by impulse_percent) -- see ProjectileState::damage_percent's own
+///   comment for why. Damage uses a *different* falloff shape than the impulse: full peak_damage
+///   out to half of explosion.radius_mm, then a linear taper to 0 at the full radius -- see
 ///   explosionDamageAtDistance (explosion.cpp). Damage goes through applyDamage
 ///   (physics_world.hpp), feeding the same shield-then-armor/regen-gate bookkeeping a direct hit
 ///   does. `agents` is every dynamic capsule on the field -- impulse+damage is applied to each,

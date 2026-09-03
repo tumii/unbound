@@ -9,11 +9,13 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound {
@@ -104,6 +106,32 @@ struct ProjectileState {
     // applyExplosionForce deals) relative to its ProjectileKind's own numbers. 100 = unscaled;
     // never mutated after spawn.
     std::uint8_t damage_percent = 100;
+    // The firing weapon's own catalogue row (weapon_table.hpp's WeaponType), set once at spawn by
+    // spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
+    // weaponSpec(weapon).flat_hit_damage to add to a direct hit's kinetic-energy damage before
+    // damage_percent scales the sum. k_none for a kind with no owning weapon row (e.g. TestBall,
+    // never weapon-fired).
+    WeaponType weapon = WeaponType::k_none;
+    // Meaningful only when kind == k_grenade (a grenade launcher round, the thumper's round, or
+    // the arm's own throw) -- which of the four chassis behaviors this particular grenade is, set
+    // once at spawn (see spawnFiredProjectile/spawnThrownProjectile's own comments) and read by
+    // stepProjectile/resolveProjectileCollisions every tick via chassisProperties. Left at its
+    // default for every other kind.
+    GrenadeChassis chassis = GrenadeChassis::k_bouncy;
+    // Meaningful only when kind == k_grenade -- which payload this grenade carries, set once at
+    // spawn. A k_kinetic payload halves damage_percent and doubles the spawned Explosion's
+    // impulse_percent (see spawnFiredProjectile/spawnThrownProjectile). Left at its default for
+    // every other kind.
+    GrenadePayload payload = GrenadePayload::k_explosive;
+    // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
+    // has stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own
+    // comment. Drives stepProjectile's early-out for a stuck/hovering grenade.
+    ProjectileMotion motion = ProjectileMotion::k_free;
+    // Countdown to detonation once armed (a sticky grenade after it has stuck): decremented by
+    // stepProjectile each tick while motion == k_stuck, 0 meaning "not armed" (every other
+    // state), and reaching 0 while stuck detonates it. Unused (stays 0) for every other
+    // kind/chassis/motion.
+    NanosecondI64 armed_remaining_ns = 0 * ns;
 };
 
 /// \brief A thrown/fired test ball.
@@ -192,7 +220,8 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // (k_shared_dash_impulse_mm_per_second, suit.hpp, ~4.5 m/s) --
     // that's the whole point of the maneuver. See
     // GroundShotKnockbackClearlyExceedsDashImpulse in explosion_test.cc.
-    static constexpr MilliMeterF64 k_explosion_radius_mm = 3000.0 * mm;  // "medium" splash
+    static constexpr MilliMeterF64 k_explosion_radius_mm =
+        4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
 };
@@ -242,8 +271,9 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1e-6 / mm;  // "non-aerodynamic", higher than TestBall
     // "large" splash -- wider but softer than the disc's: ~8 m/s at
-    // distance 0 on a Light suit, reaching twice as far outward.
-    static constexpr MilliMeterF64 k_explosion_radius_mm = 4000.0 * mm;
+    // distance 0 on a Light suit, reaching twice as far outward. +50% (PLAN-weapons-balance,
+    // draft: 4000 * 1.5).
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
     static constexpr MomentumF64 k_explosion_peak_impulse = 800'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window = 1'000'000'000 * ns;  // 1s
@@ -283,8 +313,9 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         1.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than
-    // both DiscProjectile's and GrenadeProjectile's.
-    static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
+    // both DiscProjectile's and GrenadeProjectile's. +50% (PLAN-weapons-balance, draft: 6000 *
+    // 1.5).
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 9000.0 * mm;
     static constexpr MomentumF64 k_explosion_peak_impulse = 10'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
     static constexpr NanosecondI64 k_bounce_window =
@@ -343,6 +374,47 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
     }
 }
 
+/// \brief Per-chassis timing for a `k_grenade` projectile (see `GrenadeChassis`): `bounce_window`
+///   is how long a bouncy grenade keeps bouncing before its next impact detonates it;
+///   `fuse_after_impact` is how long a sticky grenade counts down once stuck
+///   (`ProjectileState::armed_remaining_ns`); `hard_fuse` detonates a still-flying (`k_free`)
+///   grenade regardless of any impact, the pre-stick/pre-hover backstop for impact/bouncy/sticky;
+///   `settle` is how long a mine flies before hovering even with no contact at all; `lifetime` is
+///   how long a hovering mine (`k_hover`) survives before detonating on its own;
+///   `proximity_radius_mm` is the detonation-by-nearness radius for a bouncy grenade past its
+///   bounce window or a settled mine; `bounces` is whether the chassis reflects off terrain at all
+///   (only `k_bouncy`, within its window).
+struct ChassisProperties {
+    NanosecondI64 bounce_window = 0 * ns;
+    NanosecondI64 fuse_after_impact = 0 * ns;
+    NanosecondI64 hard_fuse = 0 * ns;
+    NanosecondI64 settle = 0 * ns;
+    NanosecondI64 lifetime = 0 * ns;
+    MilliMeterF64 proximity_radius_mm = 0.0 * mm;
+    bool bounces = false;
+};
+
+/// \brief `chassis`'s ChassisProperties, per the Design numbers (PLAN-weapons-balance): impact
+///   {hard_fuse 5s, never bounces}; bouncy {bounce_window 1s, hard_fuse 2s, proximity 500mm,
+///   bounces}; sticky {fuse_after_impact 2s, hard_fuse 5s, never bounces}; mine {settle 1s,
+///   lifetime 60s, proximity 500mm, never bounces}.
+[[nodiscard]] constexpr ChassisProperties chassisProperties(GrenadeChassis chassis) {
+    switch (chassis) {
+        case GrenadeChassis::k_impact:
+            return {0 * ns, 0 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm, false};
+        case GrenadeChassis::k_bouncy:
+            return {1'000'000'000 * ns, 0 * ns, 2'000'000'000 * ns, 0 * ns, 0 * ns,
+                    500.0 * mm,         true};
+        case GrenadeChassis::k_sticky:
+            return {0 * ns, 2'000'000'000 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm,
+                    false};
+        case GrenadeChassis::k_mine:
+            return {0 * ns,     0 * ns, 0 * ns, 1'000'000'000 * ns, 60'000'000'000 * ns,
+                    500.0 * mm, false};
+    }
+    return {};
+}
+
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
 /// \detail Pure function of (prev, map, now, constraint), like step() for the player -- but unlike
@@ -362,6 +434,22 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
 ///   tick, across every body at once -- see resolveProjectileCollisions (also where a grenade's
 ///   proximity-to-ego detonation and the despawn-on-ego-contact decision for the other kinds live,
 ///   since only that function has the ego available).
+/// \detail For `kind == k_grenade`, `prev.chassis` (not `prev.kind`) picks the impact behaviour via
+///   `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` follows the same
+///   bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing chassis instead
+///   despawns (and so explodes) on its first surface/structure contact (`k_impact`), OR, if
+///   `k_sticky`, sticks instead of despawning -- `out.motion` becomes `k_stuck`, velocity is
+///   zeroed, and `out.armed_remaining_ns` is seeded from `chassisProperties(...).fuse_after_impact`
+///   -- OR, if `k_mine`, hovers instead -- `out.motion` becomes `k_hover`, velocity zeroed, no
+///   despawn. A `k_mine` also transitions to `k_hover` on reaching `chassisProperties(...).settle`
+///   since spawn even with NO contact at all (mid-air settle). Every chassis still despawns at
+///   `chassisProperties(...).hard_fuse` since spawn while still `k_free`, a backstop matching the
+///   pre-chassis hard fuse. A `prev.motion == k_stuck` grenade skips all physics/collision and only
+///   decrements `armed_remaining_ns` by one tick, despawning at 0. A `prev.motion == k_hover`
+///   grenade likewise skips all physics and despawns once `now - prev.spawn_timestamp` reaches
+///   `chassisProperties(...).lifetime`; proximity/contact-triggered mine detonation is
+///   `resolveProjectileCollisions`'s job (it alone has the agents). Mortar (`k_mortar`) is
+///   unaffected -- its own bounce-window-then-despawn rule via `fuseProperties` is unchanged.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint = MovementConstraint{});
 

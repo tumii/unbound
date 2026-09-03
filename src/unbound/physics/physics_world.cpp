@@ -427,16 +427,19 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
     }
 }
 
-ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, NanosecondI64 spinup,
-                NanosecondI64 reload, NanosecondI64 dt) {
+ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool release_locked,
+                std::uint8_t grenades_ready, NanosecondI64 spinup, NanosecondI64 reload,
+                NanosecondI64 dt) {
     NanosecondI64 next_cooldown = std::max<NanosecondI64>(0 * ns, cooldown - dt);
     NanosecondI64 next_charge = charge;
     if (next_charge == 0 * ns) {
-        if (held && next_cooldown == 0 * ns) next_charge = dt;
+        if (held && !release_locked && next_cooldown == 0 * ns && grenades_ready > 0) {
+            next_charge = dt;
+        }
     } else {
         next_charge = next_charge + dt;
     }
-    bool const launch = next_charge >= spinup && !held;
+    bool const launch = next_charge >= spinup && !held && !release_locked;
     if (launch) {
         next_charge = 0 * ns;
         next_cooldown = reload;
@@ -1286,15 +1289,42 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
     }
 
-    // The arm: an independent second launcher (PLAN-arm-weapon) -- spins up on
-    // a throw_held press and launches on release once fully charged, per
-    // stepArm, so a hand weapon fired via the block above never pauses while
-    // the arm charges/throws. While a melee swing is out, `held` is forced true regardless of
-    // input.throw_held: the charge keeps counting but cannot release, so a release mid-swing
-    // launches on the first tick after instead.
-    ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining,
-                                     melee_locks_other_weapons || input.throw_held, k_arm_spinup_ns,
-                                     weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
+    // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
+    // no refill is currently running (timer == 0) starts a fresh k_grenade_reload_ns countdown;
+    // otherwise the running countdown just decays, granting one grenade back and resetting to 0
+    // when it reaches 0 (the FOLLOWING tick starts the next countdown if still short). Computed
+    // from `prev`'s own count/timer, ahead of the arm's own commit/launch decision below, so a
+    // launch this same tick decrements the freshly-refilled count, not last tick's.
+    std::uint8_t new_grenades_ready = prev.grenades_ready;
+    NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
+    if (new_grenades_ready < Suit::grenadeCount()) {
+        if (new_grenade_reload_remaining <= 0 * ns) {
+            new_grenade_reload_remaining = k_grenade_reload_ns;
+        } else {
+            new_grenade_reload_remaining =
+                std::max<NanosecondI64>(0 * ns, new_grenade_reload_remaining - tick_dt);
+            if (new_grenade_reload_remaining <= 0 * ns) {
+                new_grenade_reload_remaining = 0 * ns;
+                ++new_grenades_ready;
+            }
+        }
+    } else {
+        new_grenade_reload_remaining = 0 * ns;
+    }
+
+    // The arm: an independent second launcher -- spins up on a throw_held press and launches on
+    // release once fully charged, per stepArm, so a hand weapon fired via the block above never
+    // pauses while the arm charges/throws. `release_locked` is melee_locks_other_weapons: while a
+    // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
+    // launches on the first tick after instead (this is the melee-throws-grenade fix: E never
+    // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
+    // commits a charge at all). `grenades_ready` gates the COMMIT (an empty pouch never even
+    // starts charging); the launch itself decrements it just below.
+    ArmTick const arm_tick =
+        stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held,
+                melee_locks_other_weapons, prev.grenades_ready, k_arm_spinup_ns,
+                weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
+    if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1336,6 +1366,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.arm_charge_ns = arm_tick.charge;
     out.arm_cooldown_remaining = arm_tick.cooldown;
     out.arm_item = prev.arm_item;
+    out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
+    out.grenades_ready = new_grenades_ready;
+    out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_tick.launch;
     out.attach_refused = attach_refused;
     out.melee_swing_remaining_ns = new_melee_swing;

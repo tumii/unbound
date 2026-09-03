@@ -2415,16 +2415,18 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
 // ---------------------------------------------------------------------------
 
 TEST(StepArmTest, IdleNotHeldStaysIdle) {
-    ArmTick const t = stepArm(0 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns, 1'000'000'000 * ns,
-                              10'000'000 * ns);
+    ArmTick const t =
+        stepArm(0 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false, /*grenades_ready=*/3,
+                500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
 TEST(StepArmTest, IdleHeldCommitsTheCharge) {
-    ArmTick const t = stepArm(0 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns, 1'000'000'000 * ns,
-                              10'000'000 * ns);
+    ArmTick const t =
+        stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false, /*grenades_ready=*/3,
+                500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 10'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
@@ -2433,8 +2435,9 @@ TEST(StepArmTest, IdleHeldCommitsTheCharge) {
 // A press during cooldown is ignored (not queued) -- the cooldown still
 // decays on its own.
 TEST(StepArmTest, PressDuringCooldownIsIgnoredButCooldownStillDecays) {
-    ArmTick const t = stepArm(0 * ns, 300'000'000 * ns, /*held=*/true, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(0 * ns, 300'000'000 * ns, /*held=*/true, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 290'000'000 * ns);
     EXPECT_FALSE(t.launch);
@@ -2443,24 +2446,27 @@ TEST(StepArmTest, PressDuringCooldownIsIgnoredButCooldownStillDecays) {
 // Reaching spin-up while still held does not launch -- holding past it delays
 // the launch until release.
 TEST(StepArmTest, SpinningWhileHeldReachesSpinupWithoutLaunching) {
-    ArmTick const t = stepArm(490'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(490'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 500'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
 TEST(StepArmTest, HoldingPastSpinupKeepsCountingWithoutLaunching) {
-    ArmTick const t = stepArm(500'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(500'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 510'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
 }
 
 TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
-    ArmTick const t = stepArm(2'000'000'000 * ns, 0 * ns, /*held=*/true, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(2'000'000'000 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 2'010'000'000 * ns);
     EXPECT_FALSE(t.launch);
 }
@@ -2468,16 +2474,18 @@ TEST(StepArmTest, HoldingWellPastSpinupKeepsCounting) {
 // Release AFTER spin-up completed: launches immediately, charge resets to 0
 // and cooldown becomes the reload (overriding whatever it had decayed to).
 TEST(StepArmTest, ReleasingPastSpinupLaunchesAndResetsChargeAndSetsCooldown) {
-    ArmTick const t = stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(510'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
 }
 
 TEST(StepArmTest, ReleasingExactlyAtSpinupLaunches) {
-    ArmTick const t = stepArm(500'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(500'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
@@ -2486,8 +2494,9 @@ TEST(StepArmTest, ReleasingExactlyAtSpinupLaunches) {
 // A tap: released before spin-up completes, but a committed charge keeps
 // counting whether or not the key is still held.
 TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
-    ArmTick const t = stepArm(20'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(20'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 30'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
@@ -2499,16 +2508,18 @@ TEST(StepArmTest, TapBeforeSpinupKeepsCountingWithoutLaunching) {
 // to 0 ("the returned charge is reset to 0"). Testing the header/rule, not
 // the contract table's literal charge value, per the tester's brief.
 TEST(StepArmTest, TapReachingSpinupOnReleaseLaunchesAndZerosTheCharge) {
-    ArmTick const t = stepArm(490'000'000 * ns, 0 * ns, /*held=*/false, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(490'000'000 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.charge, 0 * ns);
     EXPECT_EQ(t.cooldown, 1'000'000'000 * ns);
     EXPECT_TRUE(t.launch);
 }
 
 TEST(StepArmTest, CooldownFloorsAtZeroRatherThanGoingNegative) {
-    ArmTick const t = stepArm(0 * ns, 5'000'000 * ns, /*held=*/false, 500'000'000 * ns,
-                              1'000'000'000 * ns, 10'000'000 * ns);
+    ArmTick const t =
+        stepArm(0 * ns, 5'000'000 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, 500'000'000 * ns, 1'000'000'000 * ns, 10'000'000 * ns);
     EXPECT_EQ(t.cooldown, 0 * ns);
     EXPECT_FALSE(t.launch);
 }

@@ -95,12 +95,14 @@ TEST(SanitizeLoadoutTest, LightWithAMediumSlotWeaponHasThatSlotCleared) {
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
-// A weapon that DOES fit a slot the suit has, but not this one's category (a
-// sidearm-only weapon parked in the small slot) is a different branch from
-// "the suit lacks the slot" -- both must clear to k_none.
+// A weapon that DOES fit a slot the suit has, but not this one's category (a medium-category
+// weapon parked in the small slot -- sidearm/small/medium/large form one capacity ladder, so a
+// sidearm weapon like the pistol now fits small too, per weaponCategoryFitsInventoryCategory) is
+// a different branch from "the suit lacks the slot" -- both must clear to k_none.
 TEST(SanitizeLoadoutTest, WeaponCategoryMismatchedToItsOwnSlotIsCleared) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+        WeaponType::k_disc_launcher_m;
     Loadout const sanitized = sanitizeLoadout(loadout);
     EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
               WeaponType::k_none);

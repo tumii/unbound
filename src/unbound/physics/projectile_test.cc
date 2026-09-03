@@ -969,7 +969,7 @@ TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::lifetime(), 5'000'000'000 * ns);
     EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8 / mm);
     EXPECT_TRUE(DiscProjectile::hasExplosion());
-    EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 3000.0 * mm);
+    EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 4500.0 * mm);
     EXPECT_EQ(DiscProjectile::explosionPeakImpulse(), 4'000'000.0 * kg * mm / s);
     EXPECT_EQ(DiscProjectile::explosionPeakDamage(), 500.0);
 }
@@ -984,7 +984,7 @@ TEST(GrenadeProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(GrenadeProjectile::lifetime(), 3'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
     EXPECT_TRUE(GrenadeProjectile::hasExplosion());
-    EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 4000.0 * mm);
+    EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 6000.0 * mm);
     EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0 * kg * mm / s);
     EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
     EXPECT_EQ(GrenadeProjectile::bounceWindow(), 1'000'000'000 * ns);
@@ -1002,7 +1002,7 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuse() + 1s margin
     EXPECT_EQ(MortarShell::airDragCoeff(), 1.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
-    EXPECT_EQ(MortarShell::explosionRadiusMm(), 6000.0 * mm);
+    EXPECT_EQ(MortarShell::explosionRadiusMm(), 9000.0 * mm);
     EXPECT_EQ(MortarShell::explosionPeakImpulse(), 10'000'000.0 * kg * mm / s);
     EXPECT_EQ(MortarShell::explosionPeakDamage(), 1000.0);
     EXPECT_EQ(MortarShell::bounceWindow(), 500'000'000 * ns);

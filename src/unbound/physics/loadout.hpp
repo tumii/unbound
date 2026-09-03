@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -57,28 +58,32 @@ inline constexpr std::size_t k_inventory_slot_count = 5;
 
 /// \brief Whether a weapon whose own catalogue category is `weapon_category` may sit in an
 ///   inventory slot of category `inventory_category`.
-/// \detail Per the loadout CSV, melee and sidearm are flat categories (a melee weapon fits only
-///   the melee slot, a sidearm weapon only the sidearm slot) while small/medium/large are a
-///   capacity-ranked ladder (a small weapon also fits a medium or large slot, matching
-///   `slotMeetsCapacity`'s ordinal ranking) -- e.g. a small disc launcher fits a heavy suit's
-///   large slot. `slotMeetsCapacity` alone would additionally let a sidearm weapon fit a
-///   small/medium/large slot (sidearm's ordinal sits below them); this rules that out.
+/// \detail Per PLAN-weapons-balance's loadout rule, melee is the one flat category (a melee weapon
+///   fits only the melee slot, and nothing else ever fits the melee slot); sidearm/small/medium/
+///   large form a single capacity-ranked ladder (`slotMeetsCapacity`'s ordinal ranking) -- a
+///   weapon fits any non-melee slot whose category ranks at or above its own, so a sidearm weapon
+///   (pistol/shotgun/thumper) fits every non-melee slot a suit has (e.g. a medium suit may carry
+///   three sidearms: the sidearm slot, the small slot, AND the medium slot), and e.g. a small disc
+///   launcher fits a heavy suit's large slot.
 [[nodiscard]] constexpr bool weaponCategoryFitsInventoryCategory(SlotCategory weapon_category,
                                                                  SlotCategory inventory_category) {
-    if (weapon_category == SlotCategory::k_melee || weapon_category == SlotCategory::k_sidearm) {
-        return inventory_category == weapon_category;
+    if (weapon_category == SlotCategory::k_melee || inventory_category == SlotCategory::k_melee) {
+        return weapon_category == inventory_category;
     }
     return slotMeetsCapacity(weapon_category, inventory_category);
 }
 
 /// \brief A player's suit plus what sits in each of its five inventory slots
-///   (`WeaponType::k_none` = empty). The one source of truth for "what can this player fire" --
-///   `PlayerState` carries a copy of `weapons` (see `state.hpp`), the wire carries it in
-///   `SpawnRequestData`, and the loadout screen (a later plan) is the only place a player edits
-///   one.
+///   (`WeaponType::k_none` = empty), plus the modular grenade the arm throws. The one source of
+///   truth for "what can this player fire" -- `PlayerState` carries a copy of `weapons` and
+///   `grenade` (see `state.hpp`), the wire carries it in `SpawnRequestData`, and the loadout
+///   screen is the only place a player edits one. `grenade` defaults to `{k_bouncy, k_explosive}`
+///   -- today's plain grenade -- so a positional-initialized `Loadout{suit, weapons}` (existing
+///   call sites) still gets a valid default.
 struct Loadout {
     SuitType suit = SuitType::k_light;
     std::array<WeaponType, k_inventory_slot_count> weapons{};
+    GrenadeSpec grenade;
 };
 
 /// \brief The server's admission rule for a loadout: whether `loadout` may be spawned as-is.
@@ -87,7 +92,10 @@ struct Loadout {
 ///   as invalid rather than indexing `k_weapon_table` out of bounds); if `!suitHasSlot(suit, i)`
 ///   then `weapons[i] == k_none`; otherwise `weapons[i]` is `k_none` or a table row whose own slot
 ///   category fits slot `i` (`weaponCategoryFitsInventoryCategory`); and `weapons[i] !=
-///   k_arm_throw` for every slot. The melee slot (`k_melee`) may never be empty. Pure.
+///   k_arm_throw` for every slot. The melee slot (`k_melee`) may never be empty. Additionally,
+///   `grenade.chassis` must be `< k_grenade_chassis_count` and `grenade.payload` must be
+///   `< k_grenade_payload_count` (both range checks against the raw enum byte, the same "an
+///   out-of-range wire byte is invalid" rule as a weapon slot). Pure.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
@@ -103,6 +111,8 @@ struct Loadout {
             return false;
         }
     }
+    if (static_cast<std::size_t>(loadout.grenade.chassis) >= k_grenade_chassis_count) return false;
+    if (static_cast<std::size_t>(loadout.grenade.payload) >= k_grenade_payload_count) return false;
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] != WeaponType::k_none;
 }
 
@@ -111,7 +121,8 @@ struct Loadout {
 ///   suit lacks, or a weapon whose category does not fit the slot
 ///   (`weaponCategoryFitsInventoryCategory`) becomes `k_none`; a `k_none` in a slot the suit has
 ///   stays `k_none`. After every slot is fixed, an empty melee slot (always present -- every suit
-///   has it) becomes `k_melee`.
+///   has it) becomes `k_melee`. An out-of-range `grenade.chassis`/`grenade.payload` byte resets
+///   just that one field to its default (`k_bouncy`/`k_explosive`), independently of the other.
 [[nodiscard]] constexpr Loadout sanitizeLoadout(Loadout const& loadout) {
     Loadout result = loadout;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -137,6 +148,12 @@ struct Loadout {
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     if (result.weapons[melee_index] == WeaponType::k_none) {
         result.weapons[melee_index] = WeaponType::k_melee;
+    }
+    if (static_cast<std::size_t>(result.grenade.chassis) >= k_grenade_chassis_count) {
+        result.grenade.chassis = GrenadeChassis::k_bouncy;
+    }
+    if (static_cast<std::size_t>(result.grenade.payload) >= k_grenade_payload_count) {
+        result.grenade.payload = GrenadePayload::k_explosive;
     }
     return result;
 }

@@ -261,16 +261,20 @@ struct ArmTick {
 
 /// \brief The next (charge, cooldown, launch) triple for the arm's spin-up / release timing, pure.
 /// \pre `dt > 0`; `charge >= 0`; `cooldown >= 0`.
-/// \detail `cooldown` decays by `dt`, floored at 0. If `charge` is 0: a `held` press with the
-///   decayed cooldown already at 0 commits the charge to `dt` (a press during cooldown is ignored,
-///   not queued, and leaves the charge at 0). If `charge` is already positive, it advances by `dt`
-///   regardless of `held` -- a committed charge keeps counting whether or not the key is still
-///   down. Whichever of those produced the new charge, if it has reached `spinup` and `held` is now
-///   false, the arm launches: `launch` is true, the returned charge is reset to 0, and the returned
-///   cooldown is `reload` (overriding the decayed value from step one). Holding past `spinup`
-///   delays the launch until release; a tap shorter than `spinup` still launches, on whichever tick
-///   the charge reaches `spinup`.
+/// \detail `cooldown` decays by `dt`, floored at 0. Commit: `charge == 0 && held &&
+///   !release_locked && ` the decayed cooldown `== 0 && grenades_ready > 0` commits the charge to
+///   `dt` -- a press during cooldown, with an empty pouch, or while `release_locked` is true is
+///   ignored, not queued, and leaves the charge at 0. Advance: if `charge` is already positive
+///   (a charge was committed on an earlier tick), it advances by `dt` regardless of `held` -- a
+///   committed charge keeps counting whether or not the key is still down. Launch: whichever of
+///   those produced the new charge, if it has reached `spinup` and `held` is now false AND
+///   `!release_locked`, the arm launches: `launch` is true, the returned charge is reset to 0, and
+///   the returned cooldown is `reload` (overriding the decayed value from step one). Holding past
+///   `spinup` delays the launch until release; a `release_locked` release (e.g. a melee swing still
+///   out) also withholds the launch, same as holding; a tap shorter than `spinup` still launches,
+///   on whichever tick the charge reaches `spinup`.
 [[nodiscard]] ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held,
+                              bool release_locked, std::uint8_t grenades_ready,
                               NanosecondI64 spinup, NanosecondI64 reload, NanosecondI64 dt);
 
 }  // namespace unbound
