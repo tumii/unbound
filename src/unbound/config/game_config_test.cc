@@ -371,6 +371,58 @@ TEST(GameConfigTest, DomainParseStillWarnsAndDefaultsOnGenuinelyUnknownKey) {
     ASSERT_EQ(result.warnings.size(), 1u);
 }
 
+// -- Loadouts domain (PLAN-loadout-screen) -----------------------------
+
+TEST(GameConfigTest, LoadoutSuitFieldParses) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("loadout_2_suit = heavy\n", &warnings);
+    EXPECT_EQ(config.loadout_2_suit, "heavy");
+    EXPECT_TRUE(warnings.empty());
+}
+
+// A weapon-slot value the tables never installed as a choice (a typo, or a
+// hand-edited file naming a weapon that doesn't exist) warns and the field
+// keeps its default -- the same soft-fail rule as any other enum field.
+TEST(GameConfigTest, LoadoutWeaponSlotBadTokenWarnsAndKeepsDefault) {
+    GameConfig const defaults;
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("loadout_2_small = frobnicator\n", &warnings);
+    EXPECT_EQ(config.loadout_2_small, defaults.loadout_2_small);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("loadout_2_small"), std::string::npos);
+}
+
+// The seeded defaults (9 loadouts x 6 fields) survive a domain serialize ->
+// parse round trip with no warnings -- what configs/default.loadouts.cfg's
+// own seeding depends on.
+TEST(GameConfigTest, LoadoutsDomainRoundTripsItsSeededDefaults) {
+    GameConfig const defaults;
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_loadouts, defaults);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_loadouts, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.loadout_1_name, defaults.loadout_1_name);
+    EXPECT_EQ(result.config.loadout_1_suit, defaults.loadout_1_suit);
+    EXPECT_EQ(result.config.loadout_3_suit, defaults.loadout_3_suit);
+    EXPECT_EQ(result.config.loadout_3_large, defaults.loadout_3_large);
+    EXPECT_EQ(result.config.loadout_9_name, defaults.loadout_9_name);
+    EXPECT_EQ(result.config.loadout_9_medium, defaults.loadout_9_medium);
+    // The re-serialized round trip is byte-for-byte the same text.
+    EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_loadouts, result.config), text);
+}
+
+// Same hard-error rule as every other domain (DomainParseRejectsCrossDomainKeyAsHardError
+// above), exercised for .loadouts.cfg specifically: a key belonging to a
+// different domain must not silently land in a hand-edited loadouts file.
+TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_loadouts, "window_width = 999\n");
+    EXPECT_FALSE(result.ok());
+    ASSERT_EQ(result.errors.size(), 1u);
+    EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
+    EXPECT_TRUE(result.warnings.empty());
+}
+
 TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
     std::string const dir = tempPath("config_dir_noop");
     removeAllIfExists(dir);

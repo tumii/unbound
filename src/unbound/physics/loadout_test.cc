@@ -72,5 +72,90 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
+// --- sanitizeLoadout ---
+
+TEST(SanitizeLoadoutTest, EveryDefaultLoadoutIsAlreadyClean) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        Loadout const original = defaultLoadout(suit);
+        Loadout const sanitized = sanitizeLoadout(original);
+        EXPECT_EQ(sanitized.suit, original.suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            EXPECT_EQ(sanitized.weapons[i], original.weapons[i]) << "slot index " << i;
+        }
+    }
+}
+
+TEST(SanitizeLoadoutTest, LightWithAMediumSlotWeaponHasThatSlotCleared) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_chaingun_m;
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_medium)],
+              WeaponType::k_none);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
+// A weapon that DOES fit a slot the suit has, but not this one's category (a
+// sidearm-only weapon parked in the small slot) is a different branch from
+// "the suit lacks the slot" -- both must clear to k_none.
+TEST(SanitizeLoadoutTest, WeaponCategoryMismatchedToItsOwnSlotIsCleared) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+              WeaponType::k_none);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
+TEST(SanitizeLoadoutTest, EmptyMeleeSlotBecomesMelee) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_none;
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              WeaponType::k_melee);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
+TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        Loadout with_arm = loadout;
+        with_arm.weapons[i] = WeaponType::k_arm_throw;
+        Loadout const sanitized = sanitizeLoadout(with_arm);
+        // Every slot clears to k_none -- except the melee slot, which the
+        // trailing "empty melee never stays empty" repair then refills with
+        // k_melee (the same as any other emptied melee slot would).
+        WeaponType const expected = i == melee_index ? WeaponType::k_melee : WeaponType::k_none;
+        EXPECT_EQ(sanitized.weapons[i], expected) << "slot index " << i;
+        EXPECT_TRUE(validateLoadout(sanitized)) << "slot index " << i;
+    }
+}
+
+TEST(SanitizeLoadoutTest, AnOutOfRangeWeaponByteBecomesNone) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+        static_cast<WeaponType>(k_weapon_type_count);
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+              WeaponType::k_none);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
+// The result always satisfies validateLoadout, even from thoroughly
+// ill-formed input (every slot out of range, or a bigger suit's own weapons
+// dropped onto a smaller one).
+TEST(SanitizeLoadoutTest, ResultAlwaysValidatesEvenForGarbageInput) {
+    Loadout garbage;
+    garbage.suit = SuitType::k_light;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        garbage.weapons[i] = static_cast<WeaponType>(k_weapon_type_count);
+    }
+    EXPECT_TRUE(validateLoadout(sanitizeLoadout(garbage)));
+
+    Loadout mismatched = defaultLoadout(SuitType::k_heavy);
+    mismatched.suit = SuitType::k_light;  // heavy's own weapons, now on a light suit
+    EXPECT_TRUE(validateLoadout(sanitizeLoadout(mismatched)));
+}
+
 }  // namespace
 }  // namespace unbound
