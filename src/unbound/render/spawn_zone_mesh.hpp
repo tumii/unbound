@@ -25,7 +25,7 @@
 
 namespace unbound::render3d {
 
-// One authored zone as drawable geometry.
+/// \brief One authored zone as drawable geometry.
 struct SpawnZoneFill {
     std::uint8_t team_id = 0;  // 0 = unbound: serves every team (zoneServesTeam)
 
@@ -40,18 +40,16 @@ struct SpawnZoneFill {
     std::vector<std::array<double, 2>> boundary_xy_mm;
 };
 
-// Builds one fill per zone in `map.spawn_zones`, in authored order.
-// `arc_length_mm` is the boundary tessellation spacing (see regionBoundaryLoop);
-// `radial_rings` subdivides centroid -> boundary so the fill follows undulating
-// ground instead of cutting one flat chord across the whole footprint;
-// `lift_mm` floats it above the surface, the same ~1 m clearance the map
-// screen's own markers take. Clearance only: the 3D pass draws the fill as an
-// always-on-top overlay (spawn_zone_renderer.hpp), so no height here could make
-// it visible or hide it.
-// A zone whose footprint is degenerate (a boundary loop that will not resolve)
-// contributes nothing. Star-shaped-from-the-centroid footprints only -- circles
-// and walls always are; a concave polygon's fan can wind wrong on a reflex
-// corner, the same known gap as region_wall_mesh's caps.
+/// \brief Builds one fill per zone in `map.spawn_zones`, in authored order.
+/// \detail `arc_length_mm` is the boundary tessellation spacing (see regionBoundaryLoop);
+///   `radial_rings` subdivides centroid -> boundary so the fill follows undulating ground instead
+///   of cutting one flat chord across the whole footprint; `lift_mm` floats it above the surface,
+///   the same ~1 m clearance the map screen's own markers take. Clearance only: the 3D pass draws
+///   the fill as an always-on-top overlay (spawn_zone_renderer.hpp), so no height here could make
+///   it visible or hide it. A zone whose footprint is degenerate (a boundary loop that will not
+///   resolve) contributes nothing. Star-shaped-from-the-centroid footprints only -- circles and
+///   walls always are; a concave polygon's fan can wind wrong on a reflex corner, the same known
+///   gap as region_wall_mesh's caps.
 [[nodiscard]] std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map,
                                                              double arc_length_mm = 400.0,
                                                              int radial_rings = 4,

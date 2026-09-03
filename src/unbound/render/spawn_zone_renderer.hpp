@@ -35,10 +35,11 @@ namespace unbound::render3d {
 
 class SpawnZoneRenderer {
    public:
-    // Builds + uploads the zone fills and creates the pipeline matching
-    // `color_format`/`depth_format`. A map with no spawn zones yields an empty
-    // renderer whose render() is a no-op. Throws on any GPU-object failure.
-    // `device` must outlive this renderer.
+    /// \brief Builds + uploads the zone fills and creates the pipeline matching
+    ///   `color_format`/`depth_format`. A map with no spawn zones yields an empty renderer whose
+    ///   render() is a no-op.
+    /// \pre `device` must outlive this renderer.
+    /// \throws std::runtime_error (or similar) on any GPU-object failure.
     SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                       SDL_GPUTextureFormat depth_format, GameMap const& map);
     ~SpawnZoneRenderer();
@@ -48,12 +49,11 @@ class SpawnZoneRenderer {
     SpawnZoneRenderer(SpawnZoneRenderer&&) = delete;
     SpawnZoneRenderer& operator=(SpawnZoneRenderer&&) = delete;
 
-    // Records every zone's fill into `pass`, as an overlay over whatever is
-    // already there. `mvp` is 16 floats, column-major
-    // (projection * view -- the fills are already in world space, so the
-    // entity shader's model matrix is the identity). `viewer_team` is the team
-    // doing the picking: the zones it may spawn in draw at full strength, the
-    // rest dimmed (render/visuals.hpp owns both).
+    /// \brief Records every zone's fill into `pass`, as an overlay over whatever is already there.
+    /// \detail `mvp` is 16 floats, column-major (projection * view -- the fills are already in
+    ///   world space, so the entity shader's model matrix is the identity). `viewer_team` is the
+    ///   team doing the picking: the zones it may spawn in draw at full strength, the rest dimmed
+    ///   (render/visuals.hpp owns both).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 std::uint8_t viewer_team);
 
