@@ -531,6 +531,14 @@ follow-ups below remain.
   layout elements (world-anchored or modal) and keep their old code paths.
   Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the
   `[[nodiscard]]` the old free operators had (reviewer nit).
+- **Shield bar lost its regen effect** (user 2026-09-03, first look at the
+  merged HUD-as-data build): "The regen effect is also gone from the shield
+  bar -> defect." Pointer: `drawStatusBarsElement` / the `bar stat=shield`
+  drawer in `render/hud.cpp` against the pre-refactor `drawStatusBars` in
+  git history (`git show 7fe0510^:src/unbound/render/hud.cpp`), which drew
+  the regen tint/pulse; the layout drawers only fill the bar. The rest of the
+  developer's HUD editor notes are a backlog draft,
+  `docs/backlog/improve-hud-editor.md`.
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
   whatever's there (see `ensureConfigDir`). Before shipping, a first run with
