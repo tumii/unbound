@@ -241,6 +241,40 @@ ImU32 naturalBarColor(std::string const& stat) {
     return IM_COL32(50, 230, 90, 255);
 }
 
+/// \brief Whether the shield is regenerating this frame.
+/// \detail Same no-damage gate (PlayerState::last_damage, k_shield_regen_delay
+///   from sim_constants.hpp) and shield-below-max condition that gates the
+///   world-space shield-border blink in renderer.cpp's drawPlayer and
+///   suit_render.cpp -- kept in lockstep with those so the HUD and the
+///   in-world indicator agree on when the shield is recharging.
+bool shieldRegenActive(PlayerState const& snap) {
+    bool const gate_open = !snap.last_damage.has_value() ||
+                           (snap.timestamp - *snap.last_damage) >= k_shield_regen_delay;
+    return gate_open && snap.shield < k_shield_max_hitpoints;
+}
+
+/// \brief Draws a pulsing outline around a shield bar's rect while the
+///   shield is regenerating, a no-op otherwise.
+/// \detail The on/off phase is `(PlayerState::timestamp / k_shield_blink_half_period_ns) % 2`,
+///   the exact constant and formula the world-space shield-border blink uses
+///   (renderer.cpp's drawPlayer, suit_render.cpp), so the corner HUD bar and
+///   the in-world border pulse in sync off the deterministic sim clock (not
+///   wall time).
+void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
+                          ImVec2 size) {
+    if (!shieldRegenActive(snap)) return;
+    bool const blink_on = (toNanos(snap.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
+    if (!blink_on) return;
+    constexpr float k_regen_pulse_outset_px = 2.0f;
+    constexpr float k_regen_pulse_thickness_px = 2.0f;
+    constexpr ImU32 k_regen_pulse_color = IM_COL32(160, 230, 255, 220);
+    draw_list->AddRect(
+        ImVec2(origin.x - k_regen_pulse_outset_px, origin.y - k_regen_pulse_outset_px),
+        ImVec2(origin.x + size.x + k_regen_pulse_outset_px,
+               origin.y + size.y + k_regen_pulse_outset_px),
+        k_regen_pulse_color, 0.0f, 0, k_regen_pulse_thickness_px);
+}
+
 void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rect,
                            render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
@@ -251,11 +285,14 @@ void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rec
         std::int32_t value;
         std::int32_t max_value;
         ImU32 color;
+        bool is_shield;
     };
     std::array<Row, 3> const rows{{
-        {"Shield", snap.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255)},
-        {"Armor", snap.armor, armorMaxForSuitType(snap.suit_type), IM_COL32(50, 230, 90, 255)},
-        {"Energy", snap.energy, energyMaxForSuitType(snap.suit_type), IM_COL32(40, 150, 255, 255)},
+        {"Shield", snap.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255), true},
+        {"Armor", snap.armor, armorMaxForSuitType(snap.suit_type), IM_COL32(50, 230, 90, 255),
+         false},
+        {"Energy", snap.energy, energyMaxForSuitType(snap.suit_type), IM_COL32(40, 150, 255, 255),
+         false},
     }};
     constexpr float k_row_gap = 4.0f;
     float const bar_h = (rect.h - k_row_gap * static_cast<float>(rows.size() - 1)) /
@@ -274,6 +311,9 @@ void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rec
         }
         drawBarShape(draw_list, origin, ImVec2(rect.w, bar_h), fraction, rows[i].color,
                      e.horizontal, e.box);
+        if (rows[i].is_shield) {
+            drawShieldRegenPulse(draw_list, snap, origin, ImVec2(rect.w, bar_h));
+        }
     }
 }
 
@@ -311,6 +351,9 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     }
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
+    if (e.stat == "shield") {
+        drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+    }
 }
 
 void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
