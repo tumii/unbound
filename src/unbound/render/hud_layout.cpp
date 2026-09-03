@@ -548,6 +548,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement ping;
     ping.type = HudElementType::k_ping;
+    ping.name = "ping";
     ping.anchor = HudAnchor::k_top_left;
     ping.offset_x = 12.0f;
     ping.offset_y = 12.0f;
@@ -555,6 +556,7 @@ std::array<std::string, 64> defaultHudLines() {
 
     HudElement fps;
     fps.type = HudElementType::k_fps;
+    fps.name = "fps";
     fps.anchor = HudAnchor::k_top_left;
     fps.offset_x = 12.0f;
     fps.offset_y = 34.0f;
