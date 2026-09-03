@@ -38,8 +38,9 @@
 namespace unbound {
 
 // --- Projectile palette -----------------------------------------------
-// Tracer/explosion color per projectile body. Ground truth: projectile
-// colors come from here, never re-hardcoded.
+
+/// \brief Tracer/explosion color per projectile body. Ground truth: projectile colors come from
+///   here, never re-hardcoded.
 inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
@@ -57,12 +58,14 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 }
 
 // --- Weapon box palette ----------------------------------------------------
-// The held/holstered box's colour per `WeaponType` (PLAN-weapon-models.md's Phase B): one hue per
-// weapon family, three brightness steps for the s/m/l size ladder -- "csvs/unbound - hud.csv"'s
-// "weapons can be shown emitting their 'size' (s/m/l)". `l` matches colorForProjectileKind's own
-// hue for the chaingun/disc families (one source for the brightest step of each); grenade
-// launcher is deliberately GREEN here even though its own projectile is orange above (a distinct
-// palette by design, not a restatement). Loose seeds, tune by playtest.
+
+/// \brief The held/holstered box's colour per `WeaponType` (PLAN-weapon-models.md's Phase B): one
+///   hue per weapon family, three brightness steps for the s/m/l size ladder --
+///   "csvs/unbound - hud.csv"'s "weapons can be shown emitting their 'size' (s/m/l)".
+/// \detail `l` matches colorForProjectileKind's own hue for the chaingun/disc families (one
+///   source for the brightest step of each); grenade launcher is deliberately GREEN here even
+///   though its own projectile is orange above (a distinct palette by design, not a restatement).
+///   Loose seeds, tune by playtest.
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
     switch (type) {
         // White.
@@ -122,6 +125,9 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 // oldest edge (0) by age. The window is per projectile kind -- rapid small
 // rounds get a short one, slow heavy projectiles a long one -- so both render
 // paths must read THIS table, never a re-hardcoded duration.
+
+/// \brief The fade window (ns) for a projectile of `kind`'s trail streak; see the section comment
+///   above for the shared trail-rendering model.
 inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
@@ -168,6 +174,8 @@ inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 // both return nullopt: the consumer keeps the plain identity color.
 inline constexpr float k_team_tint_strength = 0.6f;
 
+/// \brief `team_id`'s hue from the one team palette (1-4), or nullopt for team 0 ("no team", FFA)
+///   or the spectator sentinel -- neither has a body to draw.
 inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
     switch (team_id) {
         case 1:
@@ -184,8 +192,9 @@ inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
 }
 static_assert(k_max_teams == 4, "the team palette must cover every numbered team");
 
-// `base` pulled k_team_tint_strength of the way toward its team's hue -- the
-// single blend both paths use, for capsule bodies and nameplate text alike.
+/// \brief `base` pulled `k_team_tint_strength` of the way toward `team_id`'s hue -- the single
+///   blend both paths use, for capsule bodies and nameplate text alike. `base` unchanged if
+///   `team_id` has no team hue (see teamColor).
 inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
     std::optional<SDL_FColor> const tint = teamColor(team_id);
     if (!tint) return base;
@@ -209,8 +218,8 @@ inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
 // toward white, so the exact footprint edge stays crisp against the fill.
 inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 
-// `zone_team`'s fill colour for a viewer that may (`serves_viewer`) or may not
-// spawn there. Alpha is always 1: opacity is the point.
+/// \brief `zone_team`'s fill colour for a viewer that may (`serves_viewer`) or may not spawn
+///   there. Alpha is always 1: opacity is the point.
 [[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(std::uint8_t zone_team,
                                                          bool serves_viewer) {
     SDL_FColor const hue = teamColor(zone_team).value_or(k_spawn_zone_unbound_color);
@@ -218,7 +227,8 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
     return SDL_FColor{hue.r * k, hue.g * k, hue.b * k, 1.0f};
 }
 
-// The footprint outline for that same fill: its own colour lifted toward white.
+/// \brief The footprint outline colour for `zone_team`'s `spawnZoneColor` fill: its own colour
+///   lifted toward white.
 [[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(std::uint8_t zone_team,
                                                                 bool serves_viewer) {
     SDL_FColor const fill = spawnZoneColor(zone_team, serves_viewer);
@@ -276,7 +286,7 @@ inline constexpr double k_debug_vector_min_accel_mm_per_s2 = 50.0;
 inline constexpr float k_debug_arrow_head_length_px = 9.0f;
 inline constexpr float k_debug_arrow_head_width_px = 4.5f;
 
-// One named force's color + label, styled identically in both paths.
+/// \brief One named force's color + label, styled identically in both paths.
 struct DebugForceStyle {
     SDL_Color color;
     char const* label;
@@ -298,24 +308,23 @@ inline constexpr double k_ground_normal_extension_above_ego_mm = 1000.0;  // 1m
 
 // --- Chat line colouring ----------------------------------------------------
 // The SENDER'S NAME renders in that sender's own roster identity colour --
-// never a second colour table here. The LINE TEXT is coloured by scope
-// instead: neutral white for all-chat, that team's own colour (teamColor,
-// above -- the one team palette, no second table) for a team line, yellow
-// for a spectator's line (a spectator sending is tagged "(spec)", the
-// spectator-to-spectator team-chat equivalent).
-//
-// DELIBERATE ASYMMETRY (reverses the routing chat launched with): a
-// SPECTATOR is a permitted recipient of EVERY team's chat -- GameServer::
-// chatVisibleTo lets a spectator viewer through regardless of the line's
-// team -- while a PLAYER still only ever receives its own team's line. This
-// function mirrors that on the colour side: `own_team == k_spectator_team`
-// (the viewer is spectating) unlocks every sender_team's colour, where a
-// player only resolves its own. Do not simplify this back into a plain
-// `sender_team == own_team` equality check -- that was the pre-reversal
-// behaviour and would silently re-hide spectator visibility.
+// never a second colour table here. The LINE TEXT is coloured by chatLineColor
+// (below) instead, by scope.
 inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
 inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 
+/// \brief The colour a chat line's text draws in, for a line of `scope` sent by `sender_team` as
+///   seen by a viewer on `own_team`.
+/// \detail Neutral white for all-chat (yellow if the sender was a spectator, tagged "(spec)"),
+///   that team's own colour (teamColor) for a team line the viewer may read, yellow for a
+///   spectator-to-spectator team line. DELIBERATE ASYMMETRY (reverses the routing chat launched
+///   with): a SPECTATOR (`own_team == k_spectator_team`) is a permitted recipient of EVERY team's
+///   chat -- `GameServer::chatVisibleTo` lets a spectator viewer through regardless of the line's
+///   team -- while a PLAYER still only ever receives its own team's line, so a team line whose
+///   `sender_team != own_team` and `own_team != k_spectator_team` falls back to `k_chat_all_color`
+///   (never delivered live in that case; the fallback is defensive only). Do not simplify this
+///   back into a plain `sender_team == own_team` equality check -- that was the pre-reversal
+///   behaviour and would silently re-hide spectator visibility.
 inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
                                           std::uint8_t own_team) {
     if (scope == ChatScope::k_all) {
@@ -337,6 +346,8 @@ inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_t
 // is the round the other team lost, and a promotion concerns nobody but the
 // player promoted), so the selection is a pure function of the event plus who
 // is watching -- shared by both render paths, never re-decided per backend.
+
+/// \brief Which transient centre-screen banner a resolved `MatchBanner` shows.
 enum class MatchBannerKind : std::uint8_t {
     k_none = 0,
     k_round_start,
@@ -378,8 +389,8 @@ inline constexpr SDL_FColor k_join_prompt_step_color = k_banner_alert_color;
 inline constexpr SDL_FColor k_join_prompt_resting_color = k_banner_neutral_color;
 inline constexpr SDL_FColor k_join_prompt_hint_color{0.78f, 0.82f, 0.88f, 1.0f};
 
-// One resolved banner. `text` is the fixed label; `shows_round` asks the draw
-// site to append the round number, which only a round-start banner names.
+/// \brief One resolved banner. `text` is the fixed label; `shows_round` asks the draw site to
+///   append the round number, which only a round-start banner names.
 struct MatchBanner {
     MatchBannerKind kind = MatchBannerKind::k_none;
     SDL_FColor color = k_banner_neutral_color;
@@ -387,19 +398,21 @@ struct MatchBanner {
     bool shows_round = false;
 };
 
-// Who is watching: the agent id the announcement is measured against and the
-// team the server has it on (0 = none, k_spectator_team = spectating).
+/// \brief Who is watching: the agent id the announcement is measured against and the team the
+///   server has it on (0 = none, `k_spectator_team` = spectating).
 struct MatchBannerViewer {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;
 };
 
+/// \brief Whether `team_id` is one of the numbered teams `[1, k_max_teams]` (excludes 0/"no team"
+///   and the spectator sentinel).
 inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
     return team_id >= 1 && team_id <= k_max_teams;
 }
 
-// The banner `event` shows `viewer`, or a k_none banner when that event is not
-// this viewer's business (someone else's promotion or elimination).
+/// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
+///   viewer's business (someone else's promotion or elimination).
 [[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
                                                           MatchBannerViewer const& viewer) {
     bool const own_team = isNumberedTeam(viewer.team_id);
@@ -444,13 +457,12 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
     return MatchBanner{};
 }
 
-// One historical ego or projectile position, used to render a fading trail.
-// `kind` is only meaningful for a projectile's own trail -- the ego's trail
-// never sets or reads it. Carried per-entry (rather than looked up from the
-// live projectile by id) so a trail keeps its correct color even after its
-// source projectile has despawned -- trails are explicitly allowed to
-// outlive their projectile already. Shared by both render backends (the 2D
-// path's own trail draw and the 3D path's projectile streak), so it lives
+/// \brief One historical ego or projectile position, used to render a fading trail.
+/// \detail `kind` is only meaningful for a projectile's own trail -- the ego's trail never sets or
+///   reads it. Carried per-entry (rather than looked up from the live projectile by id) so a trail
+///   keeps its correct color even after its source projectile has despawned -- trails are
+///   explicitly allowed to outlive their projectile already. Shared by both render backends (the
+///   2D path's own trail draw and the 3D path's projectile streak), so it lives
 // here rather than in either backend's own header.
 struct TrailEntry {
     std::int64_t timestamp_ns = 0;
