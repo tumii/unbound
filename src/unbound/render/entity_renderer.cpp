@@ -29,13 +29,37 @@ constexpr int k_sphere_segments = 24;   // subdivisions around the z axis
 // the upper-3x3 normal transform valid (see shaders/entity.vert).
 constexpr float k_unit_sphere_radius_mm = 1.0f;
 
+// Model-space half extent of the shared unit box mesh (mm). addOrientedBox scales it
+// non-uniformly per draw to the requested world half extents via its own basis matrix.
+constexpr float k_unit_box_half_extent_mm = 1.0f;
+
 // std140 uniform blocks matching the GLSL declarations (two mat4s for the
 // vertex block, one vec4 for the fragment block -- trivially aligned, no
 // vec3-straddling scalars, so no padding surprises).
 struct VertUniforms {
-    float mvp[16];    // view_proj * model, column-major (camera3d.hpp)
-    float model[16];  // model alone, rotates the normal (entity.vert)
+    float mvp[16];            // view_proj * model, column-major (camera3d.hpp)
+    float normal_matrix[16];  // rotates the normal (entity.vert) -- see PendingDraw's own comment
 };
+
+// Builds a model matrix (column-vector convention, matching translation()/uniformScale() in
+// camera3d.hpp) from three explicit basis columns plus a translation -- what addOrientedBox needs
+// and neither of camera3d.hpp's two builders (rigid translate, uniform scale) can express.
+Mat4 basisModel(Vec3 const& col_x, Vec3 const& col_y, Vec3 const& col_z, Vec3 const& translate) {
+    Mat4 m = Mat4::identity();
+    m.at(0, 0) = col_x.x;
+    m.at(1, 0) = col_x.y;
+    m.at(2, 0) = col_x.z;
+    m.at(0, 1) = col_y.x;
+    m.at(1, 1) = col_y.y;
+    m.at(2, 1) = col_y.z;
+    m.at(0, 2) = col_z.x;
+    m.at(1, 2) = col_z.y;
+    m.at(2, 2) = col_z.z;
+    m.at(0, 3) = translate.x;
+    m.at(1, 3) = translate.y;
+    m.at(2, 3) = translate.z;
+    return m;
+}
 struct FragUniforms {
     float color[4];  // rgba, straight alpha
 };
@@ -94,6 +118,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     }
     m_sphere_mesh =
         append(buildUvSphere(k_unit_sphere_radius_mm, k_sphere_rings, k_sphere_segments));
+    m_box_mesh = append(buildBoxMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
+                                     k_unit_box_half_extent_mm));
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
@@ -261,17 +287,16 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
 }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
-                             Vec3 const& center_mm, double scale, SDL_FColor const& color) {
-    // Model = translate to the entity center, uniform-scale about it (double
-    // math from camera3d, narrowed to float32 here -- the upload boundary).
-    Mat4 const model = translation(center_mm) * uniformScale(scale);
+                             Mat4 const& model, Mat4 const& normal_matrix,
+                             SDL_FColor const& color) {
     Mat4 const mvp = m_view_proj * model;
+    Vec3 const center_mm{model.at(0, 3), model.at(1, 3), model.at(2, 3)};
 
     PendingDraw draw;
     draw.mesh = mesh;
     for (int i = 0; i < 16; ++i) {
         draw.mvp[i] = static_cast<float>(mvp.data[static_cast<std::size_t>(i)]);
-        draw.model[i] = static_cast<float>(model.data[static_cast<std::size_t>(i)]);
+        draw.normal_matrix[i] = static_cast<float>(normal_matrix.data[static_cast<std::size_t>(i)]);
     }
     draw.color[0] = color.r;
     draw.color[1] = color.g;
@@ -287,37 +312,56 @@ void EntityRenderer::addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FCo
     // game anchors players at the ground-contact point (lowest point).
     Vec3 center = feet_pos_mm;
     center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
-    addDraw(&m_opaque, m_capsule_meshes[static_cast<std::size_t>(suit_index)], center,
-            /*scale=*/1.0, color);
+    // Model = translate to the entity center, uniform-scale about it (double math from camera3d,
+    // narrowed to float32 in addDraw -- the upload boundary). Uniform scale, so the normal
+    // matrix is the model matrix itself (see addDraw's own doc comment).
+    Mat4 const model = translation(center) * uniformScale(1.0);
+    addDraw(&m_opaque, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model, color);
 }
 
 void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm,
                                            double inflate_scale, SDL_FColor const& color) {
     if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
-    // Same feet -> mesh-center offset as addCapsule; addDraw's
-    // translation(center) * uniformScale(inflate_scale) then scales the
-    // origin-centered mesh about that center before placing it.
+    // Same feet -> mesh-center offset as addCapsule; translation(center) *
+    // uniformScale(inflate_scale) then scales the origin-centered mesh about that center before
+    // placing it.
     Vec3 center = feet_pos_mm;
     center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
-    addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], center,
-            inflate_scale, color);
+    Mat4 const model = translation(center) * uniformScale(inflate_scale);
+    addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
+            color);
 }
 
 void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color) {
     if (radius_mm <= 0.0) return;
-    addDraw(&m_opaque, m_sphere_mesh, center_mm, radius_mm / k_unit_sphere_radius_mm, color);
+    Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    addDraw(&m_opaque, m_sphere_mesh, model, model, color);
 }
 
 void EntityRenderer::addTranslucentSphere(Vec3 const& center_mm, double radius_mm,
                                           SDL_FColor const& color) {
     if (radius_mm <= 0.0) return;
-    addDraw(&m_translucent, m_sphere_mesh, center_mm, radius_mm / k_unit_sphere_radius_mm, color);
+    Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    addDraw(&m_translucent, m_sphere_mesh, model, model, color);
 }
 
 void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm,
                                    SDL_FColor const& color) {
     if (radius_mm <= 0.0) return;
-    addDraw(&m_ghost_shell, m_sphere_mesh, center_mm, radius_mm / k_unit_sphere_radius_mm, color);
+    Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
+    addDraw(&m_ghost_shell, m_sphere_mesh, model, model, color);
+}
+
+void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
+                                    Vec3 const& forward, Vec3 const& right, Vec3 const& up,
+                                    SDL_FColor const& color) {
+    if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
+    Mat4 const model = basisModel(right * half_extents_mm.x, up * half_extents_mm.y,
+                                  forward * half_extents_mm.z, center_mm);
+    Mat4 const normal_matrix =
+        basisModel(right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
+                   forward * (1.0 / half_extents_mm.z), Vec3{});
+    addDraw(&m_opaque, m_box_mesh, model, normal_matrix, color);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
@@ -336,7 +380,8 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
         for (PendingDraw const& draw : draws) {
             VertUniforms vert_uniforms;
             std::memcpy(vert_uniforms.mvp, draw.mvp, sizeof(vert_uniforms.mvp));
-            std::memcpy(vert_uniforms.model, draw.model, sizeof(vert_uniforms.model));
+            std::memcpy(vert_uniforms.normal_matrix, draw.normal_matrix,
+                        sizeof(vert_uniforms.normal_matrix));
             FragUniforms frag_uniforms;
             std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));

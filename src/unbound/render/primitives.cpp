@@ -207,4 +207,61 @@ MeshData buildUvSphere(float radius_mm, int rings, int segments) {
     return mesh;
 }
 
+MeshData buildBoxMesh(float half_width_mm, float half_height_mm, float half_length_mm) {
+    MeshData mesh;
+    if (half_width_mm <= 0.0f || half_height_mm <= 0.0f || half_length_mm <= 0.0f) {
+        return mesh;
+    }
+
+    double const hw = half_width_mm;   // +-x
+    double const hh = half_height_mm;  // +-y
+    double const hl = half_length_mm;  // +-z
+
+    mesh.vertices.reserve(24);
+    mesh.indices.reserve(36);
+
+    // One face per outward normal, each with its own 4 vertices (hard edges,
+    // no shared/averaged normals) -- (center, u, v, u_extent, v_extent) with
+    // u cross v == normal, so the fixed (p0=-u-v, p1=+u-v, p2=+u+v, p3=-u+v)
+    // corner order is CCW as seen from outside for every face alike.
+    struct Face {
+        double nx, ny, nz;
+        double ux, uy, uz;
+        double vx, vy, vz;
+        double u_extent, v_extent, normal_extent;
+    };
+    std::array<Face, 6> const faces{{
+        {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, hh, hl, hw},   // +x
+        {-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, hl, hh, hw},  // -x
+        {0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, hl, hw, hh},   // +y
+        {0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, hw, hl, hh},  // -y
+        {0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, hw, hh, hl},   // +z
+        {0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, hh, hw, hl},  // -z
+    }};
+
+    for (Face const& f : faces) {
+        double const cx = f.nx * f.normal_extent;
+        double const cy = f.ny * f.normal_extent;
+        double const cz = f.nz * f.normal_extent;
+        auto const corner = [&](double u_sign, double v_sign) {
+            double const ux = f.ux * u_sign * f.u_extent;
+            double const uy = f.uy * u_sign * f.u_extent;
+            double const uz = f.uz * u_sign * f.u_extent;
+            double const vx = f.vx * v_sign * f.v_extent;
+            double const vy = f.vy * v_sign * f.v_extent;
+            double const vz = f.vz * v_sign * f.v_extent;
+            return makeVertex(cx + ux + vx, cy + uy + vy, cz + uz + vz, f.nx, f.ny, f.nz);
+        };
+        std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back(corner(-1.0, -1.0));
+        mesh.vertices.push_back(corner(1.0, -1.0));
+        mesh.vertices.push_back(corner(1.0, 1.0));
+        mesh.vertices.push_back(corner(-1.0, 1.0));
+        pushTriangle(mesh.indices, base + 0, base + 1, base + 2, false);
+        pushTriangle(mesh.indices, base + 0, base + 2, base + 3, false);
+    }
+
+    return mesh;
+}
+
 }  // namespace unbound::render3d
