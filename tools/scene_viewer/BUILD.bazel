@@ -1,0 +1,45 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+# Pure argv -> SceneScript parsing and script -> PlayerInputState translation
+# (PLAN-weapon-models.md's Phase A design section): no SDL, no stepWorld, no
+# filesystem access, so it is unit-testable without a GPU.
+cc_library(
+    name = "scene_script",
+    srcs = ["scene_script.cpp"],
+    hdrs = ["scene_script.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+# The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
+# suit, a chosen camera), steps stepWorld through the scripted commands, and
+# writes a screenshot at every scripted time. testonly because its flat-map
+# option depends on testing:map_fixtures; never linked into a shipped
+# binary. Never links net/serve -- see the plan's Phase A design section.
+cc_binary(
+    name = "scene_viewer",
+    srcs = ["scene_viewer.cpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//src/unbound/app:frame_scene",
+        "//src/unbound/app:loadout_config",
+        "//src/unbound/app:screenshot_writer",
+        "//src/unbound/app:session",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/platform:paths",
+        "//src/unbound/render:api",
+        "//src/unbound/render:backend_3d",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
