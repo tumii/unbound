@@ -1,0 +1,79 @@
+# Allow-list for scripts/dependency-graph.sh --check.
+#
+# One allowed edge per line, `lhs -> rhs`; `#` starts a comment; blank lines
+# ignored. `lhs -> *` is a shorthand for "any out-edge from lhs" and is
+# reserved for `app`, the shell (PLAN-housekeep-architecture's "app has no
+# in-edges" rule -- nothing may depend on app, so app's own out-edges don't
+# need enumerating one by one).
+#
+# `render` is kept at *target* granularity (`render:api`, `render:common`,
+# `render:backend_2d`, `render:backend_3d`, ...) everywhere else is
+# package-level -- see docs/MAP.md and PLAN-housekeep-architecture's Design
+# section for the target ("after") picture this file is tightened towards,
+# one Sequencing step at a time. This revision (step 1) is the *current*
+# graph, unchanged, so `--check` is green from the first commit.
+
+app -> *
+
+audio -> physics
+audio -> sync
+
+client -> core
+client -> net
+client -> physics
+client -> world
+
+config -> world
+
+input -> core
+input -> physics
+
+net -> core
+net -> physics
+net -> platform
+net -> sync
+net -> world
+
+physics -> core
+physics -> world
+
+render3d -> app
+render3d -> core
+render3d -> physics
+render3d -> render:render
+render3d -> render_api
+render3d -> world
+
+render:render -> app
+render:render -> physics
+render:render -> render3d
+render:render -> render_api
+render:render -> world
+
+render:renderer2d -> app
+render:renderer2d -> core
+render:renderer2d -> render:render
+render:renderer2d -> render_api
+
+render_api -> core
+render_api -> physics
+render_api -> world
+
+serve -> config
+serve -> net
+serve -> platform
+
+server -> core
+server -> net
+server -> physics
+server -> sync
+server -> world
+
+sync -> physics
+sync -> world
+
+testing -> core
+testing -> physics
+testing -> world
+
+world -> core
