@@ -24,6 +24,7 @@
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/loadout_stats.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
@@ -221,6 +222,7 @@ int main(int argc, char** argv) {
     SDL_Scancode open_menu_keys[2];
     SDL_Scancode respawn_keys[2];
     SDL_Scancode map_keys[2];
+    SDL_Scancode loadout_screen_keys[2];
     SDL_Scancode chat_keys[2];
     SDL_Scancode chat_team_keys[2];
     SDL_Scancode screenshot_keys[2];
@@ -262,6 +264,7 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_open_menu, open_menu_keys);
         resolveBinding(config.bind_respawn, respawn_keys);
         resolveBinding(config.bind_map, map_keys);
+        resolveBinding(config.bind_loadout_screen, loadout_screen_keys);
         resolveBinding(config.bind_chat, chat_keys);
         resolveBinding(config.bind_chat_team, chat_team_keys);
         resolveBinding(config.bind_screenshot, screenshot_keys);
@@ -545,6 +548,10 @@ int main(int argc, char** argv) {
     // gameplay input and mouselook capture are suppressed while open (see
     // apply_mouse_mode and the input-sampling block below).
     unbound::app::ConfigMenuState config_menu;
+    // The in-game loadout screen (bind_loadout_screen, default N): modal, same as the settings
+    // menu -- gameplay input and mouselook capture are suppressed while open (simInputLive's
+    // fourth argument).
+    unbound::app::LoadoutScreen loadout_screen;
     // Chat input capture (bind_chat / bind_chat_team): while the field owns the
     // keyboard it releases mouselook and swallows every key exactly as the
     // settings menu does, so nothing typed leaks into gameplay input.
@@ -560,10 +567,11 @@ int main(int argc, char** argv) {
     // needed to pick a genuinely NEW spot. Unset until the first respawn ever
     // confirms one.
     std::optional<unbound::Slice> remembered_spawn;
-    // Persists across respawns (only changed by pressing 1/2/3), not
-    // reset every time the bird's-eye flow is entered. choose_suit sets it to
-    // defaultLoadout(suit) -- the loadout editor (a later plan) is the only
-    // place a player will ever pick anything other than the suit's default.
+    // Persists across respawns (only changed by pressing 1-9, the map-screen
+    // panel, or the loadout screen's Select), not reset every time the
+    // bird's-eye flow is entered. choose_loadout sets it to whichever
+    // physics/loadout.hpp Loadout the caller resolved (a saved config entry
+    // via loadoutFromConfig, or the loadout screen's own working copy).
     unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
     // The join funnel (ui/join_flow.hpp): which of team -> loadout -> spawn is
     // still owed before anything may ask for a body. Its `team_count` follows
@@ -735,9 +743,10 @@ int main(int argc, char** argv) {
     // changes an input; the drain keeps deltas accumulated while unowned from
     // snapping the view on entry.
     auto const apply_mouse_mode = [&] {
-        // The config menu is one more owner of "release the mouse": modal,
-        // so it always wins over fly/mouselook while open (restored on
-        // close via the call sites below).
+        // The config menu (and, the same way, the loadout screen) is one more
+        // owner of "release the mouse": modal, so it always wins over
+        // fly/mouselook while open (restored on close via the call sites
+        // below).
         // The spectator's follow camera is a third owner: it looks around with
         // the mouse exactly as a mouselook view does, whatever view_mode says.
         // An open chat field releases the mouse for the same reason the menu
@@ -746,8 +755,8 @@ int main(int argc, char** argv) {
         // camera holds the mouse there -- including the fly camera a spectator
         // left running when it opened the picker to rejoin.
         bool const want_relative =
-            !config_menu.open && !chat_input_open && respawn_fire_at_ns < 0 &&
-            app_mode == unbound::AppMode::k_playing &&
+            !config_menu.open && !loadout_screen.open && !chat_input_open &&
+            respawn_fire_at_ns < 0 && app_mode == unbound::AppMode::k_playing &&
             (fly_active || view_mode != unbound::ViewMode::k_side || spectate.following);
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -807,20 +816,6 @@ int main(int argc, char** argv) {
             return true;
         }
         return false;
-    };
-
-    // Suit display name for the loadout picker below: reads the game's own
-    // suit tables (physics/suit.hpp), never a duplicated string.
-    auto const suit_display_name = [](unbound::SuitType suit_type) -> std::string_view {
-        switch (suit_type) {
-            case unbound::SuitType::k_light:
-                return unbound::LightSuit::name();
-            case unbound::SuitType::k_medium:
-                return unbound::MediumSuit::name();
-            case unbound::SuitType::k_heavy:
-                return unbound::HeavySuit::name();
-        }
-        return unbound::LightSuit::name();
     };
 
     // Announce the chosen spawn so every other client can draw its marker
@@ -892,13 +887,20 @@ int main(int argc, char** argv) {
         team_buffer.publish(unbound::TeamRequest{next_team_request_id++, 0, /*spectate=*/false,
                                                  /*auto_pick=*/true});
     };
-    // The loadout step's confirmation: choosing a suit IS the confirmation, so
+    // The loadout step's confirmation: choosing a loadout IS the confirmation, so
     // the funnel advances on the same press/click that picks one (ignored
-    // before a team is picked -- the order only runs one way).
-    auto const choose_suit = [&](unbound::SuitType suit) {
-        if (!unbound::ui::suitAllowedForTeam(suit, join_funnel.team.value_or(0))) return;
-        pending_loadout = unbound::defaultLoadout(suit);
+    // before a team is picked -- the order only runs one way). `loadout` is
+    // whatever the caller already resolved (the saved config for the funnel/
+    // map-panel path, or the loadout screen's own possibly-unsaved working
+    // copy for its Select button/keys).
+    auto const choose_loadout = [&](unbound::Loadout const& loadout) {
+        if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) return;
+        pending_loadout = loadout;
         unbound::ui::confirmLoadout(&join_funnel);
+    };
+    // Keys 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout.
+    auto const choose_loadout_by_index = [&](int i) {
+        choose_loadout(unbound::app::loadoutFromConfig(config, i));
     };
 
     // Chat input capture. Opening arms an empty field for `scope`; closing
@@ -1184,14 +1186,37 @@ int main(int argc, char** argv) {
             }
             // bind_open_menu (default Escape): toggles the modal settings
             // menu. Opening seeds it from disk; closing (here or via the
-            // window's X) restores mouselook capture below.
-            if (event.type == SDL_EVENT_KEY_DOWN &&
+            // window's X) restores mouselook capture below. Blocked while the
+            // loadout screen owns the modal, same as every other non-sim key
+            // below is blocked while the settings menu does.
+            if (!loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, open_menu_keys)) {
                 config_menu.open = !config_menu.open;
                 if (config_menu.open) {
                     unbound::app::openConfigMenu(&config_menu, config_dir);
                 }
                 apply_mouse_mode();
+            }
+            // bind_loadout_screen (default N): toggles the modal loadout screen. Opening seeds
+            // its working copy from `config`; closing (here or via the window's X) restores
+            // mouselook capture below. Blocked while the settings menu owns the modal.
+            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                matchesBinding(event.key.scancode, loadout_screen_keys)) {
+                loadout_screen.open = !loadout_screen.open;
+                if (loadout_screen.open) {
+                    unbound::app::openLoadoutScreen(&loadout_screen, config);
+                }
+                apply_mouse_mode();
+            }
+            // Keys 1-9 while the loadout screen is open select that row -- the exact same
+            // choose_loadout the screen's own Select button drives, from the row's CURRENT
+            // (possibly unsaved) working copy.
+            if (!config_menu.open && loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN) {
+                for (int i = 1; i <= 9; ++i) {
+                    if (event.key.scancode == static_cast<SDL_Scancode>(SDL_SCANCODE_1 + (i - 1))) {
+                        choose_loadout(loadout_screen.rows[i - 1].loadout);
+                    }
+                }
             }
             if (event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, screenshot_keys)) {
@@ -1207,8 +1232,8 @@ int main(int argc, char** argv) {
             // countdown, already on the map screen) by construction: the
             // reopen is unconditional, not gated on app_mode (see
             // reopen_funnel_screen above).
-            if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open &&
+                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
             }
@@ -1220,7 +1245,7 @@ int main(int argc, char** argv) {
             // remembered spawn, it commits the (unchanged or re-picked)
             // selection and returns to play -- "M, M" re-broadcasts your
             // marker without respawning.
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
                     reopen_funnel_screen(unbound::ui::mapKeyReopen(join_funnel.has_body));
@@ -1241,7 +1266,7 @@ int main(int argc, char** argv) {
             // press: the map screen is pointer-driven and the fly camera would
             // take the mouse away from the picker. (F3 keeps the same gate for
             // the older reason too -- it is still team 3 there.)
-            if (!config_menu.open && renderer->supportsMouselook() &&
+            if (!config_menu.open && !loadout_screen.open && renderer->supportsMouselook() &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
@@ -1251,8 +1276,9 @@ int main(int argc, char** argv) {
             // and the free-fly camera (F5's), F7 steps to the next agent and
             // wraps. Same k_playing gate as F5/F3 -- the map screen owns the
             // cursor and the function keys while the funnel runs.
-            if (!config_menu.open && spectating && renderer->supportsMouselook() &&
-                app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN) {
+            if (!config_menu.open && !loadout_screen.open && spectating &&
+                renderer->supportsMouselook() && app_mode == unbound::AppMode::k_playing &&
+                event.type == SDL_EVENT_KEY_DOWN) {
                 if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
                 if (event.key.scancode == SDL_SCANCODE_F7) spectate_cycle_requested = true;
             }
@@ -1261,7 +1287,7 @@ int main(int argc, char** argv) {
             // (default third); pressing it on the 2D backend additionally swaps
             // the backend to 3D on the way in (2D has no mouselook camera).
             // Entering mouselook is gated on a free-heading session.
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_view_keys)) {
                 if (spectate.following) {
                     // Same first <-> third meaning, applied to the followed
@@ -1294,7 +1320,7 @@ int main(int argc, char** argv) {
             // render BACKEND 2D <-> 3D (side view in both), when this build links
             // both. So X cycles mouselook -> side-3D -> side-2D -> side-3D. The
             // backend toggle needs no free-heading gate (side works either way).
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys)) {
                 if (view_mode == unbound::ViewMode::k_side) {
                     if (k_can_hot_swap) pending_backend_swap = true;
@@ -1304,7 +1330,7 @@ int main(int argc, char** argv) {
             }
             // F3 toggles the 3D debug overlay (force widget + at-ego ground
             // normal), 3D backend only; k_playing only, like F5 above.
-            if (!config_menu.open && renderer->supportsMouselook() &&
+            if (!config_menu.open && !loadout_screen.open && renderer->supportsMouselook() &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F3) {
                 debug3d_visible = !debug3d_visible;
@@ -1314,19 +1340,20 @@ int main(int argc, char** argv) {
             // screen -- its prompt promises these keys even though app_mode
             // still reads k_playing there for the spectator cameras' unrelated
             // sake. That collision is exactly what used to leave a watcher
-            // with no working way back into the funnel.
-            if (!config_menu.open && app_mode != unbound::AppMode::k_connecting &&
-                event.type == SDL_EVENT_KEY_DOWN &&
+            // with no working way back into the funnel. Excluded while the
+            // loadout screen is open: there, 1-9 select a ROW (below) instead
+            // -- the screen's own Select does the exact same choose_loadout
+            // call once the player commits to it.
+            if (!config_menu.open && !loadout_screen.open &&
+                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 unbound::ui::funnelInputLive(join_funnel,
                                              app_mode != unbound::AppMode::k_playing)) {
-                if (event.key.scancode == SDL_SCANCODE_1) {
-                    choose_suit(unbound::SuitType::k_light);
-                } else if (event.key.scancode == SDL_SCANCODE_2) {
-                    choose_suit(unbound::SuitType::k_medium);
-                } else if (event.key.scancode == SDL_SCANCODE_3) {
-                    choose_suit(unbound::SuitType::k_heavy);
+                for (int i = 1; i <= 9; ++i) {
+                    if (event.key.scancode == static_cast<SDL_Scancode>(SDL_SCANCODE_1 + (i - 1))) {
+                        choose_loadout_by_index(i);
+                    }
                 }
-                // Team keys, same map-screen-only gate as the suit keys above,
+                // Team keys, same map-screen-only gate as the loadout keys above,
                 // shaped by the server's team count: with teams, F1..F4 pick
                 // teams 1..k_max_teams and F5 auto-joins; with none, the
                 // picker collapses to F1 = play (the no-team team). F8 always
@@ -1352,12 +1379,12 @@ int main(int argc, char** argv) {
             // (before this session's first click) -- once a NEW point is
             // mid-pick (k_birds_eye_select_direction) Enter has no meaning,
             // the second click is what commits it.
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_RETURN &&
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
-            if (!config_menu.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
@@ -1366,7 +1393,8 @@ int main(int argc, char** argv) {
                 // ignores the notch there).
                 renderer->onMouseWheel(wheel_y, active_view_mode());
             }
-            if (!config_menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (!config_menu.open && !loadout_screen.open &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode != unbound::AppMode::k_playing &&
                     app_mode != unbound::AppMode::k_connecting) {
@@ -1433,16 +1461,17 @@ int main(int argc, char** argv) {
         // heading + camera pitch. Skipped while the fly camera is active (F5
         // overrides -- the 3D backend consumes the deltas for the fly camera
         // then), outside play (map select releases the cursor), and while the
-        // config menu is open -- apply_mouse_mode already released the OS
-        // capture then, but without this gate the camera kept spinning under
-        // the menu as the cursor moved to click its widgets (the accumulated
-        // delta is drained by apply_mouse_mode on close instead, so no snap on
-        // re-entry). Pitch is view/aim only -- the sim never consumes it.
-        // A following spectator steers the same look state, so the pitch clamp
-        // follows the camera actually on screen.
+        // config menu or loadout screen is open -- apply_mouse_mode already
+        // released the OS capture then, but without this gate the camera kept
+        // spinning under the menu as the cursor moved to click its widgets
+        // (the accumulated delta is drained by apply_mouse_mode on close
+        // instead, so no snap on re-entry). Pitch is view/aim only -- the sim
+        // never consumes it. A following spectator steers the same look
+        // state, so the pitch clamp follows the camera actually on screen.
         if (renderer->supportsMouselook() &&
             (view_mode != unbound::ViewMode::k_side || spectate.following) && !fly_active &&
-            !config_menu.open && !chat_input_open && app_mode == unbound::AppMode::k_playing) {
+            !config_menu.open && !loadout_screen.open && !chat_input_open &&
+            app_mode == unbound::AppMode::k_playing) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
@@ -1480,16 +1509,17 @@ int main(int argc, char** argv) {
         if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
         prev_ego_has_body = local_view.has_body;
 
-        bool const input_live = unbound::app::simInputLive(
-            app_mode,
-            /*spawn_countdown_active=*/respawn_fire_at_ns >= 0, config_menu.open, chat_input_open);
+        bool const input_live =
+            unbound::app::simInputLive(app_mode,
+                                       /*spawn_countdown_active=*/respawn_fire_at_ns >= 0,
+                                       config_menu.open, chat_input_open, loadout_screen.open);
         unbound::ActionLevels levels =
             input_live ? unbound::sampleActions(bindings) : unbound::ActionLevels{};
-        // Weapon-select actions default to the same keys (1/2/3) the join-funnel
-        // team picker uses while watching -- see funnelInputLive/matchesBinding
-        // above the event loop: those two bindings must never both be live, so
-        // weapon-select levels are dropped here whenever the funnel screen could
-        // be showing (not k_playing, or watching).
+        // Weapon-select actions default to keys (1-5) that overlap the join-funnel's
+        // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
+        // event loop: those two bindings must never both be live, so weapon-select
+        // levels are dropped here whenever the funnel screen could be showing
+        // (not k_playing, or watching).
         if (app_mode != unbound::AppMode::k_playing || join_funnel.watching) {
             constexpr unbound::InputAction k_weapon_actions[] = {
                 unbound::InputAction::k_weapon_1,    unbound::InputAction::k_weapon_2,
@@ -1714,6 +1744,26 @@ int main(int argc, char** argv) {
         if (unbound::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
 
+        // The modal loadout screen, same dim-backdrop-then-window pattern as the settings menu
+        // above. Select applies the row's own (possibly unsaved) Loadout through the same
+        // choose_loadout the funnel keys/panel use; closing via the window's X still needs
+        // apply_mouse_mode to restore mouselook capture.
+        if (loadout_screen.open) {
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+            ImGui::Begin("##loadout_screen_dim", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 120));
+            ImGui::End();
+        }
+        bool const loadout_screen_was_open = loadout_screen.open;
+        unbound::app::drawLoadoutScreen(
+            &loadout_screen, &config, config_dir,
+            [&](int /*index*/, unbound::Loadout const& loadout) { choose_loadout(loadout); });
+        if (loadout_screen_was_open && !loadout_screen.open) apply_mouse_mode();
+
         // Chat overlay (top-left, stacked under the fps/ping readout so it
         // never competes with the bottom-left status bars): the recent lines
         // the server delivered, fading out with age, plus the input field
@@ -1822,18 +1872,20 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Map-select loadout picker: a clickable alternative to the 1/2/3
+        // Map-select loadout picker: a clickable alternative to the 1-9
         // keys (both stay live -- the key handler above sets the same
-        // pending_loadout this does). Suit names come from the suit
-        // tables (physics/suit.hpp) via suit_display_name, not a duplicated
-        // string literal. Anchored by its top-right corner to the viewport's
+        // pending_loadout this does, reading the same saved config via
+        // loadoutFromConfig). Names/suits come from the loadouts config
+        // domain (app/loadout_config.hpp), not a duplicated string literal.
+        // Anchored by its top-right corner to the viewport's
         // top-right (pivot (1,0)) at the funnel dialog column's FIXED width
         // (k_funnel_dialog_width_px -- the join prompt below shares both the
         // edge and the width, see joinPromptAnchorY); play mode's own top-right
         // HUD widget never shows at the same time as this (map_select only),
         // so there's no collision. `loadout_panel_shown`/`loadout_panel_height_px`
         // feed the join prompt's own stacking decision below.
-        bool const loadout_panel_shown = !config_menu.open && !playing && !connecting;
+        bool const loadout_panel_shown =
+            !config_menu.open && !loadout_screen.open && !playing && !connecting;
         float loadout_panel_height_px = 0.0f;
         if (loadout_panel_shown) {
             ImGui::SetNextWindowPos(
@@ -1898,29 +1950,31 @@ int main(int argc, char** argv) {
             if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f))) request_spectate();
             if (spectate_selected) ImGui::PopStyleColor();
             ImGui::Separator();
-            // Suits: disabled until a team is picked (the order runs one way),
-            // and each one asks the per-team loadout seam whether this team may
-            // field it -- every suit, for every team, until loadout data exists.
-            std::string const suit_heading =
-                std::string("Suit (") + unbound::ui::k_suit_keys_hint + "):";
-            ImGui::TextUnformatted(suit_heading.c_str());
-            unbound::SuitType const choices[] = {unbound::SuitType::k_light,
-                                                 unbound::SuitType::k_medium,
-                                                 unbound::SuitType::k_heavy};
-            for (int i = 0; i < 3; ++i) {
-                bool const selected =
-                    join_funnel.loadout_confirmed && pending_loadout.suit == choices[i];
+            // The nine named loadouts (config/loadouts domain): disabled until a team is picked
+            // (the order runs one way), and each one asks the per-team loadout seam whether this
+            // team may field its suit -- every suit, for every team, until per-team restrictions
+            // exist. N opens the full editor (loadout_config's names/stats, not duplicated here).
+            std::string const loadout_heading =
+                std::string("Loadout (") + unbound::ui::k_loadout_keys_hint + ", " +
+                unbound::ui::k_loadout_screen_key_hint + " to edit):";
+            ImGui::TextUnformatted(loadout_heading.c_str());
+            for (int i = 1; i <= 9; ++i) {
+                unbound::Loadout const loadout = unbound::app::loadoutFromConfig(config, i);
+                bool const selected = join_funnel.loadout_confirmed &&
+                                      pending_loadout.suit == loadout.suit &&
+                                      pending_loadout.weapons == loadout.weapons;
                 if (selected) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                 }
-                std::string const label =
-                    std::to_string(i + 1) + ": " + std::string(suit_display_name(choices[i]));
+                std::string const label = std::to_string(i) + ": " +
+                                          unbound::app::loadoutName(config, i) + " (" +
+                                          std::string(unbound::suitDisplayName(loadout.suit)) + ")";
                 ImGui::PushID(i);
                 ImGui::BeginDisabled(
                     !join_funnel.team.has_value() ||
-                    !unbound::ui::suitAllowedForTeam(choices[i], join_funnel.team.value_or(0)));
+                    !unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0)));
                 // One per row (no SameLine): stacked vertically.
-                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) choose_suit(choices[i]);
+                if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f))) choose_loadout(loadout);
                 ImGui::EndDisabled();
                 ImGui::PopID();
                 if (selected) ImGui::PopStyleColor();
@@ -2074,7 +2128,7 @@ int main(int argc, char** argv) {
         scene.view_mode = view_mode;
         scene.fly_active = fly_active;
         scene.debug_overlay = debug3d_visible;
-        scene.allow_camera_input = !config_menu.open && !chat_input_open;
+        scene.allow_camera_input = !config_menu.open && !loadout_screen.open && !chat_input_open;
         scene.look_heading_yaw = look_heading_yaw;
         scene.look_view_pitch = look_view_pitch;
 

@@ -193,6 +193,21 @@ cc_library(
     ],
 )
 
+# The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
+# walking the nine named loadouts through the loadout_config bridge and loadout_stats readout.
+cc_library(
+    name = "loadout_screen",
+    srcs = ["loadout_screen.cpp"],
+    hdrs = ["loadout_screen.hpp"],
+    deps = [
+        ":loadout_config",
+        ":loadout_stats",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "@imgui",
+    ],
+)
+
 # The config panel's process launcher: a panel start action -> a detached child
 # of this binary. Client-only; the dedicated server spawns nothing.
 cc_library(
@@ -268,6 +283,7 @@ cc_binary(
         ":config_menu",
         ":ego_context",
         ":loadout_config",
+        ":loadout_screen",
         ":loadout_stats",
         ":mouse_sensitivity",
         ":cli_args",

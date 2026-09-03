@@ -222,6 +222,10 @@ struct GameConfig {
     // re-broadcasts the spawn marker) and returns to play -- it never publishes
     // a respawn. Distinct from bind_respawn, which is the death/respawn path.
     Binding bind_map{"M", ""};
+    // Opens/closes the in-game loadout screen (app/loadout_screen.hpp): from play or the map
+    // screen, edit/select one of the nine named loadouts. While open, gameplay input and
+    // mouselook capture are suppressed exactly as the settings menu's are.
+    Binding bind_loadout_screen{"N", ""};
     // Opens the chat input (all-chat). While it owns the keyboard, gameplay
     // input and mouselook capture are suppressed exactly as the settings menu
     // does; Escape cancels without sending.
