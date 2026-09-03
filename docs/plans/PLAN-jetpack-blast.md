@@ -1,6 +1,6 @@
 # PLAN-jetpack-blast: jet ground effect (sim) and modelled thrusters with flames and backfire (3D)
 
-Status: in-progress (Phase A coder live since 2026-09-03 from main `02b1f6b`, alongside PLAN-housekeep-config-files; Phase B after PLAN-weapon-models has merged — it needs the `scene_viewer` and the rotated-instance path)
+Status: ready (Phase B; PLAN-weapon-models Phase A (scene_viewer) merged 2026-09-03. Phase A landed 2026-09-03 in main `82392de` — STATUS "Jet ground effect", PLAYTEST §Y)
 Backlog source: docs/backlog/improve-jetpack.md
 Concept sources: `csvs/unbound - movement.csv` rows "jet — use jet (costs energy!)", "direction + jet — apply force vector in that direction", "direction + 2x jet — dash in that direction (short burst, less energy-efficient but more punch)", "only jet — apply force that cancels gravity (used to hover)", "remark — jets are powerful but not overly economic, meaning you have to use terrain for good speeds/heights"; `csvs/unbound - numbers - armors.csv` row "#thrusters, 2, 4, 8"; `csvs/unbound - armors - public summary.csv` rows "general — build into armor, no big backpack jetpack; main parts in legs and left/right back of the upper body, smaller thrusters distributed elsewhere", "style — thrusters are permissive features, slightly glowing when inactive, brightly when active. all main thrusters leave a visible trail."; ISSUES "Jetpack ground-effect boost" (user 2026-09-03), "Thruster plume v2 + smoke trail" (user 2026-07-19)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
@@ -36,17 +36,9 @@ Everything below is written for a coder who starts cold, never sees the planning
 
 ## Design
 
-### Phase A — the ground effect
+### Phase A — the ground effect (landed 2026-09-03)
 
-Dependency direction: `world` (new leaves, world-only deps) ← `physics:types` (`jet_ground_effect.hpp`, pure math + constants) ← `physics:sim` (`step()` calls `clearanceAlong` + the gain). Rules file: no new package edge for A (`physics -> world` exists).
-
-**Clearance query** (`world/jet_clearance.hpp/.cpp`, target `//src/unbound/world:jet_clearance`, deps `:world` data + `volume_sample` + `structure_contains`): marches sample points from a start point along a unit direction and reports the distance of the first solid sample. Solid = the point's z lies inside a `solidIntervals` interval at its (x, y) (inclusive bounds; `lower == nullopt` means solid below, `upper == nullopt` solid above) OR inside any `StructurePrimitive` (`structureContainsPoint`). Doubles in, doubles out — the sim already computes accelerations in doubles; determinism holds because every operation is IEEE multiply/add/compare on the same inputs (no transcendental calls; `normalized` is already used in this branch).
-
-**Cast geometry in `step()`** (thrust-vectoring branch only): `thrust_dir = dir` (unit), `cast_dir = −dir`. Capsule `c = feet + (r + L/2)·ẑ` with `r = radiusMm`, `L = segment_length_mm`. Surface offset along the cast: `off = r + (L/2)·|cast_dir.z|`. Start point `p0 = c + cast_dir·off`. Samples: `p_0 = p0 + cast_dir·k_jet_clearance_probe_mm` (20 mm — inside the ground when the feet rest on it, larger than the contact epsilon in `physics/constants.hpp`; check `k_ground_epsilon_mm` there and pick the larger if it exceeds 20), then `p_k = p0 + cast_dir·(k·k_jet_clearance_step_mm)` for k = 1..12 (12 × 250 mm = 3000 mm). `d = k·step` of the first solid sample (`d = 0` for `p_0`); no solid sample → no effect. `gain = jetGroundEffectGain(d)`; `thrust_accel = dir · suit.thrustAccel() · gain`. Energy drain unchanged. `out.debug.jet_clearance_mm = d` (or −1 when nothing was hit / not in that branch).
-
-**Dash flash state**: `PlayerState::dash_flash_ticks` (`std::uint8_t`), set to `k_dash_flash_ticks = 15` (150 ms at 100 Hz; engineering seed) on the tick a dash impulse is applied, decremented by 1 per tick to 0 otherwise. Serialized in `sync/serialization.cpp` after the existing `jetting`/`grounded` byte(s) (dev format, no version bump, no back-compat). `replay_test` and `serialization` round-trip tests cover it.
-
-**Numbers** (all in `physics/jet_ground_effect.hpp`, "loose seeds, hand-tuned by playtest", developer's numbers from the draft): `k_jet_ground_effect_range_mm = 3000.0` (draft: "configurable height (we start with 3m)"), gain at contact = 2 (draft: "at 0 meter ... the force shall be doubled"), quadratic (draft). `k_jet_clearance_step_mm = 250.0` and `k_jet_clearance_probe_mm = 20.0` are engineering choices (12 column queries per jetting player per tick; region/structure counts are tiny per MAP).
+Landed as designed: `world/structure_contains.hpp`, `world/jet_clearance.hpp` (`clearanceAlong`; note a cast marching past the map edge keeps reading the clamped edge column, not air), `physics/jet_ground_effect.hpp` (constants as in Numbers, `jetGroundEffectGain`), the cast + gain in `step()`'s thrust-vectoring branch only, `PlayerDebugInfo::jet_clearance_mm`, `PlayerState::dash_flash_ticks` on the wire after `jetting`/`skiing`. Phase B consumes `dash_flash_ticks` and reuses `clearanceAlong` for the backfire. Tests: `world/structure_contains_test.cc`, `world/jet_clearance_test.cc`, `physics/jet_ground_effect_test.cc`, `sync/serialization_test.cc`. Playtest steps 1–3 and 5 below are PLAYTEST §Y 132–135.
 
 ### Phase B — thrusters, flames, backfire
 

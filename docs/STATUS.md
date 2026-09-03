@@ -103,6 +103,22 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Jet ground effect** (`physics/jet_ground_effect.hpp`, `world/jet_clearance`,
+`world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A; not
+yet playtested — PLAYTEST §Y)
+- In `step()`'s thrust-vectoring branch only: a marching cast from the capsule
+  surface opposite the thrust direction (`clearanceAlong`, 20 mm probe then
+  250 mm steps to 3 m, solid = inside a `solidIntervals` interval or any
+  structure primitive, carved regions are air) gives the clearance `d`;
+  `jetGroundEffectGain(d) = 1 + (1 − d/3000)²` for `d < 3000 mm`, else 1,
+  multiplies the jet acceleration. Energy drain, hover, jet-hold, attached and
+  skiing paths are byte-identical. `PlayerDebugInfo::jet_clearance_mm` reports
+  the cast (−1 when not cast).
+- `PlayerState::dash_flash_ticks` (uint8, set to 15 on a dash, −1 per tick)
+  rides the wire (dev format, no bump) for Phase B's dash flash.
+- Constants are loose seeds from the developer's draft (double at contact, 3 m
+  range, quadratic).
+
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
 landed 2026-09-03, PLAN-weapon-models Phase A; never run on a GPU yet —
 PLAYTEST §X)

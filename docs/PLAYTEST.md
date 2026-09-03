@@ -558,3 +558,21 @@ Settings: a machine with a GPU; any checkout state.
     one tick into the jump (documented: every tick, including 0, is stepped
     before its shot).
 131. **Bad input.** `--camera sideways`: exit 2, message names `camera`.
+
+## Y. Jet ground effect (PLAN-jetpack-blast Phase A, merged 2026-09-03, not yet playtested)
+
+Settings: any map with flat ground, light suit, default constants
+(`physics/jet_ground_effect.hpp`).
+
+132. **Lift-off kick.** Stand still, hold jet (Mouse Right) + Up: lift-off is
+    markedly snappier than before for the first ~2 m, then normal. Correct: a
+    clear kick that fades by 3 m. Wrong: no difference (compare F3
+    `jet_clearance_mm`: should read ~0 on the ground and −1 above 3 m).
+    Over-corrected: you pop up like a spring, or the gain persists above 3 m.
+133. **Hover unchanged.** Jet only, no direction, 0.5 m above ground: you
+    hover exactly as before, no upward drift.
+134. **Skiing unchanged.** Ski down a slope without jetting: identical.
+135. **Energy unchanged.** A full-pool jet from the ground lasts exactly as
+    long as before — the gain costs nothing.
+136. **Structures.** Jet up from the roof of a structure and from under an
+    overhang thrusting down into it: the kick applies against structures too.
