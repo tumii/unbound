@@ -122,6 +122,51 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     return k_weapon_table[static_cast<std::size_t>(t)];
 }
 
+/// \brief `t`'s lowercase snake_case config token (`k_disc_launcher_s` -> "disc_launcher_s",
+///   `k_none` -> "none"), derived one-to-one from the `WeaponType` enumerator name. What the
+///   `loadouts` config domain's suit/weapon-slot fields store on disk and round-trip through
+///   (config/game_config_fields.hpp's `EnumField::choices`, filled by
+///   app/loadout_config.hpp's `installLoadoutChoices`) -- as opposed to `weaponSpec(t).name`,
+///   which is the capitalized text a screen or a form label shows a player.
+/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr std::string_view weaponConfigToken(WeaponType t) {
+    switch (t) {
+        case WeaponType::k_melee:
+            return "melee";
+        case WeaponType::k_pistol:
+            return "pistol";
+        case WeaponType::k_shotgun:
+            return "shotgun";
+        case WeaponType::k_thumper:
+            return "thumper";
+        case WeaponType::k_chaingun_s:
+            return "chaingun_s";
+        case WeaponType::k_chaingun_m:
+            return "chaingun_m";
+        case WeaponType::k_chaingun_l:
+            return "chaingun_l";
+        case WeaponType::k_disc_launcher_s:
+            return "disc_launcher_s";
+        case WeaponType::k_disc_launcher_m:
+            return "disc_launcher_m";
+        case WeaponType::k_disc_launcher_l:
+            return "disc_launcher_l";
+        case WeaponType::k_grenade_launcher_s:
+            return "grenade_launcher_s";
+        case WeaponType::k_grenade_launcher_m:
+            return "grenade_launcher_m";
+        case WeaponType::k_grenade_launcher_l:
+            return "grenade_launcher_l";
+        case WeaponType::k_mortar:
+            return "mortar";
+        case WeaponType::k_arm_throw:
+            return "arm_throw";
+        case WeaponType::k_none:
+            return "none";
+    }
+    return "none";
+}
+
 /// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis
 ///   (see `spawnFiredProjectile`'s `pellet_index`) -- baked as small `tan`-like fractions rather
 ///   than an angle, so pellet spawning stays trig-free.

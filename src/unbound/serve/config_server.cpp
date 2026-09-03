@@ -177,6 +177,18 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
+// snake_case config token -> "Title Case" display text ("disc_launcher_s" -> "Disc Launcher S"),
+// for the loadouts domain's weapon-slot choices only (their token IS the option's value; this only
+// changes what the option reads as). Every other domain's enum choices (suit, game_mode, ...) show
+// the raw token, same as before.
+function titleCaseToken(token) {
+  return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function isLoadoutWeaponSlotField(field) {
+  return field.section === 'loadouts' && !field.key.endsWith('_suit');
+}
+
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -185,10 +197,11 @@ function makeSelectRow(parent, field, key, value) {
   row.append(label);
   const select = document.createElement('select');
   select.id = 'k_' + key;
+  const labelize = isLoadoutWeaponSlotField(field) ? titleCaseToken : (t => t);
   for (const choice of field.choices) {
     const option = document.createElement('option');
     option.value = choice;
-    option.textContent = choice;
+    option.textContent = labelize(choice);
     if (choice === value) option.selected = true;
     select.append(option);
   }
