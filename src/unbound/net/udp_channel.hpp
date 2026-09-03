@@ -14,54 +14,57 @@
 
 namespace unbound {
 
-// A real, non-blocking UDP socket behind the Channel interface -- the production
-// transport that LoopbackLink stands in for during tests and local
-// simulated-ping play. One datagram per message (UDP preserves message
-// boundaries); a serialized WorldState / PlayerInputState is expected to fit a
-// single datagram, which holds for the prototype's small worlds. MTU
-// fragmentation and large-snapshot chunking are a later concern.
-//
-// Peering, via sendto/recvfrom (the socket is never connect()ed):
-//   - Client side: connectTo(host, port) fixes the single peer (k_server_peer)
-//     up front. receive() keeps that peer and DROPS datagrams from anyone else
-//     (a third party must not be able to inject snapshots).
-//   - Server side: leave the peer set empty; receive() ADMITS each new sender
-//     as its own peer (up to k_max_peers) and tags every arrival with it, so N
-//     clients never share a slot. A client rejoining on a fresh ephemeral port
-//     is simply a new peer -- the host retires the stale one on its own
-//     liveness timeout. With setLatchFilter, only a datagram starting with the
-//     given byte (the app's Hello) may admit a new peer, and every other
-//     stranger datagram is dropped -- so a stray packet can neither open a slot
-//     nor reach the protocol layer.
-//   - Admission token: setLatchFilter also mints a random per-session secret
-//     and starts requiring a token derived from it. The token itself is NOT
-//     one shared value -- it is bound to the sender's exact (address, port),
-//     so a token minted for one address is worthless presented from another
-//     (see m_session_secret and udp_channel.cpp's tokenForAddress). A Hello
-//     without the right trailing 8 bytes never allocates a Peer -- the socket
-//     answers it directly (out-of-band, like a TCP SYN cookie) with that
-//     address's own token instead, so a legitimate client's OWN channel
-//     learns it from that reply and attaches it to its next retry
-//     automatically (see sendTo/broadcast); nothing in net/messages.hpp or
-//     the app needs to know a token exists. A forged Hello from a spoofed
-//     source never sees that reply (it was addressed to the address it
-//     claimed, not the sender) and so can never learn the one token that
-//     would work -- it costs the server one comparison and one reply
-//     datagram, never a slot (ISSUES.md, "Forged-Hello session hijack").
-//     Once admitted, every further datagram from that peer is checked the
-//     same way and dropped (not the peer -- just that one datagram) on a
-//     mismatch.
-// sendTo() to an unknown peer, and broadcast() with no peers, are silent
-// no-ops.
+/// \brief A real, non-blocking UDP socket behind the Channel interface -- the
+///   production transport that LoopbackLink stands in for during tests and local
+///   simulated-ping play.
+/// \detail One datagram per message (UDP preserves message boundaries); a
+///   serialized WorldState / PlayerInputState is expected to fit a single
+///   datagram, which holds for the prototype's small worlds. MTU fragmentation
+///   and large-snapshot chunking are a later concern.
+///
+///   Peering, via sendto/recvfrom (the socket is never connect()ed):
+///   - Client side: connectTo(host, port) fixes the single peer (k_server_peer)
+///     up front. receive() keeps that peer and DROPS datagrams from anyone else
+///     (a third party must not be able to inject snapshots).
+///   - Server side: leave the peer set empty; receive() ADMITS each new sender
+///     as its own peer (up to k_max_peers) and tags every arrival with it, so N
+///     clients never share a slot. A client rejoining on a fresh ephemeral port
+///     is simply a new peer -- the host retires the stale one on its own
+///     liveness timeout. With setLatchFilter, only a datagram starting with the
+///     given byte (the app's Hello) may admit a new peer, and every other
+///     stranger datagram is dropped -- so a stray packet can neither open a slot
+///     nor reach the protocol layer.
+///   - Admission token: setLatchFilter also mints a random per-session secret
+///     and starts requiring a token derived from it. The token itself is NOT
+///     one shared value -- it is bound to the sender's exact (address, port),
+///     so a token minted for one address is worthless presented from another
+///     (see m_session_secret and udp_channel.cpp's tokenForAddress). A Hello
+///     without the right trailing 8 bytes never allocates a Peer -- the socket
+///     answers it directly (out-of-band, like a TCP SYN cookie) with that
+///     address's own token instead, so a legitimate client's OWN channel
+///     learns it from that reply and attaches it to its next retry
+///     automatically (see sendTo/broadcast); nothing in net/messages.hpp or
+///     the app needs to know a token exists. A forged Hello from a spoofed
+///     source never sees that reply (it was addressed to the address it
+///     claimed, not the sender) and so can never learn the one token that
+///     would work -- it costs the server one comparison and one reply
+///     datagram, never a slot (ISSUES.md, "Forged-Hello session hijack").
+///     Once admitted, every further datagram from that peer is checked the
+///     same way and dropped (not the peer -- just that one datagram) on a
+///     mismatch.
+///
+///   sendTo() to an unknown peer, and broadcast() with no peers, are silent
+///   no-ops.
 class UdpChannel : public Channel {
    public:
-    // At most this many concurrent peers on one server socket -- the bound on
-    // what a Hello flood can allocate. Well past the player counts a prototype
-    // listen-server serves.
+    /// \brief At most this many concurrent peers on one server socket -- the
+    ///   bound on what a Hello flood can allocate.
+    /// \detail Well past the player counts a prototype listen-server serves.
     static constexpr std::size_t k_max_peers = 72;
 
-    // Binds a non-blocking UDP socket on all interfaces to `local_port`
-    // (0 = OS-assigned ephemeral). Throws std::runtime_error on failure.
+    /// \brief Binds a non-blocking UDP socket on all interfaces to `local_port`
+    ///   (0 = OS-assigned ephemeral).
+    /// \throws std::runtime_error on failure.
     explicit UdpChannel(std::uint16_t local_port = 0);
     ~UdpChannel() override;
 
@@ -70,27 +73,28 @@ class UdpChannel : public Channel {
     UdpChannel(UdpChannel const&) = delete;
     UdpChannel& operator=(UdpChannel const&) = delete;
 
-    // The actually-bound local port (resolves an ephemeral 0 to the real value),
-    // so the peer can be told where to send.
+    /// \brief The actually-bound local port (resolves an ephemeral 0 to the real
+    ///   value), so the peer can be told where to send.
     std::uint16_t localPort() const;
 
-    // Fix the single peer explicitly (client side): sends target it and
-    // receive() drops everyone else.
+    /// \brief Fix the single peer explicitly (client side): sends target it and
+    ///   receive() drops everyone else.
     void connectTo(std::string const& host, std::uint16_t port);
 
-    // Server side: only datagrams whose first byte equals `first_byte` may
-    // admit a NEW peer; other datagrams from unknown senders are dropped.
-    // The transport stays protocol-agnostic -- the app passes its own
-    // handshake byte (MessageType::k_hello). Also switches on the per-session
-    // admission token (see the class comment): every datagram that could open
-    // or use a slot is now required to carry it.
+    /// \brief Server side: only datagrams whose first byte equals `first_byte`
+    ///   may admit a NEW peer; other datagrams from unknown senders are dropped.
+    /// \detail The transport stays protocol-agnostic -- the app passes its own
+    ///   handshake byte (MessageType::k_hello). Also switches on the per-session
+    ///   admission token (see the class comment): every datagram that could open
+    ///   or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
-    // Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte
-    // equals `request_first_byte` is answered directly to its sender with
-    // `responder()`'s bytes -- it never admits a peer, never reaches the
-    // protocol layer, never disturbs a served session. This is what lets a
-    // server browser ping "who are you / how full" while a game is running.
+    /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first
+    ///   byte equals `request_first_byte` is answered directly to its sender
+    ///   with `responder()`'s bytes -- it never admits a peer, never reaches the
+    ///   protocol layer, never disturbs a served session.
+    /// \detail This is what lets a server browser ping "who are you / how full"
+    ///   while a game is running.
     void setQueryResponder(std::uint8_t request_first_byte,
                            std::function<std::vector<std::byte>()> responder) {
         m_query_first_byte = request_first_byte;
