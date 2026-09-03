@@ -220,7 +220,9 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
 
 - `maps/`: sources are checked in, `.fpsmap` files are build products
   (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/` to run the game).
-- `configs/`: `default.*.cfg` are shared; other names are personal and gitignored.
+- `configs/`: `default.*.cfg` are shared (filegroup `//configs:default_cfgs`,
+  pinned complete by `config/default_config_files_test`); other names are
+  personal and gitignored.
 - `csvs/`: the game-design source of truth (human-owned).
 - `tools/scene_viewer/`: the agents' eye — `scene_viewer` (`testonly`
   cc_binary) boots the 3D renderer on a scripted scene and writes screenshots;
