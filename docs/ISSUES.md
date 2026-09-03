@@ -520,8 +520,17 @@ follow-ups below remain.
 
 **Front-end placeholders.**
 
-- **Loadouts / HUD tabs** in the browser panel are placeholders (documented in
-  the page) awaiting the loadout data + HUD layout language.
+- **Loadouts tab** in the browser panel is still a placeholder (documented in
+  the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
+- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03): font
+  type per element; minimap; artificial horizon; inheritance indicator;
+  curved bars; per-weapon crosshairs; crosshair import from file; in-game
+  drag (today only the browser preview drags); scaling an element's contents
+  beyond font size; nameplates / spawn markers / attach indicator / hit
+  marker / scoreboard / match banner / join prompt / spawn dialogs are not
+  layout elements (world-anchored or modal) and keep their old code paths.
+  Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the
+  `[[nodiscard]]` the old free operators had (reviewer nit).
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
   whatever's there (see `ensureConfigDir`). Before shipping, a first run with
@@ -884,6 +893,10 @@ follow-ups below remain.
   "pipe corner" primitives connecting pipes of different orientations.
 
 ## Hygiene
+
+- **`render/hud.cpp` anonymous-namespace helpers** mostly still carry `//`
+  comment blocks rather than `\brief` Doxygen (pre-existing; noted by the
+  PLAN-hud-layout fix round 2026-09-03).
 
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/` and
   `platform/` are DONE** (orchestrator-owned standing task; may run alongside a

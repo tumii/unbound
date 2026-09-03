@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
@@ -72,18 +73,23 @@ struct ConfigMenuState {
 // Call once on the toggle-open edge, not every frame.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
-// Renders the modal window: every descriptor field grouped by ConfigSection,
-// with a per-domain load/save-as bar and a top-level Save (writes every
-// domain to its currently active file, see game_config.hpp's
-// serializeGameConfigDomain). Edits write straight into `config` via the
-// descriptor member pointers. No-op (returns false) while closed.
-//
-// Returns true when a domain LOAD replaced the input domain's bindings this
-// frame -- the caller re-resolves live bindings then (see main.cpp's
-// apply_bindings). A capture-widget rebind is reported separately by
-// feedConfigMenuEvent below, since it lands on a later frame's event, not
-// during this render call.
-bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config);
+/// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
+///   per-domain load/save-as bar and a top-level Save (writes every domain to its currently
+///   active file, see game_config.hpp's serializeGameConfigDomain). Edits write straight into
+///   `config` via the descriptor member pointers. No-op (returns false) while closed. Returns
+///   true when a domain LOAD replaced the input domain's bindings this frame, so the caller
+///   re-resolves live bindings (see main.cpp's apply_bindings).
+/// \detail `hud_errors` is the last hud-layout re-parse's errors (main.cpp), shown as the hud
+///   domain's status line (empty = the whole layout parsed cleanly) -- a broken line is reported
+///   here rather than blanking the HUD. `*out_open_hud_browser` is set true the frame the hud
+///   domain's "Edit in browser" button is clicked (left false otherwise); the caller (main.cpp)
+///   does the actual process spawn, since this module has no `platform` dependency of its own.
+///   A capture-widget rebind is reported separately by feedConfigMenuEvent, since it lands on a
+///   later frame's event, not during this render call.
+/// \pre out_open_hud_browser != nullptr.
+bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
+                    std::vector<render::HudParseError> const& hud_errors,
+                    bool* out_open_hud_browser);
 
 // Feeds one SDL key/mouse-button-down event to an in-progress keybind
 // capture (menu->capturing). Escape cancels, Backspace clears the slot,

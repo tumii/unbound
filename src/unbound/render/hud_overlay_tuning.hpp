@@ -8,19 +8,14 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 
-// Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the center
-// crosshair, the hit-confirmation marker, the 3D nameplate/health bar, the
-// corner debug force widget, and the attach-indicator arrow. Screen-pixel
-// geometry and ImU32 colors, kept apart from the drawing code (hud_overlays.cpp)
-// as a data leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp.
+// Tuning for the 3D path's ImGui-foreground-draw-list HUD overlays: the
+// hit-confirmation marker, the 3D nameplate/health bar, the corner debug
+// force widget, and the attach-indicator arrow. Screen-pixel geometry and
+// ImU32 colors, kept apart from the drawing code (hud_overlays.cpp) as a data
+// leaf. Colors/sizes shared with the 2D path live in render/visuals.hpp. The
+// center crosshair's constants moved into render/hud_layout.hpp's
+// defaultHudLines (it is a HUD layout element now, not a fixed overlay).
 namespace unbound::render {
-
-// Center-screen crosshair for the mouselook views: four short arms around a
-// central gap.
-constexpr float k_crosshair_arm_px = 8.0f;        // arm length beyond the gap
-constexpr float k_crosshair_gap_px = 3.0f;        // empty hole around the exact center
-constexpr float k_crosshair_thickness_px = 1.5f;  // line width
-constexpr ImU32 k_crosshair_color = IM_COL32(235, 235, 235, 220);
 
 // Hit-confirmation marker: an X (diagonal arms), distinct from the + crosshair,
 // shown over the aim point for k_hitmarker_duration_ns after a confirmed hit.

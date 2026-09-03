@@ -494,3 +494,45 @@ Settings: fresh `configs/` (delete personal loadouts files), `--host` + one join
     with a mortar.
 118. **Keys stay disjoint.** 1–5 in play still switch weapon slots; 1–9 pick
     loadouts only on the map screen or with the screen open.
+
+## W. HUD as data (PLAN-hud-layout, merged 2026-09-03, not yet playtested)
+
+Settings: fresh `configs/` (so `default.hud.cfg` seeds); 3D backend first,
+then 2D (X).
+
+119. **Nothing moved.** Launch and compare with a pre-change screenshot: ping
+    and fps top-left, status bars bottom-left, speed bar right, weapons
+    bottom-right, chat above the status bars, the crosshair as before. Wrong:
+    any element moved, missing, or drawn twice; the crosshair thicker/longer/
+    another colour. The chat log is 520 px wide by design (was 320; that is
+    the width `k_chat_panel_width_px` always intended).
+120. **Scene gates.** On the map-select screen and while spectating without a
+    follow target: no HUD element except fps/ping. Spectating *with* a follow
+    target: status bars, speed bar and weapons show, but **no crosshair, text,
+    circle or keymap**. In side view (V), free-fly and spawn preview: the
+    crosshair hides as it used to. Wrong: a crosshair while following or
+    flying; bars missing while following.
+121. **In-game HUD tab.** Escape → HUD: change line 4's `offset` (speed bar)
+    by +200 in x; it moves live. Set `enabled=0`; it vanishes. Break the line
+    (`anchor=nowhere`): the HUD stays as it was and the tab shows the error
+    naming the line. Wrong: the whole HUD blanks on a bad line; no live move.
+122. **Edit in browser.** Click it: a browser opens on the HUD tab (a second
+    `--configure` process; the game keeps running). The preview shows your
+    layout. Drag the weapons box to the top-right, Save: within a second the
+    game shows it there. Reload the page: the dragged offset is what the file
+    holds. Wrong: nothing opens; the game freezes; the drag lands elsewhere
+    than the preview showed (scale error); Save does not reach the game.
+123. **Compose.** In the browser add a second `bar stat=speed` on the left:
+    two speed bars in game. Add `text text="hi"` in a corner with `font=24`:
+    visible at that size. Add a `circle radius=20 fill=#FF000040` at center
+    and one `line`: they compose with the default crosshair; a colour with
+    alpha is translucent.
+124. **Keymap and arm bar.** Add `type=keymap anchor=bottom offset=0,-40
+    size=240,80`: W/A/S/D/jump/ski/jet light the keycaps. Add `type=bar
+    stat=arm anchor=bottom offset=0,-140 size=200,20`: hold F, the bar fills
+    over ~half a second and empties on the throw.
+125. **2D backend (X).** Every element type above renders the same way,
+    including text/line/circle/keymap while playing, and the follow-spectator
+    rule of step 120 holds.
+126. **Sharable.** Copy your `.hud.cfg` to a second machine at a different
+    resolution: same layout, anchors hold.

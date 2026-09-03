@@ -24,6 +24,7 @@ cc_test(
     srcs = ["game_config_test.cc"],
     deps = [
         ":config",
+        "//src/unbound/render:hud_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

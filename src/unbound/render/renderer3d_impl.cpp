@@ -225,17 +225,20 @@ class Renderer3d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         drawPlayerDebugPanel(hud);
-        drawPingOverlay(hud);
-        drawFpsOverlay(hud);
-        if (playing && (s.ego_has_body || s.follow_active)) {
-            drawStatusBars(hud, m_width, m_height);
-            drawSpeedGauge(hud, m_width, m_height);
-            drawWeaponHud(hud, m_width, m_height);
-        }
+        // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): the same
+        // conditions status bars/weapons/the speed bar and the crosshair used to draw under
+        // individually, before they became layout elements. aim_hud is the crosshair's own gate
+        // (the drawAttachIndicator3d condition below), which unlike gameplay_hud needs the ego's
+        // own body -- a spectator following a player gets no crosshair. `hud` is `const&`, so a
+        // local copy carries them in -- see view_state.hpp's HudState for what each one means.
+        HudState hud_for_layout = hud;
+        hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = playing && s.ego_has_body && s.view_mode != ViewMode::k_side &&
+                                 !s.fly_active && !spawn_preview;
+        drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
             !spawn_preview) {
-            render::drawCrosshair(m_width, m_height);
             render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
         }
         if (s.show_hit_marker) {

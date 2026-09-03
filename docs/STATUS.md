@@ -103,6 +103,36 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**HUD as data** (`render/hud_layout`, `config` `hud` domain, browser + in-game
+HUD tabs; landed 2026-09-03, PLAN-hud-layout; not yet playtested — PLAYTEST §W)
+- The `hud` config domain holds `hud_element_1..64`, one element per line in a
+  token grammar (`type= anchor= [pivot=] offset= [size=] [color=#RRGGBB[AA]]
+  …`, per-type tokens); `render/hud_layout.hpp` (pure, ImGui-free) parses,
+  serializes (round-trip identity, defaults omitted), validates with
+  per-line errors and resolves anchor/pivot/offset to a screen rect.
+  `defaultHudLines()` seeds `default.hud.cfg` with today's HUD (ping/fps,
+  status bars, speed bar, weapons, chat 520 px wide, four crosshair `line`s,
+  a disabled `debug_vectors`).
+- Both backends draw exclusively from `HudState::layout` via `drawHudLayout`
+  (`render/hud.hpp`): `status_bars`, `bar stat=health|shield|energy|speed|arm`,
+  `weapons`, `chat` (rect only; main.cpp draws the window), `fps`, `ping`,
+  `debug_vectors`, `text`, `line`, `circle`, `keymap`. Scene gates:
+  `fps`/`ping` always; `status_bars`/`bar`/`weapons`/`debug_vectors` need
+  `HudState::gameplay_hud` (playing with a body or a follow target);
+  `text`/`line`/`circle`/`keymap` need `aim_hud` (own body only; in 3D also
+  mouselook, not flying, not spawn preview). Each backend's `drawFrame` fills
+  both flags. `hud_overlay_tuning.hpp`'s crosshair constants are gone.
+- Live: main.cpp polls the active hud file's mtime once a second and folds
+  edits in; the 64 lines are reparsed whenever they change (file or in-game
+  menu); a broken line is logged and the last good layout stays. The in-game
+  HUD tab shows the rows, an error line, a colour picker per parsing row and
+  "Edit in browser", which spawns an independent `self --configure` (own
+  `ConfigServer`, own port — no clash with the running game's config dir).
+- Browser HUD tab: text rows (empty ones behind "add element"), a 16:9
+  preview canvas redrawn from the rows, drag rewrites the row's `offset`,
+  colour input with alpha; save is the ordinary domain save.
+- `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+
 **Input → commands** (`src/unbound/input`, landed 2026-09-02; design in git
 history of `docs/plans/PLAN-keymapping.md`)
 - `PlayerInputState` carries **commands**, not keys: `jet_held`, `thrust_z`
