@@ -143,6 +143,34 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheSidearmSlotAndZerosEveryCooldown
     }
 }
 
+// PLAN-weapons-balance: makeSpawnState's own doc comment also says it "copies loadout.grenade
+// (the arm's modular grenade), sets grenades_ready to grenadeCountForSuit(loadout.suit) (a full
+// pouch), and zeros grenade_reload_remaining_ns" -- a NON-default grenade spec here, so a spawn
+// that merely defaulted the field (instead of actually copying it) would be caught.
+TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
+    GameMap const map = makeFlatMap();
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout);
+
+    EXPECT_EQ(spawn.grenade.chassis, GrenadeChassis::k_mine);
+    EXPECT_EQ(spawn.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(SuitType::k_heavy));
+    EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
+}
+
+// grenades_ready == grenadeCountForSuit(loadout.suit) per suit -- the plan's own acceptance
+// criterion ("Spawn gives grenades_ready == grenadeCount(suit)"), 3/4/5 for light/medium/heavy.
+TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
+    GameMap const map = makeFlatMap();
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit));
+        EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(suit))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
 // GameConfig::bots (bot count), replacing the old bot_teams debug toggle.
 TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();

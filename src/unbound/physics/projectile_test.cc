@@ -2017,6 +2017,49 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     EXPECT_EQ(fired.weapon, WeaponType::k_chaingun_s);
 }
 
+// spawnFiredProjectile's own doc comment: for a k_grenade-kind row, the thumper spawns
+// k_impact/k_explosive specifically -- unlike every other k_grenade-kind row (a grenade launcher),
+// which spawns k_bouncy/k_explosive.
+TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactExplosiveChassisAndPayload) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_thumper;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    EXPECT_EQ(fired.kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(fired.weapon, WeaponType::k_thumper);
+    EXPECT_EQ(fired.chassis, GrenadeChassis::k_impact);
+    EXPECT_EQ(fired.payload, GrenadePayload::k_explosive);
+}
+
+// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_explosive --
+// never configurable from the loadout screen, unlike the arm's own grenade.
+TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyExplosiveChassisAndPayload) {
+    LightSuit const suit;
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
+
+    for (WeaponType const w : {WeaponType::k_grenade_launcher_s, WeaponType::k_grenade_launcher_m,
+                               WeaponType::k_grenade_launcher_l}) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = w;
+        state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+        ProjectileState const fired =
+            spawnFiredProjectile(state, input, suit, MovementConstraint{});
+        EXPECT_EQ(fired.kind, ProjectileKind::k_grenade) << weaponSpec(w).name;
+        EXPECT_EQ(fired.weapon, w) << weaponSpec(w).name;
+        EXPECT_EQ(fired.chassis, GrenadeChassis::k_bouncy) << weaponSpec(w).name;
+        EXPECT_EQ(fired.payload, GrenadePayload::k_explosive) << weaponSpec(w).name;
+    }
+}
+
 TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     LightSuit const suit;
     PlayerState state;
