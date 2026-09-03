@@ -207,6 +207,28 @@ TEST(StepWorldTest, AgentTimestampIsSlavedToTheWorldTick) {
     EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
 }
 
+// Same invariant, the other boundary: an agent timestamp far AHEAD of the
+// world tick (e.g. a stale client-side prediction artifact fed back in)
+// must be slaved to the new world tick just as readily as a stale one is.
+TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    world.tick = tickFromNanos(5'000'000'000);
+
+    PlayerState agent;
+    agent.timestamp = tickFromNanos(50'000'000'000);  // deliberately far ahead
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldInput const input;
+    WorldState const next = stepWorld(world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].timestamp, next.tick);
+    EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
+}
+
 // The bug this guards against: summing speed deltas directly across
 // orthogonal velocity components can produce a resultant speed *larger*
 // than the incoming speed at intermediate impact angles -- i.e. landing
