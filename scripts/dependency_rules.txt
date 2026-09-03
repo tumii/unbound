@@ -10,8 +10,10 @@
 # `render:backend_2d`, `render:backend_3d`, ...) everywhere else is
 # package-level -- see docs/MAP.md and PLAN-housekeep-architecture's Design
 # section for the target ("after") picture this file is tightened towards,
-# one Sequencing step at a time. This revision (step 1) is the *current*
-# graph, unchanged, so `--check` is green from the first commit.
+# one Sequencing step at a time. This revision is tightened after each step;
+# `--check` is not required to be green until the plan's final step (the
+# app<->render package cycle measured at step 1 is real and only the render
+# re-cut, steps 3-5, removes it).
 
 app -> *
 
@@ -42,6 +44,7 @@ render3d -> core
 render3d -> physics
 render3d -> render:render
 render3d -> render_api
+render3d -> ui
 render3d -> world
 
 render:render -> app
@@ -75,5 +78,15 @@ sync -> world
 testing -> core
 testing -> physics
 testing -> world
+
+# ui:projectile_tracer needs render3d::Vec3 (camera3d.hpp) -- a known
+# follow-up (the plan's target picture is ui -> render:api only; splitting
+# Vec3/Vec4 out of camera3d.hpp into an api-level leaf is future work, see
+# the coder's handover).
+ui -> audio
+ui -> physics
+ui -> render3d
+ui -> render_api
+ui -> world
 
 world -> core

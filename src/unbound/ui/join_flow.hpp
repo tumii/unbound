@@ -1,11 +1,11 @@
-#ifndef UNBOUND_APP_JOIN_FLOW_HPP
-#define UNBOUND_APP_JOIN_FLOW_HPP
+#ifndef UNBOUND_UI_JOIN_FLOW_HPP
+#define UNBOUND_UI_JOIN_FLOW_HPP
 
 #include <cstdint>
 #include <optional>
 
-#include "src/unbound/app/bodiless_kind.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
@@ -13,7 +13,7 @@
 // ask for a body. Pure and renderer-free, so the ordering rule is unit-testable
 // without a session or a window. App/server state only: the sim sees nothing of
 // it beyond the team_id it already carried.
-namespace unbound::app {
+namespace unbound::ui {
 
 enum class JoinStage : std::uint8_t {
     k_pick_team,     // joined, nothing chosen yet -- the funnel's entry state
@@ -183,6 +183,6 @@ struct FunnelReopen {
     return !has_body && kind == BodilessKind::k_watching;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_JOIN_FLOW_HPP
+#endif  // UNBOUND_UI_JOIN_FLOW_HPP

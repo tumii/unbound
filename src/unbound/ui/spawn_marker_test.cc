@@ -1,8 +1,8 @@
-#include "src/unbound/app/spawn_marker.hpp"
+#include "src/unbound/ui/spawn_marker.hpp"
 
 #include <gtest/gtest.h>
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 constexpr float k_min_radius = 12.0f;
@@ -53,4 +53,4 @@ TEST(RespawnCountdown, FiresAfterDelay) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

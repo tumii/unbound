@@ -1,15 +1,15 @@
-#ifndef UNBOUND_APP_JOIN_PROMPT_HPP
-#define UNBOUND_APP_JOIN_PROMPT_HPP
+#ifndef UNBOUND_UI_JOIN_PROMPT_HPP
+#define UNBOUND_UI_JOIN_PROMPT_HPP
 
 #include <cstdint>
 
-#include "src/unbound/app/join_flow.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 
 // The join funnel's PROMPT: what the map/spawn screen says it is waiting for.
 // A pure view of join_flow.hpp's JoinStage -- no ImGui, no window -- so the
 // wording is unit-testable and the funnel's state stays the one source of
 // truth. Drawn by app/hud_overlays_common.cpp (both render backends).
-namespace unbound::app {
+namespace unbound::ui {
 
 // The keys the funnel answers to (KEYS.md's "map/spawn screen" block), named
 // once: the picker panel's own labels and this prompt both read them, so the
@@ -112,6 +112,6 @@ inline constexpr char const* k_spawn_zone_refusal_text =
                       "",   "", JoinPromptTone::k_step};
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_JOIN_PROMPT_HPP
+#endif  // UNBOUND_UI_JOIN_PROMPT_HPP

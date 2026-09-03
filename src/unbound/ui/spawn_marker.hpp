@@ -9,7 +9,7 @@
 // both dimensions have a pixel floor so the marker never thins out or vanishes
 // when the map camera is zoomed out or the marker sits far from the camera (the
 // projected world size shrinks toward zero, the floors do not).
-namespace unbound::app {
+namespace unbound::ui {
 
 struct SpawnMarkerRing {
     float radius_px = 0.0f;     // filled-disc / ring radius
@@ -38,4 +38,4 @@ struct SpawnMarkerRing {
     return started_ns + static_cast<std::int64_t>(delay_s * 1e9);
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui

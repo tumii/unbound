@@ -1,5 +1,5 @@
-#ifndef UNBOUND_APP_SCOREBOARD_LAYOUT_HPP
-#define UNBOUND_APP_SCOREBOARD_LAYOUT_HPP
+#ifndef UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
+#define UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -14,7 +14,7 @@
 // visible on screen. hud_overlays_common.cpp's drawScoreboard draws exactly
 // this model inside ONE shared ImGui table (so every block's columns share one
 // set of widths), framing only each block's own row span.
-namespace unbound::app {
+namespace unbound::ui {
 
 // A block row's role, in the fixed per-block order: the team name (spanning
 // the row -- omitted entirely for the single teamless block), a category
@@ -110,6 +110,6 @@ struct ScoreboardBlock {
     return blocks;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui
 
-#endif  // UNBOUND_APP_SCOREBOARD_LAYOUT_HPP
+#endif  // UNBOUND_UI_SCOREBOARD_LAYOUT_HPP

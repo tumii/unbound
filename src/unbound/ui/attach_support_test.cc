@@ -1,8 +1,8 @@
-#include "src/unbound/app/attach_support.hpp"
+#include "src/unbound/ui/attach_support.hpp"
 
 #include <gtest/gtest.h>
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 TEST(IsFaceSupported, NeitherLatchSetIsFalse) {
@@ -23,4 +23,4 @@ TEST(IsFaceSupported, WallLatchAlone) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

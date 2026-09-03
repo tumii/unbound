@@ -1,10 +1,10 @@
-#include "src/unbound/app/join_flow.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 
 #include <gtest/gtest.h>
 
 #include "src/unbound/world/game_mode.hpp"
 
-namespace unbound::app {
+namespace unbound::ui {
 namespace {
 
 // A fresh join is a bodiless spectator standing at the team step: the funnel's
@@ -272,7 +272,7 @@ TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
 // The spectator camera set belongs to a deliberate watch alone. A funnel step
 // still owed is bodiless too, but must land on the map screen instead --
 // this is the single fact that used to be flattened into one is_spectator
-// bool (see session.hpp's LocalPlayerView / app/bodiless_kind.hpp).
+// bool (see session.hpp's LocalPlayerView / ui/bodiless_kind.hpp).
 TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
     EXPECT_TRUE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_watching));
     EXPECT_FALSE(usesSpectatorCameras(/*has_body=*/false, BodilessKind::k_owed));
@@ -281,4 +281,4 @@ TEST(JoinFlowTest, SpectatorCamerasBelongToADeliberateWatchAlone) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::ui

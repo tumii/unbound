@@ -95,7 +95,7 @@ constexpr ImU32 k_attach_red = IM_COL32(230, 45, 35, 245);       // grab attempt
 // drawAttachIndicator3d) -- same class of timed marker as k_hitmarker_duration_ns.
 constexpr double k_attach_refused_flash_duration_s = 0.3;  // 300 ms
 
-// Tab scoreboard: one shared ImGui table (app/scoreboard_layout.hpp groups its
+// Tab scoreboard: one shared ImGui table (ui/scoreboard_layout.hpp groups its
 // rows into per-team blocks), framed only around each block's own row span --
 // never the whole-table grid borders drawScoreboard used before.
 // Vertical space between two blocks' row spans, inside the same table.

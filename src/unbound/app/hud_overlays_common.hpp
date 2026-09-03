@@ -5,9 +5,9 @@
 
 #include <vector>
 
-#include "src/unbound/app/join_prompt.hpp"
 #include "src/unbound/render_api/renderer.hpp"
 #include "src/unbound/render_api/view_state.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
 // marker, the screen-space spawn-selection ring, and the Tab scoreboard. No
@@ -29,7 +29,7 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 
 // Tab-held scoreboard: pre-joined rows (name + authoritative stats), sorted by
 // kills then damage. The roster/bots join happens upstream (the render loop).
-// One team per standalone block (app/scoreboard_layout.hpp decides the row
+// One team per standalone block (ui/scoreboard_layout.hpp decides the row
 // grouping/order and derives each block's total) inside a single shared
 // ImGui table, so every block's columns share one set of widths; a teamless
 // board (no row carries a nonzero team_id) draws as one block.
@@ -47,11 +47,11 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
 // window's top-right corner at view_tuning.hpp's k_funnel_dialog_width_px
 // (wrapped, not auto-width -- see hud_overlays_common.cpp), `anchor_top_y`
 // below the top edge -- main.cpp stacks it directly under the Loadout panel
-// via app/funnel_dialog_layout.hpp's joinPromptAnchorY, so the text that names
+// via ui/funnel_dialog_layout.hpp's joinPromptAnchorY, so the text that names
 // a dialog reads right next to it instead of floating over the map overview.
 // Takes no input so a click still reaches the map picker underneath. A
 // `show`-false prompt (the funnel is complete) draws nothing.
-void drawJoinPrompt(JoinPrompt const& prompt, int window_width, float anchor_top_y);
+void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y);
 
 }  // namespace unbound::app
 

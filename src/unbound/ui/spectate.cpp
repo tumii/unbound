@@ -1,9 +1,9 @@
-#include "src/unbound/app/spectate.hpp"
+#include "src/unbound/ui/spectate.hpp"
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
-namespace unbound::app {
+namespace unbound::ui {
 
 bool spectatable(unbound::PlayerState const& agent) {
     return agent.armor > 0 && agent.team_id != unbound::k_spectator_team;
@@ -47,4 +47,4 @@ unbound::ListenerPose listenerPose(std::vector<unbound::PlayerState> const& agen
     return fly_pose;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::ui

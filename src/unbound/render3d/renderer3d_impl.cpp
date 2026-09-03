@@ -16,7 +16,6 @@
 #include "src/unbound/app/hud_overlay_tuning.hpp"
 #include "src/unbound/app/hud_overlays.hpp"
 #include "src/unbound/app/hud_overlays_common.hpp"
-#include "src/unbound/app/projectile_tracer.hpp"
 #include "src/unbound/app/suit_render.hpp"
 #include "src/unbound/app/view_cameras.hpp"
 #include "src/unbound/app/view_tuning.hpp"
@@ -35,6 +34,7 @@
 #include "src/unbound/render3d/structure_renderer.hpp"
 #include "src/unbound/render3d/terrain_renderer.hpp"
 #include "src/unbound/render_api/renderer.hpp"
+#include "src/unbound/ui/projectile_tracer.hpp"
 
 // The 3D (SDL_GPU) backend behind the render_api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -569,9 +569,9 @@ class Renderer3d final : public Renderer {
                 physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm);
             SDL_FColor const color = colorForProjectileKind(p.kind);
             Vec3 const head =
-                app::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
+                ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
 
-            std::vector<app::TracerPathPoint> path;
+            std::vector<ui::TracerPathPoint> path;
             path.push_back({head, sim_now_ns});
             if (auto const it = m_projectile_trails.find(p.id); it != m_projectile_trails.end()) {
                 std::deque<TrailEntry> const& entries = it->second;
@@ -581,11 +581,11 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            app::TracerParams const params{
+            ui::TracerParams const params{
                 radius_mm, radius_mm * app::k_tracer_fill_step_radius_factor,
                 app::k_tracer_max_fill_per_segment, app::tracerHeadAlphaForProjectile(p.kind),
                 app::tracerTailRadiusScaleForProjectile(p.kind)};
-            for (app::TracerSample const& sample : app::buildTracerStreak(
+            for (ui::TracerSample const& sample : ui::buildTracerStreak(
                      path, params, trailWindowNsForProjectile(p.kind), sim_now_ns)) {
                 SDL_FColor streak_color = color;
                 streak_color.a = sample.alpha;
