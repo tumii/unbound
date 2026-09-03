@@ -55,6 +55,27 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "structure_contains_test",
+    srcs = ["structure_contains_test.cc"],
+    deps = [
+        ":structure_contains",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "jet_clearance_test",
+    srcs = ["jet_clearance_test.cc"],
+    deps = [
+        ":jet_clearance",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The mode taxonomy and its option struct -- a dependency-free leaf so
 # physics, server, net, config and the HUD can name a ModeKind without
 # linking the map library.
