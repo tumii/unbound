@@ -423,6 +423,19 @@ TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
     });
 }
 
+// PLAN-hud-editor: the preview's undo-drag button and the click-to-select state variable, the same
+// page-string pins the tabs get in ServesEditsAndStartsLikeTheBrowserFlow above -- the JS behaviour
+// itself (drag/undo/selection sync) is playtest-only (no JS harness in this repo).
+TEST(ConfigServerTest, PageCarriesTheHudUndoButtonAndTheSelectionState) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_undo_selection");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find(R"(id="hud-undo")"), std::string::npos);
+        EXPECT_NE(page->find("hudSelectedKey"), std::string::npos);
+    });
+}
+
 // Same cross-domain hard-error rule as PostNamedDomainConfigRejectsCrossDomainKeyWith400 above,
 // exercised for "hud" specifically.
 TEST(ConfigServerTest, HudDomainPostRejectsCrossDomainKeyWith400) {
