@@ -9,6 +9,7 @@ namespace unbound {
 // them -- so net, the server and the HUD can all name a MatchEventData without
 // cycling through that logic.
 
+/// \brief What kind of one-shot announcement a match is making about itself.
 enum class MatchEventKind : std::uint8_t {
     k_round_start = 0,
     k_round_end = 1,
@@ -17,18 +18,19 @@ enum class MatchEventKind : std::uint8_t {
     k_elimination = 4,
 };
 
-// One announcement. Which fields carry meaning depends on `kind`. Server-
-// assigned ids start at 1, so 0 reads as "none" -- with the listen-server
-// host's own ego (locally id 0) the same standing exception it is everywhere.
-//
-//   k_round_start  subject/other = the two duelists this round
-//   k_round_end    subject = the surviving duelist (0 = draw), winner_team its
-//                  team (0 = nobody scored)
-//   k_match_end    subject = the match winner, winner_team its team
-//   k_up_next      subject = the player just promoted into a duelist slot,
-//                  winner_team = the slot it took -- its cue to pick a spawn
-//   k_elimination  subject = the agent knocked out of this round,
-//                  other = its killer (equal to subject on a suicide)
+/// \brief One announcement. Which fields carry meaning depends on `kind`.
+/// \detail Server-assigned ids start at 1, so 0 reads as "none" -- with the
+/// listen-server host's own ego (locally id 0) the same standing exception it
+/// is everywhere.
+///
+///   k_round_start  subject/other = the two duelists this round
+///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its
+///                  team (0 = nobody scored)
+///   k_match_end    subject = the match winner, winner_team its team
+///   k_up_next      subject = the player just promoted into a duelist slot,
+///                  winner_team = the slot it took -- its cue to pick a spawn
+///   k_elimination  subject = the agent knocked out of this round,
+///                  other = its killer (equal to subject on a suicide)
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;
