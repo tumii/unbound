@@ -328,6 +328,59 @@ TEST(ResolveWallImpactTest, StillResolvesHorizontalComponent) {
     EXPECT_LE(std::sqrt(rx * rx + ry * ry), std::sqrt(2000.0 * 2000.0 + 300.0 * 300.0) + 1e-6);
 }
 
+// Test contract (PLAN-housekeep-architecture): the two-arg overload isn't
+// merely close to the three-arg form fed k_impact_bounce_fraction, it is the
+// exact same function -- the header's own doc comment says the two-arg form
+// "applies the ego's own near-flat ... restitution (a physics-private tuning
+// value in constants.hpp)", i.e. k_impact_bounce_fraction specifically.
+TEST(ResolveImpactVelocityTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFraction) {
+    struct Sample {
+        Vec3<double> normal;
+        Vec3<Speed> velocity;
+    };
+    std::vector<Sample> const samples = {
+        // head-on impact
+        {Vec3<double>{0, 0, 1}, Vec3<Speed>{0.0 * mm / s, 0.0 * mm / s, -1000.0 * mm / s}},
+        // arbitrary 3D normal, oblique impact
+        {normalized(Vec3<double>{1.0, 2.0, 3.0}),
+         Vec3<Speed>{2000.0 * mm / s, -500.0 * mm / s, -3000.0 * mm / s}},
+        // moving away from the surface: the no-op path
+        {Vec3<double>{0, 0, 1}, Vec3<Speed>{500.0 * mm / s, 0.0 * mm / s, 100.0 * mm / s}},
+    };
+    for (Sample const& sample : samples) {
+        Vec3<Speed> const two_arg = resolveImpactVelocity(sample.velocity, sample.normal);
+        Vec3<Speed> const three_arg =
+            resolveImpactVelocity(sample.velocity, sample.normal, k_impact_bounce_fraction);
+        EXPECT_QUANTITY_EQ(two_arg.x, three_arg.x);
+        EXPECT_QUANTITY_EQ(two_arg.y, three_arg.y);
+        EXPECT_QUANTITY_EQ(two_arg.z, three_arg.z);
+    }
+}
+
+// Same equivalence for the wall variant (its own doc comment: "Restitution
+// overloads mirror resolveImpactVelocity's, including the reason it's two
+// overloads rather than a default argument").
+TEST(ResolveWallImpactTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFraction) {
+    struct Sample {
+        Vec3<double> wall_normal;
+        Vec3<Speed> velocity;
+    };
+    std::vector<Sample> const samples = {
+        {Vec3<double>{1, 0, 0}, Vec3<Speed>{-2000.0 * mm / s, 300.0 * mm / s, -500.0 * mm / s}},
+        {Vec3<double>{0, 1, 0}, Vec3<Speed>{100.0 * mm / s, -4000.0 * mm / s, 250.0 * mm / s}},
+        // moving away from the wall: the no-op path
+        {Vec3<double>{1, 0, 0}, Vec3<Speed>{500.0 * mm / s, 0.0 * mm / s, -10.0 * mm / s}},
+    };
+    for (Sample const& sample : samples) {
+        Vec3<Speed> const two_arg = resolveWallImpact(sample.velocity, sample.wall_normal);
+        Vec3<Speed> const three_arg =
+            resolveWallImpact(sample.velocity, sample.wall_normal, k_impact_bounce_fraction);
+        EXPECT_QUANTITY_EQ(two_arg.x, three_arg.x);
+        EXPECT_QUANTITY_EQ(two_arg.y, three_arg.y);
+        EXPECT_QUANTITY_EQ(two_arg.z, three_arg.z);
+    }
+}
+
 // Regression test: kZeroVelocityThreshold must stay well
 // below gravity's per-tick contribution (kGravity *
 // kPhysicsTickSeconds = 98.1 mm/s), or free-fall starting from rest gets
@@ -2770,9 +2823,9 @@ TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
             static_cast<Millimeters>(radius_mm * std::sin(angle_rad)) * mm, 0 * mm};
     };
 
-    std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0),
-                                       meleeTargetAt(2, point_at_angle(half_angle_rad - offset_rad)),
-                                       meleeTargetAt(3, point_at_angle(half_angle_rad + offset_rad))};
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0), meleeTargetAt(2, point_at_angle(half_angle_rad - offset_rad)),
+        meleeTargetAt(3, point_at_angle(half_angle_rad + offset_rad))};
 
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);

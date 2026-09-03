@@ -31,3 +31,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "vec3_test",
+    srcs = ["vec3_test.cc"],
+    deps = [
+        ":core",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
