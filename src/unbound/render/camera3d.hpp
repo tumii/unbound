@@ -61,12 +61,14 @@
 
 namespace unbound::render3d {
 
+/// \brief A world-space 3D point or displacement in millimetres (untyped, see header note).
 struct Vec3 {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
 };
 
+/// \brief A homogeneous 4-vector, the operand/result type of `Mat4` multiplication.
 struct Vec4 {
     double x = 0.0;
     double y = 0.0;
@@ -91,23 +93,27 @@ struct Vec4 {
 [[nodiscard]] constexpr Vec3 cross(Vec3 const& a, Vec3 const& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
+/// \brief Euclidean length of `v`.
 [[nodiscard]] double length(Vec3 const& v);
-// Unit vector along v; returns v unchanged if it is too short to normalize.
+/// \brief Unit vector along `v`; returns `v` unchanged if it is too short to normalize.
 [[nodiscard]] Vec3 normalized(Vec3 const& v);
 
-// Column-major (data[col*4 + row]), column-vector convention. See header note.
+/// \brief A 4x4 matrix, column-major (`data[col*4 + row]`), column-vector convention. See header
+///   note.
 struct Mat4 {
     std::array<double, 16> data{};
 
     [[nodiscard]] double& at(int row, int col) { return data[col * 4 + row]; }
     [[nodiscard]] double at(int row, int col) const { return data[col * 4 + row]; }
 
+    /// \brief The 4x4 identity matrix.
     [[nodiscard]] static Mat4 identity();
 };
 
-// v' = M * v.
+/// \brief Transforms `v` by `m`: `v' = M * v`.
 [[nodiscard]] Vec4 operator*(Mat4 const& m, Vec4 const& v);
-// (a * b) applied to v equals a applied to (b applied to v).
+/// \brief Composes two matrices such that `a * b` applied to a vector equals `a` applied to the
+///   result of `b` applied to that vector.
 [[nodiscard]] Mat4 operator*(Mat4 const& a, Mat4 const& b);
 
 // Model-matrix builders for the entity draw pass (EntityRenderer). Column-vector
@@ -118,18 +124,19 @@ struct Mat4 {
 // entity shaders rotate normals with the model's upper 3x3, which is valid
 // for rigid + uniform-scale transforms but NOT for non-uniform scale (that
 // would need the inverse-transpose; see shaders/entity.vert).
+
+/// \brief The matrix mapping a point `p` to `p + t`.
 [[nodiscard]] Mat4 translation(Vec3 const& t);
+/// \brief The matrix mapping a point `p` to `s * p`.
 [[nodiscard]] Mat4 uniformScale(double s);
 
-// Camera state. Pure data (position in world millimetres; angles in radians;
-// planes in millimetres). Defaults are reasonable placeholders, not tuning.
-//
-// `orthographic` switches projectionMatrix/screenRay/worldToScreen from the
-// perspective path to a parallel-projection one (used by the map-select
-// camera only -- every gameplay camera stays perspective). `vertical_fov` is
-// ignored when orthographic; `ortho_half_height_mm` takes its place as the
-// half-height of the view volume in world mm (half-width = that * aspect,
-// mirroring how tan(fov/2) doubles as the horizontal half-angle below).
+/// \brief Camera state: pure data (position in world millimetres; angles in radians; planes in
+///   millimetres). Defaults are reasonable placeholders, not tuning.
+/// \detail `orthographic` switches projectionMatrix/screenRay/worldToScreen from the perspective
+///   path to a parallel-projection one (used by the map-select camera only -- every gameplay
+///   camera stays perspective). `vertical_fov` is ignored when orthographic; `ortho_half_height_mm`
+///   takes its place as the half-height of the view volume in world mm (half-width = that *
+///   aspect, mirroring how tan(fov/2) doubles as the horizontal half-angle below).
 struct Camera3D {
     Vec3 position{};                       // world millimetres
     double yaw = 0.0;                      // radians, about world +z
@@ -141,58 +148,63 @@ struct Camera3D {
     double ortho_half_height_mm = 1000.0;  // view-volume half-height; orthographic only
 };
 
-// Orthonormal camera basis in world space (all unit-length, right-handed:
-// right x up = -forward, matching the gluLookAt view frame).
+/// \brief Orthonormal camera basis in world space (all unit-length, right-handed: right x up =
+///   -forward, matching the gluLookAt view frame).
 struct CameraBasis {
     Vec3 forward;
     Vec3 right;
     Vec3 up;
 };
+/// \brief `camera`'s forward/right/up basis vectors, derived from its yaw/pitch.
 [[nodiscard]] CameraBasis cameraBasis(Camera3D const& camera);
 
-// World -> view. Maps world points into the gluLookAt view frame (+x right,
-// +y up, camera looks down -z).
+/// \brief World -> view matrix. Maps world points into the gluLookAt view frame (+x right, +y up,
+///   camera looks down -z).
 [[nodiscard]] Mat4 viewMatrix(Camera3D const& camera);
 
-// View -> clip. Right-handed perspective, depth [0,1], y-up NDC (no flip --
-// SDL_GPU converts per backend; see the header note). `aspect` is viewport
-// width / height. When `camera.orthographic` is set, emits a parallel
-// (non-perspective, w stays 1) projection instead -- same depth range and
-// NDC handedness, sized by `ortho_half_height_mm` rather than the FOV.
+/// \brief View -> clip matrix. Right-handed perspective, depth [0,1], y-up NDC (no flip -- SDL_GPU
+///   converts per backend; see the header note).
+/// \detail `aspect` is viewport width / height. When `camera.orthographic` is set, emits a
+///   parallel (non-perspective, w stays 1) projection instead -- same depth range and NDC
+///   handedness, sized by `ortho_half_height_mm` rather than the FOV.
 [[nodiscard]] Mat4 projectionMatrix(Camera3D const& camera, double aspect);
 
+/// \brief A world-space ray: `origin` plus a unit `direction`.
 struct Ray {
     Vec3 origin;     // world millimetres (the camera position)
     Vec3 direction;  // unit vector, world space
 };
 
-// Result of intersecting a ray with the (vertical) slice plane. When `hit`
-// is false the intersection is undefined -- either the ray runs parallel to
-// the plane (no unique point) or the only intersection lies at/behind the ray
-// origin. Callers keep their previous aim point in that case.
+/// \brief Result of intersecting a ray with the (vertical) slice plane.
+/// \detail When `hit` is false the intersection is undefined -- either the ray runs parallel to
+///   the plane (no unique point) or the only intersection lies at/behind the ray origin. Callers
+///   keep their previous aim point in that case.
 struct PlaneHit {
     Vec3 point;        // world millimetres, meaningful only when hit == true
     bool hit = false;  // false => parallel to the plane, or hit behind origin
 };
 
-// Intersect `ray` with the vertical plane through `plane_origin` spanned by
-// `plane_direction` (a horizontal unit vector) and world +z -- i.e. the slice
-// plane the ego is constrained to. This is the 3D aiming counterpart to the
-// 2D renderer's screenToWorld: a picking ray from the chase camera resolves to
-// the same world point on the slice plane the mouse cursor sits over. Rejects
-// parallel rays and intersections at/behind the origin (returns hit == false).
+/// \brief Intersects `ray` with the vertical plane through `plane_origin` spanned by
+///   `plane_direction` (a horizontal unit vector) and world +z -- i.e. the slice plane the ego is
+///   constrained to.
+/// \detail This is the 3D aiming counterpart to the 2D renderer's screenToWorld: a picking ray
+///   from the chase camera resolves to the same world point on the slice plane the mouse cursor
+///   sits over. Rejects parallel rays and intersections at/behind the origin (returns
+///   `hit == false`).
 [[nodiscard]] PlaneHit intersectRayWithVerticalPlane(Ray const& ray, Vec3 const& plane_origin,
                                                      Vec3 const& plane_direction);
 
-// World-space ray through pixel (px, py) of a viewport_w x viewport_h screen
-// (top-left origin, y-down). The ray through the exact centre equals the
-// camera forward direction. When `camera.orthographic` is set, every pixel's
-// ray shares that same direction (parallel projection) and only the origin
-// varies across the image plane, offset from `camera.position` by the pixel's
-// (right, up) offset scaled by `ortho_half_height_mm`.
+/// \brief World-space ray through pixel `(px, py)` of a `viewport_w` x `viewport_h` screen
+///   (top-left origin, y-down). The ray through the exact centre equals the camera forward
+///   direction.
+/// \detail When `camera.orthographic` is set, every pixel's ray shares that same direction
+///   (parallel projection) and only the origin varies across the image plane, offset from
+///   `camera.position` by the pixel's (right, up) offset scaled by `ortho_half_height_mm`.
 [[nodiscard]] Ray screenRay(Camera3D const& camera, double px, double py, double viewport_w,
                             double viewport_h);
 
+/// \brief A projected pixel coordinate plus depth/behind-camera classification, the result type
+///   of `worldToScreen`.
 struct ScreenPoint {
     double x = 0.0;       // pixel, top-left origin, x right
     double y = 0.0;       // pixel, top-left origin, y down
@@ -200,12 +212,12 @@ struct ScreenPoint {
     bool behind = false;  // true if the point is at or behind the camera plane
 };
 
-// Project a world point to pixel coordinates (top-left origin, y-down). The
-// inverse of screenRay: worldToScreen(camera, w, h, ray.origin + t*ray.dir)
-// round-trips to (px, py) for any t > 0 (perspective) or any world point on
-// the ray (orthographic -- screenRay's rays are parallel, so every point
-// along one shares its (px, py)). When `behind` is true the pixel
-// coordinates are meaningless (callers use the flag to cull overlays).
+/// \brief Projects a world point to pixel coordinates (top-left origin, y-down). The inverse of
+///   screenRay: `worldToScreen(camera, w, h, ray.origin + t*ray.dir)` round-trips to `(px, py)`
+///   for any `t > 0` (perspective) or any world point on the ray (orthographic -- screenRay's rays
+///   are parallel, so every point along one shares its `(px, py)`).
+/// \detail When `behind` is true the pixel coordinates are meaningless (callers use the flag to
+///   cull overlays).
 [[nodiscard]] ScreenPoint worldToScreen(Camera3D const& camera, double viewport_w,
                                         double viewport_h, Vec3 const& world_point);
 
