@@ -1,1 +1,0 @@
-go through the ISSUES.md, determine some points that lend themselves for a consistent plan.

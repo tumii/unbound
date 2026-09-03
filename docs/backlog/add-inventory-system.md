@@ -1,6 +1,0 @@
-  - read csvs/ for loadouts, gunplay, numbers
-  - generate small/medium/large variants of current weapons
-  - add pistol, shotgun and thumper for side-arms
-  - suits have slots according to csvs that can carry the appropriate variants.
-  - configuration of the current inventory is a so-called loadout, that will be freely configurable (runtime parameters)
-  - prepare suit inventory system for this and detect and fix any blocker to make this freely configurable.

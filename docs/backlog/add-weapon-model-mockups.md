@@ -1,7 +1,0 @@
-  - it might make sense to first create a tool that allows the developing agent to visualize what they do
-    -> add framework to start the renderer, with given camera position and assets (e.g., light armor on a plane seen from front) => this way, the agent could itself do visual inspection (screenshot tool is already in place, but setting the scene is not)
-    -> in order to be able to watch an animation, screenshots after n milliseconds and after prompting something (e.g., weapon change, weapon fire, jet, ...) must be available.
-  - blue box for disc launcher, yellow box for chaingun, red box for test-ball launcher etc.
-  - they are only a rectangular box, but held below the ego vision such that they render also in ego view.
-  - projectile spawn from them exactly.
-  - while not active, the boxes are still present at the back of the capsule (changing to them moves them forward, holstering them moves them back)
