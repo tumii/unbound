@@ -618,3 +618,33 @@ Settings: the shipped `configs/default.input.cfg`, no personal input config
     (`bind_up_jump = Up, Left Ctrl`, `bind_ski_down = Down, Space`, `bind_jump =`
     and `bind_ski =` empty) and the log shows no unknown-key or bad-value
     warning. Wrong: any warning, or fewer keys.
+
+## AB. Weapons balance and modular grenades (PLAN-weapons-balance, merged 2026-09-03 `2f36e21`, not yet playtested)
+
+Settings: default constants, `configs/default.loadouts.cfg` as shipped, one
+stationary Light bot where a target is needed.
+
+147. **Bullet yield.** Light with chaingun S vs. a stationary Light bot: a
+    continuous burst kills in ~2 s (was 13 s); pistol in ~10 s (was 50 s).
+    Wrong: bullets still tickle. Over-corrected: the chaingun out-duels a disc
+    at close range.
+148. **Radii.** Disc splash visibly reaches ~4.5 m; a mortar's ~9 m — an
+    indirect hit that missed by 4 m still hurts. Wrong: old radii; over-
+    corrected: you hurt yourself from further than feels fair.
+149. **Thumper.** Fires a grenade that explodes where it lands (no bounce),
+    hits like a grenade launcher, 2 s reload bar. Wrong: it bounces, or the
+    bar is the pistol's.
+150. **Loadout ladder.** Loadout screen (N): a medium row with sidearm/small/
+    medium combos; put a pistol in all three and spawn — three pistols on the
+    HUD, keys 1–3 switch between them. Choose `mine`/`kinetic`: throw one into
+    the air — it stops and hovers; walk into it — you are launched hard, damage
+    modest. Wrong: the third pistol is refused, or the mine drops.
+151. **Chassis.** Sticky: throw at a wall, it sticks and blows after 2 s;
+    impact: explodes on the wall at once; bouncy as before.
+152. **Pouch.** Throw three grenades as a Light in rapid succession
+    (hold-release ×3): the three pips empty left to right, then refill one at
+    a time, ~10 s each; while holding F the translucent cooking overlay fills
+    across the row. Wrong: a fourth throw, or all pips refilling at once.
+153. **Melee never throws.** E repeatedly: no grenade is ever thrown.
+154. **Live loadout.** Edit a row in the screen, Select, die, respawn: the new
+    loadout is in hand; no restart, no menu reload.

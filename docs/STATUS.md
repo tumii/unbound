@@ -249,6 +249,23 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Weapons balance: bullet yield, +50 % radii, thumper, modular grenades**
+  (landed 2026-09-03, `2f36e21`; design in git history of
+  `docs/plans/PLAN-weapons-balance.md`; PLAYTEST §AB). Bullets carry
+  `WeaponSpec::flat_hit_damage` on top of the kinetic formula; every blast
+  radius ×1.5; the thumper is a sidearm grenade launcher (`k_impact` chassis,
+  2 s cooldown). Grenades are `physics/grenade.hpp` `{chassis, payload}`
+  (`bouncy|impact|sticky|mine` × `explosive|kinetic`), chosen per loadout
+  (`Loadout::grenade`, 18 `loadout_N_grenade_chassis/payload` config keys,
+  loadout-screen combos), spawned by the arm from `PlayerState::grenade`;
+  `stepProjectile` dispatches on `chassisProperties(chassis)`;
+  `Explosion::impulse_percent` lets kinetic payloads double knockback at half
+  damage. Pouch: `grenadeCountForSuit` 3/4/5, `PlayerState::grenades_ready`,
+  sequential refill `k_grenade_reload_ns` (10 s each); HUD pips via the pure
+  `grenadePipFills` + `drawGrenadeRow`. `stepArm(release_locked,
+  grenades_ready)` is the melee-throws-grenade fix. Loadout capacity is one
+  ladder sidearm ≤ small ≤ medium ≤ large. Wire: new `ProjectileState`/
+  `PlayerState`/`Explosion`/`SpawnRequestData` fields with range checks.
 - **The arm slot** (landed 2026-09-03, unplaytested; design in git history of
   `docs/plans/PLAN-arm-weapon.md`): `WeaponType::k_arm_throw` / `ArmThrow`
   is a sixth weapon type that is never a hand weapon (`k_hand_weapon_count`

@@ -158,17 +158,10 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
-- **Melee throws a grenade** (user playtest 2026-09-03, high). "Melee is
-  bugged, it always throws a grenade in addition to the damage effect." The
-  keymap maps E → `melee_pressed` and F → `throw_held` separately
-  (`input/keymap.cpp` ~96–97) and the net smoke test sees only the swing at
-  sim level, so look at the app layer first: `main.cpp`'s binding resolution
-  (does `bind_melee` also feed `k_throw`, or does the default `bind_throw`
-  carry E as a secondary?), then `step()`'s melee commit against `stepArm`'s
-  lock (physics_world.cpp — a swing that leaves `arm_charge_ns` primed would
-  launch the tick the lock lifts). "There is also no visualization" — the
-  wedge (`addMeleeWedge`) is not readable in play; resolve by animating the
-  weapon model once PLAN-weapon-models' stubs exist, not by tuning the wedge.
+- **Melee throws a grenade — code half CLOSED 2026-09-03 (`2f36e21`)**: `stepArm`
+  takes `release_locked` and never launches during a swing with `throw_held`
+  false (pinned in `physics_world_test`). The "no visualization of the swing"
+  half is the developer's weapon-models backlog (swing animation with trail).
 - **Melee and grenade as equip *or* direct-use** (user 2026-09-03, design).
   "Both melee and grenade slots shall be usable as equipment slots (press that
   slot button, weapon is on hand, fire triggers attack) or direct-use (press
@@ -180,50 +173,15 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **Weapon HUD: melee and grenade look different from the guns** (user
   2026-09-03). Ask the developer for specifics once PLAN-hud-layout has
   landed; until then the arm row is a plain extra row.
-- **Blast radii +50%** (user 2026-09-03, tuning, ready to hand off). Every
-  explosion radius grows by 50%. The numbers come from
-  `csvs/unbound - numbers - weapons.csv` (human-owned) into
-  `physics/projectile_kind.hpp` / `weapon_table.hpp`: the developer edits the
-  CSV, the coder re-derives the table and the constants; tests that pin a
-  radius by name, not value, stay.
-- **Damage balance pass — dps feels too low** (user 2026-09-03). "Make a list
-  of all weapons and their TTK for each armor" as the starting picture (alpha
-  vs sustained and switching aside). The table below is derived from
-  `weapon_table.hpp` and the suit constants at `30c58bf`; recompute after any
-  CSV change.
-  Assumptions: every shot lands on a stationary target; direct hit =
-  `round(5.76e-5 J⁻¹ · ½mv²) · damage_percent`, floor 1; exploding kinds add
-  their full peak splash on a direct hit; damage goes shield-first (500 on
-  every suit) then armor (Light 500 / Medium 1500 / Heavy 3500 → 1000 / 2000 /
-  4000 total); melee bypasses the shield (`applyArmorDamage`). TTK = time
-  from the first shot to the killing one (shots − 1) × cooldown; grenades add
-  their ≥ 2 s fuse on top, mortars their flight time.
-
-  | weapon | per hit | interval | dps | Light | Medium | Heavy |
-  |---|---|---|---|---|---|---|
-  | Pistol | 3 | 0.15 s | 20 | 50 s | 100 s | 200 s |
-  | Shotgun (6 × 3) | 18 | 0.9 s | 20 | 50 s | 100 s | 200 s |
-  | Chaingun S | 5 | 0.067 s | 75 | 13.3 s | 26.7 s | 53 s |
-  | Chaingun M | 5 | 0.05 s | 100 | 10 s | 20 s | 40 s |
-  | Chaingun L | 5 | 0.04 s | 125 | 8 s | 16 s | 32 s |
-  | Disc S (3 + 500 splash) | 503 | 0.667 s | 755 | 0.67 s (2) | 2.0 s (4) | 4.7 s (8) |
-  | Disc M | 629 | 0.667 s | 943 | 0.67 s (2) | 2.0 s (4) | 4.0 s (7) |
-  | Disc L | 755 | 0.667 s | 1132 | 0.67 s (2) | 1.33 s (3) | 3.3 s (6) |
-  | Thumper (0.7 × 300 splash) | 210 | 1.0 s | 210 | 4 s (5) +fuse | 9 s (10) | 19 s (20) |
-  | Grenade L. S | 300 | 0.667 s | 450 | 2.0 s (4) +fuse | 4.0 s (7) | 8.7 s (14) |
-  | Grenade L. M | 375 | 0.667 s | 562 | 1.33 s (3) | 3.3 s (6) | 6.7 s (11) |
-  | Grenade L. L | 450 | 0.667 s | 675 | 1.33 s (3) | 2.7 s (5) | 5.3 s (9) |
-  | Mortar (1000 splash) | 1000 | 1.5 s | 667 | 0 s (1) +flight | 1.5 s (2) | 4.5 s (4) |
-  | Melee (200 armor, no shield) | 200 | 0.7 s | 286 | 1.4 s (3) | 4.9 s (8) | 11.9 s (18) |
-
-  Reading: the bullet weapons (pistol, shotgun, chainguns) are an order of
-  magnitude below the explosives — a chaingun round is 5 hp because
-  `k_damage_per_joule` was calibrated for the discs; the pistol and shotgun
-  cannot kill a Light in under 50 s of perfect hits. Either raise the
-  per-round yield of `k_chaingun_round` (or give bullets their own
-  calibration constant) or give the bullet rows a `damage_percent` far above
-  100. Splash weapons are close to the CSV's intent; the +50% radius item
-  above makes them stronger still.
+- **Blast radii +50% — CLOSED 2026-09-03 (`2f36e21`)**: every explosion radius in
+  `physics/projectile.hpp`'s entity classes and `projectile_properties.hpp`
+  ×1.5 (disc ~4.5 m, mortar ~9 m). PLAYTEST §AB 148.
+- **Damage balance pass — first cut CLOSED 2026-09-03 (`2f36e21`)**: bullets got
+  `WeaponSpec::flat_hit_damage` (pistol ~16, chaingun S ~35 per hit), the
+  thumper row landed, radii ×1.5. **Follow-up**: recompute the TTK table that
+  used to live here from the new `weapon_table.hpp` numbers once PLAYTEST §AB
+  147 says the feel is right; the old table (derived at `30c58bf`) was
+  dropped with this closure.
 - **Melee leftovers** (PLAN-melee-slot, merged 2026-09-03): (a) a joined
   client hears no sound for another player's swing — needs a `NetGameEvent`
   kind for `MeleeSwingEvent`, same bucket as the "Kill/death sounds"
@@ -234,9 +192,22 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **Arm slot leftovers**: the HUD row and the above-eye throw origin landed
   2026-09-03 (STATUS "The arm slot"; PLAYTEST §S 104–105 confirm them). Still
   open: the lob mix (PLAYTEST §S step 97); flag/ball `ArmItem`s (post-v0);
-  the arm row's bar-fill fraction lives inline in `render/hud.cpp`
+  the arm row's bar-fill fraction lives inline in `render/hud.cpp` (closed `2f36e21`: `drawGrenadeRow` + pure `grenadePipFills`)
   (`drawWeaponHud`) and has no unit test — extract it into a pure helper when
   the HUD is next touched (PLAN-hud-layout).
+
+- **Weapons-balance follow-ups** (PLAN-weapons-balance, landed `2f36e21`,
+  design in the plan's git history): (a) flag drop on death / FLAG and BALL as
+  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) deployables
+  (turret/sensor chassis); (d) the arm as an equippable slot
+  (`bind_weapon_slot_arm` is still a no-op); (e) mines detonating on damage;
+  (f) the browser panel re-reading loadouts live. (g) Sidearm weapons now fit
+  every non-melee slot (one capacity ladder) — a medium may carry three
+  pistols; if that is not wanted after PLAYTEST §AB 150 the ladder is one
+  table in `physics/loadout.hpp` `weaponCategoryFitsInventoryCategory`.
+  (h) The grenade refill timer starts once when the pouch first goes short,
+  not per throw (header-documented; a rapid triple throw refills ~10 s after
+  the first, not the last).
 
 ## Netcode polish (deferred, non-blocking)
 
@@ -563,6 +534,17 @@ follow-ups below remain.
   of its own (identity is minted once, at first-launch setup, not shipped in
   the default config). Not started.
 
+- **`configs/default.loadouts.cfg` keeps turning up modified on main after
+  playtests** (twice on 2026-09-03: loadout 2 → thumper/grenade_launcher_s,
+  later loadout 1 → shotgun/chaingun_s; both times the developer called it a
+  local-testing artefact). Most likely the loadout screen / config save
+  writing back to the *active* name, which is `default` on a fresh checkout
+  (STATUS "Per-domain named configs": save-as defaults to the selected
+  config's name). Either the first in-game save should mint a personal name,
+  or `default.*.cfg` should be read-only from the game's side. The second
+  edit is parked in `git stash` ("developer local edit: default.loadouts.cfg
+  loadout_1 ...") for the developer to drop or replay.
+
 ## Refactor / architecture
 
 - **Housekeep re-cut leftovers** (PLAN-housekeep-architecture, 2026-09-03):
@@ -600,6 +582,18 @@ follow-ups below remain.
   still recompile on a tuning edit. Dropping it needs those to become overloads
   (2-arg + 3-arg) with the default sourced in the `.cpp`. Small, deferred — the
   dominant `state.hpp` fanout is already gone.
+
+- **`spawn_select`'s ring search banks clearance off the slice a CLAMPED
+  session throws away** (found by the weapons-balance coder 2026-09-03). The
+  search (`server/spawn_select.cpp`) is a full-2D ring walk; the server's
+  default `MovementConstraint` is CLAMPED to the +x slice
+  (`world_state.hpp`), so a corner pick at (−8000, −8000) mm keeps only its
+  8000 mm x-offset after one `step()`. With `minEnemyClearanceMm()` now
+  9000 mm (mortar radius ×1.5) the guarantee is under-delivered;
+  `GameHostTest.DuelLoserRequestingTheSurvivorsExactSpotStillLandsClear` is
+  pinned to the clamped-achievable 4·`k_min_body_overlap_mm` with a comment.
+  Fix: search along the session's slice direction, or pass the constraint
+  into `selectSpawn`; then restore the test's `minEnemyClearanceMm()` bound.
 
 ## 3D render path (deferred, non-blocking)
 

@@ -1,5 +1,0 @@
-  - read csvs/ for loadouts, gunplay, numbers
-  - default to "e"
-  - damage small arc in front of ego, add some mockup effect that shows the area affected (minimal but well visible)
-  - during melee, no other weapon can fire
-  - note that there will be different weapons in this slot at some point, some may have effects based on the current state, but for now, keep it simple (but do not block future changes with bad design)

@@ -1,4 +1,0 @@
-  - read csvs/ for loadouts, gunplay, numbers, armors
-  - add default "n" for changing to loadout screen
-  - make sure the web version can also configure this (as always for configuration)
-  - loadouts are saved as files (a named set of 9 loadouts -- named by user (aking to other config files) --- 9 slots (keys 1-9), where each slot defines a name, which suit type and which weapons in which slot)
