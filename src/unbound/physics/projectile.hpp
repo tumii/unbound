@@ -465,32 +465,38 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
 ///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
 ///   this function has the agents available, so agent contact has to happen here).
-/// \detail A grenade past its bounce window additionally detonates via a proximity check (distance
-///   to an agent capsule <= proximityRadiusMm) -- since that radius is comfortably larger than any
-///   actual contact distance, this naturally covers "the grenade directly hit an agent" too,
-///   without a separate code path for that case. The proximity check is gated by the *same*
-///   bounceWindow as stepProjectile's ground/wall bounce-vs-despawn decision -- not active from
-///   spawn. A grenade necessarily spawns close to whoever just fired it (within the spawn-clearance
-///   margin, a few hundred mm), which is itself well inside the proximity radius (agent radius +
-///   proximityRadiusMm) -- an ungated check would detonate every grenade on its very first tick,
-///   before it could ever leave the firer's vicinity. Gating it the same way ground/wall impacts
-///   already are gives the grenade the same grace period to actually travel before anything
-///   (terrain *or* an agent) can detonate it early. `agents` is every dynamic capsule on the field
-///   -- the player ego at index 0, then the uncontrolled bots. Each is a projectile target; its
-///   suit shape/mass is dispatched at runtime from `PlayerState::suit_type` (the vector is
-///   genuinely mixed-suit). Each agent sweeps its own capsule from `prev_position` to `position`
-///   (both set by step() this tick), and each projectile likewise carries its own `prev_position`
-///   -- both are needed so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT
-///   templated on a Projectile type either: the projectiles vector is heterogeneous, each element's
+/// \detail Proximity detonation (distance to an agent capsule <= a proximity radius, which is
+///   comfortably larger than any actual contact distance, so this naturally covers "the grenade
+///   directly hit an agent" too, without a separate code path for that case) is now per-chassis,
+///   read off `ProjectileState::chassis` for `kind == k_grenade` (`k_mortar` is unchanged, gated
+///   by its own `fuseProperties(k_mortar).bounce_window`): `k_bouncy` gates it the same way as
+///   before -- active only once `now - spawn_timestamp >= chassisProperties(k_bouncy).
+///   bounce_window`, so a grenade necessarily spawning close to whoever just fired it (within the
+///   spawn-clearance margin) doesn't detonate on its own firer's first tick; `k_mine` gates it
+///   instead on `ProjectileState::motion == k_hover` (set by `stepProjectile` once the mine has
+///   settled), the same "not immediately next to its own placer" grace expressed as a state
+///   rather than a timer, and applies to every agent including the mine's own owner; `k_impact`
+///   and `k_sticky` run NO proximity check at all here -- impact explodes via the generic
+///   non-bouncing-contact despawn `stepProjectile` already set, and sticky explodes via its own
+///   `armed_remaining_ns` countdown (or an agent's direct contact before it sticks, the generic
+///   direct-hit path below). `agents` is every dynamic capsule on the field -- the player ego at
+///   index 0, then the uncontrolled bots. Each is a projectile target; its suit shape/mass is
+///   dispatched at runtime from `PlayerState::suit_type` (the vector is genuinely mixed-suit).
+///   Each agent sweeps its own capsule from `prev_position` to `position` (both set by step()
+///   this tick), and each projectile likewise carries its own `prev_position` -- both are needed
+///   so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT templated on a
+///   Projectile type either: the projectiles vector is heterogeneous, each element's
 ///   radius/mass/restitution looked up via physicsPropertiesForProjectile(p.kind). The
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
-///   `now` drives that grace and the grenade bounce-window gate. Agents are mutated in place
-///   (velocity knockback + armor/shield damage via applyDamage). `damage_out` (optional) receives
-///   one DamageEvent per direct hit {projectile owner, agent id, hitpoints removed} for attribution
-///   stats. `friendly_fire` is the session rule (WorldState::friendly_fire): with it off, a round
-///   still despawns/bounces on a teammate but deals no damage (see damageLands); the firer's team
-///   is read off `agents` by owner id.
+///   `now` drives that grace and the chassis-specific proximity gates above. A direct hit's damage
+///   is `k_damage_per_joule * impact kinetic energy + weaponSpec(p.weapon).flat_hit_damage` (0 for
+///   every exploding kind's own row), then scaled by `p.damage_percent / 100` and floored at 1.
+///   Agents are mutated in place (velocity knockback + armor/shield damage via applyDamage).
+///   `damage_out` (optional) receives one DamageEvent per direct hit {projectile owner, agent id,
+///   hitpoints removed} for attribution stats. `friendly_fire` is the session rule
+///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
+///   deals no damage (see damageLands); the firer's team is read off `agents` by owner id.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
@@ -513,9 +519,15 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 ///   k_shotgun_pattern[pellet_index] (a trig-free right/up mix) before deriving the launch
 ///   velocity ONLY -- the spawn position stays at the unrotated `aim_direction`'s muzzle for every
 ///   pellet, since they are one weapon's one box, not six separate muzzles. pellet_index == 0 is
-///   the unrotated centre shot, what every weapon but the shotgun ever passes. Called by
-///   runPhysicsThread/stepWorld exactly when PlayerState::fire_requested_this_tick is set by
-///   step(), once per weaponSpec(currentWeapon(state)).pellets.
+///   the unrotated centre shot, what every weapon but the shotgun ever passes. Also sets the
+///   returned state's `weapon` to `currentWeapon(state)` (what `resolveProjectileCollisions`
+///   later reads `flat_hit_damage` off) and, for a `k_grenade`-kind row (the thumper and every
+///   grenade launcher), `chassis`/`payload`: `k_impact`/`k_explosive` for the thumper
+///   specifically, `k_bouncy`/`k_explosive` for every other `k_grenade`-kind row (a grenade
+///   launcher round) -- neither is ever configurable from the loadout screen, unlike the arm's own
+///   grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld exactly when
+///   PlayerState::fire_requested_this_tick is set by step(), once per
+///   weaponSpec(currentWeapon(state)).pellets.
 /// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
 template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
@@ -532,8 +544,15 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   constants.hpp's k_arm_throw_eye_inset_mm (near eye height, correctly for whichever suit
 ///   `Suit` is) rather than from the true axis spawnFiredProjectile casts from, then steps out
 ///   along the aim by the same capsule-radius-plus-clearance amount, so the shell still never
-///   spawns inside the body. Called by stepWorld exactly when
-///   PlayerState::throw_requested_this_tick is set.
+///   spawns inside the body. Sets the returned state's `weapon` to `k_arm_throw` (never
+///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
+///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
+///   fixed chassis/payload pairs) -- a `k_kinetic` payload additionally halves the arm's own
+///   `damage_percent` BEFORE it is stored on the returned state, so both the direct-hit damage
+///   (`resolveProjectileCollisions`) and, later, the splash damage
+///   (`weaponSpec(k_arm_throw).damage_percent` is never read again after spawn) see the
+///   already-halved value; every other item/payload combination leaves it unscaled. Called by
+///   stepWorld exactly when PlayerState::throw_requested_this_tick is set.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);
