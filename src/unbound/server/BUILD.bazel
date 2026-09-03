@@ -44,7 +44,7 @@ cc_test(
         ":spawn_select",
         # The picker's refusal prompt: this test is where the pick-validity rule
         # and the wording the player sees are checked against each other.
-        "//src/unbound/app:join_prompt",
+        "//src/unbound/ui:join_prompt",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/testing:map_fixtures",

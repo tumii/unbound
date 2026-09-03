@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Test-only support: EXPECT_QUANTITY_EQ / EXPECT_QUANTITY_NEAR for asserting
 # on mp-units quantities directly (no `.numerical_value_in(...)` unwrapping
@@ -36,5 +36,15 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "net_test_util_test",
+    srcs = ["net_test_util_test.cc"],
+    deps = [
+        ":net_test_util",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

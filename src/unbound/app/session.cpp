@@ -17,8 +17,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/app/attach_support.hpp"
-#include "src/unbound/app/duel_spawn.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -34,6 +32,8 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/ui/attach_support.hpp"
+#include "src/unbound/ui/duel_spawn.hpp"
 
 namespace unbound {
 
@@ -397,14 +397,14 @@ MatchStateData matchStateFromServer(GameServer const& server) {
 // `has_confirmed_spawn` is whether the join funnel has EVER produced a real
 // spawn this session (see DuelSpawnState) -- the caller passes whether it
 // holds an actual funnel-confirmed spawn to replay, not just any default.
-app::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t local_team,
-                                   bool has_body, bool has_confirmed_spawn) {
-    return app::DuelSpawnState{rulesFor(state.mode).life == LifeKind::k_round_based,
-                               local_team,
-                               has_body,
-                               state.phase,
-                               state.round_index,
-                               has_confirmed_spawn};
+ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t local_team,
+                                  bool has_body, bool has_confirmed_spawn) {
+    return ui::DuelSpawnState{rulesFor(state.mode).life == LifeKind::k_round_based,
+                              local_team,
+                              has_body,
+                              state.phase,
+                              state.round_index,
+                              has_confirmed_spawn};
 }
 
 // Typed authoritative position -> the audio layer's raw-mm point (untyped, like
@@ -459,7 +459,7 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
         Vec3d const vel = velocityMmPerS(a.velocity);
         next_velocity[a.agent_id] = vel;
         if (a.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
-        if (app::isFaceSupported(a)) {
+        if (ui::isFaceSupported(a)) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
             loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});
@@ -658,7 +658,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                  Vec3i const& local_render_offset_mm, app::BodilessKind bodiless_kind,
+                  Vec3i const& local_render_offset_mm, ui::BodilessKind bodiless_kind,
                   std::uint8_t server_team) {
     LocalPlayerView local;
     local.bodiless_kind = bodiless_kind;
@@ -779,9 +779,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // publishes (see current_bodiless_kind below).
     bool watching_by_choice = false;
     auto const current_bodiless_kind = [&] {
-        return session_team == k_spectator_team && watching_by_choice
-                   ? app::BodilessKind::k_watching
-                   : app::BodilessKind::k_owed;
+        return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
+                                                                      : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
@@ -792,7 +791,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // yet", which is why this is optional rather than defaulting to
     // initial_state: a placeholder default would let the ladder's own queue
     // bookkeeping auto-spawn a session that never walked the funnel at all).
-    app::DuelSpawnIntent spawn_intent;
+    ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
 
     // Only constructed in networked mode; sit empty otherwise.
@@ -1150,14 +1149,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     bool watching_by_choice = false;
     auto const current_bodiless_kind = [&] {
         return host.localTeam() == k_spectator_team && watching_by_choice
-                   ? app::BodilessKind::k_watching
-                   : app::BodilessKind::k_owed;
+                   ? ui::BodilessKind::k_watching
+                   : ui::BodilessKind::k_owed;
     };
     // The host ego is an ordinary ladder entrant: same spawn-on-promotion rule
     // as any joiner, just applied to its own server directly. Unset (never a
     // placeholder default) until the funnel actually confirms a spawn -- see
     // runPhysicsThread's identical field for why.
-    app::DuelSpawnIntent spawn_intent;
+    ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
@@ -1450,9 +1449,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // cannot tell a deliberate watch from "no k_stats row seen yet".
     bool watching_by_choice = false;
     auto const current_bodiless_kind = [&] {
-        return session_team == k_spectator_team && watching_by_choice
-                   ? app::BodilessKind::k_watching
-                   : app::BodilessKind::k_owed;
+        return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
+                                                                      : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_spawn_marker_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
@@ -1462,7 +1460,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the spawn-on-promotion rule all read the announcement, never a local
     // recomputation. Unset until the first one arrives (roam shows nothing).
     std::optional<MatchStateData> announced_match_state;
-    app::DuelSpawnIntent spawn_intent;
+    ui::DuelSpawnIntent spawn_intent;
     // The spawn a promotion re-uses: whatever the player last picked, so a
     // promoted duelist lands back where it chose to be. Unset until the
     // funnel actually sends a SpawnRequest -- see runPhysicsThread's

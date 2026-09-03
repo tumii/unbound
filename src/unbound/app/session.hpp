@@ -8,10 +8,10 @@
 #include <unordered_set>
 #include <vector>
 
-#include "src/unbound/app/bodiless_kind.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
@@ -19,9 +19,10 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render_api/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -187,7 +188,7 @@ struct SessionInfo {
 // makes "no local agent in the world" (unspawned client, dead-and-pruned
 // agent) explicit -- death/respawn UI keys on it, never on a faked armor
 // value (armor is still zeroed without a body, but purely for HUD display).
-// `bodiless_kind` separates the two bodiless cases (app/bodiless_kind.hpp): a
+// `bodiless_kind` separates the two bodiless cases (ui/bodiless_kind.hpp): a
 // watcher is bodiless BY CHOICE and must not be pushed into the respawn
 // picker as a death would; the funnel-owed case is the opposite -- it belongs
 // on the map screen, never the spectator cameras. Meaningless while
@@ -195,7 +196,7 @@ struct SessionInfo {
 struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
-    unbound::app::BodilessKind bodiless_kind = unbound::app::BodilessKind::k_owed;
+    unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
     // The published world's own tick -- the frame's clock. A bodiless view
     // has no `state.timestamp` (default-constructed), so anything timed off
     // that field instead would freeze at 0.
@@ -262,14 +263,9 @@ struct PlayerScore {
     std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
 };
 
-// Render/trail boundary: the typed authoritative position (affine point,
-// mm int64) down to the render layer's raw-mm Vec3i, the spatial analogue
-// of toNanos for the trail timestamps. Render-side coords are deliberately
-// untyped (out of the physics-migration's scope), crossed here. Shared by
-// the session threads (correction measuring) and main.cpp (trails).
-inline Vec3i toRenderVec3i(Vec3Point<ExactLength> const& p) {
-    return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
-}
+// toRenderVec3i (the render/trail boundary crossing helper) now lives in
+// core/vec3.hpp, alongside core/units.hpp's other typed->untyped crossings --
+// render/suit_render.cpp needs it too, and render must never depend on app.
 
 // What a serving session advertises to server browsers (the Play tab's query;
 // answered out-of-band at the transport, see UdpChannel::setQueryResponder).
@@ -326,7 +322,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 // assumed to be the vector's front. `local_render_offset_mm` is the correction
 // smoother's residual, added to the PUBLISHED local position only, so the
 // render eases into a reconcile while the sim stays exact. `bodiless_kind`
-// names WHICH bodiless case this is (app/bodiless_kind.hpp) when there is no
+// names WHICH bodiless case this is (ui/bodiless_kind.hpp) when there is no
 // body; ignored (and irrelevant) when there is one. The single seam that
 // turns "no body in the world" into what the render loop sees -- every
 // absent-ego path in the app keys on the LocalPlayerView it publishes.
@@ -339,7 +335,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                   Vec3i const& local_render_offset_mm = Vec3i{},
-                  unbound::app::BodilessKind bodiless_kind = unbound::app::BodilessKind::k_owed,
+                  unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
 
 // Builds a fresh spawn PlayerState for `loadout` at (x, y) mm: ground height

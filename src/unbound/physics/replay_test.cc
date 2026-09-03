@@ -9,6 +9,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 
@@ -20,21 +21,9 @@
 namespace unbound {
 namespace {
 
-// A flat, in-memory 2x2 heightfield (ground at z=0, up-normal everywhere) so
-// the test needs no map asset on disk -- the bazel test sandbox has none.
-GameMap makeFlatMap() {
-    GameMap map;
-    map.width_m = 2000.0;
-    map.depth_m = 2000.0;
-    map.cell_size_m = 2000.0;  // 2 grid cells span the full 2000m extent
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
-    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-    map.layers.push_back(layer);
-    return map;
-}
+// makeFlatMap (a flat, in-memory 2x2 heightfield -- ground at z=0, up-normal
+// everywhere, so the test needs no map asset on disk) comes from
+// testing/net_test_util.hpp, byte-identical to what used to be defined here.
 
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
                       SuitType suit) {

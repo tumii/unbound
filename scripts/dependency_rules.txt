@@ -1,0 +1,232 @@
+# Allow-list for scripts/dependency-graph.sh --check.
+#
+# One allowed edge per line, `lhs -> rhs`; `#` starts a comment; blank lines
+# ignored. `lhs -> *` is a shorthand for "any out-edge from lhs" and is
+# reserved for `app`, the shell (PLAN-housekeep-architecture's "app has no
+# in-edges" rule -- nothing may depend on app, so app's own out-edges don't
+# need enumerating one by one).
+#
+# `render` is kept at *target* granularity (`render:api`, `render:common`,
+# `render:backend_2d`, `render:backend_3d`, plus every individual :common/
+# :backend_3d member) -- everywhere else is package-level. See docs/MAP.md
+# and PLAN-housekeep-architecture's Design section for the target picture
+# this file encodes (render3d no longer exists as a package: everything
+# that was under it lives here as `render:<target>`).
+
+app -> *
+
+audio -> physics
+audio -> sync
+
+client -> core
+client -> net
+client -> physics
+client -> world
+
+config -> world
+
+input -> core
+input -> physics
+
+net -> core
+net -> physics
+net -> platform
+net -> sync
+net -> world
+
+physics -> core
+physics -> world
+
+render:api -> core
+render:api -> physics
+render:api -> world
+
+render:backend_2d -> core
+render:backend_2d -> physics
+render:backend_2d -> render:api
+render:backend_2d -> render:hud
+render:backend_2d -> render:hud_common
+render:backend_2d -> render:spawn_zone_mesh
+render:backend_2d -> render:view_tuning
+render:backend_2d -> render:visuals
+render:backend_2d -> world
+
+# render:backend_3d -> ui is a known deviation from the plan's target
+# picture (render:common/backends should reach ui only through render:api):
+# it needs ui:projectile_tracer. Flagged here rather than silently allowed.
+render:backend_3d -> core
+render:backend_3d -> physics
+render:backend_3d -> render:api
+render:backend_3d -> render:camera3d
+render:backend_3d -> render:entity_effects
+render:backend_3d -> render:entity_renderer
+render:backend_3d -> render:entity_visual_tuning
+render:backend_3d -> render:gpu_context
+render:backend_3d -> render:heightfield_pick
+render:backend_3d -> render:hud
+render:backend_3d -> render:hud_common
+render:backend_3d -> render:hud_overlay_tuning
+render:backend_3d -> render:hud_overlays_3d
+render:backend_3d -> render:spawn_zone_renderer
+render:backend_3d -> render:star_renderer
+render:backend_3d -> render:structure_renderer
+render:backend_3d -> render:suit_render
+render:backend_3d -> render:terrain_renderer
+render:backend_3d -> render:view_cameras
+render:backend_3d -> render:view_tuning
+render:backend_3d -> render:visuals
+render:backend_3d -> ui
+render:backend_3d -> world
+
+render:camera_arm -> render:camera3d
+render:camera_arm -> world
+
+# :common is the umbrella re-export (Design section); its "edges" are just
+# its own member list, kept here so --check doesn't flag them.
+render:common -> render:api
+render:common -> render:entity_visual_tuning
+render:common -> render:hud
+render:common -> render:hud_common
+render:common -> render:hud_overlay_tuning
+render:common -> render:primitives
+render:common -> render:region_wall_mesh
+render:common -> render:spawn_zone_mesh
+render:common -> render:structure_mesh
+render:common -> render:suit_render
+render:common -> render:terrain_mesh
+render:common -> render:view_tuning
+render:common -> render:visuals
+
+render:entity_effects -> physics
+render:entity_effects -> render:camera3d
+render:entity_effects -> render:entity_renderer
+render:entity_effects -> render:entity_visual_tuning
+render:entity_effects -> render:suit_render
+
+render:entity_renderer -> render:camera3d
+render:entity_renderer -> render:entity_frag
+render:entity_renderer -> render:entity_vert
+render:entity_renderer -> render:primitives
+render:entity_renderer -> render:terrain_mesh
+
+render:entity_visual_tuning -> render:visuals
+
+render:heightfield_pick -> render:camera3d
+render:heightfield_pick -> world
+
+render:hud -> physics
+render:hud -> render:api
+render:hud -> render:view_tuning
+render:hud -> render:visuals
+
+render:hud_common -> render:api
+render:hud_common -> render:hud_overlay_tuning
+render:hud_common -> render:view_tuning
+render:hud_common -> render:visuals
+render:hud_common -> ui
+
+render:hud_overlay_tuning -> core
+render:hud_overlay_tuning -> physics
+
+render:hud_overlays_3d -> physics
+render:hud_overlays_3d -> render:entity_renderer
+render:hud_overlays_3d -> render:entity_visual_tuning
+render:hud_overlays_3d -> render:hud_common
+render:hud_overlays_3d -> render:hud_overlay_tuning
+render:hud_overlays_3d -> render:suit_render
+render:hud_overlays_3d -> render:visuals
+render:hud_overlays_3d -> ui
+render:hud_overlays_3d -> world
+
+render:primitives -> render:terrain_mesh
+
+render:region_wall_mesh -> render:terrain_mesh
+render:region_wall_mesh -> world
+
+render:spawn_zone_mesh -> render:terrain_mesh
+render:spawn_zone_mesh -> world
+
+render:spawn_zone_renderer -> render:entity_frag
+render:spawn_zone_renderer -> render:entity_vert
+render:spawn_zone_renderer -> render:spawn_zone_mesh
+render:spawn_zone_renderer -> render:terrain_mesh
+render:spawn_zone_renderer -> render:visuals
+render:spawn_zone_renderer -> world
+
+render:star_renderer -> render:camera3d
+render:star_renderer -> render:star_frag
+render:star_renderer -> render:star_vert
+
+render:structure_mesh -> render:terrain_mesh
+render:structure_mesh -> world
+
+render:structure_renderer -> render:structure_frag
+render:structure_renderer -> render:structure_mesh
+render:structure_renderer -> render:terrain_mesh
+render:structure_renderer -> render:terrain_vert
+render:structure_renderer -> world
+
+# render:suit_render -> render:camera3d/render:entity_renderer: fine now
+# that render3d's content lives in this same package (the deviation this
+# used to be, before this step's merge, is gone).
+render:suit_render -> core
+render:suit_render -> physics
+render:suit_render -> render:camera3d
+render:suit_render -> render:entity_renderer
+render:suit_render -> render:visuals
+
+render:terrain_mesh -> world
+
+render:terrain_renderer -> render:region_wall_mesh
+render:terrain_renderer -> render:terrain_frag
+render:terrain_renderer -> render:terrain_mesh
+render:terrain_renderer -> render:terrain_vert
+render:terrain_renderer -> world
+
+render:view_cameras -> core
+render:view_cameras -> physics
+render:view_cameras -> render:camera3d
+render:view_cameras -> render:camera_arm
+render:view_cameras -> render:entity_renderer
+render:view_cameras -> render:heightfield_pick
+render:view_cameras -> render:suit_render
+render:view_cameras -> render:view_tuning
+render:view_cameras -> world
+
+render:visuals -> physics
+render:visuals -> world
+
+serve -> config
+serve -> net
+serve -> platform
+
+server -> core
+server -> net
+server -> physics
+server -> sync
+server -> world
+
+sync -> physics
+sync -> world
+
+testing -> core
+testing -> physics
+testing -> world
+
+# ui -> audio is a known deviation from the plan's target picture (ui should
+# depend on core, world, physics:types, render:api only): ui:spectate
+# includes audio/sound.hpp for ListenerPose. Flagged here rather than
+# silently allowed.
+ui -> audio
+
+# ui:projectile_tracer needs render:camera3d (camera3d.hpp's Vec3) -- a known
+# follow-up (the plan's target picture is ui -> render:api only; splitting
+# Vec3/Vec4 out of camera3d.hpp into an api-level leaf is future work, see
+# the coder's handover).
+ui -> render:camera3d
+
+ui -> physics
+ui -> render:api
+ui -> world
+
+world -> core

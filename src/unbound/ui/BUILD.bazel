@@ -1,0 +1,207 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# Pure presentation logic, out of the app shell (PLAN-housekeep-architecture):
+# join/funnel flow, spectate camera state, HUD layout models, and the
+# projectile tracer's screen geometry. Renderer-free (no SDL/ImGui/render3d
+# geometry beyond the one Vec3 math type projectile_tracer needs) and
+# unit-tested; every target here is namespace unbound::ui.
+
+# Pure geometry for the 3D projectile tracer streak (renderer-free, unit-tested).
+cc_library(
+    name = "projectile_tracer",
+    visibility = ["//visibility:public"],
+    srcs = ["projectile_tracer.cpp"],
+    hdrs = ["projectile_tracer.hpp"],
+    deps = [
+        "//src/unbound/render:camera3d",
+    ],
+)
+
+cc_test(
+    name = "projectile_tracer_test",
+    srcs = ["projectile_tracer_test.cc"],
+    deps = [
+        ":projectile_tracer",
+        "//src/unbound/render:camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure screen-space ring geometry for the spawn-selection marker (min pixel
+# width so it never thins out); renderer-free, unit-tested.
+cc_library(
+    name = "spawn_marker",
+    visibility = ["//visibility:public"],
+    hdrs = ["spawn_marker.hpp"],
+)
+
+cc_test(
+    name = "spawn_marker_test",
+    srcs = ["spawn_marker_test.cc"],
+    deps = [
+        ":spawn_marker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure predicate: latched onto ANY supporting face (structure or shaft wall).
+# Shared by the two attach-feedback call sites (HUD arrow, attach sound loop)
+# so both honor either latch alike; renderer-free, unit-tested.
+cc_library(
+    name = "attach_support",
+    hdrs = ["attach_support.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "attach_support_test",
+    srcs = ["attach_support_test.cc"],
+    deps = [
+        ":attach_support",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spectator camera state: which live agent a bodiless spectator follows and
+# which state its HUD panels read. Renderer-free, unit-tested.
+cc_library(
+    name = "spectate",
+    srcs = ["spectate.cpp"],
+    hdrs = ["spectate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",  # ListenerPose
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "spectate_test",
+    srcs = ["spectate_test.cc"],
+    deps = [
+        ":spectate",
+        "//src/unbound/audio:sound",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Spawn-on-promotion: the client-side rule that a round-based ladder's promoted
+# duelist must ask for a body. Renderer-free, unit-tested.
+cc_library(
+    name = "duel_spawn",
+    hdrs = ["duel_spawn.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "duel_spawn_test",
+    srcs = ["duel_spawn_test.cc"],
+    deps = [
+        ":duel_spawn",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The two reasons a bodiless session is bodiless (owed vs. watching): plain
+# data, deliberately apart from the funnel algorithm and the session code that
+# produces it, so either can name it with no dependency on the other.
+cc_library(
+    name = "bodiless_kind",
+    hdrs = ["bodiless_kind.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The join funnel: joined-as-spectator -> team -> loadout -> spawn, the
+# ordering rule that gates every spawn intent. Renderer-free, unit-tested.
+cc_library(
+    name = "join_flow",
+    hdrs = ["join_flow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bodiless_kind",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+# The funnel's on-screen prompt: a pure JoinStage -> text/tone mapping.
+cc_library(
+    name = "join_prompt",
+    hdrs = ["join_prompt.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":join_flow"],
+)
+
+cc_test(
+    name = "join_prompt_test",
+    srcs = ["join_prompt_test.cc"],
+    deps = [
+        ":join_prompt",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The funnel dialog column's stacking rule: pure arithmetic, no ImGui/renderer.
+cc_library(
+    name = "funnel_dialog_layout",
+    hdrs = ["funnel_dialog_layout.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "funnel_dialog_layout_test",
+    srcs = ["funnel_dialog_layout_test.cc"],
+    deps = [
+        ":funnel_dialog_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Tab scoreboard row model: pure ScoreRow -> per-team block/row grouping, no
+# ImGui/renderer -- the draw call (render/hud_common.cpp) reads this.
+cc_library(
+    name = "scoreboard_layout",
+    hdrs = ["scoreboard_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/render:api"],
+)
+
+cc_test(
+    name = "scoreboard_layout_test",
+    srcs = ["scoreboard_layout_test.cc"],
+    deps = [
+        ":scoreboard_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "join_flow_test",
+    srcs = ["join_flow_test.cc"],
+    deps = [
+        ":bodiless_kind",
+        ":join_flow",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
