@@ -401,6 +401,41 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
     EXPECT_EQ(out.desired_slot, ego.current_slot);
 }
 
+// A gap between occupied slots shifts the "n-th occupied" indexing: the 2nd
+// occupied non-melee slot is the medium slot (index 3) here, not index 2,
+// since the small slot (index 2) is empty.
+TEST(KeyMapperWeaponsTest, SlotPressOnALoadoutWithAGapSkipsTheEmptySlot) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none,
+                   WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    ego.current_slot = 0;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_slot_2}), ego, KeymapSettings{}, 0);
+    EXPECT_EQ(out.desired_slot, 3);
+}
+
+// Holding a slot key across two frames must select only on the rising edge,
+// not re-fire every frame it's held: change the ego's own inventory under a
+// still-held key and confirm the second frame's desired_slot tracks
+// ego.current_slot (unchanged) rather than re-running nthWeaponSlot against
+// the new weapons.
+TEST(KeyMapperWeaponsTest, HoldingASlotKeyAcrossTwoFramesChangesDesiredSlotOnlyOnTheFirst) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();  // every slot occupied by default
+    ego.current_slot = 0;
+    ActionLevels const held = with({InputAction::k_weapon_slot_2});
+
+    PlayerInputState const first = mapAt(mapper, held, ego, KeymapSettings{}, 0);
+    EXPECT_EQ(first.desired_slot, 2);
+
+    ego.weapons = {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_pistol,
+                   WeaponType::k_none, WeaponType::k_none};
+    PlayerInputState const second = mapAt(mapper, held, ego, KeymapSettings{}, 10);
+    EXPECT_EQ(second.desired_slot, ego.current_slot);
+}
+
 TEST(KeyMapperWeaponsTest, SlotMeleeAlwaysSelectsSlotZero) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();

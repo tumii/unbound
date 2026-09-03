@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <optional>
 
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -155,6 +156,59 @@ TEST(SanitizeLoadoutTest, ResultAlwaysValidatesEvenForGarbageInput) {
     Loadout mismatched = defaultLoadout(SuitType::k_heavy);
     mismatched.suit = SuitType::k_light;  // heavy's own weapons, now on a light suit
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(mismatched)));
+}
+
+// --- nthWeaponSlot ---
+
+TEST(NthWeaponSlotTest, FullInventoryMapsNToItsOwnInventoryIndex) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    EXPECT_EQ(nthWeaponSlot(weapons, 1), 1);
+    EXPECT_EQ(nthWeaponSlot(weapons, 2), 2);
+    EXPECT_EQ(nthWeaponSlot(weapons, 3), 3);
+    EXPECT_EQ(nthWeaponSlot(weapons, 4), 4);
+}
+
+TEST(NthWeaponSlotTest, AGapIsSkippedSoLaterNsShiftDownToTheNextOccupiedIndex) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none,
+        WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    EXPECT_EQ(nthWeaponSlot(weapons, 1), 1);  // sidearm (index 1)
+    EXPECT_EQ(nthWeaponSlot(weapons, 2), 3);  // medium (index 3) -- small (index 2) is empty
+    EXPECT_EQ(nthWeaponSlot(weapons, 3), std::nullopt);  // only two non-melee slots occupied
+}
+
+TEST(NthWeaponSlotTest, OnlyMeleeOccupiedHasNoFirstNonMeleeSlot) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(nthWeaponSlot(weapons, 1), std::nullopt);
+}
+
+// The melee slot is never counted even when occupied by something other than
+// the melee weapon (validateLoadout would reject that, but nthWeaponSlot
+// itself is documented to answer every input, so this must still hold).
+TEST(NthWeaponSlotTest, MeleeSlotOccupiedIsNeverCountedOrReturned) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_pistol, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(nthWeaponSlot(weapons, 1), std::nullopt);
+}
+
+TEST(NthWeaponSlotTest, NZeroIsAlwaysNullopt) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    EXPECT_EQ(nthWeaponSlot(weapons, 0), std::nullopt);
+}
+
+TEST(NthWeaponSlotTest, NPastTheFourNonMeleeSlotsIsNullopt) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    EXPECT_EQ(nthWeaponSlot(weapons, 5), std::nullopt);
+    EXPECT_EQ(nthWeaponSlot(weapons, 255), std::nullopt);
 }
 
 }  // namespace

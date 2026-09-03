@@ -277,6 +277,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "binding_resolve_test",
+    srcs = ["binding_resolve_test.cc"],
+    deps = [
+        ":binding_resolve",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/input",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:types",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
 # key/mouse-button events), and per-domain load/save-as controls.
