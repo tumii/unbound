@@ -47,6 +47,7 @@ render:backend_2d -> physics
 render:backend_2d -> render:api
 render:backend_2d -> render:hud
 render:backend_2d -> render:hud_common
+render:backend_2d -> render:melee_trail
 render:backend_2d -> render:spawn_zone_mesh
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
