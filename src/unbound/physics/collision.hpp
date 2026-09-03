@@ -23,49 +23,46 @@ namespace unbound {
 // distinction would just fight the math -- the caller holds the affine
 // state and hands displacements in here.
 
-// True if two spheres overlap; only fills `normal` (pointing from b
-// toward a) and `penetration` (how far apart they need to move to just
-// touch) when it returns true. If the centers exactly coincide, `normal`
-// arbitrarily points +z rather than being left undefined.
+/// \brief Whether two spheres overlap.
+/// \detail Only fills `normal` (pointing from b toward a) and `penetration` (how far apart they
+///   need to move to just touch) when it returns true. If the centers exactly coincide, `normal`
+///   arbitrarily points +z rather than being left undefined.
 bool sphereSphereOverlap(Vec3<Length> const& center_a, Length radius_a,
                          Vec3<Length> const& center_b, Length radius_b, Vec3<double>* normal,
                          Length* penetration);
 
-// The capsule's central axis endpoints for a body of this shape centered
-// at `center` -- assumes the body is upright (z-aligned), which holds for
-// every entity in this 2D-slice prototype today. For a degenerate capsule
-// (segment_length_mm == 0, i.e. a sphere), bottom and top both come out
-// equal to `center`.
+/// \brief The capsule's central axis endpoints for a body of this shape centered at `center`.
+/// \detail Assumes the body is upright (z-aligned), which holds for every entity in this 2D-slice
+///   prototype today. For a degenerate capsule (segment_length_mm == 0, i.e. a sphere), `bottom`
+///   and `top` both come out equal to `center`.
 void capsuleAxisEndpoints(Vec3<Length> const& center, Capsule const& capsule, Vec3<Length>& bottom,
                           Vec3<Length>& top);
 
-// The point on the capsule's surface reached by casting a ray from the
-// midpoint of its axis in `direction` (a unit vector). Accounts for the
-// cylindrical body vs. the rounded end caps, so e.g. spawning something
-// just outside a character's capsule along an arbitrary aim direction
-// lands exactly on the surface instead of still inside it.
+/// \brief The point on the capsule's surface reached by casting a ray from the midpoint of its
+///   axis in `direction` (a unit vector).
+/// \detail Accounts for the cylindrical body vs. the rounded end caps, so e.g. spawning something
+///   just outside a character's capsule along an arbitrary aim direction lands exactly on the
+///   surface instead of still inside it.
 Vec3<Length> capsuleSurfacePointFromCenter(Vec3<Length> const& capsule_bottom,
                                            Vec3<Length> const& capsule_top, Length capsule_radius,
                                            Vec3<double> const& direction);
 
-// True if a sphere overlaps a capsule (a line segment with a radius,
-// e.g. the player's body). `capsule_bottom`/`capsule_top` are the
-// segment's *central axis* endpoints, not the capsule's overall
-// top/bottom -- already inset from the visual extremes by
-// capsule_radius. `normal` (pointing from the capsule axis toward the
-// sphere center) and `penetration` are only filled in when this returns
-// true.
+/// \brief Whether a sphere overlaps a capsule (a line segment with a radius, e.g. the player's
+///   body).
+/// \detail `capsule_bottom`/`capsule_top` are the segment's *central axis* endpoints, not the
+///   capsule's overall top/bottom -- already inset from the visual extremes by capsule_radius.
+///   `normal` (pointing from the capsule axis toward the sphere center) and `penetration` are only
+///   filled in when this returns true.
 bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radius,
                           Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                           Length capsule_radius, Vec3<double>* normal, Length* penetration);
 
-// True if two capsules overlap. Each capsule is its central-axis segment
-// (the same `bottom`/`top` endpoints capsuleAxisEndpoints produces) plus
-// a radius. Works for arbitrarily-oriented segments (finds the closest
-// points between the two axes, then treats each as a sphere of its
-// radius), not just the upright, parallel case current agents use.
-// `normal` (pointing from b's axis toward a's) and `penetration` are
-// only filled in when this returns true.
+/// \brief Whether two capsules overlap.
+/// \detail Each capsule is its central-axis segment (the same `bottom`/`top` endpoints
+///   capsuleAxisEndpoints produces) plus a radius. Works for arbitrarily-oriented segments (finds
+///   the closest points between the two axes, then treats each as a sphere of its radius), not
+///   just the upright, parallel case current agents use. `normal` (pointing from b's axis toward
+///   a's) and `penetration` are only filled in when this returns true.
 bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
                            Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
                            Vec3<double>* normal, Length* penetration);
@@ -80,28 +77,27 @@ bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top
 // chooseSweepSubstepCount's sample count is high enough that no single
 // substep's relative displacement exceeds the combined radius.
 
-// How many linear substeps a sweep needs so no single substep's
-// relative displacement exceeds half the combined radius (a safety
-// margin against missing a grazing hit near a substep boundary).
-// Clamped to a sane cap so a degenerate huge displacement can't make a
-// sweep arbitrarily expensive.
+/// \brief How many linear substeps a sweep needs so no single substep's relative displacement
+///   exceeds half the combined radius (a safety margin against missing a grazing hit near a
+///   substep boundary).
+/// \detail Clamped to a sane cap so a degenerate huge displacement can't make a sweep arbitrarily
+///   expensive.
 int chooseSweepSubstepCount(Length relative_displacement, Length combined_radius);
 
-// Sweeps two spheres, each linearly interpolated from its own start to
-// end position over the tick. `hit_t` (the substep fraction in [0,1] at
-// which the earliest overlap was found), `normal`, and `penetration`
-// are only filled in when this returns true; `hit_t` is 0 if already
-// overlapping at the start.
+/// \brief Sweeps two spheres, each linearly interpolated from its own start to end position over
+///   the tick.
+/// \detail `hit_t` (the substep fraction in [0,1] at which the earliest overlap was found),
+///   `normal`, and `penetration` are only filled in when this returns true; `hit_t` is 0 if already
+///   overlapping at the start.
 bool sweptSphereSphereOverlap(Vec3<Length> const& start_a, Vec3<Length> const& end_a,
                               Length radius_a, Vec3<Length> const& start_b,
                               Vec3<Length> const& end_b, Length radius_b, double* hit_t,
                               Vec3<double>* normal, Length* penetration);
 
-// Sweeps a moving sphere against a capsule whose two axis endpoints
-// each translate linearly from their own start to end position over the
-// tick (e.g. the ego walking/falling while the ball flies past).
-// `hit_t`/`normal`/`penetration` have the same semantics as
-// sweptSphereSphereOverlap.
+/// \brief Sweeps a moving sphere against a capsule whose two axis endpoints each translate
+///   linearly from their own start to end position over the tick (e.g. the ego walking/falling
+///   while the ball flies past).
+/// \detail `hit_t`/`normal`/`penetration` have the same semantics as sweptSphereSphereOverlap.
 bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> const& sphere_end,
                                Length sphere_radius, Vec3<Length> const& capsule_bottom_start,
                                Vec3<Length> const& capsule_bottom_end,
@@ -109,17 +105,15 @@ bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> co
                                Vec3<Length> const& capsule_top_end, Length capsule_radius,
                                double* hit_t, Vec3<double>* normal, Length* penetration);
 
-// Resolves a collision between two *dynamic* bodies along `normal`
-// (pointing from b toward a): the standard momentum-conserving,
-// restitution-scaled impulse exchange (restitution=1 conserves all
-// normal-direction kinetic energy, restitution=0 leaves both bodies with
-// the same velocity along the normal). No-op if already separating.
-// Only touches the normal component -- tangential motion (sliding
-// contact, spin, friction) isn't modeled. Deliberately simpler than
-// ResolveImpactVelocity (physics_world.hpp), which models the ego's
-// specific bounce/slide feel against *static* terrain (infinite
-// effective mass on one side); this is the general two-finite-mass
-// exchange.
+/// \brief Resolves a collision between two *dynamic* bodies along `normal` (pointing from b toward
+///   a): the standard momentum-conserving, restitution-scaled impulse exchange (restitution=1
+///   conserves all normal-direction kinetic energy, restitution=0 leaves both bodies with the same
+///   velocity along the normal).
+/// \detail No-op if already separating. Only touches the normal component -- tangential motion
+///   (sliding contact, spin, friction) isn't modeled. Deliberately simpler than
+///   ResolveImpactVelocity (physics_world.hpp), which models the ego's specific bounce/slide feel
+///   against *static* terrain (infinite effective mass on one side); this is the general
+///   two-finite-mass exchange.
 void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Speed>* velocity_b,
                           KilogramF64 mass_b, Vec3<double> const& normal, double restitution);
 
@@ -127,22 +121,22 @@ void resolveBodyCollision(Vec3<Speed>* velocity_a, KilogramF64 mass_a, Vec3<Spee
 // whose swept motion could possibly overlap this tick, so the expensive
 // narrow-phase sweep only runs on candidates. ---
 
-// Axis-aligned bounding box in typed length space.
+/// \brief Axis-aligned bounding box in typed length space.
 struct Aabb {
     Vec3<Length> min;
     Vec3<Length> max;
 };
 
-// The AABB of a sphere of `radius` swept linearly from `start` to `end` --
-// bounds the body's whole tick of motion, so two swept spheres whose boxes
-// don't overlap cannot possibly collide this tick.
+/// \brief The AABB of a sphere of `radius` swept linearly from `start` to `end`.
+/// \detail Bounds the body's whole tick of motion, so two swept spheres whose boxes don't overlap
+///   cannot possibly collide this tick.
 Aabb sweptSphereAabb(Vec3<Length> const& start, Vec3<Length> const& end, Length radius);
 
-// The index pairs (i < j) whose AABBs overlap, in ascending (i, then j)
-// order -- a caller iterates these exactly as it would a brute-force i<j
-// double loop, just skipping the non-overlapping majority. Conservative --
-// never omits a truly-overlapping pair. Sort-and-sweep on x: O(n log n + k)
-// for k reported pairs, versus O(n^2) brute force.
+/// \brief The index pairs (i < j) whose AABBs overlap, in ascending (i, then j) order -- a caller
+///   iterates these exactly as it would a brute-force i<j double loop, just skipping the
+///   non-overlapping majority.
+/// \detail Conservative -- never omits a truly-overlapping pair. Sort-and-sweep on x: O(n log n +
+///   k) for k reported pairs, versus O(n^2) brute force.
 std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& boxes);
 
 // --- Structure primitives: an UPRIGHT capsule (or a sphere: the degenerate
@@ -168,21 +162,33 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // nor tunnel a sweep-end lip (arc_concave only selects the ride face for
 // Phase 2 support, unused here).
 
+/// \brief Whether the upright capsule overlaps `box` (a `StructureKind::k_box`).
+/// \detail See the "Structure primitives" section comment above for the shared frame convention and
+///   output-parameter semantics.
+/// \pre `box.kind == StructureKind::k_box`.
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);
 
+/// \brief Whether the upright capsule overlaps `wedge` (a `StructureKind::k_wedge`).
+/// \detail See the "Structure primitives" section comment above for the shared frame convention and
+///   output-parameter semantics.
+/// \pre `wedge.kind == StructureKind::k_wedge`.
 bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                          Length radius, StructurePrimitive const& wedge, Vec3<double>* normal,
                          Length* penetration, Vec3<Length>* contact_point);
 
+/// \brief Whether the upright capsule overlaps `arc` (a `StructureKind::k_arc`, the thick-walled
+///   pipe).
+/// \detail See the "Structure primitives" section comment above for the shared frame convention and
+///   output-parameter semantics.
+/// \pre `arc.kind == StructureKind::k_arc`.
 bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& arc, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);
 
-// Dispatches to the right per-kind test above from a primitive's own kind
-// tag -- the one call surface_contact.hpp needs over a heterogeneous
-// structure list.
+/// \brief Dispatches to the right per-kind test above from `structure`'s own kind tag -- the one
+///   call surface_contact.hpp needs over a heterogeneous structure list.
 bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                              Length radius, StructurePrimitive const& structure,
                              Vec3<double>* normal, Length* penetration,
