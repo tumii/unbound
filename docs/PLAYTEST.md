@@ -303,3 +303,194 @@ unconfirmed.
     It is unit-tested, but confirm on real machines that a first join, a
     reconnect after dropping out, and a rejoin after the host restarts all
     still succeed. A silent failure to join is the symptom to watch for.
+
+## O. Hermetic toolchain (SDL3 built by Bazel, shaders checked in as SPIR-V)
+
+Nobody has launched the binary since `//third_party/sdl3` switched from the
+system library to the Bazel-built `libSDL3.so.0` (X11 + ALSA backends only).
+
+67. **3D startup unchanged.** `./play` (3D backend) on the testbed: terrain,
+    structures, entities, spawn zones and the star sky render as before. Take a
+    PrintScreen screenshot and compare against one from before 2026-09-02 by
+    eye. Wrong: any pipeline/shader failure at startup, missing terrain or sky.
+68. **2D hot-swap and the slim builds.** Press X in the same run: the 2D slice
+    renders, ImGui HUD present. Then `bazel build //src/unbound/app:main
+    --//src/unbound/render_api:backend=2d` and `=3d` both link.
+69. **Sound.** Fire a weapon; a tone plays (ALSA path of the Bazel-built SDL).
+    Wrong: silence where the system SDL played — report your audio stack
+    (PulseAudio/PipeWire only is the known gap, ISSUES "Hygiene").
+70. **Window and input.** Mouselook grabs and releases with Escape, keyboard
+    works. Wrong: no window on a Wayland-only session (same ISSUES entry).
+71. **Two machines.** `--host` here, `--connect` from the second box: unchanged.
+
+## P. Wall grip (PLAN-attach-contact, merged 2026-09-02)
+
+Confirmed 2026-09-02: park from a jog and from ski speed, drift at an empty
+bar, free half-pipe swing, drop / no re-attach without heading in, re-attach by
+jetting in, head-on refusal. Still open:
+
+72. **Sub-vertical face costs nothing.** Ski onto a 65–75° face (not 60°: that
+    is exactly the walkable boundary) with ski only, Light suit. Correct: you
+    slide down with normal steering and the energy bar does not move; the bar
+    only drains once the face is (near-)vertical. Wrong: the bar drains on the
+    slope, or the slope parks you. Over-corrected: a plumb wall no longer holds.
+73. **Coping top is unchanged.** Edge-balance on a rail / coping with ski only.
+    Correct: as before this change — the top is walkable, the grip never engages.
+74. **Two machines.** `--host` + `--connect`; as the joiner, park on a plumb wall
+    from ski speed and swing a half-pipe. Correct: no rubber-banding (the client
+    predicts the same grip). Wrong: a visible snap on the park or the swing.
+
+## Q. F5 auto-join (PLAN-auto-join-team, merged 2026-09-02)
+
+Settings: `--host` on `tdm` (2 teams), one or two joiners on real links, bots off.
+
+75. **Joiner F5 lands on the other team.** Host picks team 1 (F1) and spawns.
+    Joiner presses F5 on the map screen before anything else. Correct: the
+    prompt advances to the loadout step within a snapshot, the picker paints
+    team 2's zones, spawning lands on team 2 (Tab). Wrong: nothing happens, or
+    the joiner lands on team 1.
+76. **Pending joins count.** A second joiner presses F5 while the first is still
+    on the map screen (not spawned). Correct: teams end up 2 / 1. Wrong: both
+    joiners on the same team.
+77. **Dead players count as present.** Everyone on team 1 dies and waits on the
+    map screen; a new joiner presses F5. Correct: still lands on team 2.
+78. **Score tie-break, then alternation.** Even teams, team 1 leading on score:
+    F5 → team 2. Even teams and even score: two successive F5 joins land on
+    different teams.
+79. **The picker button.** Click "Auto (F5)" on the picker. Same result as the
+    key.
+80. **While watching.** After F8, press F5. Correct: auto-joined, the funnel
+    continues. (The prompt only promises F1-F4 there — known, ISSUES "Stats /
+    scoreboard" → "Auto-join leftovers".)
+81. **In play F5 is unchanged.** Press F5 while playing: the fly camera toggles,
+    no team change.
+82. **Teamless ignores it.** `roam`: F5 on the picker does nothing; F1 still
+    plays.
+
+## R. Key mapper (PLAN-keymapping, merged 2026-09-02)
+
+Settings: default config — delete or rename any personal `*.input.cfg` first
+(old ones bind `bind_jump`/`bind_ski`, which are now elemental-only and will
+feel wrong until rebound to the composites). 3D backend, free heading.
+
+83. **Everything as before.** WASD; Up/Left Ctrl jumps on the ground and jets
+    up in the air with Mouse Right; Down/Space skis and jets down while
+    jetting; double-tap jet dashes; weapons 1–5 and Q (last) switch; LMB fires
+    (chaingun holds, others tap). Wrong: any of these dead, a jump firing
+    twice, a dash on a single press.
+84. **`jet_down_enabled = false`** (config menu): while jetting, Space no longer
+    pushes down but still skis on landing. Bind `bind_down` to Left Shift:
+    Shift pushes down while jetting.
+85. **`bind_up_jump_jet` = Space** (unbind `bind_ski_down`'s Space): on the
+    ground Space jumps; in the air Space jets up; attached to a wall Space
+    jumps off.
+86. **`attach_mode = toggle`**: tap Space near a wall → attached with no key
+    held; tap again → release; ride off the end of a wall → the toggle clears
+    (the next press attaches afresh, not releases).
+87. **`attach_with_ski = false`, `bind_attach = E`**: Space skis but never grabs
+    a wall; E grabs.
+88. **`attach_with_direction = true`**: skiing past a wall and strafing into it
+    attaches without E; strafing away does not.
+89. **Two machines**: joiner does 83 and 85. Correct: identical feel, no
+    rubber-banding (the server receives the commands the client predicted).
+
+## S. The arm slot — thrown grenade on F (PLAN-arm-weapon, merged 2026-09-03)
+
+Playtested 2026-09-03: "arm is functional" (tap/hold/throw work). Two findings
+went to ISSUES "Weapons / gunplay" (no HUD entry; thrown from below the
+viewport instead of above). Steps 90–95 count as confirmed unless one fails
+on the next pass; 96 and 97 are still open.
+
+Settings: default config, 3D backend, chaingun in hand, testbed.
+
+90. **Tap F.** About half a second later a grenade leaves along your aim,
+    visibly slower and shorter-ranged than the launcher's, with the grenade's
+    sound and trail; it bounces and detonates like a launcher grenade. Wrong:
+    nothing, or it leaves instantly on the tap.
+91. **Hold F two seconds, release.** The grenade leaves the instant you
+    release. Wrong: it leaves at the half-second mark while you still hold.
+92. **Throw while chaingunning.** Hold fire and tap or hold F. The chaingun
+    never pauses; the grenade goes out on schedule.
+93. **Double press.** A second press within a second of the first launch is
+    ignored (no queued throw); a press after that works.
+94. **Speed inheritance.** Throw at ski speed: the grenade lands ahead, not
+    behind.
+95. **Rebind** `bind_throw` to G in the menu: G throws, F does nothing.
+96. **Two machines.** Throw as the joiner: the host sees the grenade leave at
+    the same moment and place.
+97. **Judge the lob.** Report whether "straight along the aim" reads right or an
+    automatic upward mix is wanted (follow-up, ISSUES "Weapons").
+
+## T. Inventory: slots and weapon variants (PLAN-inventory-system, merged 2026-09-03, not yet playtested)
+
+Settings: default config, 3D backend, `--host` + one joiner.
+
+98. **Light's arsenal.** Spawn Light. Keys 1/2/3 select melee / pistol /
+    disc(s); 4 and 5 do nothing; the HUD names them. Pistol: tap-fire rounds
+    that look like chaingun rounds, holding does not auto-fire. Design point
+    to confirm: **no chaingun on Light** (per the CSV) — report if that feels
+    wrong.
+99. **Heavy's arsenal.** Spawn Heavy: 1–5 = melee / shotgun / chaingun /
+    disc(m) / mortar. Shotgun: one press, a visible fan of six tracers, slow
+    reload. Chaingun as before.
+100. **Variants hit differently.** Spawn Medium: disc(m) visibly hits harder
+    than Light's disc(s) on the same target (watch the health bar).
+101. **Slot keys.** Q (last) flips between the two most recent slots; next/prev
+    (if bound) skip empty slots.
+102. **Joiner.** Joiner does 98–101: identical arsenal per suit, no
+    rubber-banding on weapon switch, the shotgun fan identical on both screens.
+103. **Seeds.** Report what feels off: pistol dps, shotgun spread/reload,
+    thumper yield.
+
+104. **Arm row in the HUD.** Spawn any suit: after the occupied slot rows the
+    weapon list shows a "Grenade" row. Hold F: its bar fills over half a
+    second; release: the bar drains over the one-second cooldown, then reads
+    ready. Wrong: no row, or a bar that never moves.
+105. **Shell from above the eye.** Throw with any suit while looking level and
+    while looking down: the shell appears from just above the viewport, never
+    from below it, and never inside your own body (Heavy included).
+
+## U. Melee attack on E (PLAN-melee-slot, merged 2026-09-03, not yet playtested)
+
+Settings: default config, 3D backend, `--host` + one joiner, bots off.
+
+106. **Empty swing.** Press E with nothing in front: a wedge flashes in front
+    of you for a quarter second and a short sound plays; nothing else. Holding
+    LMB during that quarter second fires nothing; after it, it fires.
+107. **Hit.** Walk up to the joiner, press E facing them: their armor drops by
+    a visible chunk, shield untouched (their HUD), and they get a small shove.
+    From behind them: the same. From 3 m away: nothing.
+108. **Seen by the other side.** The joiner sees the same wedge, same
+    direction, same moment. (No sound on their side — known, ISSUES.)
+109. **Slot 1 + LMB swings.** Select slot 1 (melee in hand) and click: the
+    swing, not a projectile. Select the sidearm and press E: swing, and the
+    sidearm stays in hand.
+110. **Spam E.** One swing per ~0.7 s.
+111. **Rebind** `bind_melee` to V in the menu: V swings, E does nothing.
+
+## V. Loadouts and the loadout screen (PLAN-loadout-screen, merged 2026-09-03, not yet playtested)
+
+Settings: fresh `configs/` (delete personal loadouts files), `--host` + one joiner.
+
+112. **Nine on the map screen.** The panel lists Light / Medium / Heavy /
+    Loadout 4 … 9; pressing 2 spawns Medium with its default arsenal; the
+    prompt says 1-9 and N.
+113. **Edit and spawn.** Press N in play: the screen opens, mouselook releases,
+    the game ignores keys (Y/U do not open chat). Edit loadout 4 to Heavy with
+    grenade launcher (m) in the medium slot and thumper as sidearm, name it
+    "Lobber", Save, close. Die, press 4 on the map screen: you spawn as Heavy
+    with exactly that. Wrong: the old arsenal, or the name not shown.
+114. **The file is the truth.** Open `configs/default.loadouts.cfg` (or the
+    active one): the "Lobber" lines are `key = value`, tokens lowercase
+    (`loadout_4_sidearm = thumper`). Change it to `shotgun`, save, restart:
+    the screen shows Shotgun.
+115. **Browser panel, loadouts tab.** The nine groups render with Title Case
+    labels; change loadout 5's suit to light and its small slot to Disc
+    Launcher S; Save; in game N shows it.
+116. **Sanitized.** In the browser set loadout 6 to Light with a mortar in the
+    large slot; in game loadout 6 shows "—" for that slot and spawning as 6
+    gives a Light without a mortar, no crash.
+117. **Joiner.** The joiner picks loadout 3 and spawns: the host sees a Heavy
+    with a mortar.
+118. **Keys stay disjoint.** 1–5 in play still switch weapon slots; 1–9 pick
+    loadouts only on the map screen or with the screen open.

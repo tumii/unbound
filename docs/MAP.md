@@ -9,17 +9,19 @@ Everything is in namespace `unbound::`. Tests are gtest `*_test.cc` beside the
 code they test (77 test targets in total). Shared test support lives in
 `src/unbound/testing/`.
 
-## Dependency direction (package level, from `bazel query`, 2026-09-02)
+## Dependency direction (package level, from `scripts/dependency-graph.sh`, 2026-09-03)
 
 ```
 core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                    ^          ^      ^
                                    |          |      +-- client
-                                   |          +--------- audio
-                                   +-------------------- render_api <- render (2D)
-                                                                    <- render3d
+                                   |          +--------- audio (:types only)
+                                   +-------------------- render:api <- render:common
+                                                                    <- render:backend_2d
+                                                                    <- render:backend_3d
+                                                         ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
-app depends on everything; input <- core, physics
+input:keymap <- core, physics:types      app depends on everything
 ```
 
 - Leaves: `core` (no deps), `world` (core only), `platform` (OS only),
@@ -27,12 +29,21 @@ app depends on everything; input <- core, physics
 - `physics:types` is data and declarations; `physics:sim` is the kernel. Anything
   that only reads or transports `WorldState`/`PlayerInputState` depends on
   `:types`; only code that *advances* the world (server, client prediction,
-  physics tests) depends on `:sim`.
-- **Known smell:** `render` and `render3d` depend on `app` (the tuning leaves
-  `app:view_tuning`, `app:hud_overlay_tuning`, `app:entity_visual_tuning`,
-  `app:suit_render`, and friends), while `app` depends on both renderers. That
-  is a package-level cycle and a `housekeep-architecture` backlog item; do not
-  add new edges from a renderer into `app`.
+  physics tests) depends on `:sim`. The old `:physics` alias is gone.
+- **The graph is checked.** `scripts/dependency-graph.sh --check` (a thin
+  wrapper over `scripts/depgraph.py`, unit-tested in `scripts/depgraph_test.py`)
+  fails on any package cycle, any edge not allowed by
+  `scripts/dependency_rules.txt`, and on `world` reaching stb. Run it before a
+  merge; tighten the rules file when a plan removes an edge, never loosen it
+  silently. `docs/graphs/before.svg` / `after.svg` (+ `.dot`) show the graph
+  before and after the 2026-09-03 re-cut; regenerate with
+  `scripts/dependency-graph.sh --out docs/graphs` (uses `dot` when installed).
+- No renderer depends on `app` any more, and `backend_2d` / `backend_3d` never
+  depend on each other. **Known leftovers** (ISSUES "Refactor / architecture"):
+  `ui:projectile_tracer` needs `render3d::Vec3`/`Vec4`, which still live in
+  `render/camera3d.hpp`, so `ui` → `render:camera3d` and `render:backend_3d` →
+  `ui` exist until those types move into `render:api`; files that came from
+  `render3d/` keep the `unbound::render3d` namespace.
 - Nothing above `platform/` may `#ifdef` on the OS.
 
 ## Packages
@@ -59,7 +70,12 @@ fixtures `testbed_map_test`, `cave_map_test`.
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
-`weapon.hpp`, `projectile_kind.hpp` (data leaf) / `projectile.hpp` (algorithms),
+`weapon_table.hpp` (the constexpr weapon catalogue, data leaf),
+`melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (slots, `Loadout`, `validateLoadout`, `defaultLoadout`; data +
+pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (data
+leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
+what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
+(algorithms, `:sim`),
 `explosion.hpp`, `events.hpp` (`WorldStepEvents`: damage, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
@@ -113,42 +129,70 @@ The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf), `process.hpp`,
 implementation per OS chosen by a `select()` with no default arm; POSIX only
 today, a Windows arm is additive.
 
-### render_api
-The renderer-agnostic contract the session hands to any backend: `renderer.hpp`
-(abstract `Renderer`, `FrameScene`, `RenderColor`, `ViewMode`), `view_state.hpp`,
-`screenshot.hpp`. SDL-free. Backend selection (`both` / `2d` / `3d`) is a Bazel
-flag here.
+### render
+One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
+longer exist):
+- `:api` — the renderer-agnostic contract the session hands to any backend:
+  `renderer_api.hpp` (abstract `Renderer`, `FrameScene`, `RenderColor`,
+  `ViewMode`), `view_state.hpp`, `screenshot.hpp`. SDL-free. Backend selection
+  (`--//src/unbound/render:backend=both|2d|3d`) is the `:backend` flag here,
+  with `config_setting`s `:backend_2d_flag` / `:backend_3d_flag` / `:backend_both`.
+- `:common` — what both backends share and `app` used to own: the tuning
+  leaves `view_tuning.hpp`, `hud_overlay_tuning.hpp`, `entity_visual_tuning.hpp`,
+  `suit_render.hpp`, `hud_common.hpp`, plus the mesh builders `terrain_mesh`,
+  `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `primitives`.
+  `visuals.hpp` (`:visuals`, the one team/entity palette, `TrailEntry`).
+- `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
+  `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends.
+- `:backend_3d` — `renderer3d_impl.cpp`, `camera3d.hpp` (its header comment is
+  the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
+  `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
+  `hud_overlays_3d.hpp`, `entity_renderer`, `terrain_renderer`,
+  `structure_renderer`, `spawn_zone_renderer`, `star_renderer`,
+  `heightfield_pick.hpp`, `gpu_context.hpp` (`:gpu_context`), shaders under
+  `render/shaders/` (GLSL source plus the checked-in `.spv`; regenerate with
+  `tools/shaders/recompile.sh`) embedded via `tools/shaders/shader.bzl`.
+Rules: `render:*` never depends on `app`; the two backends never depend on each
+other (shared data goes to `:visuals` or `:common`). Render code stays untyped
+(no mp-units); it crosses through `core/units.hpp` / `core/vec3.hpp` helpers
+(`toRenderVec3i` lives there).
 
-### render (2D) and render3d (SDL_GPU)
-`render/renderer.hpp`, `render/hud.hpp`, `render/visuals.hpp` (the one team and
-entity palette). `render3d/camera3d.hpp` (its header comment is the canonical
-3D convention: SDL_GPU NDC is y-up on every backend), `camera_arm.hpp`,
-`gpu_context.hpp`, mesh builders (`terrain_mesh`, `region_wall_mesh`,
-`structure_mesh`, `spawn_zone_mesh`, `primitives`) and their renderers,
-`heightfield_pick.hpp`, shaders under `render3d/shaders/` embedded via
-`tools/shaders/shader.bzl`. Render code stays untyped (no mp-units); it crosses
-through `core/units.hpp` helpers.
+### ui
+Pure, tested leaves that shape what the shell shows, split out of `app`
+2026-09-03 (namespace `unbound::ui`): `join_flow`, `join_prompt`, `duel_spawn`,
+`spectate`, `attach_support`, `scoreboard_layout`, `funnel_dialog_layout`,
+`spawn_marker`, `projectile_tracer`, `bodiless_kind`. Depends on `render:api`
+(and, for now, `render:camera3d` — see the leftovers above), never on `app`.
 
 ### audio
 `sound.hpp` (event vocabulary + producer queue, SDL-free), `sound_player.hpp`
-(the SDL audio thread). Reads projectile yield data, hence the `physics:sim` dep.
+(the SDL audio thread). Reads projectile yield data from
+`physics/projectile_properties.hpp` (`:types`).
 
 ### input
-`input_sampler.hpp`: SDL key capture to `PlayerInputState`. The planned
-key-mapping module (backlog) will sit between this and physics.
+`input_sampler.hpp`: SDL key capture to `ActionLevels` (`sampleActions`, target
+`:input`, SDL). `keymap.hpp` (target `:keymap`, deps `core` + `physics:types`
+only — no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext`
+into the command fields of `PlayerInputState` (`jet_held`, `thrust_z`,
+`jump_pressed`, `ski_held`, `attach_held`, `dash_pressed`, `fire_pressed`,
+weapon selection); edges, the dash double-tap window and attach hold/toggle
+live here, never in `step()`. `app/ego_context.hpp` (`:ego_context`, deps
+`:session`, `core`, `input:keymap`) builds the `EgoContext` from the local
+player view.
 
 ### app
 The shell. `session.hpp` (the three per-role thread mains: local / host /
 joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
-both binaries), `launch.hpp` (child-process spawner for the panel), plus many
-small pure leaves each with a test: `join_flow`, `join_prompt`, `duel_spawn`,
-`spectate`, `sim_input_gate`, `mouselook_pitch`, `mouse_sensitivity`,
-`attach_support`, `scoreboard_layout`, `funnel_dialog_layout`, `spawn_marker`,
-`projectile_tracer`, `view_cameras`, `suit_render`, `config_menu`,
-`screenshot_writer`, and the tuning leaves the renderers read. Binaries:
-`//src/unbound/app:main` (client) and `:server_main` (dedicated server, links no
-SDL).
+both binaries), `launch.hpp` (child-process spawner for the panel),
+`ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
+`loadout_stats` (pure readout), `loadout_screen` (the ImGui modal), and the
+small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`,
+`mouse_sensitivity`, `config_menu`, `screenshot_writer`. The presentation
+leaves moved to `ui/` and the tuning leaves to `render:common` on 2026-09-03;
+`app` exports no tuning leaf any more. Binaries: `//src/unbound/app:main`
+(client; selects the backends by the `render:backend_*` labels) and
+`:server_main` (dedicated server, links no SDL).
 
 ### testing
 Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),

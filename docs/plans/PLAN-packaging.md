@@ -1,322 +1,66 @@
-# Plan: self-contained packaging & multi-platform distributables
+# PLAN-packaging: Windows port + distributables
 
-How `unbound` becomes downloadable artifacts. Feeds
-[PLAN-ship-v0.md](PLAN-ship-v0.md) §1–2 (which owns *when* this gates the
-ship); this plan owns *how*. Targets in priority order: **Linux x86-64**,
-**Windows x86-64**, then evaluated-not-committed: Linux ARM64 and Android.
+Status: draft (Phase 2 needs the developer at the Windows box for the mp-units spike before a coder can be briefed; Phase 3's prerequisite PLAN-hermetic-toolchain landed 2026-09-02)
+Backlog source: none (developer, 2026-08-03; re-cut 2026-09-02 — the hermetic toolchain moved to PLAN-hermetic-toolchain.md)
+Concept sources: `docs/TARGET.md` "Self-contained packaging", "Client / server split"; `docs/GUIDELINES.md` "runnable via linux (primary development platform) and windows (test platform with highest user count)"
+Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-## What ships
+## Goal
 
-**Two distributables per platform, from one build graph** (user-confirmed
-2026-08-03: the headless server is its own Bazel target and its own
-executable). The dedicated server has no business linking a GPU stack:
+`unbound` becomes downloadable artifacts for **Linux x86-64 and Windows x86-64** — for v0 the **client only** (developer 2026-09-02): the client carries `--host` / `--serve`, so hosting needs no second download. The dedicated `unbound-server` artifact is post-v0 (see "Server artifact", below). Feeds PLAN-ship-v0 §1–2.
 
-| Artifact | Contents | Links |
-|---|---|---|
-| `unbound-client` | game + listen-server + browser launcher + config panel | SDL3, ImGui, shaders, everything |
-| `unbound-server` | dedicated headless authoritative server | sockets + sim only — **no SDL, no ImGui, no shaders** |
+## Scope
 
-The client keeps its own `--serve` mode (it costs nothing — the code is
-already linked) so the browser launcher's "start a server" button keeps
-working unchanged. `unbound-server` is for headless deploys: a VPS, a container,
-a spare box, eventually an ARM SBC.
+- In (Phase 2): the Windows build-and-test machine, the mp-units spike, the Windows arms of `src/unbound/platform/`, a Bazel Windows platform/toolchain config, the D3D12 y-up check, first-run friction documented.
+- In (Phase 3): a Linux tarball and a Windows zip of the client with `maps/`, `configs/`, SDL beside the binary; a glibc floor via an old-distro build container; the README lines for SmartScreen and the firewall prompt.
+- Out: `unbound-server` artifacts, the web-configurable standalone server (needs a server-flavoured action set — its own backlog draft, see below), code signing, installers, AppImage, Android/ARM64 (evaluated, below), the version stamp (decision below).
 
-## What the code already gets right
+## Landed (summary only — detail in STATUS.md)
 
-Verified in this pass, and it makes packaging much cheaper than it looks:
-
-- **Shaders are already embedded** as SPIR-V C++ arrays (`glsl_shader` →
-  `k_<name>_spv[]`) — no shader files at runtime, and SPIR-V is what Vulkan
-  *and* D3D12-via-SDL_GPU *and* Android consume.
-- **The browser config panel is already embedded** as a raw string literal in
-  `serve/config_server.cpp` — no web asset tree to ship.
-- **No runtime asset files at all** beyond `maps/*.fpsmap` and `configs/*.cfg`
-  — no fonts (ImGui's built-in), no textures, no meshes.
-- **The server split was an extraction, not a rewrite** — `runDedicatedServer`
-  already lived in the SDL-free `app:session`, so `app:server_main` is a thin
-  main() over it and inherits the SDL-free property.
-- **Cross-machine bit-determinism is deliberately not required** (TARGET:
-  snapshots are truth). This is the single biggest de-risker here — a Windows
-  client and a Linux server interoperate **by design**, with no need to match
-  floating-point behaviour across toolchains. Only same-binary replay
-  determinism must hold, and that is per-binary by construction.
-
-## The platform coupling, exhaustively
-
-The entire port surface, now **behind `src/unbound/platform/`** — the five files
-that used to hold it name the shim instead, so Phase 2 writes `.cpp` arms here
-and touches nothing else:
-
-| Shim | POSIX (landed) | Windows counterpart to write |
-|---|---|---|
-| `socket.hpp` — `initSockets`, `closeSocket`, `setNonBlocking`, `setReceiveTimeout`, `lastSocketError` | no-op init, `close`, `fcntl(O_NONBLOCK)`, `timeval` `SO_RCVTIMEO`, `errno` | `WSAStartup`/`WSACleanup`, `closesocket`, `ioctlsocket(FIONBIO)`, `DWORD` ms `SO_RCVTIMEO`, `WSAGetLastError` |
-| `socket_types.hpp` — handle/length/ssize types, `k_send_no_signal`, `SocketError` | `int` fd, `socklen_t`, `MSG_NOSIGNAL` | `SOCKET`, `int`, `0` (no SIGPIPE) — the `#ifdef` arms are already written |
-| `process.hpp` — `executablePath`, `spawnSelf`, `openUrl` | `readlink("/proc/self/exe")`, `posix_spawn`+`environ`+`SIGCHLD` ignore, `xdg-open` | `GetModuleFileNameW`, `CreateProcessW`, `ShellExecuteW`; SIGCHLD has no counterpart and needs none |
-| `paths.hpp` — `executableDir`, `resolveRuntimePath` | portable `std::filesystem`; only `executablePath` underneath it is per-OS | nothing to write |
-
-Everything above the seam — threads, `std::filesystem`, chrono, the sim, the
-wire format — is already standard C++20. Note the one asymmetry Phase 2 must
-not miss: **Winsock needs a process-lifetime `WSAStartup`**, which is why
-`initSockets()` exists and is called from every socket owner's constructor.
+Phase 0: `src/unbound/platform/` seam (`socket.hpp` + `socket_types.hpp`, `process.hpp`, `paths.hpp`; POSIX arms; `select()` on `@platforms//os` with no default arm), `app:server_main` linking no SDL, assets resolved relative to the executable, `app/net_launch` split into `cli_args` + `launch`. Phase 1 (hermetic toolchain) is **PLAN-hermetic-toolchain.md**; `tools/toolchain/windows-setup.md` + `windows-setup.ps1` (the Phase 2 checklist) exist.
 
 ## Binding decisions
 
-1. **A `src/unbound/platform/` leaf package** holds the shims — *landed, see
-   STATUS.md*. What Phase 2 must honour: one header, one implementation `.cpp`
-   per OS, chosen by a Bazel `select()` on `@platforms//os` with no default
-   arm, so an unsupported OS fails at analysis naming the missing arm. No
-   runtime polymorphism, and no `#ifdef` above this package.
-2. **SDL *is* the "GPU/windowing driver layer"** TARGET.md exempts from
-   static linking. Ship it **beside the binary** (`libSDL3.so.0` with
-   `$ORIGIN` rpath on Linux, `SDL3.dll` on Windows) rather than statically —
-   this is SDL's own recommendation, keeps the driver layer swappable, and
-   avoids fighting SDL's CMake for a static build on Windows. Everything else
-   (libstdc++, libgcc, mp-units, fmt, ImGui) links statically. *This resolves
-   an ambiguity in TARGET.md's "static-link everything but the GPU/windowing
-   driver layer" in favour of the reading that made it exempt — flagging
-   rather than editing, since TARGET changes need explicit confirmation.*
-3. **Assets resolve relative to the executable**, not the CWD — *landed, see
-   STATUS.md*. Still open for **Phase 3**: user-writable config should move to
-   the OS location (`%APPDATA%`/`$XDG_CONFIG_HOME`) when the install dir is
-   read-only. Deliberately not done before then — today a first run seeds
-   `configs/` in the working directory, which is wrong for a read-only install
-   and right for everything else.
-4. **Split `app/net_launch`** into `cli_args` + `launch` — *landed*.
-5. **Remote server admin is an SSH tunnel, not a network-exposed panel**
-   (user asked; see "Remote administration" below). `ConfigServer` stays
-   loopback-bound.
-6. **No code signing for v0** (see "Windows first-run friction" below) —
-   document the SmartScreen click-through instead. It is a recurring cost and
-   an identity/paperwork question, not an engineering task.
+1. Platform shims: one header, one `.cpp` per OS, `select()` with no default arm, no `#ifdef` above `platform/` (landed; Phase 2 adds `*_windows.cpp` only).
+2. SDL ships **beside the binary** — `libSDL3.so.0` with `$ORIGIN` rpath on Linux (built shared by PLAN-hermetic-toolchain), `SDL3.dll` on Windows (SDL's prebuilt). Everything else static. This is the reading of TARGET's "static-link everything but the GPU/windowing driver layer" that exempts SDL; TARGET is not edited.
+3. User-writable config moves to the OS location (`%APPDATA%` / `$XDG_CONFIG_HOME`) **only** when the install dir is read-only — Phase 3; today's "seed `configs/` in the working directory" stays right for a dev checkout.
+4. Remote admin of a headless server = SSH tunnel to the loopback-bound panel. No network-exposed panel.
+5. **No code signing for v0**; document the SmartScreen click-through.
+6. **Version stamp: not for v0.** Dev magic stays; the download page states that client and server must come from the same release (the wire format already requires it). Revisit when a second release exists.
+7. **Server artifact (post-v0): `unbound-server` links the browser config panel** (developer 2026-09-02: "standalone server should be configurable via web interface"). Linking `serve:config_server` is free (its deps are `config` + `net`, no SDL), but the panel's start actions are the client's front door (`local | host | connect | serve`); a headless server wants start/stop/restart, change map, kick — that action set is a design item and needs a backlog draft before it is planned. Until then the server reads `configs/` and is administered over the tunnel of decision 4.
 
-## Remote administration of a headless server
+## Phase 2 — Windows
 
-Linking the panel into `unbound-server` is **free** — `serve/ConfigServer` deps
-are `config` + `net` + `net:messages`, no SDL. But two things stand in the
-way of just exposing it, and the second is the important one:
+**Gate: the mp-units spike** (`tools/toolchain/windows-setup.md` step 8) must pass before any port work: build mp-units + fmt + `//src/unbound/physics/...` with **clang-cl against the MSVC STL** (`/clang:-ffp-contract=off` carries over). If it fails, everything downstream is re-planned; nothing else in this phase is started. The developer runs it on the Windows box (set up per the checklist; OpenSSH server so `ssh winbox bazel test //...` works from Linux). Outcome recorded in STATUS by the orchestrator; only then does this phase get a coder brief with an API sketch and test contract for the shims.
 
-- It binds `INADDR_LOOPBACK` explicitly (`config_server.cpp`, one line),
-  is blocking, one-connection-at-a-time, plain HTTP, and has **no
-  authentication of any kind**.
-- Its `POST /start` endpoint **spawns processes**. Bound to a public
-  interface, that is unauthenticated remote code execution — not a hardening
-  detail, the whole point of the endpoint.
+Then, in one plan revision:
+- Bazel Windows platform + toolchain config in `.bazelrc` (`--config=windows`), `NOMINMAX` / `WIN32_LEAN_AND_MEAN` where Windows headers land.
+- `platform/socket_windows.cpp` (`WSAStartup`/`WSACleanup` in `initSockets`, `closesocket`, `ioctlsocket(FIONBIO)`, `DWORD` ms `SO_RCVTIMEO`, `WSAGetLastError`), `process_windows.cpp` (`GetModuleFileNameW`, `CreateProcessW`, `ShellExecuteW`; no SIGCHLD counterpart needed), `socket_types.hpp` arms already written. Added to the existing `select()`s.
+- Verify SDL_GPU NDC is y-up on D3D12 (GUIDELINES claims every backend; only Vulkan has been exercised) — a mirrored image is the failure mode.
+- Acceptance: both binaries build and run on Windows; `bazel test //...` green there; **a Windows client joins a Linux `unbound-server` and plays** (first cross-toolchain proof of snapshot authority).
 
-**Recommendation: keep the loopback bind and reach it over an SSH tunnel.**
-`ssh -L 8080:127.0.0.1:8080 user@server`, then browse `localhost:8080`. Zero
-new code, zero new attack surface, authentication and transport encryption
-are SSH's problem, and it works identically on a Linux box and on Android
-under Termux (which ships `sshd`). For a machine you control this is strictly
-better than anything we would write.
+## Phase 3 — distribution artifacts (after PLAN-hermetic-toolchain)
 
-What a genuinely network-exposed panel would need, if it is ever wanted: a
-shared-secret token on every request, a non-loopback bind as an explicit
-opt-in flag (never the default), a concurrent accept loop, and a
-**server-flavoured action set** — the current `local | host | connect | serve`
-start actions are a game front door; a dedicated server wants
-start/stop/restart, change map, kick. That last part is real design work, not
-plumbing. Out of scope for v0; the SSH tunnel covers the actual use case.
+- `rules_pkg` (on BCR): `pkg_tar` Linux client (`unbound-client`, `libSDL3.so.0`, `maps/*.fpsmap`, `configs/default.*.cfg`, `-Wl,-rpath,$ORIGIN` on the client link), `pkg_zip` Windows client (`unbound-client.exe`, `SDL3.dll`, same data).
+- glibc floor: build the Linux artifact in an old-distro container (the usual reason a Linux game binary refuses to start elsewhere); record the floor in the README.
+- README: SmartScreen "More info → Run anyway", Windows Firewall allow prompt on first UDP bind, matched-pair rule (decision 6).
+- Acceptance: a fresh machine with no dev tools unzips and runs the client; the browser launcher configures, hosts and connects from the shipped tree.
 
-## Windows first-run friction (for a Linux/embedded reader)
+## Android / ARM64 (decided 2026-08-03, unchanged)
 
-Nothing here is engineering work, but it shapes what testers experience:
+Server first (a Termux-run cross-compiled ARM64 binary, days not weeks, after Phase 2; Linux ARM64 before it if both are wanted); 2D client a post-v0 stretch goal gated on a touch input design; 3D client dropped.
 
-- **Mark of the Web.** A file downloaded by a browser gets tagged with an
-  NTFS alternate data stream marking it as internet-sourced. The tag
-  **propagates into files extracted from a downloaded `.zip`**, so shipping a
-  zip does not dodge it.
-- **SmartScreen.** Running a tagged, unsigned binary shows a full-screen
-  modal — "Windows protected your PC … prevented an unrecognized app from
-  starting" — whose default button is *Don't run*. Getting past it is
-  "More info" → "Run anyway". Many non-technical users stop at the modal.
-- **Signing does not immediately remove it.** SmartScreen reputation accrues
-  per publisher by download volume, so a fresh standard (OV) certificate
-  still warns for a while. Only an **EV** certificate carries instant
-  reputation, and since 2023 all new code-signing certificates must keep
-  their private key on FIPS hardware (USB token or cloud HSM), which
-  complicates automated signing. Ballpark: OV ~$200–400/yr, EV ~$400–600/yr,
-  EV typically requiring a registered organization.
-- **There is no Linux equivalent** — nothing gates running a downloaded ELF.
-  The nearest cousins are macOS Gatekeeper/notarization.
-- **Unrelated but same bucket:** the first time the game binds a UDP port,
-  Windows Firewall raises an allow/deny dialog (private vs public networks) —
-  worth one line in the README, since denying it silently breaks hosting.
-  Unsigned freshly-built binaries that open sockets also occasionally trip
-  antivirus heuristics.
+## Windows first-run friction (reference for Phase 3's README)
 
-**For v0: don't sign, document the click-through.** Revisit if there is ever
-a real audience.
-
-## Phases — each ships alone, gated
-
-### Phase 0 — platform seam + binary split — **LANDED** (see STATUS.md)
-
-`src/unbound/platform/` holds the shims, the five coupled files are repointed at
-them, `unbound-server` exists and links no SDL, and assets resolve relative to the
-executable. Phase 2 adds Windows `.cpp` arms to the existing `select()`s and
-writes no new seam.
-
-### Phase 1 — hermetic toolchain
-
-Today a build needs system SDL3, system `glslc`, and `python3` on PATH.
-
-- **SDL3 from source**: `http_archive` + `rules_foreign_cc`/CMake, exposed as
-  a `cc_library`; keep the `//third_party/sdl3` label as an `alias` so no
-  existing `deps` entry changes. Cache it (`--disk_cache`) — it is the long
-  pole of a cold build.
-- **Pinned `glslc`**: fetch a shaderc release and reference it as a tool
-  instead of PATH.
-- **Drop the `python3` dependency**: rewrite `tools/shaders/embed.py` as a
-  tiny host `cc_binary`. Bazel builds it with the toolchain it already has,
-  which is hermetic *and* removes a Windows prerequisite for free.
-- **Convert `glsl_shader`'s two `genrule`s into a real Starlark rule using
-  `ctx.actions.run`.** Not cosmetic: a `genrule`'s `cmd` is a *shell* command,
-  and on Windows Bazel needs an MSYS2 bash to run one. `ctx.actions.run`
-  invokes the tool directly with an argument list — no shell on any platform.
-  This is the single change that stops the shader pipeline from being a
-  Windows blocker, so it belongs here rather than in Phase 2.
-
-*Acceptance:* a clean checkout builds `//...` with no system SDL, no `glslc`,
-no `python3`, and no shell in the shader path. Closes the ISSUES entry
-"Hermetic SDL3 + shader toolchain".
-
-### Phase 2 — Windows
-
-**Spike first, before any port work: build mp-units + fmt + the physics
-targets with the intended Windows toolchain.** The repo is pinned to clang-21
-because clang-22 regressed mp-units; mp-units is header-heavy and templated,
-and it is by far the likeliest thing to break. **Recommendation: clang-cl
-against the MSVC STL**, not MSVC proper — same compiler family as the Linux
-build, so mp-units behaviour is far more predictable, and `-ffp-contract=off`
-carries over as `/clang:-ffp-contract=off`. If that spike fails, everything
-downstream needs rethinking, so it must not be discovered late.
-
-**The Windows box is a build-and-test machine, not a dev machine** (user has
-one available, currently bare — decided 2026-08-03). Dev stays on Linux; the
-Windows box runs `bazel test //...` and the playtest. **No Docker**: Windows
-containers need a Windows host, are multi-GB, and cannot exercise D3D12 at
-all, so they defeat the one thing the machine exists for. Cross-compiling
-from Linux (mingw-w64) is possible but exotic for the SDL_GPU/D3D12 path and
-still leaves testing on real hardware — not the primary path.
-
-Setup is genuinely small — four installs and three settings, well within a
-junior dev's reach **given a written checklist**; without one, the
-Bazel-on-Windows footguns below will eat a day. Write it as
-`tools/toolchain/windows-setup.md` with a `winget` script beside it:
-
-1. **Build Tools for Visual Studio** (the "Desktop development with C++"
-   workload). Needed even when compiling with clang, because clang-cl uses
-   Microsoft's STL and the Windows SDK headers/libs. Biggest download.
-2. **LLVM/clang** (`winget install LLVM.LLVM`) — provides `clang-cl.exe`.
-3. **Bazelisk** (single exe) and **Git**.
-4. **Enable Developer Mode** so Bazel can create symlinks without admin.
-5. **Enable long paths** — Bazel's output tree blows past the legacy 260-char
-   limit and the failures are cryptic.
-6. **Set a short output base** (`startup --output_user_root=C:/b` in
-   `.bazelrc`), same reason.
-
-Worth doing while setting it up: enable Windows' built-in **OpenSSH server**,
-so builds can be driven from the Linux box (`ssh winbox bazel test //...`)
-and the machine needs no day-to-day interaction.
-
-Then:
-- Bazel toolchain + `.bazelrc` platform config; `NOMINMAX` /
-  `WIN32_LEAN_AND_MEAN` where Windows headers land.
-- Windows arms for the `src/unbound/platform/` shims — see the coupling table
-  above for the exact call-for-call mapping. Purely additive: a
-  `*_windows.cpp` per existing `select()`, no seam changes.
-- **Verify the SDL_GPU y-up NDC claim on D3D12.** GUIDELINES states NDC is
-  y-up on every backend because SDL flips internally; that has only ever been
-  exercised on Vulkan. If it is wrong on D3D12 the image is mirrored — a
-  loud, obvious failure, but budget for it.
-- SmartScreen/firewall friction on first run — documented, not solved (see
-  "Windows first-run friction" above).
-
-*Acceptance:* both binaries build and run on Windows; `bazel test //...`
-green there; **a Windows client joins a Linux `unbound-server` and plays** —
-which is also the first real proof of the snapshot-authority doctrine across
-toolchains.
-
-### Phase 3 — distribution artifacts
-
-- **Linux client**: tarball with `unbound-client`, `libSDL3.so.0`, `maps/`,
-  `configs/`, `$ORIGIN` rpath. Build in an old-glibc container to set a sane
-  version floor (this is the usual reason a Linux game binary won't start).
-  AppImage is a reasonable second format once the tarball works.
-- **Windows client**: zip with `unbound-client.exe`, `SDL3.dll`, `maps/`,
-  `configs/`. Installer only if wanted.
-- **Server (both)**: same layout minus SDL and minus the map-authoring tools;
-  a Dockerfile is then nearly free and is probably the primary way anyone
-  runs it.
-- **Version stamping**: GUIDELINES notes a release pipeline replaces the dev
-  `.fpsmap` magic with a `VXYZ` stamp. This plan is that pipeline's first
-  half — decide with the user whether v0 takes the stamp or ships dev-magic
-  (dev-magic is fine if client and server always ship as a matched pair, and
-  the wire format already requires that).
-
-*Acceptance:* a fresh machine with no dev tools unzips and runs both
-artifacts; the browser launcher configures, hosts and connects from the
-shipped tree.
-
-## Android (decided 2026-08-03)
-
-**The server comes first** — it is both the cheapest and the one with an
-immediate use: a local always-on box to test real over-the-network play
-against, instead of two processes on one host.
-
-**(a) Dedicated server on Android — in scope, after Phase 2.** Android is
-Linux with bionic; after Phase 0 the server is sockets + `std::filesystem` +
-threads, so it very likely cross-compiles as-is. Ship it as a cross-compiled
-ARM64 binary run under **Termux** (**effort: small — mostly NDK/toolchain
-setup, days not weeks**), *not* as an APK: a real APK needs a Java wrapper
-plus a foreground service and then fights Android's background-execution
-limits, for no gain on a machine you control. Termux also gives `sshd`, which
-is exactly what decision 5's admin tunnel wants.
-
-**Do Linux ARM64 first if both are wanted** — it shares nearly all the
-toolchain work, needs no Android-specific anything, and covers cheap ARM VPS
-hosting.
-
-**(b) 2D client on Android — post-v0 stretch goal, tracked not scheduled.**
-SDL3 supports Android natively, the 2D path is SDL_Renderer, ImGui works;
-the port itself is modest (Bazel + NDK, an APK, a Java activity). The real
-project is the **input model**: skiing, jetting, aiming and weapon switching
-are a keyboard-and-mouse vocabulary, and mapping them to touch is game
-design with no bounded end. **Scope and prototype the input design before any
-port work** — that ordering is the whole recommendation.
-
-**(c) 3D client on Android — dropped.** Not under consideration.
+Mark of the Web propagates into files extracted from a downloaded zip; SmartScreen's modal defaults to "Don't run"; signing (OV ~$200–400/yr, EV ~$400–600/yr, hardware-key requirement since 2023) does not remove it immediately except EV; no Linux equivalent; the firewall prompt on first UDP bind silently breaks hosting if denied.
 
 ## Risks
 
-- **mp-units on a Windows toolchain** — the top risk, mitigated only by
-  spiking it first (Phase 2). A header-heavy C++20 library on a compiler the
-  project has never used, with a known history of compiler-version
-  sensitivity.
-- **SDL3 via `rules_foreign_cc`** is the long pole of Phase 1 and is
-  historically fiddly on Windows. Fallback: consume SDL's official prebuilt
-  Windows development libraries there and build from source on Linux only.
-  Ugly (two mechanisms) but unblocks; take it if the CMake path burns time.
-- **glibc floor** — a binary built on an up-to-date Manjaro box will refuse
-  to start on most users' distros. Non-obvious, and it only shows on someone
-  else's machine. The old-distro build container is the fix, not a flag.
-- **Toolchain drift between the two OSes** silently changing feel: physics is
-  fixed-point with `-ffp-contract=off`, so the exposure is small and
-  snapshots are authoritative anyway — but a Windows-only playtest of ski
-  feel is worth one explicit gate.
-- **Two distributables can desync in the field.** The wire format is
-  unversioned dev-magic: a mismatched pair fails to parse. Ship them as a
-  matched pair and say so in the download, or take the version stamp.
+- mp-units on clang-cl (top risk; the spike is the mitigation).
+- D3D12 NDC orientation (loud failure; budget for it).
+- glibc floor (only shows on someone else's machine; the container is the fix).
+- A matched pair desyncing in the field (decision 6 documents it).
 
 ## Open questions
 
-1. **Does `unbound-server` link the config panel at all for v0?** Decision 5
-   settles *how* it would be reached (SSH tunnel, loopback bind kept), but not
-   whether the panel is worth linking before it has server-flavoured actions —
-   today's `local | host | connect | serve` start actions are a game front
-   door, and only "serve" means anything headless. The cheapest honest answer
-   is to leave it out of `unbound-server` until that action set exists; the
-   server reads its `configs/` files either way.
-2. **Version stamping vs. matched-pair shipping** (Phase 3): take the `VXYZ`
-   stamp GUIDELINES anticipates, or keep the dev magic and state in the
-   download that client and server must come from the same release?
+- Phase 2's coder brief (API sketch for the two Windows `.cpp` arms, test contract, `.bazelrc` config) is written **after** the spike result; until then this plan stays `draft`. Nothing else is open.
