@@ -91,12 +91,12 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
                     bool* out_open_hud_browser);
 
-// Feeds one SDL key/mouse-button-down event to an in-progress keybind
-// capture (menu->capturing). Escape cancels, Backspace clears the slot,
-// anything else assigns it (SDL_GetScancodeName / a mouse button name) and
-// ends the capture. Returns true when it assigned a new binding (the caller
-// re-resolves live bindings then). A no-op (returns false) when nothing is
-// capturing, or the event isn't a key/mouse-button-down.
+/// \brief Feeds one SDL event to an in-progress keybind capture. Key-down: Escape cancels,
+///   Backspace clears the slot, any other key assigns its scancode name. Mouse-button-down assigns
+///   the button name. Mouse-wheel: y > 0 (after SDL_MOUSEWHEEL_FLIPPED correction) assigns
+///   "Mouse Wheel Up", y < 0 "Mouse Wheel Down", y == 0 is ignored (returns false, capture stays).
+///   Returns true iff a binding was assigned or cleared; false when nothing is capturing or the
+///   event is of another type.
 bool feedConfigMenuEvent(ConfigMenuState* menu, GameConfig* config, SDL_Event const& event);
 
 }  // namespace unbound::app
