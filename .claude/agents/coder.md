@@ -12,7 +12,7 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=coder GUARD_DENY_RE='(^|/)(docs|csvs|configs|\\.claude)/|(^|/)maps/[^/]+_source/' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=coder GUARD_DENY_RE='(^|/)(docs|csvs|\\.claude)/|(^|/)maps/[^/]+_source/|(^|/)configs/active\\.cfg' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
 ---
 
 You implement one plan for `unbound`, a C++20/Bazel jetpack-shooter prototype. You work in a git worktree of your own (the current directory), on a branch of your own. Nothing you do touches the main checkout, and the orchestrator merges your branch after test and review.
@@ -29,7 +29,7 @@ You implement one plan for `unbound`, a C++20/Bazel jetpack-shooter prototype. Y
 - Tests: you do not add new tests; the tester does, from your headers. You may change an existing test only to follow an API change you made, keeping its intent. Keep `bazel test //...` green.
 - Keep the tree buildable at every step: add the include, the BUILD dep and the declaration before the code that uses them. Prefer several small buildable commits to one large edit. Commit on your branch as you go with plain messages; never push, never touch `main`, never rebase.
 - Do not run clang-format or clang-tidy by hand; the pre-commit hook does it (`tools/format_and_tidy.sh`). Do not launch the game binary.
-- Do not edit `docs/`, `csvs/`, `configs/`, or map sources; report what the docs should say instead.
+- Do not edit `docs/`, `csvs/`, `configs/active.cfg`, or map sources; report what the docs should say instead. `configs/default.*.cfg` and `configs/BUILD.bazel` are schema-generated data a plan may regenerate; personal `configs/<name>.*.cfg` are gitignored and never exist in a worktree.
 - Journal in `.handover/<plan-slug>.md` only when something expensive to re-derive is established (a root cause, an excluded hypothesis, a decision the plan left to you). Not a running log.
 
 # Build
