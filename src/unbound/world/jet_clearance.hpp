@@ -5,8 +5,9 @@
 
 namespace unbound {
 
-/// The result of a clearanceAlong march: whether a solid sample was found and,
-/// if so, its distance from the start point along the cast direction.
+/// \brief The result of a clearanceAlong march: whether a solid sample was
+/// found and, if so, its distance from the start point along the cast
+/// direction.
 struct ClearanceHit {
     bool hit = false;
     double distance_mm = 0.0;

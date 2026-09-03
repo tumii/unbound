@@ -9,9 +9,10 @@ namespace unbound {
 // that operate over it. So physics, server, net, config and the HUD can all
 // name a ModeKind or ModeRules without cycling through the server logic.
 
-// The playable modes. Only k_roam and k_duel have server logic behind them;
-// the rest are declared here (per "csvs/unbound - gametypes.csv") so the
-// data model and wire protocol are ready before that logic lands.
+/// \brief The playable modes.
+/// \detail Only k_roam and k_duel have server logic behind them; the rest
+/// are declared here (per "csvs/unbound - gametypes.csv") so the data model
+/// and wire protocol are ready before that logic lands.
 enum class ModeKind : std::uint8_t {
     k_roam,
     k_duel,
@@ -23,7 +24,7 @@ enum class ModeKind : std::uint8_t {
     k_roughball,
 };
 
-// How a score_limit is reached.
+/// \brief How a score_limit is reached.
 enum class ScoringKind : std::uint8_t {
     k_none,
     k_kills,
@@ -31,28 +32,33 @@ enum class ScoringKind : std::uint8_t {
     k_captures,
 };
 
-// Whether a death ends a round for that agent (k_round_based, Counter-Strike
-// style: out until the next round) or respawns them inside the round
-// (k_continuous, the tdm/ctf shape). Orthogonal to team count and scoring --
-// any team count can pair with either.
+/// \brief Whether a death ends a round for that agent (k_round_based,
+/// Counter-Strike style: out until the next round) or respawns them inside
+/// the round (k_continuous, the tdm/ctf shape).
+/// \detail Orthogonal to team count and scoring -- any team count can pair
+/// with either.
 enum class LifeKind : std::uint8_t {
     k_continuous,
     k_round_based,
 };
 
-// Upper bound on ModeRules::team_count -- valid team ids are [1, k_max_teams],
-// and this sizes the server's per-team score table. Carries headroom past the
-// 2 any preset declares today; a test pins every preset within it.
+/// \brief Upper bound on ModeRules::team_count -- valid team ids are [1,
+/// k_max_teams], and this sizes the server's per-team score table.
+/// \detail Carries headroom past the 2 any preset declares today; a test
+/// pins every preset within it.
 inline constexpr std::uint8_t k_max_teams = 4;
 
-// Reserved team id for spectators -- outside [0, k_max_teams], never a real
-// team_id. Team 0 means "no team" (roam's FFA); a spectator has no body in
-// the world at all, so it gets its own sentinel rather than a numbered team.
+/// \brief Reserved team id for spectators -- outside [0, k_max_teams], never
+/// a real team_id.
+/// \detail Team 0 means "no team" (roam's FFA); a spectator has no body in
+/// the world at all, so it gets its own sentinel rather than a numbered
+/// team.
 inline constexpr std::uint8_t k_spectator_team = 255;
 
-// Every option a mode can set, in one flat struct. A mode is a named preset
-// of it (rulesFor), overridable per-field from server config -- that is what
-// makes "modes have options" true without a per-mode class hierarchy.
+/// \brief Every option a mode can set, in one flat struct.
+/// \detail A mode is a named preset of it (rulesFor), overridable per-field
+/// from server config -- that is what makes "modes have options" true
+/// without a per-mode class hierarchy.
 struct ModeRules {
     ModeKind kind = ModeKind::k_roam;
     std::uint8_t team_count = 0;
@@ -65,11 +71,12 @@ struct ModeRules {
     bool friendly_fire = false;
 };
 
-// Named preset per mode. roam is today's free play unchanged: 0 teams, no
-// scoring, no round, no clock. duel is 1v1: two duelist teams, round-based,
-// first to score_limit rounds -- its spectator queue sits on
-// k_spectator_team, which is never counted in team_count. The rest are
-// sourced from "csvs/unbound - gametypes.csv" but have no server logic yet.
+/// \brief Named preset per mode.
+/// \detail roam is today's free play unchanged: 0 teams, no scoring, no
+/// round, no clock. duel is 1v1: two duelist teams, round-based, first to
+/// score_limit rounds -- its spectator queue sits on k_spectator_team,
+/// which is never counted in team_count. The rest are sourced from
+/// "csvs/unbound - gametypes.csv" but have no server logic yet.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
         case ModeKind::k_roam:
