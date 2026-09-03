@@ -565,29 +565,10 @@ Struck: 127, 128, 131.
 
 Developer: "tested jetpack from the gameplay aspect and it plays really well with our first shot." Steps 132–136 struck.
 
-## Z. Weapon boxes and muzzle spawn (PLAN-weapon-models Phase B, merged 2026-09-03, never seen on a GPU)
+## Z. Weapon boxes and muzzle spawn (PLAN-weapon-models Phase B) — superseded by §AE
 
-Settings: GPU machine; `scene_viewer` first, then the game in 3D and 2D.
-Orchestrator 2026-09-03 ran 137 and 138 through the viewer: neither matches
-the expected picture (no dark-red mortar box, no shell at 250 ms, no held box
-in heavy first person) — details and the contact sheet in ISSUES
-"scene_viewer: what the first pictures showed" (j),(k). Developer to judge
-whether the pictures or the expectations are wrong; 139–141 need the game.
-Developer 2026-09-03 played 139–141: boxes render; two defects filed in ISSUES
-("Shot origin is not viewport-relative across armours", "Fired projectile does
-not start at the muzzle while moving"); model-placement/colour/animation
-direction is the developer's backlog draft. 139–141 struck.
-
-137. **Viewer, third person.** `bazel run //tools/scene_viewer -- --out $TMPDIR/w
-    --suit heavy --camera front --at 0,250,600 --do switch:4@0,fire@200`:
-    `0.bmp` shows a Heavy holding the mortar box (dark red) in front of and
-    below the eye, the other boxes stacked on its back; `250.bmp` a mortar
-    shell just in front of the box; `600.bmp` it in flight. Wrong: no boxes at
-    all (a culling/handedness regression — report at once); boxes inside the
-    body; the shell leaving the chest.
-138. **Viewer, first person.** Same with `--camera first`: the held box sits
-    in the lower right of the frame.
-
+137–138 were re-run by the orchestrator on 2026-09-04 with models v2 (see §AE);
+139–141 struck 2026-09-03 (developer). Nothing left here.
 ## AA. Default configs, wheel bindings, slot keys (PLAN-housekeep-config-files, merged 2026-09-03, not yet playtested)
 
 Settings: the shipped `configs/default.input.cfg`, no personal input config
@@ -718,3 +699,36 @@ a Light. Viewer shots A–F already match the plan's table (orchestrator,
     `view_yaw` are not replicated; ISSUES if it bothers you).
 169. **Flame length.** 3 m flames (`k_thruster_flame_length_mm`) — say if
     they read too long in play; the viewer crops them at close range.
+
+## AE. Weapon models v2 — mounts, muzzle, melee sweep, swap, colours (PLAN-weapon-models-2, merged 2026-09-04 `d5ae478`; viewer steps done, game steps open)
+
+Viewer (orchestrator, 2026-09-04, developer's display): Heavy first person
+shows the mortar tube entering top-left with the shell leaving its muzzle;
+Heavy from the front shows the white blade left, yellow sidearm right, three
+boxes on the back; the swap lands the chaingun in the hand between 150 and
+200 ms with no double copy; the melee blade sweeps with a trail through
+300 ms. The plan's "no trail at 600 ms" was inconsistent with its own
+650 ms design — the trail is gone by 700 ms after the commit. Not judged by
+eye: the chaingun muzzle's suit invariance (rounds too small in the frame;
+pinned by tests instead).
+
+170. **Colours match the HUD.** Play a Heavy; cycle the slots: the equipped
+    box's colour equals its HUD bar colour (shotgun yellow, chaingun yellow,
+    disc blue, mortar green); melee white. Throw a grenade (F): it leaves
+    from the upper right of the view. Wrong: brown/olive/dark-red boxes; the
+    grenade leaving from the centre or the left.
+171. **Mounts in first person.** Medium and Heavy: the held small/medium box
+    sits lower right and the large one enters from the upper left, at the
+    same screen place as on a Light. Wrong: the box barely visible or off
+    screen on a Heavy (the pre-v2 complaint).
+172. **Remote swaps and swings.** `--host` plus a second client `--connect`:
+    from the host's third-person view the joined player's switch animates
+    back→hand and the melee swing shows the blade and trail. Wrong: the
+    remote box teleports; the swing shows nothing.
+173. **2D.** In the 2D backend (X) the equipped box, the side boxes and the
+    swing blade + fading trail draw at the same places as in 3D, projected on
+    the slice. Known: the 2D boxes still aim along the slice heading, not the
+    mouse (ISSUES "Weapon model does not track the aim").
+174. **Trail lifetime.** Swing once and watch: the trail is gone about 0.7 s
+    after the swing started, before the next swing is allowed. Wrong: a
+    residue that never fades; no trail at all.

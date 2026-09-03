@@ -158,7 +158,8 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
-- **Melee throws a grenade — code half CLOSED 2026-09-03 (`2f36e21`)**: `stepArm`
+- **Melee throws a grenade — CLOSED**: code half 2026-09-03 (`2f36e21`),
+  visualization half 2026-09-04 (`d5ae478`: blade + fading trail). `stepArm`
   takes `release_locked` and never launches during a swing with `throw_held`
   false (pinned in `physics_world_test`). The "no visualization of the swing"
   half is the developer's weapon-models backlog (swing animation with trail).
@@ -620,6 +621,19 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) the melee
+  blade is submitted twice per frame during a swing — `addMeleeSwing` and
+  `addWeaponBoxes`' `weaponBoxPoses` both draw it, opaque, same pose (3D and
+  2D, not first person); drop one. (b) `physics/constants.hpp`
+  `k_projectile_spawn_clearance_mm` is unused since the arm spawns at
+  `throwOrigin`; delete or use. (c) `serve/config_server.cpp` ~208: the JS
+  preview's `k_hud_bar_colors.arm = '#FF8C19'` comment names the deleted
+  `weaponHudColor` and is 1 LSB off `imColorForWeapon(weaponColor(k_arm_throw))`
+  (`#FF8C1A`). (d) `net_session_test` depends on `render:melee_trail` — the
+  first `net/` test reaching into `render/`; the pure target makes it
+  harmless but the graph check ignores test edges. (e)
+  `weapon_pose_test.cc` reaches into `detail::aimBasis`; `visuals_test.cc`
+  pins melee's RGB (documented as white).
 - **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03):
   (a) a remote agent's held box aims along its horizontal velocity
   (`renderer3d_impl.cpp` `aimDirFromVelocity`) because `PlayerState` carries
@@ -647,7 +661,11 @@ follow-ups below remain.
   not in the game. In the sandbox the viewer cannot run at all (no display
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
-- **Weapon model does not track the aim / view direction** (developer
+- **Weapon model does not track the aim / view direction** (still open after
+  PLAN-weapon-models-2 `d5ae478`: 3D now aims the ego's boxes along
+  `aimDirFromLook`; 2D `renderer.cpp` `drawWeaponBoxes` still uses
+  `slice.direction` — the 2D backend has no mouselook, so this needs the 2D
+  aim target threaded in) (developer
   playtest 2026-09-03, verbatim: "weapon model does not track aiming target
   (this is the case in 2d, did not check 3d, so check that the model follows
   the players view direction"). For the weapon-model-improvement coder: the
@@ -659,17 +677,9 @@ follow-ups below remain.
   rather than the aim. Verify 3D with the scene viewer (`--camera side`,
   `--do` with an aim change) before assuming it is 2D-only; both must follow
   the player's view direction.
-- **Shot origin is not viewport-relative across armours** (developer playtest
-  2026-09-03, PLAYTEST §Z, verbatim: "viewport per armor differs, but
-  apparently attachment point NOT => weapons are barely or not at all visible
-  from heavy armor, hard from medium -> adapt shot spawn position such that it
-  is the same relative to the viewport (this is a gameplay change)"). The held
-  box and the muzzle come from `physics/weapon_pose.hpp` (`muzzlePoint`,
-  `k_held_forward_mm`, Light-exact numbers) and are consumed by
-  `spawnFiredProjectile` (`physics/projectile.hpp` ~420) and the box renderer;
-  the first-person eye per suit is elsewhere (`render/view_cameras`/
-  `camera3d`). The fix is to derive the held pose from the suit's eye/viewport,
-  not from a fixed capsule offset — sim-visible, so the replay fixtures move.
+- **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
+  (`d5ae478`)**: every eye-frame offset scales by `suitOffsetScale(suit)`, pinned
+  by `MuzzleDirectionFromEyeIsSuitInvariantForTheSameWeaponAndAim`.
 - **Fired projectile does not start at the muzzle while moving; own fire
   origin must be authoritative** (developer playtest 2026-09-03, verbatim:
   "when moving, you can see even as host that the spawning position is not

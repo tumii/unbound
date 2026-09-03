@@ -105,7 +105,8 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
-2026-09-03, PLAN-weapon-models Phase B; never seen on a GPU — PLAYTEST §Z)
+2026-09-03, PLAN-weapon-models Phase B; **models v2 landed 2026-09-04 `d5ae478`**,
+PLAN-weapon-models-2, viewer-reviewed — PLAYTEST §Z and §AE)
 - Every non-arm projectile now spawns at `muzzlePoint(state, aim)` — the front
   face of the held box — instead of the capsule surface; shotgun pellets share
   one muzzle (spread on velocity only); the arm's throw is unchanged. Pure,
@@ -128,6 +129,28 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   ride the wire) — cosmetic proxy, ISSUES.
 - `scene_viewer` creates the ImGui context before `drawFrame` (the crash from
   PLAYTEST 127).
+- **Models v2** (`d5ae478`; design in git history of `docs/plans/PLAN-weapon-models-2.md`):
+  `physics/weapon_shape.hpp` is the data leaf — `WeaponMount` per weapon
+  class (hand for small/medium, shoulder for large, left arm for melee, right
+  arm for the sidearm, back for the idle stack), `weaponBoxHalfExtents`
+  (silhouettes: shotgun short and broad, pistol long and thin, …),
+  `k_slot_switch_ticks` and every eye-frame offset. `weapon_pose.hpp` is
+  rewritten around `eyePoint` + `suitOffsetScale(suit)`: `heldWeaponPose`,
+  `idleWeaponPose`, `muzzlePoint`, `throwOrigin` (upper right of the view —
+  the arm no longer surface-casts), `slotSwitchProgress`/`blendWeaponPose`
+  (the box travels back→hand over `PlayerState::slot_switch_ticks` from
+  `previous_slot`, both on the wire), `meleeSwingProgress`/`meleeBladePose`,
+  and `weaponBoxPoses` as the one iteration both backends draw from. Every
+  offset scales with the suit so `normalize(muzzle − eye)` is the same for
+  every suit at the same aim (closes ISSUES "Shot origin is not
+  viewport-relative across armours"). `weaponColor` is the weapon's own
+  projectile colour (white for melee) — boxes, bars and bullets agree; the
+  hud palette is gone. Melee: `render/melee_trail.hpp` `buildMeleeTrail`
+  gives the fading slab trail behind the swinging blade (`k_melee_trail_*`,
+  gone 650 ms after the commit), `addMeleeSwing`/`drawMeleeSwing` replace the
+  sphere-fan wedge in 3D/2D. Known: the blade is drawn twice during a swing
+  (`addMeleeSwing` and `weaponBoxPoses`, same pose, harmless); 2D still aims
+  the boxes along `slice.direction`.
 
 **Jet ground effect** (`physics/jet_ground_effect.hpp`, `world/jet_clearance`,
 `world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A,
