@@ -44,15 +44,17 @@
 
 namespace unbound::render3d {
 
+/// \brief A standalone vertical-wall mesh: vertex/index buffers in the shared TerrainVertex
+///   layout, triangle-list indices (3 per triangle).
 struct RegionWallMesh {
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle
 };
 
-// Builds the combined wall mesh for every region in `map.regions`, tessellated
-// at `arc_length_mm` (see regionBoundaryLoop). A region whose loop is
-// unresolvable (a degenerate span somewhere on its boundary) contributes no
-// geometry. Returns an empty mesh when there are no regions.
+/// \brief Builds the combined wall mesh for every region in `map.regions`, tessellated at
+///   `arc_length_mm` (see regionBoundaryLoop).
+/// \detail A region whose loop is unresolvable (a degenerate span somewhere on its boundary)
+///   contributes no geometry. Returns an empty mesh when there are no regions.
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
 
 }  // namespace unbound::render3d
