@@ -16,6 +16,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
@@ -619,6 +620,69 @@ void drawMeleeWedge(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     SDL_RenderLine(renderer, left_screen.x, left_screen.y, right_screen.x, right_screen.y);
 }
 
+// One weapon box (PLAN-weapon-models.md's Phase B), drawn as a filled quad spanning its (forward,
+// up) face -- the box's length x height silhouette -- honestly projected into the slice view the
+// same way drawMeleeWedge projects its arc. The box's WIDTH (half_extents.x, along `right`) has no
+// representation in a 2D side view and is dropped, same as drawCapsule already drops any
+// out-of-slice spread.
+void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                       WeaponBoxPose const& pose, SDL_FColor color) {
+    double const cx = pose.center.x.numerical_value_in(mm);
+    double const cy = pose.center.y.numerical_value_in(mm);
+    double const cz = pose.center.z.numerical_value_in(mm);
+    double const half_length = pose.half_extents.z.numerical_value_in(mm);
+    double const half_height = pose.half_extents.y.numerical_value_in(mm);
+
+    auto const corner = [&](double forward_sign, double up_sign) {
+        double const wx =
+            cx + pose.forward.x * half_length * forward_sign + pose.up.x * half_height * up_sign;
+        double const wy =
+            cy + pose.forward.y * half_length * forward_sign + pose.up.y * half_height * up_sign;
+        double const wz =
+            cz + pose.forward.z * half_length * forward_sign + pose.up.z * half_height * up_sign;
+        return worldToScreen(camera, sliceCoordinate(slice, wx, wy), wz);
+    };
+
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    auto const push = [&](SDL_FPoint p) {
+        SDL_Vertex v;
+        v.position = p;
+        v.color = color;
+        v.tex_coord = SDL_FPoint{0.0f, 0.0f};
+        vertices.push_back(v);
+    };
+    push(corner(-1.0, -1.0));
+    push(corner(1.0, -1.0));
+    push(corner(1.0, 1.0));
+    push(corner(-1.0, 1.0));
+    indices = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
+// The equipped weapon's held box plus one holstered box per occupied non-current slot -- the 2D
+// counterpart of entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no
+// mouselook in this view; "the heading IS the slice direction" is the same fallback
+// physics_world.cpp's clamped mode itself uses), for the ego and every other agent alike.
+void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                     PlayerState const& state) {
+    Vec3<double> const aim_dir{slice.direction.x, slice.direction.y, slice.direction.z};
+    WeaponType const held_weapon = currentWeapon(state);
+    if (held_weapon != WeaponType::k_none) {
+        drawWeaponBoxRect(renderer, camera, slice, heldWeaponPose(state, aim_dir),
+                          weaponColor(held_weapon));
+    }
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (i == state.current_slot) continue;
+        WeaponType const weapon = state.weapons[i];
+        if (weapon == WeaponType::k_none) continue;
+        auto const slot = static_cast<InventorySlot>(i);
+        drawWeaponBoxRect(renderer, camera, slice, holsteredWeaponPose(state, aim_dir, slot),
+                          weaponColor(weapon));
+    }
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, SDL_FColor const& color, char const* name,
                 SDL_FColor const& effect_color) {
@@ -649,6 +713,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
     drawMeleeWedge(renderer, camera, slice, state, effect_color);
+    drawWeaponBoxes(renderer, camera, slice, state);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 
