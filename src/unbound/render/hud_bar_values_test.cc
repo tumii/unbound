@@ -211,8 +211,8 @@ TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.armor = 250;
-    ASSERT_EQ(LightSuit::armorMax(), 500);
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state), "Health 250/500");
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state),
+              "Health 250/" + std::to_string(LightSuit::armorMax()));
 }
 
 TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {

@@ -46,7 +46,8 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.thickness_px == b.thickness_px && a.radius_px == b.radius_px && a.from_x == b.from_x &&
            a.from_y == b.from_y && a.to_x == b.to_x && a.to_y == b.to_y &&
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
-           a.keys == b.keys && a.text == b.text && a.stat == b.stat;
+           a.keys == b.keys && a.text == b.text && a.stat == b.stat && a.name == b.name &&
+           a.group == b.group;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
