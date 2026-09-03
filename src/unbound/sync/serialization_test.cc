@@ -480,6 +480,33 @@ TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {
 // rejects being forged one past it. That is exactly the signature
 // k_arm_item_count's own wire-decode range check (arm_item.hpp's own
 // Doxygen) leaves.
+// --- PLAN-melee-slot: the swing state fields on PlayerState + melee_pressed on
+// PlayerInputState, wire format v9. ---
+
+TEST(SerializationTest, MeleeFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].melee_swing_remaining_ns = 123'000'000 * ns;
+    world.agents[0].melee_cooldown_remaining = 456'000'000 * ns;
+    world.agents[0].melee_swing_yaw = 65535;  // the max uint16 -- an exact boundary value
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(toNanos(restored.agents[0].melee_swing_remaining_ns), 123'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].melee_cooldown_remaining), 456'000'000);
+    EXPECT_EQ(restored.agents[0].melee_swing_yaw, 65535);
+}
+
+TEST(SerializationTest, PlayerInputMeleePressedRoundTrips) {
+    PlayerInputState pressed;
+    pressed.melee_pressed = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).melee_pressed);
+
+    PlayerInputState released;
+    released.melee_pressed = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).melee_pressed);
+}
+
 TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
     WorldState a = makeVariedWorld();
     ASSERT_FALSE(a.agents.empty());

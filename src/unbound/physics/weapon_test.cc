@@ -45,6 +45,13 @@ TEST(WeaponTableTest, EveryRowButNoneAndMeleeHasAtLeastOnePellet) {
     }
 }
 
+// PLAN-melee-slot: pellets == 0 is the documented marker (WeaponSpec's own doc
+// comment) that this row never spawns a projectile at all -- resolveMeleeHits
+// and melee_table.hpp own the melee slot's actual effect instead.
+TEST(WeaponTableTest, MeleeRowHasZeroPelletsMarkingItAsNonSpawning) {
+    EXPECT_EQ(weaponSpec(WeaponType::k_melee).pellets, 0);
+}
+
 TEST(WeaponTableTest, ShotgunFiresSixPellets) {
     EXPECT_EQ(weaponSpec(WeaponType::k_shotgun).pellets, 6);
 }
