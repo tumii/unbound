@@ -346,6 +346,7 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":ego_context",
+        ":frame_scene",
         ":loadout_config",
         ":loadout_screen",
         ":loadout_stats",
