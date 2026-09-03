@@ -126,13 +126,10 @@ class Renderer2d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         drawPlayerDebugPanel(hud);
-        drawPingOverlay(hud);
-        drawFpsOverlay(hud);
-        if (playing && (s.ego_has_body || s.follow_active)) {
-            drawStatusBars(hud, m_width, m_height);
-            drawSpeedGauge(hud, m_width, m_height);
-            drawWeaponHud(hud, m_width, m_height);
-        }
+        // Every layout element (fps/ping/status bars/weapons/the crosshair lines/...) draws
+        // uniformly off hud.layout's own `enabled` flags -- see renderer3d_impl.cpp's identical
+        // call for why the old per-panel `playing && ...` gating is gone.
+        drawHudLayout(hud, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);

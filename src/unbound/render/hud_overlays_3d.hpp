@@ -7,15 +7,13 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The 3D path's ImGui-foreground-draw-list HUD overlays: the center crosshair,
-// the hit-confirmation marker, the perspective-anchored nameplate/health bar,
-// the attach-indicator arrow, the corner debug force widget + at-ego ground
-// normal, and the Tab scoreboard. No GPU work -- drawn between ImGui::NewFrame()
-// and ImGui::Render() each frame. All read snapshots, never the sim.
+// The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
+// nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
+// normal, and the Tab scoreboard. The center crosshair moved to the HUD layout (render/hud.cpp's
+// drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it now, not
+// just this one. No GPU work -- drawn between ImGui::NewFrame() and ImGui::Render() each frame. All
+// read snapshots, never the sim.
 namespace unbound::render {
-
-// Center crosshair for the mouselook views (four short arms around a gap).
-void drawCrosshair(int viewport_w, int viewport_h);
 
 // Nameplate + health/shield bar above an agent, anchored via worldToScreen.
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
