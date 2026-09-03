@@ -186,20 +186,24 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   `top` is the steepest pitch third person allows (~69°), not straight down.
 
 **HUD as data** (`render/hud_layout`, `config` `hud` domain, browser + in-game
-HUD tabs; landed 2026-09-03, PLAN-hud-layout; not yet playtested — PLAYTEST §W)
+HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
+`1bf5071`, PLAN-hud-editor; not yet playtested — PLAYTEST §W and §AC)
 - The `hud` config domain holds `hud_element_1..64`, one element per line in a
   token grammar (`type= anchor= [pivot=] offset= [size=] [color=#RRGGBB[AA]]
   …`, per-type tokens); `render/hud_layout.hpp` (pure, ImGui-free) parses,
   serializes (round-trip identity, defaults omitted), validates with
   per-line errors and resolves anchor/pivot/offset to a screen rect.
-  `defaultHudLines()` seeds `default.hud.cfg` with today's HUD (ping/fps,
-  status bars, speed bar, weapons, chat 520 px wide, four crosshair `line`s,
-  a disabled `debug_vectors`).
+  `defaultHudLines()` seeds `default.hud.cfg` with today's HUD as 14 named
+  elements (ping/fps, a `status` panel with three `bar`s, speed bar, weapons,
+  chat 520 px wide, four crosshair `line`s in group `crosshair`, a disabled
+  `debug_vectors`); `config/game_config.hpp`'s `hud_element_N` defaults are
+  regenerated from it and pinned line-for-line.
 - Both backends draw exclusively from `HudState::layout` via `drawHudLayout`
-  (`render/hud.hpp`): `status_bars`, `bar stat=health|shield|energy|speed|arm`,
+  (`render/hud.hpp`): `panel` (bg + border backdrop), `bar
+  stat=health|shield|energy|speed|arm` (`HudBarStat`),
   `weapons`, `chat` (rect only; main.cpp draws the window), `fps`, `ping`,
   `debug_vectors`, `text`, `line`, `circle`, `keymap`. Scene gates:
-  `fps`/`ping` always; `status_bars`/`bar`/`weapons`/`debug_vectors` need
+  `fps`/`ping` always; `panel`/`bar`/`weapons`/`debug_vectors` need
   `HudState::gameplay_hud` (playing with a body or a follow target);
   `text`/`line`/`circle`/`keymap` need `aim_hud` (own body only; in 3D also
   mouselook, not flying, not spawn preview). Each backend's `drawFrame` fills
@@ -214,7 +218,20 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; not yet playtested — PLAYTEST §
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
-- The shield bar (in `status_bars` and `bar stat=shield`) blinks a light-blue
+- **Editor v2** (`1bf5071`, design in git history of `docs/plans/PLAN-hud-editor.md`):
+  every element may carry `name=` (label) and `group=` (moves together);
+  the old `status_bars` block is gone (a file still using it gets a parse
+  error naming the type) — the three status bars are independent `bar`s over
+  a `panel`. Bar fractions and labels live in the pure
+  `render/hud_bar_values.hpp` (`hudBarFraction`, `hudBarLabel`,
+  `armFillFraction`, `k_hud_speed_bar_max_kph`; horizontal bars draw the
+  label inside at top-left, vertical ones above). The browser preview draws
+  real line/circle/text/fps/ping/bar/panel geometry with alpha; clicking a
+  preview element selects its row and vice versa (group members faint
+  yellow); dragging moves the whole group by one rounded delta; an
+  "undo drag (n)" button holds 32 entries, pushed only on a real move,
+  cleared on load.
+- The shield bar (`bar stat=shield`) blinks a light-blue
   outline while the shield regenerates, on the sim clock, same gate and
   half-period as the suit's shield border (landed 2026-09-03).
 

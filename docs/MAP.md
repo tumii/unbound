@@ -153,6 +153,8 @@ longer exist):
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
   `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends;
+  `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
+  from `PlayerState`, depends on `:hud_layout` and `physics:types`);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
   serialize, `resolveHudRect`, `defaultHudLines`; no ImGui, no deps) feeds
   `HudState::layout` and is read by `:hud`, `:api` and `app`/`config` seeding.

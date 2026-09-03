@@ -508,7 +508,7 @@ then 2D (X).
     the width `k_chat_panel_width_px` always intended).
 119a. **Shield regen pulse** (landed 2026-09-03, `8af4ce9`). Take shield damage,
     stop taking damage: after the regen delay a light-blue outline blinks
-    around the shield bar (status_bars and a `bar stat=shield`) while the
+    around the shield bar (`bar stat=shield`; the `status_bars` block is gone since §AC) while the
     shield refills, in step with the suit's world-space shield border; stops
     at full. Is this the regen effect you meant? Wrong: no outline; outline
     while full; outline on a wall clock (varies with fps).
@@ -648,3 +648,49 @@ stationary Light bot where a target is needed.
 153. **Melee never throws.** E repeatedly: no grenade is ever thrown.
 154. **Live loadout.** Edit a row in the screen, Select, die, respawn: the new
     loadout is in hand; no restart, no menu reload.
+
+## AC. HUD editor v2 — panel + bars, names and groups, a preview that draws (PLAN-hud-editor, merged 2026-09-04 `1bf5071`, not yet playtested)
+
+Settings: fresh `configs/` (so the new `default.hud.cfg` seeds) or delete your
+`.hud.cfg`; 3D backend, then 2D (X). Reference: §W 119's picture from before.
+
+155. **Split looks like the block.** Launch, spawn: shield/health/energy bars
+    sit bottom-left exactly where the old three rows were, labels
+    `Shield 500/500` etc. inside each bar at its top-left, a translucent dark
+    panel behind them with an 8 px margin. Wrong: bars shifted, labels above
+    the bars, no panel, the panel over the bars (line order broken).
+156. **Bars are independent.** In the in-game HUD tab set the health line's
+    `color=#FF4040` and `offset=24,-140`: only the health bar recolours and
+    moves; the panel and the others stay. Set the panel's `border=2`: a white
+    outline. `enabled=0` on the panel: bars stay, backdrop gone.
+157. **Vertical label.** The speed bar still shows its label above the bar
+    (`Speed 0 km/h`, growing as you move; full at 360 km/h). Wrong: label
+    inside the 28 px bar, cut off.
+158. **Preview draws.** Escape → HUD → Edit in browser: the four crosshair
+    lines are short strokes at the centre (not four boxes), labelled
+    `crosshair_left` etc.; the panel a dark box with three coloured bars,
+    labelled `status_box`, `shield`, `health`, `energy`. Add `type=circle
+    name=ring anchor=center offset=0,0 radius=30 border=2 color=#FFFFFF80
+    fill=#FF000030`: a translucent red disc with a half-transparent white
+    ring. Add `type=text name=hi anchor=top offset=0,40 text="hello" font=32
+    color=#00FF00`: green 32 px text top-centre, box sized to the text.
+    Wrong: placeholder boxes; alpha ignored; a line drawn from the box corner
+    instead of its `from`/`to`.
+159. **Selection both ways.** Click the shield bar in the preview: its row
+    (`hud_element_4`) gets an outline and scrolls into view; the bar is
+    outlined yellow, the other three `status` members faint yellow. Click
+    into the `hud_element_8` (weapons) text field: the weapons box becomes
+    the highlighted one. Click empty canvas: no highlight.
+160. **Group drag.** Drag the health bar 300 px right: panel, shield, health
+    and energy move together, all four `offset=` tokens change by the same
+    delta; the speed bar does not move. Save; in game (within a second) the
+    block sits 300 px further right with the panel still framing the bars.
+161. **Undo.** After two separate drags the button reads `undo drag (2)`;
+    click: the last drag's lines (all group members) revert to their exact
+    previous text and the preview snaps back; click again: `(0)`, disabled.
+    A mousedown without moving adds no entry. Reload: the stack is empty.
+162. **Errors still local.** Type `name=has space` into a row and Save: the
+    game logs the line's error, keeps the last good layout, the in-game tab
+    names the line; the browser preview skips that line (no crash). Fix it →
+    it comes back.
+163. **2D backend (X)**: steps 155–157.
