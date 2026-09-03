@@ -544,11 +544,14 @@ follow-ups below remain.
   `[[nodiscard]]` the old free operators had (reviewer nit).
 - **Shield bar lost its regen effect** (user 2026-09-03, first look at the
   merged HUD-as-data build): "The regen effect is also gone from the shield
-  bar -> defect." Pointer: `drawStatusBarsElement` / the `bar stat=shield`
-  drawer in `render/hud.cpp` against the pre-refactor `drawStatusBars` in
-  git history (`git show 7fe0510^:src/unbound/render/hud.cpp`), which drew
-  the regen tint/pulse; the layout drawers only fill the bar. The rest of the
-  developer's HUD editor notes are a backlog draft,
+  bar -> defect." Correction 2026-09-03: the pre-refactor `drawStatusBars`
+  (`git show 7fe0510^:src/unbound/render/hud.cpp`) never drew a regen effect
+  on the HUD bar; the effect the developer remembers is the world-space
+  shield-border blink (`renderer.cpp` `drawPlayer`, `suit_render.cpp`). A HUD
+  pulse mirroring that blink's logic and constants (`k_shield_regen_delay`,
+  `k_shield_blink_half_period_ns`) is on the ISSUES-fruit branch
+  (2026-09-03); playtest decides whether it is the effect meant. The rest of
+  the developer's HUD editor notes are a backlog draft,
   `docs/backlog/improve-hud-editor.md`.
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
