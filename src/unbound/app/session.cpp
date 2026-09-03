@@ -319,6 +319,9 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
     state.weapons = loadout.weapons;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
     state.slot_cooldown_remaining.fill(0 * ns);
+    state.grenade = loadout.grenade;
+    state.grenades_ready = grenadeCountForSuit(loadout.suit);
+    state.grenade_reload_remaining_ns = 0 * ns;
     return state;
 }
 
