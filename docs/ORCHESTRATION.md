@@ -10,7 +10,7 @@ human-facing description and the place to change the setup deliberately.
 |---|---|---|---|---|
 | planner | Fable 5.1, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
 | orchestrator | Fable 5.1, low | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` | instruction + merge gate |
-| coder | Sonnet 5, high | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/`, map sources) |
+| coder | Sonnet 5, high | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Sonnet 5, xhigh | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 4.6, high | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
 
