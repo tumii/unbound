@@ -1327,10 +1327,9 @@ void expectThrownSpawnMatchesShiftedAxisCastForSuit() {
     Vec3<Length> top{};
     capsuleAxisEndpoints(shifted_center, suit.collisionVolume(), bottom, top);
 
-    // 20mm here matches projectile.cpp's private k_projectile_spawn_clearance_mm.
     Length const cast_radius = suit.radiusMm() +
                                physicsPropertiesForProjectile(ProjectileKind::k_grenade).radius_mm +
-                               20.0 * mm;
+                               k_projectile_spawn_clearance_mm;
     Vec3<Length> const expected =
         capsuleSurfacePointFromCenter(bottom, top, cast_radius, direction);
 
@@ -1559,10 +1558,11 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionStillEqualsNormalizedAimTargetMinu
     EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-6);
 }
 
-// Doc contract: a shotgun's pellets spawn at their OWN per-pellet muzzle -- pellet_index > 0
-// rotates the aim direction before deriving both the launch velocity AND the spawn position, so
-// each pellet's own launch direction (read off its velocity) predicts its own spawn point.
-TEST(SpawnFiredProjectileTest, ShotgunPelletsEachSpawnAtTheirOwnPerPelletMuzzle) {
+// Doc contract: a shotgun's pellets all leave the SAME single muzzle -- one weapon, one box, one
+// muzzle -- pellet_index only rotates the LAUNCH VELOCITY (see PelletIndexRotatesTheAim... above),
+// never the spawn position; every pellet's spawn point equals muzzlePoint(state, the unrotated
+// aim direction), the same value regardless of pellet_index.
+TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1572,15 +1572,16 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsEachSpawnAtTheirOwnPerPelletMuzzle)
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
 
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<double> const base_dir = normalized(aim_target - capsule_center);
+    Vec3<Length> const expected_muzzle = muzzlePoint(state, base_dir);
+
     std::uint8_t const pellets = weaponSpec(WeaponType::k_shotgun).pellets;
     ASSERT_EQ(pellets, 6);
     for (std::size_t pellet_index = 0; pellet_index < pellets; ++pellet_index) {
         ProjectileState const pellet =
             spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
-
-        Vec3<double> const dir =
-            normalized(Vec3<Speed>{pellet.velocity} - Vec3<Speed>{state.velocity});
-        Vec3<Length> const expected_muzzle = muzzlePoint(state, dir);
 
         EXPECT_NEAR(static_cast<double>(toMillimeters(pellet.position.x)),
                     expected_muzzle.x.numerical_value_in(mm), 1.0)

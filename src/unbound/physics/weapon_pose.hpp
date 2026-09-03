@@ -20,10 +20,10 @@
 // docs/plans/PLAN-weapon-models.md's Phase B design section.
 namespace unbound {
 
-// One weapon box in world space: an orthonormal basis (`forward`/`right`/
-// `up`, unit vectors) plus its half extents along that basis
-// (`half_extents.x` along `right` = half width, `.y` along `up` = half
-// height, `.z` along `forward` = half length).
+/// \brief One weapon box in world space: an orthonormal basis (`forward`/`right`/`up`, unit
+///   vectors, either handedness -- see `EntityRenderer::addOrientedBox`) plus its half extents
+///   along that basis (`half_extents.x` along `right` = half width, `.y` along `up` = half
+///   height, `.z` along `forward` = half length).
 struct WeaponBoxPose {
     Vec3<Length> center;
     Vec3<double> forward;
@@ -32,21 +32,25 @@ struct WeaponBoxPose {
     Vec3<Length> half_extents;
 };
 
-// Below this magnitude, `aim_dir.z` is treated as vertical (world_up is
-// parallel or anti-parallel to it) -- cross(aim_dir, world_up) would
-// otherwise be too short to normalize. Matches projectile.cpp's own
-// near-vertical pellet-basis threshold.
+/// \brief Below this magnitude, `aim_dir.z` is treated as vertical (world_up is parallel or
+///   anti-parallel to it) -- `cross(aim_dir, world_up)` would otherwise be too short to
+///   normalize. Matches `projectile.cpp`'s own near-vertical pellet-basis threshold.
 inline constexpr double k_weapon_pose_near_vertical_dot = 0.999;
 
-// Held-pose offsets from the eye (seeds, docs/plans/PLAN-weapon-models.md's Numbers table):
-// forward/right/down puts the box in the lower-right of the first-person view.
+/// \brief `heldWeaponPose`'s forward offset from the eye (seed, docs/plans/PLAN-weapon-models.md's
+///   Numbers table) -- how far ahead of the eye the box's own BACK face sits.
 inline constexpr MilliMeterF64 k_held_forward_mm = 300.0 * mm;
+/// \brief `heldWeaponPose`'s rightward offset from the eye (seed), scaled per suit -- see its own
+///   doc comment. Puts the box toward the lower-right of the first-person view.
 inline constexpr MilliMeterF64 k_held_right_mm = 220.0 * mm;
+/// \brief `heldWeaponPose`'s downward offset from the eye (seed), scaled per suit -- see its own
+///   doc comment. Puts the box toward the lower-right of the first-person view.
 inline constexpr MilliMeterF64 k_held_down_mm = 260.0 * mm;
 
-// Holstered-pose placement (seeds): how far behind the capsule's own radius the boxes sit, and
-// the lateral spacing between adjacent slots.
+/// \brief `holsteredWeaponPose`'s mount distance behind a suit's own capsule radius (seed): the
+///   boxes sit `suitRadiusMm(suit) + k_holster_back_offset_extra_mm` out from the spine.
 inline constexpr MilliMeterF64 k_holster_back_offset_extra_mm = 60.0 * mm;
+/// \brief `holsteredWeaponPose`'s lateral spacing between adjacent inventory slots (seed).
 inline constexpr MilliMeterF64 k_holster_spacing_mm = 100.0 * mm;
 
 /// \brief Box half extents per slot category: s (60,60,200), m (70,70,260), l (80,80,320),
@@ -79,11 +83,20 @@ inline constexpr MilliMeterF64 k_holster_spacing_mm = 100.0 * mm;
 ///   `up = right x aim_dir`. The box's own half extents come from
 ///   `weaponBoxHalfExtents(weaponSpec(currentWeapon(state)).slot)` -- the WEAPON's own catalogue
 ///   size, not the inventory slot's capacity, so e.g. a small disc launcher in a heavy's large
-///   slot still draws small. `center = eye + aim_dir * k_held_forward_mm + right *
-///   k_held_right_mm - up * k_held_down_mm + aim_dir * half_extents.z` -- pushed forward by its
-///   own half length so the box's FRONT face (the muzzle, see `muzzlePoint`) sits
-///   `k_held_forward_mm` ahead of the eye, not its center. `forward` is `aim_dir` itself. Pure;
-///   the same numbers for every caller (sim and both renderers) given the same `state`/`aim_dir`.
+///   slot still draws small. `right`/`down` offsets scale with the firer's own
+///   `suitRadiusMm(state.suit_type) / suitRadiusMm(SuitType::k_light)` (1.0 for Light itself, so
+///   the Light numbers below are exact) -- a straight-up/down aim's muzzle offset is otherwise a
+///   FIXED lateral distance from the (suit-radius-dependent) capsule axis, so a wide-enough suit
+///   (medium/heavy) would place it back inside its own body; scaling both offsets by the same
+///   factor keeps the offset-to-radius ratio (and therefore "outside the capsule") invariant
+///   across suits. `center = eye + aim_dir * k_held_forward_mm + right * (k_held_right_mm *
+///   suit_scale) - up * (k_held_down_mm * suit_scale) + aim_dir * half_extents.z` -- pushed
+///   forward by its own half length so the box's BACK face sits `k_held_forward_mm` ahead of the
+///   eye and its FRONT face (the muzzle, see `muzzlePoint`) `k_held_forward_mm + 2 *
+///   half_extents.z` ahead. `forward` is `aim_dir` itself. Pure; the same numbers for every
+///   caller (sim and both renderers) given the same `state`/`aim_dir`. `right`/`up`/`forward` may
+///   come out either handedness (aim-direction-dependent); `EntityRenderer::addOrientedBox`
+///   accepts both.
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
@@ -98,14 +111,19 @@ inline constexpr MilliMeterF64 k_holster_spacing_mm = 100.0 * mm;
     WeaponType const weapon = currentWeapon(state);
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weaponSpec(weapon).slot);
 
-    Vec3<Length> const center = eye + aim_dir * k_held_forward_mm + right * k_held_right_mm -
-                                up * k_held_down_mm + aim_dir * half_extents.z;
+    double const suit_scale = suitRadiusMm(state.suit_type).numerical_value_in(mm) /
+                              suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
+    Vec3<Length> const center = eye + aim_dir * k_held_forward_mm +
+                                right * (k_held_right_mm * suit_scale) -
+                                up * (k_held_down_mm * suit_scale) + aim_dir * half_extents.z;
 
     return WeaponBoxPose{center, aim_dir, right, up, half_extents};
 }
 
 /// \brief The muzzle: the held box's front-face centre, `center + forward * half_extents.z` --
-///   where a fired round spawns (`projectile.cpp`'s `spawnProjectileFromWeapon`).
+///   where a fired round spawns (`projectile.cpp`'s `spawnProjectileFromWeapon`). Guaranteed
+///   outside the firer's own capsule for every suit and every aim direction (see
+///   `heldWeaponPose`'s suit-scaled right/down offsets).
 /// \pre Same as `heldWeaponPose`: `aim_dir` is a unit vector.
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

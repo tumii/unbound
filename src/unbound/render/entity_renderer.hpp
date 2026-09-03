@@ -127,16 +127,23 @@ class EntityRenderer {
     // invisible from inside. radius_mm <= 0 is ignored.
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
-    // OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B): `forward`/`right`/
-    // `up` are an orthonormal basis (pre: unit length, right-handed -- `physics/weapon_pose.hpp`'s
-    // WeaponBoxPose already is one), `half_extents_mm` the box's half size along (right, up,
-    // forward). Unlike every other add* above, this one is NOT uniform-scale: the per-instance
-    // model matrix carries the basis with a different length baked into each column, so the
-    // normal transform pushed alongside it is a SEPARATE, correctly-derived matrix (right /
-    // half_extents.x, up / half_extents.y, forward / half_extents.z as columns -- the
-    // inverse-transpose of a rotation-times-diagonal-scale matrix, precomputed here rather than
-    // in the shader) instead of reusing the placement matrix itself the way the uniform-scale
-    // primitives do. Lit like the capsules; opaque. Any half extent <= 0 is ignored.
+    // OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B): `forward`/`right`/`up`
+    // are an orthonormal basis (unit length; EITHER handedness is accepted -- physics/weapon_pose.
+    // hpp's held pose is legitimately left-handed for some aim directions, see below),
+    // `half_extents_mm` the box's half size along (right, up, forward). Unlike every other add*
+    // above, this one is NOT uniform-scale: the per-instance model matrix carries the basis with a
+    // different length baked into each column, so the normal transform pushed alongside it is a
+    // SEPARATE, correctly-derived matrix (right / half_extents.x, up / half_extents.y, forward /
+    // half_extents.z as columns -- the inverse-transpose of a rotation-times-diagonal-scale
+    // matrix, precomputed here rather than in the shader) instead of reusing the placement matrix
+    // itself the way the uniform-scale primitives do. A box is symmetric under mirroring any one
+    // local axis, so a left-handed input basis describes the exact same solid as its
+    // right-handed mirror -- but only a RIGHT-handed basis keeps the shared mesh's baked
+    // outward-CCW winding (primitives.hpp) front-facing under the opaque pipeline's back-face
+    // cull; a left-handed one would mirror the mesh and cull every face instead, drawing nothing.
+    // Detected here (the signed volume dot(right, cross(up, forward)) < 0) and corrected by
+    // negating `right` for both matrices -- geometrically a no-op, restores the winding. Lit like
+    // the capsules; opaque. Any half extent <= 0 is ignored.
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
 

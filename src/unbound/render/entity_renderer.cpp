@@ -356,10 +356,16 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
                                     Vec3 const& forward, Vec3 const& right, Vec3 const& up,
                                     SDL_FColor const& color) {
     if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
-    Mat4 const model = basisModel(right * half_extents_mm.x, up * half_extents_mm.y,
+    // Accept either handedness (see the header's own doc comment): a box is symmetric under
+    // mirroring any one local axis, so negating `right` when the input basis is left-handed
+    // describes the identical solid while restoring the right-handed winding the shared mesh's
+    // baked CCW-outward triangles (primitives.hpp) need to stay front-facing under back-face cull.
+    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
+    Vec3 const corrected_right = left_handed ? right * -1.0 : right;
+    Mat4 const model = basisModel(corrected_right * half_extents_mm.x, up * half_extents_mm.y,
                                   forward * half_extents_mm.z, center_mm);
     Mat4 const normal_matrix =
-        basisModel(right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
+        basisModel(corrected_right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
                    forward * (1.0 / half_extents_mm.z), Vec3{});
     addDraw(&m_opaque, m_box_mesh, model, normal_matrix, color);
 }
