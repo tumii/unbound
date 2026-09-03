@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -19,6 +20,8 @@ struct LoadoutFieldRefs {
     std::string GameConfig::* small;
     std::string GameConfig::* medium;
     std::string GameConfig::* large;
+    std::string GameConfig::* grenade_chassis;
+    std::string GameConfig::* grenade_payload;
 };
 
 /// \brief The i-th (1-based) loadout's GameConfig member pointers.
@@ -26,45 +29,95 @@ struct LoadoutFieldRefs {
 constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
     switch (i) {
         case 1:
-            return {&GameConfig::loadout_1_name,    &GameConfig::loadout_1_suit,
-                    &GameConfig::loadout_1_sidearm, &GameConfig::loadout_1_small,
-                    &GameConfig::loadout_1_medium,  &GameConfig::loadout_1_large};
+            return {&GameConfig::loadout_1_name,
+                    &GameConfig::loadout_1_suit,
+                    &GameConfig::loadout_1_sidearm,
+                    &GameConfig::loadout_1_small,
+                    &GameConfig::loadout_1_medium,
+                    &GameConfig::loadout_1_large,
+                    &GameConfig::loadout_1_grenade_chassis,
+                    &GameConfig::loadout_1_grenade_payload};
         case 2:
-            return {&GameConfig::loadout_2_name,    &GameConfig::loadout_2_suit,
-                    &GameConfig::loadout_2_sidearm, &GameConfig::loadout_2_small,
-                    &GameConfig::loadout_2_medium,  &GameConfig::loadout_2_large};
+            return {&GameConfig::loadout_2_name,
+                    &GameConfig::loadout_2_suit,
+                    &GameConfig::loadout_2_sidearm,
+                    &GameConfig::loadout_2_small,
+                    &GameConfig::loadout_2_medium,
+                    &GameConfig::loadout_2_large,
+                    &GameConfig::loadout_2_grenade_chassis,
+                    &GameConfig::loadout_2_grenade_payload};
         case 3:
-            return {&GameConfig::loadout_3_name,    &GameConfig::loadout_3_suit,
-                    &GameConfig::loadout_3_sidearm, &GameConfig::loadout_3_small,
-                    &GameConfig::loadout_3_medium,  &GameConfig::loadout_3_large};
+            return {&GameConfig::loadout_3_name,
+                    &GameConfig::loadout_3_suit,
+                    &GameConfig::loadout_3_sidearm,
+                    &GameConfig::loadout_3_small,
+                    &GameConfig::loadout_3_medium,
+                    &GameConfig::loadout_3_large,
+                    &GameConfig::loadout_3_grenade_chassis,
+                    &GameConfig::loadout_3_grenade_payload};
         case 4:
-            return {&GameConfig::loadout_4_name,    &GameConfig::loadout_4_suit,
-                    &GameConfig::loadout_4_sidearm, &GameConfig::loadout_4_small,
-                    &GameConfig::loadout_4_medium,  &GameConfig::loadout_4_large};
+            return {&GameConfig::loadout_4_name,
+                    &GameConfig::loadout_4_suit,
+                    &GameConfig::loadout_4_sidearm,
+                    &GameConfig::loadout_4_small,
+                    &GameConfig::loadout_4_medium,
+                    &GameConfig::loadout_4_large,
+                    &GameConfig::loadout_4_grenade_chassis,
+                    &GameConfig::loadout_4_grenade_payload};
         case 5:
-            return {&GameConfig::loadout_5_name,    &GameConfig::loadout_5_suit,
-                    &GameConfig::loadout_5_sidearm, &GameConfig::loadout_5_small,
-                    &GameConfig::loadout_5_medium,  &GameConfig::loadout_5_large};
+            return {&GameConfig::loadout_5_name,
+                    &GameConfig::loadout_5_suit,
+                    &GameConfig::loadout_5_sidearm,
+                    &GameConfig::loadout_5_small,
+                    &GameConfig::loadout_5_medium,
+                    &GameConfig::loadout_5_large,
+                    &GameConfig::loadout_5_grenade_chassis,
+                    &GameConfig::loadout_5_grenade_payload};
         case 6:
-            return {&GameConfig::loadout_6_name,    &GameConfig::loadout_6_suit,
-                    &GameConfig::loadout_6_sidearm, &GameConfig::loadout_6_small,
-                    &GameConfig::loadout_6_medium,  &GameConfig::loadout_6_large};
+            return {&GameConfig::loadout_6_name,
+                    &GameConfig::loadout_6_suit,
+                    &GameConfig::loadout_6_sidearm,
+                    &GameConfig::loadout_6_small,
+                    &GameConfig::loadout_6_medium,
+                    &GameConfig::loadout_6_large,
+                    &GameConfig::loadout_6_grenade_chassis,
+                    &GameConfig::loadout_6_grenade_payload};
         case 7:
-            return {&GameConfig::loadout_7_name,    &GameConfig::loadout_7_suit,
-                    &GameConfig::loadout_7_sidearm, &GameConfig::loadout_7_small,
-                    &GameConfig::loadout_7_medium,  &GameConfig::loadout_7_large};
+            return {&GameConfig::loadout_7_name,
+                    &GameConfig::loadout_7_suit,
+                    &GameConfig::loadout_7_sidearm,
+                    &GameConfig::loadout_7_small,
+                    &GameConfig::loadout_7_medium,
+                    &GameConfig::loadout_7_large,
+                    &GameConfig::loadout_7_grenade_chassis,
+                    &GameConfig::loadout_7_grenade_payload};
         case 8:
-            return {&GameConfig::loadout_8_name,    &GameConfig::loadout_8_suit,
-                    &GameConfig::loadout_8_sidearm, &GameConfig::loadout_8_small,
-                    &GameConfig::loadout_8_medium,  &GameConfig::loadout_8_large};
+            return {&GameConfig::loadout_8_name,
+                    &GameConfig::loadout_8_suit,
+                    &GameConfig::loadout_8_sidearm,
+                    &GameConfig::loadout_8_small,
+                    &GameConfig::loadout_8_medium,
+                    &GameConfig::loadout_8_large,
+                    &GameConfig::loadout_8_grenade_chassis,
+                    &GameConfig::loadout_8_grenade_payload};
         case 9:
-            return {&GameConfig::loadout_9_name,    &GameConfig::loadout_9_suit,
-                    &GameConfig::loadout_9_sidearm, &GameConfig::loadout_9_small,
-                    &GameConfig::loadout_9_medium,  &GameConfig::loadout_9_large};
+            return {&GameConfig::loadout_9_name,
+                    &GameConfig::loadout_9_suit,
+                    &GameConfig::loadout_9_sidearm,
+                    &GameConfig::loadout_9_small,
+                    &GameConfig::loadout_9_medium,
+                    &GameConfig::loadout_9_large,
+                    &GameConfig::loadout_9_grenade_chassis,
+                    &GameConfig::loadout_9_grenade_payload};
         default:
-            return {&GameConfig::loadout_1_name,    &GameConfig::loadout_1_suit,
-                    &GameConfig::loadout_1_sidearm, &GameConfig::loadout_1_small,
-                    &GameConfig::loadout_1_medium,  &GameConfig::loadout_1_large};
+            return {&GameConfig::loadout_1_name,
+                    &GameConfig::loadout_1_suit,
+                    &GameConfig::loadout_1_sidearm,
+                    &GameConfig::loadout_1_small,
+                    &GameConfig::loadout_1_medium,
+                    &GameConfig::loadout_1_large,
+                    &GameConfig::loadout_1_grenade_chassis,
+                    &GameConfig::loadout_1_grenade_payload};
     }
 }
 
@@ -134,6 +187,8 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
         weaponFromConfigToken(config.*refs.medium);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
         weaponFromConfigToken(config.*refs.large);
+    loadout.grenade.chassis = grenadeChassisFromToken(config.*refs.grenade_chassis);
+    loadout.grenade.payload = grenadePayloadFromToken(config.*refs.grenade_payload);
     return sanitizeLoadout(loadout);
 }
 
@@ -149,6 +204,8 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)]);
     config.*refs.large =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)]);
+    config.*refs.grenade_chassis = std::string(grenadeChassisToken(loadout.grenade.chassis));
+    config.*refs.grenade_payload = std::string(grenadePayloadToken(loadout.grenade.payload));
 }
 
 std::string loadoutName(GameConfig const& config, int i) {

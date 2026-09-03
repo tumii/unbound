@@ -11,8 +11,8 @@
 namespace unbound::app {
 
 /// \brief One loadout's read-only stats readout: the suit's own numbers, plus each slot's weapon
-///   name and a relative damage-per-second estimate. `weapon_names`/`dps_estimate` are indexed by
-///   `InventorySlot`, same as `Loadout::weapons`.
+///   name and a relative damage-per-second estimate, plus the arm's grenade line.
+///   `weapon_names`/`dps_estimate` are indexed by `InventorySlot`, same as `Loadout::weapons`.
 struct LoadoutStats {
     std::string suit_name;
     double mass_kg = 0.0;
@@ -20,16 +20,23 @@ struct LoadoutStats {
     int armor_max = 0;
     std::array<std::string, k_inventory_slot_count> weapon_names;
     std::array<double, k_inventory_slot_count> dps_estimate{};
+    /// The suit's own `grenadeCount()` (physics/suit.hpp).
+    int grenade_count = 0;
+    /// "<count> x <chassis> <payload>" with the chassis/payload tokens capitalized, e.g.
+    /// "3 x Bouncy Explosive".
+    std::string grenade_line;
 };
 
-/// \brief `loadout`'s stats readout, read from `suit.hpp` and `k_weapon_table` only.
+/// \brief `loadout`'s stats readout, read from `suit.hpp`, `k_weapon_table` and
+///   `physics/grenade.hpp`'s token functions only.
 /// \detail `suit_name`/`mass_kg`/`energy_max`/`armor_max` are `loadout.suit`'s own
 ///   `name()`/`mass()`/`energyMax()`/`armorMax()`. Per slot: an empty (`k_none`) slot gives an
 ///   empty name and a `dps_estimate` of 0; otherwise the name is `weaponSpec(w).name` and
 ///   `dps_estimate` is `damage_percent / 100 * pellets * (1e9 / fire_cooldown_ns)` for a row with a
 ///   non-zero cooldown and at least one pellet (every firing weapon), 0 for a row that never spawns
 ///   a projectile (melee, `pellets == 0`) -- a relative figure for comparing rows, not a balance
-///   promise.
+///   promise. `grenade_count` is `grenadeCountForSuit(loadout.suit)`; `grenade_line` capitalizes
+///   `grenadeChassisToken(loadout.grenade.chassis)`/`grenadePayloadToken(loadout.grenade.payload)`.
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 }  // namespace unbound::app

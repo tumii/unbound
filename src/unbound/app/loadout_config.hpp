@@ -27,15 +27,17 @@ void installLoadoutChoices();
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit and
 ///   weapon-slot token fields (`weaponConfigToken`) mapped through the tables (an unrecognized
 ///   suit token reads as `k_light`, an unrecognized weapon token as `k_none`), the melee slot
-///   always `k_melee`, then passed through `sanitizeLoadout` so the result always satisfies
-///   `validateLoadout` even for a hand-edited or ill-fitting file.
+///   always `k_melee`, the grenade chassis/payload fields mapped through
+///   `grenadeChassisFromToken`/`grenadePayloadFromToken` (an unrecognized token reads as the
+///   default `k_bouncy`/`k_explosive`), then passed through `sanitizeLoadout` so the result always
+///   satisfies `validateLoadout` even for a hand-edited or ill-fitting file.
 /// \pre `1 <= i && i <= 9`.
 [[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
 
-/// \brief Writes `loadout` (suit and weapon-slot config tokens, melee omitted) and `name` into
-///   the `i`-th loadout's fields of `config`, as the same tokens `loadoutFromConfig` reads back --
-///   so a `loadoutToConfig` followed by `loadoutFromConfig` on the same index is the identity for
-///   every `loadout` that satisfies `validateLoadout`.
+/// \brief Writes `loadout` (suit, weapon-slot and grenade chassis/payload config tokens, melee
+///   omitted) and `name` into the `i`-th loadout's fields of `config`, as the same tokens
+///   `loadoutFromConfig` reads back -- so a `loadoutToConfig` followed by `loadoutFromConfig` on
+///   the same index is the identity for every `loadout` that satisfies `validateLoadout`.
 /// \pre `1 <= i && i <= 9`.
 void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout);
 

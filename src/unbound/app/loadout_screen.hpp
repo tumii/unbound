@@ -3,9 +3,11 @@
 #include <array>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 
 // The in-game loadout screen (bind_loadout_screen, default N): edit and select one of the nine
 // named loadouts, an ImGui modal window like app/config_menu.hpp's settings menu.
@@ -37,13 +39,30 @@ using LoadoutSelectCallback = std::function<void(int, Loadout const&)>;
 ///   edge, not every frame.
 void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 
-/// \brief Renders the modal window: nine rows (key 1-9, editable name, suit combo, the four
-///   weapon-slot combos filtered by `weaponFitsSlot` for the row's own suit -- a slot the suit
-///   lacks shows "-" and is disabled -- and the row's `loadoutStats` line), a Select button per
-///   row (calls `on_select`), and top-level Save/Revert buttons. Save writes every row into
-///   `config` (`loadoutToConfig`) and the active loadouts config file under `config_dir` (the same
-///   domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`. Revert reloads `screen`'s
-///   rows from `config`, discarding unsaved edits. No-op while `screen->open` is false.
+/// \brief Whether `row`'s loadout currently satisfies `validateLoadout` -- the loadout screen's
+///   INVALID tag and disabled Select button read this. Pure.
+[[nodiscard]] inline bool loadoutRowValid(LoadoutScreenRow const& row) {
+    return validateLoadout(row.loadout);
+}
+
+/// \brief The combo options for inventory slot `slot` of a `suit`-equipped row: `k_none` first,
+///   then every `k_weapon_table` row (excluding `k_melee`/`k_arm_throw`/`k_none`) whose own
+///   category fits `slot` on `suit` via `weaponFitsSlot`, in table order.
+[[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(SuitType suit, InventorySlot slot);
+
+/// \brief Renders the modal window: nine rows (key 1-9, editable name, suit combo, one weapon
+///   combo per non-melee slot of the row's own `Suit::slots()` -- a slot the suit lacks is not
+///   drawn at all, labeled "slot N (category)", options filtered by
+///   `weaponCategoryFitsInventoryCategory` -- a grenade chassis combo, a grenade payload combo,
+///   and the row's `loadoutStats` line), a Select button per row (calls `on_select`, disabled
+///   when `!loadoutRowValid(row)`, which also shows a red "INVALID" tag), and top-level Save/
+///   Revert buttons. Changing the suit combo runs `sanitizeLoadout` on the row immediately, so its
+///   other combos never show a weapon/grenade byte the suit or table can't hold. Save writes
+///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
+///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
+///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty` and
+///   the INVALID tag. Revert reloads `screen`'s rows from `config`, discarding unsaved edits.
+///   No-op while `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 
