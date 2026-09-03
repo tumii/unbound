@@ -426,11 +426,11 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
     // k_arm_spinup_ns; once launched (arm_charge_ns back at 0) it instead drains
     // arm_cooldown_remaining like a slot's reload bar, reading ready once both are 0.
     float arm_fill_fraction;
-    if (snapshot.arm_charge_ns > 0 * ns) {
-        std::int64_t const charge = toNanos(snapshot.arm_charge_ns);
+    std::int64_t const arm_charge = toNanos(snapshot.arm_charge_ns);
+    if (arm_charge > 0) {
         std::int64_t const spinup = toNanos(k_arm_spinup_ns);
         arm_fill_fraction =
-            spinup > 0 ? static_cast<float>(charge) / static_cast<float>(spinup) : 1.0f;
+            spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
     } else {
         std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
         std::int64_t const remaining = toNanos(snapshot.arm_cooldown_remaining);

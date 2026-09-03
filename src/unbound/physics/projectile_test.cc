@@ -1161,9 +1161,10 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
 // --- spawnThrownProjectile (PLAN-arm-weapon): same aim/inheritance
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
 // row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
-// instead of currentWeapon(state), and its own spawn origin
-// (k_arm_throw_origin_z_offset_mm above the hand path's, so a thrown shell
-// appears near eye height rather than at the torso). ---
+// instead of currentWeapon(state), and its own spawn origin (the throwing
+// suit's own half-height minus constants.hpp's k_arm_throw_eye_inset_mm
+// above the hand path's, so a thrown shell appears near eye height rather
+// than at the torso, correctly for whichever suit is throwing). ---
 
 TEST(SpawnThrownProjectileTest,
      MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeedButSpawnsAboveEyeHeight) {
@@ -1190,13 +1191,14 @@ TEST(SpawnThrownProjectileTest,
     // Same aim derivation and spawn clearance as the hand path in x/y (a mostly
     // horizontal aim here, so both spawn points sit on the capsule's
     // cylindrical side wall, at the same tangent distance from their own
-    // axis); the arm's spawn point sits exactly k_arm_throw_origin_z_offset_mm
-    // above the hand path's, from the shifted axis this cylindrical-side cast
-    // starts from.
+    // axis); the arm's spawn point sits exactly this suit's own half-height
+    // minus k_arm_throw_eye_inset_mm above the hand path's, from the shifted
+    // axis this cylindrical-side cast starts from.
     EXPECT_EQ(thrown.position.x, fired.position.x);
     EXPECT_EQ(thrown.position.y, fired.position.y);
+    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
     std::int64_t const expected_offset_mm =
-        static_cast<std::int64_t>(k_arm_throw_origin_z_offset_mm.numerical_value_in(mm));
+        static_cast<std::int64_t>(expected_offset.numerical_value_in(mm));
     EXPECT_EQ(thrown.position.z.numerical_value_in(mm),
               fired.position.z.numerical_value_in(mm) + expected_offset_mm);
 
@@ -1221,11 +1223,11 @@ TEST(SpawnThrownProjectileTest,
                 fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
 }
 
-// The throw-origin offset is a single fixed amount (constants.hpp's
-// k_arm_throw_origin_z_offset_mm), not scaled per suit -- only *derived* from
-// the Light suit's own dimensions (see the constant's own doc comment). Every
-// suit's thrown spawn point must sit exactly that far above its own
-// hand-weapon spawn point.
+// The throw-origin offset is derived per suit -- each suit's own
+// half-height (its collisionVolume().heightMm() / 2) minus constants.hpp's
+// k_arm_throw_eye_inset_mm -- not a single fixed amount shared by every
+// suit. Every suit's thrown spawn point must sit exactly ITS OWN such
+// offset above its own hand-weapon spawn point.
 template <SuitEntityType Suit>
 void expectThrownSpawnOffsetMatchesFiredForSuit() {
     Suit const suit;
@@ -1245,12 +1247,15 @@ void expectThrownSpawnOffsetMatchesFiredForSuit() {
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
 
+    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
+
     EXPECT_QUANTITY_EQ(fired.position.x, thrown.position.x);
     EXPECT_QUANTITY_EQ(fired.position.y, thrown.position.y);
-    EXPECT_QUANTITY_EQ(fired.position.z + k_arm_throw_origin_z_offset_mm, thrown.position.z);
+    EXPECT_QUANTITY_EQ(fired.position.z + expected_offset, thrown.position.z);
 }
 
-TEST(SpawnThrownProjectileTest, SpawnOffsetAboveTheFiredPointIsTheSameFixedAmountForEverySuit) {
+TEST(SpawnThrownProjectileTest,
+     SpawnOffsetAboveTheFiredPointIsEachSuitsOwnHalfHeightLessTheEyeInset) {
     expectThrownSpawnOffsetMatchesFiredForSuit<LightSuit>();
     expectThrownSpawnOffsetMatchesFiredForSuit<MediumSuit>();
     expectThrownSpawnOffsetMatchesFiredForSuit<HeavySuit>();
