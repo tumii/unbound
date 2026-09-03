@@ -231,18 +231,26 @@ TEST(SpawnSelect, TeamlessModeTreatsEveryOccupantAsAnEnemy) {
 }
 
 // No zone applies (team 3 in twoTeamZoneMap), so the search's legal region is
-// the bare map extent. An occupant (a different, enemy team) sits exactly on
-// the requested point; the deterministic ring search's first candidate
-// (ring 1, (dy, dx) = (-1, -1)) is both inside the extent and clears
-// minEnemyClearanceMm(), so it wins.
+// the bare map extent (flatSlabWithShaft's 16m square, +/-8000mm). An
+// occupant (a different, enemy team) sits exactly on the requested point.
+// Per ring, the FIRST cell tried is that ring's own corner (dy = dx = -ring,
+// checked before any other cell of the ring), so the search wants the
+// smallest ring whose corner distance (ring * k_min_body_overlap_mm * sqrt(2))
+// reaches minEnemyClearanceMm() -- ring 4 here. But ring 4's entire bottom
+// ROW (dy = -4, every dx) lands at y = -1000 - 8000 = -9000mm, outside the
+// map's +/-8000mm extent, so the whole row is illegal and skipped; the
+// search falls through to ring 4's west EDGE at dy = -3 instead (the next
+// row up, where only dx = -4 qualifies), which is both inside the extent and
+// clears minEnemyClearanceMm() (4^2 + 3^2 = 25 grid units^2 >= (step_mm /
+// k_min_body_overlap_mm)^2), giving an asymmetric offset.
 TEST(SpawnSelect, RelocatesAwayFromAnOccupiedPointWhenNoZoneApplies) {
     GameMap const map = twoTeamZoneMap();
     SpawnPoint const occupied_pts[] = {{2000.0, -1000.0, /*team_id=*/1}};
 
     SpawnPoint const point = selectSpawn(map, 3, 2000.0, -1000.0, occupied_pts);
     double const step_mm = minEnemyClearanceMm();
-    EXPECT_DOUBLE_EQ(point.x_mm, 2000.0 - step_mm);
-    EXPECT_DOUBLE_EQ(point.y_mm, -1000.0 - step_mm);
+    EXPECT_DOUBLE_EQ(point.x_mm, 2000.0 - 4.0 * k_min_body_overlap_mm);
+    EXPECT_DOUBLE_EQ(point.y_mm, -1000.0 - 3.0 * k_min_body_overlap_mm);
 
     double const dx = point.x_mm - occupied_pts[0].x_mm;
     double const dy = point.y_mm - occupied_pts[0].y_mm;
@@ -250,8 +258,10 @@ TEST(SpawnSelect, RelocatesAwayFromAnOccupiedPointWhenNoZoneApplies) {
 }
 
 // The zone (radius 20000) is roomy enough that the search's first-tried
-// ring-1 CORNER -- minEnemyClearanceMm() * sqrt(2) out -- still clears it:
-// the relocation never leaves the team's zone.
+// CORNER of the ring that reaches minEnemyClearanceMm() -- ring 4, whose
+// corner sits ring * k_min_body_overlap_mm * sqrt(2) out (no map-extent
+// clipping here, unlike RelocatesAwayFromAnOccupiedPointWhenNoZoneApplies
+// above) -- still clears the zone: the relocation never leaves it.
 TEST(SpawnSelect, SearchNeverLeavesTheMatchingZone) {
     GameMap map = flatSlabWithShaft();
     SpawnZone zone;
@@ -264,9 +274,8 @@ TEST(SpawnSelect, SearchNeverLeavesTheMatchingZone) {
     SpawnPoint const occupied_pts[] = {{0.0, 0.0, /*team_id=*/2}};
 
     SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, occupied_pts);
-    double const step_mm = minEnemyClearanceMm();
-    EXPECT_DOUBLE_EQ(point.x_mm, -step_mm);
-    EXPECT_DOUBLE_EQ(point.y_mm, -step_mm);
+    EXPECT_DOUBLE_EQ(point.x_mm, -4.0 * k_min_body_overlap_mm);
+    EXPECT_DOUBLE_EQ(point.y_mm, -4.0 * k_min_body_overlap_mm);
     EXPECT_TRUE(pointInPlanShape(map, zone.footprint, point.x_mm, point.y_mm));
 }
 
@@ -426,9 +435,11 @@ TEST(SpawnPickAllowed, SelectSpawnMayStillRelocateALegalPickWhenCrowded) {
     SpawnPoint const occupied_pts[] = {
         {-6800.0, 300.0, /*team_id=*/2}};  // an enemy, not a teammate
     SpawnPoint const point = selectSpawn(map, 1, -6800.0, 300.0, occupied_pts);
-    double const step_mm = minEnemyClearanceMm();
-    EXPECT_DOUBLE_EQ(point.x_mm, -6800.0 - step_mm);
-    EXPECT_DOUBLE_EQ(point.y_mm, 300.0 - step_mm);
+    // The zone's 15000mm radius comfortably contains the ring-4 corner (the first cell tried
+    // whose distance, ring * k_min_body_overlap_mm * sqrt(2), reaches minEnemyClearanceMm()) --
+    // see SearchNeverLeavesTheMatchingZone's own comment for the general shape of this.
+    EXPECT_DOUBLE_EQ(point.x_mm, -6800.0 - 4.0 * k_min_body_overlap_mm);
+    EXPECT_DOUBLE_EQ(point.y_mm, 300.0 - 4.0 * k_min_body_overlap_mm);
     EXPECT_TRUE(pointInPlanShape(map, zone.footprint, point.x_mm, point.y_mm));
 }
 

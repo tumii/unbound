@@ -1,8 +1,12 @@
 #include "src/unbound/app/loadout_stats.hpp"
 
+#include <cctype>
 #include <cstddef>
+#include <string>
+#include <string_view>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -15,6 +19,12 @@ double dpsEstimate(WeaponSpec const& spec) {
     double const cooldown_ns = static_cast<double>(toNanos(spec.fire_cooldown));
     return (static_cast<double>(spec.damage_percent) / 100.0) * static_cast<double>(spec.pellets) *
            (1e9 / cooldown_ns);
+}
+
+std::string capitalized(std::string_view token) {
+    std::string out(token);
+    if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
+    return out;
 }
 
 }  // namespace
@@ -52,6 +62,10 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         stats.weapon_names[i] = std::string(spec.name);
         stats.dps_estimate[i] = dpsEstimate(spec);
     }
+    stats.grenade_count = grenadeCountForSuit(loadout.suit);
+    stats.grenade_line = std::to_string(stats.grenade_count) + " x " +
+                         capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
+                         capitalized(grenadePayloadToken(loadout.grenade.payload));
     return stats;
 }
 

@@ -48,7 +48,11 @@ inline constexpr std::size_t k_weapon_type_count = 16;
 ///   unscaled. `pellets` is the number of projectiles one fire request spawns (1 for every row but
 ///   the shotgun's 6) -- `pellets == 0` marks a row that never spawns a projectile at all: `k_none`
 ///   (an empty slot) and `k_melee` (a swing, resolved by `resolveMeleeHits`/`melee_table.hpp`
-///   instead of a projectile).
+///   instead of a projectile). `flat_hit_damage` is hitpoints added to a direct hit's
+///   kinetic-energy damage BEFORE `damage_percent` scales the sum (see
+///   `resolveProjectileCollisions`) -- 0 for every exploding kind (their yield is splash-driven);
+///   nonzero for the bullet-firing rows (pistol/shotgun/chaingun), which otherwise deal only a
+///   few hitpoints per hit at their muzzle speeds.
 struct WeaponSpec {
     WeaponType type = WeaponType::k_none;
     std::string_view name;
@@ -59,6 +63,7 @@ struct WeaponSpec {
     bool automatic = false;
     std::uint8_t damage_percent = 100;
     std::uint8_t pellets = 1;
+    double flat_hit_damage = 0.0;
 };
 
 /// \brief The weapon catalogue: one `WeaponSpec` row per `WeaponType` enumerator, in that same
@@ -72,23 +77,31 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // launch_speed/automatic are unused leftovers of this row's shape, kept at neutral values.
     {WeaponType::k_melee, "Melee", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
      false, 100, 0},
-    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage.
+    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. flat_hit_damage
+    // 22: sidearm dps target 105 = 70% of the new thumper's 150; (5 kinetic + 22) * 0.6 ~= 16 per
+    // shot * 6.67/s (PLAN-weapons-balance).
     {WeaponType::k_pistol, "Pistol", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     150'000'000 * ns, 833'333.33, false, 60, 1},
+     150'000'000 * ns, 833'333.33, false, 60, 1, 22.0},
     // shotgun: CSV "slow, low (high burst), fixed spread pattern" -- 6 pellets/shot, slow reload.
+    // flat_hit_damage 27 (per pellet): 6 * 0.5 * (5 + 27) = 96 per 0.9s ~= 107 dps
+    // (PLAN-weapons-balance).
     {WeaponType::k_shotgun, "Shotgun", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     900'000'000 * ns, 833'333.33, false, 50, 6},
-    // thumper: CSV "slow, medium-, medium splash".
+     900'000'000 * ns, 833'333.33, false, 50, 6, 27.0},
+    // thumper: a full-damage impact grenade with a sidearm-class reload (PLAN-weapons-balance) --
+    // damage_percent 100 (grenade damage), 2s cooldown -> 300/2s = 150 dps. Chassis (impact) is
+    // decided at spawn (projectile.cpp), not part of this table.
     {WeaponType::k_thumper, "Thumper", SlotCategory::k_sidearm, ProjectileKind::k_grenade,
-     1'000'000'000 * ns, 69'444.44, false, 70, 1},
+     2'000'000'000 * ns, 69'444.44, false, 100, 1},
     // chaingun s/m/l: CSV "fast/faster/fastest" -- same damage, strictly shorter cooldown per
-    // size step.
+    // size step. flat_hit_damage 30/28/27: 70% of the disc S/M/L dps (750/937/1125 ->
+    // 525/656/787) at 15/20/25 rounds/s -> 35/33/31.5 per round minus the ~5 kinetic
+    // (PLAN-weapons-balance).
     {WeaponType::k_chaingun_s, "Chaingun S", SlotCategory::k_small,
-     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1},
+     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1, 30.0},
     {WeaponType::k_chaingun_m, "Chaingun M", SlotCategory::k_medium,
-     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1},
+     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1, 28.0},
     {WeaponType::k_chaingun_l, "Chaingun L", SlotCategory::k_large,
-     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1},
+     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1, 27.0},
     // disc launcher s/m/l: CSV "medium+/high-/high" dps at equal rate of fire -- same cooldown,
     // strictly increasing damage per size step.
     {WeaponType::k_disc_launcher_s, "Disc Launcher S", SlotCategory::k_small,
@@ -107,10 +120,11 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // mortar: as today -- heavy/large only.
     {WeaponType::k_mortar, "Mortar", SlotCategory::k_large, ProjectileKind::k_mortar,
      1'500'000'000 * ns, 55'555.56, false, 100, 1},
-    // arm_throw: PLAN-arm-weapon's numbers, unchanged -- files under the melee slot category
-    // since every suit already satisfies k_melee (the arm needs no slot of its own).
+    // arm_throw: files under the melee slot category since every suit already satisfies k_melee
+    // (the arm needs no slot of its own). fire_cooldown 300ms (PLAN-weapons-balance, draft: "throw
+    // 3 grenades in rapid succession" -- spin-up k_arm_spinup_ns still applies per throw).
     {WeaponType::k_arm_throw, "Arm", SlotCategory::k_melee, ProjectileKind::k_grenade,
-     1'000'000'000 * ns, 41'666.67, false, 100, 1},
+     300'000'000 * ns, 41'666.67, false, 100, 1},
     // none: an empty slot -- never fired (validateLoadout never lets it reach step()'s fire path).
     {WeaponType::k_none, "(empty)", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
      false, 0, 0},

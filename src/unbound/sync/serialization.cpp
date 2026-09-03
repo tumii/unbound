@@ -10,6 +10,7 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -30,7 +31,7 @@ constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 9;
+constexpr std::uint8_t k_format_version = 10;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -135,6 +136,23 @@ ArmItem checkedArmItem(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
     return static_cast<ArmItem>(raw);
+}
+GrenadeChassis checkedGrenadeChassis(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_grenade_chassis_count) throw std::runtime_error("deserialize: bad GrenadeChassis");
+    return static_cast<GrenadeChassis>(raw);
+}
+GrenadePayload checkedGrenadePayload(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_grenade_payload_count) throw std::runtime_error("deserialize: bad GrenadePayload");
+    return static_cast<GrenadePayload>(raw);
+}
+ProjectileMotion checkedProjectileMotion(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_projectile_motion_count) {
+        throw std::runtime_error("deserialize: bad ProjectileMotion");
+    }
+    return static_cast<ProjectileMotion>(raw);
 }
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
@@ -301,6 +319,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.arm_charge_ns);
     putNanos(b, p.arm_cooldown_remaining);
     putU8(b, static_cast<std::uint8_t>(p.arm_item));
+    putU8(b, static_cast<std::uint8_t>(p.grenade.chassis));
+    putU8(b, static_cast<std::uint8_t>(p.grenade.payload));
+    putU8(b, p.grenades_ready);
+    putNanos(b, p.grenade_reload_remaining_ns);
     putBool(b, p.throw_requested_this_tick);
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
@@ -337,6 +359,10 @@ PlayerState getPlayer(Reader& r) {
     p.arm_charge_ns = getNanos(r);
     p.arm_cooldown_remaining = getNanos(r);
     p.arm_item = checkedArmItem(r);
+    p.grenade.chassis = checkedGrenadeChassis(r);
+    p.grenade.payload = checkedGrenadePayload(r);
+    p.grenades_ready = r.u8();
+    p.grenade_reload_remaining_ns = getNanos(r);
     p.throw_requested_this_tick = r.boolean();
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
@@ -354,6 +380,11 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.kind));
     putBool(b, p.should_despawn);
     putU8(b, p.damage_percent);
+    putU8(b, static_cast<std::uint8_t>(p.weapon));
+    putU8(b, static_cast<std::uint8_t>(p.chassis));
+    putU8(b, static_cast<std::uint8_t>(p.payload));
+    putU8(b, static_cast<std::uint8_t>(p.motion));
+    putNanos(b, p.armed_remaining_ns);
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -366,6 +397,11 @@ ProjectileState getProjectile(Reader& r) {
     p.kind = checkedKind(r);
     p.should_despawn = r.boolean();
     p.damage_percent = r.u8();
+    p.weapon = checkedWeapon(r);
+    p.chassis = checkedGrenadeChassis(r);
+    p.payload = checkedGrenadePayload(r);
+    p.motion = checkedProjectileMotion(r);
+    p.armed_remaining_ns = getNanos(r);
     return p;
 }
 
@@ -375,6 +411,7 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
     putTick(b, e.spawn_timestamp);
     putU8(b, e.damage_percent);
+    putU8(b, e.impulse_percent);
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
@@ -383,6 +420,7 @@ Explosion getExplosion(Reader& r) {
     e.source_projectile_kind = checkedKind(r);
     e.spawn_timestamp = getTick(r);
     e.damage_percent = r.u8();
+    e.impulse_percent = r.u8();
     return e;
 }
 

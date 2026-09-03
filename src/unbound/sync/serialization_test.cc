@@ -563,5 +563,121 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
         << "no byte right after arm_cooldown_remaining rejected being forged past k_arm_item_count";
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-weapons-balance: PlayerState's grenade pouch fields, and the new
+// GrenadeChassis/GrenadePayload/ProjectileMotion wire-decode range checks
+// (grenade.hpp's own doc comments on k_grenade_chassis_count/
+// k_grenade_payload_count/k_projectile_motion_count).
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, PlayerGrenadeFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    world.agents[0].grenades_ready = 2;
+    world.agents[0].grenade_reload_remaining_ns = 3'456'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].grenade.chassis, GrenadeChassis::k_mine);
+    EXPECT_EQ(restored.agents[0].grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(restored.agents[0].grenades_ready, 2);
+    EXPECT_EQ(toNanos(restored.agents[0].grenade_reload_remaining_ns), 3'456'000'000);
+}
+
+TEST(SerializationTest, PlayerGrenadeChassisByteAcceptsMineAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grenade.chassis = GrenadeChassis::k_mine;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.chassis,
+              GrenadeChassis::k_mine);
+
+    world.agents[0].grenade.chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, PlayerGrenadePayloadByteAcceptsKineticAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grenade.payload = GrenadePayload::k_kinetic;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.payload,
+              GrenadePayload::k_kinetic);
+
+    world.agents[0].grenade.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].weapon = WeaponType::k_thumper;
+    world.projectiles[0].chassis = GrenadeChassis::k_sticky;
+    world.projectiles[0].payload = GrenadePayload::k_kinetic;
+    world.projectiles[0].motion = ProjectileMotion::k_stuck;
+    world.projectiles[0].armed_remaining_ns = 1'500'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_thumper);
+    EXPECT_EQ(restored.projectiles[0].chassis, GrenadeChassis::k_sticky);
+    EXPECT_EQ(restored.projectiles[0].payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(restored.projectiles[0].motion, ProjectileMotion::k_stuck);
+    EXPECT_EQ(toNanos(restored.projectiles[0].armed_remaining_ns), 1'500'000'000);
+}
+
+TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].weapon = WeaponType::k_arm_throw;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].weapon,
+              WeaponType::k_arm_throw);
+
+    world.projectiles[0].weapon = static_cast<WeaponType>(k_weapon_type_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ProjectileChassisByteAcceptsMineAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].chassis = GrenadeChassis::k_mine;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].chassis,
+              GrenadeChassis::k_mine);
+
+    world.projectiles[0].chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ProjectilePayloadByteAcceptsKineticAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].payload = GrenadePayload::k_kinetic;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].payload,
+              GrenadePayload::k_kinetic);
+
+    world.projectiles[0].payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].motion = ProjectileMotion::k_hover;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].motion,
+              ProjectileMotion::k_hover);
+
+    world.projectiles[0].motion = static_cast<ProjectileMotion>(k_projectile_motion_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ExplosionImpulsePercentRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.explosions.empty());
+    world.explosions[0].impulse_percent = 200;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.explosions.empty());
+    EXPECT_EQ(restored.explosions[0].impulse_percent, 200);
+}
+
 }  // namespace
 }  // namespace unbound

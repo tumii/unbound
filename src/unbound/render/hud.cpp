@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,7 @@
 #include <string_view>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -85,6 +87,22 @@ ImU32 weaponHudColor(WeaponType weapon_type) {
 }
 
 }  // namespace
+
+std::array<float, 5> grenadePipFills(PlayerState const& state) {
+    std::array<float, 5> fills{};
+    std::uint8_t const capacity = grenadeCountForSuit(state.suit_type);
+    for (std::size_t i = 0; i < fills.size(); ++i) {
+        if (i < state.grenades_ready) {
+            fills[i] = 1.0f;
+        } else if (i == state.grenades_ready && state.grenades_ready < capacity) {
+            double const remaining_ns =
+                static_cast<double>(toNanos(state.grenade_reload_remaining_ns));
+            double const total_ns = static_cast<double>(toNanos(k_grenade_reload_ns));
+            fills[i] = total_ns > 0.0 ? static_cast<float>(1.0 - remaining_ns / total_ns) : 0.0f;
+        }
+    }
+    return fills;
+}
 
 void drawPlayerDebugPanel(HudState const& hud_state) {
     PlayerState const& snapshot = hud_state.snapshot;
@@ -180,6 +198,12 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
 namespace {
 
 ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
+
+std::string capitalizedToken(std::string_view token) {
+    std::string out(token);
+    if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
+    return out;
+}
 
 ImVec2 calcTextSizeAt(char const* text, float font_px) {
     return ImGui::GetFont()->CalcTextSizeA(font_px, 1.0e9f, 0.0f, text);
@@ -404,6 +428,51 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
     };
 
+    // The grenade row: grenadeCountForSuit(snap.suit_type) equal pips (k_pip_gap apart) instead
+    // of a single reload bar, each filled per grenadePipFills(snap), plus a translucent
+    // "cooking" overlay spanning the whole row while the arm is charging -- the hook for the
+    // future FLAG/BALL bar is the `arm_item != k_grenade` fallback below, which still draws
+    // today's single armFillFraction bar (dead code today: ArmItem has only one value).
+    auto const draw_grenade_row = [&](std::size_t row_index) {
+        float const row_top = rect.y + static_cast<float>(row_index) * row_h;
+        std::string const name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) + " " +
+                                 capitalizedToken(grenadePayloadToken(snap.grenade.payload));
+        ImVec2 const label_size = calcTextSizeAt(name.c_str(), 13.0f);
+        addTextAt(draw_list, ImVec2(rect.x + rect.w - label_size.x, row_top),
+                  IM_COL32(165, 165, 165, 255), name.c_str(), 13.0f);
+        ImVec2 const bar_origin(rect.x, row_top + label_size.y + 2.0f);
+        ImVec2 const bar_end(rect.x + rect.w, bar_origin.y + k_bar_h);
+        draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
+
+        std::uint8_t const pip_count = grenadeCountForSuit(snap.suit_type);
+        std::array<float, 5> const fills = grenadePipFills(snap);
+        constexpr float k_pip_gap = 3.0f;
+        if (pip_count > 0) {
+            float const pip_w = (rect.w - k_pip_gap * static_cast<float>(pip_count - 1)) /
+                                static_cast<float>(pip_count);
+            for (std::uint8_t p = 0; p < pip_count; ++p) {
+                float const pip_x = bar_origin.x + static_cast<float>(p) * (pip_w + k_pip_gap);
+                ImVec2 const pip_origin(pip_x, bar_origin.y);
+                ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
+                draw_list->AddRectFilled(pip_origin,
+                                         ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
+                                         weaponHudColor(WeaponType::k_arm_throw));
+                if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
+            }
+        }
+        if (snap.arm_charge_ns > 0 * ns) {
+            std::int64_t const charge = toNanos(snap.arm_charge_ns);
+            std::int64_t const spinup = toNanos(k_arm_spinup_ns);
+            float const cook_fraction =
+                spinup > 0 ? std::clamp(static_cast<float>(charge) / static_cast<float>(spinup),
+                                        0.0f, 1.0f)
+                           : 1.0f;
+            draw_list->AddRectFilled(bar_origin,
+                                     ImVec2(bar_origin.x + rect.w * cook_fraction, bar_end.y),
+                                     IM_COL32(255, 255, 255, 90));
+        }
+    };
+
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
         WeaponType const weapon_type = snap.weapons[slot];
@@ -416,8 +485,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
                  weaponHudColor(weapon_type), static_cast<int>(slot) + 1);
     }
-    draw_row(occupied_count, armItemName(snap.arm_item), false, armFillFraction(snap),
-             weaponHudColor(WeaponType::k_arm_throw), -1);
+    if (snap.arm_item == ArmItem::k_grenade) {
+        draw_grenade_row(occupied_count);
+    } else {
+        draw_row(occupied_count, armItemName(snap.arm_item), false, armFillFraction(snap),
+                 weaponHudColor(WeaponType::k_arm_throw), -1);
+    }
 }
 
 void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,

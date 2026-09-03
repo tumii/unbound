@@ -62,17 +62,37 @@ TEST(InstallLoadoutChoicesTest, SidearmChoicesAreNoneAndEveryFittingRowInTableOr
     EXPECT_EQ(choicesFor("loadout_1_sidearm"), expected);
 }
 
-// The large slot accepts small/medium/large-category weapons (the capacity
-// ladder) but never melee, sidearm-only weapons, or the arm_throw sentinel.
-TEST(InstallLoadoutChoicesTest, LargeChoicesIncludeEveryFittingRowAndExcludeMeleeSidearmArmThrow) {
+// The capacity-ladder rule (PLAN-weapons-balance) means a sidearm-category weapon like the pistol
+// now fits every non-melee slot a suit has, not just its own; a small-category weapon (the small
+// disc launcher) fits small and up, but never the flat sidearm slot.
+TEST(InstallLoadoutChoicesTest, PistolFitsSmallMediumAndLargeToo) {
+    installLoadoutChoices();
+    EXPECT_TRUE(contains(choicesFor("loadout_1_small"), "pistol"));
+    EXPECT_TRUE(contains(choicesFor("loadout_1_medium"), "pistol"));
+    EXPECT_TRUE(contains(choicesFor("loadout_1_large"), "pistol"));
+}
+
+TEST(InstallLoadoutChoicesTest, DiscLauncherSFitsSmallAndUpButNotTheFlatSidearmSlot) {
+    installLoadoutChoices();
+    EXPECT_TRUE(contains(choicesFor("loadout_1_small"), "disc_launcher_s"));
+    EXPECT_TRUE(contains(choicesFor("loadout_1_medium"), "disc_launcher_s"));
+    EXPECT_TRUE(contains(choicesFor("loadout_1_large"), "disc_launcher_s"));
+    EXPECT_FALSE(contains(choicesFor("loadout_1_sidearm"), "disc_launcher_s"));
+}
+
+// The large slot accepts sidearm/small/medium/large-category weapons (the single capacity ladder
+// PLAN-weapons-balance's weaponCategoryFitsInventoryCategory rule builds -- a sidearm weapon like
+// the pistol fits every non-melee slot) but never melee or the arm_throw sentinel.
+TEST(InstallLoadoutChoicesTest, LargeChoicesIncludeEveryFittingRowAndExcludeMeleeArmThrow) {
     installLoadoutChoices();
     std::vector<std::string_view> const& large = choicesFor("loadout_1_large");
-    for (char const* token : {"none", "mortar", "chaingun_s", "chaingun_m", "chaingun_l",
-                              "disc_launcher_s", "disc_launcher_m", "disc_launcher_l",
-                              "grenade_launcher_s", "grenade_launcher_m", "grenade_launcher_l"}) {
+    for (char const* token :
+         {"none", "mortar", "chaingun_s", "chaingun_m", "chaingun_l", "disc_launcher_s",
+          "disc_launcher_m", "disc_launcher_l", "grenade_launcher_s", "grenade_launcher_m",
+          "grenade_launcher_l", "pistol", "shotgun", "thumper"}) {
         EXPECT_TRUE(contains(large, token)) << "missing: " << token;
     }
-    for (char const* token : {"melee", "arm_throw", "pistol", "shotgun", "thumper"}) {
+    for (char const* token : {"melee", "arm_throw"}) {
         EXPECT_FALSE(contains(large, token)) << "unexpectedly present: " << token;
     }
 }
@@ -98,7 +118,38 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
     EXPECT_EQ(choicesFor("loadout_9_large"), first_large);
 }
 
+// The grenade chassis/payload EnumFields' choices are the fixed literal tokens (game_config.hpp's
+// own doc comment: "unlike the suit/weapon-slot fields, their choices are the fixed literal
+// tokens... config stays physics-free without needing installLoadoutChoices for these two") --
+// present without ever calling installLoadoutChoices.
+TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
+    std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine"};
+    std::vector<std::string_view> const expected_payload = {"explosive", "kinetic"};
+    EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);
+    EXPECT_EQ(choicesFor("loadout_1_grenade_payload"), expected_payload);
+    EXPECT_EQ(choicesFor("loadout_9_grenade_chassis"), expected_chassis);
+    EXPECT_EQ(choicesFor("loadout_9_grenade_payload"), expected_payload);
+}
+
 // --- loadoutFromConfig ---
+
+TEST(LoadoutFromConfigTest, ReadsTheGrenadeChassisAndPayloadTokens) {
+    GameConfig config;
+    config.loadout_2_grenade_chassis = "sticky";
+    config.loadout_2_grenade_payload = "kinetic";
+    Loadout const loadout = loadoutFromConfig(config, 2);
+    EXPECT_EQ(loadout.grenade.chassis, GrenadeChassis::k_sticky);
+    EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_kinetic);
+}
+
+TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
+    GameConfig config;
+    config.loadout_2_grenade_chassis = "not_a_chassis";
+    config.loadout_2_grenade_payload = "not_a_payload";
+    Loadout const loadout = loadoutFromConfig(config, 2);
+    EXPECT_EQ(loadout.grenade.chassis, GrenadeChassis::k_bouncy);
+    EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_explosive);
+}
 
 TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     GameConfig config;
@@ -166,6 +217,20 @@ TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
             EXPECT_EQ(round.weapons[s], original.weapons[s]) << "index " << i << " slot " << s;
         }
     }
+}
+
+// loadoutToConfig writes the grenade chassis/payload as the same tokens loadoutFromConfig reads
+// back, per loadoutToConfig's own doc comment.
+TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
+    GameConfig config;
+    Loadout original = defaultLoadout(SuitType::k_heavy);
+    original.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    loadoutToConfig(config, 4, "Round Trip", original);
+    EXPECT_EQ(config.loadout_4_grenade_chassis, "mine");
+    EXPECT_EQ(config.loadout_4_grenade_payload, "kinetic");
+    Loadout const round = loadoutFromConfig(config, 4);
+    EXPECT_EQ(round.grenade.chassis, GrenadeChassis::k_mine);
+    EXPECT_EQ(round.grenade.payload, GrenadePayload::k_kinetic);
 }
 
 // --- loadoutName ---

@@ -121,6 +121,21 @@ TEST(SuitNameTest, ReturnsDistinctNamesForEachSuit) {
     EXPECT_EQ(HeavySuit::name(), "Heavy");
 }
 
+// --- grenadeCountForSuit: CSV "#grenades" 3/4/5, mirrored by each suit's own
+// grenadeCount(). ---
+
+TEST(GrenadeCountForSuitTest, MatchesTheCsvsThreeFourFive) {
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_light), 3);
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_medium), 4);
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_heavy), 5);
+}
+
+TEST(GrenadeCountForSuitTest, AgreesWithEachConcreteSuitsOwnGrenadeCount) {
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_light), LightSuit::grenadeCount());
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_medium), MediumSuit::grenadeCount());
+    EXPECT_EQ(grenadeCountForSuit(SuitType::k_heavy), HeavySuit::grenadeCount());
+}
+
 // --- PhysicsEntity's shared formula (entity.hpp) -- implemented once,
 // in terms of airDragCoeff(), not per-suit. ---
 
