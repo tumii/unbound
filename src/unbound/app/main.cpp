@@ -46,6 +46,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -137,6 +138,58 @@ constexpr unbound::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
     return nullptr;
 }
 
+// The `hud` domain's 64 lines, off the loaded config -- what unbound::parseHudLayout parses into
+// the active HudLayout (both at startup and on every live re-read of the active hud file).
+[[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(unbound::GameConfig const& config) {
+    return {
+        config.hud_element_1,  config.hud_element_2,  config.hud_element_3,  config.hud_element_4,
+        config.hud_element_5,  config.hud_element_6,  config.hud_element_7,  config.hud_element_8,
+        config.hud_element_9,  config.hud_element_10, config.hud_element_11, config.hud_element_12,
+        config.hud_element_13, config.hud_element_14, config.hud_element_15, config.hud_element_16,
+        config.hud_element_17, config.hud_element_18, config.hud_element_19, config.hud_element_20,
+        config.hud_element_21, config.hud_element_22, config.hud_element_23, config.hud_element_24,
+        config.hud_element_25, config.hud_element_26, config.hud_element_27, config.hud_element_28,
+        config.hud_element_29, config.hud_element_30, config.hud_element_31, config.hud_element_32,
+        config.hud_element_33, config.hud_element_34, config.hud_element_35, config.hud_element_36,
+        config.hud_element_37, config.hud_element_38, config.hud_element_39, config.hud_element_40,
+        config.hud_element_41, config.hud_element_42, config.hud_element_43, config.hud_element_44,
+        config.hud_element_45, config.hud_element_46, config.hud_element_47, config.hud_element_48,
+        config.hud_element_49, config.hud_element_50, config.hud_element_51, config.hud_element_52,
+        config.hud_element_53, config.hud_element_54, config.hud_element_55, config.hud_element_56,
+        config.hud_element_57, config.hud_element_58, config.hud_element_59, config.hud_element_60,
+        config.hud_element_61, config.hud_element_62, config.hud_element_63, config.hud_element_64,
+    };
+}
+
+// Prints one line per HudParseError to the log (main.cpp's usual [config]-style note) -- a broken
+// hud_element_N line never blanks the HUD (the caller keeps the last good HudLayout), it just
+// stays reported here.
+void logHudLayoutErrors(std::vector<unbound::render::HudParseError> const& errors) {
+    for (unbound::render::HudParseError const& error : errors) {
+        std::printf("[hud] line %zu: %s\n", error.line_index + 1, error.message.c_str());
+    }
+}
+
+// This frame's HudKeyLevels (render/view_state.hpp) off the sampled ActionLevels, for the
+// `keymap` HUD element -- render:api may not depend on `input`, so this is the one place the two
+// vocabularies cross.
+[[nodiscard]] unbound::HudKeyLevels hudKeyLevelsFromActionLevels(
+    unbound::ActionLevels const& levels) {
+    auto const at = [&](unbound::InputAction action) {
+        return levels[static_cast<std::size_t>(action)];
+    };
+    unbound::HudKeyLevels keys;
+    keys.move_left = at(unbound::InputAction::k_move_left);
+    keys.move_right = at(unbound::InputAction::k_move_right);
+    keys.move_forward = at(unbound::InputAction::k_move_forward);
+    keys.move_back = at(unbound::InputAction::k_move_back);
+    keys.jump = at(unbound::InputAction::k_jump);
+    keys.ski = at(unbound::InputAction::k_ski);
+    keys.jet = at(unbound::InputAction::k_jet);
+    keys.attach = at(unbound::InputAction::k_attach);
+    return keys;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -208,6 +261,12 @@ int main(int argc, char** argv) {
         std::printf("[config] %s\n", warning.c_str());
     }
     std::printf("[config] playing as '%s'\n", config.player_name.c_str());
+    // The active HUD layout (render/hud_layout.hpp), parsed once here and kept up to date by the
+    // live file-poll below (main loop) and by the in-game HUD tab's edits; a broken line is
+    // reported and the LAST GOOD layout stays in place rather than blanking the HUD.
+    unbound::render::HudLayout hud_layout =
+        unbound::render::parseHudLayout(hudLinesFromConfig(config));
+    logHudLayoutErrors(hud_layout.errors);
     int const window_width = config.window_width;
     int const window_height = config.window_height;
     std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
@@ -1797,17 +1856,27 @@ int main(int argc, char** argv) {
                                               unbound::render::k_chat_line_fade_s;
                 return static_cast<float>(std::clamp(fade, 0.0, 1.0));
             };
+            // The chat window's rect comes from the layout's first ENABLED `chat` element -- none
+            // (missing or every one disabled) hides chat entirely, same as any other element type.
+            unbound::render::HudElement const* chat_element = nullptr;
+            for (unbound::render::HudElement const& element : hud_layout.elements) {
+                if (element.enabled && element.type == unbound::render::HudElementType::k_chat) {
+                    chat_element = &element;
+                    break;
+                }
+            }
             bool const any_visible =
-                chat_input_open ||
-                std::any_of(chat_lines.begin(), chat_lines.end(),
-                            [&](unbound::ChatLineTag const& l) { return line_alpha(l) > 0.0f; });
+                chat_element != nullptr &&
+                (chat_input_open ||
+                 std::any_of(chat_lines.begin(), chat_lines.end(),
+                             [&](unbound::ChatLineTag const& l) { return line_alpha(l) > 0.0f; }));
             if (any_visible) {
-                float const chat_top_y = unbound::render::k_hud_corner_margin_px +
-                                         2.0f * ImGui::GetTextLineHeightWithSpacing();
-                ImGui::SetNextWindowPos(ImVec2(unbound::render::k_hud_corner_margin_px, chat_top_y),
-                                        ImGuiCond_Always, ImVec2(0.0f, 0.0f));
-                ImGui::SetNextWindowSize(ImVec2(unbound::render::k_chat_panel_width_px, 0.0f),
-                                         ImGuiCond_Always);
+                ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+                unbound::render::HudRect const chat_rect = unbound::render::resolveHudRect(
+                    *chat_element, display_size.x, display_size.y, 0.0f, 0.0f);
+                ImGui::SetNextWindowPos(ImVec2(chat_rect.x, chat_rect.y), ImGuiCond_Always,
+                                        ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(ImVec2(chat_rect.w, 0.0f), ImGuiCond_Always);
                 ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
                 ImGui::Begin("Chat", nullptr,
                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
@@ -2117,6 +2186,8 @@ int main(int argc, char** argv) {
         hud_state.timing = timing;
         hud_state.projectile_count = static_cast<int>(projectiles.size());
         hud_state.ping = ping_buffer.read();
+        hud_state.layout = &hud_layout;
+        hud_state.keys = hudKeyLevelsFromActionLevels(levels);
 
         // --- Build the SDL-free per-frame scene the backend turns into pixels.
         unbound::FrameScene scene;

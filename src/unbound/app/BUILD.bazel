@@ -347,6 +347,7 @@ cc_binary(
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_common",
+        "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",

@@ -18,22 +18,6 @@
 
 namespace unbound::render {
 
-void drawCrosshair(int viewport_w, int viewport_h) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    float const cx = static_cast<float>(viewport_w) * 0.5f;
-    float const cy = static_cast<float>(viewport_h) * 0.5f;
-    float const inner = k_crosshair_gap_px;
-    float const outer = k_crosshair_gap_px + k_crosshair_arm_px;
-    draw_list->AddLine(ImVec2(cx - outer, cy), ImVec2(cx - inner, cy), k_crosshair_color,
-                       k_crosshair_thickness_px);
-    draw_list->AddLine(ImVec2(cx + inner, cy), ImVec2(cx + outer, cy), k_crosshair_color,
-                       k_crosshair_thickness_px);
-    draw_list->AddLine(ImVec2(cx, cy - outer), ImVec2(cx, cy - inner), k_crosshair_color,
-                       k_crosshair_thickness_px);
-    draw_list->AddLine(ImVec2(cx, cy + inner), ImVec2(cx, cy + outer), k_crosshair_color,
-                       k_crosshair_thickness_px);
-}
-
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);

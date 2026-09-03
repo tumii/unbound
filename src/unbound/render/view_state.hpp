@@ -4,6 +4,7 @@
 #include <string>
 
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
@@ -46,6 +47,22 @@ struct NetworkPing {
     double rtt_ms = 0.0;
 };
 
+// The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up as
+// keycaps: elemental movement, jump, ski, jet, attach. A render:api-owned mirror of
+// input/keymap.hpp's ActionLevels/InputAction -- render:api may not depend on `input` (see
+// docs/MAP.md's dependency direction; HudState lives here, not in an upstream package) -- filled
+// by the app each frame from the same ActionLevels sampleActions() already produces.
+struct HudKeyLevels {
+    bool move_left = false;
+    bool move_right = false;
+    bool move_forward = false;
+    bool move_back = false;
+    bool jump = false;
+    bool ski = false;
+    bool jet = false;
+    bool attach = false;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -67,6 +84,13 @@ struct HudState {
     PhysicsTickTiming timing;
     int projectile_count = 0;
     NetworkPing ping;
+    // The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the active
+    // `hud` config file about once a second by main.cpp; nullptr draws nothing (drawHudLayout is a
+    // no-op). Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
+    // at least as long as this frame's drawFrame call.
+    render::HudLayout const* layout = nullptr;
+    // This frame's action levels, for the `keymap` element.
+    HudKeyLevels keys;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

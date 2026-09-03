@@ -6,13 +6,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
@@ -174,25 +177,211 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
     ImGui::End();
 }
 
-void drawPingOverlay(HudState const& hud_state) {
-    char text[16];
-    if (hud_state.ping.available) {
-        // Fixed 3-digit width, clamped, so the corner text never reflows.
-        double const clamped_ms = std::clamp(hud_state.ping.rtt_ms, 0.0, 999.0);
-        std::snprintf(text, sizeof(text), "%3.0f ms", clamped_ms);
-    } else {
-        std::snprintf(text, sizeof(text), "--- ms");
-    }
-    ImGui::GetForegroundDrawList()->AddText(
-        ImVec2(render::k_hud_corner_margin_px, render::k_hud_corner_margin_px),
-        IM_COL32(255, 255, 255, 255), text);
+namespace {
+
+ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
+
+ImVec2 calcTextSizeAt(char const* text, float font_px) {
+    return ImGui::GetFont()->CalcTextSizeA(font_px, 1.0e9f, 0.0f, text);
 }
 
-void drawFpsOverlay(HudState const& hud_state) {
+void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text, float font_px) {
+    draw_list->AddText(ImGui::GetFont(), font_px, pos, color, text);
+}
+
+// The extent every content-sized element type (render/hud_layout.hpp: fps, ping, text -- line and
+// circle are positioned by their own from/to/radius tokens relative to the anchor, not by a
+// bounding box) needs before resolveHudRect can place it; 0,0 for every other type (resolveHudRect
+// then uses the element's own `size=` instead).
+ImVec2 contentSizeFor(render::HudElement const& e) {
+    switch (e.type) {
+        case render::HudElementType::k_fps:
+            return calcTextSizeAt("999 fps", e.font_px);
+        case render::HudElementType::k_ping:
+            return calcTextSizeAt("999 ms", e.font_px);
+        case render::HudElementType::k_text:
+            return calcTextSizeAt(e.text.c_str(), e.font_px);
+        default:
+            return ImVec2(0.0f, 0.0f);
+    }
+}
+
+void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fraction,
+                  ImU32 fill_color, bool horizontal, bool box) {
+    ImVec2 const end(origin.x + size.x, origin.y + size.y);
+    draw_list->AddRectFilled(origin, end, IM_COL32(40, 40, 40, 200));
+    if (horizontal) {
+        draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x * fraction, end.y), fill_color);
+    } else {
+        draw_list->AddRectFilled(ImVec2(origin.x, end.y - size.y * fraction), end, fill_color);
+    }
+    if (box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
+}
+
+// The arm's fill fraction: while charging (arm_charge_ns > 0) it climbs toward k_arm_spinup_ns;
+// once launched it instead drains arm_cooldown_remaining like a slot's reload bar.
+float armFillFraction(PlayerState const& snap) {
+    std::int64_t const arm_charge = toNanos(snap.arm_charge_ns);
+    if (arm_charge > 0) {
+        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
+        return spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
+    }
+    std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+    std::int64_t const remaining = toNanos(snap.arm_cooldown_remaining);
+    return cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
+                        : 1.0f;
+}
+
+ImU32 naturalBarColor(std::string const& stat) {
+    if (stat == "shield") return IM_COL32(120, 220, 255, 255);
+    if (stat == "energy") return IM_COL32(40, 150, 255, 255);
+    if (stat == "speed") return IM_COL32(80, 180, 255, 255);
+    if (stat == "arm") return weaponHudColor(WeaponType::k_arm_throw);
+    return IM_COL32(50, 230, 90, 255);  // "health" (PlayerState::armor) and any unrecognised stat
+}
+
+void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rect,
+                           render::HudElement const& e) {
+    if (!hud_state.has_player_state) return;
+    PlayerState const& snap = hud_state.snapshot;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    struct Row {
+        char const* label;
+        std::int32_t value;
+        std::int32_t max_value;
+        ImU32 color;
+    };
+    std::array<Row, 3> const rows{{
+        {"Shield", snap.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255)},
+        {"Armor", snap.armor, armorMaxForSuitType(snap.suit_type), IM_COL32(50, 230, 90, 255)},
+        {"Energy", snap.energy, energyMaxForSuitType(snap.suit_type), IM_COL32(40, 150, 255, 255)},
+    }};
+    constexpr float k_row_gap = 4.0f;
+    float const bar_h = (rect.h - k_row_gap * static_cast<float>(rows.size() - 1)) /
+                        static_cast<float>(rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        ImVec2 const origin(rect.x, rect.y + static_cast<float>(i) * (bar_h + k_row_gap));
+        float const fraction = rows[i].max_value > 0 ? static_cast<float>(rows[i].value) /
+                                                           static_cast<float>(rows[i].max_value)
+                                                     : 0.0f;
+        if (e.label) {
+            char value_text[32];
+            std::snprintf(value_text, sizeof(value_text), "%s %d/%d", rows[i].label, rows[i].value,
+                          rows[i].max_value);
+            addTextAt(draw_list, ImVec2(origin.x, origin.y), IM_COL32(255, 255, 255, 255),
+                      value_text, 12.0f);
+        }
+        drawBarShape(draw_list, origin, ImVec2(rect.w, bar_h), fraction, rows[i].color,
+                     e.horizontal, e.box);
+    }
+}
+
+void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
+                    render::HudElement const& e) {
+    if (!hud_state.has_player_state) return;
+    PlayerState const& snap = hud_state.snapshot;
+    float fraction = 0.0f;
+    if (e.stat == "health") {
+        std::int32_t const max_value = armorMaxForSuitType(snap.suit_type);
+        fraction =
+            max_value > 0 ? static_cast<float>(snap.armor) / static_cast<float>(max_value) : 0.0f;
+    } else if (e.stat == "shield") {
+        fraction = static_cast<float>(snap.shield) / static_cast<float>(k_shield_max_hitpoints);
+    } else if (e.stat == "energy") {
+        std::int32_t const max_value = energyMaxForSuitType(snap.suit_type);
+        fraction =
+            max_value > 0 ? static_cast<float>(snap.energy) / static_cast<float>(max_value) : 0.0f;
+    } else if (e.stat == "speed") {
+        double const vx = static_cast<double>(snap.velocity.x.numerical_value_in(mm / s));
+        double const vy = static_cast<double>(snap.velocity.y.numerical_value_in(mm / s));
+        double const vz = static_cast<double>(snap.velocity.z.numerical_value_in(mm / s));
+        double const speed_kph = std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0 * 3.6;
+        constexpr double k_speed_bar_max_kph = 360.0;
+        fraction = static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
+    } else if (e.stat == "arm") {
+        fraction = armFillFraction(snap);
+    }
+    ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
+                                                                        : naturalBarColor(e.stat);
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    if (e.label) {
+        addTextAt(draw_list, ImVec2(rect.x, rect.y - 14.0f), IM_COL32(255, 255, 255, 255),
+                  e.stat.c_str(), 12.0f);
+    }
+    drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
+                 e.horizontal, e.box);
+}
+
+void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
+                        render::HudElement const& e) {
+    if (!hud_state.has_player_state) return;
+    PlayerState const& snap = hud_state.snapshot;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+
+    std::array<std::uint8_t, k_inventory_slot_count> occupied_slots{};
+    std::size_t occupied_count = 0;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (snap.weapons[i] != WeaponType::k_none) {
+            occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
+        }
+    }
+    std::size_t const row_count = occupied_count + 1;  // every occupied slot, + the fixed arm row
+    float const row_h = rect.h / static_cast<float>(row_count);
+    constexpr float k_bar_h = 12.0f;
+
+    // `key_hint` is the 1-based inventory slot number (-1 = no hint, the arm row): the actual key
+    // bound to a slot lives in GameConfig/app, which HudState (render:api) may not depend on, so
+    // `keys=1` shows the slot NUMBER rather than the bound key's name.
+    auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
+                              float fill_fraction, ImU32 bar_color, int key_hint) {
+        float const row_top = rect.y + static_cast<float>(row_index) * row_h;
+        char label[48];
+        if (e.keys && key_hint >= 0) {
+            std::snprintf(label, sizeof(label), "%d %.*s", key_hint, static_cast<int>(name.size()),
+                          name.data());
+        } else {
+            std::snprintf(label, sizeof(label), "%.*s", static_cast<int>(name.size()), name.data());
+        }
+        ImVec2 const label_size = calcTextSizeAt(label, 13.0f);
+        addTextAt(draw_list, ImVec2(rect.x + rect.w - label_size.x, row_top),
+                  is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255), label,
+                  13.0f);
+        ImVec2 const bar_origin(rect.x, row_top + label_size.y + 2.0f);
+        ImVec2 const bar_end(rect.x + rect.w, bar_origin.y + k_bar_h);
+        draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
+        draw_list->AddRectFilled(
+            bar_origin, ImVec2(bar_origin.x + rect.w * fill_fraction, bar_end.y), bar_color);
+        if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+        if (is_active) {
+            draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
+                               ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f), bar_color, 0.0f, 0,
+                               2.0f);
+        }
+    };
+
+    for (std::size_t i = 0; i < occupied_count; ++i) {
+        std::uint8_t const slot = occupied_slots[i];
+        WeaponType const weapon_type = snap.weapons[slot];
+        bool const is_active = slot == snap.current_slot;
+        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
+        std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[slot]);
+        float const reload_fraction =
+            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
+                         : 1.0f;
+        draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
+                 weaponHudColor(weapon_type), static_cast<int>(slot) + 1);
+    }
+    draw_row(occupied_count, armItemName(snap.arm_item), false, armFillFraction(snap),
+             weaponHudColor(WeaponType::k_arm_throw), -1);
+}
+
+void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
+                    render::HudElement const& e) {
     char text[16];
     std::snprintf(text, sizeof(text), "%3.0f fps", std::clamp(hud_state.fps, 0.0, 999.0));
-    // Green/white while hitting the cap; yellow once below 95% of it, red once
-    // below half -- the -5% band keeps a vsync-jitter frame from flickering it.
+    // Green/white while hitting the cap; yellow once below 95% of it, red once below half -- the
+    // -5% band keeps a vsync-jitter frame from flickering it. This dynamic warning color always
+    // overrides the element's `color` token: the readout's whole point is the color signal.
     ImU32 color = IM_COL32(255, 255, 255, 255);
     if (hud_state.max_fps > 0.0) {
         double const frac = hud_state.fps / hud_state.max_fps;
@@ -202,247 +391,161 @@ void drawFpsOverlay(HudState const& hud_state) {
             color = IM_COL32(240, 210, 60, 255);
         }
     }
-    float const y = render::k_hud_corner_margin_px + ImGui::GetTextLineHeightWithSpacing();
-    ImGui::GetForegroundDrawList()->AddText(ImVec2(render::k_hud_corner_margin_px, y), color, text);
+    addTextAt(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), color, text, e.font_px);
 }
 
-void drawStatusBars(HudState const& hud_state, int window_width, int window_height) {
-    if (!hud_state.has_player_state) return;
-    (void)window_width;
-    PlayerState const& snapshot = hud_state.snapshot;
-
-    // Bottom-left pivot overlay (same approach as the Speed gauge), not a
-    // hand-computed content height -- see drawWeaponHud's comment for why
-    // that estimate is fragile. Three stacked bars (shield/armor/energy),
-    // each with its value right-aligned *inside* the bar.
-    constexpr float k_status_bar_width = 220.0f;
-    constexpr float k_status_bar_height = 18.0f;
-    constexpr float k_status_bar_spacing = 6.0f;
-    constexpr float k_status_margin = 24.0f;
-    constexpr float k_status_value_padding = 6.0f;
-    ImGui::SetNextWindowPos(
-        ImVec2(k_status_margin, static_cast<float>(window_height) - k_status_margin),
-        ImGuiCond_Always, ImVec2(0.0f, 1.0f));  // pivot: bottom-left corner
-    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("Status", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
-    ImDrawList* status_draw_list = ImGui::GetWindowDrawList();
-
-    auto const draw_bar = [&](char const* title, std::int32_t value, std::int32_t max_value,
-                              ImU32 fill_color) {
-        ImGui::Text("%s", title);
-        ImVec2 const origin = ImGui::GetCursorScreenPos();
-        ImVec2 const end{origin.x + k_status_bar_width, origin.y + k_status_bar_height};
-        float const fraction =
-            max_value > 0 ? static_cast<float>(value) / static_cast<float>(max_value) : 0.0f;
-        status_draw_list->AddRectFilled(origin, end, IM_COL32(40, 40, 40, 200));
-        status_draw_list->AddRectFilled(
-            origin, ImVec2(origin.x + k_status_bar_width * fraction, end.y), fill_color);
-        status_draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
-
-        char value_text[32];
-        std::snprintf(value_text, sizeof(value_text), "%d / %d", value, max_value);
-        ImVec2 const value_size = ImGui::CalcTextSize(value_text);
-        ImVec2 const value_pos{end.x - value_size.x - k_status_value_padding,
-                               origin.y + (k_status_bar_height - value_size.y) * 0.5f};
-        status_draw_list->AddText(value_pos, IM_COL32(255, 255, 255, 255), value_text);
-
-        ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_height));
-    };
-
-    // Shield is a true global (k_shield_max_hitpoints, constants.hpp),
-    // not suit-dependent the way armor/energy are -- so no
-    // shieldMaxForSuitType lookup is needed here.
-    draw_bar("Shield", snapshot.shield, k_shield_max_hitpoints, IM_COL32(120, 220, 255, 255));
-    ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_spacing));
-    draw_bar("Armor", snapshot.armor, armorMaxForSuitType(snapshot.suit_type),
-             IM_COL32(50, 230, 90, 255));
-    ImGui::Dummy(ImVec2(k_status_bar_width, k_status_bar_spacing));
-    draw_bar("Energy", snapshot.energy, energyMaxForSuitType(snapshot.suit_type),
-             IM_COL32(40, 150, 255, 255));
-
-    ImGui::End();
-    ImGui::PopStyleVar();
-}
-
-void drawSpeedGauge(HudState const& hud_state, int window_width, int window_height) {
-    if (!hud_state.has_player_state) return;
-    PlayerState const& snapshot = hud_state.snapshot;
-    double const vx = static_cast<double>(snapshot.velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(snapshot.velocity.y.numerical_value_in(mm / s));
-    double const vz = static_cast<double>(snapshot.velocity.z.numerical_value_in(mm / s));
-    double const speed_m_s = std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0;
-
-    // Fixed-position overlay (not a free-floating debug window): pinned to
-    // the right edge via a pivot, vertically centered, no title bar/border/
-    // resize/move, so it reads as part of the HUD. The "Speed" label is
-    // wider than the (narrow, 28px) bar, so both are right-aligned within
-    // the auto-sized window -- their right edges coincide.
-    constexpr float k_speed_bar_width = 28.0f;
-    constexpr float k_speed_bar_height = 200.0f;
-    constexpr float k_speed_bar_margin_right = 24.0f;
-    constexpr char k_speed_label[] = "Speed";
-    constexpr float k_speed_value_bottom_padding = 4.0f;
-    ImVec2 const label_size = ImGui::CalcTextSize(k_speed_label);
-    float const content_width = std::max(label_size.x, k_speed_bar_width);
-
-    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_speed_bar_margin_right,
-                                   static_cast<float>(window_height) * 0.5f),
-                            ImGuiCond_Always,
-                            ImVec2(1.0f, 0.5f));  // pivot: right edge, vertically centered
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    // NoBackground: the gauge draws its own bar background via the draw
-    // list below, so the window itself needs no fill -- just the label +
-    // bar readable straight over the 3D view.
-    ImGui::Begin("Speed", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
-                     ImGuiWindowFlags_NoBackground);
-    float const content_start_x = ImGui::GetCursorPosX();
-
-    ImGui::SetCursorPosX(content_start_x + content_width - label_size.x);
-    ImGui::Text("%s", k_speed_label);
-
-    // The bar's fill fraction is scaled in kph (max 360); the value
-    // drawn inside it is also kph, as an integer (no decimal point).
-    constexpr double k_speed_bar_max_kph = 360.0;
-    double const speed_kph = speed_m_s * 3.6;
-    float const speed_fraction =
-        static_cast<float>(std::clamp(speed_kph / k_speed_bar_max_kph, 0.0, 1.0));
-
-    ImGui::SetCursorPosX(content_start_x + content_width - k_speed_bar_width);
-    ImVec2 const bar_origin = ImGui::GetCursorScreenPos();
-    ImVec2 const bar_end{bar_origin.x + k_speed_bar_width, bar_origin.y + k_speed_bar_height};
-    ImDrawList* speed_draw_list = ImGui::GetWindowDrawList();
-    speed_draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
-    float const fill_height = k_speed_bar_height * speed_fraction;
-    speed_draw_list->AddRectFilled(ImVec2(bar_origin.x, bar_end.y - fill_height), bar_end,
-                                   IM_COL32(80, 180, 255, 255));
-    speed_draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
-
-    char value_text[16];
-    std::snprintf(value_text, sizeof(value_text), "%d", static_cast<int>(std::llround(speed_kph)));
-    ImVec2 const value_size = ImGui::CalcTextSize(value_text);
-    ImVec2 const value_pos{bar_origin.x + (k_speed_bar_width - value_size.x) * 0.5f,
-                           bar_end.y - value_size.y - k_speed_value_bottom_padding};
-    speed_draw_list->AddText(value_pos, IM_COL32(255, 255, 255, 255), value_text);
-
-    ImGui::Dummy(ImVec2(k_speed_bar_width, k_speed_bar_height));
-    ImGui::End();
-    ImGui::PopStyleVar();
-}
-
-void drawWeaponHud(HudState const& hud_state, int window_width, int window_height) {
-    if (!hud_state.has_player_state) return;
-    PlayerState const& snapshot = hud_state.snapshot;
-
-    // The rows to draw: every occupied inventory slot, in slot order -- what's actually equipped
-    // reads from the player's own state (the one source of truth), never a suit-capacity guess.
-    std::array<std::uint8_t, k_inventory_slot_count> occupied_slots{};
-    std::size_t occupied_count = 0;
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (snapshot.weapons[i] != WeaponType::k_none) {
-            occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
-        }
-    }
-
-    // Bottom-right overlay: one row per occupied inventory slot, each showing its name
-    // (right-aligned) above a horizontal reload bar that fills from empty (just fired) to full
-    // (ready), plus one fixed extra row for the arm (never a selectable slot, so it is drawn
-    // after every occupied slot rather than folded into occupied_slots above). The equipped
-    // slot's row gets a highlighted border and a brighter name; the arm row never does.
-    constexpr float k_weapon_hud_width = 200.0f;
-    constexpr float k_weapon_hud_bar_height = 12.0f;
-    constexpr float k_weapon_hud_row_spacing = 6.0f;
-    constexpr float k_weapon_hud_margin = 24.0f;
-    // Anchored via a pivot from the bottom-right corner (like Status's
-    // bottom-left pivot), not a hand-computed content height -- a height
-    // estimate would need to replicate ImGui's own per-item trailing
-    // spacing exactly. AlwaysAutoResize handles the row count varying with
-    // the equipped loadout (however many slots are occupied).
-    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_weapon_hud_margin,
-                                   static_cast<float>(window_height) - k_weapon_hud_margin),
-                            ImGuiCond_Always, ImVec2(1.0f, 1.0f));  // pivot: bottom-right corner
-    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("WeaponHud", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
-    ImDrawList* weapon_hud_draw_list = ImGui::GetWindowDrawList();
-
-    // One row: name (right-aligned) above a reload bar filled to `fill_fraction` in `bar_color`,
-    // an outlined border around the whole row when `is_active`. Shared by the occupied inventory
-    // slots and the fixed arm row below, which never passes is_active = true.
-    auto const draw_weapon_row = [&](std::string_view name, bool is_active, float fill_fraction,
-                                     ImU32 bar_color) {
-        ImVec2 const row_top_left = ImGui::GetCursorScreenPos();
-        float const name_width = ImGui::CalcTextSize(name.data(), name.data() + name.size()).x;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + k_weapon_hud_width - name_width);
-        ImGui::TextColored(
-            is_active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : ImVec4(0.65f, 0.65f, 0.65f, 1.0f), "%.*s",
-            static_cast<int>(name.size()), name.data());
-
-        ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
-        ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
-                                    weapon_bar_origin.y + k_weapon_hud_bar_height};
-        weapon_hud_draw_list->AddRectFilled(weapon_bar_origin, weapon_bar_end,
-                                            IM_COL32(40, 40, 40, 200));
-        weapon_hud_draw_list->AddRectFilled(
-            weapon_bar_origin,
-            ImVec2(weapon_bar_origin.x + k_weapon_hud_width * fill_fraction, weapon_bar_end.y),
-            bar_color);
-        weapon_hud_draw_list->AddRect(weapon_bar_origin, weapon_bar_end,
-                                      IM_COL32(200, 200, 200, 255));
-        ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_bar_height));
-
-        if (is_active) {
-            ImVec2 const highlight_min{row_top_left.x - 4.0f, row_top_left.y - 3.0f};
-            ImVec2 const highlight_max{weapon_bar_end.x + 4.0f, weapon_bar_end.y + 3.0f};
-            weapon_hud_draw_list->AddRect(highlight_min, highlight_max, bar_color, 0.0f, 0, 2.0f);
-        }
-    };
-
-    for (std::size_t i = 0; i < occupied_count; ++i) {
-        std::uint8_t const slot = occupied_slots[i];
-        WeaponType const weapon_type = snapshot.weapons[slot];
-        bool const is_active = slot == snapshot.current_slot;
-        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
-        std::int64_t const remaining = toNanos(snapshot.slot_cooldown_remaining[slot]);
-        float const reload_fraction =
-            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                         : 1.0f;
-        draw_weapon_row(weaponName(weapon_type), is_active, reload_fraction,
-                        weaponHudColor(weapon_type));
-        ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_row_spacing));
-    }
-
-    // The arm: a fixed extra row after every occupied slot, never selectable (no highlight, no
-    // key). While charging (arm_charge_ns > 0) the bar fills with charge progress toward
-    // k_arm_spinup_ns; once launched (arm_charge_ns back at 0) it instead drains
-    // arm_cooldown_remaining like a slot's reload bar, reading ready once both are 0.
-    float arm_fill_fraction;
-    std::int64_t const arm_charge = toNanos(snapshot.arm_charge_ns);
-    if (arm_charge > 0) {
-        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
-        arm_fill_fraction =
-            spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
+void drawPingElement(HudState const& hud_state, render::HudRect const& rect,
+                     render::HudElement const& e) {
+    char text[16];
+    if (hud_state.ping.available) {
+        double const clamped_ms = std::clamp(hud_state.ping.rtt_ms, 0.0, 999.0);
+        std::snprintf(text, sizeof(text), "%3.0f ms", clamped_ms);
     } else {
-        std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
-        std::int64_t const remaining = toNanos(snapshot.arm_cooldown_remaining);
-        arm_fill_fraction =
-            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                         : 1.0f;
+        std::snprintf(text, sizeof(text), "--- ms");
     }
-    draw_weapon_row(armItemName(snapshot.arm_item), false, arm_fill_fraction,
-                    weaponHudColor(WeaponType::k_arm_throw));
+    addTextAt(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), colorU32(e.color), text,
+              e.font_px);
+}
 
-    ImGui::End();
-    ImGui::PopStyleVar();
+void drawTextElement(render::HudRect const& rect, render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    if (e.bg.a != 0) {
+        draw_list->AddRectFilled(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h),
+                                 colorU32(e.bg));
+    }
+    addTextAt(draw_list, ImVec2(rect.x, rect.y), colorU32(e.color), e.text.c_str(), e.font_px);
+}
+
+void drawLineElement(render::HudRect const& rect, render::HudElement const& e) {
+    ImGui::GetForegroundDrawList()->AddLine(ImVec2(rect.x + e.from_x, rect.y + e.from_y),
+                                            ImVec2(rect.x + e.to_x, rect.y + e.to_y),
+                                            colorU32(e.color), e.thickness_px);
+}
+
+void drawCircleElement(render::HudRect const& rect, render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const center(rect.x, rect.y);
+    if (e.fill.a != 0) draw_list->AddCircleFilled(center, e.radius_px, colorU32(e.fill));
+    draw_list->AddCircle(center, e.radius_px, colorU32(e.color), 0, e.border_px);
+}
+
+void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
+                       HudKeyLevels const& keys) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    struct Key {
+        char const* label;
+        bool lit;
+    };
+    std::array<Key, 8> const keycaps{{
+        {"W", keys.move_forward},
+        {"A", keys.move_left},
+        {"S", keys.move_back},
+        {"D", keys.move_right},
+        {"JUMP", keys.jump},
+        {"SKI", keys.ski},
+        {"JET", keys.jet},
+        {"ATT", keys.attach},
+    }};
+    constexpr int k_cols = 4;
+    float const cell_w = rect.w / static_cast<float>(k_cols);
+    float const cell_h = rect.h / 2.0f;
+    constexpr float k_cell_gap = 2.0f;
+    for (std::size_t i = 0; i < keycaps.size(); ++i) {
+        int const col = static_cast<int>(i) % k_cols;
+        int const row = static_cast<int>(i) / k_cols;
+        ImVec2 const origin(rect.x + static_cast<float>(col) * cell_w,
+                            rect.y + static_cast<float>(row) * cell_h);
+        ImVec2 const end(origin.x + cell_w - k_cell_gap, origin.y + cell_h - k_cell_gap);
+        ImU32 const fill = keycaps[i].lit ? colorU32(e.color) : IM_COL32(40, 40, 40, 200);
+        draw_list->AddRectFilled(origin, end, fill);
+        if (e.box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
+        ImVec2 const label_size = calcTextSizeAt(keycaps[i].label, 12.0f);
+        addTextAt(draw_list,
+                  ImVec2(origin.x + (end.x - origin.x - label_size.x) * 0.5f,
+                         origin.y + (end.y - origin.y - label_size.y) * 0.5f),
+                  keycaps[i].lit ? IM_COL32(10, 10, 10, 255) : IM_COL32(200, 200, 200, 255),
+                  keycaps[i].label, 12.0f);
+    }
+}
+
+// A camera-independent, fixed orthographic front view (x = screen right, z = screen up, y/depth
+// dropped) of the same acceleration breakdown the F3 "force widget" draws camera-relative
+// (render/hud_overlays_3d.cpp's drawDebugForceWidget3d, renderer.cpp's drawDebugVectors): this
+// element is a NEW, backend-agnostic layout element (drawn by both backends from one shared
+// drawer), not a replacement for that existing per-backend F3 overlay, which stays as it is.
+void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& rect,
+                             render::HudElement const& e) {
+    if (!hud_state.has_player_state) return;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    ImU32 const bg = e.bg.a != 0 ? colorU32(e.bg) : IM_COL32(15, 15, 20, 160);
+    draw_list->AddRectFilled(box_min, box_max, bg);
+    if (e.box) draw_list->AddRect(box_min, box_max, IM_COL32(90, 90, 100, 255));
+    ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
+    constexpr double k_px_per_m_per_s2 = 12.0;
+    PlayerDebugInfo const& debug = hud_state.snapshot.debug;
+    auto const arrow_for = [&](Vec3d const& accel, ImU32 color) {
+        double const screen_dx = accel.x / 1000.0;
+        double const screen_dy = -accel.z / 1000.0;
+        ImVec2 const to(center.x + static_cast<float>(screen_dx * k_px_per_m_per_s2),
+                        center.y + static_cast<float>(screen_dy * k_px_per_m_per_s2));
+        draw_list->AddLine(center, to, color, 2.0f);
+    };
+    arrow_for(debug.gravity_accel, IM_COL32(255, 80, 80, 255));
+    arrow_for(debug.movement_accel, IM_COL32(255, 180, 60, 255));
+    arrow_for(debug.air_drag_accel, IM_COL32(100, 160, 255, 255));
+    arrow_for(debug.thrust_accel, IM_COL32(80, 255, 120, 255));
+    arrow_for(debug.net_accel, IM_COL32(255, 255, 255, 255));
+}
+
+}  // namespace
+
+void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+    if (hud_state.layout == nullptr) return;
+    float const viewport_w = static_cast<float>(window_width);
+    float const viewport_h = static_cast<float>(window_height);
+    for (render::HudElement const& element : hud_state.layout->elements) {
+        if (!element.enabled) continue;
+        if (element.type == render::HudElementType::k_chat) continue;
+        ImVec2 const content = contentSizeFor(element);
+        render::HudRect const rect =
+            resolveHudRect(element, viewport_w, viewport_h, content.x, content.y);
+        switch (element.type) {
+            case render::HudElementType::k_status_bars:
+                drawStatusBarsElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_bar:
+                drawBarElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_weapons:
+                drawWeaponsElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_fps:
+                drawFpsElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_ping:
+                drawPingElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_debug_vectors:
+                drawDebugVectorsElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_text:
+                drawTextElement(rect, element);
+                break;
+            case render::HudElementType::k_line:
+                drawLineElement(rect, element);
+                break;
+            case render::HudElementType::k_circle:
+                drawCircleElement(rect, element);
+                break;
+            case render::HudElementType::k_keymap:
+                drawKeymapElement(rect, element, hud_state.keys);
+                break;
+            case render::HudElementType::k_chat:
+                break;
+        }
+    }
 }
 
 }  // namespace unbound
