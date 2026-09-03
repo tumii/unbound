@@ -634,9 +634,11 @@ follow-ups below remain.
   only via `scene_viewer` on real hardware. ((d), the `//` blocks on
   `EntityRenderer`'s methods, closed by the render/ sweep 2026-09-03.)
 
-- **scene_viewer hangs in `SDL_CreateWindow` on the developer's box** (developer
-  report; reproduced by the orchestrator 2026-09-03 on the real display,
-  outside the sandbox): `bazel run //tools/scene_viewer -- --out D --suit light
+- **scene_viewer hang in `SDL_CreateWindow` — CLOSED 2026-09-03 (`0736d71`,
+  hidden window + offscreen `renderFrame`; see STATUS "Scene viewer").**
+  Kept for the diagnosis. Nit left open: `GpuContext::renderFrame`'s `\brief`
+  still says "swapchain texture"; the `\detail` carries the hidden-window
+  exception. Original entry: `bazel run //tools/scene_viewer -- --out D --suit light
   --camera front --at 0,500 --do fire@100` prints nothing, writes nothing and
   never exits. gdb: main thread in `SDL_CreateWindow` → `SDL_FinishWindowCreation`
   → `SDL_ShowWindow` → `X11_ShowWindow` → `XIfEvent` → `xcb_wait_for_event`,
@@ -648,6 +650,26 @@ follow-ups below remain.
   not in the game. In the sandbox the viewer cannot run at all (no display
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
+- **scene_viewer: what the first pictures showed** (orchestrator, 2026-09-03,
+  contact sheet sent to the developer; every frame is `light`/`heavy` on
+  `flat`, 1280×720): (g) an ImGui "Player Debug / spectating: free fly" panel
+  is drawn in every frame at t > 0 and never at t = 0 — some debug overlay
+  toggles on after the first tick; the viewer should draw no debug UI unless
+  asked. (h) `--camera side` and `--camera back` produce frames
+  indistinguishable from `front` (same capsule silhouette, same boxes on the
+  chest) — either the camera does not orbit or the agent's facing follows the
+  camera yaw; either way "side/back" is not a side/back view. (i) `--camera
+  top` shows the slab and its dark circular spawn hole, no suit at all (known
+  limit (b), now confirmed worse than "three-quarter"). (j) `heavy --camera
+  first --do switch:4@0`: `0.bmp` shows no held box in the lower right;
+  `light --camera first` does show a light-grey box there. (k) `heavy
+  --camera front --do switch:4@0,fire@200`: the boxes on the chest are
+  light-grey / olive-brown / dark-blue, no dark-red mortar box, and `250.bmp`
+  is visually identical to `0.bmp` (no shell in front of the box); `600.bmp`
+  has a green glow above the capsule; in first person `250.bmp` shows a green
+  cone with a trail leaving the bottom-centre. Whether green is the mortar
+  shell's colour and where the red box went is the developer's call
+  (PLAYTEST §Z 137–138 annotated).
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
