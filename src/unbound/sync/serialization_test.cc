@@ -66,6 +66,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(std::llround(p.attach_normal.z * k_attach_normal_scale));
     sig.push_back(p.edge_hold_drain_millis);
     sig.push_back(p.jetting ? 1 : 0);
+    sig.push_back(static_cast<std::int64_t>(p.dash_flash_ticks));
     sig.push_back(p.skiing ? 1 : 0);
     for (WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
     sig.push_back(p.current_slot);
@@ -123,6 +124,7 @@ PlayerState makeAgentAlpha() {
     p.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
     p.edge_hold_drain_millis = 734;
     p.jetting = false;
+    p.dash_flash_ticks = 9;
     p.skiing = true;
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
@@ -209,6 +211,18 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
         EXPECT_EQ(restored.agents[i].attach_normal.x, original.agents[i].attach_normal.x);
     }
     EXPECT_NE(restored.agents.front().wall_supported, restored.agents.back().wall_supported);
+}
+
+// dash_flash_ticks is presentation state that still rides the wire (state.hpp: "Presentation
+// reads it ... Authoritative, rides the wire"), so it must survive a snapshot exactly -- a
+// mid-decay value and the untouched-since-spawn zero alike.
+TEST(SerializationTest, DashFlashTicksSurvivesASnapshot) {
+    WorldState const original = makeVariedWorld();
+    WorldState const restored = deserializeWorldState(serializeWorldState(original));
+    ASSERT_EQ(restored.agents.size(), original.agents.size());
+    EXPECT_EQ(restored.agents[0].dash_flash_ticks, original.agents[0].dash_flash_ticks);
+    EXPECT_EQ(restored.agents[1].dash_flash_ticks, 0);  // makeAgentBeta never dashed
+    EXPECT_NE(restored.agents[0].dash_flash_ticks, restored.agents[1].dash_flash_ticks);
 }
 
 // team_id is the only sim state the damage path reads that a client cannot

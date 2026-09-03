@@ -9,6 +9,7 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -16,6 +17,7 @@
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/world/jet_clearance.hpp"
 
 namespace unbound {
 
@@ -608,6 +610,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     Vec3<Acceleration> thrust_accel{};
     Vec3<Acceleration> movement_accel{};
     bool jump_rising_edge = false;
+    // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
+    // debug readout, see physics/jet_ground_effect.hpp).
+    double jet_clearance_mm = -1.0;
 
     Vec3<Acceleration> accel = gravity_accel_for_mode;
 
@@ -658,10 +663,32 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             accel = thrust_accel;
         } else {
             // Thrust vectoring: direction keys (left/right + up/down,
-            // while jetting) set the thrust direction directly.
+            // while jetting) set the thrust direction directly. The ground effect
+            // (physics/jet_ground_effect.hpp) casts from the capsule's surface, opposite the
+            // thrust direction, for how close the exhaust is to a solid surface, and scales the
+            // thrust accordingly -- lift-off's weakest moment gets a kick that fades by
+            // k_jet_ground_effect_range_mm. Energy drain is untouched (below, driven by
+            // `jetting` alone).
             Vec3<double> const dir =
                 normalized(Vec3<double>{walk_direction.x, walk_direction.y, dir_z});
-            thrust_accel = dir * suit.thrustAccel();
+            Vec3<double> const cast_dir = -dir;
+            Vec3<Length> const capsule_center = toLengthVec(prev.position) + center_offset;
+            double const capsule_radius_mm = cap_radius.numerical_value_in(mm);
+            double const segment_length_mm = volume.segmentLengthMm().numerical_value_in(mm);
+            double const cast_surface_offset_mm =
+                capsule_radius_mm + segment_length_mm * 0.5 * std::abs(cast_dir.z);
+            Vec3<double> const capsule_center_mm{capsule_center.x.numerical_value_in(mm),
+                                                 capsule_center.y.numerical_value_in(mm),
+                                                 capsule_center.z.numerical_value_in(mm)};
+            Vec3<double> const cast_start_mm =
+                capsule_center_mm + cast_dir * cast_surface_offset_mm;
+            ClearanceHit const clearance =
+                clearanceAlong(map, cast_start_mm, cast_dir, k_jet_ground_effect_range_mm,
+                               k_jet_clearance_step_mm, k_jet_clearance_probe_mm);
+            double const ground_effect_gain =
+                clearance.hit ? jetGroundEffectGain(clearance.distance_mm) : 1.0;
+            jet_clearance_mm = clearance.hit ? clearance.distance_mm : -1.0;
+            thrust_accel = dir * suit.thrustAccel() * ground_effect_gain;
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
@@ -1297,6 +1324,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jetting = jetting;
     out.skiing = effective_skiing;
+    out.dash_flash_ticks =
+        dash_triggered
+            ? k_dash_flash_ticks
+            : static_cast<std::uint8_t>(prev.dash_flash_ticks > 0 ? prev.dash_flash_ticks - 1 : 0);
     out.weapons = prev.weapons;
     out.current_slot = new_current_slot;
     out.slot_cooldown_remaining = new_cooldowns;
@@ -1319,6 +1350,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.debug.ground_normal = toVec3d(normal0);
     out.debug.ground_height_mm =
         contact1.ground ? contact1.ground->height_mm.numerical_value_in(mm) : 0.0;
+    out.debug.jet_clearance_mm = jet_clearance_mm;
     return out;
 }
 
