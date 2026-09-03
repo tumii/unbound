@@ -11,12 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
@@ -553,78 +552,11 @@ void drawBottomCapGlow(SDL_Renderer* renderer, Camera const& camera, double cent
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The melee wedge (2D): apex at the capsule centre, range and arc from meleeSpec of the weapon in
-// `state`'s own melee slot, fading with the swing's remaining time. The horizontal arc lies in the
-// world's (x, y) plane; each of its points is projected onto the slice line the same way
-// drawPlayer positions the capsule itself, so the fan/radii/chord are drawn honestly in the slice
-// view rather than restated as a made-up 2D shape.
-void drawMeleeWedge(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                    PlayerState const& state, SDL_FColor effect_color) {
-    if (state.melee_swing_remaining_ns <= 0 * ns) return;
-    MeleeSpec const& spec =
-        meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
-    if (spec.swing <= 0 * ns) return;
-
-    double const fade = std::clamp(static_cast<double>(toNanos(state.melee_swing_remaining_ns)) /
-                                       static_cast<double>(toNanos(spec.swing)),
-                                   0.0, 1.0);
-    effect_color.a = static_cast<float>(effect_color.a * fade);
-
-    Capsule const capsule = capsuleForSuitType(state.suit_type);
-    double const apex_x = static_cast<double>(state.position.x.numerical_value_in(mm));
-    double const apex_y = static_cast<double>(state.position.y.numerical_value_in(mm));
-    double const apex_z = static_cast<double>(state.position.z.numerical_value_in(mm)) +
-                          capsule.heightMm().numerical_value_in(mm) * 0.5;
-    double const heading = yawFromQuantum(state.melee_swing_yaw);
-    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    double const range_mm = toMillimetersF64(spec.range_mm);
-
-    auto const arc_point_s = [&](double angle) {
-        double const wx = apex_x + range_mm * std::cos(angle);
-        double const wy = apex_y + range_mm * std::sin(angle);
-        return sliceCoordinate(slice, wx, wy);
-    };
-    double const apex_s = sliceCoordinate(slice, apex_x, apex_y);
-
-    std::vector<SDL_Vertex> vertices;
-    std::vector<int> indices;
-    int const base_index = static_cast<int>(vertices.size());
-    SDL_Vertex apex_vertex;
-    apex_vertex.position = worldToScreen(camera, apex_s, apex_z);
-    apex_vertex.color = effect_color;
-    apex_vertex.tex_coord = SDL_FPoint{0.0f, 0.0f};
-    vertices.push_back(apex_vertex);
-    for (int i = 0; i <= k_arc_segments; ++i) {
-        double const angle =
-            heading - half_angle + 2.0 * half_angle * static_cast<double>(i) / k_arc_segments;
-        SDL_Vertex v;
-        v.position = worldToScreen(camera, arc_point_s(angle), apex_z);
-        v.color = effect_color;
-        v.tex_coord = SDL_FPoint{0.0f, 0.0f};
-        vertices.push_back(v);
-    }
-    for (int i = 1; i <= k_arc_segments; ++i) {
-        indices.push_back(base_index);
-        indices.push_back(base_index + i);
-        indices.push_back(base_index + i + 1);
-    }
-    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
-                       indices.data(), static_cast<int>(indices.size()));
-
-    SDL_FPoint const apex_screen = worldToScreen(camera, apex_s, apex_z);
-    SDL_FPoint const left_screen = worldToScreen(camera, arc_point_s(heading - half_angle), apex_z);
-    SDL_FPoint const right_screen =
-        worldToScreen(camera, arc_point_s(heading + half_angle), apex_z);
-    SDL_RenderLine(renderer, apex_screen.x, apex_screen.y, left_screen.x, left_screen.y);
-    SDL_RenderLine(renderer, apex_screen.x, apex_screen.y, right_screen.x, right_screen.y);
-    SDL_RenderLine(renderer, left_screen.x, left_screen.y, right_screen.x, right_screen.y);
-}
-
 // One weapon box (PLAN-weapon-models.md's Phase B), drawn as a filled quad spanning its (forward,
 // up) face -- the box's length x height silhouette -- honestly projected into the slice view the
-// same way drawMeleeWedge projects its arc. The box's WIDTH (half_extents.x, along `right`) has no
-// representation in a 2D side view and is dropped, same as drawCapsule already drops any
-// out-of-slice spread.
+// same way drawMeleeSwing projects the blade and trail slabs. The box's WIDTH (half_extents.x,
+// along `right`) has no representation in a 2D side view and is dropped, same as drawCapsule
+// already drops any out-of-slice spread.
 void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        WeaponBoxPose const& pose, SDL_FColor color) {
     double const cx = pose.center.x.numerical_value_in(mm);
@@ -661,25 +593,40 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The equipped weapon's held box plus one holstered box per occupied non-current slot -- the 2D
-// counterpart of entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no
-// mouselook in this view; "the heading IS the slice direction" is the same fallback
-// physics_world.cpp's clamped mode itself uses), for the ego and every other agent alike.
+// Every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D counterpart of
+// entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no mouselook in
+// this view; "the heading IS the slice direction" is the same fallback physics_world.cpp's
+// clamped mode itself uses), for the ego and every other agent alike.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state) {
     Vec3<double> const aim_dir{slice.direction.x, slice.direction.y, slice.direction.z};
-    WeaponType const held_weapon = currentWeapon(state);
-    if (held_weapon != WeaponType::k_none) {
-        drawWeaponBoxRect(renderer, camera, slice, heldWeaponPose(state, aim_dir),
-                          weaponColor(held_weapon));
-    }
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (i == state.current_slot) continue;
-        WeaponType const weapon = state.weapons[i];
-        if (weapon == WeaponType::k_none) continue;
-        auto const slot = static_cast<InventorySlot>(i);
-        drawWeaponBoxRect(renderer, camera, slice, holsteredWeaponPose(state, aim_dir, slot),
-                          weaponColor(weapon));
+        if (!poses[i].has_value()) continue;
+        drawWeaponBoxRect(renderer, camera, slice, *poses[i], weaponColor(state.weapons[i]));
+    }
+}
+
+// The melee swing (2D): the blade (physics/weapon_pose.hpp's meleeBladePose) drawn opaque in
+// weaponColor(k_melee) while the sweep is in progress, plus render/melee_trail.hpp's
+// buildMeleeTrail's slabs drawn in `effect_color` at each slab's own alpha -- the 2D counterpart
+// of entity_effects.cpp's addMeleeSwing, from state alone (so a joined client draws a remote
+// swing identically) via the same drawWeaponBoxRect projection drawWeaponBoxes uses.
+void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                    PlayerState const& state, SDL_FColor effect_color) {
+    std::optional<double> const progress = meleeSwingProgress(state);
+    if (!progress.has_value()) return;
+
+    if (*progress < 1.0) {
+        drawWeaponBoxRect(renderer, camera, slice, meleeBladePose(state, *progress),
+                          weaponColor(WeaponType::k_melee));
+    }
+
+    for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {
+        SDL_FColor slab_color = effect_color;
+        slab_color.a = slab.alpha;
+        drawWeaponBoxRect(renderer, camera, slice, slab.pose, slab_color);
     }
 }
 
@@ -712,7 +659,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     if (state.skiing) {
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
-    drawMeleeWedge(renderer, camera, slice, state, effect_color);
+    drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }

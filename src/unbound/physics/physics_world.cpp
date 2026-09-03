@@ -17,6 +17,7 @@
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 
 namespace unbound {
@@ -1232,6 +1233,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         prev.weapons[input.desired_slot] != WeaponType::k_none) {
         new_current_slot = input.desired_slot;
     }
+    // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
+    // records the slot just left and restarts the tick countdown; otherwise the previous slot
+    // carries and the countdown decays toward 0.
+    bool const slot_switch_triggered = new_current_slot != prev.current_slot;
+    std::uint8_t const new_previous_slot =
+        slot_switch_triggered ? prev.current_slot : prev.previous_slot;
+    std::uint8_t const new_slot_switch_ticks =
+        slot_switch_triggered ? k_slot_switch_ticks
+                              : static_cast<std::uint8_t>(
+                                    prev.slot_switch_ticks > 0 ? prev.slot_switch_ticks - 1 : 0);
 
     NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
 
@@ -1360,6 +1371,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             : static_cast<std::uint8_t>(prev.dash_flash_ticks > 0 ? prev.dash_flash_ticks - 1 : 0);
     out.weapons = prev.weapons;
     out.current_slot = new_current_slot;
+    out.previous_slot = new_previous_slot;
+    out.slot_switch_ticks = new_slot_switch_ticks;
     out.slot_cooldown_remaining = new_cooldowns;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;

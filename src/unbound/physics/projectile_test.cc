@@ -1237,13 +1237,12 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
 }
 
-// --- spawnThrownProjectile (PLAN-arm-weapon): same aim/inheritance
+// --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
 // row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
-// instead of currentWeapon(state), and its own spawn origin (the throwing
-// suit's own half-height minus constants.hpp's k_arm_throw_eye_inset_mm
-// above the hand path's, so a thrown shell appears near eye height rather
-// than at the torso, correctly for whichever suit is throwing). ---
+// instead of currentWeapon(state), and its own spawn origin --
+// weapon_pose.hpp's throwOrigin(state, aim_direction), the eye-frame
+// top-right offset (suit-scaled, no surface cast). ---
 
 TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed) {
     LightSuit const suit;
@@ -1294,19 +1293,16 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
                 fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
 }
 
-// The throw-origin offset is derived per suit -- each suit's own
-// half-height (its collisionVolume().heightMm() / 2) minus constants.hpp's
-// k_arm_throw_eye_inset_mm -- not a single fixed amount shared by every
-// suit. Reproduces spawnThrownProjectile's own shifted-axis surface cast
-// (projectile.cpp's spawnProjectileFromWeapon, origin_above_eye branch)
-// directly from the public capsuleAxisEndpoints/capsuleSurfacePointFromCenter
-// building blocks -- Phase B (PLAN-weapon-models.md) moved the hand-weapon
-// path onto a different formula entirely (the held box's muzzle), so there is
-// no longer a same-formula sibling spawnFiredProjectile call to diff against.
+// The spawn position is exactly weapon_pose.hpp's throwOrigin(state, aim_direction), where
+// aim_direction is normalize(aim_target - capsule_center) -- the same derivation
+// spawnFiredProjectile uses, reproduced here from the public building blocks rather than by
+// calling spawnFiredProjectile (which now spawns at a different point entirely, the held box's
+// muzzle).
 template <SuitEntityType Suit>
-void expectThrownSpawnMatchesShiftedAxisCastForSuit() {
+void expectThrownSpawnMatchesThrowOriginForSuit() {
     Suit const suit;
     PlayerState state;
+    state.suit_type = suit.suitType();
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 200 * mm / s, 0 * mm / s};
     state.arm_item = ArmItem::k_grenade;
@@ -1320,18 +1316,7 @@ void expectThrownSpawnMatchesShiftedAxisCastForSuit() {
                                    state.position.z + suit.heightMm() * 0.5};
     Vec3<Length> const aim{input.aim_target.x, input.aim_target.y, input.aim_target.z};
     Vec3<double> const direction = normalized(aim - true_center);
-
-    MilliMeterF64 const offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
-    Vec3<Length> const shifted_center = true_center + Vec3<Length>{0.0 * mm, 0.0 * mm, offset};
-    Vec3<Length> bottom{};
-    Vec3<Length> top{};
-    capsuleAxisEndpoints(shifted_center, suit.collisionVolume(), bottom, top);
-
-    Length const cast_radius = suit.radiusMm() +
-                               physicsPropertiesForProjectile(ProjectileKind::k_grenade).radius_mm +
-                               k_projectile_spawn_clearance_mm;
-    Vec3<Length> const expected =
-        capsuleSurfacePointFromCenter(bottom, top, cast_radius, direction);
+    Vec3<Length> const expected = throwOrigin(state, direction);
 
     EXPECT_NEAR(static_cast<double>(toMillimeters(thrown.position.x)),
                 expected.x.numerical_value_in(mm), 1.0);
@@ -1341,10 +1326,33 @@ void expectThrownSpawnMatchesShiftedAxisCastForSuit() {
                 expected.z.numerical_value_in(mm), 1.0);
 }
 
-TEST(SpawnThrownProjectileTest, SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit) {
-    expectThrownSpawnMatchesShiftedAxisCastForSuit<LightSuit>();
-    expectThrownSpawnMatchesShiftedAxisCastForSuit<MediumSuit>();
-    expectThrownSpawnMatchesShiftedAxisCastForSuit<HeavySuit>();
+TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
+    expectThrownSpawnMatchesThrowOriginForSuit<LightSuit>();
+    expectThrownSpawnMatchesThrowOriginForSuit<MediumSuit>();
+    expectThrownSpawnMatchesThrowOriginForSuit<HeavySuit>();
+}
+
+// The Heavy's throw origin sits further from its own eye than the Light's, by exactly
+// suitOffsetScale(k_heavy) -- every eye-frame offset scales by the firer's own suit radius ratio
+// to Light's, so the whole offset vector's magnitude scales the same way.
+TEST(SpawnThrownProjectileTest, HeavyOriginIsFartherFromItsEyeThanLightsBySuitOffsetScale) {
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    PlayerState light_state;
+    light_state.suit_type = SuitType::k_light;
+    light_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState heavy_state;
+    heavy_state.suit_type = SuitType::k_heavy;
+    heavy_state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    Length const light_distance =
+        magnitude(throwOrigin(light_state, aim_dir) - eyePoint(light_state));
+    Length const heavy_distance =
+        magnitude(throwOrigin(heavy_state, aim_dir) - eyePoint(heavy_state));
+
+    EXPECT_NEAR(heavy_distance.numerical_value_in(mm) / light_distance.numerical_value_in(mm),
+                suitOffsetScale(SuitType::k_heavy), 1e-9);
 }
 
 // The shifted-axis cast (see spawnThrownProjectile's own doc comment) must

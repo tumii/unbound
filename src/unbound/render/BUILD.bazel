@@ -132,6 +132,16 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "visuals_test",
+    srcs = ["visuals_test.cc"],
+    deps = [
+        ":visuals",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by both render backends
 # and the app shell -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
@@ -160,6 +170,35 @@ cc_library(
         ":visuals",
         "//third_party/sdl3",
         "@imgui",
+    ],
+)
+
+# The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
+# of PlayerState alone, so both render backends draw the identical trail from the identical
+# state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
+# (render/entity_visual_tuning.hpp) are a .cpp-local implementation detail.
+cc_library(
+    name = "melee_trail",
+    visibility = ["//visibility:public"],
+    srcs = ["melee_trail.cpp"],
+    hdrs = ["melee_trail.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "melee_trail_test",
+    srcs = ["melee_trail_test.cc"],
+    deps = [
+        ":entity_visual_tuning",
+        ":melee_trail",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -356,6 +395,7 @@ cc_library(
         ":hud",
         ":hud_common",
         ":hud_overlay_tuning",
+        ":melee_trail",
         ":primitives",
         ":region_wall_mesh",
         ":spawn_zone_mesh",
@@ -420,6 +460,7 @@ cc_library(
         ":api",
         ":hud",
         ":hud_common",
+        ":melee_trail",
         ":spawn_zone_mesh",
         ":view_tuning",
         ":visuals",
@@ -754,7 +795,7 @@ cc_test(
     ],
 )
 
-# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee wedge, weapon boxes).
+# 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee swing, weapon boxes).
 cc_library(
     name = "entity_effects",
     visibility = ["//visibility:public"],
@@ -764,6 +805,7 @@ cc_library(
         ":camera3d",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":melee_trail",
         ":suit_render",
         ":thruster_layout",
         "//src/unbound/physics:types",

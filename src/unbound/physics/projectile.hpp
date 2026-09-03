@@ -535,16 +535,14 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes.
-/// \detail Identical aim derivation, spawn clearance and velocity inheritance as
-///   spawnFiredProjectile, but firing through weapon_table.hpp's weaponSpec(k_arm_throw) (fire
-///   cooldown/launch speed) and projectileKindFor(state.arm_item) instead of
-///   currentWeapon(state) -- so the arm never touches the hand weapon's own firing properties.
-///   The spawn origin also differs: the surface-point cast starts from the capsule's central
-///   axis shifted up by `suit`'s own half-height (its collisionVolume().heightMm() / 2) minus
-///   constants.hpp's k_arm_throw_eye_inset_mm (near eye height, correctly for whichever suit
-///   `Suit` is) rather than from the true axis spawnFiredProjectile casts from, then steps out
-///   along the aim by the same capsule-radius-plus-clearance amount, so the shell still never
-///   spawns inside the body. Sets the returned state's `weapon` to `k_arm_throw` (never
+/// \detail Identical aim derivation and velocity inheritance as spawnFiredProjectile, but firing
+///   through weapon_table.hpp's weaponSpec(k_arm_throw) (fire cooldown/launch speed) and
+///   projectileKindFor(state.arm_item) instead of currentWeapon(state) -- so the arm never
+///   touches the hand weapon's own firing properties. The spawn origin also differs: it is
+///   `physics/weapon_pose.hpp`'s `throwOrigin(state, aim_direction)` -- the eye-frame top-right
+///   offset, suit-scaled the same way the hand/shoulder muzzles are -- rather than
+///   spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from. Sets
+///   the returned state's `weapon` to `k_arm_throw` (never
 ///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
 ///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
 ///   fixed chassis/payload pairs) -- a `k_kinetic` payload additionally halves the arm's own

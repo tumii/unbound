@@ -27,13 +27,14 @@
 //   * Per-suit capsule dimensions / max armor -- one source of truth already
 //     (suit.hpp's table), each file bridges runtime SuitType -> that table
 //     with its own small dispatch switch (see main.cpp's capsuleDimsForSuit).
-//   * hud.cpp's weaponHudColor -- its RGB values are close to but NOT
-//     byte-identical to colorForProjectileKind's (e.g. mortar green (60,200,
-//     80) vs (64,204,89)), a deliberate HUD-legibility retune, so it is not
-//     the same data and stays private to hud.cpp.
 //   * Values that differ by design between the 2D and 3D paths (e.g. the 3D
 //     shield shell's inflate scale/alpha, the 3D nameplate's distance-scaled
 //     bar width) -- those are 3D-only tuning constants in main.cpp.
+//
+// PLAN-weapon-models-2 retired hud.cpp's own weaponHudColor (a deliberate HUD-legibility retune
+// with RGB values close to but not byte-identical to colorForProjectileKind's): the weapon box's
+// colour and the HUD bar's colour are now the SAME data, weaponColor below, converted to ImU32 at
+// hud.cpp's call sites.
 
 namespace unbound {
 
@@ -59,58 +60,18 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 
 // --- Weapon box palette ----------------------------------------------------
 
-/// \brief The held/holstered box's colour per `WeaponType` (PLAN-weapon-models.md's Phase B): one
-///   hue per weapon family, three brightness steps for the s/m/l size ladder --
-///   "csvs/unbound - hud.csv"'s "weapons can be shown emitting their 'size' (s/m/l)".
-/// \detail `l` matches colorForProjectileKind's own hue for the chaingun/disc families (one
-///   source for the brightest step of each); grenade launcher is deliberately GREEN here even
-///   though its own projectile is orange above (a distinct palette by design, not a restatement).
-///   Loose seeds, tune by playtest.
+/// \brief The weapon box's colour per `WeaponType` -- also the HUD reload bar's colour for that
+///   weapon (PLAN-weapon-models-2's "Colours" section retired the HUD's own separate palette).
+/// \detail `k_melee` is white; `k_none` falls back to `colorForProjectileKind`'s own fallback red
+///   (never actually drawn as a box); every other row is `colorForProjectileKind(weaponSpec(t)
+///   .kind)` -- the weapon's own fired projectile colour, so a box and the round it fires read as
+///   the same colour (`k_arm_throw`, not a real inventory row, resolves to the grenade colour
+///   through the same table lookup). One table; the brightness ladder per s/m/l size is gone
+///   (size now reads from the box silhouette, `physics/weapon_shape.hpp`'s
+///   `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
-    switch (type) {
-        // White.
-        case WeaponType::k_melee:
-            return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
-        // Grey.
-        case WeaponType::k_pistol:
-            return SDL_FColor{0.55f, 0.55f, 0.58f, 1.0f};
-        // Brown.
-        case WeaponType::k_shotgun:
-            return SDL_FColor{0.5f, 0.32f, 0.12f, 1.0f};
-        // Olive.
-        case WeaponType::k_thumper:
-            return SDL_FColor{0.5f, 0.5f, 0.15f, 1.0f};
-        // Yellow, dim/medium/bright.
-        case WeaponType::k_chaingun_s:
-            return SDL_FColor{0.55f, 0.5f, 0.1f, 1.0f};
-        case WeaponType::k_chaingun_m:
-            return SDL_FColor{0.78f, 0.7f, 0.15f, 1.0f};
-        case WeaponType::k_chaingun_l:
-            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};
-        // Blue, dim/medium/bright.
-        case WeaponType::k_disc_launcher_s:
-            return SDL_FColor{0.12f, 0.24f, 0.55f, 1.0f};
-        case WeaponType::k_disc_launcher_m:
-            return SDL_FColor{0.16f, 0.32f, 0.75f, 1.0f};
-        case WeaponType::k_disc_launcher_l:
-            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};
-        // Green, dim/medium/bright.
-        case WeaponType::k_grenade_launcher_s:
-            return SDL_FColor{0.15f, 0.45f, 0.15f, 1.0f};
-        case WeaponType::k_grenade_launcher_m:
-            return SDL_FColor{0.2f, 0.6f, 0.2f, 1.0f};
-        case WeaponType::k_grenade_launcher_l:
-            return SDL_FColor{0.25f, 0.8f, 0.25f, 1.0f};
-        // Dark red.
-        case WeaponType::k_mortar:
-            return SDL_FColor{0.45f, 0.08f, 0.08f, 1.0f};
-        // Never drawn as a box -- see the fallback return below.
-        case WeaponType::k_arm_throw:
-        case WeaponType::k_none:
-            break;
-    }
-    // colorForProjectileKind's own fallback red.
-    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
+    if (type == WeaponType::k_melee) return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
+    return colorForProjectileKind(weaponSpec(type).kind);
 }
 
 // --- Explosions ----------------------------------------------------------
