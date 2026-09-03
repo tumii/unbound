@@ -379,5 +379,66 @@ TEST(ConfigServerTest, LoadoutsDomainPostRejectsCrossDomainKeyWith400) {
     });
 }
 
+// -- HUD domain (PLAN-hud-layout) --------------------------------------
+
+// The hud domain's 64 rows are plain (unconstrained) string fields, same shape as loadout_N_name's
+// -- the browser form's HUD tab has nothing bespoke to render them either.
+TEST(ConfigServerTest, SchemaListsHudElementFieldsAsStringFields) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_schema");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const schema = httpRequest(port, "GET", "/schema");
+        ASSERT_TRUE(schema.has_value());
+        EXPECT_NE(schema->find(R"("key":"hud_element_1","section":"hud","kind":"string")"),
+                  std::string::npos);
+        EXPECT_NE(schema->find(R"("key":"hud_element_64","section":"hud","kind":"string")"),
+                  std::string::npos);
+        // The seeded default for line 1 is served as the schema's own default text, same as any
+        // other string field.
+        EXPECT_NE(schema->find(R"("default":"type=ping anchor=top-left offset=12,12")"),
+                  std::string::npos);
+    });
+}
+
+// The named-domain save/read/select path (already proven generically for "input"/"loadouts" above)
+// carries a real HUD element line -- what the in-game HUD tab's own Save writes and what the
+// browser panel's rows round-trip through the same schema form.
+TEST(ConfigServerTest, HudDomainNamedConfigRoundTripsAnElementLine) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_roundtrip");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "hud_element_4 = type=fps anchor=top-left offset=8,28\n";
+        auto const saved = httpRequest(port, "POST", "/configs/hud/myhud", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+
+        auto const active = httpRequest(port, "POST", "/configs/active", "hud = myhud\n");
+        ASSERT_TRUE(active.has_value());
+        EXPECT_NE(active->find("200 OK"), std::string::npos);
+
+        GameConfig const merged = loadGameConfigFromDomains(config_dir);
+        EXPECT_EQ(merged.hud_element_4, "type=fps anchor=top-left offset=8,28");
+        // The other 63 lines fall back to their seeded defaults, untouched by this one-line edit.
+        GameConfig const defaults;
+        EXPECT_EQ(merged.hud_element_1, defaults.hud_element_1);
+    });
+}
+
+// Same cross-domain hard-error rule as PostNamedDomainConfigRejectsCrossDomainKeyWith400 above,
+// exercised for "hud" specifically.
+TEST(ConfigServerTest, HudDomainPostRejectsCrossDomainKeyWith400) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_cross_domain");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected =
+            httpRequest(port, "POST", "/configs/hud/myhud2", "window_width = 999\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("400"), std::string::npos);
+        EXPECT_NE(rejected->find("window_width"), std::string::npos);
+
+        auto const read_back = httpRequest(port, "GET", "/configs/hud/myhud2");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("404"), std::string::npos);  // nothing written
+    });
+}
+
 }  // namespace
 }  // namespace unbound

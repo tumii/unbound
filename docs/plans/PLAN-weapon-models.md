@@ -1,6 +1,6 @@
 # PLAN-weapon-models: box mockups held and holstered, and a scene viewer for agents
 
-Status: ready (Phase B after PLAN-inventory-system merges; Phase A any time)
+Status: in-progress (Phase A coder live since 2026-09-03 from main `c49a45e`, alongside PLAN-hud-layout; A.1 main.cpp factor-out ordered last. Phase B after PLAN-inventory-system merges)
 Backlog source: docs/backlog/add-weapon-model-mockups.md
 Concept sources: `csvs/unbound - armors - public summary.csv` rows "arm array — in pairs of two, orthogonal to spine ... the upper pairs work as weapon slots. when weapon is inactive they hold it on the armors back, reload with help of the smaller arms, when active the gun is held such that the human arms can aim it and pull the trigger", "side arm — is attached to right arm with some mechanic that can snap it into the right hand at any time"; `csvs/unbound - hud.csv` row "colors — weapons can be shown emitting their 'size' (s/m/l) or their carriers etc."; `docs/GUIDELINES.md` "Use the game's built-in screenshot key ... to capture visual state for review"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
