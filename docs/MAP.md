@@ -60,6 +60,9 @@ The map and everything derived from it, physics-free. `map_data.hpp`
 `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
 `structure_primitive.hpp` (box / wedge / pipe), `volume_sample.hpp`
 (`solidIntervals`, `nearestBoundaries`, `sweepBoundaries`, `regionBoundaryLoop`),
+`structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
+box/wedge/pipe), `jet_clearance.hpp` (`clearanceAlong`: marching cast to the
+first solid sample, terrain + regions + structures; read by `physics:sim`),
 `game_mode.hpp` and `match_event.hpp` (dependency-free leaves), `chat.hpp`
 (data + sanitizer). Build tools `map_compile` / `map_export` bake
 `maps/<name>_source/` (JSON + 16-bit PNG) into `maps/<name>.fpsmap`; their
@@ -79,7 +82,8 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `explosion.hpp`, `events.hpp` (`WorldStepEvents`: damage, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
-`slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values).
+`slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
+`jet_ground_effect.hpp` (the jet ground-effect gain + its constants).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
 point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
 no vtables. 13 test targets, `replay_test` pins determinism.

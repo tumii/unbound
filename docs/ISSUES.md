@@ -55,6 +55,17 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
+- **Jet blast knockback on others** (developer decision 2026-09-03, deferred
+  by PLAN-jetpack-blast): the exhaust that now has a clearance cast
+  (`world/jet_clearance`) could push other players/objects it hits. Needs its
+  own plan (force, range, energy accounting, netcode).
+- **Hover branch ignores forward input** (coder observation 2026-09-03,
+  pre-existing): `step()`'s hover condition is `dir_x == 0 && dir_z == 0` and
+  does not check `dir_f`, so holding forward alone while jetting takes the
+  hover branch, not thrust-vectoring (`physics/physics_world.cpp`, jet
+  branch). Confirm whether intended before Phase B's thruster visuals key off
+  `thrust_accel`.
+
 - **Jetpack ground-effect boost** (user 2026-09-03, feature, small). "Boost
   the force of the jetpack when there is ground in the direction of firing
   the thrusters. Start with quadratic gain: double strength at zero metres,
