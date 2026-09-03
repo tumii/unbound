@@ -146,8 +146,19 @@ yet playtested — PLAYTEST §Y)
   range, quadratic).
 
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
-landed 2026-09-03, PLAN-weapon-models Phase A; never run on a GPU yet —
-PLAYTEST §X)
+landed 2026-09-03, PLAN-weapon-models Phase A; first pictures 2026-09-03 after
+the hidden-window fix `0736d71` — PLAYTEST §X)
+- **Runs headless by design** (`0736d71`): the window is `SDL_WINDOW_HIDDEN`,
+  and `GpuContext::renderFrame` renders a hidden window straight into the
+  screenshot texture (no swapchain acquire, no present). The game's visible-
+  window path is unchanged. On the developer's box SDL's x11 backend under
+  XWayland would otherwise block forever in `X11_ShowWindow`.
+- **How the orchestrator uses it**: the sandbox has no display socket, no
+  `/dev/dri` and no software Vulkan ICD, so `bazel build //tools/scene_viewer`
+  in the sandbox, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside
+  it (`dangerouslyDisableSandbox`) with `--out /tmp/unbound_sv/<name>`;
+  `magick x.bmp x.png` and `magick montage -label '%d/%f' -tile 4x4 -geometry
+  640x360+4+4 ... sheet.png` give one viewable contact sheet per batch.
 - `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit
   light|medium|heavy] [--loadout 1..9|default] [--camera
   front|side|back|top|first|third] [--distance <mm>] [--size WxH] [--at

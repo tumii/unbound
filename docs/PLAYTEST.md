@@ -543,19 +543,16 @@ then 2D (X).
 126. **Sharable.** Copy your `.hud.cfg` to a second machine at a different
     resolution: same layout, anchors hold.
 
-## X. Scene viewer (PLAN-weapon-models Phase A, merged 2026-09-03, never run on a GPU)
+## X. Scene viewer (PLAN-weapon-models Phase A, merged 2026-09-03; run by the orchestrator on the developer's display 2026-09-03 after `0736d71`)
 
-Settings: a machine with a GPU; any checkout state.
+Settings: a machine with a GPU; any checkout state. Orchestrator 2026-09-03:
+127 CONFIRMED (exit 0, both images, Light suit centred at ~4 m, no window
+appears — by design now), 128 CONFIRMED (`cmp` identical), 131 CONFIRMED
+(exit 2, "unknown --camera 'sideways'"), 130 plausible (slot-2 rounds are blue
+discs beside the suit; jump frames indistinguishable at this scale). 129 NOT
+confirmed — see ISSUES "scene_viewer: what the first pictures showed" (h),(i).
+Struck: 127, 128, 131.
 
-127. **First picture** (2026-09-03: crashed with an ImGui assertion; fixed in Phase B's merge — re-run). `bazel run //tools/scene_viewer -- --out $TMPDIR/s
-    --suit light --camera front --at 0,500 --do fire@100`: exit 0; a window
-    opens briefly and closes; `$TMPDIR/s/0.bmp` and `500.bmp` exist and open
-    as images; `0.bmp` shows a Light suit on the flat slab seen from the
-    front at ~4 m; `500.bmp` shows a projectile in flight. Wrong: exit 3
-    (report the message — the GPU path was never exercised in the sandbox);
-    black or empty images; the suit off-frame.
-128. **Determinism.** Run the same command into a second directory; `cmp` the
-    two `500.bmp`: identical. Wrong: any byte differs.
 129. **Cameras.** `--camera side`, `back`, `top`, `first`, `third` each frame
     the suit as named; `top` is a steep three-quarter view, not straight down
     (documented limit). `--distance 8000` doubles the distance.
@@ -563,7 +560,6 @@ Settings: a machine with a GPU; any checkout state.
     show the slot-2 weapon's rounds; `jump@0 --at 0,200`: `0.bmp` is already
     one tick into the jump (documented: every tick, including 0, is stepped
     before its shot).
-131. **Bad input.** `--camera sideways`: exit 2, message names `camera`.
 
 ## Y. Jet ground effect (PLAN-jetpack-blast Phase A) — CONFIRMED 2026-09-03
 
@@ -572,6 +568,11 @@ Developer: "tested jetpack from the gameplay aspect and it plays really well wit
 ## Z. Weapon boxes and muzzle spawn (PLAN-weapon-models Phase B, merged 2026-09-03, never seen on a GPU)
 
 Settings: GPU machine; `scene_viewer` first, then the game in 3D and 2D.
+Orchestrator 2026-09-03 ran 137 and 138 through the viewer: neither matches
+the expected picture (no dark-red mortar box, no shell at 250 ms, no held box
+in heavy first person) — details and the contact sheet in ISSUES
+"scene_viewer: what the first pictures showed" (j),(k). Developer to judge
+whether the pictures or the expectations are wrong; 139–141 need the game.
 
 137. **Viewer, third person.** `bazel run //tools/scene_viewer -- --out $TMPDIR/w
     --suit heavy --camera front --at 0,250,600 --do switch:4@0,fire@200`:
