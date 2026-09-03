@@ -11,11 +11,17 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/app/binding_resolve.hpp"
@@ -34,6 +40,7 @@
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
@@ -170,6 +177,19 @@ void logHudLayoutErrors(std::vector<unbound::render::HudParseError> const& error
     }
 }
 
+// Copies just the hud domain's fields (hud_element_1..64) from `src` onto `dst`, same spirit as
+// config_menu.cpp's own copyDomainFields -- used by the live re-read below to fold an externally
+// (browser-panel-)edited hud file back into the running `config` without touching any other
+// domain's fields.
+void copyHudDomainFields(unbound::GameConfig const& src, unbound::GameConfig* dst) {
+    for (unbound::FieldDescriptor const& field : unbound::fieldDescriptors()) {
+        if (field.section != unbound::ConfigSection::k_hud) continue;
+        if (auto const* string_field = std::get_if<unbound::StringField>(&field.spec)) {
+            dst->*string_field->member = src.*string_field->member;
+        }
+    }
+}
+
 // This frame's HudKeyLevels (render/view_state.hpp) off the sampled ActionLevels, for the
 // `keymap` HUD element -- render:api may not depend on `input`, so this is the one place the two
 // vocabularies cross.
@@ -264,9 +284,31 @@ int main(int argc, char** argv) {
     // The active HUD layout (render/hud_layout.hpp), parsed once here and kept up to date by the
     // live file-poll below (main loop) and by the in-game HUD tab's edits; a broken line is
     // reported and the LAST GOOD layout stays in place rather than blanking the HUD.
-    unbound::render::HudLayout hud_layout =
-        unbound::render::parseHudLayout(hudLinesFromConfig(config));
+    std::array<std::string, 64> last_hud_lines = hudLinesFromConfig(config);
+    unbound::render::HudLayout hud_layout = unbound::render::parseHudLayout(last_hud_lines);
     logHudLayoutErrors(hud_layout.errors);
+    // The on-disk file the live poll below watches: the hud domain's file active AT LAUNCH. A
+    // config-menu domain LOAD (drawDomainBar) instead applies live straight into `config`'s
+    // hud_element_* fields (like every other domain), which the per-frame recompute below already
+    // picks up -- this path is only for an external edit (the browser panel) landing on disk.
+    std::string const hud_active_name = [&] {
+        std::map<unbound::ConfigSection, std::string> const active =
+            unbound::readActiveSelection(config_dir);
+        auto const it = active.find(unbound::ConfigSection::k_hud);
+        return it != active.end() ? it->second : std::string("default");
+    }();
+    std::string const hud_file_path =
+        config_dir + "/" + unbound::domainFileName(hud_active_name, unbound::ConfigSection::k_hud);
+    std::filesystem::file_time_type hud_file_last_write{};
+    {
+        std::error_code ec;
+        hud_file_last_write = std::filesystem::last_write_time(hud_file_path, ec);
+    }
+    // The running game's own executable, for the HUD tab's "Edit in browser" button (spawns an
+    // independent --configure launcher child -- see the top-level --configure branch above; a
+    // second ConfigServer on its own OS-picked port, so it never contends with this process).
+    std::string self_path = unbound::platform::executablePath();
+    if (self_path.empty()) self_path = argv[0];
     int const window_width = config.window_width;
     int const window_height = config.window_height;
     std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
@@ -590,6 +632,7 @@ int main(int argc, char** argv) {
     double fps = 0.0;
     auto fps_window_start = std::chrono::steady_clock::now();
     auto const start_time = std::chrono::steady_clock::now();
+    auto last_hud_poll_time = start_time;
 
     // Sub-tick interpolation seam handed to the backend each frame: when the
     // currently-displayed snapshot's tick first arrived (steady, via now_ns)
@@ -1800,8 +1843,51 @@ int main(int argc, char** argv) {
             ImGui::End();
         }
         bool const menu_was_open = config_menu.open;
-        if (unbound::app::drawConfigMenu(&config_menu, &config)) apply_bindings();
+        bool open_hud_browser = false;
+        if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
+                                         &open_hud_browser)) {
+            apply_bindings();
+        }
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
+        if (open_hud_browser) {
+            std::optional<std::uint64_t> const pid = unbound::platform::spawnSelf(
+                self_path, {"--configure", "--config-dir", config_dir});
+            if (pid.has_value()) {
+                std::printf("[hud] opened the browser editor (pid %llu)\n",
+                            static_cast<unsigned long long>(*pid));
+            } else {
+                std::printf("[hud] failed to launch the browser editor\n");
+            }
+        }
+        // The hud domain's live re-read: about once a second, poll the file that was active at
+        // launch (see hud_file_path above) and fold an external (browser-panel) edit into
+        // `config`. Every frame (cheap: 64 short-string compares), recompute the lines off
+        // `config` and reparse the layout if they changed -- this also covers the in-game HUD
+        // tab's own edits (StringField typing, the colour picker) applying live, no separate
+        // signal needed.
+        if (frame_start - last_hud_poll_time >= std::chrono::seconds(1)) {
+            last_hud_poll_time = frame_start;
+            std::error_code ec;
+            std::filesystem::file_time_type const write_time =
+                std::filesystem::last_write_time(hud_file_path, ec);
+            if (!ec && write_time != hud_file_last_write) {
+                hud_file_last_write = write_time;
+                std::ifstream file(hud_file_path);
+                std::ostringstream text;
+                if (file) text << file.rdbuf();
+                unbound::DomainParseResult const result = unbound::parseGameConfigDomain(
+                    unbound::ConfigSection::k_hud, text.str(), unbound::GameConfig{});
+                copyHudDomainFields(result.config, &config);
+            }
+        }
+        {
+            std::array<std::string, 64> const current_hud_lines = hudLinesFromConfig(config);
+            if (current_hud_lines != last_hud_lines) {
+                last_hud_lines = current_hud_lines;
+                hud_layout = unbound::render::parseHudLayout(last_hud_lines);
+                logHudLayoutErrors(hud_layout.errors);
+            }
+        }
 
         // The modal loadout screen, same dim-backdrop-then-window pattern as the settings menu
         // above. Select applies the row's own (possibly unsaved) Loadout through the same
