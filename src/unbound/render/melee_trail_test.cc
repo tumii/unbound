@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -49,6 +52,35 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
     MeleeTrailSlab const& newest = slabs.back();
     EXPECT_NEAR(newest.pose.forward.x, current_blade.forward.x, 1e-9);
     EXPECT_NEAR(newest.pose.forward.y, current_blade.forward.y, 1e-9);
+}
+
+// buildMeleeTrail's own doc: at progress p the slabs sit at yaws q_i = p * i / N (i = 1..N), which
+// is a(q) = swing_yaw + half_angle - 2*half_angle*q, strictly decreasing in q -- so, in the
+// returned (oldest -> newest) order, every slab's yaw must lie in [current blade yaw, left-end
+// yaw) and decrease monotonically from the oldest slab down toward the newest, which sits exactly
+// at the current blade yaw.
+TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurrentBladeYaw) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.melee_swing_yaw = 0;
+    state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+
+    std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
+    ASSERT_FALSE(slabs.empty());
+
+    double const left_end_yaw = half_angle;  // a(0), swing_yaw == 0
+    double const current_blade_yaw = 0.0;    // a(progress == 0.5) == swing_yaw here
+
+    double previous_yaw = left_end_yaw + 1e-6;  // sentinel above every real yaw
+    for (MeleeTrailSlab const& slab : slabs) {
+        double const yaw = std::atan2(slab.pose.forward.y, slab.pose.forward.x);
+        EXPECT_LT(yaw, previous_yaw) << "yaws must strictly decrease oldest -> newest";
+        EXPECT_LT(yaw, left_end_yaw + 1e-9) << "no slab may reach the swing's own left end";
+        EXPECT_GE(yaw, current_blade_yaw - 1e-9) << "no slab may pass the current blade yaw";
+        previous_yaw = yaw;
+    }
 }
 
 TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
