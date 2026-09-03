@@ -69,6 +69,7 @@ std::vector<FieldDescriptor> const& fieldDescriptors() {
         {"bind_up_jump_jet", ConfigSection::k_input, BindingField{&GameConfig::bind_up_jump_jet}},
         {"bind_fire", ConfigSection::k_input, BindingField{&GameConfig::bind_fire}},
         {"bind_throw", ConfigSection::k_input, BindingField{&GameConfig::bind_throw}},
+        {"bind_melee", ConfigSection::k_input, BindingField{&GameConfig::bind_melee}},
         {"bind_toggle_view", ConfigSection::k_input, BindingField{&GameConfig::bind_toggle_view}},
         {"bind_toggle_slice_view", ConfigSection::k_input,
          BindingField{&GameConfig::bind_toggle_slice_view}},

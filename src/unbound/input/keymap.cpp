@@ -93,6 +93,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
 
     out.fire_held = at(InputAction::k_fire);
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
+    out.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
     out.throw_held = at(InputAction::k_throw);
 
     if (m_seen_ego_slot && ego.current_slot != m_prev_ego_slot) {
@@ -141,6 +142,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     m_prev_jump = jump;
     m_prev_jet = jet;
     m_prev_fire = out.fire_held;
+    m_prev_melee = at(InputAction::k_melee_attack);
     m_prev_engage = engage;
     m_prev_attached = ego.attached;
 
@@ -152,6 +154,7 @@ void KeyMapper::reset() {
     m_prev_jump = true;
     m_prev_jet = true;
     m_prev_fire = true;
+    m_prev_melee = true;
     m_prev_engage = true;
     m_prev_attached = false;
     m_attach_toggled = false;
