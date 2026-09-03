@@ -132,6 +132,16 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "visuals_test",
+    srcs = ["visuals_test.cc"],
+    deps = [
+        ":visuals",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tuning-constant leaves: plain constexpr data shared by both render backends
 # and the app shell -- camera/view, HUD overlays, 3D entity visuals.
 cc_library(
