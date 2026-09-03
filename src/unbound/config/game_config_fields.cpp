@@ -78,6 +78,53 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     return fields;
 }
 
+// "hud_element_1".."hud_element_64": STATIC storage for the same reason loadoutFieldKeys() is
+// (the FieldDescriptor rows below hold `string_view`s into this).
+std::vector<std::string> const& hudElementFieldKeys() {
+    static std::vector<std::string> const k_keys = [] {
+        std::vector<std::string> keys;
+        for (int i = 1; i <= 64; ++i) keys.push_back("hud_element_" + std::to_string(i));
+        return keys;
+    }();
+    return k_keys;
+}
+
+// One StringField per hud_element_<i>, all tagged ConfigSection::k_hud, in line order (1-64) --
+// each line is one HudElement in src/unbound/render/hud_layout.hpp's grammar, free text so the
+// config core stays free of a `render` dependency (world only, see docs/MAP.md).
+std::vector<FieldDescriptor> hudElementFieldDescriptors() {
+    std::array<std::string GameConfig::*, 64> const members = {
+        &GameConfig::hud_element_1,  &GameConfig::hud_element_2,  &GameConfig::hud_element_3,
+        &GameConfig::hud_element_4,  &GameConfig::hud_element_5,  &GameConfig::hud_element_6,
+        &GameConfig::hud_element_7,  &GameConfig::hud_element_8,  &GameConfig::hud_element_9,
+        &GameConfig::hud_element_10, &GameConfig::hud_element_11, &GameConfig::hud_element_12,
+        &GameConfig::hud_element_13, &GameConfig::hud_element_14, &GameConfig::hud_element_15,
+        &GameConfig::hud_element_16, &GameConfig::hud_element_17, &GameConfig::hud_element_18,
+        &GameConfig::hud_element_19, &GameConfig::hud_element_20, &GameConfig::hud_element_21,
+        &GameConfig::hud_element_22, &GameConfig::hud_element_23, &GameConfig::hud_element_24,
+        &GameConfig::hud_element_25, &GameConfig::hud_element_26, &GameConfig::hud_element_27,
+        &GameConfig::hud_element_28, &GameConfig::hud_element_29, &GameConfig::hud_element_30,
+        &GameConfig::hud_element_31, &GameConfig::hud_element_32, &GameConfig::hud_element_33,
+        &GameConfig::hud_element_34, &GameConfig::hud_element_35, &GameConfig::hud_element_36,
+        &GameConfig::hud_element_37, &GameConfig::hud_element_38, &GameConfig::hud_element_39,
+        &GameConfig::hud_element_40, &GameConfig::hud_element_41, &GameConfig::hud_element_42,
+        &GameConfig::hud_element_43, &GameConfig::hud_element_44, &GameConfig::hud_element_45,
+        &GameConfig::hud_element_46, &GameConfig::hud_element_47, &GameConfig::hud_element_48,
+        &GameConfig::hud_element_49, &GameConfig::hud_element_50, &GameConfig::hud_element_51,
+        &GameConfig::hud_element_52, &GameConfig::hud_element_53, &GameConfig::hud_element_54,
+        &GameConfig::hud_element_55, &GameConfig::hud_element_56, &GameConfig::hud_element_57,
+        &GameConfig::hud_element_58, &GameConfig::hud_element_59, &GameConfig::hud_element_60,
+        &GameConfig::hud_element_61, &GameConfig::hud_element_62, &GameConfig::hud_element_63,
+        &GameConfig::hud_element_64,
+    };
+    std::vector<std::string> const& keys = hudElementFieldKeys();
+    std::vector<FieldDescriptor> fields;
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        fields.push_back({keys[i], ConfigSection::k_hud, StringField{members[i]}});
+    }
+    return fields;
+}
+
 // The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
 // former exposing it as `const&` (every field FIXED once built) and the latter alone reaching in
 // to replace one `EnumField`'s runtime-filled `choices` (see game_config_fields.hpp).
@@ -184,6 +231,13 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         return true;
     }();
     (void)k_loadout_fields_appended;
+    static bool const k_hud_fields_appended = [] {
+        std::vector<FieldDescriptor> hud_fields = hudElementFieldDescriptors();
+        k_table.insert(k_table.end(), std::make_move_iterator(hud_fields.begin()),
+                       std::make_move_iterator(hud_fields.end()));
+        return true;
+    }();
+    (void)k_hud_fields_appended;
     return k_table;
 }
 
