@@ -103,6 +103,35 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
+landed 2026-09-03, PLAN-weapon-models Phase A; never run on a GPU yet —
+PLAYTEST §X)
+- `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit
+  light|medium|heavy] [--loadout 1..9|default] [--camera
+  front|side|back|top|first|third] [--distance <mm>] [--size WxH] [--at
+  <ms>,…] [--do <action>@<ms>,…]` boots the 3D renderer on one agent at the
+  origin of the map, steps the real sim at 100 Hz from tick 0, applies the
+  scripted actions (`fire`, `fire_hold:<ms>`, `switch:<slot>`, `throw`,
+  `throw_hold:<ms>`, `jet:<ms>`, `jump`, `ski:<ms>`, `move:<f|b|l|r>:<ms>`,
+  `look:<yaw>,<pitch>`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
+  Every tick is stepped before its screenshot, so `0.bmp` is one tick past
+  spawn with any `@0` edge applied. Exit 0; 2 on a bad argument (message names
+  it); 3 when no GPU/window is available. Deterministic: two runs of one
+  script are byte-identical. `testonly` (its `flat` map is the test fixture).
+- `tools/scene_viewer/scene_script.hpp`: `parseSceneArgs` → `SceneScript`
+  (sorted, deduplicated `shots_ms`, actions), `inputForTick(script, tick)` →
+  `PlayerInputState` (edges on the first covered tick, durable actions
+  latest-wins).
+- `app/frame_scene.hpp` `buildFrameScene(FrameSceneInput)` is the world-facing
+  half of the `FrameScene` main.cpp used to assemble inline (sub-tick blend of
+  ego/follow/bots by `agent_frac`, roster names/colours, projectiles,
+  explosions); main.cpp calls it and adds the HUD/overlay parts after. What the
+  viewer renders is what the game renders. `app/screenshot_writer.hpp` gained
+  `saveScreenshotTo(pixels, path)` (creates parent dirs, returns false on
+  failure, never throws).
+- Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
+  `top` is the steepest pitch third person allows (~69°), not straight down.
+
 **HUD as data** (`render/hud_layout`, `config` `hud` domain, browser + in-game
 HUD tabs; landed 2026-09-03, PLAN-hud-layout; not yet playtested — PLAYTEST §W)
 - The `hud` config domain holds `hud_element_1..64`, one element per line in a

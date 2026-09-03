@@ -179,7 +179,8 @@ only — no SDL, no config): `KeyMapper` turns action levels plus an `EgoContext
 into the command fields of `PlayerInputState` (`jet_held`, `thrust_z`,
 `jump_pressed`, `ski_held`, `attach_held`, `dash_pressed`, `fire_pressed`,
 weapon selection); edges, the dash double-tap window and attach hold/toggle
-live here, never in `step()`. `app/ego_context.hpp` (`:ego_context`, deps
+live here, never in `step()`. `app/frame_scene.hpp` (`:frame_scene`) builds the
+world-facing `FrameScene` for both main.cpp and `tools/scene_viewer`. `app/ego_context.hpp` (`:ego_context`, deps
 `:session`, `core`, `input:keymap`) builds the `EgoContext` from the local
 player view.
 
@@ -212,6 +213,12 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
   (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/` to run the game).
 - `configs/`: `default.*.cfg` are shared; other names are personal and gitignored.
 - `csvs/`: the game-design source of truth (human-owned).
+- `tools/scene_viewer/`: the agents' eye — `scene_viewer` (`testonly`
+  cc_binary) boots the 3D renderer on a scripted scene and writes screenshots;
+  `scene_script.hpp` (pure: CLI → `SceneScript`, `inputForTick`). Depends on
+  `app` (`frame_scene`, `session`, `screenshot_writer`), `render:backend_3d`,
+  `render:api`, `render:view_tuning`, `physics`, `world`, `config`,
+  `platform`, `testing`; never `net`/`serve`.
 - `tools/`: `format_and_tidy.sh` (pre-commit), `gen_compile_commands.py`,
   `shaders/` (GLSL to SPIR-V embedding), `toolchain/` (compiler selection,
   Windows notes). `scripts/`: `dependency-graph.sh` (package graph to SVG),

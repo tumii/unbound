@@ -1,6 +1,6 @@
 # PLAN-weapon-models: box mockups held and holstered, and a scene viewer for agents
 
-Status: in-progress (Phase A coder live since 2026-09-03 from main `c49a45e`, alongside PLAN-hud-layout; A.1 main.cpp factor-out ordered last. Phase B after PLAN-inventory-system merges)
+Status: ready (Phase B; PLAN-inventory-system merged 2026-09-03. Phase A landed 2026-09-03 in main `4e39580` — STATUS "Scene viewer", PLAYTEST §X)
 Backlog source: docs/backlog/add-weapon-model-mockups.md
 Concept sources: `csvs/unbound - armors - public summary.csv` rows "arm array — in pairs of two, orthogonal to spine ... the upper pairs work as weapon slots. when weapon is inactive they hold it on the armors back, reload with help of the smaller arms, when active the gun is held such that the human arms can aim it and pull the trigger", "side arm — is attached to right arm with some mechanic that can snap it into the right hand at any time"; `csvs/unbound - hud.csv` row "colors — weapons can be shown emitting their 'size' (s/m/l) or their carriers etc."; `docs/GUIDELINES.md` "Use the game's built-in screenshot key ... to capture visual state for review"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
@@ -30,21 +30,9 @@ Two things. **Phase A** gives every later visual plan an eye: a `scene_viewer` b
 
 ## Design
 
-### Phase A — `//tools/scene_viewer`
+### Phase A — `//tools/scene_viewer` (landed 2026-09-03)
 
-A `cc_binary` under `tools/scene_viewer/` depending on `app:session` (world/step/spawn), `app` leaves (`view_cameras`, `suit_render`, `entity_effects`, the frame-scene builder), `render3d:renderer3d`, `render_api`, `app:screenshot_writer`, `platform:paths`, `physics`, `world`, `config`. It never links the net or serve packages.
-
-CLI (all optional but `--out`):
-```
-scene_viewer --out <dir> [--map <name>|flat] [--suit light|medium|heavy] [--loadout <1..9>|default]
-             [--camera front|side|back|top|first|third] [--distance <mm>] [--size <w>x<h>]
-             [--at <ms>[,<ms>...]] [--do <action>@<ms>[,<action>@<ms>...]]
-actions: fire | fire_hold:<ms> | switch:<slot> | throw | throw_hold:<ms> | jet:<ms> | jump | ski:<ms> | move:<f|b|l|r>:<ms> | look:<yaw_deg>,<pitch_deg>
-```
-- `flat` map = the test fixture plane (`testing/map_fixtures.hpp`), else `maps/<name>.fpsmap` via `resolveRuntimePath`.
-- The tool builds one agent with `makeSpawnState` at the origin (or the map's first spawn point), then runs `stepWorld` at 100 Hz from `t = 0` to the last `--at`/`--do` time, translating actions into `PlayerInputState` commands on the ticks they cover (edges on the first tick), rendering a frame after **every** tick whose time is listed in `--at` and writing `<out>/<ms>.png` via `saveScreenshot`. Camera: `front`/`side`/`back`/`top` orbit the agent at `--distance` (default 4000 mm) using the third-person camera math with a fixed yaw; `first`/`third` use the app's own cameras. Window: a real SDL window of `--size` (default 1280×720), shown (SDL_GPU needs a swapchain; hidden windows are not relied on), closed after the last shot. Exit code 0; 2 on a bad argument (message names it); 3 on a GPU/window failure.
-- The frame-scene build: if `main.cpp` builds `FrameScene` inline, factor it into `app/frame_scene.hpp` `buildFrameScene(world, view, config, ...)` (a pure-ish leaf; `main.cpp` calls it — this also serves GUIDELINES "the main loop shall be only minimal orchestration"). The tool calls the same function, so what it renders is what the game renders.
-- Determinism: fixed `--at` times, fixed tick stepping, no wall clock in the scene (the frame's time is the tick's), so two runs give identical PNGs — the test contract pins that.
+Landed as designed with four deviations the coder documented and the reviewer accepted: screenshots are `<out>/<ms>.bmp` (no PNG encoder in the graph); `front/side/back/top` are the third-person camera at a fixed yaw, `top` at its pitch limit; spawn is always the origin; the binary is `testonly`. Every tick including 0 is stepped before its screenshot, so `0.bmp` is one tick past spawn with any `@0` edge applied. Usage and API in STATUS "Scene viewer". Phase B uses it as its eye: `--at 0 --camera front/first`; playtest step 1 below reads `.bmp` for `.png`.
 
 ### Phase B — the boxes
 
@@ -106,23 +94,20 @@ struct SceneScript { std::vector<std::int64_t> shots_ms; std::vector<SceneAction
 
 ## Acceptance criteria
 
-- A: `bazel run //tools/scene_viewer -- --out $TMPDIR/s --suit light --camera front --at 0,500 --do fire@100` writes `0.png` and `500.png`; `parseSceneArgs` / `inputForTick` are pure and tested; the frame-scene build is a leaf shared with `main.cpp`; two runs of the same script produce byte-identical PNGs.
+- A: landed (see above).
 - B: `weapon_pose.hpp` as sketched; `eyeHeightMm` lives in `suit.hpp`; every non-arm spawn uses `muzzlePoint`; `addOrientedBox` renders a lit box with correct normals under rotation; `weaponColor` table; both backends draw held + holstered boxes; first person shows the held box.
 - `bazel test //...` green; `replay_test` green (spawn positions changed deterministically — the replay fixture's expected values are regenerated once, called out in the commit); no inline comments; Doxygen on every new declaration.
 
 ## Test contract
 
-Must not be tested: pixel colours, the seeds, ImGui.
+Must not be tested: pixel colours, the seeds, ImGui. Phase A's contract is filled (`tools/scene_viewer/scene_script_test.cc`, `scene_viewer_smoke_test.cc`, `app/frame_scene_test.cc`, `app/screenshot_writer_test.cc`).
 
-- **`parseSceneArgs`**: the example above parses (2 shots, 1 action at 100 ms); `--at` unsorted → sorted ascending; `--do fire_hold:300@100` → duration 300; `--do switch:9@0` → error naming `switch`; `--camera sideways` → error; missing `--out` → error; `--size 0x0` → error.
-- **`inputForTick`**: `fire@100` → `fire_pressed` on tick 10 only, `fire_held` on tick 10 only; `fire_hold:300@100` → `fire_held` ticks 10..39, `fire_pressed` tick 10; `jet:200@50` → `jet_held` ticks 5..24; `look:90,0@0` → `view_yaw == 16384` from tick 0 onward; `switch:2@0` → `desired_slot == 2` from tick 0.
 - **`weaponBoxHalfExtents`**: monotonic s < m < l in every component.
 - **`heldWeaponPose` / `muzzlePoint`** (Light at origin, aim +x): `right == (0,-1,0)`, `up == (0,0,1)`; centre x = 300 + half_length, y = −220, z = eye − 260; muzzle = centre + (half_length, 0, 0); aim −x mirrors y; vertical aim (0,0,1) uses world x as right and does not NaN; muzzle is outside the capsule (distance from the capsule axis > radius) for every suit and the six axis-aligned aims.
 - **`holsteredWeaponPose`**: slots 1..4 have distinct centres behind the capsule (`dot(centre − capsule_centre, heading) < 0`), all with `forward == world_up`.
 - **spawn**: `spawnFiredProjectile` position `== muzzlePoint(state, dir)` (within 1 mm) for a disc; a shotgun's six pellets all start at the muzzle; the arm's throw still starts on the capsule surface; direction unchanged versus before (assert the launch velocity direction equals `normalize(aim_target − capsule centre)`).
 - **`addOrientedBox`**: a `renderer_test`-style check that adding one box produces one instance with the given basis (or, if instances are opaque, that the frame renders without a validation error under the existing GPU test harness — coder states which).
 - **replay**: `replay_test` passes with regenerated expectations; determinism of a fired round's spawn across two runs.
-- **smoke**: `scene_viewer` run from a test (`sh_test` with a `data` dep on the binary) on `--at 0` writes `0.png` with a non-zero size — skipped with a message when no GPU/display is available (`SDL_Init` video failure → exit 3 → the test marks itself skipped, not failed).
 
 ## Playtest steps
 
@@ -134,14 +119,13 @@ Must not be tested: pixel colours, the seeds, ImGui.
 
 ## Sequencing
 
-1. A: `tools/scene_viewer/scene_script.hpp/.cpp` + tests; factor `buildFrameScene` out of `main.cpp` (behaviour-neutral, `./play` unchanged). Build + test.
-2. A: `scene_viewer.cpp` (window, GPU, loop, screenshots); `sh_test` smoke. `bazel run` check.
+1–2. A: landed.
 3. B: `weapon_pose.hpp` + `eyeHeightMm` move + tests. Build.
 4. B: spawn at the muzzle; regenerate `replay_test` expectations; test.
 5. B: `addOrientedBox` (instance basis + shader); `weaponColor`; 3D held/holstered draw; 2D draw. Use the viewer from step 2 to check (`--at 0 --camera front/first`). `bazel test //...`.
 6. Tester finishes the contract.
 
-Phase A is disjoint from every other plan except `main.cpp` (one factor-out; do it first, small commit). Phase B touches `physics/projectile.cpp`, `suit.hpp`, `render3d`, `render`, `visuals.hpp`: after PLAN-inventory-system merges; not alongside PLAN-melee-slot (2D/3D effect files) — either order; parallel with PLAN-hud-layout except the `main.cpp` factor-out (do A.1 before hud-layout starts, or after it merges).
+Phase B touches `physics/projectile.cpp`, `suit.hpp`, `render3d`, `render`, `visuals.hpp`; PLAN-inventory-system, PLAN-melee-slot and PLAN-hud-layout have all merged, so nothing orders it any more.
 
 ## Open questions
 

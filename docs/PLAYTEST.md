@@ -536,3 +536,25 @@ then 2D (X).
     rule of step 120 holds.
 126. **Sharable.** Copy your `.hud.cfg` to a second machine at a different
     resolution: same layout, anchors hold.
+
+## X. Scene viewer (PLAN-weapon-models Phase A, merged 2026-09-03, never run on a GPU)
+
+Settings: a machine with a GPU; any checkout state.
+
+127. **First picture.** `bazel run //tools/scene_viewer -- --out $TMPDIR/s
+    --suit light --camera front --at 0,500 --do fire@100`: exit 0; a window
+    opens briefly and closes; `$TMPDIR/s/0.bmp` and `500.bmp` exist and open
+    as images; `0.bmp` shows a Light suit on the flat slab seen from the
+    front at ~4 m; `500.bmp` shows a projectile in flight. Wrong: exit 3
+    (report the message — the GPU path was never exercised in the sandbox);
+    black or empty images; the suit off-frame.
+128. **Determinism.** Run the same command into a second directory; `cmp` the
+    two `500.bmp`: identical. Wrong: any byte differs.
+129. **Cameras.** `--camera side`, `back`, `top`, `first`, `third` each frame
+    the suit as named; `top` is a steep three-quarter view, not straight down
+    (documented limit). `--distance 8000` doubles the distance.
+130. **Actions.** `--do switch:2@0,fire_hold:300@100 --at 150,300`: the shots
+    show the slot-2 weapon's rounds; `jump@0 --at 0,200`: `0.bmp` is already
+    one tick into the jump (documented: every tick, including 0, is stepped
+    before its shot).
+131. **Bad input.** `--camera sideways`: exit 2, message names `camera`.

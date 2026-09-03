@@ -608,6 +608,20 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
+  (a) screenshots are `.bmp` — there is no PNG encoder in the graph
+  (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
+  `stb_image_write.h` in `app/screenshot_writer.cpp` if PNGs are wanted.
+  (b) `--camera top` is the third-person camera at its pitch limit, not a
+  true overhead: the third-person offset is horizontal-only, so a straight-
+  down pitch looks past the agent; a real top view needs a camera path
+  exposed through `FrameScene`. (c) Spawn is always the origin, never the
+  map's first spawn zone. (d) `k_tick_ms` is derived twice
+  (`scene_script.cpp`, `scene_viewer.cpp`); one home. (e) `FrameSceneInput`'s
+  Doxygen does not state the roster `int` → `RenderColor` conversion, so the
+  tests pin names only. (f) `--loadout N` reads the real `configs/` and mints
+  a `player_uid` on a fresh checkout exactly like a game launch.
+
 - **Team colours should become configurable** (user, 2026-08-04; not wanted
   now, but the code must not paint itself into a corner). Players should be
   able to pick their own, or take canonical colours that may vary per map /
