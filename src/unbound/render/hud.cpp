@@ -237,7 +237,8 @@ ImU32 naturalBarColor(std::string const& stat) {
     if (stat == "energy") return IM_COL32(40, 150, 255, 255);
     if (stat == "speed") return IM_COL32(80, 180, 255, 255);
     if (stat == "arm") return weaponHudColor(WeaponType::k_arm_throw);
-    return IM_COL32(50, 230, 90, 255);  // "health" (PlayerState::armor) and any unrecognised stat
+    // "health" (PlayerState::armor) and any unrecognised stat.
+    return IM_COL32(50, 230, 90, 255);
 }
 
 void drawStatusBarsElement(HudState const& hud_state, render::HudRect const& rect,
@@ -325,7 +326,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
-    std::size_t const row_count = occupied_count + 1;  // every occupied slot, + the fixed arm row
+    // Every occupied slot, plus the fixed arm row.
+    std::size_t const row_count = occupied_count + 1;
     float const row_h = rect.h / static_cast<float>(row_count);
     constexpr float k_bar_h = 12.0f;
 
@@ -499,6 +501,27 @@ void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& r
     arrow_for(debug.net_accel, IM_COL32(255, 255, 255, 255));
 }
 
+/// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud,
+///   filled by each backend's drawFrame from its FrameScene) allow `type` to draw at all this
+///   frame.
+/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; every other type
+///   (status_bars/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before
+///   asking.
+bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType type) {
+    switch (type) {
+        case render::HudElementType::k_fps:
+        case render::HudElementType::k_ping:
+            return true;
+        case render::HudElementType::k_text:
+        case render::HudElementType::k_line:
+        case render::HudElementType::k_circle:
+        case render::HudElementType::k_keymap:
+            return hud_state.aim_hud;
+        default:
+            return hud_state.gameplay_hud;
+    }
+}
+
 }  // namespace
 
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
@@ -508,6 +531,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
         if (element.type == render::HudElementType::k_chat) continue;
+        if (!hudElementSceneGateOk(hud_state, element.type)) continue;
         ImVec2 const content = contentSizeFor(element);
         render::HudRect const rect =
             resolveHudRect(element, viewport_w, viewport_h, content.x, content.y);

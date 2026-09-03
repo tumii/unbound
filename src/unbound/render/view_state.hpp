@@ -47,11 +47,12 @@ struct NetworkPing {
     double rtt_ms = 0.0;
 };
 
-// The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up as
-// keycaps: elemental movement, jump, ski, jet, attach. A render:api-owned mirror of
-// input/keymap.hpp's ActionLevels/InputAction -- render:api may not depend on `input` (see
-// docs/MAP.md's dependency direction; HudState lives here, not in an upstream package) -- filled
-// by the app each frame from the same ActionLevels sampleActions() already produces.
+/// \brief The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up
+///   as keycaps: elemental movement, jump, ski, jet, attach.
+/// \detail A render:api-owned mirror of input/keymap.hpp's ActionLevels/InputAction --
+///   render:api may not depend on `input` (see docs/MAP.md's dependency direction; HudState
+///   lives here, not in an upstream package) -- filled by the app each frame from the same
+///   ActionLevels sampleActions() already produces.
 struct HudKeyLevels {
     bool move_left = false;
     bool move_right = false;
@@ -91,6 +92,18 @@ struct HudState {
     render::HudLayout const* layout = nullptr;
     // This frame's action levels, for the `keymap` element.
     HudKeyLevels keys;
+    /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
+    ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
+    ///   (ego_has_body
+    ///   || follow_active)`), now gating every HudState.layout element type except fps/ping in
+    ///   drawHudLayout. Filled by each backend's drawFrame from its FrameScene, since HudState
+    ///   alone does not carry scene state.
+    bool gameplay_hud = false;
+    /// \brief `gameplay_hud` narrowed to the old crosshair's own condition: a mouselook view (not
+    ///   side), not free-flying, not previewing a spawn. Gates the `line`/`circle`/`text`/`keymap`
+    ///   element types in drawHudLayout (a strict subset of `gameplay_hud`'s gate, since it always
+    ///   implies `gameplay_hud`).
+    bool aim_hud = false;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
