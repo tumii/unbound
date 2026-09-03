@@ -23,6 +23,14 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 void addThrusterPlume(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, SDL_FColor effect_color);
 
+/// \brief The melee wedge: apex at the capsule centre, range and arc read from `meleeSpec` of the
+///   weapon in `state`'s own melee inventory slot, fading with the swing's remaining time. Drawn
+///   only while `state.melee_swing_remaining_ns > 0`, from state alone (so a joined client draws a
+///   remote swing identically). A fan of translucent spheres along the arc's outer edge plus one
+///   at the apex, the same technique as `addThrusterPlume`.
+void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor effect_color);
+
 }  // namespace unbound::app
 
 #endif  // UNBOUND_APP_ENTITY_EFFECTS_HPP
