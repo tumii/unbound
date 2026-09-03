@@ -43,26 +43,13 @@ std::string_view nameForSuitType(SuitType suit_type) {
     return LightSuit::name();
 }
 
-// HUD-only color per weapon, keyed by the physical projectile it fires (weapon_table.hpp's
-// WeaponSpec::kind) -- evoking (not reusing) colorForProjectileKind's tracer/explosion colors
-// (render/visuals.hpp) so a weapon's reload bar reads as roughly the same "color" as its
-// projectile. Deliberately not moved to the shared visuals header: checked byte-for-byte against
-// colorForProjectileKind and these are a HUD-legibility retune, not the same data -- e.g. mortar
-// green is (60,200,80) here vs (64,204,89) there.
-ImU32 weaponHudColor(WeaponType weapon_type) {
-    switch (weaponSpec(weapon_type).kind) {
-        case ProjectileKind::k_test_ball:
-            return IM_COL32(220, 40, 40, 255);  // red, matches the TestBall tracer
-        case ProjectileKind::k_chaingun_round:
-            return IM_COL32(255, 230, 50, 255);  // yellow
-        case ProjectileKind::k_disc:
-            return IM_COL32(50, 100, 255, 255);  // blue
-        case ProjectileKind::k_grenade:
-            return IM_COL32(255, 140, 25, 255);  // orange
-        case ProjectileKind::k_mortar:
-            return IM_COL32(60, 200, 80, 255);  // green
-    }
-    return IM_COL32(220, 40, 40, 255);
+// ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (the SDL_FColor -> ImU32 crossing
+// every ImGui call site needs) -- PLAN-weapon-models-2 retired this file's own separate
+// weaponHudColor palette in favour of that one shared table.
+ImU32 imColorForWeapon(WeaponType weapon_type) {
+    SDL_FColor const c = weaponColor(weapon_type);
+    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
+                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
 }
 
 }  // namespace
@@ -233,7 +220,7 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
         case render::HudBarStat::k_speed:
             return IM_COL32(80, 180, 255, 255);
         case render::HudBarStat::k_arm:
-            return weaponHudColor(WeaponType::k_arm_throw);
+            return imColorForWeapon(WeaponType::k_arm_throw);
         case render::HudBarStat::k_health:
             return IM_COL32(50, 230, 90, 255);
     }
@@ -381,7 +368,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
                 draw_list->AddRectFilled(pip_origin,
                                          ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
-                                         weaponHudColor(WeaponType::k_arm_throw));
+                                         imColorForWeapon(WeaponType::k_arm_throw));
                 if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
             }
         }
@@ -408,13 +395,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                          : 1.0f;
         draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
-                 weaponHudColor(weapon_type), static_cast<int>(slot) + 1);
+                 imColorForWeapon(weapon_type), static_cast<int>(slot) + 1);
     }
     if (snap.arm_item == ArmItem::k_grenade) {
         draw_grenade_row(occupied_count);
     } else {
         draw_row(occupied_count, armItemName(snap.arm_item), false, render::armFillFraction(snap),
-                 weaponHudColor(WeaponType::k_arm_throw), -1);
+                 imColorForWeapon(WeaponType::k_arm_throw), -1);
     }
 }
 
