@@ -88,13 +88,6 @@ SuitType suitFromConfigName(std::string_view name) {
 
 std::string weaponConfigName(WeaponType weapon) { return std::string(weaponConfigToken(weapon)); }
 
-WeaponType weaponFromConfigName(std::string_view name) {
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (weaponConfigToken(row.type) == name) return row.type;
-    }
-    return WeaponType::k_none;
-}
-
 // The four config-facing weapon slots (melee is not a field) paired with the config key suffix
 // installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
 constexpr std::array<InventorySlot, 4> k_weapon_slots = {
@@ -134,13 +127,13 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
     loadout.suit = suitFromConfigName(config.*refs.suit);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] =
-        weaponFromConfigName(config.*refs.sidearm);
+        weaponFromConfigToken(config.*refs.sidearm);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
-        weaponFromConfigName(config.*refs.small);
+        weaponFromConfigToken(config.*refs.small);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] =
-        weaponFromConfigName(config.*refs.medium);
+        weaponFromConfigToken(config.*refs.medium);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
-        weaponFromConfigName(config.*refs.large);
+        weaponFromConfigToken(config.*refs.large);
     return sanitizeLoadout(loadout);
 }
 

@@ -1165,7 +1165,7 @@ int main(int argc, char** argv) {
             }
             // bind_chat / bind_chat_team open that field (all-chat and
             // team-chat share one input, differing only in scope).
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 (matchesBinding(event.key.scancode, chat_keys) ||
                  matchesBinding(event.key.scancode, chat_team_keys))) {
                 open_chat_input(matchesBinding(event.key.scancode, chat_team_keys)
