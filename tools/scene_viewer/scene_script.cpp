@@ -174,6 +174,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
 
     for (std::size_t i = 0; i < args.size(); ++i) {
         std::string_view const flag = args[i];
+        if (flag == "--debug-panel") {
+            script.debug_panel = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
@@ -215,6 +219,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 script.camera = SceneCamera::k_third;
             } else {
                 return "unknown --camera '" + std::string(value) + "'";
+            }
+        } else if (flag == "--spawn") {
+            if (value == "ground") {
+                script.spawn = SceneSpawn::k_ground;
+            } else if (value == "air") {
+                script.spawn = SceneSpawn::k_air;
+            } else {
+                return "unknown --spawn '" + std::string(value) + "'";
             }
         } else if (flag == "--distance") {
             auto const d = parseF64(std::string(value));
