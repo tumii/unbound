@@ -177,6 +177,9 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; not yet playtested — PLAYTEST §
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- The shield bar (in `status_bars` and `bar stat=shield`) blinks a light-blue
+  outline while the shield regenerates, on the sim clock, same gate and
+  half-period as the suit's shield border (landed 2026-09-03).
 
 **Input → commands** (`src/unbound/input`, landed 2026-09-02; design in git
 history of `docs/plans/PLAN-keymapping.md`)

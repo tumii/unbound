@@ -506,6 +506,12 @@ then 2D (X).
     any element moved, missing, or drawn twice; the crosshair thicker/longer/
     another colour. The chat log is 520 px wide by design (was 320; that is
     the width `k_chat_panel_width_px` always intended).
+119a. **Shield regen pulse** (landed 2026-09-03, `8af4ce9`). Take shield damage,
+    stop taking damage: after the regen delay a light-blue outline blinks
+    around the shield bar (status_bars and a `bar stat=shield`) while the
+    shield refills, in step with the suit's world-space shield border; stops
+    at full. Is this the regen effect you meant? Wrong: no outline; outline
+    while full; outline on a wall clock (varies with fps).
 120. **Scene gates.** On the map-select screen and while spectating without a
     follow target: no HUD element except fps/ping. Spectating *with* a follow
     target: status bars, speed bar and weapons show, but **no crosshair, text,
