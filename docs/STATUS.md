@@ -103,6 +103,32 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
+`addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
+2026-09-03, PLAN-weapon-models Phase B; never seen on a GPU — PLAYTEST §Z)
+- Every non-arm projectile now spawns at `muzzlePoint(state, aim)` — the front
+  face of the held box — instead of the capsule surface; shotgun pellets share
+  one muzzle (spread on velocity only); the arm's throw is unchanged. Pure,
+  deterministic; `replay_test` needed no regeneration (it compares two runs).
+- `heldWeaponPose`: box in front of and below the eye, to the right (300 mm
+  forward, 220 right, 260 down for Light; right/down scale with
+  `suitRadiusMm(suit)/suitRadiusMm(light)` so the muzzle clears every suit's
+  capsule for every aim); `holsteredWeaponPose`: slots stacked on the back,
+  `forward == world_up`. Half extents s/m/l/sidearm/melee per the plan's table
+  (loose seeds). `eyeHeightMm` has one source in `physics/suit.hpp`.
+- Both backends draw the held box and the holstered ones (2D: rotated
+  rectangle at the hand, small rectangles behind the capsule). 3D:
+  `EntityRenderer::addOrientedBox` (non-uniform-scale primitive; accepts either
+  handedness — a left-handed basis gets one column mirrored so back-face
+  culling keeps the faces); `entity.vert` uniform is now `normal_matrix`.
+  `weaponColor(WeaponType)` in `render/visuals.hpp` (invented seeds);
+  `entity_effects` takes the colour as a function pointer to keep
+  `entity_effects -> visuals` out of the graph.
+- A remote agent's held box aims along its horizontal velocity (no view angles
+  ride the wire) — cosmetic proxy, ISSUES.
+- `scene_viewer` creates the ImGui context before `drawFrame` (the crash from
+  PLAYTEST 127).
+
 **Jet ground effect** (`physics/jet_ground_effect.hpp`, `world/jet_clearance`,
 `world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A; not
 yet playtested — PLAYTEST §Y)
