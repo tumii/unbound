@@ -644,6 +644,18 @@ follow-ups below remain.
   not in the game. In the sandbox the viewer cannot run at all (no display
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
+- **Weapon model does not track the aim / view direction** (developer
+  playtest 2026-09-03, verbatim: "weapon model does not track aiming target
+  (this is the case in 2d, did not check 3d, so check that the model follows
+  the players view direction"). For the weapon-model-improvement coder: the
+  held box pose comes from `physics/weapon_pose.hpp` (`WeaponBoxPose`,
+  `muzzlePoint(state, aim_direction)`) and is drawn by
+  `render/entity_renderer` `addOrientedBox` (3D) and the 2D entity path; in 2D
+  the box visibly stays fixed while the aim (mouse) moves, so either the 2D
+  draw ignores the pose's `forward` or the pose is built from the body facing
+  rather than the aim. Verify 3D with the scene viewer (`--camera side`,
+  `--do` with an aim change) before assuming it is 2D-only; both must follow
+  the player's view direction.
 - **Shot origin is not viewport-relative across armours** (developer playtest
   2026-09-03, PLAYTEST §Z, verbatim: "viewport per armor differs, but
   apparently attachment point NOT => weapons are barely or not at all visible
