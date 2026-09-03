@@ -135,13 +135,13 @@ struct GameConfig {
     double mouse_cm_per_360 = 30.0;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
-    // scancode name, one of the mouse buttons "Mouse Left" / "Mouse Middle" /
+    // scancode name, one of the mouse BUTTONS "Mouse Left" / "Mouse Middle" /
     // "Mouse Right" / "Mouse X1" / "Mouse X2" (movement actions only -- weapon
-    // slots are keyboard-only), or one of the mouse wheel directions
-    // "Mouse Wheel Up" / "Mouse Wheel Down" (every action, one-frame level per
-    // notch -- see input/input_sampler.hpp's WheelNotches). An empty name =
-    // unbound slot. Fire (left mouse) and aim stay hardwired to the mouse for
-    // now.
+    // slots are keyboard-only), or one of the mouse WHEEL directions
+    // "Mouse Wheel Up" / "Mouse Wheel Down" (accepted for every action, a
+    // one-frame level per notch -- see input/input_sampler.hpp's
+    // WheelNotches). An empty name = unbound slot. Fire (left mouse) and aim
+    // stay hardwired to the mouse for now.
     struct Binding {
         std::string primary;
         std::string secondary;
@@ -189,7 +189,7 @@ struct GameConfig {
     // ISSUES.md "Runtime 2d <-> 3d backend switching".)
     Binding bind_toggle_slice_view{"X", ""};
     // Selects the n-th OCCUPIED non-melee slot of the current loadout (sidearm, small, medium,
-    // large order, skipping empties; input/keymap.hpp's nthWeaponSlot) -- not a fixed inventory
+    // large order, skipping empties; physics/loadout.hpp's nthWeaponSlot) -- not a fixed inventory
     // index, so a light suit's key 2 and a heavy suit's key 2 can name different weapon
     // categories.
     Binding bind_weapon_slot_1{"1", "Delete"};

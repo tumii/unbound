@@ -11,13 +11,15 @@
 
 namespace unbound {
 
+/// \brief Bit for InputBindings::Action::wheel_mask / WheelNotches: the wheel notched upward.
+inline constexpr std::uint8_t k_wheel_up_bit = 1;
+/// \brief Bit for InputBindings::Action::wheel_mask / WheelNotches: the wheel notched downward.
+inline constexpr std::uint8_t k_wheel_down_bit = 2;
+
 /// \brief Resolved key bindings, built at startup from GameConfig's binding NAMES (main.cpp
 ///   resolves them via app/binding_resolve.hpp; "Mouse ..." names become mouse_mask bits, anything
 ///   else an SDL scancode). One Action per InputAction, indexed by
 ///   static_cast<std::size_t>(InputAction).
-inline constexpr std::uint8_t k_wheel_up_bit = 1;
-inline constexpr std::uint8_t k_wheel_down_bit = 2;
-
 struct InputBindings {
     /// \brief Two keyboard slots (SDL_SCANCODE_UNKNOWN = unbound slot) plus an OR of
     ///   SDL_BUTTON_*MASK bits for mouse-button bindings.

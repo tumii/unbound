@@ -417,6 +417,7 @@ function makeBindRow(parent, key, value) {
       const onWheel = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (e.deltaY === 0) return;
         done(e.deltaY < 0 ? 'Mouse Wheel Up' : 'Mouse Wheel Down');
       };
       window.addEventListener('keydown', onKey, true);
