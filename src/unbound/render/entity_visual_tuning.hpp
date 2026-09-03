@@ -79,18 +79,12 @@ constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
 constexpr double k_thruster_backfire_min_radius_mm = 50.0;
 constexpr float k_thruster_backfire_alpha = 0.18f;
 
-// Melee wedge: a fan of translucent spheres along the swing's arc (apex + outer edge), drawn only
-// while PlayerState::melee_swing_remaining_ns > 0, fading out over the swing.
-constexpr int k_melee_wedge_arc_sphere_count = 8;
-constexpr double k_melee_wedge_apex_radius_mm = 120.0;
-constexpr double k_melee_wedge_edge_radius_mm = 90.0;
-constexpr float k_melee_wedge_alpha = 0.55f;
-
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
-// blade slabs behind the swing, replacing the wedge above. Segment count and thickness are
-// seeds; the window (400ms) is deliberately > the swing (250ms) so the whole arc is still on
-// screen the instant the sweep finishes, and < cooldown (700ms) - swing so it has fully faded
-// before the next swing could commit (see weapon_pose.hpp's meleeSwingProgress).
+// blade slabs behind the swing (the melee wedge's fan-of-spheres this replaced is gone). Segment
+// count and thickness are seeds; the window (400ms) is deliberately > the swing (250ms) so the
+// whole arc is still on screen the instant the sweep finishes, and < cooldown (700ms) - swing so
+// it has fully faded before the next swing could commit (see weapon_pose.hpp's
+// meleeSwingProgress).
 constexpr int k_melee_trail_segment_count = 12;
 constexpr double k_melee_trail_half_thickness_mm = 8.0;
 constexpr float k_melee_trail_alpha = 0.6f;
