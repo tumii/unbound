@@ -7,15 +7,38 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/game_config_fields.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
 // values warn and keep defaults), and the serialized form must parse back to
 // the same config (the browser UI round-trips through exactly this text).
 namespace unbound {
 namespace {
+
+// The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free of
+// a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real by
+// app/loadout_config.hpp's installLoadoutChoices at startup). This module's own round-trip tests
+// below need SOME choices installed so this file's own default values parse back rather than
+// warning, so a global constructor installs a minimal set (covering exactly GameConfig's own
+// loadout defaults) once, before any TEST body runs.
+bool const k_g_loadout_test_choices_installed = [] {
+    std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
+    std::vector<std::string_view> const weapon_choices = {
+        "none", "Pistol", "Shotgun", "Chaingun S", "Disc Launcher S", "Disc Launcher M", "Mortar"};
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+    }
+    return true;
+}();
 
 TEST(GameConfigTest, EmptyTextYieldsDefaults) {
     std::vector<std::string> warnings;
