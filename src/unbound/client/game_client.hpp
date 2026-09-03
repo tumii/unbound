@@ -15,51 +15,49 @@
 
 namespace unbound {
 
-// Client-side simulation: runs the same deterministic stepWorld kernel
-// locally to predict ahead of the authoritative server, then reconciles on
-// each snapshot by rolling back to it and replaying the client's own logged
-// inputs forward. Every other agent is predicted with no input between
-// snapshots. Headless (no SDL) so it's unit-testable and the app can wrap it.
+/// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
+///   ahead of the authoritative server, then reconciles on each snapshot by rolling back to it and
+///   replaying the client's own logged inputs forward.
+/// \detail Every other agent is predicted with no input between snapshots. Headless (no SDL) so
+///   it's unit-testable and the app can wrap it.
 class GameClient {
    public:
-    // `initial` is the world as of the server's tick-0 snapshot (the client and
-    // server must start from the same state). `local_agent_id` is the server-
-    // assigned id of the agent this client controls.
+    /// \brief Constructs from the server's initial state.
+    /// \detail `initial` is the world as of the server's tick-0 snapshot (the client and server
+    ///   must start from the same state). `local_agent_id` is the server-assigned id of the agent
+    ///   this client controls.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                std::size_t input_log_capacity);
 
-    // Advances one tick: local agent uses `local_input`, others get no input.
-    // Stamps the input with the tick it produces (the tag GameServer::
-    // queueInput applies it at) before stepping -- required for
-    // reconciliation replay to converge. Logs the stamped input and returns
-    // it: the caller must transmit the returned value, not the one passed in.
+    /// \brief Advances one tick: local agent uses `local_input`, others get no input.
+    /// \detail Stamps the input with the tick it produces (the tag GameServer::queueInput applies
+    ///   it at) before stepping -- required for reconciliation replay to converge. Logs the
+    ///   stamped input and returns it: the caller must transmit the returned value, not the one
+    ///   passed in.
     [[nodiscard]] PlayerInputState predict(PlayerInputState local_input);
 
-    // Server-authoritative correction: adopts `authoritative` (tick <= the
-    // client's current tick) and replays the logged local inputs after it, so
-    // prediction continues from corrected ground truth. Log entries at/before
-    // the snapshot tick are dropped.
-    // When `full` is true (default), the entire world is adopted including
-    // projectiles and explosions (server-truth correction). When false (lean
-    // snapshot), projectiles and explosions are preserved from the client's
-    // predicted state so own predicted shots survive across lean applies.
+    /// \brief Server-authoritative correction: adopts `authoritative` (tick <= the client's
+    ///   current tick) and replays the logged local inputs after it, so prediction continues from
+    ///   corrected ground truth. Log entries at/before the snapshot tick are dropped.
+    /// \detail When `full` is true (default), the entire world is adopted including projectiles
+    ///   and explosions (server-truth correction). When false (lean snapshot), projectiles and
+    ///   explosions are preserved from the client's predicted state so own predicted shots survive
+    ///   across lean applies.
     void applySnapshot(WorldState const& authoritative, bool full = true);
 
-    // Sticky session-constraint override: WorldState::constraint is not
-    // serialized, so every deserialized snapshot reads CLAMPED -- the override
-    // must be re-applied before replay, or a predicted client would silently
-    // re-clamp. Applied immediately on set and again at the top of every
-    // applySnapshot, before the replay steps. Like GameServer::setConstraint, a
-    // plane carried by the constraint re-points the world's `slice` (the
-    // clamped plane's source of truth); the server holds the same plane, so
-    // the two stay consistent.
+    /// \brief Sticky session-constraint override: WorldState::constraint is not serialized, so
+    ///   every deserialized snapshot reads CLAMPED -- the override must be re-applied before
+    ///   replay, or a predicted client would silently re-clamp.
+    /// \detail Applied immediately on set and again at the top of every applySnapshot, before the
+    ///   replay steps. Like GameServer::setConstraint, a plane carried by the constraint
+    ///   re-points the world's `slice` (the clamped plane's source of truth); the server holds
+    ///   the same plane, so the two stay consistent.
     void setConstraintOverride(MovementConstraint const& constraint);
 
-    // Sticky match-state override, mirroring setConstraintOverride exactly:
-    // WorldState::phase/friendly_fire are not serialized, so every
-    // deserialized snapshot reads the defaults (live, no friendly fire) --
-    // the override must be re-applied before replay. Applied immediately on
-    // set and again at the top of every applySnapshot.
+    /// \brief Sticky match-state override, mirroring setConstraintOverride exactly:
+    ///   WorldState::phase/friendly_fire are not serialized, so every deserialized snapshot reads
+    ///   the defaults (live, no friendly fire) -- the override must be re-applied before replay.
+    /// \detail Applied immediately on set and again at the top of every applySnapshot.
     void setMatchOverride(MatchPhase phase, bool friendly_fire);
 
     WorldState const& state() const { return m_world; }
