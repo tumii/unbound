@@ -166,6 +166,33 @@ cc_test(
     ],
 )
 
+# The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
+# dependency (MAP.md), so this is the first module on both edges. Shared by both binaries (the
+# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
+cc_library(
+    name = "loadout_config",
+    srcs = ["loadout_config.cpp"],
+    hdrs = ["loadout_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+    ],
+)
+
+# Read-only per-loadout stats readout (suit + per-slot weapon name/DPS) for the loadout screen,
+# read straight from the game's own tables. Pure, renderer-free leaf.
+cc_library(
+    name = "loadout_stats",
+    srcs = ["loadout_stats.cpp"],
+    hdrs = ["loadout_stats.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
 # The config panel's process launcher: a panel start action -> a detached child
 # of this binary. Client-only; the dedicated server spawns nothing.
 cc_library(
@@ -240,6 +267,8 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":ego_context",
+        ":loadout_config",
+        ":loadout_stats",
         ":mouse_sensitivity",
         ":cli_args",
         ":launch",
@@ -293,6 +322,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":cli_args",
+        ":loadout_config",
         ":session",
         "//src/unbound/config",
         "//src/unbound/physics:types",

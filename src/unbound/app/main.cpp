@@ -23,6 +23,8 @@
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/launch.hpp"
+#include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/app/loadout_stats.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -137,6 +139,9 @@ constexpr unbound::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 }  // namespace
 
 int main(int argc, char** argv) {
+    // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
+    // anything touches the schema (config dir seeding just below, /schema, any parse).
+    unbound::app::installLoadoutChoices();
     // A bootstrap parse just for the flags needed before the config loads
     // (config dir/set, --configure): the real net-role parse (below) needs
     // config.net_port as its default, so parseNetConfig runs again once the
