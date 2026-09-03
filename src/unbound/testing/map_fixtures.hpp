@@ -76,9 +76,11 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 
 }  // namespace map_fixtures_detail
 
-// Flat floor, flat slab above it, one circular void region piercing the slab
-// clean through -- the baseline shaft-through-a-roof case.
-inline GameMap flatSlabWithShaft() {
+/// \brief 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the origin):
+/// a flat floor at z = 0 mm, a flat slab spanning z = [3000, 4000] mm, and a
+/// circular void region (radius 3000 mm, centered at the origin) that removes
+/// the slab within that radius -- the baseline shaft-through-a-roof case.
+[[nodiscard]] inline GameMap flatSlabWithShaft() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -104,13 +106,17 @@ inline GameMap flatSlabWithShaft() {
     return map;
 }
 
-// flatSlabWithShaft's geometry with a MOUNTAIN-thick slab: a cavern under tens
-// of metres of rock, pierced by one shaft. Thickness is the property, not
-// decoration -- every resolution that picks a distant bound (a support that
-// falls to the floor below, a ceiling clamp against the cavern roof) moves a
-// body a visible distance here and none at all on a 1 m slab, so this is the
-// fixture that can tell a depenetration from a fall.
-inline GameMap thickSlabWithShaft() {
+/// \brief flatSlabWithShaft's geometry with a MOUNTAIN-thick slab: 9x9 cells,
+/// 4000 mm apart (32 m x 32 m, centered on the origin), a flat floor at
+/// z = 0 mm, a flat slab spanning z = [3000, 40000] mm (37 m thick), and a
+/// circular void region (radius 5000 mm, centered at the origin) piercing it
+/// with one shaft.
+/// \detail Thickness is the property, not decoration -- every resolution
+/// that picks a distant bound (a support that falls to the floor below, a
+/// ceiling clamp against the cavern roof) moves a body a visible distance
+/// here and none at all on a 1 m slab, so this is the fixture that can tell
+/// a depenetration from a fall.
+[[nodiscard]] inline GameMap thickSlabWithShaft() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 4000.0;
     GameMap map;
@@ -136,10 +142,13 @@ inline GameMap thickSlabWithShaft() {
     return map;
 }
 
-// Sinusoidal floor, a slab above following the same undulation, and a
-// circular shaft through it off-center -- the case where a straight vertical
-// panel would visibly fail to meet either curved surface.
-inline GameMap hillyGroundWithRoundShaft() {
+/// \brief 11x11 cells, 2000 mm apart (20 m x 20 m, centered on the origin):
+/// a sinusoidal floor `1000*sin(x_mm/6000) + 500*cos(y_mm/6000)` mm, a slab
+/// following the same undulation from floor+4000 mm to floor+5000 mm, and a
+/// circular void region (radius 2500 mm, centered at (2000, -1000) mm)
+/// piercing it off-center -- the case where a straight vertical panel would
+/// visibly fail to meet either curved surface.
+[[nodiscard]] inline GameMap hillyGroundWithRoundShaft() {
     constexpr std::uint32_t k_k_n = 11;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -171,9 +180,12 @@ inline GameMap hillyGroundWithRoundShaft() {
     return map;
 }
 
-// Ceiling descending linearly along +x until it meets the floor at the east
-// edge -- a cavern pinching shut from parity alone, no region involved.
-inline GameMap convergingGap() {
+/// \brief 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the origin):
+/// a flat floor at z = 0 mm and a ceiling descending linearly along +x, from
+/// z = 5000 mm at the west edge (x = -8000 mm) to z = 0 mm (meeting the
+/// floor) at the east edge (x = +8000 mm). No regions -- the cavern pinches
+/// shut from layer parity alone.
+[[nodiscard]] inline GameMap convergingGap() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -191,9 +203,13 @@ inline GameMap convergingGap() {
     return map;
 }
 
-// A cavern with a solid wall-shape region rising halfway up from the floor,
-// splitting it into two -- the divider stands independent of either face.
-inline GameMap halfHeightDivider() {
+/// \brief 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the origin):
+/// a flat floor at z = 0 mm and a flat ceiling at z = 5000 mm (a 5 m
+/// cavern), split by a solid wall-shape region running the full x extent at
+/// y = 0 mm (200 mm half-width, i.e. 400 mm thick), rising from the floor
+/// (base_layer 0) to half the cavern's height, z = [0, 2500] mm.
+/// \detail The divider stands independent of either face.
+[[nodiscard]] inline GameMap halfHeightDivider() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -222,9 +238,12 @@ inline GameMap halfHeightDivider() {
     return map;
 }
 
-// Five layers -- floor, ceiling, mid-floor, mid-ceiling, top -- two void gaps
-// separated (and topped) by solid slabs, parity alone with no regions.
-inline GameMap twoStackedGaps() {
+/// \brief 7x7 cells, 2000 mm apart (12 m x 12 m, centered on the origin):
+/// five flat layers at z = 0, 3000, 3500, 6500, 7000 mm (floor, lower
+/// ceiling, mid-floor, mid-ceiling, top), giving two 3 m void gaps
+/// ([0, 3000] and [3500, 6500]) each capped by a 500 mm solid slab. No
+/// regions -- layer parity alone.
+[[nodiscard]] inline GameMap twoStackedGaps() {
     constexpr std::uint32_t k_k_n = 7;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -237,10 +256,13 @@ inline GameMap twoStackedGaps() {
     return map;
 }
 
-// A cavern (flat floor + flat ceiling, void gap between) bounded on one side
-// by a vertical solid wall-shape region rather than the layers themselves
-// converging -- the case where the side isn't terrain at all.
-inline GameMap verticalSideCavern() {
+/// \brief 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the origin):
+/// a flat floor at z = 0 mm and a flat ceiling at z = 4000 mm (a 4 m
+/// cavern), bounded on its east side (x = +8000 mm) by a solid vertical
+/// wall-shape region running the full y extent, 200 mm half-width, spanning
+/// the whole floor-to-ceiling gap (base_layer 0, k_layer_gap) -- the case
+/// where the side isn't terrain at all.
+[[nodiscard]] inline GameMap verticalSideCavern() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -267,11 +289,16 @@ inline GameMap verticalSideCavern() {
     return map;
 }
 
-// Like verticalSideCavern, but the floor undulates ALONG the wall's own run
-// (a straight boundary in plan view, curved height beneath it) -- gen_cave.py's
-// actual tall-wall shape. Catches a wall quad using a single value flattened
-// across the whole segment instead of each endpoint's own resolved height.
-inline GameMap curvedFloorVerticalWall() {
+/// \brief Like verticalSideCavern, but the floor undulates ALONG the wall's
+/// own run: 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the origin),
+/// floor height `1500 + 1500*sin(y_mm/3000)` mm, a flat ceiling at
+/// z = 6000 mm, and the same east-side (x = +8000 mm) solid vertical
+/// wall-shape region (200 mm half-width, base_layer 0, k_layer_gap) as
+/// verticalSideCavern.
+/// \detail gen_cave.py's actual tall-wall shape. Catches a wall quad using a
+/// single value flattened across the whole segment instead of each
+/// endpoint's own resolved height.
+[[nodiscard]] inline GameMap curvedFloorVerticalWall() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -300,10 +327,15 @@ inline GameMap curvedFloorVerticalWall() {
     return map;
 }
 
-// Like halfHeightDivider, but the floor it rises from undulates along the
-// divider's own run -- gen_cave.py's actual half-height-divider shape.
-// Exercises the same per-vertex seam requirement for a k_layer_offset extent.
-inline GameMap curvedFloorHalfHeightDivider() {
+/// \brief Like halfHeightDivider, but the floor it rises from undulates
+/// along the divider's own run: 9x9 cells, 2000 mm apart (16 m x 16 m,
+/// centered on the origin), floor height `1500 + 1500*sin(x_mm/3000)` mm, a
+/// ceiling following the same undulation at floor+5000 mm, and a solid
+/// wall-shape divider running the full x extent at y = 0 mm (200 mm
+/// half-width), spanning floor+[0, 2200] mm (base_layer 0, k_layer_offset).
+/// \detail gen_cave.py's actual half-height-divider shape. Exercises the
+/// same per-vertex seam requirement for a k_layer_offset extent.
+[[nodiscard]] inline GameMap curvedFloorHalfHeightDivider() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;
@@ -336,15 +368,22 @@ inline GameMap curvedFloorHalfHeightDivider() {
     return map;
 }
 
-// A tilted floor/mid-ceiling/slab-top stack (like flatSlabWithShaft, but
-// tilted) with a void shaft removing the natural slab over a strip, and a
-// solid wall-shape region re-filling only the LOWER k_layer_gap (floor to
-// mid-ceiling) inside that strip -- so the wall's own standable top coincides
-// with the mid-ceiling layer's real (tilted) surface, with open sky above it
-// rather than the taller natural slab clobbering it. Exercises a region bound
-// that coincides with a non-flat layer surface, whose baked normal should
-// carry through rather than a flat +z.
-inline GameMap tiltedSlabWithSolidGapWall() {
+/// \brief A tilted floor/mid-ceiling/slab-top stack (like flatSlabWithShaft,
+/// but tilted): 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the
+/// origin), floor height `0.2 * x_mm` (a slope-0.2 tilted plane, with a
+/// matching tilted baked normal via buildTiltedLayer), a mid layer at
+/// floor+2000 mm and a top layer at floor+4000 mm (both carrying the same
+/// tilt), a void wall-shape region (2000 mm half-width, running the full x
+/// extent at y = 0 mm, base_layer 1, k_layer_gap) removing the natural
+/// [mid, top] slab over that strip, and a solid wall-shape region (300 mm
+/// half-width, same run, base_layer 0, k_layer_gap) re-filling only the
+/// lower [floor, mid] gap inside that strip.
+/// \detail So the wall's own standable top coincides with the mid layer's
+/// real (tilted) surface, with open sky above it rather than the taller
+/// natural slab clobbering it. Exercises a region bound that coincides with
+/// a non-flat layer surface, whose baked normal should carry through rather
+/// than a flat +z.
+[[nodiscard]] inline GameMap tiltedSlabWithSolidGapWall() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     constexpr double k_slope_x = 0.2;
@@ -393,12 +432,12 @@ inline GameMap tiltedSlabWithSolidGapWall() {
     return map;
 }
 
-// twoStackedGaps, but layer index 3 (the second slab's ceiling role) is the
-// retired NO-SURFACE NaN sentinel over the west half of the grid -- the
-// legacy-hole case: layer 3 must keep its ceiling parity slot there rather
-// than layer 4 being promoted into it, which would flip solid/void for the
-// whole column above it.
-inline GameMap twoStackedGapsWithLegacyHole() {
+/// \brief twoStackedGaps, but layer index 3 (the second slab's ceiling role)
+/// is the retired NO-SURFACE NaN sentinel over the west half of the grid.
+/// \detail The legacy-hole case: layer 3 must keep its ceiling parity slot
+/// there rather than layer 4 being promoted into it, which would flip
+/// solid/void for the whole column above it.
+[[nodiscard]] inline GameMap twoStackedGapsWithLegacyHole() {
     GameMap map = twoStackedGaps();
     MapLayer& layer3 = map.layers[3];
     for (std::uint32_t iy = 0; iy < layer3.grid_height; ++iy) {
@@ -549,30 +588,46 @@ inline bool pointInPolygonClosed(Vec2 p, std::vector<RegionPoint> const& poly) {
 
 }  // namespace region_geometry_detail
 
-// Exact circle-vs-cell-square overlap: closest point on the square to the
-// circle's center, compared against the radius.
-inline bool circleOverlapsSquareExact(double center_x_mm, double center_y_mm, double radius_mm,
-                                      double cell_cx_mm, double cell_cy_mm, double half_cell_mm) {
+/// \brief Exact circle-vs-cell-square overlap: true iff the closest point on
+/// the closed axis-aligned square `[cell_cx_mm - half_cell_mm, cell_cx_mm +
+/// half_cell_mm] x [cell_cy_mm - half_cell_mm, cell_cy_mm + half_cell_mm]`
+/// to the circle's center is within `radius_mm` of it.
+/// \detail The ground-truth overlap test used to verify buildRegionIndex's
+/// conservative AABB approximation -- not shared with the bake, so a bug in
+/// the bake's shortcut has something independent to be caught against.
+[[nodiscard]] inline bool circleOverlapsSquareExact(double center_x_mm, double center_y_mm,
+                                                    double radius_mm, double cell_cx_mm,
+                                                    double cell_cy_mm, double half_cell_mm) {
     using namespace region_geometry_detail;
     return distancePointToSquare({center_x_mm, center_y_mm}, cell_cx_mm, cell_cy_mm,
                                  half_cell_mm) <= radius_mm + k_geom_eps;
 }
 
-// Exact 2D-capsule (thick segment)-vs-cell-square overlap: closest distance
-// from the segment to the square, compared against half_width.
-inline bool wallOverlapsSquareExact(double ax_mm, double ay_mm, double bx_mm, double by_mm,
-                                    double half_width_mm, double cell_cx_mm, double cell_cy_mm,
-                                    double half_cell_mm) {
+/// \brief Exact 2D-capsule (thick segment)-vs-cell-square overlap: true iff
+/// the closest distance from the segment `(ax_mm, ay_mm)`-`(bx_mm, by_mm)` to
+/// the closed axis-aligned cell square is within `half_width_mm`.
+/// \detail The ground-truth overlap test used to verify buildRegionIndex's
+/// conservative AABB approximation -- not shared with the bake, so a bug in
+/// the bake's shortcut has something independent to be caught against.
+[[nodiscard]] inline bool wallOverlapsSquareExact(double ax_mm, double ay_mm, double bx_mm,
+                                                  double by_mm, double half_width_mm,
+                                                  double cell_cx_mm, double cell_cy_mm,
+                                                  double half_cell_mm) {
     using namespace region_geometry_detail;
     return distanceSegmentToSquare({ax_mm, ay_mm}, {bx_mm, by_mm}, cell_cx_mm, cell_cy_mm,
                                    half_cell_mm) <= half_width_mm + k_geom_eps;
 }
 
-// Exact simple-polygon-vs-cell-square overlap: any vertex of either shape
-// inside the other, or any pair of edges crossing (covers both nested
-// containment directions plus a partial edge-crossing overlap).
-inline bool polygonOverlapsSquareExact(std::vector<RegionPoint> const& poly, double cell_cx_mm,
-                                       double cell_cy_mm, double half_cell_mm) {
+/// \brief Exact simple-polygon-vs-cell-square overlap: true iff any vertex
+/// of either shape lies inside the other's closed boundary, or any pair of
+/// edges crosses -- covers both nested containment directions plus a partial
+/// edge-crossing overlap.
+/// \detail The ground-truth overlap test used to verify buildRegionIndex's
+/// conservative AABB approximation -- not shared with the bake, so a bug in
+/// the bake's shortcut has something independent to be caught against.
+[[nodiscard]] inline bool polygonOverlapsSquareExact(std::vector<RegionPoint> const& poly,
+                                                     double cell_cx_mm, double cell_cy_mm,
+                                                     double half_cell_mm) {
     using namespace region_geometry_detail;
     Vec2 const corners[4] = {{cell_cx_mm - half_cell_mm, cell_cy_mm - half_cell_mm},
                              {cell_cx_mm + half_cell_mm, cell_cy_mm - half_cell_mm},
@@ -597,11 +652,17 @@ inline bool polygonOverlapsSquareExact(std::vector<RegionPoint> const& poly, dou
     return false;
 }
 
-// Dispatches a region's exact plan-view shape against a cell square. z/layer
-// span (extent, base_layer, z_min/max_mm) is irrelevant here -- the index is
-// plan-view only.
-inline bool shapeOverlapsSquareExact(Region const& region, std::vector<RegionPoint> const& points,
-                                     double cell_cx_mm, double cell_cy_mm, double half_cell_mm) {
+/// \brief Dispatches a region's exact plan-view shape (`region.shape`)
+/// against a cell square, via circleOverlapsSquareExact /
+/// wallOverlapsSquareExact / polygonOverlapsSquareExact.
+/// \detail z/layer span (`extent`, `base_layer`, `z_min_mm`/`z_max_mm`) is
+/// irrelevant here -- the index is plan-view only. A polygon region's
+/// vertices are read from `points[region.first_point, region.first_point +
+/// region.point_count)`.
+[[nodiscard]] inline bool shapeOverlapsSquareExact(Region const& region,
+                                                   std::vector<RegionPoint> const& points,
+                                                   double cell_cx_mm, double cell_cy_mm,
+                                                   double half_cell_mm) {
     switch (region.shape) {
         case RegionShape::k_circle:
             return circleOverlapsSquareExact(region.center_x_mm, region.center_y_mm,
@@ -621,9 +682,13 @@ inline bool shapeOverlapsSquareExact(Region const& region, std::vector<RegionPoi
     return false;
 }
 
-// GameMap::region_index_offsets/ids structural invariants: sized cells+1, a
-// valid non-decreasing prefix sum, ids in range and ascending within a cell.
-inline bool regionIndexStructureIsWellFormed(GameMap const& map) {
+/// \brief True iff `map.region_index_offsets`/`region_index_ids` form a
+/// well-formed CSR structure over `map`'s layer-0 grid: sized `cells + 1`,
+/// a non-decreasing prefix sum, every id within `[0, map.regions.size())`,
+/// and ids strictly ascending within each cell's range.
+/// \detail Returns true (vacuously) for a map with no layers, checking only
+/// that `region_index_offsets` has at most one entry in that case.
+[[nodiscard]] inline bool regionIndexStructureIsWellFormed(GameMap const& map) {
     if (map.layers.empty()) return map.region_index_offsets.size() <= 1;
     MapLayer const& grid = map.layers.at(0);
     std::size_t const cells = static_cast<std::size_t>(grid.grid_width) * grid.grid_height;
@@ -643,13 +708,18 @@ inline bool regionIndexStructureIsWellFormed(GameMap const& map) {
     return true;
 }
 
-// The safety property Phase 1 depends on: every region whose EXACT plan-view
-// shape overlaps a cell's square appears in that cell's id list. The bake
-// (buildRegionIndex) is a conservative superset -- an id present where the
-// exact shape misses the cell is a wasted lookup, not a bug, and is
-// deliberately NOT checked here; only a missing id (a false negative, the bug
-// class that lets a body tunnel through an unindexed region) fails this.
-inline bool regionIndexIsSupersetOfExactOverlap(GameMap const& map) {
+/// \brief True iff `map`'s baked region index (`buildRegionIndex`) is a safe
+/// superset of the exact overlap: for every layer-0 cell and every region
+/// whose exact plan-view shape (shapeOverlapsSquareExact) overlaps that
+/// cell's square, the region's id is present in that cell's index range.
+/// \detail Checks regionIndexStructureIsWellFormed first and fails fast if
+/// that does not hold. A region present in a cell's list without exact
+/// overlap (the bake's conservative AABB approximation) is a wasted lookup,
+/// not a bug, and is deliberately NOT checked here; only a missing id (a
+/// false negative, the bug class that lets a body tunnel through an
+/// unindexed region) fails this. Returns true (vacuously) for a map with no
+/// layers.
+[[nodiscard]] inline bool regionIndexIsSupersetOfExactOverlap(GameMap const& map) {
     if (!regionIndexStructureIsWellFormed(map)) return false;
     if (map.layers.empty()) return true;
     MapLayer const& grid = map.layers.at(0);
