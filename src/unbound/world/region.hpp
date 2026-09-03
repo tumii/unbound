@@ -4,44 +4,48 @@
 
 namespace unbound {
 
-// Plan-view shape of a region's footprint. `k_wall` is a thick line segment
-// (a 2D capsule): flat sides parallel to the segment, half-circle caps at the
-// ends.
+/// \brief Plan-view shape of a region's footprint.
+/// \detail `k_wall` is a thick line segment (a 2D capsule): flat sides
+/// parallel to the segment, half-circle caps at the ends.
 enum class RegionShape : std::uint8_t {
     k_circle = 0,
     k_polygon = 1,
     k_wall = 2,
 };
 
-// Whether a region carves solid away (k_void) or fills a gap in (k_solid),
-// applied inside its footprint over base solidity from layer parity.
+/// \brief Whether a region carves solid away (k_void) or fills a gap in
+/// (k_solid), applied inside its footprint over base solidity from layer
+/// parity.
 enum class RegionSign : std::uint8_t {
     k_void = 0,
     k_solid = 1,
 };
 
-// Which vertical span a region's override applies over.
+/// \brief Which vertical span a region's override applies over.
 enum class RegionExtent : std::uint8_t {
-    k_layer_gap = 0,     // the whole interval between base_layer and base_layer+1,
-                         // following both faces (a shaft through a slab)
-    k_layer_offset = 1,  // base_layer's surface height + [z_min_mm, z_max_mm]
-    k_z_span = 2,        // absolute world [z_min_mm, z_max_mm]
+    k_layer_gap = 0,     ///< The whole interval between base_layer and
+                         ///< base_layer+1, following both faces (a shaft
+                         ///< through a slab).
+    k_layer_offset = 1,  ///< base_layer's surface height + [z_min_mm, z_max_mm].
+    k_z_span = 2,        ///< Absolute world [z_min_mm, z_max_mm].
 };
 
-// One vertex of a polygon footprint. Polygon shapes index into the shared pool
-// on GameMap::region_points rather than owning their own vector, so every
-// record that names a footprint stays flat.
+/// \brief One vertex of a polygon footprint.
+/// \detail Polygon shapes index into the shared pool on
+/// GameMap::region_points rather than owning their own vector, so every
+/// record that names a footprint stays flat.
 struct RegionPoint {
     double x_mm = 0.0;
     double y_mm = 0.0;
 };
 
-// A plan-view footprint on its own: the shape tag plus the fields that shape
-// reads, with no vertical span and no solid/void meaning. THE map's one
-// footprint vocabulary -- anything else placed on the ground plane (a spawn
-// zone, say) names its extent with this rather than a second geometry
-// language. A polygon's vertices live outside the record, indexed by
-// [first_point, first_point + point_count) into GameMap::region_points.
+/// \brief A plan-view footprint on its own: the shape tag plus the fields
+/// that shape reads, with no vertical span and no solid/void meaning.
+/// \detail THE map's one footprint vocabulary -- anything else placed on the
+/// ground plane (a spawn zone, say) names its extent with this rather than a
+/// second geometry language. A polygon's vertices live outside the record,
+/// indexed by [first_point, first_point + point_count) into
+/// GameMap::region_points.
 struct PlanShape {
     RegionShape shape = RegionShape::k_circle;
 
@@ -63,11 +67,12 @@ struct PlanShape {
     std::uint32_t point_count = 0;
 };
 
-// An analytic plan-view shape that overrides base solidity (from layer
-// parity) inside its footprint, over the vertical span `extent` names. Flat
-// POD -- no pointers, no variant; a polygon's vertices live outside the
-// record, indexed by [first_point, first_point + point_count) into
-// GameMap::region_points.
+/// \brief An analytic plan-view shape that overrides base solidity (from
+/// layer parity) inside its footprint, over the vertical span `extent`
+/// names.
+/// \detail Flat POD -- no pointers, no variant; a polygon's vertices live
+/// outside the record, indexed by [first_point, first_point + point_count)
+/// into GameMap::region_points.
 struct Region {
     RegionShape shape = RegionShape::k_circle;
     RegionSign sign = RegionSign::k_void;
@@ -102,9 +107,10 @@ struct Region {
     std::uint32_t point_count = 0;
 };
 
-// A region's footprint alone. Region spells the same fields inline (its record
-// is flat, and on-disk), so this is the one adapter between the two -- every
-// footprint query takes a PlanShape and reads a Region through here.
+/// \brief A region's footprint alone.
+/// \detail Region spells the same fields inline (its record is flat, and
+/// on-disk), so this is the one adapter between the two -- every footprint
+/// query takes a PlanShape and reads a Region through here.
 [[nodiscard]] constexpr PlanShape planShapeOf(Region const& r) {
     return PlanShape{
         .shape = r.shape,
@@ -121,8 +127,9 @@ struct Region {
     };
 }
 
-// The inverse of planShapeOf: writes a footprint back onto a region, leaving
-// its sign/extent/z span untouched.
+/// \brief The inverse of planShapeOf: writes a footprint back onto `*r`,
+/// leaving its sign/extent/z span untouched.
+/// \pre `r` is non-null.
 constexpr void setPlanShape(Region* r, PlanShape const& s) {
     r->shape = s.shape;
     r->center_x_mm = s.center_x_mm;
