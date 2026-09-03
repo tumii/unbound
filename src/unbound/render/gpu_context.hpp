@@ -56,7 +56,12 @@ class GpuContext {
     ///   texture is recreated lazily if the swapchain size no longer matches it. If
     ///   `screenshot_out` is non-null, captures the frame as RGBA pixels (R at byte 0, alpha forced
     ///   to 255) into that vector (resized to `w*h*4`) via an intermediate render target + GPU
-    ///   download. The frame still presents.
+    ///   download. The frame still presents. If the window carries `SDL_WINDOW_HIDDEN` (it is never
+    ///   shown), there is no swapchain to acquire or present into at all -- the render pass targets
+    ///   the offscreen screenshot texture directly, sized off the window's own pixel size, and
+    ///   `screenshot_out` is captured from it with no swapchain blit; a hidden window with a null
+    ///   `screenshot_out` still renders (into the same offscreen texture) so `scene_draw` still
+    ///   runs, it just captures nothing.
     void renderFrame(SDL_FColor clear_color, SceneDraw const& scene_draw = {},
                      std::vector<std::uint8_t>* screenshot_out = nullptr);
 
