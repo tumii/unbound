@@ -55,12 +55,55 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
-- **Attach does not brake, and the fresh grab latches almost anything** (user
-  2026-07-31, high). The full analysis + fix design (grip friction off the
-  attachment's own normal force, energy cost, re-derived
-  `k_attach_stick_rebound_mm`, mild fresh-grab approach requirement) is
-  [PLAN-attach-contact.md](PLAN-attach-contact.md) — both halves retuned
-  together, one playtest.
+- **Jetpack ground-effect boost** (user 2026-09-03, feature, small). "Boost
+  the force of the jetpack when there is ground in the direction of firing
+  the thrusters. Start with quadratic gain: double strength at zero metres,
+  zero gain at 3 m from ground." Sketch: in `step()`'s jet branch, cast along
+  the thrust direction (−thrust vector) against terrain and structure faces
+  (`nearestStructureSurface` / the heightfield query the attach indicator
+  uses) up to `k_jet_ground_effect_range` = 3 m; `gain = 1 + (1 − d/range)²`
+  for `d < range`, else 1; multiply the jet acceleration, not the energy
+  cost. Pure, deterministic, fixed point; two constants with the developer's
+  numbers as sources, "loose seed, hand-tuned by playtest". Needs a short
+  plan (test contract: gain 2 at contact, 1 at ≥ 3 m, monotone between;
+  terrain skiing byte-unchanged when not jetting).
+
+- **Attach hum and "attachable" arrow show while standing on a walkable
+  surface** (user 2026-09-02, playtest of PLAN-attach-contact). "When standing
+  on surfaces, the attach hum sound is playing and the attachable arrow is
+  showing (both should not happen, but it should be like skiing on
+  sub-verticals, also on structures)." The audio cue and the HUD hint key off
+  face support / attachability, not off whether the grip bears load; since
+  2026-09-02 a face below ~80° bears no grip (`gripNormalLoad` tapers to zero,
+  physics_world.hpp), so both cues should gate on the grip's effective load (or
+  on the face being steeper than `k_attach_grip_taper` allows), not on
+  `structure_supported`. Pointer: the attach hum producer in `audio/` and the
+  attach hint in the HUD (`app/main.cpp`, search `attach`).
+- **Fresh-grab refusal is too harsh at high speed with an almost aligned
+  approach** (user 2026-09-02). "Refusal sometimes seems too harsh (with
+  'almost' aligned but high speeds); this should be tuned to be more forgiving
+  — angle dependent: below 45° it should often work, the tighter the fit, the
+  less refusal, even at higher speeds." Today `judgeFreshGrab`
+  (surface_contact.hpp) caps only the normal speed at
+  `k_attach_grab_max_normal_speed` (12 m/s), independent of the tangential
+  speed. Candidate: cap on the approach *angle* and normal speed jointly, e.g.
+  allow up to the cap × f(angle) where a glancing approach (normal/tangential
+  small) raises the allowed normal speed. Tune after the input mapper lands.
+- **Skiing down ramps/structure faces feels slow** (user 2026-09-02). "Sliding
+  down ramps feels a bit slow (almost no speed uptake, e.g. on the large NW
+  rolling-hills ramp) — are there still some effects when skiing down on a
+  surface more than on ground?" Investigate: compare `skiOmnidirectionalAccel`
+  on terrain against the attached-ride path in `step()` for a sub-vertical
+  structure face (the ride line / edge filter / `rotateVelocityOntoFace` may
+  bleed tangential speed each tick even with the grip at zero load); also check
+  whether the 60° `k_walk_support_cos` boundary (`normal.z = 0.5`, `>=` makes it
+  walkable) puts the big ramps on the walking path instead of the ski path.
+- **Attach retune follow-ups**: revisit `k_attach_grip_taper`,
+  `k_attach_grip_cost_factor`, `k_attach_grip_drag_coeff` after the input
+  mapper and the two items above; unconfirmed playtest steps for the grip are
+  in PLAYTEST.md §P. Round 2 of the plan (taper, funding, position correction)
+  was verified by the contract tests and the developer's playtest only — no
+  reviewer pass on that diff.
 
 - **Wall-ride steering — deferred edges.** The surface-relative attach ride
   (physics_world.cpp `step()`, gated on an attached steep structure face,
@@ -105,7 +148,107 @@ nice-to-haves and backlog last) — not by the date an item was added.
   (position push-out only) — tried and reverted here, it moved the measured
   energy audit by ~0.1% and was not worth the risk.
 
+## Weapons / gunplay
+
+- **Melee throws a grenade** (user playtest 2026-09-03, high). "Melee is
+  bugged, it always throws a grenade in addition to the damage effect." The
+  keymap maps E → `melee_pressed` and F → `throw_held` separately
+  (`input/keymap.cpp` ~96–97) and the net smoke test sees only the swing at
+  sim level, so look at the app layer first: `main.cpp`'s binding resolution
+  (does `bind_melee` also feed `k_throw`, or does the default `bind_throw`
+  carry E as a secondary?), then `step()`'s melee commit against `stepArm`'s
+  lock (physics_world.cpp — a swing that leaves `arm_charge_ns` primed would
+  launch the tick the lock lifts). "There is also no visualization" — the
+  wedge (`addMeleeWedge`) is not readable in play; resolve by animating the
+  weapon model once PLAN-weapon-models' stubs exist, not by tuning the wedge.
+- **Melee and grenade as equip *or* direct-use** (user 2026-09-03, design).
+  "Both melee and grenade slots shall be usable as equipment slots (press that
+  slot button, weapon is on hand, fire triggers attack) or direct-use (press
+  button means attack without unequipping the current main) — differentiate
+  via button." Today: slot 0 + fire swings; E swings directly; F throws
+  directly; the arm is never equippable. Needs a plan: an equippable arm slot
+  (`current_slot` may name the arm), direct-use keys E/F unchanged; the
+  developer drafts the backlog note (which buttons, HUD reading).
+- **Weapon HUD: melee and grenade look different from the guns** (user
+  2026-09-03). Ask the developer for specifics once PLAN-hud-layout has
+  landed; until then the arm row is a plain extra row.
+- **Blast radii +50%** (user 2026-09-03, tuning, ready to hand off). Every
+  explosion radius grows by 50%. The numbers come from
+  `csvs/unbound - numbers - weapons.csv` (human-owned) into
+  `physics/projectile_kind.hpp` / `weapon_table.hpp`: the developer edits the
+  CSV, the coder re-derives the table and the constants; tests that pin a
+  radius by name, not value, stay.
+- **Damage balance pass — dps feels too low** (user 2026-09-03). "Make a list
+  of all weapons and their TTK for each armor" as the starting picture (alpha
+  vs sustained and switching aside). The table below is derived from
+  `weapon_table.hpp` and the suit constants at `30c58bf`; recompute after any
+  CSV change.
+  Assumptions: every shot lands on a stationary target; direct hit =
+  `round(5.76e-5 J⁻¹ · ½mv²) · damage_percent`, floor 1; exploding kinds add
+  their full peak splash on a direct hit; damage goes shield-first (500 on
+  every suit) then armor (Light 500 / Medium 1500 / Heavy 3500 → 1000 / 2000 /
+  4000 total); melee bypasses the shield (`applyArmorDamage`). TTK = time
+  from the first shot to the killing one (shots − 1) × cooldown; grenades add
+  their ≥ 2 s fuse on top, mortars their flight time.
+
+  | weapon | per hit | interval | dps | Light | Medium | Heavy |
+  |---|---|---|---|---|---|---|
+  | Pistol | 3 | 0.15 s | 20 | 50 s | 100 s | 200 s |
+  | Shotgun (6 × 3) | 18 | 0.9 s | 20 | 50 s | 100 s | 200 s |
+  | Chaingun S | 5 | 0.067 s | 75 | 13.3 s | 26.7 s | 53 s |
+  | Chaingun M | 5 | 0.05 s | 100 | 10 s | 20 s | 40 s |
+  | Chaingun L | 5 | 0.04 s | 125 | 8 s | 16 s | 32 s |
+  | Disc S (3 + 500 splash) | 503 | 0.667 s | 755 | 0.67 s (2) | 2.0 s (4) | 4.7 s (8) |
+  | Disc M | 629 | 0.667 s | 943 | 0.67 s (2) | 2.0 s (4) | 4.0 s (7) |
+  | Disc L | 755 | 0.667 s | 1132 | 0.67 s (2) | 1.33 s (3) | 3.3 s (6) |
+  | Thumper (0.7 × 300 splash) | 210 | 1.0 s | 210 | 4 s (5) +fuse | 9 s (10) | 19 s (20) |
+  | Grenade L. S | 300 | 0.667 s | 450 | 2.0 s (4) +fuse | 4.0 s (7) | 8.7 s (14) |
+  | Grenade L. M | 375 | 0.667 s | 562 | 1.33 s (3) | 3.3 s (6) | 6.7 s (11) |
+  | Grenade L. L | 450 | 0.667 s | 675 | 1.33 s (3) | 2.7 s (5) | 5.3 s (9) |
+  | Mortar (1000 splash) | 1000 | 1.5 s | 667 | 0 s (1) +flight | 1.5 s (2) | 4.5 s (4) |
+  | Melee (200 armor, no shield) | 200 | 0.7 s | 286 | 1.4 s (3) | 4.9 s (8) | 11.9 s (18) |
+
+  Reading: the bullet weapons (pistol, shotgun, chainguns) are an order of
+  magnitude below the explosives — a chaingun round is 5 hp because
+  `k_damage_per_joule` was calibrated for the discs; the pistol and shotgun
+  cannot kill a Light in under 50 s of perfect hits. Either raise the
+  per-round yield of `k_chaingun_round` (or give bullets their own
+  calibration constant) or give the bullet rows a `damage_percent` far above
+  100. Splash weapons are close to the CSV's intent; the +50% radius item
+  above makes them stronger still.
+- **Melee leftovers** (PLAN-melee-slot, merged 2026-09-03): (a) a joined
+  client hears no sound for another player's swing — needs a `NetGameEvent`
+  kind for `MeleeSwingEvent`, same bucket as the "Kill/death sounds"
+  follow-up; (b) no HUD cooldown indicator for melee (PLAN-hud-layout is the
+  place); (c) `session.cpp`'s melee `SoundEvent` passes
+  `ProjectileKind::k_test_ball` as inert filler because `ProjectileKind` has
+  no "none" — add one when the wire is next bumped.
+- **Arm slot leftovers**: the HUD row and the above-eye throw origin landed
+  2026-09-03 (STATUS "The arm slot"; PLAYTEST §S 104–105 confirm them). Still
+  open: the lob mix (PLAYTEST §S step 97); flag/ball `ArmItem`s (post-v0);
+  the arm row's bar-fill fraction lives inline in `render/hud.cpp`
+  (`drawWeaponHud`) and has no unit test — extract it into a pure helper when
+  the HUD is next touched (PLAN-hud-layout).
+
 ## Netcode polish (deferred, non-blocking)
+
+- **Unified simulation buffer + future positioning** (design note, low
+  priority, far backlog; former PLAN-prediction-buffer Phase 1.3, plan closed
+  2026-09-02 without building it). Promote the client's separate
+  `StateHistory` rollback + look-ahead into one sliding buffer
+  `[now-n … now … now+m]` behind a generalized `state@T = latest keyframe +
+  roll forward` engine, reused by live remote reconstruction
+  (`RemoteProjectileReconstructor` is a slice of it), replay/preview scrolling
+  (browser map preview), and a future sparse/scoped-ghost netcode. Fold in a
+  speculative window `[now+1 … now+m]` forward-simulating held local input for
+  effect scheduling and render priming. Binding rules: the server stays
+  authoritative for damage and death; a speculative window never mutates
+  authoritative state and positions are never sourced from it; `stepWorld`
+  events are produced once per tick on authoritative paths, the idempotent
+  `SoundDiffer` stays on predicted paths. History depth must cover max network
+  delay (`StateHistory`'s 256 ticks is ample). Anticipated files:
+  `client/game_client.*`, `sync/state_history.*`, `app/session.*`, a new
+  buffer module, `serve/*`. Not scheduled; must not displace ship-v0 work.
 
 - **A spectator's spawn request is answered by a Welcome that looks like
   success** (2026-08-09, with the duel spawn-on-promotion fix). `game_host.cpp`'s
@@ -215,16 +358,33 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Stats / scoreboard (mostly done)
 
-- **Scoreboard columns should become mode-dependent** (user, playtest
-  2026-08-09). The per-team **layout** landed 2026-08-09 (STATUS.md); what
-  remains is the scoring half — a per-mode category set (`ctf` would carry
-  flags grabbed/returned/captured) and a per-mode total score, since each mode
-  rewards different actions. **Deliberately unspecified and blocked on the
-  user**: [PLAN-scoreboard.md](PLAN-scoreboard.md) §2 holds the four open
-  questions plus two findings from building the layout — that a column must
-  declare *how* it aggregates (summing `top_speed_mm_s` is meaningless), and
-  that `ScoreRow`'s fixed six-field shape has no room for a mode-specific
-  counter without a wire change.
+- **Team top speed must aggregate as MAX, not sum** (user 2026-08-10; small,
+  ready to hand off). `app/scoreboard_layout.hpp`'s totals pass sums every
+  column, which is right for kills/deaths/damage and meaningless for
+  `top_speed_mm_s`. Fix: a column carries **how it aggregates** (sum / max /
+  none) as a property of the column and the totals pass honours it;
+  `ScoreboardTotals::top_speed_mm_s` becomes the block's max. No wire change,
+  no scoring model. `scoreboard_layout_test.cc` pins the derived-totals rule;
+  extend it with the max case. Keep the two landed properties: totals derived
+  from the block's own rows, colours from `render/visuals.hpp`'s `teamColor`
+  only.
+- **Per-mode scoreboard columns and total score** (user, playtest 2026-08-09;
+  backlog, post-v0). The column set and the total are mode-dependent (`ctf`:
+  flags grabbed / returned / captured; each mode weights its counters
+  differently, possibly per role). Findings from building the layout:
+  `ScoreRow` (`render_api/view_state.hpp`) is a fixed six-field struct, so
+  per-mode counters need a wire/shape change; the default is server-side
+  authoritative score like `m_stats`. Blocked on a backlog draft from the
+  developer answering: column set per mode; how the total is computed (weights
+  vs. structure); wire shape. Plan it together with the first mode that needs
+  it (`ctf`).
+- **Auto-join leftovers** (PLAN-auto-join-team, merged 2026-09-02): the
+  watching prompt still promises only "F1-F4 whenever you want" although F5
+  auto-joins there too (`app/join_prompt.hpp`, `k_watching`); `publishWorld`
+  (`app/session.hpp`) carries a defaulted trailing `server_team` for the one
+  pre-connect call site — make it explicit when that function is next touched.
+  Note: `MatchStateData::team_scores` is now `k_max_teams + 1` slots (index 0
+  is the FFA bucket), so the match-state datagram grew by one `int64`.
 
 - **Server-browser stats summary** — the last unbuilt piece: fold a
   top-players / summary line into `k_server_info` so the Play tab shows more
@@ -284,6 +444,40 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Config & front end
 
+- **K on the map screen does not respawn at the last selected spawn** (user
+  2026-09-03, re-reported; was "K while dead on respawn map does not re-spawn
+  on last selected spawnpoint anymore" under MISC). "K in map mode is still
+  broken — you need to re-select the spawn; the intention was that if you are
+  dead, K respawns you at the last selected spawn." Pointer: `bind_respawn`
+  handling in `app/main.cpp` and the funnel's `k_pick_spawn` stage
+  (`app/join_flow.hpp`): the last confirmed spawn point must survive death
+  (it is cleared or never stored on the death path) and K while dead must
+  re-issue the spawn request with it instead of reopening the picker.
+- **Simplify spawn selection** (user 2026-09-03, feature). "A simple click
+  suffices to place the ego; click-drag-release sets the heading. Players
+  shall be able to free-look while in the spawn capsule, to get an overview
+  and slightly re-align." Today the picker needs a click plus confirm and the
+  countdown capsule is fixed-view. Touches `app/main.cpp`'s spawn-screen
+  input, the spawn confirm message (heading in `SpawnRequestData` if it is
+  not there yet — wire), and the countdown camera. Developer drafts the
+  backlog note; plan after PLAN-loadout-screen (same screen).
+
+- **Key mapper leftovers** (PLAN-keymapping, merged 2026-09-02). (a) The
+  mapper sets `thrust_z` from up/down alone; the plan's test contract had
+  said "only with jet held". Harmless — `step()` reads `thrust_z` only while
+  `jet_held` — but `physics/state.hpp`'s field comment ("vertical thrust
+  component while jetting") should say the sim gates it, not the mapper.
+  (b) Two contract items have no test because the headers do not pin them:
+  `k_up_jump_jet` with `has_body == false` → nothing (keymap.hpp's `\detail`
+  says "otherwise a jet-up"), and "a version-5 blob is rejected"
+  (serialization.hpp exposes no version). Decide the first in the header, add
+  a test for the second when the version constant becomes public. (c)
+  `nearestFacingNormal` / `physicsCapsuleForSuit` sit in `app/main.cpp` with
+  `//` comments; move them next to `egoContextFrom` when `app:ego_context`
+  may depend on `physics:sim`, and give them `///`. (d) Personal
+  `*.input.cfg` files that bound `bind_jump`/`bind_ski` now bind
+  elemental-only actions — rebind to `bind_up_jump`/`bind_ski_down`.
+
 The config overhaul is **complete** — single source of truth (schema descriptor
 + generated `/schema`), schema-driven browser panel, per-domain named configs,
 and the schema-driven in-game ImGui menu all landed (see STATUS.md "Config as
@@ -338,6 +532,20 @@ follow-ups below remain.
   the default config). Not started.
 
 ## Refactor / architecture
+
+- **Housekeep re-cut leftovers** (PLAN-housekeep-architecture, 2026-09-03):
+  (a) `render/camera3d.hpp` bundles the untyped `Vec3`/`Vec4` math types with
+  the camera code, so `ui:projectile_tracer` (and hence `ui`) depends on
+  `render:camera3d` and `render:backend_3d` depends on `ui` — split
+  `Vec3`/`Vec4` and their operators into a `render:api`-level leaf
+  (`render/vec3.hpp`), then `ui` depends on `render:api` only and both edges
+  fall out of `scripts/dependency_rules.txt`. (b) Every file that came from
+  `render3d/` keeps the `unbound::render3d` namespace — rename to
+  `unbound::render` repo-wide (`grep -rn 'render3d::' src/unbound`), one
+  mechanical plan. (c) `docs/graphs/*.svg` were rendered by
+  `depgraph.py`'s fallback writer because this box has no `dot`; install
+  graphviz and rerun `scripts/dependency-graph.sh --out docs/graphs` for
+  legible graphs.
 
 - **Tuning-constant rebuild fanout — FIXED at the header level.** The feel knobs
   in `physics/constants.hpp` were pulled by `state.hpp` (the most-included
@@ -408,10 +616,16 @@ follow-ups below remain.
     for the palette being *data the server announces*, like `team_count`.
 
 - **Projectile/trail rendering rework** — real traces from the fire position
-  along the actual trajectory instead of fading per-snapshot dots. Planned as
-  [PLAN-prediction-buffer.md](PLAN-prediction-buffer.md) Phase C (the
-  reconstructed trajectories + fire events it builds on are landed); do after
-  the netcode playtest below.
+  along the actual trajectory instead of fading per-snapshot dots. Single
+  source `render/visuals.hpp` "Trails"; local/host trace from the fire event's
+  muzzle along the actual per-tick path (tapered ribbon/line, not a dot per
+  snapshot); remote from `RemoteProjectileReconstructor`'s per-tick trajectory
+  through the same builder; retire the dot renderer once both paths use
+  traces. Unit-test any pure path-sampling helper (mirror
+  `app/projectile_tracer`'s `buildTracerStreak`); the look is a playtest.
+  Subsumes "Chaingun tracer look". Do after PLAYTEST §L/§N confirm the
+  reconstruction work. (Former PLAN-prediction-buffer Phase C; that plan is
+  closed.)
 - **Weapon trajectory prediction overlay** (user 2026-07-18, not to start
   yet): holding a button (e.g. Shift) draws a translucent predicted flight
   path + landing point for the current weapon — a pure client-side visual
@@ -671,16 +885,18 @@ follow-ups below remain.
 
 ## Hygiene
 
-- **Repo-wide code-hygiene sweep — STANDING, resumable; `core/` and `sync/`
-  are DONE** (orchestrator-owned standing task; may run alongside a plan on a
-  disjoint directory). One directory at a time: read
+- **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/` and
+  `platform/` are DONE** (orchestrator-owned standing task; may run alongside a
+  plan on a disjoint directory). One directory at a time: read
   every function, prefer references/`std::optional` over pointers, `///`
   Doxygen comments with a real `@pre` where a precondition is genuinely
   unstated, internal comments pruned to a functional minimum, `#pragma once`,
   and no test pinning an arbitrary constant (a value that IS the documented
   contract stays). Comment-and-signature work only — no functional change and
   no capability to move to STATUS, which is why it lives here.
-  `core/` finished 2026-08-11, `sync/` 2026-08-14; **no directory is claimed
+  `core/` finished 2026-08-11, `sync/` 2026-08-14, `platform/` 2026-08-31
+  (two files changed, `process.hpp` and `socket.hpp`, `///` plus two real
+  `@pre`; the other seven were already compliant); **no directory is claimed
   next** — pick one and start it, there is no journal to resume.
   The conventions the two finished directories settled, so the next one does
   not re-derive them:
@@ -704,18 +920,21 @@ follow-ups below remain.
   git history, and keep `docs/MAP.md` the entry point. Orchestrator task,
   section by section, no functional change.
 
-- **`buildBillboardQuad` has no consumer**: implemented and tested
-  (render3d/primitives) but nothing in the app calls it — wire it up for its
-  intended camera-facing sprite use (particles/effects) or drop it.
 - **Weapon tuning pass**: cooldown/launch-speed numbers beyond the CSV's
   qualitative rate-of-fire tags are invented placeholders (e.g. the Mortar
   cooldown) — schedule a balance pass when tuning starts in earnest.
-- **Hermetic SDL3 + shader toolchain**: `//third_party/sdl3` is a stub linking
-  the system `-lSDL3`, and `glsl_shader` genrules invoke system `glslc` +
-  `python3` from PATH (tools/shaders/shader.bzl). Owned by
-  [PLAN-packaging.md](PLAN-packaging.md) Phase 1 (SDL3 from source, pinned
-  `glslc`, and `embed.py` rewritten as a host `cc_binary` to drop the
-  `python3` dependency).
+- **Bazel-built SDL3 has only X11 + ALSA backends.** The sandboxed
+  `rules_foreign_cc` CMake configure reports Wayland, PulseAudio and PipeWire
+  as "wanted: ON, off" although their -dev packages are installed — its
+  bootstrapped pkg-config does not see the system `PKG_CONFIG_PATH`. Harmless on
+  this box; a Wayland-only or PulseAudio-only machine would get no window / no
+  sound. Fix is in `third_party/sdl3/BUILD.bazel` (`cmake()` env or
+  `cache_entries`), not in code. CMake summary:
+  `bazel-bin/third_party/sdl3/sdl3_linux_foreign_cc/CMake.log`.
+- **`tools/shaders/recompile.sh --check` leaks its temp dir** if `glslc` fails
+  (`set -e` skips the `rm -rf`); add a `trap` when touched.
+- **Hermetic `clang`**: `.bazelrc` still pins the system clang-21 via
+  `--repo_env=CC`; the last non-Bazel dependency of the build.
 - **`layering_check` blocked on `fmt`'s own module layering.** Every `cc_test`
   now declares `@googletest//:gtest` directly (done), but
   `--features=layering_check //...` still fails immediately — even
@@ -723,9 +942,6 @@ follow-ups below remain.
   doesn't declare its transitive STL includes (`<string>`, `<new>`, ...) as
   module deps of its own target. Needs a patched/hermetic `fmt` build (Phase 0
   territory); `.bazelrc` left without the feature until that lands.
-- **`replay_test` / `state_history_test`** still have local copies of the flat-
-  map / agent fixtures; fold into `testing/net_test_util.hpp` when touched.
-
 ## Playtest-confirm backlog
 
 Changes that landed but the user may not have re-verified since. **The
@@ -785,4 +1001,3 @@ here.
 ## MISC / to-be sorted:
 
 - when bots die, their names changes to agent X on the scoreboard -> name shall persist
-- K while dead on respawn map does not re-spawn on last selected spawnpoint anymore

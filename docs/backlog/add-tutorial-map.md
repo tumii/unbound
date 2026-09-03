@@ -1,0 +1,8 @@
+this will be a big plan that could lead to being split into multiple, since there might be prerequisites to make the tutorial working as expected.
+
+- at first launch, the player should always go to tutorial. web based browser will later still have the start tutorial button (play is grayed out until first launch)
+- game will launch in 2d mode and prompt the player to use the movement keys => we will need a rendition of the movement keys in the gui (left, down, right and up (in the row above, centered), where each key has the currently bound key (from config) as symbol at its lower left edge)
+  => these symbols shall be optionally enableable also for the weapons widget (key next to weapon), also overlay of movement keys later for 3d with forward, backward, up, down, left, right, up, down, jet, ski that optionally has the keys next to them
+- in 2d player needs to run left, right, and jump, then slide down a hill with a ramp in the end, there they need to jet in order to reach the other shore. (there should be a deep pit they must cross) if they do not make it, they are taught to press k to respawn (spawn zone is where they started).
+- if they land on the other side, they get two weapons (pistol and disclauncher).
+- a dummy target (sphere with a few hitpoints and small shield) is spawned, user is told to shoot it with the pistol a couple of times, until shield runs out, then user is told to stop. and wait. and see that the shield regenerates, but the body does not. then he shall switch to disc and destroy the target.

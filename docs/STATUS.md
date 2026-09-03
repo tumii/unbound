@@ -8,12 +8,26 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 - **C++20, Bazel (bzlmod), clang-21** pinned in `.bazelrc` (clang-22 has an open
   mp-units regression — do not unpin without checking upstream).
-- SDL3 (system `-lSDL3`) + Dear ImGui (`SDL_Renderer` backend for the 2D
-  path, `SDLGPU3` backend for the 3D path); mp-units (http_archive) for typed
-  physics. Shaders: GLSL → SPIR-V via system `glslc`, embedded as C++ arrays
-  (`tools/shaders/shader.bzl` `glsl_shader` macro → `k_<name>_spv[]`).
-- `bazel build //...`, `bazel test //...`. Run the client via `./play` from the
-  repo root. Lint/format run via the pre-commit hook — do not run
+- **Hermetic SDL3 and shaders** (landed 2026-09-02, design in git history of
+  `docs/plans/PLAN-hermetic-toolchain.md`). SDL3 3.4.14 is fetched as an
+  `http_archive` and CMake-built by `rules_foreign_cc` 0.15.1 into a shared
+  `libSDL3.so.0` (`//third_party/sdl3:sdl3_linux`, backends X11 + ALSA only —
+  see ISSUES "Hygiene"); `//third_party/sdl3:sdl3` is a `select` with a Linux
+  arm and a Windows arm (`cc_import` of SDL's prebuilt VC zip) and **no
+  default**. CMake/Ninja come from `rules_foreign_cc`'s `tools` extension
+  (root-module version tags are ignored by 0.15.1, so `MODULE.bazel` names its
+  defaults 3.31.8 / 1.13.0). Dear ImGui (`SDL_Renderer` backend for the 2D
+  path, `SDLGPU3` for 3D); mp-units (http_archive) for typed physics. Shaders
+  are **checked in as SPIR-V** (`render3d/shaders/*.spv`, next to their GLSL);
+  `glsl_shader(name, spv)` in `tools/shaders/shader.bzl` embeds them via the
+  host `//tools/shaders:embed` (golden-tested) as `k_<name>_spv[]`. The build
+  never runs `glslc`; after editing a `.vert`/`.frag` run
+  `tools/shaders/recompile.sh` (needs `glslc` on PATH) and commit the `.spv`;
+  `recompile.sh --check` fails naming any stale one.
+- `bazel build //...`, `bazel test //...`, and `scripts/dependency-graph.sh
+  --check` (package-graph rules + structural `bazel query` assertions; part of
+  every merge since the 2026-09-03 re-cut — MAP.md "Dependency direction").
+  Run the client via `./play` from the repo root. Lint/format run via the pre-commit hook — do not run
   clang-format/clang-tidy by hand. `.bazelignore` excludes `.claude`: agent
   worktrees live under `.claude/worktrees/` and carry their own `bazel-*`
   convenience symlinks into the output base, which made `//...` fail to load
@@ -59,7 +73,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   CWD arm). Config keeps its own chain **in front**: `--config-dir` >
   `UNBOUND_CONFIG_DIR` > the resolved `configs`.
 - **`physics` dep split** (`:types` = data/interface headers, `:sim` = the
-  kernel `.cpp`s, `:physics` = back-compat alias to `:sim`): every SDL-gated
+  kernel `.cpp`s; the `:physics` alias was deleted 2026-09-03 and the two
+  projectile accessors below moved into the constexpr
+  `physics/projectile_properties.hpp`, so `render` and `audio` are on `:types`
+  now — the rest of this entry is history): every SDL-gated
   target (`render`, `input`, `app:hud_overlay_tuning/suit_render/
   hud_overlays/entity_effects/view_cameras/main`) is now on the minimal dep.
   `render` and `audio:sound` stayed on `:sim` — both call
@@ -86,6 +103,24 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 ## What works today
 
+**Input → commands** (`src/unbound/input`, landed 2026-09-02; design in git
+history of `docs/plans/PLAN-keymapping.md`)
+- `PlayerInputState` carries **commands**, not keys: `jet_held`, `thrust_z`
+  (±1/0), `jump_pressed`, `ski_held`, `attach_held`, `dash_pressed`,
+  `fire_pressed`, plus the unchanged `fire_held`, `desired_weapon`, aim and view
+  fields. `step()` derives no edges and owns no dash window; the four
+  `PlayerState` history fields are gone; serialization format 6.
+- `input/keymap.hpp` `KeyMapper` (pure, deterministic, SDL-free) maps
+  `ActionLevels` + `EgoContext` (`app/ego_context.hpp`) to those commands:
+  elemental actions (`jump`, `ski`, `up`, `down`, `attach`, `jet`, `fire`) and
+  composites (`ski_down`, `up_jump`, `up_jump_jet`) that resolve by context
+  (grounded / airborne / attached); settings `jet_down_enabled`,
+  `attach_with_ski`, `attach_with_direction`, `attach_mode` (hold/toggle),
+  `dash_double_tap_ms`. Defaults keep the old feel (`bind_ski_down` =
+  Down/Space, `bind_up_jump` = Up/Left Ctrl); KEYS.md has the table. `main.cpp`
+  zeroes the weapon-select levels outside play and computes
+  `EgoContext.facing_face_normal` per frame (`nearestFacingNormal`).
+
 **Simulation core** (`src/unbound/physics`, `sync`)
 - Pure `stepWorld(WorldState, WorldInput, map) -> WorldState` at 100 Hz;
   deterministic and replayable on one binary (`replay_test`). Multi-agent: ego
@@ -99,6 +134,88 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **The arm slot** (landed 2026-09-03, unplaytested; design in git history of
+  `docs/plans/PLAN-arm-weapon.md`): `WeaponType::k_arm_throw` / `ArmThrow`
+  is a sixth weapon type that is never a hand weapon (`k_hand_weapon_count`
+  = 5; the cycle, slot keys and `step()`'s switch never select it, also not
+  from the wire). `ArmItem` (`physics/arm_item.hpp`, grenade only today) is
+  what the arm holds. `stepArm` (physics_world.hpp, pure, integer ns) runs
+  every tick beside the hand weapon: `throw_held` (latched input, `bind_throw`
+  = F) spins up `arm_charge_ns` to `k_arm_spinup_ns` (500 ms); a launch fires
+  on release once charged, or immediately when charge is reached on a tap;
+  then `arm_cooldown_remaining` (1 s) blocks the next commit.
+  `spawnThrownProjectile` shares the hand-weapon spawn helper (velocity
+  inheritance, muzzle point), so the grenade is the launcher's projectile at
+  the arm's slower launch speed, straight along aim. Since 2026-09-03 the
+  shell starts **above the eye**: the throw origin is the capsule axis
+  shifted up by `height/2 − k_arm_throw_eye_inset_mm` (150 mm, the
+  first-person camera's inset) per suit, then stepped out along the aim like
+  the hand path (which stays byte-identical). The HUD's bottom-right weapon
+  list carries a fixed **arm row** after the occupied slots (`armItemName`),
+  its bar filling with charge while spinning up and draining with the
+  cooldown afterwards. No lob mix yet (ISSUES "Weapons / gunplay").
+- **Melee attack on E** (landed 2026-09-03, unplaytested; design in git history
+  of `docs/plans/PLAN-melee-slot.md`). `physics/melee_table.hpp` (`MeleeSpec`,
+  `meleeSpec(type)`: swing 250 ms, cooldown ~700 ms, range, half-angle,
+  armor damage, knockback) is a leaf beside the weapon table; the weapon
+  table's melee row has `pellets == 0`, the "never spawns a projectile"
+  marker. `PlayerInputState::melee_pressed` (edge from `k_melee_attack`,
+  `bind_melee` = E) or slot 0 + fire commits a swing in `step()`:
+  `melee_swing_remaining_ns`, `melee_cooldown_remaining`, `melee_swing_yaw`
+  (the sidearm stays in hand); while the swing runs, hand fire and the arm's
+  launch are locked and resume the tick it ends. `resolveMeleeHits`
+  (physics_world.hpp, pure, in `stepWorld`): attackers then targets in vector
+  order; horizontal range + radius, vertical half-heights, arc by
+  `half_angle_cos` against the yaw (yaw 0 = +x, counter-clockwise seen from
+  +z), `damageLands` team rules as projectiles; a hit calls
+  `applyArmorDamage` (shield untouched), adds the knockback impulse and emits
+  a `DamageEvent` only when armor was removed (dead targets are skipped), plus
+  one `MeleeSwingEvent` per swing. Local `SoundKind::k_melee_swing`; a wedge
+  drawn from state in both renderers (`addMeleeWedge`, 2D slice-projected).
+  Wire format 9. Remote clients hear no swing sound and the HUD shows no melee
+  cooldown (ISSUES "Weapons / gunplay").
+- **Inventory: slots, weapon variants, loadouts as data** (landed 2026-09-03,
+  unplaytested; design in git history of `docs/plans/PLAN-inventory-system.md`).
+  `physics/weapon_table.hpp` is the one `constexpr` catalogue (`WeaponType`
+  with 16 values incl. `k_none`, `WeaponSpec` per row from
+  `csvs/unbound - numbers - weapons.csv`: slot category, projectile kind,
+  launch speed, cooldown, fire mode, `damage_percent`, pellet count;
+  `k_shotgun_pattern` six deterministic pellet offsets with distinct `up_mix`
+  so the fan survives the clamped slice). `physics/loadout.hpp`: five
+  `InventorySlot`s (melee, sidearm, small, medium, large; `suitHasSlot` per
+  suit — Light has no medium/large), `Loadout`, `validateLoadout`,
+  `defaultLoadout(suit)`; sidearm/melee are flat categories, small/medium/
+  large rank by capacity (`weaponCategoryFitsInventoryCategory`). The CRTP
+  weapon classes, `k_weapon_cycle_order` and `k_hand_weapon_count` are gone;
+  `weapon.hpp` is table reads. `PlayerState` carries `weapons[5]`,
+  `current_slot`, `slot_cooldown_remaining[5]` (off-hand slots reload at half
+  rate); `PlayerInputState::desired_slot` (range-checked at decode) replaces
+  `desired_weapon`; the keymap's 1–5 / next / prev / last select slots and
+  skip empty ones. `SpawnRequestData` carries a `Loadout`; `GameHost` validates
+  it and falls back to `defaultLoadout` (the client cannot spawn an invalid
+  one); `makeSpawnState(map, x, y, loadout)`. Shotgun fires `pellet_count`
+  projectiles with `pellet_index` offsets; `ProjectileState::damage_percent`
+  scales direct-hit damage and `Explosion::damage_percent` the peak damage
+  (never the impulse). **Deliberate play change:** the chaingun moved off the
+  sidearm onto the s/m/l slots, so Light no longer carries chaingun + disc;
+  its default is pistol + disc(s). Wire format 8.
+- **Loadout screen and nine loadouts as config** (landed 2026-09-03,
+  unplaytested; design in git history of `docs/plans/PLAN-loadout-screen.md`).
+  A `loadouts` config domain (`configs/default.loadouts.cfg`, 54 fields
+  `loadout_<1-9>_{name,suit,sidearm,small,medium,large}`; suit tokens
+  `light/medium/heavy`, weapon tokens from `weaponConfigToken` — `pistol`,
+  `disc_launcher_s`, … `none`; `weaponFromConfigToken` is the inverse) seeded
+  from `defaultLoadout` for 1–3. `app/loadout_config` bridges config ↔
+  `Loadout` (`installLoadoutChoices` fills the enum choices at startup in both
+  binaries; `loadoutFromConfig` sanitizes), `app/loadout_stats` derives the
+  readout, `app/loadout_screen` is the ImGui modal on **N** (rows 1–9,
+  suit/weapon combos, Select / Save / Revert; owns the keyboard like the
+  config menu, mouselook released). Map-screen keys **1–9** pick a loadout
+  (were 1/2/3 suits). `sanitizeLoadout` (physics/loadout.hpp) repairs any
+  loadout so `validateLoadout` holds; the server uses it as the fallback for
+  an invalid spawn request. The browser panel has a loadouts tab (labels Title
+  Case, values tokens). `setEnumFieldChoices` mutates the descriptor table
+  once at startup (asserted).
 - **Movement constraint** (`physics/movement_constraint.hpp`): the session is
   either **clamped** to a vertical plane (the slice — default, the classic
   behavior) or **unclamped** (free heading: accel follows the input's
@@ -113,17 +230,34 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   itself**, inside the structure sweep in `step()` — at ski speed the body covers
   far more than the attach band per tick, so a start-of-tick band test misses
   almost every approach. Conditions are just: ski key held, the contacted face not
-  overhanging (`normal.z ≥ -k_attach_overhang_slack`). **No speed requirement and
-  no approach requirement.** The contact resolves with the ordinary landing model
-  (`resolveImpactVelocity`, identical to a terrain landing); if the resulting
-  outward rebound would separate the body more than `k_attach_stick_rebound_mm`
-  in one tick the grab is refused — the ordinary obstacle bounce stands and the
-  transient `PlayerState::attach_refused` one-shot fires (cosmetic, not
-  serialized). Releasing ski detaches that same tick (`structure_supported`
+  overhanging (`normal.z ≥ -k_attach_overhang_slack`), and the **fresh-grab
+  rule** `judgeFreshGrab(velocity, normal)` (surface_contact.hpp, landed
+  2026-09-02): the body must be heading into the face (≥ `k_zero_velocity_threshold`
+  along −normal — a brushing pass never latches, a strafe into the wall does)
+  and its normal speed must be ≤ `k_attach_grab_max_normal_speed` (12 m/s).
+  Not heading in falls through silently to the ordinary contact; too fast is
+  refused — the ordinary obstacle bounce stands and the transient
+  `PlayerState::attach_refused` one-shot fires (cosmetic, not serialized). The
+  rule applies on both the contact path and the band path (`faceSupportsBody`,
+  `classifyStructureSupport`, `classifyFaceSupport` take the velocity) and only
+  to fresh attaches; an attached ride never re-judges. The contact itself
+  resolves with the ordinary landing model (`resolveImpactVelocity`). Releasing ski detaches that same tick (`structure_supported`
   clears, the body falls); there is no speed-based peel-off. While attached, the
   attachment constrains only the normal direction: gravity acts along the face
-  in full, friction is omnidirectional (`skiOmnidirectionalAccel`) — with no
-  movement key at all it's a plain slide, not a magnetized rail. Any held
+  in full, friction is omnidirectional (`skiOmnidirectionalAccel`). With no
+  movement key the **grip** brakes (`gripNormalLoad`, `applyGripBrake`,
+  physics_world.hpp; velocity-space step at the end of the tick with a position
+  correction): Coulomb friction `k_attach_grip_mu` off the clamp load plus a
+  quadratic drag `k_attach_grip_drag_coeff`. The load is `k_attach_grip_preload`
+  (1 g) on a plumb wall, preload + tension past vertical, and tapers to **zero**
+  as the face presses the body (`k_attach_grip_taper`, ≈ 80° at rest, any
+  pressed pipe swing) — sub-vertical faces are plain ski slides. The pool funds
+  the load one tick ahead (`effective_load = min(1, energy / cost) · load`),
+  drained through the edge-hold accumulator with `k_attach_grip_cost_factor`
+  (1.0); on Light a regen-only pool funds half the hold, so an empty bar drifts
+  down at ~1 m/s instead of parking or stuttering. Playtested 2026-09-02:
+  park, drift, swing and refusal all as designed; open feel items in ISSUES
+  "Physics / movement feel". Any held
   movement key (W/A/S/D) builds a surface-relative ride line (`wallRideLine`:
   view-forward projected onto the face — or, on a considerably rolled/steep
   face, the horizontal default, per `faceForwardDir` — rotated 45° up/down the
@@ -514,7 +648,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   under it, returning one winner plus which kind it was. A structure bears the
   body when it is the higher surface; a region boundary is vertical, so it only
   ever bears a body no floor already bears. Both kinds are grabbed and refused
-  on identical terms (`k_attach_stick_rebound_mm`), which gives shaft walls the
+  on identical terms (`judgeFreshGrab`), which gives shaft walls the
   grab refusal only structures used to have. No new `k_` constants, no wire
   change, and the two latches stay **separate**.
 - **`validateLayerOrder()`** rejects at bake time a layer authored below the one
@@ -1433,6 +1567,18 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   click of the two-click spawn pick is now gated by `canRequestSpawn` too, not
   just the confirm: an out-of-order pick could never be undone, because the
   picker was already armed for the direction click.
+- **F5 auto-join** (landed 2026-09-02; design in git history of
+  `docs/plans/PLAN-auto-join-team.md`). On the map/spawn screen or while
+  watching, in a team mode, F5 (or the picker's "Auto (F5)" button) sends
+  `TeamRequestKind::k_auto_team`; the **server** picks in
+  `GameServer::chooseAutoTeam` — fewer present players (bodies + queued humans,
+  plus id-less joiners' `pending_team` reservations), then lower team score,
+  then alternating parity — and answers `MessageType::k_team_assigned`
+  (`TeamAssignedData`), which `JoinFunnel::adoptServerTeam` turns into the
+  normal loadout step. A joiner with an id goes through `assignAutoTeam` →
+  `assignTeam`, so `pickTeam`'s validation still applies; the client cannot
+  name a team on this path. `GameHost::requestLocalAutoTeam` serves the listen
+  host. `roam` ignores F5; in play F5 is still the fly camera.
 - **Join funnel: spectate first, then team -> loadout -> spawn**
   (`app/join_flow.hpp`, pure + unit-tested). EVERY session path joins bodiless:
   local play and the listen host `assignSpectator` their own ego before the
