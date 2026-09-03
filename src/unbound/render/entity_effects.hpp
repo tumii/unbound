@@ -35,25 +35,24 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
                   SDL_FColor effect_color);
 
-/// \brief The melee wedge: apex at the capsule centre, range and arc read from `meleeSpec` of the
-///   weapon in `state`'s own melee inventory slot, fading with the swing's remaining time. Drawn
-///   only while `state.melee_swing_remaining_ns > 0`, from state alone (so a joined client draws a
-///   remote swing identically). A fan of translucent spheres along the arc's outer edge plus one
-///   at the apex.
-void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor effect_color);
+/// \brief The melee swing: the blade slab (opaque, `blade_color`) at `physics/weapon_pose.hpp`'s
+///   `meleeBladePose` while `meleeSwingProgress` is below 1, plus `render/melee_trail.hpp`'s
+///   `buildMeleeTrail`'s slabs as translucent boxes in `effect_color` at each slab's own alpha.
+///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). From
+///   state alone, so a joined client draws a remote swing identically.
+void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor blade_color,
+                   SDL_FColor effect_color);
 
-/// \brief The equipped weapon's held box plus one holstered box per occupied non-current
-///   inventory slot (PLAN-weapon-models.md's Phase B): poses from
-///   `physics/weapon_pose.hpp`'s `heldWeaponPose`/`holsteredWeaponPose`. `aim_dir` drives both the
-///   held box's orientation and the holstered boxes' yaw (`holsteredWeaponPose` reads only its
-///   horizontal component) -- the caller supplies it (the ego's own input-derived aim for itself;
-///   a remote agent has no authoritative aim direction on the wire, so the call site derives a
-///   presentation-only proxy, see renderer3d_impl.cpp). `color_for_weapon` resolves each box's
-///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays decoupled
-///   from the colour palette, same as `effect_color` above being a parameter rather than a lookup
-///   here). A slot holding `WeaponType::k_none` (including the current slot, drawn as the held box
-///   instead) draws nothing.
+/// \brief One opaque box per entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state, aim_dir)`
+///   (PLAN-weapon-models-2): mount, swap blend and melee sweep are all `weaponBoxPoses`' own
+///   decision -- this just draws whatever it returns. `aim_dir` drives every hand/shoulder/side/
+///   back pose's orientation -- the caller supplies it (the ego's own input-derived aim for
+///   itself; a remote agent has no authoritative aim direction on the wire, so the call site
+///   derives a presentation-only proxy, see renderer3d_impl.cpp). `color_for_weapon` resolves
+///   each box's colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays
+///   decoupled from the colour palette, same as `effect_color` above being a parameter rather
+///   than a lookup here). A slot holding `WeaponType::k_none` draws nothing.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));

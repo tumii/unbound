@@ -12,6 +12,7 @@
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
@@ -657,6 +658,73 @@ TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
 
     EXPECT_EQ(currentWeapon(state), WeaponType::k_melee);  // unchanged
     EXPECT_EQ(state.current_slot, 0);
+}
+
+// --- previous_slot/slot_switch_ticks: the swap animation's presentation-only
+// bookkeeping (PLAN-weapon-models-2), decayed by step() the same way
+// dash_flash_ticks is. ---
+
+TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndFullSwitchTicksThenDecrementsToZero) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks);
+
+    state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks - 1);
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+
+    for (int i = 0; i < k_slot_switch_ticks - 1; ++i) state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.slot_switch_ticks, 0);
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+}
+
+TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_none;
+
+    PlayerInputState input;
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_slot, 0);
+    EXPECT_EQ(state.previous_slot, 0);
+    EXPECT_EQ(state.slot_switch_ticks, 0);
+}
+
+TEST(WeaponSwitchTest, SwitchingBackMidSwapRestartsTheCountdownFromTheInterruptedSlot) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState to_small;
+    to_small.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state = step(state, to_small, map, LightSuit{});
+    state = step(state, to_small, map, LightSuit{});  // one tick into the swap
+    ASSERT_LT(state.slot_switch_ticks, k_slot_switch_ticks);
+
+    PlayerInputState back_to_sidearm;
+    back_to_sidearm.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state = step(state, back_to_sidearm, map, LightSuit{});
+
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
+    EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks);
 }
 
 // The chaingun (s/m/l) is automatic: holding fire_held should fire it

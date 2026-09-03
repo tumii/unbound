@@ -67,6 +67,26 @@ Mat4 basisModel(Vec3 const& col_x, Vec3 const& col_y, Vec3 const& col_z, Vec3 co
     m.at(2, 3) = translate.z;
     return m;
 }
+// The (model, normal_matrix) pair addOrientedBox/addTranslucentOrientedBox need: same basis/
+// handedness handling for both (see addOrientedBox's own doc comment for the winding-correction
+// rationale) -- shared here so the translucent twin doesn't duplicate it.
+struct OrientedBoxMatrices {
+    Mat4 model;
+    Mat4 normal_matrix;
+};
+
+OrientedBoxMatrices orientedBoxMatrices(Vec3 const& center_mm, Vec3 const& half_extents_mm,
+                                        Vec3 const& forward, Vec3 const& right, Vec3 const& up) {
+    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
+    Vec3 const corrected_right = left_handed ? right * -1.0 : right;
+    Mat4 const model = basisModel(corrected_right * half_extents_mm.x, up * half_extents_mm.y,
+                                  forward * half_extents_mm.z, center_mm);
+    Mat4 const normal_matrix =
+        basisModel(corrected_right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
+                   forward * (1.0 / half_extents_mm.z), Vec3{});
+    return {model, normal_matrix};
+}
+
 // The (model, normal_matrix) pair addOrientedCone/addTranslucentOrientedCone need: places the
 // shared unit cone (apex at model +z, base at model z = 0) so its axis runs from base_center_mm to
 // apex_mm and its circular cross-section scales to base_radius_mm. `right`/`up` are built here
@@ -396,14 +416,18 @@ void EntityRenderer::addOrientedBox(Vec3 const& center_mm, Vec3 const& half_exte
     // mirroring any one local axis, so negating `right` when the input basis is left-handed
     // describes the identical solid while restoring the right-handed winding the shared mesh's
     // baked CCW-outward triangles (primitives.hpp) need to stay front-facing under back-face cull.
-    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
-    Vec3 const corrected_right = left_handed ? right * -1.0 : right;
-    Mat4 const model = basisModel(corrected_right * half_extents_mm.x, up * half_extents_mm.y,
-                                  forward * half_extents_mm.z, center_mm);
-    Mat4 const normal_matrix =
-        basisModel(corrected_right * (1.0 / half_extents_mm.x), up * (1.0 / half_extents_mm.y),
-                   forward * (1.0 / half_extents_mm.z), Vec3{});
-    addDraw(&m_opaque, m_box_mesh, model, normal_matrix, color);
+    OrientedBoxMatrices const matrices =
+        orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
+    addDraw(&m_opaque, m_box_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
+void EntityRenderer::addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
+                                               Vec3 const& forward, Vec3 const& right,
+                                               Vec3 const& up, SDL_FColor const& color) {
+    if (half_extents_mm.x <= 0.0 || half_extents_mm.y <= 0.0 || half_extents_mm.z <= 0.0) return;
+    OrientedBoxMatrices const matrices =
+        orientedBoxMatrices(center_mm, half_extents_mm, forward, right, up);
+    addDraw(&m_translucent, m_box_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
 void EntityRenderer::addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,

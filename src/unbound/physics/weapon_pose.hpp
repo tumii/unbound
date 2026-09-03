@@ -1,23 +1,28 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
-// The weapon box's world pose: held in front of and below the eye when
-// equipped, stacked on the back otherwise, plus the muzzle point a fired
-// round spawns from. Pure, trig-free (only dot/cross/normalize), and a
-// function of state + a caller-supplied aim direction alone -- no camera
-// state, no render types -- so the sim (projectile.cpp) and both renderers
-// compute the identical pose from the identical inputs. See
-// docs/plans/PLAN-weapon-models.md's Phase B design section.
+// Every weapon box's world pose: held in the hand or on the shoulder when equipped, standing at
+// the capsule's side or stacked on its back otherwise, plus the muzzle/throw origin a projectile
+// or thrown item spawns from and the melee blade's swept pose. Pure, and a function of state (plus
+// a caller-supplied aim direction) alone -- no camera state, no render types -- so the sim
+// (projectile.cpp) and both renderers compute the identical pose from the identical inputs. See
+// docs/plans/PLAN-weapon-models-2.md's Design section.
 namespace unbound {
 
 /// \brief One weapon box in world space: an orthonormal basis (`forward`/`right`/`up`, unit
@@ -37,141 +42,284 @@ struct WeaponBoxPose {
 ///   normalize. Matches `projectile.cpp`'s own near-vertical pellet-basis threshold.
 inline constexpr double k_weapon_pose_near_vertical_dot = 0.999;
 
-/// \brief `heldWeaponPose`'s forward offset from the eye (seed, docs/plans/PLAN-weapon-models.md's
-///   Numbers table) -- how far ahead of the eye the box's own BACK face sits.
-inline constexpr MilliMeterF64 k_held_forward_mm = 300.0 * mm;
-/// \brief `heldWeaponPose`'s rightward offset from the eye (seed), scaled per suit -- see its own
-///   doc comment. Puts the box toward the lower-right of the first-person view.
-inline constexpr MilliMeterF64 k_held_right_mm = 220.0 * mm;
-/// \brief `heldWeaponPose`'s downward offset from the eye (seed), scaled per suit -- see its own
-///   doc comment. Puts the box toward the lower-right of the first-person view.
-inline constexpr MilliMeterF64 k_held_down_mm = 260.0 * mm;
+namespace detail {
 
-/// \brief `holsteredWeaponPose`'s mount distance behind a suit's own capsule radius (seed): the
-///   boxes sit `suitRadiusMm(suit) + k_holster_back_offset_extra_mm` out from the spine.
-inline constexpr MilliMeterF64 k_holster_back_offset_extra_mm = 60.0 * mm;
-/// \brief `holsteredWeaponPose`'s lateral spacing between adjacent inventory slots (seed).
-inline constexpr MilliMeterF64 k_holster_spacing_mm = 100.0 * mm;
+/// \brief The aim-frame basis every hand/shoulder pose and `throwOrigin` share: `forward` is
+///   `aim_dir` itself, `right`/`up` complete a right-handed orthonormal frame.
+struct AimBasis {
+    Vec3<double> forward;
+    Vec3<double> right;
+    Vec3<double> up;
+};
 
-/// \brief Box half extents per slot category: s (60,60,200), m (70,70,260), l (80,80,320),
-///   sidearm (40,40,120), melee (30,30,300) mm -- (half_width, half_height, half_length). Loose
-///   seeds (docs/plans/PLAN-weapon-models.md's Numbers table); `s`/`m`/`l` are strictly
-///   increasing in every component.
-[[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(SlotCategory slot) {
-    switch (slot) {
-        case SlotCategory::k_melee:
-            return {30.0 * mm, 30.0 * mm, 300.0 * mm};
-        case SlotCategory::k_sidearm:
-            return {40.0 * mm, 40.0 * mm, 120.0 * mm};
-        case SlotCategory::k_small:
-            return {60.0 * mm, 60.0 * mm, 200.0 * mm};
-        case SlotCategory::k_medium:
-            return {70.0 * mm, 70.0 * mm, 260.0 * mm};
-        case SlotCategory::k_large:
-            return {80.0 * mm, 80.0 * mm, 320.0 * mm};
-    }
-    return {60.0 * mm, 60.0 * mm, 200.0 * mm};
-}
-
-/// \brief The held pose: the currently-equipped weapon's box in front of and below the eye, to
-///   the right, aligned with the aim.
-/// \pre `aim_dir` is a unit vector (the sim's launch direction, i.e. `normalize(aim_target -
-///   capsule center)` or its pellet-mixed variant -- see projectile.cpp's spawnFiredProjectile).
-/// \detail `eye = feet + eyeHeightMm(state.suit_type)`; `right = normalize(aim_dir x world_up)`,
-///   falling back to world +x when `aim_dir` is within `k_weapon_pose_near_vertical_dot` of
-///   vertical (world_up parallel/anti-parallel to it, where the cross product degenerates);
-///   `up = right x aim_dir`. The box's own half extents come from
-///   `weaponBoxHalfExtents(weaponSpec(currentWeapon(state)).slot)` -- the WEAPON's own catalogue
-///   size, not the inventory slot's capacity, so e.g. a small disc launcher in a heavy's large
-///   slot still draws small. `right`/`down` offsets scale with the firer's own
-///   `suitRadiusMm(state.suit_type) / suitRadiusMm(SuitType::k_light)` (1.0 for Light itself, so
-///   the Light numbers below are exact) -- a straight-up/down aim's muzzle offset is otherwise a
-///   FIXED lateral distance from the (suit-radius-dependent) capsule axis, so a wide-enough suit
-///   (medium/heavy) would place it back inside its own body; scaling both offsets by the same
-///   factor keeps the offset-to-radius ratio (and therefore "outside the capsule") invariant
-///   across suits. `center = eye + aim_dir * k_held_forward_mm + right * (k_held_right_mm *
-///   suit_scale) - up * (k_held_down_mm * suit_scale) + aim_dir * half_extents.z` -- pushed
-///   forward by its own half length so the box's BACK face sits `k_held_forward_mm` ahead of the
-///   eye and its FRONT face (the muzzle, see `muzzlePoint`) `k_held_forward_mm + 2 *
-///   half_extents.z` ahead. `forward` is `aim_dir` itself. Pure; the same numbers for every
-///   caller (sim and both renderers) given the same `state`/`aim_dir`. `right`/`up`/`forward` may
-///   come out either handedness (aim-direction-dependent); `EntityRenderer::addOrientedBox`
-///   accepts both.
-[[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
-                                                  Vec3<double> const& aim_dir) {
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
-    Vec3<Length> const eye = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
-
+/// \brief Builds `aim_dir`'s `AimBasis`.
+/// \pre `aim_dir` is a unit vector.
+/// \detail Falls back to world +x for `right` when `aim_dir` is within
+///   `k_weapon_pose_near_vertical_dot` of vertical (`cross(aim_dir, world_up)` would otherwise be
+///   too short to normalize).
+inline AimBasis aimBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(aim_dir.z) > k_weapon_pose_near_vertical_dot;
     Vec3<double> const right =
         near_vertical ? Vec3<double>{1.0, 0.0, 0.0} : normalized(cross(aim_dir, world_up));
     Vec3<double> const up = cross(right, aim_dir);
-
-    WeaponType const weapon = currentWeapon(state);
-    Vec3<Length> const half_extents = weaponBoxHalfExtents(weaponSpec(weapon).slot);
-
-    double const suit_scale = suitRadiusMm(state.suit_type).numerical_value_in(mm) /
-                              suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
-    Vec3<Length> const center = eye + aim_dir * k_held_forward_mm +
-                                right * (k_held_right_mm * suit_scale) -
-                                up * (k_held_down_mm * suit_scale) + aim_dir * half_extents.z;
-
-    return WeaponBoxPose{center, aim_dir, right, up, half_extents};
+    return {aim_dir, right, up};
 }
 
-/// \brief The muzzle: the held box's front-face centre, `center + forward * half_extents.z` --
-///   where a fired round spawns (`projectile.cpp`'s `spawnProjectileFromWeapon`). Guaranteed
-///   outside the firer's own capsule for every suit and every aim direction (see
-///   `heldWeaponPose`'s suit-scaled right/down offsets).
-/// \pre Same as `heldWeaponPose`: `aim_dir` is a unit vector.
+/// \brief The heading-frame basis every side/back mount shares: `forward` stands the box on end
+///   (world up), `right`/`up` come from `aim_dir`'s horizontal component, `horizontal` is that
+///   component itself (the heading, before the `right`/`up` derivation).
+struct HeadingBasis {
+    Vec3<double> forward;
+    Vec3<double> right;
+    Vec3<double> up;
+    Vec3<double> horizontal;
+};
+
+/// \brief Builds `aim_dir`'s `HeadingBasis`.
+/// \pre `aim_dir` is a unit vector.
+/// \detail `horizontal` falls back to world +x when `aim_dir`'s horizontal component is
+///   degenerate (e.g. a purely vertical `aim_dir`) -- the same fallback `holsteredWeaponPose`
+///   used to apply directly.
+inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
+    Vec3<double> const horizontal_raw{aim_dir.x, aim_dir.y, 0.0};
+    Vec3<double> const horizontal = dot(horizontal_raw, horizontal_raw) > 1e-12
+                                        ? normalized(horizontal_raw)
+                                        : Vec3<double>{1.0, 0.0, 0.0};
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const side_right = normalized(cross(horizontal, world_up));
+    return {world_up, side_right, -horizontal, horizontal};
+}
+
+}  // namespace detail
+
+/// \brief The suit's eye point: `feet + (0, 0, eyeHeightMm(state.suit_type))`.
+[[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
+    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
+}
+
+/// \brief The eye-frame offset scale for a suit: `suitRadiusMm(suit) / suitRadiusMm(k_light)`
+///   (1 for Light, 5/3 Medium, 7/3 Heavy). Every hand/shoulder/throw offset is multiplied by it
+///   so a muzzle sits at the same screen position on every suit.
+[[nodiscard]] constexpr double suitOffsetScale(SuitType suit) {
+    return suitRadiusMm(suit).numerical_value_in(mm) /
+           suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
+}
+
+/// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.
+/// \pre `aim_dir` is a unit vector; `state.weapons[slot] != WeaponType::k_none` (an empty slot's
+///   pose is meaningless -- callers skip it; the function still returns a finite pose with zero
+///   half extents).
+/// \detail Hand and shoulder: muzzle-anchored in the aim frame per the "Eye-frame poses" section
+///   (`center = muzzle - forward * half_extents.z`, `forward = aim_dir`). Left/right side and
+///   back: standing (`forward = world_up`) in the heading frame of `aim_dir`'s horizontal
+///   component (world +x when that is degenerate); `slot` only matters for `k_back` (its lateral
+///   index). Pure; either handedness may come out.
+[[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
+                                              InventorySlot slot, WeaponMount mount) {
+    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
+    double const f = suitOffsetScale(state.suit_type);
+
+    if (mount == WeaponMount::k_hand || mount == WeaponMount::k_shoulder) {
+        Vec3<Length> const eye = eyePoint(state);
+        detail::AimBasis const basis = detail::aimBasis(aim_dir);
+        Vec3<Length> const muzzle = mount == WeaponMount::k_hand
+                                        ? eye + f * (basis.forward * k_hand_muzzle_forward_mm +
+                                                     basis.right * k_hand_muzzle_right_mm -
+                                                     basis.up * k_hand_muzzle_down_mm)
+                                        : eye + f * (basis.forward * k_shoulder_muzzle_forward_mm -
+                                                     basis.right * k_shoulder_muzzle_left_mm +
+                                                     basis.up * k_shoulder_muzzle_up_mm);
+        Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
+        return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+    }
+
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+    Vec3<Length> const capsule_center =
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
+    Length const radius = suitRadiusMm(state.suit_type);
+
+    Vec3<Length> center{};
+    if (mount == WeaponMount::k_left_side) {
+        center = capsule_center - heading.right * (radius + half_extents.x + k_side_mount_gap_mm);
+    } else if (mount == WeaponMount::k_right_side) {
+        center = capsule_center + heading.right * (radius + half_extents.x + k_side_mount_gap_mm);
+    } else {
+        double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
+        center = capsule_center - heading.horizontal * (radius + k_back_mount_offset_extra_mm) +
+                 heading.right * (slot_index - 3.0) * k_back_mount_spacing_mm;
+    }
+    return WeaponBoxPose{center, heading.forward, heading.right, heading.up, half_extents};
+}
+
+/// \brief `weaponPose` of the equipped weapon at `heldMount(weaponSpec(currentWeapon(state)).slot)`
+///   -- the pose the muzzle is read from, unaffected by any swap in flight.
+/// \pre `aim_dir` is a unit vector; `state.current_slot < k_inventory_slot_count`.
+[[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
+                                                  Vec3<double> const& aim_dir) {
+    auto const slot = static_cast<InventorySlot>(state.current_slot);
+    WeaponMount const mount = heldMount(weaponSpec(currentWeapon(state)).slot);
+    return weaponPose(state, aim_dir, slot, mount);
+}
+
+/// \brief `weaponPose` of `slot` at its `idleMount`.
+/// \pre As `weaponPose`.
+[[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
+                                                  Vec3<double> const& aim_dir, InventorySlot slot) {
+    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    WeaponMount const mount = idleMount(weaponSpec(weapon).slot);
+    return weaponPose(state, aim_dir, slot, mount);
+}
+
+/// \brief Where a fired round spawns: `heldWeaponPose(...).center + forward * half_extents.z`,
+///   i.e. `eye + suitOffsetScale * (hand or shoulder muzzle offset)`. Outside the firer's own
+///   capsule for every suit and every aim direction (the Light lateral offsets exceed the Light
+///   radius in the straight-up/-down worst case; other suits follow by similarity).
+/// \pre As `heldWeaponPose`; `currentWeapon(state)` is a projectile weapon (not
+/// `k_melee`/`k_none`).
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     WeaponBoxPose const pose = heldWeaponPose(state, aim_dir);
     return pose.center + pose.forward * pose.half_extents.z;
 }
 
-/// \brief The holstered pose of inventory slot `slot` on the back: vertical boxes side by side
-///   behind the capsule, yaw from `heading_dir`'s horizontal component, slot order left to right.
-/// \detail `forward` is always world up (the box stands on end, its own half-length axis
-///   vertical) -- `heading_dir` only decides yaw. `right = normalize(cross(horizontal, world_up))`
-///   where `horizontal` is `heading_dir` with its z zeroed then renormalized (world +x when that
-///   is degenerate, e.g. a purely vertical `heading_dir`); `up = -horizontal` (the "behind the
-///   body" direction the boxes are pushed along). Mount point:
-///   `capsule_center = feet + (0, 0, suitHeightMm(state.suit_type) / 2)`, pushed back by
-///   `suitRadiusMm(state.suit_type) + k_holster_back_offset_extra_mm` along `up`, then spread
-///   along `right` by `(slot_index - (k_inventory_slot_count - 1) / 2) * k_holster_spacing_mm` so
-///   the five slots sit evenly either side of the spine. Half extents come from
-///   `weaponBoxHalfExtents(weaponSpec(state.weapons[slot]).slot)` -- meaningless for an empty
-///   slot (`k_none`), whose box the caller skips drawing rather than this function returning
-///   nothing for it. Pure.
-[[nodiscard]] inline WeaponBoxPose holsteredWeaponPose(PlayerState const& state,
-                                                       Vec3<double> const& heading_dir,
-                                                       InventorySlot slot) {
-    Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
-    Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
+/// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
+///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- the
+///   top-right mirror of the shoulder muzzle. At least `suitRadiusMm + 70 mm` from the capsule
+///   axis in the straight-up/-down worst case (a grenade's own radius clears the body).
+/// \pre `aim_dir` is a unit vector.
+[[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
+                                              Vec3<double> const& aim_dir) {
+    Vec3<Length> const eye = eyePoint(state);
+    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    double const f = suitOffsetScale(state.suit_type);
+    return eye + f * (basis.forward * k_throw_origin_forward_mm +
+                      basis.right * k_throw_origin_right_mm + basis.up * k_throw_origin_up_mm);
+}
 
-    Vec3<double> const horizontal_raw{heading_dir.x, heading_dir.y, 0.0};
-    Vec3<double> const horizontal = dot(horizontal_raw, horizontal_raw) > 1e-12
-                                        ? normalized(horizontal_raw)
-                                        : Vec3<double>{1.0, 0.0, 0.0};
-    Vec3<double> const world_up{0.0, 0.0, 1.0};
-    Vec3<double> const forward = world_up;
-    Vec3<double> const right = normalized(cross(horizontal, world_up));
-    Vec3<double> const up = -horizontal;
+/// \brief Fraction of the swap animation elapsed: `1 - slot_switch_ticks / k_slot_switch_ticks`,
+///   so 0 on the tick of the switch and 1 (idle) when `slot_switch_ticks == 0`.
+[[nodiscard]] constexpr double slotSwitchProgress(PlayerState const& state) {
+    return 1.0 -
+           static_cast<double>(state.slot_switch_ticks) / static_cast<double>(k_slot_switch_ticks);
+}
 
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const half_extents = weaponBoxHalfExtents(weaponSpec(weapon).slot);
+/// \brief `from` at `t == 0`, `to` at `t == 1`, in between a lerp of `center` and of the
+///   `forward`/`right` axes re-orthonormalised (`forward` normalised, `right` made orthogonal to
+///   it and normalised, `up = cross(right, forward)`); `half_extents` are `to`'s. `t` is clamped
+///   to [0, 1]. If a lerped axis is shorter than 1e-6 (anti-parallel ends) the basis is `to`'s.
+///   The result's axes are always unit length and mutually orthogonal.
+[[nodiscard]] inline WeaponBoxPose blendWeaponPose(WeaponBoxPose const& from,
+                                                   WeaponBoxPose const& to, double t) {
+    double const clamped_t = std::clamp(t, 0.0, 1.0);
+    Vec3<Length> const center = from.center + (to.center - from.center) * clamped_t;
+    Vec3<double> const forward_lerp = from.forward * (1.0 - clamped_t) + to.forward * clamped_t;
+    Vec3<double> const right_lerp = from.right * (1.0 - clamped_t) + to.right * clamped_t;
 
-    Length const back_offset = suitRadiusMm(state.suit_type) + k_holster_back_offset_extra_mm;
-    double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
-    double const center_index = (static_cast<double>(k_inventory_slot_count) - 1.0) / 2.0;
-    Length const lateral = (slot_index - center_index) * k_holster_spacing_mm;
+    Vec3<double> forward = to.forward;
+    Vec3<double> right = to.right;
+    Vec3<double> up = to.up;
+    double const forward_len = magnitude(forward_lerp);
+    if (forward_len >= 1e-6) {
+        Vec3<double> const forward_unit = forward_lerp * (1.0 / forward_len);
+        Vec3<double> const right_ortho = right_lerp - forward_unit * dot(right_lerp, forward_unit);
+        double const right_len = magnitude(right_ortho);
+        if (right_len >= 1e-6) {
+            forward = forward_unit;
+            right = right_ortho * (1.0 / right_len);
+            up = cross(right, forward);
+        }
+    }
+    return WeaponBoxPose{center, forward, right, up, to.half_extents};
+}
 
-    Vec3<Length> const center = capsule_center + up * back_offset + right * lateral;
+/// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
+///   `nullopt` when `state.melee_cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
+///   swing, 0, 1)` with `cooldown`/`swing` from `meleeSpec` of the weapon in the melee slot.
+[[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
+    if (state.melee_cooldown_remaining <= 0 * ns) return std::nullopt;
+    MeleeSpec const& spec =
+        meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    if (spec.swing <= 0 * ns) return std::nullopt;
+    NanosecondI64 const elapsed = spec.cooldown - state.melee_cooldown_remaining;
+    double const progress =
+        static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
+    return std::clamp(progress, 0.0, 1.0);
+}
 
+/// \brief The blade slab at swing `progress` in [0, 1]: horizontal, yaw
+///   `melee_swing_yaw + half_angle - 2 * half_angle * progress` (left end at 0, right end at 1),
+///   pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning the pivot to
+///   `meleeSpec(...).range_mm` (`half_extents.z = range / 2`), blade half width/height from
+///   `weaponBoxHalfExtents(k_melee)`. `up` is world up, `right = (sin yaw, -cos yaw, 0)`.
+/// \pre `progress` in [0, 1].
+[[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
+    MeleeSpec const& spec =
+        meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    double const a = swing_yaw + half_angle - 2.0 * half_angle * progress;
+
+    Vec3<Length> const pivot =
+        eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
+    Vec3<double> const forward{std::cos(a), std::sin(a), 0.0};
+    Vec3<double> const right{std::sin(a), -std::cos(a), 0.0};
+    Vec3<double> const up{0.0, 0.0, 1.0};
+
+    Vec3<Length> const silhouette = weaponBoxHalfExtents(WeaponType::k_melee);
+    Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range_mm * 0.5};
+    Vec3<Length> const center = pivot + forward * (spec.range_mm * 0.5);
     return WeaponBoxPose{center, forward, right, up, half_extents};
+}
+
+/// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
+///   slot holding `k_none`.
+/// \detail Per occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress` is
+///   below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
+///   slotSwitchProgress)`; `previous_slot` (when it differs from `current_slot`, is occupied and
+///   `slot_switch_ticks > 0`) -> `blendWeaponPose(held-as-if-current, idle, slotSwitchProgress)`;
+///   every other slot -> its idle pose. Colour is the caller's (`weaponColor(state.weapons[i])`).
+///   Pure; both renderers draw exactly this set.
+/// \pre `aim_dir` is a unit vector; `state.current_slot`, `state.previous_slot` <
+///   `k_inventory_slot_count`.
+[[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
+weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
+    double const progress = slotSwitchProgress(state);
+    std::optional<double> const swing = meleeSwingProgress(state);
+
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (state.weapons[i] == WeaponType::k_none) continue;
+        auto const slot = static_cast<InventorySlot>(i);
+
+        if (slot == InventorySlot::k_melee) {
+            result[i] = (swing.has_value() && *swing < 1.0) ? meleeBladePose(state, *swing)
+                                                            : idleWeaponPose(state, aim_dir, slot);
+            continue;
+        }
+
+        if (i == state.current_slot) {
+            WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
+            WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
+            result[i] = blendWeaponPose(idle, held, progress);
+            continue;
+        }
+
+        if (state.previous_slot != state.current_slot && i == state.previous_slot &&
+            state.slot_switch_ticks > 0) {
+            WeaponMount const held_mount = heldMount(weaponSpec(state.weapons[i]).slot);
+            WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
+            result[i] = blendWeaponPose(held_as_if_current, idle, progress);
+            continue;
+        }
+
+        result[i] = idleWeaponPose(state, aim_dir, slot);
+    }
+    return result;
 }
 
 }  // namespace unbound

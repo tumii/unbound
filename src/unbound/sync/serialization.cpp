@@ -313,6 +313,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, p.dash_flash_ticks);
     for (WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
     putU8(b, p.current_slot);
+    putU8(b, p.previous_slot);
+    putU8(b, p.slot_switch_ticks);
     for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
     putBool(b, p.fire_requested_this_tick);
     putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
@@ -353,6 +355,8 @@ PlayerState getPlayer(Reader& r) {
     p.dash_flash_ticks = r.u8();
     for (WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
     p.current_slot = checkedInventorySlot(r);
+    p.previous_slot = checkedInventorySlot(r);
+    p.slot_switch_ticks = r.u8();
     for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
     p.fire_requested_this_tick = r.boolean();
     p.fired_weapon = checkedWeapon(r);
