@@ -183,11 +183,16 @@ TEST(WeaponFitsSlotTest, DiscLauncherSFitsHeavysLargeSlotByCapacityRanking) {
         weaponFitsSlot(WeaponType::k_disc_launcher_s, SuitType::k_heavy, InventorySlot::k_large));
 }
 
-TEST(WeaponFitsSlotTest, PistolFitsOnlyTheSidearmSlotOfEverySuit) {
+// sidearm/small/medium/large form one capacity ladder (PLAN-weapons-balance): a sidearm weapon
+// like the pistol fits every non-melee slot the suit has, never the melee slot.
+TEST(WeaponFitsSlotTest, PistolFitsSidearmAndEveryLargerNonMeleeSlotOfEverySuit) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        EXPECT_TRUE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_sidearm));
         EXPECT_FALSE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_melee));
-        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_pistol, suit, InventorySlot::k_small));
+        for (std::size_t i = 1; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            EXPECT_EQ(weaponFitsSlot(WeaponType::k_pistol, suit, slot), suitHasSlot(suit, slot))
+                << "slot index " << i;
+        }
     }
 }
 

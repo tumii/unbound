@@ -16,6 +16,7 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "match_phase.hpp",

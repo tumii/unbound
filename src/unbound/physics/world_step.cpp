@@ -220,6 +220,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.source_projectile_kind = p.kind;
         explosion.spawn_timestamp = next.tick;
         explosion.damage_percent = p.damage_percent;
+        // A kinetic grenade's payload doubles the blast's knockback (CSV "half damage, double
+        // knockback") -- damage_percent above already carries the halved value (set at spawn,
+        // spawnThrownProjectile), so only the impulse side needs the payload check here.
+        explosion.impulse_percent =
+            p.kind == ProjectileKind::k_grenade && p.payload == GrenadePayload::k_kinetic ? 200
+                                                                                          : 100;
         if (events_out != nullptr) {
             events_out->explosions.push_back(
                 ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});

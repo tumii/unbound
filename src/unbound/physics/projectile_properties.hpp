@@ -61,13 +61,16 @@ inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count
         {150.0 * mm, 10.0 * kg, 0.2, 1.5e-6 / mm, true},  // k_mortar
     }};
 
+// Explosion radii are +50% over the original 3000/4000/6000mm (disc/grenade/mortar) per
+// PLAN-weapons-balance -- see projectile.hpp's DiscProjectile/GrenadeProjectile/MortarShell for
+// the same numbers' own derivation comments.
 inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
     k_projectile_yield_properties{{
         {3'000'000'000 * ns, true, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},   // k_test_ball
         {1'500'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_chaingun_round
-        {5'000'000'000 * ns, false, true, 3000.0 * mm, 4'000'000.0 * kg * mm / s, 500.0},  // k_disc
-        {3'000'000'000 * ns, true, true, 4000.0 * mm, 800'000.0 * kg * mm / s, 300.0},  // k_grenade
-        {21'000'000'000 * ns, true, true, 6000.0 * mm, 10'000'000.0 * kg * mm / s,
+        {5'000'000'000 * ns, false, true, 4500.0 * mm, 4'000'000.0 * kg * mm / s, 500.0},  // k_disc
+        {3'000'000'000 * ns, true, true, 6000.0 * mm, 800'000.0 * kg * mm / s, 300.0},  // k_grenade
+        {21'000'000'000 * ns, true, true, 9000.0 * mm, 10'000'000.0 * kg * mm / s,
          1000.0},  // k_mortar
     }};
 

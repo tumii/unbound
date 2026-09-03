@@ -137,6 +137,8 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr std::array<SlotCategory, 3> slots() {
         return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small};
     }
+    // CSV "#grenades": Light carries 3.
+    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
 
    private:
     static constexpr KilogramF64 k_mass = 100.0 * kg;
@@ -148,6 +150,7 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr std::int32_t k_energy_max = 1000;              // CSV energy
     static constexpr std::int32_t k_energy_regen_per_second = 500;  // CSV energy-regen
     static constexpr std::int32_t k_armor_max = 500;                // CSV armor [hitpoints]
+    static constexpr std::uint8_t k_grenade_count = 3;              // CSV #grenades
 };
 
 /// \brief The Medium armor class -- see LightSuit's class comment.
@@ -169,6 +172,8 @@ class MediumSuit : public SuitEntity<MediumSuit> {
         return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small,
                 SlotCategory::k_medium};
     }
+    // CSV "#grenades": Medium carries 4.
+    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
 
    private:
     static constexpr KilogramF64 k_mass = 300.0 * kg;
@@ -182,6 +187,7 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr std::int32_t k_energy_max = 2000;              // CSV energy
     static constexpr std::int32_t k_energy_regen_per_second = 750;  // CSV energy-regen
     static constexpr std::int32_t k_armor_max = 1500;               // CSV armor [hitpoints]
+    static constexpr std::uint8_t k_grenade_count = 4;              // CSV #grenades
 };
 
 /// \brief The Heavy armor class -- see LightSuit's class comment.
@@ -203,6 +209,8 @@ class HeavySuit : public SuitEntity<HeavySuit> {
         return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small,
                 SlotCategory::k_medium, SlotCategory::k_large};
     }
+    // CSV "#grenades": Heavy carries 5.
+    static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
 
    private:
     static constexpr KilogramF64 k_mass = 700.0 * kg;
@@ -214,6 +222,7 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr std::int32_t k_energy_max = 4000;               // CSV energy
     static constexpr std::int32_t k_energy_regen_per_second = 1000;  // CSV energy-regen
     static constexpr std::int32_t k_armor_max = 3500;                // CSV armor [hitpoints]
+    static constexpr std::uint8_t k_grenade_count = 5;               // CSV #grenades
 };
 
 /// \brief The display name of `suit`, read from the concrete suit class's own `name()` -- the one
@@ -260,6 +269,21 @@ class HeavySuit : public SuitEntity<HeavySuit> {
             return HeavySuit::heightMm();
     }
     return LightSuit::heightMm();
+}
+
+/// \brief `suit`'s own `grenadeCount()` -- the one source of truth for a runtime `SuitType`'s
+///   grenade pouch size (`PlayerState::grenades_ready` spawns at this, and the HUD's grenade row
+///   draws this many pips).
+[[nodiscard]] constexpr std::uint8_t grenadeCountForSuit(SuitType suit) {
+    switch (suit) {
+        case SuitType::k_light:
+            return LightSuit::grenadeCount();
+        case SuitType::k_medium:
+            return MediumSuit::grenadeCount();
+        case SuitType::k_heavy:
+            return HeavySuit::grenadeCount();
+    }
+    return LightSuit::grenadeCount();
 }
 
 /// \brief Eye inset below a suit capsule's own top ("head top"), shared by the first-person

@@ -94,13 +94,16 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::uint8_t const source_team = teamOfAgent(*agents, source_owner);
+    // impulse_percent (100 = unscaled, 200 for a kinetic grenade) scales the impulse BEFORE the
+    // falloff -- damage_percent (below) is a separate, independent scale on peak_damage only.
+    MomentumF64 const scaled_peak_impulse = peak_impulse * (explosion.impulse_percent / 100.0);
     // Every agent (ego + bots) catches the falloff impulse + damage, scaled
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
     // it, not just the player.
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = massForSuitType(agent.suit_type);
-        Vec3d const delta =
-            explosionVelocityDelta(explosion, peak_impulse, toVec3d(agent.position), agent_mass);
+        Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
+                                                   toVec3d(agent.position), agent_mass);
         Vec3d const agent_v = toVec3d(agent.velocity) + delta;
         agent.velocity = toExactSpeedVec(agent_v);
 
@@ -117,8 +120,8 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
 
     for (ProjectileState& p : *projectiles) {
         ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(p.kind);
-        Vec3d const delta =
-            explosionVelocityDelta(explosion, peak_impulse, toVec3d(p.position), properties.mass);
+        Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
+                                                   toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;
         Vec3d const new_v = toVec3d(p.velocity) + delta;
         p.velocity = toExactSpeedVec(new_v);
