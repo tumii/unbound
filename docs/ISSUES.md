@@ -626,9 +626,8 @@ follow-ups below remain.
   displacement) for a world position — `Vec3Point<ExactLength>` would keep
   the affine discipline; (c) `EntityRenderer` has no unit-testable seam (needs
   a live `SDL_GPUDevice`), so `addOrientedBox`'s basis handling is checked
-  only via `scene_viewer` on real hardware; (d) `EntityRenderer`'s methods,
-  `addOrientedBox` included, carry `//` blocks rather than `///` Doxygen
-  (whole class, pre-existing style).
+  only via `scene_viewer` on real hardware. ((d), the `//` blocks on
+  `EntityRenderer`'s methods, closed by the render/ sweep 2026-09-03.)
 
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
@@ -939,7 +938,7 @@ follow-ups below remain.
 ## Hygiene
 
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/`,
-  `platform/`, `audio/`, `server/`, `client/`, `net/`, `ui/`, `world/` and `physics/` are DONE** (orchestrator-owned standing task; may run alongside a
+  `platform/`, `audio/`, `server/`, `client/`, `net/`, `ui/`, `world/`, `physics/` and `render/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read
   every function, prefer references/`std::optional` over pointers, `///`
   Doxygen comments with a real `@pre` where a precondition is genuinely
@@ -949,7 +948,7 @@ follow-ups below remain.
   no capability to move to STATUS, which is why it lives here.
   `core/` finished 2026-08-11, `sync/` 2026-08-14, `platform/` 2026-08-31
   (two files changed, `process.hpp` and `socket.hpp`, `///` plus two real
-  `@pre`; the other seven were already compliant); **`audio/` finished 2026-09-03** (`8af4ce9`: `sound.hpp`, `sound_player.hpp`; `runSoundThread` keeps raw pointers as a `std::jthread` target, documented as `\pre`). **`server/` + `client/` finished 2026-09-03** (six headers, comment-only, no signature change; "call between ticks" and loadout-validated contracts now `\pre`). **`net/` + `ui/` finished 2026-09-03** (`22820b8`: 18 headers, comment-only; `decodeDeliveredEvents` got its `\pre`; `messages.hpp`'s encode/decode siblings share one group contract — tag them individually if wanted). **`world/` finished 2026-09-03** (`e8931bd`: 12 files, comment-only; `setPlanShape`'s `Region*` got its `\pre`). **`physics/` finished 2026-09-03** (`099f592`: 21 headers, comment-only, zero signature change, `replay_test` byte-identical; `loadout.hpp` skipped — on the housekeep branch — and `jet_ground_effect.hpp`'s four plain-`//` constants left as found; `MovementConstraint::slice()` got its `\pre`). **`render/` claimed 2026-09-03.** Remaining after that: `app/`, `config/`, `input/`, `serve/`, `testing/` (the first four after housekeep merges), plus `physics/loadout.hpp`.
+  `@pre`; the other seven were already compliant); **`audio/` finished 2026-09-03** (`8af4ce9`: `sound.hpp`, `sound_player.hpp`; `runSoundThread` keeps raw pointers as a `std::jthread` target, documented as `\pre`). **`server/` + `client/` finished 2026-09-03** (six headers, comment-only, no signature change; "call between ticks" and loadout-validated contracts now `\pre`). **`net/` + `ui/` finished 2026-09-03** (`22820b8`: 18 headers, comment-only; `decodeDeliveredEvents` got its `\pre`; `messages.hpp`'s encode/decode siblings share one group contract — tag them individually if wanted). **`world/` finished 2026-09-03** (`e8931bd`: 12 files, comment-only; `setPlanShape`'s `Region*` got its `\pre`). **`physics/` finished 2026-09-03** (`099f592`: 21 headers, comment-only, zero signature change, `replay_test` byte-identical; `loadout.hpp` skipped — on the housekeep branch — and `jet_ground_effect.hpp`'s four plain-`//` constants left as found; `MovementConstraint::slice()` got its `\pre`). **`render/` finished 2026-09-03** (`53acc1b`: 24 headers, comment-only; renderer constructors/`render` got `\pre device outlives`/`\throws`/pass-ordering `\pre`s; `suit_render.hpp`'s two `toRenderVec3` overloads had swapped docs, fixed; `view_tuning.hpp`/`hud_overlay_tuning.hpp` constant leaves left `//`; old-style include guards left as they are — `ui/` still has eight, a separate mechanical pass if wanted). **`testing/` claimed 2026-09-03.** Remaining after that: `app/`, `config/`, `input/`, `serve/` (after housekeep merges), plus `physics/loadout.hpp`.
   The conventions the two finished directories settled, so the next one does
   not re-derive them:
   - `///` goes on **public header declarations** only. Anonymous-namespace
