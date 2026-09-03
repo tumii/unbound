@@ -28,6 +28,7 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
+#include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
@@ -92,11 +93,6 @@ constexpr bool k_can_hot_swap = true;
 #else
 constexpr bool k_can_hot_swap = false;
 #endif
-
-// Neutral bot tints (SDL-free), the RenderColor analogue of the 2D/3D backends'
-// old k_bot_color / k_bot_effect_color -- an agent with no roster entry.
-constexpr unbound::RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
-constexpr unbound::RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
 
 [[nodiscard]] unbound::RenderColor rgbColor(int r, int g, int b) {
     return unbound::RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
@@ -2275,61 +2271,46 @@ int main(int argc, char** argv) {
         hud_state.layout = &hud_layout;
         hud_state.keys = hudKeyLevelsFromActionLevels(levels);
 
-        // --- Build the SDL-free per-frame scene the backend turns into pixels.
-        unbound::FrameScene scene;
-        scene.now_ns = now_ns;
-        scene.snapshot_ns = snapshot_ns;
-        scene.snapshot_arrival_ns = snapshot_arrival_ns;
-        scene.slice = active_slice;
-        scene.app_mode = app_mode;
-        scene.view_mode = view_mode;
-        scene.fly_active = fly_active;
-        scene.debug_overlay = debug3d_visible;
-        scene.allow_camera_input = !config_menu.open && !loadout_screen.open && !chat_input_open;
-        scene.look_heading_yaw = look_heading_yaw;
-        scene.look_view_pitch = look_view_pitch;
-
+        // --- Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
+        // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via
+        // buildFrameScene (app/frame_scene.hpp, shared with tools/scene_viewer -- see
+        // PLAN-weapon-models.md's Phase A); the HUD-only overlays (spawn markers, hit marker,
+        // scoreboard, match HUD) are filled in below, next to the roster/match/chat buffers they
+        // are joined from.
+        unbound::app::FrameSceneInput scene_input;
+        scene_input.now_ns = now_ns;
+        scene_input.snapshot_ns = snapshot_ns;
+        scene_input.snapshot_arrival_ns = snapshot_arrival_ns;
+        scene_input.slice = active_slice;
+        scene_input.app_mode = app_mode;
+        scene_input.view_mode = view_mode;
+        scene_input.fly_active = fly_active;
+        scene_input.debug_overlay = debug3d_visible;
+        scene_input.allow_camera_input =
+            !config_menu.open && !loadout_screen.open && !chat_input_open;
+        scene_input.look_heading_yaw = look_heading_yaw;
+        scene_input.look_view_pitch = look_view_pitch;
         // Sub-tick render smoothing: agents glide between authoritative ticks
         // by the wall-clock fraction into the current tick, exactly as the
         // projectile head does below. Presentation only -- camera/HUD read the
         // raw snapshot; only the scene's drawn body/plate/effects use this.
-        double const agent_frac =
+        scene_input.agent_frac =
             unbound::subTickFraction(now_ns, snapshot_arrival_ns, unbound::k_physics_tick_ns);
-        auto const interpolate_agent = [agent_frac](unbound::PlayerState agent) {
-            agent.position = unbound::lerpPoint(agent.prev_position, agent.position, agent_frac);
-            return agent;
-        };
-
-        scene.follow_active = followed != nullptr;
-        scene.follow_first_person = spectate.first_person;
-        if (followed != nullptr) scene.follow_state = interpolate_agent(*followed);
-
-        scene.ego_has_body = local_view.has_body;
-        scene.ego = interpolate_agent(snapshot);
-        scene.ego_body_color = player_color;
-        scene.ego_effect_color = player_effect_color;
-        scene.ego_name = config.player_name;
-
-        scene.agents.reserve(bots.size());
-        for (unbound::PlayerState const& other : bots) {
-            unbound::RenderAgent agent;
-            agent.state = interpolate_agent(other);
-            if (unbound::PlayerTag const* tag = findTag(roster, other.agent_id); tag != nullptr) {
-                agent.body_color = rgbColor(tag->color_r, tag->color_g, tag->color_b);
-                agent.effect_color = rgbColor(tag->effect_r, tag->effect_g, tag->effect_b);
-                agent.name = tag->name;
-            } else {
-                agent.body_color = k_bot_body_color;
-                agent.effect_color = k_bot_effect_color;
-                agent.name = unbound::render::botName(other.suit_type);
-            }
-            scene.agents.push_back(std::move(agent));
-        }
-        scene.projectiles = projectiles;
-        scene.explosions = explosions;
-
-        scene.mouse_x = mouse_x;
-        scene.mouse_y = mouse_y;
+        scene_input.follow_active = followed != nullptr;
+        scene_input.follow_first_person = spectate.first_person;
+        scene_input.follow_state = followed != nullptr ? *followed : unbound::PlayerState{};
+        scene_input.ego_has_body = local_view.has_body;
+        scene_input.ego = snapshot;
+        scene_input.ego_body_color = player_color;
+        scene_input.ego_effect_color = player_effect_color;
+        scene_input.ego_name = config.player_name;
+        scene_input.bots = bots;
+        scene_input.roster = roster;
+        scene_input.projectiles = projectiles;
+        scene_input.explosions = explosions;
+        scene_input.mouse_x = mouse_x;
+        scene_input.mouse_y = mouse_y;
+        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
 
         scene.spawn_preview = spawn_preview;
         scene.spawn_preview_point = spawn_preview_point;

@@ -1,0 +1,321 @@
+#include "tools/scene_viewer/scene_script.hpp"
+
+#include <algorithm>
+#include <numbers>
+#include <optional>
+#include <string>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+
+namespace unbound::tools {
+
+namespace {
+
+constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
+
+std::optional<std::int64_t> parseI64(std::string const& text) {
+    try {
+        std::size_t consumed = 0;
+        std::int64_t const value = std::stoll(text, &consumed);
+        if (consumed != text.size()) return std::nullopt;
+        return value;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<double> parseF64(std::string const& text) {
+    try {
+        std::size_t consumed = 0;
+        double const value = std::stod(text, &consumed);
+        if (consumed != text.size()) return std::nullopt;
+        return value;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::vector<std::string_view> splitOnChar(std::string_view text, char sep) {
+    std::vector<std::string_view> parts;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        std::size_t const pos = text.find(sep, start);
+        if (pos == std::string_view::npos) {
+            parts.push_back(text.substr(start));
+            break;
+        }
+        parts.push_back(text.substr(start, pos - start));
+        start = pos + 1;
+    }
+    return parts;
+}
+
+// Parses one `--do` element's action spec (everything before its `@ms`),
+// already paired with its parsed `at_ms`.
+std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std::int64_t at_ms) {
+    std::vector<std::string_view> const tokens = splitOnChar(spec, ':');
+    std::string_view const name = tokens[0];
+    SceneAction action;
+    action.at_ms = at_ms;
+
+    auto const duration_arg = [&](std::string_view label) -> std::optional<std::string> {
+        if (tokens.size() != 2) return std::string(label) + " needs a duration";
+        auto const dur = parseI64(std::string(tokens[1]));
+        if (!dur) return std::string(label) + ": invalid duration '" + std::string(tokens[1]) + "'";
+        action.duration_ms = *dur;
+        return std::nullopt;
+    };
+
+    if (name == "fire") {
+        if (tokens.size() != 1) return std::string("fire takes no arguments");
+        action.kind = SceneAction::Kind::k_fire;
+    } else if (name == "fire_hold") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_fire_hold;
+    } else if (name == "switch") {
+        if (tokens.size() != 2) return std::string("switch needs a slot");
+        auto const slot = parseI64(std::string(tokens[1]));
+        if (!slot || *slot < 0 || *slot >= static_cast<std::int64_t>(k_inventory_slot_count)) {
+            return "switch: slot '" + std::string(tokens[1]) + "' is out of range (0.." +
+                   std::to_string(k_inventory_slot_count - 1) + ")";
+        }
+        action.kind = SceneAction::Kind::k_switch;
+        action.slot = static_cast<int>(*slot);
+    } else if (name == "throw") {
+        if (tokens.size() != 1) return std::string("throw takes no arguments");
+        action.kind = SceneAction::Kind::k_throw;
+    } else if (name == "throw_hold") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_throw_hold;
+    } else if (name == "jet") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_jet;
+    } else if (name == "jump") {
+        if (tokens.size() != 1) return std::string("jump takes no arguments");
+        action.kind = SceneAction::Kind::k_jump;
+    } else if (name == "ski") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_ski;
+    } else if (name == "move") {
+        if (tokens.size() != 3 || tokens[1].size() != 1 ||
+            tokens[1].find_first_of("fblr") == std::string_view::npos) {
+            return std::string("move needs a direction (f|b|l|r) and a duration");
+        }
+        auto const dur = parseI64(std::string(tokens[2]));
+        if (!dur) return "move: invalid duration '" + std::string(tokens[2]) + "'";
+        action.kind = SceneAction::Kind::k_move;
+        action.move_dir = tokens[1][0];
+        action.duration_ms = *dur;
+    } else if (name == "look") {
+        std::vector<std::string_view> const angles =
+            tokens.size() == 2 ? splitOnChar(tokens[1], ',') : std::vector<std::string_view>{};
+        if (angles.size() != 2) return std::string("look needs yaw_deg,pitch_deg");
+        auto const yaw = parseF64(std::string(angles[0]));
+        auto const pitch = parseF64(std::string(angles[1]));
+        if (!yaw || !pitch) return "look: invalid angles '" + std::string(tokens[1]) + "'";
+        action.kind = SceneAction::Kind::k_look;
+        action.yaw_deg = *yaw;
+        action.pitch_deg = *pitch;
+    } else {
+        return "unknown action '" + std::string(name) + "'";
+    }
+    return action;
+}
+
+// Splits `text` (a `--do` value) on the top-level commas that separate
+// `spec@ms` elements -- NOT the comma inside a `look:yaw,pitch` spec, since
+// that comma sits before the element's own `@`, while the separator commas
+// only ever follow one (see the scan below).
+std::variant<std::vector<SceneAction>, std::string> parseDoValue(std::string_view text) {
+    std::vector<SceneAction> actions;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t const at_pos = text.find('@', pos);
+        if (at_pos == std::string_view::npos) {
+            return "--do element '" + std::string(text.substr(pos)) + "' is missing '@ms'";
+        }
+        std::string_view const spec = text.substr(pos, at_pos - pos);
+        std::size_t const comma_pos = text.find(',', at_pos + 1);
+        std::string_view const ms_text = comma_pos == std::string_view::npos
+                                             ? text.substr(at_pos + 1)
+                                             : text.substr(at_pos + 1, comma_pos - (at_pos + 1));
+        auto const ms = parseI64(std::string(ms_text));
+        if (!ms) return "--do time '" + std::string(ms_text) + "' is not an integer";
+        auto action_or_error = parseOneAction(spec, *ms);
+        if (std::holds_alternative<std::string>(action_or_error)) {
+            return std::get<std::string>(action_or_error);
+        }
+        actions.push_back(std::get<SceneAction>(action_or_error));
+        pos = comma_pos == std::string_view::npos ? text.size() : comma_pos + 1;
+    }
+    return actions;
+}
+
+}  // namespace
+
+std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
+    SceneScript script;
+    bool have_out = false;
+
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        std::string_view const flag = args[i];
+        if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
+        std::string_view const value = args[++i];
+
+        if (flag == "--out") {
+            script.out_dir = std::string(value);
+            have_out = true;
+        } else if (flag == "--map") {
+            script.map_name = value == "flat" ? std::string() : std::string(value);
+        } else if (flag == "--suit") {
+            if (value == "light") {
+                script.suit = SuitType::k_light;
+            } else if (value == "medium") {
+                script.suit = SuitType::k_medium;
+            } else if (value == "heavy") {
+                script.suit = SuitType::k_heavy;
+            } else {
+                return "unknown --suit '" + std::string(value) + "'";
+            }
+        } else if (flag == "--loadout") {
+            if (value == "default") {
+                script.loadout_index = 0;
+            } else {
+                auto const n = parseI64(std::string(value));
+                if (!n || *n < 1 || *n > 9) return "unknown --loadout '" + std::string(value) + "'";
+                script.loadout_index = static_cast<int>(*n);
+            }
+        } else if (flag == "--camera") {
+            if (value == "front") {
+                script.camera = SceneCamera::k_front;
+            } else if (value == "side") {
+                script.camera = SceneCamera::k_side;
+            } else if (value == "back") {
+                script.camera = SceneCamera::k_back;
+            } else if (value == "top") {
+                script.camera = SceneCamera::k_top;
+            } else if (value == "first") {
+                script.camera = SceneCamera::k_first;
+            } else if (value == "third") {
+                script.camera = SceneCamera::k_third;
+            } else {
+                return "unknown --camera '" + std::string(value) + "'";
+            }
+        } else if (flag == "--distance") {
+            auto const d = parseF64(std::string(value));
+            if (!d || *d <= 0.0) return "invalid --distance '" + std::string(value) + "'";
+            script.distance_mm = *d;
+        } else if (flag == "--size") {
+            std::size_t const x_pos = value.find('x');
+            if (x_pos == std::string_view::npos)
+                return "invalid --size '" + std::string(value) + "'";
+            auto const w = parseI64(std::string(value.substr(0, x_pos)));
+            auto const h = parseI64(std::string(value.substr(x_pos + 1)));
+            if (!w || !h || *w <= 0 || *h <= 0)
+                return "invalid --size '" + std::string(value) + "'";
+            script.width = static_cast<int>(*w);
+            script.height = static_cast<int>(*h);
+        } else if (flag == "--at") {
+            for (std::string_view const part : splitOnChar(value, ',')) {
+                auto const ms = parseI64(std::string(part));
+                if (!ms) return "invalid --at value '" + std::string(part) + "'";
+                script.shots_ms.push_back(*ms);
+            }
+        } else if (flag == "--do") {
+            auto parsed = parseDoValue(value);
+            if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);
+            for (SceneAction const& action : std::get<std::vector<SceneAction>>(parsed)) {
+                script.actions.push_back(action);
+            }
+        } else {
+            return "unknown argument '" + std::string(flag) + "'";
+        }
+    }
+
+    if (!have_out) return std::string("--out is required");
+    std::sort(script.shots_ms.begin(), script.shots_ms.end());
+    script.shots_ms.erase(std::unique(script.shots_ms.begin(), script.shots_ms.end()),
+                          script.shots_ms.end());
+    return script;
+}
+
+PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
+    PlayerInputState input;
+    input.timestamp = tickFromNanos(tick * k_physics_tick_ns);
+
+    std::int64_t const tick_ms = tick * k_tick_ms;
+    std::int64_t best_switch_ms = -1;
+    std::int64_t best_look_ms = -1;
+
+    for (SceneAction const& action : script.actions) {
+        std::int64_t const start_tick = action.at_ms / k_tick_ms;
+        std::int64_t const duration_ticks = action.duration_ms / k_tick_ms;
+        switch (action.kind) {
+            case SceneAction::Kind::k_fire:
+                if (tick == start_tick) {
+                    input.fire_pressed = true;
+                    input.fire_held = true;
+                }
+                break;
+            case SceneAction::Kind::k_fire_hold:
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.fire_held = true;
+                if (tick == start_tick) input.fire_pressed = true;
+                break;
+            case SceneAction::Kind::k_switch:
+                if (action.at_ms <= tick_ms && action.at_ms >= best_switch_ms) {
+                    best_switch_ms = action.at_ms;
+                    input.desired_slot = static_cast<std::uint8_t>(action.slot);
+                }
+                break;
+            case SceneAction::Kind::k_throw:
+                if (tick == start_tick) input.throw_held = true;
+                break;
+            case SceneAction::Kind::k_throw_hold:
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.throw_held = true;
+                break;
+            case SceneAction::Kind::k_jet:
+                if (tick >= start_tick && tick < start_tick + duration_ticks) input.jet_held = true;
+                break;
+            case SceneAction::Kind::k_jump:
+                if (tick == start_tick) input.jump_pressed = true;
+                break;
+            case SceneAction::Kind::k_ski:
+                if (tick >= start_tick && tick < start_tick + duration_ticks) input.ski_held = true;
+                break;
+            case SceneAction::Kind::k_move:
+                if (tick >= start_tick && tick < start_tick + duration_ticks) {
+                    switch (action.move_dir) {
+                        case 'f':
+                            input.move_forward = true;
+                            break;
+                        case 'b':
+                            input.move_back = true;
+                            break;
+                        case 'l':
+                            input.move_left = true;
+                            break;
+                        case 'r':
+                            input.move_right = true;
+                            break;
+                        default:
+                            break;
+                    }
+                }
+                break;
+            case SceneAction::Kind::k_look:
+                if (action.at_ms <= tick_ms && action.at_ms >= best_look_ms) {
+                    best_look_ms = action.at_ms;
+                    input.view_yaw = yawToQuantum(action.yaw_deg * std::numbers::pi / 180.0);
+                    input.view_pitch = pitchToQuantum(action.pitch_deg * std::numbers::pi / 180.0);
+                }
+                break;
+        }
+    }
+    return input;
+}
+
+}  // namespace unbound::tools
