@@ -86,7 +86,9 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.bind_toggle_view.secondary, defaults.bind_toggle_view.secondary);
     EXPECT_EQ(round.bind_toggle_slice_view.primary, defaults.bind_toggle_slice_view.primary);
     EXPECT_EQ(round.bind_toggle_slice_view.secondary, defaults.bind_toggle_slice_view.secondary);
-    EXPECT_EQ(round.bind_weapon_5.secondary, defaults.bind_weapon_5.secondary);
+    EXPECT_EQ(round.bind_weapon_slot_4.secondary, defaults.bind_weapon_slot_4.secondary);
+    EXPECT_EQ(round.bind_weapon_next.primary, defaults.bind_weapon_next.primary);
+    EXPECT_EQ(round.bind_weapon_prev.primary, defaults.bind_weapon_prev.primary);
 }
 
 TEST(GameConfigTest, OverridesParse) {
@@ -580,11 +582,11 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     custom.bind_jet = {"Mouse Left", ""};
     custom.bind_toggle_view = {"V", ""};
     custom.bind_toggle_slice_view = {"B", ""};
-    custom.bind_weapon_1 = {"F1", ""};
-    custom.bind_weapon_2 = {"F2", ""};
-    custom.bind_weapon_3 = {"F3", ""};
-    custom.bind_weapon_4 = {"F4", ""};
-    custom.bind_weapon_5 = {"F5", ""};
+    custom.bind_weapon_slot_1 = {"F1", ""};
+    custom.bind_weapon_slot_2 = {"F2", ""};
+    custom.bind_weapon_slot_3 = {"F3", ""};
+    custom.bind_weapon_slot_4 = {"F4", ""};
+    custom.bind_weapon_slot_melee = {"F5", ""};
 
     {
         std::ofstream file(legacy, std::ios::trunc);
