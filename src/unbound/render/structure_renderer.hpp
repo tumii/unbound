@@ -21,10 +21,11 @@ namespace unbound::render3d {
 
 class StructureRenderer {
    public:
-    // Builds the structure mesh from `map`, uploads it, and creates the
-    // pipeline matching `color_format`/`depth_format`. A map with no structures
-    // yields an empty renderer whose render() is a no-op. Throws on any GPU-
-    // object failure. `device` must outlive this renderer.
+    /// \brief Builds the structure mesh from `map`, uploads it, and creates the pipeline matching
+    ///   `color_format`/`depth_format`. A map with no structures yields an empty renderer whose
+    ///   render() is a no-op.
+    /// \pre `device` must outlive this renderer.
+    /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                       SDL_GPUTextureFormat depth_format, GameMap const& map);
     ~StructureRenderer();
@@ -34,10 +35,10 @@ class StructureRenderer {
     StructureRenderer(StructureRenderer&&) = delete;
     StructureRenderer& operator=(StructureRenderer&&) = delete;
 
-    // Records the structure draw into `pass`. `mvp` is 16 floats, column-major
-    // (projection * view). `camera_*_mm` is the camera world position for fog.
-    // `overview` selects the shadeless grayscale-by-height, fog-free look for
-    // the map-select camera (matches TerrainRenderer).
+    /// \brief Records the structure draw into `pass`.
+    /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
+    ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
+    ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 
