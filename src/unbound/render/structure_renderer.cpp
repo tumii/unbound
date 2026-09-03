@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/structure_renderer.hpp"
+#include "src/unbound/render/structure_renderer.hpp"
 
 #include <cstddef>
 #include <cstring>
@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
-#include "src/unbound/render3d/structure_frag.spv.h"
-#include "src/unbound/render3d/terrain_vert.spv.h"
+#include "src/unbound/render/terrain_vert.spv.h"
 
 namespace unbound::render3d {
 

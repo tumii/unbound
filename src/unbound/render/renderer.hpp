@@ -90,18 +90,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
-// One historical ego or projectile position, used to render a fading
-// trail. `kind` is only meaningful for a projectile's own trail (see
-// drawProjectileTrail) -- the ego's trail (drawTrail) never sets or
-// reads it. Carried per-entry (rather than looked up from the live
-// projectile by id) so a trail keeps its correct color even after its
-// source projectile has despawned -- trails are explicitly allowed to
-// outlive their projectile already (see main.cpp).
-struct TrailEntry {
-    std::int64_t timestamp_ns = 0;
-    Vec3i position;
-    ProjectileKind kind = ProjectileKind::k_test_ball;
-};
+// TrailEntry (one historical ego or projectile position) now lives in
+// render/visuals.hpp: both backends need it (the 3D path's own projectile
+// streak tracking, not just this 2D path's own trail draw below).
 
 // Draws the ego's jet trail as one continuous suit-radius tube (swept
 // capsules between consecutive entries), anchored at the capsule center,

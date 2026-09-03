@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/entity_renderer.hpp"
+#include "src/unbound/render/entity_renderer.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -6,10 +6,10 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/entity_frag.spv.h"
+#include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
-#include "src/unbound/render3d/entity_frag.spv.h"
-#include "src/unbound/render3d/entity_vert.spv.h"
 
 namespace unbound::render3d {
 

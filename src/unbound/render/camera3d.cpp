@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 
 #include <cmath>
 

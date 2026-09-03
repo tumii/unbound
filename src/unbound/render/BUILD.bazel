@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//tools/shaders:shader.bzl", "glsl_shader")
 
 # The renderer-agnostic view contract: the SDL-free data types the
 # simulation/session layer hands to *any* renderer (HUD snapshot, per-tick
@@ -46,13 +47,13 @@ config_setting(
 )
 
 config_setting(
-    name = "backend_2d",
+    name = "backend_2d_flag",
     flag_values = {":backend": "2d"},
     visibility = ["//visibility:public"],
 )
 
 config_setting(
-    name = "backend_3d",
+    name = "backend_3d_flag",
     flag_values = {":backend": "3d"},
     visibility = ["//visibility:public"],
 )
@@ -119,11 +120,11 @@ cc_library(
     srcs = ["suit_render.cpp"],
     hdrs = ["suit_render.hpp"],
     deps = [
+        ":camera3d",
+        ":entity_renderer",
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
-        "//src/unbound/render3d:camera3d",
-        "//src/unbound/render3d:entity_renderer",
     ],
 )
 
@@ -133,9 +134,9 @@ cc_test(
     name = "suit_render_test",
     srcs = ["suit_render_test.cc"],
     deps = [
+        ":entity_renderer",
         ":suit_render",
         "//src/unbound/physics:types",
-        "//src/unbound/render3d:entity_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -332,47 +333,34 @@ cc_library(
     ],
 )
 
-# The 2D (SDL_Renderer) backend behind the render:api Renderer seam.
-# `defines` lets the shell compile in the 2D factory + hot-swap leg only when
-# this backend is actually linked. Named :render for now (today's
-# render/renderer.{hpp,cpp}); PLAN-housekeep-architecture's next step renames
-# this to :backend_2d alongside merging in renderer2d_impl.cpp.
+# The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the
+# birds-eye scene draw + the ImGui SDL_Renderer HUD glue. `defines` lets the
+# shell compile in the 2D factory + hot-swap leg only when this backend is
+# actually linked.
 cc_library(
-    name = "render",
+    name = "backend_2d",
     srcs = [
         "renderer.cpp",
+        "renderer2d_impl.cpp",
     ],
     hdrs = [
         "renderer.hpp",
     ],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":spawn_zone_mesh",
-        ":view_tuning",
-        ":visuals",
-        "//src/unbound/physics:types",
-        "//src/unbound/world",
-        "//src/unbound/world:chat",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:match_event",
-        "//third_party/sdl3",
-        "@imgui",
-    ],
-)
-
-cc_library(
-    name = "renderer2d",
-    srcs = ["renderer2d_impl.cpp"],
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
         ":api",
         ":hud",
         ":hud_common",
-        ":render",
+        ":spawn_zone_mesh",
         ":view_tuning",
         ":visuals",
         "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",
@@ -384,11 +372,395 @@ cc_test(
     name = "renderer_test",
     srcs = ["renderer_test.cc"],
     deps = [
-        ":render",
+        ":backend_2d",
         ":view_tuning",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The 3D render path's GPU device owner (docs/PLAN-3d-render.md, item 0c):
+# owns the SDL_GPUDevice, claims the window, and drives the ImGui SDLGPU3
+# backend for a clear-color-plus-HUD frame.
+cc_library(
+    name = "gpu_context",
+    srcs = ["gpu_context.cpp"],
+    hdrs = ["gpu_context.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+        "@imgui//:imgui_sdlgpu3",
+    ],
+)
+
+# The 3D (SDL_GPU) backend behind the render:api Renderer seam: owns the scene
+# passes + cameras + 3D HUD overlays, hiding the seven sub-passes from the
+# shell. `defines` lets the shell compile in the 3D factory + hot-swap leg only
+# when this backend is actually linked.
+cc_library(
+    name = "backend_3d",
+    srcs = ["renderer3d_impl.cpp"],
+    defines = ["UNBOUND_HAVE_3D"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":camera3d",
+        ":entity_effects",
+        ":entity_renderer",
+        ":entity_visual_tuning",
+        ":gpu_context",
+        ":heightfield_pick",
+        ":hud",
+        ":hud_common",
+        ":hud_overlay_tuning",
+        ":hud_overlays_3d",
+        ":spawn_zone_renderer",
+        ":star_renderer",
+        ":structure_renderer",
+        ":suit_render",
+        ":terrain_renderer",
+        ":view_cameras",
+        ":view_tuning",
+        ":visuals",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/ui:projectile_tracer",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+        "@imgui",
+        "@imgui//:imgui_sdl3",
+    ],
+)
+
+# Terrain shaders (docs/PLAN-3d-render.md, item 1c): MVP transform + height/
+# slope palette with distance fog, matching the 2D birds-eye view.
+glsl_shader(
+    name = "terrain_vert",
+    spv = "shaders/terrain.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "terrain_frag",
+    spv = "shaders/terrain.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Terrain draw pass (docs/PLAN-3d-render.md, item 1c): uploads the mesh once,
+# owns the graphics pipeline, and records per-chunk indexed draws.
+cc_library(
+    name = "terrain_renderer",
+    srcs = ["terrain_renderer.cpp"],
+    hdrs = ["terrain_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":region_wall_mesh",
+        ":terrain_frag",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "terrain_renderer_test",
+    srcs = ["terrain_renderer_test.cc"],
+    deps = [
+        ":terrain_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Structure fragment shader: terrain-like height palette + key light + fog,
+# but no grid/contour lines. Reuses the terrain vertex shader.
+glsl_shader(
+    name = "structure_frag",
+    spv = "shaders/structure.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Structure draw pass: uploads the structure mesh once, owns the pipeline
+# (terrain vertex shader + structure fragment shader), records one indexed draw.
+cc_library(
+    name = "structure_renderer",
+    srcs = ["structure_renderer.cpp"],
+    hdrs = ["structure_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_frag",
+        ":structure_mesh",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Spawn-zone draw pass: uploads the zone fills once and records one flat-colour
+# indexed draw per zone (entity shaders), for the map-select camera only.
+cc_library(
+    name = "spawn_zone_renderer",
+    srcs = ["spawn_zone_renderer.cpp"],
+    hdrs = ["spawn_zone_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_frag",
+        ":entity_vert",
+        ":spawn_zone_mesh",
+        ":terrain_mesh",
+        ":visuals",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
+# transform, flat RGBA color lit by the same directional key light as the
+# terrain (alpha feeds the translucent pass).
+glsl_shader(
+    name = "entity_vert",
+    spv = "shaders/entity.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "entity_frag",
+    spv = "shaders/entity.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Entity draw pass (docs/PLAN-3d-render.md, item 2b): uploads the shared
+# per-suit capsule + unit sphere meshes once, owns the opaque/translucent
+# pipelines, and records per-entity draws (translucents depth-sorted).
+cc_library(
+    name = "entity_renderer",
+    srcs = ["entity_renderer.cpp"],
+    hdrs = ["entity_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_frag",
+        ":entity_vert",
+        ":primitives",
+        ":terrain_mesh",
+        "//third_party/sdl3",
+    ],
+)
+
+# Pure ray/heightfield picking (docs/PLAN-3d-render.md, item 3b): raymarches a
+# screen ray against the map heightfield so the 3D respawn view can turn a mouse
+# pixel into a spawn point on the terrain. Standard-library + world only -- no
+# SDL, no mp-units, no I/O -- exercised entirely by gtest.
+cc_library(
+    name = "heightfield_pick",
+    srcs = ["heightfield_pick.cpp"],
+    hdrs = ["heightfield_pick.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "heightfield_pick_test",
+    srcs = ["heightfield_pick_test.cc"],
+    deps = [
+        ":camera3d",
+        ":heightfield_pick",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure spring-arm resolution for the third-person/chase cameras: shortens the
+# arm toward the ego when the desired (dolly) camera position is blocked by
+# solid volume, walking world/volume_sample.hpp's solidIntervals (the same
+# model the movement sim resolves contacts against) rather than heightfield_
+# pick's layer-0-only raycast -- see the header for why. Standard-library +
+# world only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
+cc_library(
+    name = "camera_arm",
+    srcs = ["camera_arm.cpp"],
+    hdrs = ["camera_arm.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "camera_arm_test",
+    srcs = ["camera_arm_test.cc"],
+    deps = [
+        ":camera3d",
+        ":camera_arm",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure camera math (docs/PLAN-3d-render.md, item 1b): view/projection matrices,
+# picking rays, and screen projection. Standard-library only -- no SDL, no
+# mp-units, no I/O -- so it is exercised entirely by gtest.
+cc_library(
+    name = "camera3d",
+    srcs = ["camera3d.cpp"],
+    hdrs = ["camera3d.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "camera3d_test",
+    srcs = ["camera3d_test.cc"],
+    deps = [
+        ":camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Per-frame 3D camera placement + map-select terrain pick.
+cc_library(
+    name = "view_cameras",
+    visibility = ["//visibility:public"],
+    srcs = ["view_cameras.cpp"],
+    hdrs = ["view_cameras.hpp"],
+    deps = [
+        ":camera3d",
+        ":camera_arm",
+        ":entity_renderer",
+        ":heightfield_pick",
+        ":suit_render",
+        ":view_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "view_cameras_test",
+    srcs = ["view_cameras_test.cc"],
+    deps = [
+        ":camera3d",
+        ":view_cameras",
+        ":view_tuning",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# 3D entity-pass per-agent effects (skiing glow, thruster plume).
+cc_library(
+    name = "entity_effects",
+    visibility = ["//visibility:public"],
+    srcs = ["entity_effects.cpp"],
+    hdrs = ["entity_effects.hpp"],
+    deps = [
+        ":camera3d",
+        ":entity_renderer",
+        ":entity_visual_tuning",
+        ":suit_render",
+        "//src/unbound/physics:types",
+        "//third_party/sdl3",
+    ],
+)
+
+# 3D-camera ImGui HUD overlays (crosshair, nameplate, attach arrow, debug force
+# widget + ground normal).
+cc_library(
+    name = "hud_overlays_3d",
+    visibility = ["//visibility:public"],
+    srcs = ["hud_overlays_3d.cpp"],
+    hdrs = ["hud_overlays_3d.hpp"],
+    deps = [
+        ":entity_renderer",
+        ":entity_visual_tuning",
+        ":hud_common",
+        ":hud_overlay_tuning",
+        ":suit_render",
+        ":visuals",
+        "//src/unbound/physics:types",
+        "//src/unbound/ui:attach_support",
+        "//src/unbound/world",
+        "@imgui",
+    ],
+)
+
+# Star field shaders: a fixed point-list sky the vertex shader positions at
+# camera_position + direction * k_star_distance_mm each frame (see
+# shaders/star.vert) -- a relative-speed cue against the terrain/entities.
+glsl_shader(
+    name = "star_vert",
+    spv = "shaders/star.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "star_frag",
+    spv = "shaders/star.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Star field draw pass: uploads ~400 fixed pseudo-random directions once and
+# records one SDL_GPU_PRIMITIVETYPE_POINTLIST draw per frame.
+cc_library(
+    name = "star_renderer",
+    srcs = ["star_renderer.cpp"],
+    hdrs = ["star_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":star_frag",
+        ":star_vert",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "star_renderer_test",
+    srcs = ["star_renderer_test.cc"],
+    deps = [
+        ":star_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
+# vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
+
+glsl_shader(
+    name = "basic_vert",
+    spv = "shaders/basic.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "basic_frag",
+    spv = "shaders/basic.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "shader_embed_test",
+    srcs = ["shader_embed_test.cc"],
+    deps = [
+        ":basic_frag",
+        ":basic_vert",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

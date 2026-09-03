@@ -4,7 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the center crosshair,
@@ -12,7 +12,7 @@
 // the attach-indicator arrow, the corner debug force widget + at-ego ground
 // normal, and the Tab scoreboard. No GPU work -- drawn between ImGui::NewFrame()
 // and ImGui::Render() each frame. All read snapshots, never the sim.
-namespace unbound::app {
+namespace unbound::render {
 
 // Center crosshair for the mouselook views (four short arms around a gap).
 void drawCrosshair(int viewport_w, int viewport_h);
@@ -40,6 +40,6 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                         unbound::PlayerState const& state);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAYS_HPP

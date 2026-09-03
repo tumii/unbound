@@ -1,4 +1,4 @@
-#include "src/unbound/app/entity_effects.hpp"
+#include "src/unbound/render/entity_effects.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,9 +10,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 
-namespace unbound::app {
-
-using namespace unbound::render;
+namespace unbound::render {
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color) {
@@ -89,4 +87,4 @@ void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render

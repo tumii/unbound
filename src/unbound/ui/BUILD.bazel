@@ -13,7 +13,7 @@ cc_library(
     srcs = ["projectile_tracer.cpp"],
     hdrs = ["projectile_tracer.hpp"],
     deps = [
-        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render:camera3d",
     ],
 )
 
@@ -22,7 +22,7 @@ cc_test(
     srcs = ["projectile_tracer_test.cc"],
     deps = [
         ":projectile_tracer",
-        "//src/unbound/render3d:camera3d",
+        "//src/unbound/render:camera3d",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

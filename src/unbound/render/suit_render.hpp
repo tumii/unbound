@@ -7,8 +7,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/render3d/camera3d.hpp"
-#include "src/unbound/render3d/entity_renderer.hpp"
+#include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/entity_renderer.hpp"
 
 // The 3D entity-pass boundary: runtime SuitType -> that suit's own static table
 // data (capsule shape, max armor), converted to the plain floats the untyped

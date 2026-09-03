@@ -1,17 +1,15 @@
-#include "src/unbound/app/view_cameras.hpp"
+#include "src/unbound/render/view_cameras.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
+#include "src/unbound/render/camera_arm.hpp"
+#include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
-#include "src/unbound/render3d/camera_arm.hpp"
-#include "src/unbound/render3d/heightfield_pick.hpp"
 
-namespace unbound::app {
-
-using namespace unbound::render;
+namespace unbound::render {
 
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
                        unbound::Slice const& slice, double dolly_distance_mm,
@@ -148,4 +146,4 @@ std::optional<unbound::Vec3d> pickMapWorld(unbound::render3d::Camera3D const& ma
     return unbound::Vec3d{hit.point.x, hit.point.y, hit.point.z};
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render

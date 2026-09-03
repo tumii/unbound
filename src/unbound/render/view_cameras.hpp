@@ -5,7 +5,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D path's per-frame camera placement: the gameplay chase camera, the
@@ -13,7 +13,7 @@
 // (respawn) camera plus its screen-pixel -> terrain pick. All pure presentation
 // (the sim never sees any of it); the main loop owns the Camera3D objects and
 // the view-mode state, these only position them.
-namespace unbound::app {
+namespace unbound::render {
 
 // Positions the gameplay chase camera from the ego's position and the active
 // slice. Called directly each frame (no smoothing), so it always tracks the ego
@@ -87,6 +87,6 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
     unbound::render3d::Camera3D const& map_camera, unbound::GameMap const& map, float px, float py,
     int viewport_w, int viewport_h);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_VIEW_CAMERAS_HPP

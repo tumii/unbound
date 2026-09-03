@@ -1,8 +1,8 @@
 #include <cstddef>
 
 #include "gtest/gtest.h"
-#include "src/unbound/render3d/basic_frag.spv.h"
-#include "src/unbound/render3d/basic_vert.spv.h"
+#include "src/unbound/render/basic_frag.spv.h"
+#include "src/unbound/render/basic_vert.spv.h"
 
 namespace {
 

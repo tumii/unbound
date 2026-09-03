@@ -4,13 +4,13 @@
 #include <SDL3/SDL.h>
 
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/render3d/entity_renderer.hpp"
+#include "src/unbound/render/entity_renderer.hpp"
 
 // Per-agent 3D entity-pass effects submitted CPU-side each frame: the skiing
 // bottom-cap glow and the thruster plume. Both read a snapshot's PlayerState and
 // push spheres into the entity renderer; drawn only while the respective flag is
 // set. Pure presentation, no history buffer.
-namespace unbound::app {
+namespace unbound::render {
 
 // Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an
 // OPAQUE sphere, slightly inflated past the capsule radius, centered on the
@@ -31,6 +31,6 @@ void addThrusterPlume(unbound::render3d::EntityRenderer& entity_renderer,
 void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-}  // namespace unbound::app
+}  // namespace unbound::render
 
 #endif  // UNBOUND_APP_ENTITY_EFFECTS_HPP

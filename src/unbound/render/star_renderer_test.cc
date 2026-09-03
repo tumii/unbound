@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/star_renderer.hpp"
+#include "src/unbound/render/star_renderer.hpp"
 
 #include <cstddef>
 

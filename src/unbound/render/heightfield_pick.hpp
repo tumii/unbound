@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 
 // Ray/heightfield picking for the 3D render path. The respawn "map select"
 // view casts a screen ray (camera3d's screenRay) at the terrain to turn a

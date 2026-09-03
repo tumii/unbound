@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/camera_arm.hpp"
+#include "src/unbound/render/camera_arm.hpp"
 
 #include <gtest/gtest.h>
 
