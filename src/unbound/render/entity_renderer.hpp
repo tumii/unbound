@@ -145,6 +145,14 @@ class EntityRenderer {
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
 
+    /// \brief `addOrientedBox`'s translucent twin (the melee trail's slabs,
+    ///   PLAN-weapon-models-2.md): same basis/handedness/normal-matrix handling, submitted to the
+    ///   translucent pass (alpha-blended, depth-sorted back-to-front with the other translucent
+    ///   draws) instead of the opaque one. Any half extent `<= 0` is ignored.
+    void addTranslucentOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm,
+                                   Vec3 const& forward, Vec3 const& right, Vec3 const& up,
+                                   SDL_FColor const& color);
+
     /// \brief Submits an OPAQUE cone (thruster body highlights) with its apex at `apex_mm` and a
     ///   circular base of `base_radius_mm` centered at `base_center_mm`.
     /// \detail The shared unit cone mesh (`primitives.hpp` `buildCone`, apex at model +z, base at
