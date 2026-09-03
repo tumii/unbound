@@ -1,6 +1,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <iterator>
 #include <string>
@@ -186,11 +187,33 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
     return k_table;
 }
 
+// Latched by fieldDescriptors()'s first call -- cheap enforcement of setEnumFieldChoices' \pre
+// (its FIRST call, for any key, must run before the table is ever read). Not a synchronization
+// primitive: the whole descriptor table is single-writer-then-many-readers by construction
+// (installLoadoutChoices runs once, single-threaded, at startup, before session threads start), so
+// a plain bool is enough to catch a misordered call in a debug build without adding a mutex to a
+// hot read path.
+bool g_field_descriptors_read = false;
+// Latched by setEnumFieldChoices' first successful call. installLoadoutChoices is documented
+// idempotent -- safe to call again later, including after g_field_descriptors_read has gone true
+// (a re-install refreshing already-published choices to the same values is not the race the \pre
+// guards against) -- so the debug assert below only fires for a genuinely uninitialized read: the
+// very FIRST install landing too late, after something already read the table.
+bool g_enum_choices_ever_installed = false;
+
 }  // namespace
 
-std::vector<FieldDescriptor> const& fieldDescriptors() { return mutableFieldDescriptors(); }
+std::vector<FieldDescriptor> const& fieldDescriptors() {
+    g_field_descriptors_read = true;
+    return mutableFieldDescriptors();
+}
 
 void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices) {
+    assert((!g_field_descriptors_read || g_enum_choices_ever_installed) &&
+           "setEnumFieldChoices' FIRST call (for any key) must run before fieldDescriptors() is "
+           "first read (before any parse/serialize/schema call and before other threads start); "
+           "a later idempotent re-install is fine even after a read");
+    g_enum_choices_ever_installed = true;
     for (FieldDescriptor& field : mutableFieldDescriptors()) {
         if (field.key != key) continue;
         if (auto* enum_field = std::get_if<EnumField>(&field.spec)) {
