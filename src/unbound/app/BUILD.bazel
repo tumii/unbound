@@ -306,9 +306,28 @@ cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
     hdrs = ["screenshot_writer.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
         "//third_party/sdl3",
+    ],
+)
+
+# The world-facing half of FrameScene assembly (camera/ego/agents/
+# projectiles), factored out of main.cpp's render loop so tools/scene_viewer
+# can build the same fields the game does without the shell's HUD/roster/
+# match buffers (see PLAN-weapon-models.md's Phase A).
+cc_library(
+    name = "frame_scene",
+    srcs = ["frame_scene.cpp"],
+    hdrs = ["frame_scene.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:suit_render",
     ],
 )
 
