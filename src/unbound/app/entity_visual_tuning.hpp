@@ -53,6 +53,13 @@ constexpr double k_thruster_plume_origin_height_fraction = 0.5;
 // straight down (the common case is thrusting up).
 constexpr double k_thruster_plume_min_thrust_mm_per_s2 = 1.0;
 
+// Melee wedge: a fan of translucent spheres along the swing's arc (apex + outer edge), drawn only
+// while PlayerState::melee_swing_remaining_ns > 0, fading out over the swing.
+constexpr int k_melee_wedge_arc_sphere_count = 8;
+constexpr double k_melee_wedge_apex_radius_mm = 120.0;
+constexpr double k_melee_wedge_edge_radius_mm = 90.0;
+constexpr float k_melee_wedge_alpha = 0.55f;
+
 // Projectile tracer streak: a crisp opaque head sphere trailed by one
 // continuous translucent streak built from the per-id path history
 // (buildTracerStreak, projectile_tracer.hpp).

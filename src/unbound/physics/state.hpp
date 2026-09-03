@@ -162,6 +162,24 @@ struct PlayerState {
     // (HUD feedback) and locally predicted, so it never rides the wire.
     bool attach_refused = false;
 
+    /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
+    /// melee commit rule in step(): decays by dt each tick, reset to meleeSpec(...).swing on a
+    /// fresh commit. While positive, both the fire rule and the arm's launch are locked (step())
+    /// and both renderers draw the melee wedge from this and melee_swing_yaw alone, so a joined
+    /// client sees a remote swing without any event. Authoritative, rides the wire.
+    NanosecondI64 melee_swing_remaining_ns = 0 * ns;
+    /// The melee slot's own reload, independent of slot_cooldown_remaining -- decays by dt each
+    /// tick, reset to meleeSpec(...).cooldown on a fresh commit. Authoritative, rides the wire.
+    NanosecondI64 melee_cooldown_remaining = 0 * ns;
+    /// The input's view_yaw at the tick the current (or most recent) swing was committed -- the
+    /// wedge's facing, so every client draws the identical arc regardless of the ego's current
+    /// look direction. Authoritative, rides the wire.
+    std::uint16_t melee_swing_yaw = 0;
+    /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
+    /// exactly when this tick's step() committed a new melee swing, read once by stepWorld's
+    /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
+    bool melee_requested_this_tick = false;
+
     PlayerDebugInfo debug;
 };
 
@@ -215,6 +233,11 @@ struct PlayerInputState {
     /// A fire request this tick (edge, for semi-auto weapons); the mapper's rising edge of
     /// fire_held.
     bool fire_pressed = false;
+    /// A melee (E, "always ready") request this tick -- edge, the mapper's rising edge of the
+    /// bound key. step()'s melee commit rule also treats fire_pressed as a melee request when the
+    /// melee slot is equipped (LMB with the blade in hand swings too), so this is the ADDITIONAL
+    /// direct-use shortcut, not the only way to swing.
+    bool melee_pressed = false;
     /// The throw (arm) key level; no edge -- the sim's arm charge in PlayerState is the edge
     /// detector (see physics_world.hpp's stepArm), so a press mid-cooldown is naturally ignored
     /// rather than queued.

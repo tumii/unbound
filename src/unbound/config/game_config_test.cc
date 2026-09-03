@@ -172,6 +172,19 @@ TEST(GameConfigTest, BindThrowDefaultsToFAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
+// PLAN-melee-slot: the melee (E, "always ready") binding, default E,
+// independent of bind_fire/bind_throw.
+TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_melee.primary, "E");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_melee.secondary.empty());
+
+    GameConfig const config = parseGameConfig("bind_melee = V, Keypad 2\n", &warnings);
+    EXPECT_EQ(config.bind_melee.primary, "V");
+    EXPECT_EQ(config.bind_melee.secondary, "Keypad 2");
+    EXPECT_TRUE(warnings.empty());
+}
+
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Provisional default V (the user picks the final side-switch bind).

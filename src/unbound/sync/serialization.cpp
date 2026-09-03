@@ -30,7 +30,7 @@ constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 8;
+constexpr std::uint8_t k_format_version = 9;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -242,6 +242,7 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putPoint(b, in.aim_target);
     putBool(b, in.fire_held);
     putBool(b, in.fire_pressed);
+    putBool(b, in.melee_pressed);
     putBool(b, in.throw_held);
     putU8(b, in.desired_slot);
     putU16(b, in.view_yaw);
@@ -263,6 +264,7 @@ PlayerInputState getInput(Reader& r) {
     in.aim_target = getPoint(r);
     in.fire_held = r.boolean();
     in.fire_pressed = r.boolean();
+    in.melee_pressed = r.boolean();
     in.throw_held = r.boolean();
     in.desired_slot = checkedInventorySlot(r);
     in.view_yaw = r.u16();
@@ -299,6 +301,9 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.arm_cooldown_remaining);
     putU8(b, static_cast<std::uint8_t>(p.arm_item));
     putBool(b, p.throw_requested_this_tick);
+    putNanos(b, p.melee_swing_remaining_ns);
+    putNanos(b, p.melee_cooldown_remaining);
+    putU16(b, p.melee_swing_yaw);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
@@ -331,6 +336,9 @@ PlayerState getPlayer(Reader& r) {
     p.arm_cooldown_remaining = getNanos(r);
     p.arm_item = checkedArmItem(r);
     p.throw_requested_this_tick = r.boolean();
+    p.melee_swing_remaining_ns = getNanos(r);
+    p.melee_cooldown_remaining = getNanos(r);
+    p.melee_swing_yaw = r.u16();
     return p;
 }
 

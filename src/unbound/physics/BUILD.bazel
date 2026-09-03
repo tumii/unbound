@@ -18,6 +18,7 @@ cc_library(
         "explosion.hpp",
         "loadout.hpp",
         "match_phase.hpp",
+        "melee_table.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",

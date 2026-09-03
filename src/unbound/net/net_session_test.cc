@@ -499,6 +499,65 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         << "the host's world must hold exactly the one mortar shell the single click fired";
 }
 
+// PLAN-melee-slot's designated smoke test: the joiner presses E (melee_pressed)
+// facing the host's ego 2m away; the host's authoritative world shows the
+// ego's armor reduced by exactly the swing's own damage, and the joiner's
+// server-side stats attribute that same amount -- the whole melee path (key
+// press -> commit -> resolveMeleeHits -> stats) exercised end to end through
+// the same client/server split every other test in this file uses.
+TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoinersStats) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    // 2m apart along +x; view_yaw's default (0) decodes to +x, so the joiner
+    // (spawned at x=0) faces the host ego (x=2000mm) with no input change.
+    std::uint64_t const host_ego = server.addAgent(makeAgent(2000.0, 5000.0));
+    std::uint64_t const joiner = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(map, joiner, server.state(), 512);
+    LoopbackLink link;  // lossless, zero latency -- the melee path is the point, not the transport
+
+    std::int32_t armor_before = -1;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == host_ego) armor_before = a.armor;
+    }
+    ASSERT_GT(armor_before, 0) << "test setup: the host's ego must spawn with positive armor";
+
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 400; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        // Both agents spawn 5m up (see makeAgent) and fall to the flat ground
+        // under gravity; press E well after they've settled.
+        in.melee_pressed = (t == 350);
+        PlayerInputState const stamped = client.predict(in);
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(joiner, deserializePlayerInput(dg));
+        }
+        server.tick();
+        link.server().send(server.snapshot());
+    }
+
+    std::int32_t armor_after = -1;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == host_ego) armor_after = a.armor;
+    }
+    ASSERT_NE(armor_after, -1) << "the host's ego must still be alive after a single swing";
+    EXPECT_LT(armor_after, armor_before) << "the swing must have reduced the target's armor";
+
+    auto const stats_it = server.stats().find(joiner);
+    ASSERT_NE(stats_it, server.stats().end());
+    EXPECT_EQ(stats_it->second.damage_dealt, static_cast<std::int64_t>(armor_before - armor_after))
+        << "the joiner's stats must attribute exactly the damage the swing dealt";
+}
+
 // The entire networked session -- deterministic sim + seeded link -- reproduces
 // exactly. Same conditions run twice yield an identical client end state and
 // identical transport counters.

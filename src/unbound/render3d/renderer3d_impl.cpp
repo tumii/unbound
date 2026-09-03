@@ -472,6 +472,7 @@ class Renderer3d final : public Renderer {
                 }
                 app::addSkiingGlow(*m_entity, agent.state, effect);
                 app::addThrusterPlume(*m_entity, agent.state, effect);
+                app::addMeleeWedge(*m_entity, agent.state, effect);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
@@ -483,6 +484,7 @@ class Renderer3d final : public Renderer {
                 }
                 app::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 app::addThrusterPlume(*m_entity, s.ego, player_effect_color);
+                app::addMeleeWedge(*m_entity, s.ego, player_effect_color);
             }
 
             // Countdown ghost shells: the ego's own during its countdown, plus
