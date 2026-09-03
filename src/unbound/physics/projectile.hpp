@@ -28,15 +28,15 @@ namespace unbound {
 struct PlayerState;
 struct PlayerInputState;
 
-// CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile,
-// on top of PhysicsEntity's generic (mass/airDragCoeff/collisionVolume)
-// contract. Unlike PhysicsEntity's mandatory forwarders (every Derived
-// *must* define those), the members here are optional defaults for a
-// plain, inert body -- doesn't bounce, doesn't explode -- that a concrete
-// class only overrides (via ordinary name hiding, no virtual dispatch)
-// when it actually differs. This is what lets ChaingunRound, for
-// instance, simply not mention restitution()/explosion at all instead of
-// restating "0.0"/"false" itself.
+/// \brief CRTP base for TestBall/ChaingunRound/DiscProjectile/GrenadeProjectile, on top of
+///   PhysicsEntity's generic (mass/airDragCoeff/collisionVolume) contract.
+/// \detail Unlike PhysicsEntity's mandatory forwarders (every Derived *must* define those), the
+///   members here are optional defaults for a plain, inert body -- doesn't bounce, doesn't explode
+///   -- that a concrete class only overrides (via ordinary name hiding, no virtual dispatch) when
+///   it actually differs. This is what lets ChaingunRound, for instance, simply not mention
+///   restitution()/explosion at all instead of restating "0.0"/"false" itself.
+/// \pre `Derived` defines `lifetime()`: it has deliberately no default here, since every
+///   projectile needs its own real backstop.
 template <typename Derived>
 class ProjectileEntity : public PhysicsEntity<Derived> {
    public:
@@ -52,16 +52,17 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     // contact regardless of whether it explodes; see
     // resolveProjectileCollisions). Defaults to 0 for non-exploding kinds.
     static constexpr double explosionPeakDamage() { return 0.0; }
-    // lifetime() has deliberately no default -- every projectile needs
-    // its own real backstop, so Derived must always define it.
 };
 
-// Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything
-// that publicly derives from ProjectileEntity<T> -- as every concrete
-// projectile does -- satisfies this automatically.
+/// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
+///   derives from ProjectileEntity<T> -- as every concrete projectile does -- satisfies this
+///   automatically.
 template <typename T>
 concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, ProjectileEntity<T>>;
 
+/// \brief One live projectile in flight -- the element type of WorldState::projectiles, which can
+///   hold a live mix of every ProjectileKind at once.
+/// \detail Field-by-field semantics are documented per field below.
 struct ProjectileState {
     // Stable, deterministic identity: (owner << 32) | the firer's own
     // per-agent spawn counter, minted by stepWorld -- unique across owners and
@@ -105,9 +106,9 @@ struct ProjectileState {
     std::uint8_t damage_percent = 100;
 };
 
-// A thrown/fired test ball. Not part of the default 1/2/3 playable
-// loadout (nothing in weapon.hpp wields it) -- kept as a real,
-// constructible kind since existing tests depend on it directly.
+/// \brief A thrown/fired test ball.
+/// \detail Not part of the default 1/2/3 playable loadout (nothing in weapon.hpp wields it) --
+///   kept as a real, constructible kind since existing tests depend on it directly.
 class TestBall : public ProjectileEntity<TestBall> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_test_ball; }
@@ -135,12 +136,11 @@ class TestBall : public ProjectileEntity<TestBall> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 2e-7 / mm;
 };
 
-// Hold-to-fire, very fast, dies silently on any impact (no bounce, no
-// explosion) -- "yellow tracer" rounds. Sized per the CSV's "large
-// projectile" tag (same size class as pistol/shotgun rounds, not a tiny
-// bullet): a much smaller/lighter round would both render as a
-// near-invisible dot and imply a physically absurd density relative to
-// TestBall's 150mm/5kg scale.
+/// \brief Hold-to-fire, very fast, dies silently on any impact (no bounce, no explosion) --
+///   "yellow tracer" rounds.
+/// \detail Sized per the CSV's "large projectile" tag (same size class as pistol/shotgun rounds,
+///   not a tiny bullet): a much smaller/lighter round would both render as a near-invisible dot
+///   and imply a physically absurd density relative to TestBall's 150mm/5kg scale.
 class ChaingunRound : public ProjectileEntity<ChaingunRound> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_chaingun_round; }
@@ -163,8 +163,8 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 5e-8 / mm;
 };
 
-// Basically a rocket launcher: explodes on impact (ground/wall/ego),
-// "perfect aerodynamic" payload -> very low drag.
+/// \brief Basically a rocket launcher: explodes on impact (ground/wall/ego), "perfect
+///   aerodynamic" payload -> very low drag.
 class DiscProjectile : public ProjectileEntity<DiscProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_disc; }
@@ -197,17 +197,16 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
 };
 
-// Safety margin past a fused kind's own fuse() for its lifetime()
-// backstop -- see GrenadeProjectile/MortarShell's lifetime() comments.
+/// \brief Safety margin past a fused kind's own fuse() for its lifetime() backstop -- see
+///   GrenadeProjectile/MortarShell's lifetime() comments.
 inline constexpr NanosecondI64 k_fuse_lifetime_margin = 1'000'000'000 * ns;  // 1s
 
-// Slow, high-arcing, bouncy spheres. Bounces normally off ground/walls
-// for the first bounceWindow; after that, the *next* ground/wall
-// impact detonates instead of bouncing. A hard fuse timer detonates
-// regardless even with no impact at all. Past the bounce window,
-// proximity to an agent detonates it early too (see
-// resolveProjectileCollisions's doc comment for why this naturally
-// covers "direct hit on an agent" without a separate code path).
+/// \brief Slow, high-arcing, bouncy spheres.
+/// \detail Bounces normally off ground/walls for the first bounceWindow; after that, the *next*
+///   ground/wall impact detonates instead of bouncing. A hard fuse timer detonates regardless even
+///   with no impact at all. Past the bounce window, proximity to an agent detonates it early too
+///   (see resolveProjectileCollisions's doc comment for why this naturally covers "direct hit on an
+///   agent" without a separate code path).
 class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_grenade; }
@@ -252,10 +251,9 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr MilliMeterF64 k_proximity_radius_mm = 500.0 * mm;
 };
 
-// Heavy-armor-only artillery shell -- modeled directly on
-// GrenadeProjectile (the CSV's mortar entry uses the same "explodes on
-// impact after min 2s" phrasing), just heavier, duller, and with a far
-// huger blast: invented, clearly-flagged assumptions, tune later.
+/// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
+///   mortar entry uses the same "explodes on impact after min 2s" phrasing), just heavier, duller,
+///   and with a far huger blast: invented, clearly-flagged assumptions, tune later.
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr ProjectileKind projectileKind() { return ProjectileKind::k_mortar; }
@@ -308,26 +306,28 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 // these two lookups depends on physics:types without pulling in this
 // header's algorithms.
 
-// A "small" projectile is a fast, low-mass round (the chaingun's) whose
-// ball-vs-ball collisions against another small round are cut entirely (see
-// resolveProjectileCollisions): two smalls pass through each other, while
-// small-vs-large still deflects and large-vs-large is unchanged. Trims the
-// O(n^2) pair work fast bullet swarms dominate and drops the least predictable
-// interaction from the look-ahead sound lead.
+/// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's) whose
+///   ball-vs-ball collisions against another small round are cut entirely (see
+///   resolveProjectileCollisions): two smalls pass through each other, while small-vs-large still
+///   deflects and large-vs-large is unchanged.
+/// \detail Trims the O(n^2) pair work fast bullet swarms dominate and drops the least predictable
+///   interaction from the look-ahead sound lead.
 inline constexpr bool isSmall(ProjectileKind kind) {
     return kind == ProjectileKind::k_chaingun_round;
 }
 
-// "Time to prime"/impact-behavior timing -- shared only by grenade and
-// mortar (every other kind has no use for it at all), so this isn't
-// folded into the general per-kind structs above; it's read directly
-// from inside the k_grenade/k_mortar branches of stepProjectile/
-// resolveProjectileCollisions instead.
+/// \brief "Time to prime"/impact-behavior timing -- shared only by grenade and mortar (every other
+///   kind has no use for it at all), so this isn't folded into the general per-kind structs above;
+///   it's read directly from inside the k_grenade/k_mortar branches of
+///   stepProjectile/resolveProjectileCollisions instead.
 struct FuseProperties {
     NanosecondI64 bounce_window = 0 * ns;
     NanosecondI64 fuse = 0 * ns;
     MilliMeterF64 proximity_radius_mm = 0.0 * mm;
 };
+
+/// \brief `kind`'s FuseProperties, or all-zero for a kind with no fuse (every kind but
+///   k_grenade/k_mortar).
 inline FuseProperties fuseProperties(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_grenade: {
@@ -343,88 +343,66 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
     }
 }
 
-// Advances one projectile by one physics tick: gravity, air drag, and
-// bouncing/despawning off terrain/map edges. Pure function of (prev,
-// map, now, constraint), like step() for the player -- but unlike step(),
-// NOT templated on a compile-time entity type: prev.kind selects which
-// entity's properties apply, via a runtime switch
-// (physicsPropertiesForProjectile et al.), because a std::vector<
-// ProjectileState> can hold a live mix of every ProjectileKind at once
-// (fire a chaingun burst, then switch to grenades -- both coexist), so a
-// single compile-time template parameter can't describe it the way
-// step()'s single Suit parameter can for the always-single-typed ego.
-// This is a real trade (a runtime branch table per element per tick
-// instead of one monomorphized body per fixed type) made deliberately,
-// not virtual/inheritance dispatch (no vtable).
-//
-// The ball's own ground/wall bounce reuses ResolveImpactVelocity/
-// ResolveWallImpact -- the same formulas the suit's landing uses -- just
-// parameterized with the projectile's own restitution. Non-bouncing
-// kinds (chaingun round, disc, and a grenade past its bounce window) skip
-// the bounce formulas entirely on impact and set out.should_despawn
-// instead; a grenade's hard fuse also despawns it even with no impact at
-// all, mid-air. Doesn't know about other projectiles or the ego; that's
-// resolved separately, once per tick, across every body at once -- see
-// ResolveProjectileCollisions (also where a grenade's proximity-to-ego
-// detonation and the despawn-on-ego-contact decision for the other kinds
-// live, since only that function has the ego available).
+/// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
+///   off terrain/map edges.
+/// \detail Pure function of (prev, map, now, constraint), like step() for the player -- but unlike
+///   step(), NOT templated on a compile-time entity type: prev.kind selects which entity's
+///   properties apply, via a runtime switch (physicsPropertiesForProjectile et al.), because a
+///   std::vector<ProjectileState> can hold a live mix of every ProjectileKind at once (fire a
+///   chaingun burst, then switch to grenades -- both coexist), so a single compile-time template
+///   parameter can't describe it the way step()'s single Suit parameter can for the
+///   always-single-typed ego. This is a real trade (a runtime branch table per element per tick
+///   instead of one monomorphized body per fixed type) made deliberately, not virtual/inheritance
+///   dispatch (no vtable). The ball's own ground/wall bounce reuses
+///   ResolveImpactVelocity/ResolveWallImpact -- the same formulas the suit's landing uses -- just
+///   parameterized with the projectile's own restitution. Non-bouncing kinds (chaingun round, disc,
+///   and a grenade past its bounce window) skip the bounce formulas entirely on impact and set
+///   out.should_despawn instead; a grenade's hard fuse also despawns it even with no impact at all,
+///   mid-air. Doesn't know about other projectiles or the ego; that's resolved separately, once per
+///   tick, across every body at once -- see resolveProjectileCollisions (also where a grenade's
+///   proximity-to-ego detonation and the despawn-on-ego-contact decision for the other kinds live,
+///   since only that function has the ego available).
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint = MovementConstraint{});
 
-// True once a projectile has outlived its kind's lifetime() -- the
-// pure lifetime-based backstop. Every kind's *primary* removal path is
-// the impact-driven should_despawn above; this only catches a
-// projectile that flew off without ever hitting (or getting close to)
-// anything.
+/// \brief Whether the projectile has outlived its kind's lifetime() -- the pure lifetime-based
+///   backstop.
+/// \detail Every kind's *primary* removal path is the impact-driven should_despawn above; this
+///   only catches a projectile that flew off without ever hitting (or getting close to) anything.
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now);
 
-// Resolves this tick's ball-vs-ball and ball-vs-agent overlaps: checks
-// every pair of projectiles (except small-vs-small, see isSmall), and
-// every projectile against each agent's capsule, adjusting velocities
-// (ResolveBodyCollision, collision.hpp) and nudging ball positions apart
-// wherever they currently overlap -- or, for a non-bouncing kind hitting
-// an agent, setting should_despawn instead of bouncing (mirrors
-// stepProjectile's terrain-impact handling, but only this function has
-// the agents available, so agent contact has to happen here). A grenade
-// past its bounce window additionally detonates via a proximity check
-// (distance to an agent capsule <= proximityRadiusMm) -- since that
-// radius is comfortably larger than any actual contact distance, this
-// naturally covers "the grenade directly hit an agent" too, without a
-// separate code path for that case.
-//
-// The proximity check is gated by the *same* bounceWindow as
-// stepProjectile's ground/wall bounce-vs-despawn decision -- not active
-// from spawn. A grenade necessarily spawns close to whoever just fired
-// it (within the spawn-clearance margin, a few hundred mm), which is
-// itself well inside the proximity radius (agent radius +
-// proximityRadiusMm) -- an ungated check would detonate every grenade on
-// its very first tick, before it could ever leave the firer's vicinity.
-// Gating it the same way ground/wall impacts already are gives the
-// grenade the same grace period to actually travel before anything
-// (terrain *or* an agent) can detonate it early.
-//
-// `agents` is every dynamic capsule on the field -- the player ego at index
-// 0, then the uncontrolled bots. Each is a projectile target; its suit
-// shape/mass is dispatched at runtime from `PlayerState::suit_type` (the
-// vector is genuinely mixed-suit). Each agent sweeps its own capsule from
-// `prev_position` to `position` (both set by step() this tick), and each
-// projectile likewise carries its own `prev_position` -- both are needed so
-// a fast body isn't missed by an end-of-tick-only check (tunneling). NOT
-// templated on a Projectile type either: the projectiles vector is
-// heterogeneous, each element's radius/mass/restitution looked up via
-// physicsPropertiesForProjectile(p.kind).
-//
-// The self-collision grace (k_owner_collision_grace) is scoped by
-// `ProjectileState::owner`: a fresh shot passes through *its firer* for the
-// first few ticks but hits any OTHER agent immediately. `now` drives that
-// grace and the grenade bounce-window gate. Agents are mutated in place
-// (velocity knockback + armor/shield damage via applyDamage).
-// `damage_out` (optional) receives one DamageEvent per direct hit
-// {projectile owner, agent id, hitpoints removed} for attribution stats.
-//
-// `friendly_fire` is the session rule (WorldState::friendly_fire): with it
-// off, a round still despawns/bounces on a teammate but deals no damage (see
-// damageLands); the firer's team is read off `agents` by owner id.
+/// \brief Resolves this tick's ball-vs-ball and ball-vs-agent overlaps: checks every pair of
+///   projectiles (except small-vs-small, see isSmall), and every projectile against each agent's
+///   capsule, adjusting velocities (resolveBodyCollision, collision.hpp) and nudging ball positions
+///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
+///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
+///   this function has the agents available, so agent contact has to happen here).
+/// \detail A grenade past its bounce window additionally detonates via a proximity check (distance
+///   to an agent capsule <= proximityRadiusMm) -- since that radius is comfortably larger than any
+///   actual contact distance, this naturally covers "the grenade directly hit an agent" too,
+///   without a separate code path for that case. The proximity check is gated by the *same*
+///   bounceWindow as stepProjectile's ground/wall bounce-vs-despawn decision -- not active from
+///   spawn. A grenade necessarily spawns close to whoever just fired it (within the spawn-clearance
+///   margin, a few hundred mm), which is itself well inside the proximity radius (agent radius +
+///   proximityRadiusMm) -- an ungated check would detonate every grenade on its very first tick,
+///   before it could ever leave the firer's vicinity. Gating it the same way ground/wall impacts
+///   already are gives the grenade the same grace period to actually travel before anything
+///   (terrain *or* an agent) can detonate it early. `agents` is every dynamic capsule on the field
+///   -- the player ego at index 0, then the uncontrolled bots. Each is a projectile target; its
+///   suit shape/mass is dispatched at runtime from `PlayerState::suit_type` (the vector is
+///   genuinely mixed-suit). Each agent sweeps its own capsule from `prev_position` to `position`
+///   (both set by step() this tick), and each projectile likewise carries its own `prev_position`
+///   -- both are needed so a fast body isn't missed by an end-of-tick-only check (tunneling). NOT
+///   templated on a Projectile type either: the projectiles vector is heterogeneous, each element's
+///   radius/mass/restitution looked up via physicsPropertiesForProjectile(p.kind). The
+///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
+///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
+///   `now` drives that grace and the grenade bounce-window gate. Agents are mutated in place
+///   (velocity knockback + armor/shield damage via applyDamage). `damage_out` (optional) receives
+///   one DamageEvent per direct hit {projectile owner, agent id, hitpoints removed} for attribution
+///   stats. `friendly_fire` is the session rule (WorldState::friendly_fire): with it off, a round
+///   still despawns/bounces on a teammate but deals no damage (see damageLands); the firer's team
+///   is read off `agents` by owner id.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
