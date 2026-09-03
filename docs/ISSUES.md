@@ -777,9 +777,9 @@ follow-ups below remain.
   path now shows a thrust-direction exhaust plume while jetting (no motion
   trail); the 2D path still draws the old motion-history trail — align it
   with the 3D thruster visualization.
-- **Thruster plume v2 + smoke trail** (low priority, user 2026-07-19): replace
-  the sphere-chain plume with a better approximation (real cone mesh, or a
-  much denser sphere cloud), and add a "smoke trail" — glowing particles that
+- **Smoke trail** (low priority, user 2026-07-19; the "thruster plume v2" half
+  closed 2026-09-04 `72bccec` — cone flames per thruster, STATUS "Jet ground
+  effect" → Modelled thrusters): add a "smoke trail" — glowing particles that
   hover in place where a jetting player passed, so far-off trajectories stay
   readable. (Particle lifetime/density as k_ tuning.)
 - **Ski-state bowl indicator** (consider, user 2026-07-19): replace/augment

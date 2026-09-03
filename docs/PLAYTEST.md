@@ -694,3 +694,27 @@ Settings: fresh `configs/` (so the new `default.hud.cfg` seeds) or delete your
     names the line; the browser preview skips that line (no crash). Fix it →
     it comes back.
 163. **2D backend (X)**: steps 155–157.
+
+## AD. Modelled thrusters (PLAN-jetpack-blast Phase B, merged 2026-09-04 `72bccec`; viewer-reviewed, not yet seen in game)
+
+Settings: 3D backend, any map, Heavy for the most thrusters (16 flames), then
+a Light. Viewer shots A–F already match the plan's table (orchestrator,
+2026-09-04); these are the in-game checks.
+
+164. **Outlets.** Standing still: small grey-darkened spheres at the back,
+    both shoulders and both boots, no flames. Wrong: the old sphere-chain
+    plume; outlets floating off the body.
+165. **Direction.** Jet straight up: boots, back and both shoulders flame
+    downward (shoulders fire on a pure vertical thrust — by the table's rule,
+    not a bug). Jet left: the left shoulder goes dark, the right shoulder and
+    back flame to the right. Jet down: boots dark, top thrusters flame
+    upward. Wrong: any thruster flaming on its travel side.
+166. **Dash.** Dash: flames visibly fatter and brighter for ~0.15 s.
+167. **Backfire.** Jet up from the ground: a translucent sphere in your effect
+    colour at the feet, ~1.3 m at 1 m clearance, gone above 3 m. Wrong: none
+    (compare F3 `jet_clearance_mm`); a sphere while hovering high.
+168. **Remote agents.** Watch a jetting teammate: their flames point down
+    regardless of their thrust direction (known limit — `thrust_accel` and
+    `view_yaw` are not replicated; ISSUES if it bothers you).
+169. **Flame length.** 3 m flames (`k_thruster_flame_length_mm`) — say if
+    they read too long in play; the viewer crops them at close range.

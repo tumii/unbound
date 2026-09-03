@@ -130,8 +130,9 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   PLAYTEST 127).
 
 **Jet ground effect** (`physics/jet_ground_effect.hpp`, `world/jet_clearance`,
-`world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A; not
-yet playtested — PLAYTEST §Y)
+`world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A,
+PLAYTEST §Y confirmed 2026-09-03; Phase B thrusters landed 2026-09-04 `72bccec`,
+PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
 - In `step()`'s thrust-vectoring branch only: a marching cast from the capsule
   surface opposite the thrust direction (`clearanceAlong`, 20 mm probe then
   250 mm steps to 3 m, solid = inside a `solidIntervals` interval or any
@@ -144,6 +145,25 @@ yet playtested — PLAYTEST §Y)
   rides the wire (dev format, no bump) for Phase B's dash flash.
 - Constants are loose seeds from the developer's draft (double at contact, 3 m
   range, quadratic).
+- **Modelled thrusters** (Phase B, `72bccec`): `render/thruster_layout.hpp` gives
+  per suit a table of `ThrusterSpec{side, offset_fraction, flames}` (3/5/5
+  entries light/medium/heavy: one back thruster, shoulders, boots) and
+  `thrusterFires(side, t, right)` — a thruster is off only on its travel side
+  (`dot(axis, t) > 0`), so a pure vertical thrust fires the shoulders too.
+  `entity_effects::addThrusters(renderer, map, state, view_yaw, body_color,
+  effect_color)` draws each outlet as a sphere in the body colour darkened
+  30 %, a translucent cone flame (`primitives::buildCone`,
+  `EntityRenderer::addOrientedCone`/`addTranslucentOrientedCone` on the
+  rotated-instance path) of `k_thruster_flame_length_mm` (3 m) opposite the
+  thrust, fatter/brighter for `dash_flash_ticks`, and a backfire sphere at
+  the ground-effect contact point (`k_thruster_backfire_max_radius_mm`
+  scaled by clearance², alpha 0.18). The sphere-chain `addThrusterPlume` and
+  its constants are gone. Remote agents' thrust direction and yaw are the
+  velocity proxy (`aimDirFromVelocity`) — `debug.thrust_accel` and
+  `view_yaw` are not replicated — so their flames point down.
+  Reviewed 2026-09-04 through six checked-in `tools/scene_viewer/scenes/
+  thruster_*.sh` scenes on the developer's display: idle, jet up/left/down,
+  dash and the backfire sphere all as the plan's table says.
 
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
 landed 2026-09-03, PLAN-weapon-models Phase A; first pictures 2026-09-03 after
@@ -166,7 +186,7 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   origin of the map, steps the real sim at 100 Hz from tick 0, applies the
   scripted actions (`fire`, `fire_hold:<ms>`, `switch:<slot>`, `throw`,
   `throw_hold:<ms>`, `jet:<ms>`, `jump`, `ski:<ms>`, `move:<f|b|l|r>:<ms>`,
-  `look:<yaw>,<pitch>`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
+  `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
   Every tick is stepped before its screenshot, so `0.bmp` is one tick past
   spawn with any `@0` edge applied. Exit 0; 2 on a bad argument (message names
   it); 3 when no GPU/window is available. Deterministic: two runs of one
