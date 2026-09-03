@@ -54,23 +54,23 @@ namespace unbound::render3d {
 
 class EntityRenderer {
    public:
-    // One suit capsule's shape in the primitives.hpp parametrization:
-    // `cylinder_height_mm` is the straight section only (the suit table's
-    // height minus two radii); total height = cylinder + 2 * radius.
+    /// \brief One suit capsule's shape in the primitives.hpp parametrization: `cylinder_height_mm`
+    ///   is the straight section only (the suit table's height minus two radii); total height =
+    ///   cylinder + 2 * radius.
     struct CapsuleDims {
         float radius_mm = 0.0f;
         float cylinder_height_mm = 0.0f;
     };
 
-    // One canonical capsule mesh per suit type. Indexed by the caller's
-    // suit -> slot mapping (main.cpp constructs the array in SuitType order).
+    /// \brief One canonical capsule mesh per suit type. Indexed by the caller's suit -> slot
+    ///   mapping (main.cpp constructs the array in SuitType order).
     static constexpr int k_suit_mesh_count = 3;
 
-    // Uploads the shared meshes to GPU buffers and creates the two graphics
-    // pipelines matching `color_format` (the swapchain format) and
-    // `depth_format` (the GpuContext depth texture format). The shaders are
-    // the embedded entity.vert/.frag SPIR-V. Throws std::runtime_error on
-    // any GPU-object creation failure. `device` must outlive this renderer.
+    /// \brief Uploads the shared meshes to GPU buffers and creates the two graphics pipelines
+    ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth
+    ///   texture format). The shaders are the embedded entity.vert/.frag SPIR-V.
+    /// \pre `device` must outlive this renderer.
+    /// \throws std::runtime_error on any GPU-object creation failure.
     EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                    SDL_GPUTextureFormat depth_format,
                    std::array<CapsuleDims, k_suit_mesh_count> const& suit_capsules);
@@ -81,77 +81,74 @@ class EntityRenderer {
     EntityRenderer(EntityRenderer&&) = delete;
     EntityRenderer& operator=(EntityRenderer&&) = delete;
 
-    // Starts a frame: stores the view-projection matrix (double math,
-    // narrowed to float32 per draw at upload -- camera3d.hpp) and the camera
-    // position/forward (world mm; forward need not be unit length, it is
-    // normalized here) used for the translucent back-to-front sort, and
-    // clears the submit lists.
+    /// \brief Starts a frame: stores the view-projection matrix (double math, narrowed to float32
+    ///   per draw at upload -- camera3d.hpp) and the camera position/forward (world mm; `forward`
+    ///   need not be unit length, it is normalized here) used for the translucent back-to-front
+    ///   sort, and clears the submit lists.
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward);
 
-    // OPAQUE suit capsule. `feet_pos_mm` is the ground-contact point (the
-    // capsule's LOWEST point) -- matching how physics anchors PlayerState::
-    // position and how the 2D drawCapsule takes base_z; the renderer offsets
-    // to the mesh's center itself. `suit_index` selects the canonical
-    // per-suit mesh (out-of-range indices are ignored). Color alpha is
-    // ignored (opaque pipeline).
+    /// \brief Submits an OPAQUE suit capsule.
+    /// \detail `feet_pos_mm` is the ground-contact point (the capsule's LOWEST point) --
+    ///   matching how physics anchors `PlayerState::position` and how the 2D drawCapsule takes
+    ///   base_z; the renderer offsets to the mesh's center itself. `suit_index` selects the
+    ///   canonical per-suit mesh (out-of-range indices are ignored). Color alpha is ignored
+    ///   (opaque pipeline).
     void addCapsule(int suit_index, Vec3 const& feet_pos_mm, SDL_FColor const& color);
 
-    // TRANSLUCENT capsule shell (shield visuals): same feet anchor and
-    // per-suit mesh as addCapsule, but uniform-scaled by `inflate_scale`
-    // (e.g. 1.08 for ~8% larger) about the
-    // capsule's own center rather than drawn at scale 1 -- the mesh is
-    // origin-centered in model space, so translation(feet + half_height) *
-    // uniformScale(inflate_scale) (addDraw's composition) already scales
-    // about that center before placing it in the world, exactly like
-    // addCapsule's scale=1.0 case. Drawn in the translucent pass (alpha-
-    // blended, depth-sorted back-to-front) so it reads as a glow shell
-    // around the opaque body. suit_index out of range is ignored.
+    /// \brief Submits a TRANSLUCENT capsule shell (shield visuals): same feet anchor and per-suit
+    ///   mesh as addCapsule, but uniform-scaled by `inflate_scale` (e.g. 1.08 for ~8% larger)
+    ///   about the capsule's own center rather than drawn at scale 1.
+    /// \detail The mesh is origin-centered in model space, so `translation(feet + half_height) *
+    ///   uniformScale(inflate_scale)` (addDraw's composition) already scales about that center
+    ///   before placing it in the world, exactly like addCapsule's scale=1.0 case. Drawn in the
+    ///   translucent pass (alpha-blended, depth-sorted back-to-front) so it reads as a glow shell
+    ///   around the opaque body. `suit_index` out of range is ignored.
     void addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
                                SDL_FColor const& color);
 
-    // OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles).
-    // Color alpha is ignored (opaque pipeline). radius_mm <= 0 is ignored.
+    /// \brief Submits an OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles). Color
+    ///   alpha is ignored (opaque pipeline). `radius_mm <= 0` is ignored.
     void addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
-    // TRANSLUCENT sphere (explosions, trail puffs): alpha-blended, drawn
-    // after all opaques, back-to-front. radius_mm <= 0 is ignored.
+    /// \brief Submits a TRANSLUCENT sphere (explosions, trail puffs): alpha-blended, drawn after
+    ///   all opaques, back-to-front. `radius_mm <= 0` is ignored.
     void addTranslucentSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
-    // TRANSLUCENT sphere through the cull-NONE ghost-shell pipeline (see the
-    // header comment): use this instead of addTranslucentSphere for any
-    // shell the camera can end up inside (the spawn countdown shell). Both
-    // hemispheres draw regardless of camera position, so from OUTSIDE the
-    // shell it reads slightly denser than a single-surface translucent draw
-    // (near + far surface both composite) -- an acceptable, arguably fitting
-    // trade for a hollow "materialization bubble" that must never go
-    // invisible from inside. radius_mm <= 0 is ignored.
+    /// \brief Submits a TRANSLUCENT sphere through the cull-NONE ghost-shell pipeline (see the
+    ///   header comment): use this instead of addTranslucentSphere for any shell the camera can
+    ///   end up inside (the spawn countdown shell).
+    /// \detail Both hemispheres draw regardless of camera position, so from OUTSIDE the shell it
+    ///   reads slightly denser than a single-surface translucent draw (near + far surface both
+    ///   composite) -- an acceptable, arguably fitting trade for a hollow "materialization bubble"
+    ///   that must never go invisible from inside. `radius_mm <= 0` is ignored.
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
-    // OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B): `forward`/`right`/`up`
-    // are an orthonormal basis (unit length; EITHER handedness is accepted -- physics/weapon_pose.
-    // hpp's held pose is legitimately left-handed for some aim directions, see below),
-    // `half_extents_mm` the box's half size along (right, up, forward). Unlike every other add*
-    // above, this one is NOT uniform-scale: the per-instance model matrix carries the basis with a
-    // different length baked into each column, so the normal transform pushed alongside it is a
-    // SEPARATE, correctly-derived matrix (right / half_extents.x, up / half_extents.y, forward /
-    // half_extents.z as columns -- the inverse-transpose of a rotation-times-diagonal-scale
-    // matrix, precomputed here rather than in the shader) instead of reusing the placement matrix
-    // itself the way the uniform-scale primitives do. A box is symmetric under mirroring any one
-    // local axis, so a left-handed input basis describes the exact same solid as its
-    // right-handed mirror -- but only a RIGHT-handed basis keeps the shared mesh's baked
-    // outward-CCW winding (primitives.hpp) front-facing under the opaque pipeline's back-face
-    // cull; a left-handed one would mirror the mesh and cull every face instead, drawing nothing.
-    // Detected here (the signed volume dot(right, cross(up, forward)) < 0) and corrected by
-    // negating `right` for both matrices -- geometrically a no-op, restores the winding. Lit like
-    // the capsules; opaque. Any half extent <= 0 is ignored.
+    /// \brief Submits an OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B).
+    /// \detail `forward`/`right`/`up` are an orthonormal basis (unit length; EITHER handedness is
+    ///   accepted -- physics/weapon_pose.hpp's held pose is legitimately left-handed for some aim
+    ///   directions, see below), `half_extents_mm` the box's half size along (right, up, forward).
+    ///   Unlike every other add* above, this one is NOT uniform-scale: the per-instance model
+    ///   matrix carries the basis with a different length baked into each column, so the normal
+    ///   transform pushed alongside it is a SEPARATE, correctly-derived matrix (right /
+    ///   half_extents.x, up / half_extents.y, forward / half_extents.z as columns -- the
+    ///   inverse-transpose of a rotation-times-diagonal-scale matrix, precomputed here rather than
+    ///   in the shader) instead of reusing the placement matrix itself the way the uniform-scale
+    ///   primitives do. A box is symmetric under mirroring any one local axis, so a left-handed
+    ///   input basis describes the exact same solid as its right-handed mirror -- but only a
+    ///   RIGHT-handed basis keeps the shared mesh's baked outward-CCW winding (primitives.hpp)
+    ///   front-facing under the opaque pipeline's back-face cull; a left-handed one would mirror
+    ///   the mesh and cull every face instead, drawing nothing. Detected here (the signed volume
+    ///   `dot(right, cross(up, forward)) < 0`) and corrected by negating `right` for both matrices
+    ///   -- geometrically a no-op, restores the winding. Lit like the capsules; opaque. Any half
+    ///   extent `<= 0` is ignored.
     void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
                         Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
 
-    // Records the accumulated draws into `pass` (already begun by the caller
-    // with the matching color + depth targets): binds the shared buffers
-    // once, then the opaque pipeline + draws, then the translucent pipeline
-    // + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    // normal_matrix) and fragment (set=3: color) uniforms on `cmd`.
+    /// \brief Records the accumulated draws into `pass`.
+    /// \pre `pass` is already begun by the caller with the matching color + depth targets.
+    /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
+    ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
+    ///   normal_matrix) and fragment (set=3: color) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
