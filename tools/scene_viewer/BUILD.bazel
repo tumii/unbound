@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Pure argv -> SceneScript parsing and script -> PlayerInputState translation
 # (PLAN-weapon-models.md's Phase A design section): no SDL, no stepWorld, no
@@ -11,6 +11,17 @@ cc_library(
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "scene_script_test",
+    srcs = ["scene_script_test.cc"],
+    deps = [
+        ":scene_script",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -40,6 +51,21 @@ cc_binary(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "//third_party/sdl3",
+    ],
+)
+
+# End-to-end smoke test (PLAN-weapon-models.md's Phase A Test contract): spawns
+# :scene_viewer via runfiles (no shell), the same pattern as
+# tools/shaders:embed_test. Skips rather than fails when the sandbox has no
+# GPU/display (the binary's own documented exit code 3).
+cc_test(
+    name = "scene_viewer_smoke_test",
+    srcs = ["scene_viewer_smoke_test.cc"],
+    data = [":scene_viewer"],
+    deps = [
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

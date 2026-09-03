@@ -314,6 +314,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "screenshot_writer_test",
+    srcs = ["screenshot_writer_test.cc"],
+    deps = [
+        ":screenshot_writer",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The world-facing half of FrameScene assembly (camera/ego/agents/
 # projectiles), factored out of main.cpp's render loop so tools/scene_viewer
 # can build the same fields the game does without the shell's HUD/roster/
@@ -329,6 +340,22 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:suit_render",
+    ],
+)
+
+cc_test(
+    name = "frame_scene_test",
+    srcs = ["frame_scene_test.cc"],
+    deps = [
+        ":frame_scene",
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:suit_render",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

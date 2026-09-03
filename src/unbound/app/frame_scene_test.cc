@@ -1,0 +1,246 @@
+#include "src/unbound/app/frame_scene.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/core/interp.hpp"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+namespace unbound::app {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+PlayerState makeState(std::uint64_t agent_id, Vec3Point<ExactLength> prev_position,
+                      Vec3Point<ExactLength> position, SuitType suit = SuitType::k_light) {
+    PlayerState state;
+    state.agent_id = agent_id;
+    state.prev_position = prev_position;
+    state.position = position;
+    state.suit_type = suit;
+    state.energy = 777;
+    return state;
+}
+
+// Every timing/camera field FrameSceneInput lists is reproduced on the
+// FrameScene exactly, per buildFrameScene's \brief.
+TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
+    FrameSceneInput input;
+    input.now_ns = 123456789;
+    input.snapshot_ns = 100000000;
+    input.snapshot_arrival_ns = 90000000;
+    input.slice.origin = Vec3d{1.0, 2.0, 3.0};
+    input.slice.direction = Vec3d{0.0, 1.0, 0.0};
+    input.app_mode = AppMode::k_birds_eye_select_spawn;
+    input.view_mode = ViewMode::k_third;
+    input.fly_active = true;
+    input.debug_overlay = false;
+    input.allow_camera_input = false;
+    input.look_heading_yaw = 1.25;
+    input.look_view_pitch = -0.5;
+    input.follow_active = true;
+    input.follow_first_person = true;
+    input.mouse_x = 42.0f;
+    input.mouse_y = 24.0f;
+
+    FrameScene const scene = buildFrameScene(input);
+
+    EXPECT_EQ(scene.now_ns, input.now_ns);
+    EXPECT_EQ(scene.snapshot_ns, input.snapshot_ns);
+    EXPECT_EQ(scene.snapshot_arrival_ns, input.snapshot_arrival_ns);
+    EXPECT_EQ(scene.slice.origin.x, input.slice.origin.x);
+    EXPECT_EQ(scene.slice.origin.y, input.slice.origin.y);
+    EXPECT_EQ(scene.slice.origin.z, input.slice.origin.z);
+    EXPECT_EQ(scene.slice.direction.y, input.slice.direction.y);
+    EXPECT_EQ(scene.app_mode, input.app_mode);
+    EXPECT_EQ(scene.view_mode, input.view_mode);
+    EXPECT_EQ(scene.fly_active, input.fly_active);
+    EXPECT_EQ(scene.debug_overlay, input.debug_overlay);
+    EXPECT_EQ(scene.allow_camera_input, input.allow_camera_input);
+    EXPECT_DOUBLE_EQ(scene.look_heading_yaw, input.look_heading_yaw);
+    EXPECT_DOUBLE_EQ(scene.look_view_pitch, input.look_view_pitch);
+    EXPECT_EQ(scene.follow_active, input.follow_active);
+    EXPECT_EQ(scene.follow_first_person, input.follow_first_person);
+    EXPECT_FLOAT_EQ(scene.mouse_x, input.mouse_x);
+    EXPECT_FLOAT_EQ(scene.mouse_y, input.mouse_y);
+}
+
+// The ego's position is sub-tick blended by agent_frac via the same
+// lerpPoint the doc names; non-position fields ride along unchanged.
+TEST(BuildFrameSceneTest, EgoPositionIsSubTickBlendedByAgentFrac) {
+    Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const now{1000 * mm, 0 * mm, 0 * mm};
+
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = makeState(5, prev, now);
+    input.agent_frac = 0.25;
+
+    FrameScene const scene = buildFrameScene(input);
+    Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.25);
+
+    EXPECT_TRUE(scene.ego_has_body);
+    EXPECT_EQ(scene.ego.agent_id, 5u);
+    EXPECT_EQ(scene.ego.energy, 777);
+    EXPECT_QUANTITY_EQ(expected.x, scene.ego.position.x);
+    EXPECT_QUANTITY_EQ(expected.y, scene.ego.position.y);
+    EXPECT_QUANTITY_EQ(expected.z, scene.ego.position.z);
+}
+
+// agent_frac's own default (1.0) is documented as "keeps position as-is
+// instead of lerping toward a stale prev_position" -- the no-blend case a
+// wall-clock-free caller like scene_viewer relies on.
+TEST(BuildFrameSceneTest, DefaultAgentFracLeavesPositionAtTheLiveValue) {
+    Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const now{1000 * mm, 500 * mm, -250 * mm};
+
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = makeState(5, prev, now);
+
+    FrameScene const scene = buildFrameScene(input);
+
+    EXPECT_QUANTITY_EQ(now.x, scene.ego.position.x);
+    EXPECT_QUANTITY_EQ(now.y, scene.ego.position.y);
+    EXPECT_QUANTITY_EQ(now.z, scene.ego.position.z);
+}
+
+// The spectator follow target is blended exactly like the ego.
+TEST(BuildFrameSceneTest, FollowStateIsBlendedLikeTheEgo) {
+    Vec3Point<ExactLength> const prev{0 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const now{2000 * mm, 0 * mm, 0 * mm};
+
+    FrameSceneInput input;
+    input.follow_active = true;
+    input.follow_state = makeState(9, prev, now);
+    input.agent_frac = 0.5;
+
+    FrameScene const scene = buildFrameScene(input);
+    Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.5);
+
+    EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.position.x);
+}
+
+// Every bot in input.bots survives to a RenderAgent, each blended by
+// agent_frac like the ego -- matched by agent_id (order is not part of the
+// documented contract).
+TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+    input.bots.push_back(makeState(101, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                                   Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm}));
+    input.bots.push_back(makeState(102, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                                   Vec3Point<ExactLength>{0 * mm, 2000 * mm, 0 * mm}));
+
+    FrameScene const scene = buildFrameScene(input);
+    ASSERT_EQ(scene.agents.size(), 2u);
+
+    auto const find = [&](std::uint64_t id) -> RenderAgent const& {
+        for (RenderAgent const& agent : scene.agents) {
+            if (agent.state.agent_id == id) return agent;
+        }
+        ADD_FAILURE() << "no agent with id " << id;
+        return scene.agents.front();
+    };
+
+    EXPECT_QUANTITY_EQ(500 * mm, find(101).state.position.x);
+    EXPECT_QUANTITY_EQ(1000 * mm, find(102).state.position.y);
+}
+
+// A bot whose agent_id has a roster entry is drawn under that entry's name
+// (per \brief: "a matching tag's name/colors").
+TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
+    FrameSceneInput input;
+    input.bots.push_back(makeState(42, {}, {}, SuitType::k_medium));
+    PlayerTag tag;
+    tag.agent_id = 42;
+    tag.name = "Nova";
+    input.roster.push_back(tag);
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_EQ(scene.agents[0].name, "Nova");
+}
+
+// A bot with no roster entry falls back to the same bot_<suit> name the
+// table (render::botName) reports for every machine, unprompted.
+TEST(BuildFrameSceneTest, UnmatchedBotGetsTheTableDefaultName) {
+    FrameSceneInput input;
+    input.bots.push_back(makeState(99, {}, {}, SuitType::k_heavy));
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_EQ(scene.agents[0].name, std::string(render::botName(SuitType::k_heavy)));
+}
+
+// input.roster may be entirely empty (a scene with no other players) --
+// this must not crash and must still fall back to the table default.
+TEST(BuildFrameSceneTest, EmptyRosterIsAcceptedForAnUnmatchedBot) {
+    FrameSceneInput input;
+    input.bots.push_back(makeState(7, {}, {}, SuitType::k_light));
+    input.roster.clear();
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_EQ(scene.agents.size(), 1u);
+    EXPECT_EQ(scene.agents[0].name, std::string(render::botName(SuitType::k_light)));
+}
+
+// Projectiles/explosions are named explicitly as NOT part of the
+// ego/follow/bots blend set -- they pass through even while agent_frac
+// would otherwise move a position.
+TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+
+    ProjectileState projectile;
+    projectile.id = 7;
+    projectile.position = Vec3Point<ExactLength>{500 * mm, 0 * mm, 0 * mm};
+    input.projectiles.push_back(projectile);
+
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{300 * mm, 0 * mm, 0 * mm};
+    explosion.damage_percent = 50;
+    input.explosions.push_back(explosion);
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_EQ(scene.projectiles.size(), 1u);
+    EXPECT_EQ(scene.projectiles[0].id, 7u);
+    EXPECT_QUANTITY_EQ(500 * mm, scene.projectiles[0].position.x);
+
+    ASSERT_EQ(scene.explosions.size(), 1u);
+    EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
+    EXPECT_EQ(scene.explosions[0].damage_percent, 50);
+}
+
+// The HUD/overlay-only fields FrameSceneInput has no field for (spawn
+// preview/markers, hit marker, scoreboard, match HUD, spawn zones) are left
+// default-constructed, per buildFrameScene's \brief.
+TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
+    FrameScene const scene = buildFrameScene(FrameSceneInput{});
+
+    EXPECT_FALSE(scene.spawn_preview);
+    EXPECT_TRUE(scene.spawn_markers.empty());
+    EXPECT_FALSE(scene.have_live_pick);
+    EXPECT_FALSE(scene.show_spawn_zones);
+    EXPECT_FALSE(scene.show_hit_marker);
+    EXPECT_FALSE(scene.show_scoreboard);
+    EXPECT_TRUE(scene.scoreboard.empty());
+    EXPECT_FALSE(scene.match.show);
+}
+
+}  // namespace
+}  // namespace unbound::app
