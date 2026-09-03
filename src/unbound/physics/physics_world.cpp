@@ -155,6 +155,10 @@ void projectOntoSlice(Slice const& slice, Vec3<Length>* pos, Vec3<Speed>* vel) {
     vel->y = slice_dir.y * v_along;
 }
 
+Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal) {
+    return resolveImpactVelocity(velocity, normal, k_impact_bounce_fraction);
+}
+
 Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal,
                                   double bounce_fraction) {
     Speed const v_normal = dot(velocity, normal);
@@ -279,6 +283,10 @@ Vec3<Acceleration> edgeHoldFilter(Vec3<Acceleration> const& accel, Vec3<double> 
     // what makes a load past grip sink. normalized() is zero when off_line is,
     // so a pure on-line/normal accel is returned unchanged.
     return accel - normalized(off_line) * exerted;
+}
+
+Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal) {
+    return resolveWallImpact(velocity, wall_normal, k_impact_bounce_fraction);
 }
 
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,

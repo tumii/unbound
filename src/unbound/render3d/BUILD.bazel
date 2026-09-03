@@ -45,7 +45,7 @@ cc_library(
         "//src/unbound/app:view_cameras",
         "//src/unbound/app:view_tuning",
         "//src/unbound/core",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/render",
         "//src/unbound/render_api",
         "//src/unbound/world",

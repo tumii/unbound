@@ -13,10 +13,11 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        # physicsPropertiesForProjectile() is declared in :types but its body
-        # lives in projectile.cpp (:sim); hud.cpp calls it, so :sim is real.
+        # physicsPropertiesForProjectile() is a constexpr table
+        # (projectile_properties.hpp); hud.cpp calls it, but :types (data
+        # only) is enough -- this never pulls in the simulation kernel.
         "//src/unbound/app:view_tuning",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         # The zone overlay's geometry: a pure mesh builder that lives with the
         # other mesh builders, consumed by BOTH paths (no second tessellator).
         "//src/unbound/render3d:spawn_zone_mesh",

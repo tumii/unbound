@@ -42,14 +42,6 @@
 //   * Closed form: vertices = (rings-1)*segments + 2,
 //                  triangles = 2*segments*(rings-1) (indices = 6*segments*(rings-1)).
 //
-// Billboard quad (buildBillboardQuad): a unit quad (edge length 1) in the
-//   LOCAL XZ PLANE, centered at the origin (x, z in [-0.5, 0.5], y = 0),
-//   with a constant normal (0, 1, 0) on all 4 vertices. This is a documented
-//   choice, not a requirement of the layout -- the caller supplies a model
-//   matrix that scales it to world size and rotates it to face the camera;
-//   this generator does no camera-facing math itself. 4 vertices, 6 indices
-//   (2 triangles).
-//
 // Winding: counter-clockwise as seen from OUTSIDE the solid (matching
 // terrain_mesh.hpp's CCW-from-above convention for its up-facing patches --
 // "outside" here means from the side the vertex normal points toward). This
@@ -69,7 +61,5 @@ struct MeshData {
                                     int segments);
 
 [[nodiscard]] MeshData buildUvSphere(float radius_mm, int rings, int segments);
-
-[[nodiscard]] MeshData buildBillboardQuad();
 
 }  // namespace unbound::render3d

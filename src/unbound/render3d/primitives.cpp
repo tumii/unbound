@@ -207,16 +207,4 @@ MeshData buildUvSphere(float radius_mm, int rings, int segments) {
     return mesh;
 }
 
-MeshData buildBillboardQuad() {
-    MeshData mesh;
-    mesh.vertices = {
-        makeVertex(-0.5, 0.0, -0.5, 0.0, 1.0, 0.0),
-        makeVertex(-0.5, 0.0, 0.5, 0.0, 1.0, 0.0),
-        makeVertex(0.5, 0.0, 0.5, 0.0, 1.0, 0.0),
-        makeVertex(0.5, 0.0, -0.5, 0.0, 1.0, 0.0),
-    };
-    mesh.indices = {0, 1, 2, 0, 2, 3};
-    return mesh;
-}
-
 }  // namespace unbound::render3d

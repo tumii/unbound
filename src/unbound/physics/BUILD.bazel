@@ -24,6 +24,7 @@ cc_library(
         "physics_world.hpp",
         "projectile.hpp",
         "projectile_kind.hpp",
+        "projectile_properties.hpp",
         "sim_constants.hpp",
         "slot.hpp",
         "state.hpp",
@@ -64,16 +65,6 @@ cc_library(
     deps = [":types"],
 )
 
-# Back-compat facade == the full library (data + kernel). New dependencies
-# should prefer :types (data only) or :sim (kernel) directly; this alias keeps
-# existing callers (notably the not-yet-buildable SDL render/app targets)
-# working unchanged.
-alias(
-    name = "physics",
-    actual = ":sim",
-    visibility = ["//visibility:public"],
-)
-
 cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
@@ -89,7 +80,7 @@ cc_test(
     name = "movement_test",
     srcs = ["movement_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -100,7 +91,7 @@ cc_test(
     name = "heading_movement_test",
     srcs = ["heading_movement_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -110,7 +101,7 @@ cc_test(
     name = "collision_test",
     srcs = ["collision_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -120,7 +111,7 @@ cc_test(
     name = "surface_contact_test",
     srcs = ["surface_contact_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -130,7 +121,7 @@ cc_test(
     name = "projectile_test",
     srcs = ["projectile_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -141,7 +132,7 @@ cc_test(
     name = "suit_test",
     srcs = ["suit_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -152,7 +143,7 @@ cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -172,7 +163,7 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -193,7 +184,8 @@ cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
+        "//src/unbound/testing:net_test_util",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -206,7 +198,7 @@ cc_test(
     name = "collision_performance_test",
     srcs = ["collision_performance_test.cc"],
     deps = [
-        ":physics",
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
