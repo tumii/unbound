@@ -31,6 +31,7 @@ enum class InputAction : std::uint8_t {
     k_up_jump_jet,
     k_fire,
     k_throw,
+    k_melee_attack,
     k_weapon_1,
     k_weapon_2,
     k_weapon_3,
@@ -85,11 +86,11 @@ struct MouseLookAngles {
 /// \brief Turns action levels + ego context + settings into one tick's worth of commands.
 /// \pre map() is called at most once per rendered frame with a non-decreasing `now`; reset()
 ///   between lives.
-/// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire levels,
-///   previous raw levels for the weapon-select actions, the last jet rising-edge time, the attach
-///   toggle latch and whether the ego was attached last frame, and the previous ego slot so a
-///   change can be remembered for `k_weapon_last`). Elemental expansion: `up_jump_jet` resolves to
-///   a jump when `ego.has_body && (ego.grounded || ego.attached)`, otherwise to a jet-up; `down`
+/// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee
+///   levels, previous raw levels for the weapon-select actions, the last jet rising-edge time, the
+///   attach toggle latch and whether the ego was attached last frame, and the previous ego slot so
+///   a change can be remembered for `k_weapon_last`). Elemental expansion: `up_jump_jet` resolves
+///   to a jump when `ego.has_body && (ego.grounded || ego.attached)`, otherwise to a jet-up; `down`
 ///   and `ski_down` thrust down only when `jet_down_enabled`; `thrust_z` is `+1` for up-only, `-1`
 ///   for down-only, `0` for neither or both. `jump_pressed`, `fire_pressed` and `dash_pressed` are
 ///   rising edges of the expanded jump/fire/jet signals; a dash fires when the jet signal rises
@@ -97,8 +98,12 @@ struct MouseLookAngles {
 ///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement direction (rotated by `view`'s
 ///   yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode` selects between
 ///   reporting that engage level directly (`k_hold`) or toggling on its rising edge and clearing
-///   itself the frame the ego stops being attached (`k_toggle`). `desired_slot` follows a slot
-///   key's rising edge when `ego.weapons[slot] != k_none` (otherwise that key is a no-op),
+///   itself the frame the ego stops being attached (`k_toggle`). `melee_pressed` is the rising edge
+///   of `k_melee_attack`, independent of `fire_pressed`/`desired_slot` -- the direct-use melee
+///   shortcut (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee request
+///   when the melee slot is equipped, so this is the ADDITIONAL always-ready key, not the only
+///   way to swing). `desired_slot` follows a slot key's rising edge when `ego.weapons[slot] !=
+///   k_none` (otherwise that key is a no-op),
 ///   `k_weapon_next`/`k_weapon_prev` cycling to the next/previous slot `ego.weapons` has occupied
 ///   (wrapping, skipping empty slots), `k_weapon_last` recalling the slot equipped just before the
 ///   most recent change to `ego.current_slot`, and otherwise equals `ego.current_slot`.
@@ -123,6 +128,7 @@ class KeyMapper {
     bool m_prev_jump = false;
     bool m_prev_jet = false;
     bool m_prev_fire = false;
+    bool m_prev_melee = false;
     bool m_prev_engage = false;
     bool m_prev_attached = false;
     bool m_attach_toggled = false;

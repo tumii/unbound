@@ -527,19 +527,26 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     return out;
 }
 
-// The AUTHORITATIVE-path sound producer: pushes one sound per fire/explosion
+// The AUTHORITATIVE-path sound producer: pushes one sound per fire/melee-swing/explosion
 // event straight from a stepWorld event stream (GameServer/GameHost events()),
 // which is produced exactly once per tick -- no diffing needed. Used by the host
-// and the local non-networked path (their world is truth). Fires play at
+// and the local non-networked path (their world is truth). Fires and swings play at
 // `play_at_ns` (the tick it happened == now). An explosion whose id the
 // look-ahead already scheduled (in `scheduled_explosions`) is consumed from that
 // set and NOT played again -- its sound was queued earlier at its true future
-// time; everything else plays now.
+// time; everything else plays now. A joined client's remote swings play no sound at all here
+// (its own path never calls this with events from someone else's swing -- ISSUES.md follow-up).
 void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
                      std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
     for (FireEvent const& f : events.fires) {
         queue->push(
             SoundEvent{SoundKind::k_fire, origin, f.kind, toSoundVec3(f.position), play_at_ns});
+    }
+    for (MeleeSwingEvent const& m : events.melee_swings) {
+        // A swing carries no ProjectileKind; k_test_ball is inert filler ignored by
+        // synthesize()'s melee branch (see SoundEvent::projectile_kind's own comment).
+        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, ProjectileKind::k_test_ball,
+                               toSoundVec3(m.position), play_at_ns});
     }
     for (ExplosionEvent const& e : events.explosions) {
         if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {

@@ -573,5 +573,23 @@ TEST(KeyMapperThrowTest, ResetDoesNotSuppressAStillHeldThrowKey) {
     EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).throw_held);
 }
 
+// --------------------------------------------------------------------------
+// PLAN-melee-slot: k_melee_attack's rising edge -- melee_pressed is edge-
+// detected the same way jump/fire are, independent of fire_pressed/
+// desired_slot (the ADDITIONAL direct-use shortcut; step()'s own commit rule
+// separately treats a fire_pressed edge as a melee request when the melee
+// slot is equipped, but that is physics_world.hpp's concern, not the
+// mapper's).
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperMeleeTest, MeleeAttackHeldThreeFramesPressesOnlyOnTheFirst) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_melee_attack});
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).melee_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).melee_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).melee_pressed);
+}
+
 }  // namespace
 }  // namespace unbound

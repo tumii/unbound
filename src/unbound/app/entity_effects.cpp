@@ -1,7 +1,14 @@
 #include "src/unbound/app/entity_effects.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
 #include "src/unbound/app/entity_visual_tuning.hpp"
 #include "src/unbound/app/suit_render.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 
 namespace unbound::app {
 
@@ -46,6 +53,37 @@ void addThrusterPlume(unbound::render3d::EntityRenderer& entity_renderer,
             k_thruster_plume_start_alpha +
             (k_thruster_plume_end_alpha - k_thruster_plume_start_alpha) * static_cast<float>(t);
         entity_renderer.addTranslucentSphere(center, sphere_radius_mm, color);
+    }
+}
+
+void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::PlayerState const& state, SDL_FColor effect_color) {
+    if (state.melee_swing_remaining_ns <= 0 * unbound::ns) return;
+    unbound::MeleeSpec const& spec = unbound::meleeSpec(
+        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)]);
+    if (spec.swing <= 0 * unbound::ns) return;
+
+    double const fade =
+        std::clamp(static_cast<double>(unbound::toNanos(state.melee_swing_remaining_ns)) /
+                       static_cast<double>(unbound::toNanos(spec.swing)),
+                   0.0, 1.0);
+    SDL_FColor color = effect_color;
+    color.a = k_melee_wedge_alpha * static_cast<float>(fade);
+
+    unbound::render3d::Vec3 apex = toRenderVec3(state.position);
+    apex.z += capsuleCenterUpMm(state.suit_type);
+
+    double const heading = unbound::yawFromQuantum(state.melee_swing_yaw);
+    double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
+    double const range_mm = unbound::toMillimetersF64(spec.range_mm);
+
+    entity_renderer.addTranslucentSphere(apex, k_melee_wedge_apex_radius_mm, color);
+    for (int i = 0; i <= k_melee_wedge_arc_sphere_count; ++i) {
+        double const t = static_cast<double>(i) / k_melee_wedge_arc_sphere_count;
+        double const angle = heading - half_angle + 2.0 * half_angle * t;
+        unbound::render3d::Vec3 const point{apex.x + std::cos(angle) * range_mm,
+                                            apex.y + std::sin(angle) * range_mm, apex.z};
+        entity_renderer.addTranslucentSphere(point, k_melee_wedge_edge_radius_mm, color);
     }
 }
 

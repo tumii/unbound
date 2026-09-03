@@ -174,6 +174,9 @@ struct GameConfig {
     // grenade on release once fully charged. Independent of bind_fire -- the
     // hand weapon keeps firing while the arm charges/throws.
     Binding bind_throw{"F", ""};
+    // The melee attack (PLAN-melee-slot): a direct-use, "always ready" swing, independent of
+    // current_slot -- fire (left mouse) with the melee slot equipped swings too.
+    Binding bind_melee{"E", ""};
     // Toggles first <-> third live, mid-life (no respawn); from side it enters
     // the last-used of the two (default third). 3D + local play only.
     Binding bind_toggle_view{"Z", ""};

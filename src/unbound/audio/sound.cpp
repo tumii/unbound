@@ -80,11 +80,25 @@ ToneSpec explosionTone(ProjectileKind kind) {
     return tone;
 }
 
+// The melee swing's own timbre: a short, low-pitched broadband whoosh, unrelated to any
+// projectile kind (a swing never carries one).
+ToneSpec meleeSwingTone() { return {320.0, 60, 0.22, 2, 0.05, 0.4}; }
+
 }  // namespace
 
 ToneSpec synthesize(SoundEvent event) {
-    ToneSpec tone = event.kind == SoundKind::k_fire ? fireTone(event.projectile_kind)
-                                                    : explosionTone(event.projectile_kind);
+    ToneSpec tone;
+    switch (event.kind) {
+        case SoundKind::k_fire:
+            tone = fireTone(event.projectile_kind);
+            break;
+        case SoundKind::k_melee_swing:
+            tone = meleeSwingTone();
+            break;
+        case SoundKind::k_explosion:
+            tone = explosionTone(event.projectile_kind);
+            break;
+    }
     if (event.origin == SoundOrigin::k_remote) {
         tone.freq_hz *= k_remote_freq_scale;
         tone.amplitude *= k_remote_amp_scale;

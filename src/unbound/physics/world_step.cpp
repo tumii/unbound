@@ -117,6 +117,17 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::int64_t const agents_step_us = microsSince(agents_start);
 
+    // A melee swing's own event, one per commit -- the local/host sound path's trigger. The wedge
+    // visual is drawn from the swing state itself (PlayerState::melee_swing_remaining_ns/
+    // melee_swing_yaw), so a joined client needs none of this to see a remote swing.
+    if (events_out != nullptr) {
+        for (PlayerState const& agent : next.agents) {
+            if (!agent.melee_requested_this_tick) continue;
+            events_out->melee_swings.push_back(
+                MeleeSwingEvent{next.tick, agent.agent_id, agent.position, agent.melee_swing_yaw});
+        }
+    }
+
     // Carry projectiles forward, dropping the previous tick's despawned/expired
     // ones now. This tick's newly-flagged despawns stay in the output below and
     // are only dropped on the *next* stepWorld, so a freshly-impacted round is
@@ -180,6 +191,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
     auto const collision_start = std::chrono::steady_clock::now();
+    // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
+    // simultaneous shot both land on the same tick they're each requested.
+    resolveMeleeHits(&next.agents, next.tick, damage_out, next.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,

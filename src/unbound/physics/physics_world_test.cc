@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -634,24 +635,30 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
 
 // The rising-edge decision itself now lives in the key mapper
 // (input/keymap.hpp); step() only consumes the resulting fire_pressed edge,
-// so re-pressing it (fire_pressed true again after a false tick) fires
-// again.
+// so re-pressing it (fire_pressed true again after its cooldown clears)
+// fires again. Through the sidearm slot -- slot 0 (melee) no longer fires a
+// projectile on fire_pressed, it commits a swing instead (PLAN-melee-slot),
+// so this waits out the pistol's own (non-zero) cooldown between presses.
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
     pressed_input.fire_pressed = true;
-    pressed_input.desired_slot = 0;
+    pressed_input.desired_slot = state.current_slot;
     state = step(state, pressed_input, map, LightSuit{});
     ASSERT_TRUE(state.fire_requested_this_tick);
 
     PlayerInputState held_input = pressed_input;
     held_input.fire_pressed = false;
-    state = step(state, held_input, map, LightSuit{});
-    ASSERT_FALSE(state.fire_requested_this_tick);
+    for (int i = 0; i < 20; ++i) {
+        state = step(state, held_input, map, LightSuit{});
+        ASSERT_FALSE(state.fire_requested_this_tick);
+    }
 
     state = step(state, pressed_input, map, LightSuit{});
     EXPECT_TRUE(state.fire_requested_this_tick);
@@ -2616,6 +2623,484 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheR
     }
     EXPECT_TRUE(grenade_in_world_owned_by_agent)
         << "the thrown grenade must land in stepWorld's projectiles, owned by the throwing agent";
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-melee-slot: applyArmorDamage -- melee's own damage entry point, armor
+// only, shield never touched. Same floor/no-op/last-damage rules as
+// applyDamage above, but through the melee-specific function.
+// ---------------------------------------------------------------------------
+
+TEST(ApplyArmorDamageTest, RemovesArmorOnlyLeavingShieldUntouched) {
+    PlayerState state;
+    state.shield = 300;
+    state.armor = 500;
+
+    std::int32_t const removed = applyArmorDamage(state, 200, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.shield, 300);
+    EXPECT_EQ(state.armor, 300);
+    EXPECT_EQ(removed, 200);
+    EXPECT_EQ(state.last_damage, tickFromNanos(1'000'000'000));
+}
+
+TEST(ApplyArmorDamageTest, FloorsAtZeroWhenDamageExceedsRemainingArmor) {
+    PlayerState state;
+    state.shield = 300;
+    state.armor = 50;
+
+    std::int32_t const removed = applyArmorDamage(state, 200, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.armor, 0);
+    EXPECT_EQ(removed, 50);
+    EXPECT_EQ(state.shield, 300);  // shield stays untouched, even past a full kill
+}
+
+TEST(ApplyArmorDamageTest, ZeroDamageIsANoOpIncludingTheRegenGate) {
+    PlayerState state;
+    state.armor = 500;
+    state.last_damage = std::nullopt;
+
+    std::int32_t const removed = applyArmorDamage(state, 0, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_EQ(removed, 0);
+    EXPECT_FALSE(state.last_damage.has_value());
+}
+
+TEST(ApplyArmorDamageTest, NegativeDamageIsANoOp) {
+    PlayerState state;
+    state.armor = 500;
+    state.last_damage = std::nullopt;
+
+    std::int32_t const removed = applyArmorDamage(state, -50, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_EQ(removed, 0);
+    EXPECT_FALSE(state.last_damage.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-melee-slot: resolveMeleeHits, pure over its arguments. Every agent
+// below is the default Light suit; targets share z = 0 with the attacker so
+// the vertical-overlap test is never what gates a horizontal-only case.
+// `melee_swing_yaw = 0` decodes to +x: confirmed against resolveMeleeHits
+// itself (a target placed along +x is hit at this yaw; along -x at the same
+// distance is not) since no public header names the raw quantum's
+// world-space convention -- see the tester's own report for this Doxygen
+// gap. Every other geometry test only ever varies the TARGET's position
+// around that fixed, verified attacker facing, so the tests never depend on
+// the yaw quantum's rotation sense either.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerState meleeAttackerAt(std::uint64_t id, double x_mm, std::uint16_t yaw) {
+    PlayerState state;
+    state.agent_id = id;
+    state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    state.melee_requested_this_tick = true;
+    state.melee_swing_yaw = yaw;
+    return state;
+}
+
+PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
+    PlayerState state;
+    state.agent_id = id;
+    state.position = position;
+    state.armor = 500;
+    return state;
+}
+
+}  // namespace
+
+TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, std::max(0, 500 - static_cast<int>(spec.armor_damage)));
+    EXPECT_QUANTITY_NEAR(spec.knockback, agents[1].velocity.x, 1.0 * mm / s);
+    ASSERT_EQ(dmg.size(), 1u);
+    EXPECT_EQ(dmg[0].source_owner, 1u);
+    EXPECT_EQ(dmg[0].target_agent, 2u);
+    EXPECT_EQ(dmg[0].amount, spec.armor_damage);
+}
+
+TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+    agents[1].shield = 300;
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].shield, 300);
+    EXPECT_LT(agents[1].armor, 500);
+}
+
+TEST(ResolveMeleeHitsTest, TargetBehindTheAttackerIsNotHit) {
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(2, Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+    EXPECT_TRUE(dmg.empty());
+}
+
+TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const half_angle_rad = std::acos(spec.half_angle_cos);
+    double const offset_rad = 10.0 * std::numbers::pi / 180.0;
+    ASSERT_GT(half_angle_rad, offset_rad)
+        << "the table's half-angle is too narrow for this test's fixed 10-degree margin";
+    double const radius_mm = 2000.0;
+
+    auto point_at_angle = [radius_mm](double angle_rad) {
+        return Vec3Point<ExactLength>{
+            static_cast<Millimeters>(radius_mm * std::cos(angle_rad)) * mm,
+            static_cast<Millimeters>(radius_mm * std::sin(angle_rad)) * mm, 0 * mm};
+    };
+
+    std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0),
+                                       meleeTargetAt(2, point_at_angle(half_angle_rad - offset_rad)),
+                                       meleeTargetAt(3, point_at_angle(half_angle_rad + offset_rad))};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500) << "just inside the half-angle must be hit";
+    EXPECT_EQ(agents[2].armor, 500) << "just outside the half-angle must not be hit";
+}
+
+TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const boundary_mm =
+        spec.range_mm.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm) + 1.0;
+
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(
+            2, Vec3Point<ExactLength>{static_cast<Millimeters>(boundary_mm) * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+    EXPECT_TRUE(dmg.empty());
+}
+
+TEST(ResolveMeleeHitsTest, TargetFarAboveIsNotHit) {
+    double const z_mm = 2.0 * LightSuit::heightMm().numerical_value_in(mm);
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(
+            2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, static_cast<Millimeters>(z_mm) * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+    EXPECT_TRUE(dmg.empty());
+}
+
+TEST(ResolveMeleeHitsTest, SameTeamHitIsSuppressedUnlessFriendlyFireIsOn) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.team_id = 1;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.team_id = 1;
+
+    std::vector<PlayerState> off_agents = {attacker, target};
+    std::vector<DamageEvent> off_dmg;
+    resolveMeleeHits(&off_agents, tickFromNanos(0), &off_dmg, false);
+    EXPECT_EQ(off_agents[1].armor, 500);
+    EXPECT_TRUE(off_dmg.empty());
+
+    std::vector<PlayerState> on_agents = {attacker, target};
+    std::vector<DamageEvent> on_dmg;
+    resolveMeleeHits(&on_agents, tickFromNanos(0), &on_dmg, true);
+    EXPECT_LT(on_agents[1].armor, 500);
+    EXPECT_EQ(on_dmg.size(), 1u);
+}
+
+TEST(ResolveMeleeHitsTest, TeamZeroAlwaysLandsEvenWithFriendlyFireOff) {
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+    // team_id 0 (FFA) on both sides -- already the default.
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500);
+    EXPECT_EQ(dmg.size(), 1u);
+}
+
+TEST(ResolveMeleeHitsTest, TwoTargetsInTheArcBothTakeDamageInVectorOrder) {
+    std::vector<PlayerState> agents = {
+        meleeAttackerAt(1, 0.0, 0),
+        meleeTargetAt(2, Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm}),
+        meleeTargetAt(3, Vec3Point<ExactLength>{2200 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500);
+    EXPECT_LT(agents[2].armor, 500);
+    ASSERT_EQ(dmg.size(), 2u);
+    EXPECT_EQ(dmg[0].target_agent, 2u);
+    EXPECT_EQ(dmg[1].target_agent, 3u);
+}
+
+TEST(ResolveMeleeHitsTest, AttackerWithoutMeleeRequestedThisTickHitsNothing) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.melee_requested_this_tick = false;
+    std::vector<PlayerState> agents = {
+        attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+    EXPECT_TRUE(dmg.empty());
+}
+
+TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
+    std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0)};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_TRUE(dmg.empty());
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-melee-slot: step()'s melee commit/lock rule -- E ("always ready") or
+// fire_pressed while the melee slot is equipped both commit a swing; while a
+// swing is out, the hand weapon's fire and the arm's launch are both locked.
+// ---------------------------------------------------------------------------
+
+TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+    input.view_yaw = 12345;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.melee_requested_this_tick);
+    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.melee_cooldown_remaining, spec.cooldown);
+    EXPECT_EQ(next.melee_swing_yaw, 12345);
+}
+
+TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerInputState commit;
+    commit.melee_pressed = true;
+    state = step(state, commit, map, LightSuit{});
+    ASSERT_TRUE(state.melee_requested_this_tick);
+
+    PlayerInputState idle;
+    for (int i = 0; i < 9; ++i) state = step(state, idle, map, LightSuit{});
+    ASSERT_GT(state.melee_cooldown_remaining, 0 * ns)
+        << "test setup: the cooldown must still be running 10 ticks after the commit";
+
+    PlayerInputState press_again;
+    press_again.melee_pressed = true;
+    state = step(state, press_again, map, LightSuit{});
+
+    EXPECT_FALSE(state.melee_requested_this_tick);
+}
+
+TEST(StepMeleeTest, MeleeSlotEquippedPlusFirePressedCommitsASwingInsteadOfFiring) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.current_slot, 0);  // the melee slot, the default
+
+    PlayerInputState input;
+    input.fire_held = true;
+    input.fire_pressed = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.melee_requested_this_tick);
+    EXPECT_GT(next.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_FALSE(next.fire_requested_this_tick);
+}
+
+TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.fire_requested_this_tick);
+    EXPECT_FALSE(next.melee_requested_this_tick);
+    EXPECT_EQ(next.melee_swing_remaining_ns, 0 * ns);
+}
+
+// fire_pressed is held (not re-pressed) across the whole loop below, on
+// purpose: it isolates the swing's OWN lock (the property under test) from
+// the semi-auto rising-edge gate KeyMapper would otherwise apply upstream --
+// the same style as WeaponFireTest.ChaingunAutoFiresRepeatedlyWhileHeldAnd-
+// CooldownReady above.
+TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.melee_pressed = true;  // E, the direct-use shortcut -- commits the swing
+    input.fire_held = true;
+    input.fire_pressed = true;
+
+    state = step(state, input, map, LightSuit{});
+    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_FALSE(state.fire_requested_this_tick) << "the commit tick itself must be locked";
+
+    input.melee_pressed = false;
+    bool unlocked = false;
+    for (int guard = 0; guard < 200 && !unlocked; ++guard) {
+        state = step(state, input, map, LightSuit{});
+        if (state.melee_swing_remaining_ns > 0 * ns) {
+            EXPECT_FALSE(state.fire_requested_this_tick)
+                << "fire must stay locked while the swing is out";
+        } else {
+            EXPECT_TRUE(state.fire_requested_this_tick)
+                << "fire must resume the tick the swing ends";
+            unlocked = true;
+        }
+    }
+    ASSERT_TRUE(unlocked) << "the swing never ended within the loop bound";
+}
+
+TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEnds) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+    input.throw_held = true;
+
+    // Charge the arm comfortably past spin-up, same margin as
+    // StepArmIntegrationTest.HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease.
+    std::int64_t const hold_ticks = armSpinupTicks() + 30;
+    for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, map, LightSuit{});
+    ASSERT_GT(state.arm_charge_ns, 0 * ns) << "test setup: the arm must be fully charged";
+
+    input.throw_held = false;  // released the same tick the swing commits
+    input.melee_pressed = true;
+    state = step(state, input, map, LightSuit{});
+    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_FALSE(state.throw_requested_this_tick) << "the commit tick itself must lock the launch";
+
+    input.melee_pressed = false;
+    bool launched = false;
+    for (int guard = 0; guard < 200 && !launched; ++guard) {
+        state = step(state, input, map, LightSuit{});
+        if (state.melee_swing_remaining_ns > 0 * ns) {
+            EXPECT_FALSE(state.throw_requested_this_tick)
+                << "the launch must stay locked while the swing is out";
+        } else {
+            EXPECT_TRUE(state.throw_requested_this_tick)
+                << "the deferred launch must fire the tick the swing ends";
+            launched = true;
+        }
+    }
+    ASSERT_TRUE(launched) << "the swing never ended within the loop bound";
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-melee-slot: stepWorld's own resolveMeleeHits call -- damage, the
+// melee_swings event, and the existing death path all flow through the same
+// step() -> stepWorld() path the app uses.
+// ---------------------------------------------------------------------------
+
+TEST(StepWorldMeleeTest, OneAgentSwingingFacingAnotherDamagesItAndEmitsOneOfEachEvent) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState attacker;
+    attacker.agent_id = 1;
+    attacker.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerState target;
+    target.agent_id = 2;
+    target.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
+    world.agents = {attacker, target};
+
+    PlayerInputState attacker_input;
+    attacker_input.melee_pressed = true;  // view_yaw defaults to 0 -- +x, toward the target
+    WorldInput input_msg;
+    input_msg.agent_inputs = {attacker_input, PlayerInputState{}};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, input_msg, map, nullptr, &events);
+
+    ASSERT_EQ(next.agents.size(), 2u);
+    std::int32_t target_armor_after = -1;
+    for (PlayerState const& a : next.agents) {
+        if (a.agent_id == 2) target_armor_after = a.armor;
+    }
+    EXPECT_LT(target_armor_after, 500);
+    EXPECT_EQ(events.damage.size(), 1u);
+    EXPECT_EQ(events.melee_swings.size(), 1u);
+}
+
+TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState attacker;
+    attacker.agent_id = 1;
+    attacker.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerState target;
+    target.agent_id = 2;
+    target.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
+    target.armor = meleeSpec(WeaponType::k_melee).armor_damage;  // exactly lethal for this one hit
+    world.agents = {attacker, target};
+
+    PlayerInputState attacker_input;
+    attacker_input.melee_pressed = true;
+    WorldInput input_msg;
+    input_msg.agent_inputs = {attacker_input, PlayerInputState{}};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, input_msg, map, nullptr, &events);
+
+    bool target_still_present = false;
+    for (PlayerState const& a : next.agents) {
+        if (a.agent_id == 2) target_still_present = true;
+    }
+    EXPECT_FALSE(target_still_present) << "a target at exactly the swing's damage must die";
+
+    ASSERT_EQ(events.deaths.size(), 1u);
+    EXPECT_EQ(events.deaths.front().killer, 1u);
+    EXPECT_EQ(events.deaths.front().victim, 2u);
 }
 
 }  // namespace unbound
