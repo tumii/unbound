@@ -1,6 +1,7 @@
 #include "src/unbound/config/game_config.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -12,6 +13,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
 // values warn and keep defaults), and the serialized form must parse back to
@@ -421,6 +423,85 @@ TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
     ASSERT_EQ(result.errors.size(), 1u);
     EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
     EXPECT_TRUE(result.warnings.empty());
+}
+
+// -- HUD domain (PLAN-hud-layout) --------------------------------------
+
+// hud_element_3 = "type=fps anchor=top-left offset=8,28" (the plan's own test-contract example)
+// survives a domain serialize -> parse round trip untouched.
+TEST(GameConfigTest, HudElementFieldRoundTripsThroughTheDomain) {
+    GameConfig custom;
+    custom.hud_element_3 = "type=fps anchor=top-left offset=8,28";
+    DomainParseResult const result = parseGameConfigDomain(
+        ConfigSection::k_hud, serializeGameConfigDomain(ConfigSection::k_hud, custom));
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.hud_element_3, "type=fps anchor=top-left offset=8,28");
+}
+
+// Same hard-error rule as every other domain (DomainParseRejectsCrossDomainKeyAsHardError /
+// LoadoutsDomainRejectsCrossDomainKeyAsHardError above), exercised for .hud.cfg specifically: a key
+// belonging to a different domain must not silently land in a hand-edited hud file.
+TEST(GameConfigTest, HudDomainRejectsCrossDomainKeyAsHardError) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_hud, "window_width = 999\n");
+    EXPECT_FALSE(result.ok());
+    ASSERT_EQ(result.errors.size(), 1u);
+    EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
+    EXPECT_TRUE(result.warnings.empty());
+}
+
+// The seeded defaults (hud_element_1..64) survive a domain serialize -> parse round trip with no
+// warnings -- what configs/default.hud.cfg's own seeding depends on.
+TEST(GameConfigTest, HudDomainRoundTripsItsSeededDefaults) {
+    GameConfig const defaults;
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_hud, defaults);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_hud, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.hud_element_1, defaults.hud_element_1);
+    EXPECT_EQ(result.config.hud_element_11, defaults.hud_element_11);
+    EXPECT_EQ(result.config.hud_element_64, defaults.hud_element_64);
+    // The re-serialized round trip is byte-for-byte the same text.
+    EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_hud, result.config), text);
+}
+
+// game_config.hpp cannot depend on `render` (a world-only leaf, see docs/MAP.md), so
+// GameConfig::hud_element_1..64's literal defaults are a SEPARATE, independently-written copy of
+// render::defaultHudLines()'s text (see game_config.hpp's own comment above hud_element_1). This is
+// the one place both sides are checked against each other line for line -- if they ever drift, a
+// fresh install's `default.hud.cfg` (seeded from defaultHudLines, per the plan) would silently
+// disagree with what a fresh GameConfig{} itself carries in memory before any file is read.
+TEST(GameConfigTest, SeededHudDefaultsMatchDefaultHudLinesLineForLine) {
+    GameConfig const defaults;
+    std::array<std::string, 64> const expected = render::defaultHudLines();
+    std::array<std::string GameConfig::*, 64> const members = {
+        &GameConfig::hud_element_1,  &GameConfig::hud_element_2,  &GameConfig::hud_element_3,
+        &GameConfig::hud_element_4,  &GameConfig::hud_element_5,  &GameConfig::hud_element_6,
+        &GameConfig::hud_element_7,  &GameConfig::hud_element_8,  &GameConfig::hud_element_9,
+        &GameConfig::hud_element_10, &GameConfig::hud_element_11, &GameConfig::hud_element_12,
+        &GameConfig::hud_element_13, &GameConfig::hud_element_14, &GameConfig::hud_element_15,
+        &GameConfig::hud_element_16, &GameConfig::hud_element_17, &GameConfig::hud_element_18,
+        &GameConfig::hud_element_19, &GameConfig::hud_element_20, &GameConfig::hud_element_21,
+        &GameConfig::hud_element_22, &GameConfig::hud_element_23, &GameConfig::hud_element_24,
+        &GameConfig::hud_element_25, &GameConfig::hud_element_26, &GameConfig::hud_element_27,
+        &GameConfig::hud_element_28, &GameConfig::hud_element_29, &GameConfig::hud_element_30,
+        &GameConfig::hud_element_31, &GameConfig::hud_element_32, &GameConfig::hud_element_33,
+        &GameConfig::hud_element_34, &GameConfig::hud_element_35, &GameConfig::hud_element_36,
+        &GameConfig::hud_element_37, &GameConfig::hud_element_38, &GameConfig::hud_element_39,
+        &GameConfig::hud_element_40, &GameConfig::hud_element_41, &GameConfig::hud_element_42,
+        &GameConfig::hud_element_43, &GameConfig::hud_element_44, &GameConfig::hud_element_45,
+        &GameConfig::hud_element_46, &GameConfig::hud_element_47, &GameConfig::hud_element_48,
+        &GameConfig::hud_element_49, &GameConfig::hud_element_50, &GameConfig::hud_element_51,
+        &GameConfig::hud_element_52, &GameConfig::hud_element_53, &GameConfig::hud_element_54,
+        &GameConfig::hud_element_55, &GameConfig::hud_element_56, &GameConfig::hud_element_57,
+        &GameConfig::hud_element_58, &GameConfig::hud_element_59, &GameConfig::hud_element_60,
+        &GameConfig::hud_element_61, &GameConfig::hud_element_62, &GameConfig::hud_element_63,
+        &GameConfig::hud_element_64,
+    };
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        EXPECT_EQ(defaults.*members[i], expected[i]) << "hud_element_" << (i + 1);
+    }
 }
 
 TEST(GameConfigTest, EnsureConfigDirNoOpWhenDirAlreadyExists) {
