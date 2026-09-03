@@ -485,6 +485,33 @@ TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN-weapon-models-2: previous_slot/slot_switch_ticks drive the swap animation and ride the
+// wire like current_slot -- previous_slot indexes weapons[]/slot_cooldown_remaining[] downstream
+// the same way, so it gets the same range check.
+TEST(SerializationTest, SlotSwitchFieldsSurviveASnapshot) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].previous_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    world.agents[0].slot_switch_ticks = 9;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].previous_slot,
+              static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(restored.agents[0].slot_switch_ticks, 9);
+}
+
+TEST(SerializationTest, PreviousSlotAtOrPastInventoryCountThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].previous_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].previous_slot,
+              static_cast<std::uint8_t>(InventorySlot::k_medium));
+
+    world.agents[0].previous_slot = static_cast<std::uint8_t>(k_inventory_slot_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 // ArmItem has exactly one legal value today (k_grenade == 0), so unlike the
 // weapon byte above there is no second legal value to diff a baseline
 // against. Instead: diff two snapshots that differ ONLY in the adjacent,
