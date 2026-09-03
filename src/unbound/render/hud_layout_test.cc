@@ -46,7 +46,8 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.thickness_px == b.thickness_px && a.radius_px == b.radius_px && a.from_x == b.from_x &&
            a.from_y == b.from_y && a.to_x == b.to_x && a.to_y == b.to_y &&
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
-           a.keys == b.keys && a.text == b.text && a.stat == b.stat;
+           a.keys == b.keys && a.text == b.text && a.stat == b.stat && a.name == b.name &&
+           a.group == b.group;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -58,7 +59,7 @@ struct TypeLine {
 
 std::vector<TypeLine> const& typeLines() {
     static std::vector<TypeLine> const k_lines = {
-        {HudElementType::k_status_bars, "type=status_bars anchor=top-left offset=0,0 size=100,50"},
+        {HudElementType::k_panel, "type=panel anchor=top-left offset=0,0 size=100,50"},
         {HudElementType::k_bar, "type=bar anchor=top-left offset=0,0 size=20,100 stat=health"},
         {HudElementType::k_weapons, "type=weapons anchor=top-left offset=0,0 size=100,50"},
         {HudElementType::k_chat, "type=chat anchor=top-left offset=0,0 size=100,50"},
@@ -87,6 +88,109 @@ TEST(ParseHudElementTest, EveryTypeWithItsRequiredTokensParses) {
 TEST(ParseHudElementTest, BarWithoutSizeErrorsNamingSize) {
     HudParseError const err = parseErr("type=bar anchor=top-left offset=0,0 stat=health");
     EXPECT_NE(err.message.find("size"), std::string::npos) << err.message;
+}
+
+TEST(ParseHudElementTest, PanelWithoutSizeErrorsNamingSize) {
+    HudParseError const err = parseErr("type=panel anchor=top-left offset=0,0");
+    EXPECT_EQ(err.message, "missing required key: size");
+}
+
+TEST(ParseHudElementTest, PanelWithSizeParses) {
+    HudElement const e = parseOk("type=panel anchor=top-left offset=0,0 size=100,50");
+    EXPECT_EQ(e.type, HudElementType::k_panel);
+}
+
+TEST(ParseHudElementTest, StatusBarsTypeErrorsAsUnknownType) {
+    HudParseError const err = parseErr("type=status_bars anchor=top-left offset=0,0 size=1,1");
+    EXPECT_NE(err.message.find("unknown type"), std::string::npos) << err.message;
+}
+
+TEST(ParseHudElementTest, StatWordsMapOntoHudBarStatInDocumentedOrder) {
+    struct StatWord {
+        char const* word;
+        HudBarStat expected;
+    };
+    std::vector<StatWord> const words = {
+        {"health", HudBarStat::k_health}, {"shield", HudBarStat::k_shield},
+        {"energy", HudBarStat::k_energy}, {"speed", HudBarStat::k_speed},
+        {"arm", HudBarStat::k_arm},
+    };
+    for (StatWord const& sw : words) {
+        HudElement const e = parseOk(std::string("type=bar anchor=top-left offset=0,0 "
+                                                 "size=20,100 stat=") +
+                                     sw.word);
+        EXPECT_EQ(e.stat, sw.expected) << sw.word;
+    }
+}
+
+TEST(ParseHudElementTest, UnknownStatWordErrorsNamingTheAllowedWords) {
+    HudParseError const err =
+        parseErr("type=bar anchor=top-left offset=0,0 size=20,100 stat=armor");
+    EXPECT_EQ(err.message, "stat must be health, shield, energy, speed or arm");
+}
+
+TEST(ParseHudElementTest, BarWithoutStatErrorsNamingStat) {
+    HudParseError const err = parseErr("type=bar anchor=top-left offset=0,0 size=20,100");
+    EXPECT_EQ(err.message, "missing required key: stat");
+}
+
+// name=/group= are optional on every type, including the three that carry no size= token --
+// exercised here on a line, a text and a fps, per the plan's test contract.
+TEST(ParseHudElementTest, NameAndGroupParseOnTypesWithNoSizeToken) {
+    HudElement const line_elem = parseOk(
+        "type=line name=cross group=hud anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1");
+    EXPECT_EQ(line_elem.name, "cross");
+    EXPECT_EQ(line_elem.group, "hud");
+
+    HudElement const text_elem =
+        parseOk(R"(type=text name=hi group=hud anchor=top-left offset=0,0 text="hi")");
+    EXPECT_EQ(text_elem.name, "hi");
+    EXPECT_EQ(text_elem.group, "hud");
+
+    HudElement const fps_elem =
+        parseOk("type=fps name=fpscounter group=hud anchor=top-left offset=0,0");
+    EXPECT_EQ(fps_elem.name, "fpscounter");
+    EXPECT_EQ(fps_elem.group, "hud");
+}
+
+TEST(ParseHudElementTest, ValidNameIdentifiersParse) {
+    for (char const* ident : {"a", "status_box", "x-1", "ABC123"}) {
+        HudElement const e =
+            parseOk(std::string("type=fps anchor=top-left offset=0,0 name=") + ident);
+        EXPECT_EQ(e.name, ident) << ident;
+    }
+}
+
+TEST(ParseHudElementTest, ValidGroupIdentifiersParse) {
+    for (char const* ident : {"a", "status_box", "x-1", "ABC123"}) {
+        HudElement const e =
+            parseOk(std::string("type=fps anchor=top-left offset=0,0 group=") + ident);
+        EXPECT_EQ(e.group, ident) << ident;
+    }
+}
+
+TEST(ParseHudElementTest, EmptyNameErrorsNamingTheRule) {
+    HudParseError const err = parseErr("type=fps anchor=top-left offset=0,0 name=");
+    EXPECT_EQ(err.message, "name must be letters, digits, _ or -");
+}
+
+TEST(ParseHudElementTest, QuotedNameWithASpaceErrors) {
+    HudParseError const err = parseErr(R"(type=fps anchor=top-left offset=0,0 name="two words")");
+    EXPECT_EQ(err.message, "name must be letters, digits, _ or -");
+}
+
+TEST(ParseHudElementTest, NameWithADotErrors) {
+    HudParseError const err = parseErr("type=fps anchor=top-left offset=0,0 name=a.b");
+    EXPECT_EQ(err.message, "name must be letters, digits, _ or -");
+}
+
+TEST(ParseHudElementTest, UnquotedGroupWithASpaceFailsToTokenizeAndErrors) {
+    parseErr("type=fps anchor=top-left offset=0,0 group=a b");
+}
+
+TEST(ParseHudElementTest, EmptyQuotedGroupErrorsNamingTheRule) {
+    HudParseError const err = parseErr(R"(type=fps anchor=top-left offset=0,0 group="")");
+    EXPECT_EQ(err.message, "group must be letters, digits, _ or -");
 }
 
 TEST(ParseHudElementTest, UnknownAnchorErrors) { parseErr("type=fps anchor=middle offset=0,0"); }
@@ -167,6 +271,54 @@ TEST(SerializeHudElementTest, OmitsColourTokensAtDefaultIncludesWhenSet) {
     HudElement const custom_colour =
         parseOk(R"(type=text anchor=top-left offset=0,0 text=hi color=#112233)");
     EXPECT_NE(serializeHudElement(custom_colour).find("color="), std::string::npos);
+}
+
+// Round-trip identity (parseHudElement(serializeHudElement(e)) == e) with name= and group= set on
+// every type -- typeLines() above already grows RoundTripIdentityForEveryType with panel; this
+// grows it with the two new optional tokens.
+TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) {
+    for (TypeLine const& tl : typeLines()) {
+        std::string const line_with_name_group = std::string(tl.line) + " name=elname group=elgrp";
+        HudElement const original = parseOk(line_with_name_group);
+        ASSERT_EQ(original.name, "elname") << tl.line;
+        ASSERT_EQ(original.group, "elgrp") << tl.line;
+        HudElement const round = parseOk(serializeHudElement(original));
+        EXPECT_TRUE(sameElement(original, round)) << "round-trip mismatch for: " << tl.line;
+        EXPECT_EQ(round.name, "elname") << tl.line;
+        EXPECT_EQ(round.group, "elgrp") << tl.line;
+    }
+}
+
+// A panel with bg/border/color explicitly set to non-default values: the plan's test contract asks
+// that such a line "round-trips to the same text" -- the actual invariant serializeHudElement's own
+// \detail promises is round-trip IDENTITY (parseHudElement(serializeHudElement(e)) == e), and
+// separately that a non-default colour/bg token is never omitted
+// (OmitsColourTokensAtDefaultIncludes WhenSet above already pins the omission side for a plain
+// default-white colour, which is why this uses a non-white colour rather than the plan's literal
+// `#FFFFFF` -- that value equals HudColor's own default and so is the one case
+// serializeHudElement's documented omission rule would drop).
+TEST(SerializeHudElementTest, PanelWithBgBorderColourRoundTripsIdenticallyAndKeepsTheTokens) {
+    HudElement const original = parseOk(
+        "type=panel anchor=top-left offset=0,0 size=100,50 bg=#00000070 border=2 color=#3399FF");
+    std::string const serialized = serializeHudElement(original);
+    EXPECT_NE(serialized.find("bg=#00000070"), std::string::npos) << serialized;
+    EXPECT_NE(serialized.find("border=2"), std::string::npos) << serialized;
+    EXPECT_NE(serialized.find("color=#3399FF"), std::string::npos) << serialized;
+
+    HudElement const round = parseOk(serialized);
+    EXPECT_TRUE(sameElement(original, round));
+}
+
+// Serialization order: type, name, group, enabled=0 (only when false), anchor, pivot (only when
+// different from anchor), offset -- exactly as serializeHudElement's \detail documents, for an
+// element that sets every one of those optional tokens and nothing else (fps needs no size=, and
+// every other field stays at its default so nothing else follows).
+TEST(SerializeHudElementTest, NameGroupEnabledPivotSerializeInDocumentedOrder) {
+    HudElement const e = parseOk(
+        "type=fps name=hud1 group=g1 enabled=0 anchor=bottom-right pivot=top-left offset=0,0");
+    EXPECT_EQ(
+        serializeHudElement(e),
+        "type=fps name=hud1 group=g1 enabled=0 anchor=bottom-right pivot=top-left offset=0,0");
 }
 
 // -- parseHudLayout ------------------------------------------------------------
@@ -305,14 +457,17 @@ TEST(DefaultHudLinesTest, ParsesWithZeroErrors) {
 
 TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterLines) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int weapons = 0, status_bars = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
+    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
     for (HudElement const& e : layout.elements) {
         switch (e.type) {
             case HudElementType::k_weapons:
                 ++weapons;
                 break;
-            case HudElementType::k_status_bars:
-                ++status_bars;
+            case HudElementType::k_panel:
+                ++panel;
+                break;
+            case HudElementType::k_bar:
+                ++bar;
                 break;
             case HudElementType::k_chat:
                 ++chat;
@@ -331,11 +486,126 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
         }
     }
     EXPECT_EQ(weapons, 1);
-    EXPECT_EQ(status_bars, 1);
+    EXPECT_EQ(panel, 1);
+    EXPECT_EQ(bar, 4);
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
     EXPECT_EQ(ping, 1);
     EXPECT_EQ(center_lines, 4);
+}
+
+TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
+    std::array<std::string, 64> const lines = defaultHudLines();
+    for (std::size_t i = 0; i < 14; ++i) {
+        EXPECT_FALSE(lines[i].empty()) << "line " << i;
+    }
+    for (std::size_t i = 14; i < 64; ++i) {
+        EXPECT_TRUE(lines[i].empty()) << "line " << i;
+    }
+}
+
+TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    ASSERT_EQ(layout.elements.size(), 14u);
+    for (HudElement const& e : layout.elements) {
+        EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
+    }
+}
+
+// The status group is exactly the panel plus the three health/shield/energy bars; the speed bar
+// (also type=bar) carries no group at all, per the plan's default layout.
+TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarDoesNot) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    int status_group_members = 0;
+    int status_stat_bars = 0;
+    for (HudElement const& e : layout.elements) {
+        if (e.group == "status") ++status_group_members;
+        if (e.type == HudElementType::k_bar &&
+            (e.stat == HudBarStat::k_health || e.stat == HudBarStat::k_shield ||
+             e.stat == HudBarStat::k_energy)) {
+            ++status_stat_bars;
+            EXPECT_EQ(e.group, "status") << "stat=" << static_cast<int>(e.stat);
+        }
+        if (e.type == HudElementType::k_bar && e.stat == HudBarStat::k_speed) {
+            EXPECT_TRUE(e.group.empty());
+        }
+    }
+    EXPECT_EQ(status_stat_bars, 3);
+    EXPECT_EQ(status_group_members, 4);  // panel + shield + health + energy
+}
+
+TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    int crosshair_group_lines = 0;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_line && e.group == "crosshair") ++crosshair_group_lines;
+    }
+    EXPECT_EQ(crosshair_group_lines, 4);
+}
+
+// The old status_bars block's exact geometry (bottom-left, 24/-100/-62/-24, 240x34 rows) is
+// reproduced by the three split bars: each resolves at 1920x1080 to x=24, w=240, h=34, with the
+// shield/health/energy rows bottoming out at y+h = 980/1018/1056 respectively.
+TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToTheOldStatusBarsRowsAt1920x1080) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    bool saw_shield = false, saw_health = false, saw_energy = false;
+    for (HudElement const& e : layout.elements) {
+        if (e.type != HudElementType::k_bar) continue;
+        if (e.stat != HudBarStat::k_health && e.stat != HudBarStat::k_shield &&
+            e.stat != HudBarStat::k_energy) {
+            continue;
+        }
+        HudRect const rect = resolveHudRect(e, 1920.0f, 1080.0f, 0.0f, 0.0f);
+        EXPECT_FLOAT_EQ(rect.x, 24.0f) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.w, 240.0f) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.h, 34.0f) << "stat=" << static_cast<int>(e.stat);
+        switch (e.stat) {
+            case HudBarStat::k_shield:
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 980.0f);
+                saw_shield = true;
+                break;
+            case HudBarStat::k_health:
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 1018.0f);
+                saw_health = true;
+                break;
+            case HudBarStat::k_energy:
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 1056.0f);
+                saw_energy = true;
+                break;
+            default:
+                break;
+        }
+    }
+    EXPECT_TRUE(saw_shield);
+    EXPECT_TRUE(saw_health);
+    EXPECT_TRUE(saw_energy);
+}
+
+// The panel is a backdrop for the three bars -- the test contract asks only that its rect contains
+// all three, not any exact padding/colour.
+TEST(DefaultHudLinesTest, PanelRectContainsAllThreeStatusBarRects) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    HudElement const* panel = nullptr;
+    std::vector<HudElement const*> bars;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_panel) panel = &e;
+        if (e.type == HudElementType::k_bar &&
+            (e.stat == HudBarStat::k_health || e.stat == HudBarStat::k_shield ||
+             e.stat == HudBarStat::k_energy)) {
+            bars.push_back(&e);
+        }
+    }
+    ASSERT_NE(panel, nullptr);
+    ASSERT_EQ(bars.size(), 3u);
+
+    HudRect const panel_rect = resolveHudRect(*panel, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    for (HudElement const* bar : bars) {
+        HudRect const bar_rect = resolveHudRect(*bar, 1920.0f, 1080.0f, 0.0f, 0.0f);
+        EXPECT_LE(panel_rect.x, bar_rect.x);
+        EXPECT_LE(panel_rect.y, bar_rect.y);
+        EXPECT_GE(panel_rect.x + panel_rect.w, bar_rect.x + bar_rect.w);
+        EXPECT_GE(panel_rect.y + panel_rect.h, bar_rect.y + bar_rect.h);
+    }
 }
 
 // Smoke: every default element resolves to a finite rect at two different viewports -- the

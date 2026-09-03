@@ -48,6 +48,34 @@ cc_test(
     ],
 )
 
+# A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
+# ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
+# hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is
+# added by the tester, per the plan's test contract.
+cc_library(
+    name = "hud_bar_values",
+    srcs = ["hud_bar_values.cpp"],
+    hdrs = ["hud_bar_values.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_layout",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "hud_bar_values_test",
+    srcs = ["hud_bar_values_test.cc"],
+    deps = [
+        ":hud_bar_values",
+        ":hud_layout",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Build-time renderer backend selection. `both` (default) links the 2D and 3D
 # backends so the runtime X/Z hot-swap works; `2d`/`3d` are slim single-backend
 # builds (the shell compiles the swap out when only one is linked).
@@ -351,6 +379,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":hud_bar_values",
         ":hud_layout",
         ":view_tuning",
         ":visuals",
