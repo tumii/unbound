@@ -9,10 +9,10 @@
 
 namespace unbound {
 
-// Visual/render-side data only -- no SDL dependency here (physics/ has
-// none today; ProjectileState carries no color either). Color is a
-// render-time decision derived from source_projectile_kind, the same way
-// drawProjectiles derives a projectile's color from its own kind.
+/// \brief Visual/render-side data only -- no SDL dependency here (physics/ has none today;
+///   ProjectileState carries no color either).
+/// \detail Color is a render-time decision derived from source_projectile_kind, the same way
+///   drawProjectiles derives a projectile's color from its own kind.
 struct Explosion {
     Vec3Point<ExactLength> position;
     MilliMeterF64 radius_mm = 0.0 * mm;
@@ -25,40 +25,29 @@ struct Explosion {
     std::uint8_t damage_percent = 100;
 };
 
-// One-shot outward impulse: falls off LINEARLY from peak_impulse at
-// distance 0 to exactly 0 at explosion.radius_mm, then velocity_change =
-// impulse_vector / mass. NOT a two-body contact resolution: no
-// restitution, one-sided (only targets move; the explosion has no
-// mass/velocity to conserve momentum against) -- does not reuse
-// ResolveBodyCollision's formula.
-//
-// `peak_impulse`/`peak_damage` are parameters, not looked up internally
-// from source_projectile_kind, keeping this a pure, independently-
-// testable physics function -- the caller passes in
-// yieldPropertiesForProjectile()'s values. `peak_damage` is additionally scaled by
-// `explosion.damage_percent / 100` before the falloff below is applied (impulse/knockback is
-// NOT scaled by it) -- see ProjectileState::damage_percent's own comment for why.
-//
-// Damage uses a *different* falloff shape than the impulse: full
-// peak_damage out to half of explosion.radius_mm, then a linear taper to
-// 0 at the full radius -- see explosionDamageAtDistance (explosion.cpp).
-// Damage goes through applyDamage (physics_world.hpp), feeding the same
-// shield-then-armor/regen-gate bookkeeping a direct hit does.
-//
-// `agents` is every dynamic capsule on the field -- impulse+damage is
-// applied to each, using its own suit mass (dispatched at runtime from
-// suit_type). Each projectile's mass is looked up via
-// physicsPropertiesForProjectile. Only velocities (and each agent's
-// shield/armor) change, never positions. Applied exactly once, on the
-// tick the explosion is created -- not a sustained field; no chained
-// detonations. `source_owner` is the stable agent id of whoever fired
-// the spawning projectile; `damage_out` (optional) receives one
-// DamageEvent per agent the splash actually hurts.
-//
-// `friendly_fire` is the session rule (WorldState::friendly_fire): with it
-// off, a teammate takes the blast's IMPULSE but none of its damage (see
-// damageLands) -- the owner's own team is read off `agents`, so a boost from a
-// teammate's blast still works while the damage does not.
+/// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
+///   0 at explosion.radius_mm, then velocity_change = impulse_vector / mass.
+/// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move; the
+///   explosion has no mass/velocity to conserve momentum against) -- does not reuse
+///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
+///   internally from source_projectile_kind, keeping this a pure, independently-testable physics
+///   function -- the caller passes in yieldPropertiesForProjectile()'s values. `peak_damage` is
+///   additionally scaled by `explosion.damage_percent / 100` before the falloff below is applied
+///   (impulse/knockback is NOT scaled by it) -- see ProjectileState::damage_percent's own comment
+///   for why. Damage uses a *different* falloff shape than the impulse: full peak_damage out to
+///   half of explosion.radius_mm, then a linear taper to 0 at the full radius -- see
+///   explosionDamageAtDistance (explosion.cpp). Damage goes through applyDamage
+///   (physics_world.hpp), feeding the same shield-then-armor/regen-gate bookkeeping a direct hit
+///   does. `agents` is every dynamic capsule on the field -- impulse+damage is applied to each,
+///   using its own suit mass (dispatched at runtime from suit_type). Each projectile's mass is
+///   looked up via physicsPropertiesForProjectile. Only velocities (and each agent's
+///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
+///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent
+///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent
+///   per agent the splash actually hurts. `friendly_fire` is the session rule
+///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
+///   damage (see damageLands) -- the owner's own team is read off `agents`, so a boost from a
+///   teammate's blast still works while the damage does not.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
