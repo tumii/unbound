@@ -65,39 +65,49 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 // palette by design, not a restatement). Loose seeds, tune by playtest.
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
     switch (type) {
+        // White.
         case WeaponType::k_melee:
-            return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};  // white
+            return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
+        // Grey.
         case WeaponType::k_pistol:
-            return SDL_FColor{0.55f, 0.55f, 0.58f, 1.0f};  // grey
+            return SDL_FColor{0.55f, 0.55f, 0.58f, 1.0f};
+        // Brown.
         case WeaponType::k_shotgun:
-            return SDL_FColor{0.5f, 0.32f, 0.12f, 1.0f};  // brown
+            return SDL_FColor{0.5f, 0.32f, 0.12f, 1.0f};
+        // Olive.
         case WeaponType::k_thumper:
-            return SDL_FColor{0.5f, 0.5f, 0.15f, 1.0f};  // olive
+            return SDL_FColor{0.5f, 0.5f, 0.15f, 1.0f};
+        // Yellow, dim/medium/bright.
         case WeaponType::k_chaingun_s:
-            return SDL_FColor{0.55f, 0.5f, 0.1f, 1.0f};  // yellow, dim
+            return SDL_FColor{0.55f, 0.5f, 0.1f, 1.0f};
         case WeaponType::k_chaingun_m:
-            return SDL_FColor{0.78f, 0.7f, 0.15f, 1.0f};  // yellow, medium
+            return SDL_FColor{0.78f, 0.7f, 0.15f, 1.0f};
         case WeaponType::k_chaingun_l:
-            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};  // yellow, bright
+            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};
+        // Blue, dim/medium/bright.
         case WeaponType::k_disc_launcher_s:
-            return SDL_FColor{0.12f, 0.24f, 0.55f, 1.0f};  // blue, dim
+            return SDL_FColor{0.12f, 0.24f, 0.55f, 1.0f};
         case WeaponType::k_disc_launcher_m:
-            return SDL_FColor{0.16f, 0.32f, 0.75f, 1.0f};  // blue, medium
+            return SDL_FColor{0.16f, 0.32f, 0.75f, 1.0f};
         case WeaponType::k_disc_launcher_l:
-            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};  // blue, bright
+            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};
+        // Green, dim/medium/bright.
         case WeaponType::k_grenade_launcher_s:
-            return SDL_FColor{0.15f, 0.45f, 0.15f, 1.0f};  // green, dim
+            return SDL_FColor{0.15f, 0.45f, 0.15f, 1.0f};
         case WeaponType::k_grenade_launcher_m:
-            return SDL_FColor{0.2f, 0.6f, 0.2f, 1.0f};  // green, medium
+            return SDL_FColor{0.2f, 0.6f, 0.2f, 1.0f};
         case WeaponType::k_grenade_launcher_l:
-            return SDL_FColor{0.25f, 0.8f, 0.25f, 1.0f};  // green, bright
+            return SDL_FColor{0.25f, 0.8f, 0.25f, 1.0f};
+        // Dark red.
         case WeaponType::k_mortar:
-            return SDL_FColor{0.45f, 0.08f, 0.08f, 1.0f};  // dark red
+            return SDL_FColor{0.45f, 0.08f, 0.08f, 1.0f};
+        // Never drawn as a box -- see the fallback return below.
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
-            break;  // never drawn as a box -- see below
+            break;
     }
-    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};  // colorForProjectileKind's own fallback red
+    // colorForProjectileKind's own fallback red.
+    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
 }
 
 // --- Explosions ----------------------------------------------------------

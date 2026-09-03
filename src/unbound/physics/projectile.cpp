@@ -38,19 +38,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
             roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
 
-// Extra clearance beyond the exact tangent point when spawning a
-// projectile just outside the ego's capsule (see
-// capsuleSurfacePointFromCenter in collision.hpp). Without this, the
-// spawn position is mathematically exact (zero gap) but gets rounded to
-// the nearest integer millimeter for storage, which can tip it into a
-// sub-millimeter overlap depending on the firing angle -- and that
-// overlap gets caught as a hit_t~=0 collision on the projectile's very
-// first tick, snapping its position back near the spawn point instead
-// of letting it travel. This is about the gap between two *different*
-// entities' shapes at spawn time, not an intrinsic property of either
-// one, so it lives here rather than as a TestBall/suit accessor.
-constexpr double k_projectile_spawn_clearance_mm = 20.0;
-
 // A just-fired projectile ignores its OWNER agent (the one that fired it)
 // for this long after spawn, so firing back through/around yourself --
 // e.g. a disc fired downward while jetting up -- doesn't immediately
@@ -590,9 +577,12 @@ namespace {
 // aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
 // differing only in which WeaponFiringProperties/ProjectileKind pair drives
 // the launch -- the hand weapon's own lookup for the former, ArmThrow's for
-// the latter (see each caller). `pellet_mix` rotates the aim direction off a
-// right/up basis built from `direction` (a no-op {0,0} mix for every caller but
-// a multi-pellet shotgun round); `damage_percent` is copied onto the returned
+// the latter (see each caller). `pellet_mix` rotates `aim_direction` off a
+// right/up basis into `direction` (a no-op {0,0} mix for every caller but a
+// multi-pellet shotgun round) for the LAUNCH VELOCITY only -- the hand-weapon
+// spawn position below is muzzlePoint(state, aim_direction), the unrotated
+// direction, since every pellet of one shot leaves the same held box's same
+// muzzle. `damage_percent` is copied onto the returned
 // state as-is. `out.id` is deliberately left at its default (0): a fresh,
 // never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
 // counter for it), not something this otherwise-pure function should mint
@@ -662,7 +652,9 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
-    // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint) --
+    // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint), from
+    // `aim_direction` -- NOT the pellet-mixed `direction` above -- so a shotgun's six pellets all
+    // leave the same single muzzle point and only fan out afterward, in their launch velocities;
     // the box is drawn there in both renderers, so the round visibly leaves it. The arm
     // (origin_above_eye) is the one exception: it is thrown from the body, not a held box, so it
     // keeps casting from the capsule's own surface just clear of contact -- see
@@ -677,9 +669,9 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
             ? capsuleSurfacePointFromCenter(
                   ego_capsule_bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
                   ego_capsule_top + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
-                  ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm * mm,
+                  ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm,
                   direction)
-            : muzzlePoint(state, direction);
+            : muzzlePoint(state, aim_direction);
 
     ProjectileState out;
     out.spawn_timestamp = state.timestamp;
