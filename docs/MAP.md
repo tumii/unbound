@@ -143,7 +143,10 @@ longer exist):
   `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `primitives`.
   `visuals.hpp` (`:visuals`, the one team/entity palette, `TrailEntry`).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
-  `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends.
+  `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends;
+  `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
+  serialize, `resolveHudRect`, `defaultHudLines`; no ImGui, no deps) feeds
+  `HudState::layout` and is read by `:hud`, `:api` and `app`/`config` seeding.
 - `:backend_3d` — `renderer3d_impl.cpp`, `camera3d.hpp` (its header comment is
   the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
   `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
