@@ -58,4 +58,22 @@ struct FieldDescriptor {
 // One row per GameConfig field, in the order the config file groups them.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
+/// \brief Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the
+///   otherwise fixed descriptor table, for a field whose legal values are not known until runtime
+///   (the loadouts domain: `config` stays free of a `physics` dependency, so its own enum choices
+///   start empty and a caller outside this module -- app/loadout_config.hpp's
+///   installLoadoutChoices -- fills them from the game's weapon/suit tables at startup).
+/// \pre The FIRST call to this function (for any key) is called before `fieldDescriptors()` is
+///   ever read (the first parse, serialize, `/schema` request, or config-dir seeding) and before
+///   any other thread can observe the table -- this mutates shared static storage with no lock of
+///   its own, so an UNINITIALIZED read racing or preceding that first install is a data race /
+///   TOCTOU, not just a stale value. A LATER call (installLoadoutChoices' own documented
+///   idempotent re-install) is fine even after reads have happened, since it single-threadedly
+///   republishes the same values. Debug builds assert the first-call half of this:
+///   `fieldDescriptors()` latches an "already read" flag on its first call, and this function
+///   asserts that flag is still unset UNLESS a choices install has already landed at least once.
+/// \detail No-op (beyond the precondition check) if `key` names no field, or a field whose spec is
+///   not an `EnumField`.
+void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices);
+
 }  // namespace unbound

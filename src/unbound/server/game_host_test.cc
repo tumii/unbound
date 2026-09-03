@@ -686,9 +686,10 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
 }
 
-// --- Loadout validation (PLAN-inventory-system) ----------------------------
+// --- Loadout validation (PLAN-inventory-system, PLAN-loadout-screen) -------
 // GameHost::SpawnFactory's own doc contract: "The loadout handed here has
-// already passed validateLoadout (or is defaultLoadout's fallback)."
+// already passed validateLoadout (or is sanitizeLoadout's repair of one that
+// didn't)."
 
 // Like handshakeOn, but sends an explicit (caller-supplied) loadout on the
 // SpawnRequest instead of always defaultLoadout -- so the invalid/valid
@@ -727,30 +728,38 @@ GameHost::SpawnFactory loadoutCopyingSpawnFactory() {
     };
 }
 
-TEST(GameHostTest, InvalidLoadoutSpawnsWithTheSuitsDefaultLoadoutInstead) {
+TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     LoopbackLink link;
     GameHost host(map, initial, &link.server(), loadoutCopyingSpawnFactory(), 256, 5);
 
-    // Light does not have a large slot at all, so a mortar (large-only)
-    // anywhere in a light loadout is invalid.
+    // Light does not have a large slot at all, so a mortar (large-only) anywhere in a light
+    // loadout is invalid -- but the sidearm/small picks here are otherwise legal AND deliberately
+    // NOT the suit's own default (defaultLoadout(light) carries pistol/disc_launcher_s), so this
+    // observes sanitizeLoadout's repair-in-place (keep every slot that already fits, clear only
+    // the ones that don't) rather than a blanket fallback to the suit's default loadout.
     Loadout invalid;
     invalid.suit = SuitType::k_light;
-    invalid.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+    invalid.weapons = {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
                        WeaponType::k_none, WeaponType::k_mortar};
     ASSERT_FALSE(validateLoadout(invalid));
+    Loadout const expected = sanitizeLoadout(invalid);
+    ASSERT_TRUE(validateLoadout(expected));
+    ASSERT_NE(expected.weapons, defaultLoadout(SuitType::k_light).weapons)
+        << "test setup: pick a sidearm/small that differ from the suit's default";
 
     std::uint64_t const my_id = handshakeWithLoadout(host, link, invalid);
     ASSERT_NE(my_id, k_unspawned_agent_id);
 
-    Loadout const expected_fallback = defaultLoadout(SuitType::k_light);
     bool checked = false;
     for (PlayerState const& a : host.state().agents) {
         if (a.agent_id != my_id) continue;
         EXPECT_EQ(a.suit_type, SuitType::k_light);
-        EXPECT_EQ(a.weapons, expected_fallback.weapons);
+        EXPECT_EQ(a.weapons, expected.weapons)
+            << "shotgun/chaingun_s (both legal) should survive; only the mortar-in-a-slot-light-"
+               "lacks should be cleared";
         checked = true;
     }
     EXPECT_TRUE(checked) << "the joiner never got a body to check";

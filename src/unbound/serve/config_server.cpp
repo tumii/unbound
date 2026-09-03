@@ -63,6 +63,9 @@ button.small { background:#333; color:#dde; border:0; padding:0.3em 0.7em;
                cursor:pointer; font-family:monospace; }
 #status { color:#caa54a; white-space:pre-wrap; }
 p.dim { color:#778; }
+.group-heading { color:#8fd6a0; margin:0.8em 0 0.2em 0; border-top:1px solid #334;
+                  padding-top:0.6em; }
+.group-heading:first-child { border-top:0; padding-top:0; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -95,10 +98,8 @@ orientation: horizontal | vertical;<br>&nbsp;&nbsp;plus per-element on/off.</p>
 </div>
 <div class="tab" id="tab-loadouts">
 <div class="cfgbar" id="cfg-loadouts"></div>
-<p class="dim">Loadouts are coming: 10 slots, each choosing a suit
-(light/medium/heavy) and a weapon per weapon slot, with live suit/weapon
-stats pulled from the game's own data tables (one source of truth, no
-duplicated numbers).</p>
+<p class="dim">Nine loadouts, keys 1-9 in game; N opens the editor.</p>
+<div id="form-loadouts"></div>
 </div>
 <div class="tab" id="tab-play">
 <div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port"></div>
@@ -176,6 +177,18 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
+// snake_case config token -> "Title Case" display text ("disc_launcher_s" -> "Disc Launcher S"),
+// for the loadouts domain's weapon-slot choices only (their token IS the option's value; this only
+// changes what the option reads as). Every other domain's enum choices (suit, game_mode, ...) show
+// the raw token, same as before.
+function titleCaseToken(token) {
+  return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function isLoadoutWeaponSlotField(field) {
+  return field.section === 'loadouts' && !field.key.endsWith('_suit');
+}
+
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -184,10 +197,11 @@ function makeSelectRow(parent, field, key, value) {
   row.append(label);
   const select = document.createElement('select');
   select.id = 'k_' + key;
+  const labelize = isLoadoutWeaponSlotField(field) ? titleCaseToken : (t => t);
   for (const choice of field.choices) {
     const option = document.createElement('option');
     option.value = choice;
-    option.textContent = choice;
+    option.textContent = labelize(choice);
     if (choice === value) option.selected = true;
     select.append(option);
   }
@@ -268,12 +282,22 @@ async function load() {
     settings: document.getElementById('form-settings'),
     serve: document.getElementById('form-serve'),
     bindings: document.getElementById('form-bindings'),
+    loadouts: document.getElementById('form-loadouts'),
   };
   for (const tab in forms) forms[tab].innerHTML = '';
+  let lastLoadoutGroup = null;
   for (const key of keyOrder) {
     const field = fieldsByKey[key];
     const kind = field ? field.kind : 'string';
-    const parent = forms[field ? tabFor(field.section) : 'settings'];
+    const section = field ? field.section : 'graphics';
+    const parent = forms[field ? tabFor(section) : 'settings'];
+    if (section === 'loadouts') {
+      const group = loadoutGroupLabel(key);
+      if (group && group !== lastLoadoutGroup) {
+        appendGroupHeading(parent, group);
+        lastLoadoutGroup = group;
+      }
+    }
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
     else makeRow(parent, field, key, values[key]);
@@ -325,15 +349,37 @@ function fieldsForDomain(domain) {
   return schema.fields.filter(f => f.section === domain);
 }
 
+// "loadout_<i>_..." -> "Loadout <i>", null for any other key -- the loadouts domain's per-row
+// grouping (CSS/DOM only, the schema itself stays 54 flat rows).
+function loadoutGroupLabel(key) {
+  const m = key.match(/^loadout_(\d+)_/);
+  return m ? ('Loadout ' + m[1]) : null;
+}
+
+function appendGroupHeading(parent, label) {
+  const heading = document.createElement('div');
+  heading.className = 'group-heading';
+  heading.textContent = label;
+  parent.append(heading);
+}
+
 // Re-renders just one domain's field form (every domain maps to exactly one
 // tab's form today) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
   const formId = { graphics: 'form-settings', input: 'form-bindings', player: 'form-player',
-                    server: 'form-serve' }[domain];
-  if (!formId) return;  // hud/loadouts: no fields yet
+                    server: 'form-serve', loadouts: 'form-loadouts' }[domain];
+  if (!formId) return;  // hud: no fields yet
   const parent = document.getElementById(formId);
   parent.innerHTML = '';
+  let lastLoadoutGroup = null;
   for (const field of fieldsForDomain(domain)) {
+    if (domain === 'loadouts') {
+      const group = loadoutGroupLabel(field.key);
+      if (group && group !== lastLoadoutGroup) {
+        appendGroupHeading(parent, group);
+        lastLoadoutGroup = group;
+      }
+    }
     if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
     else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
     else makeRow(parent, field, field.key, values[field.key] || '');

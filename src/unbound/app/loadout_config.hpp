@@ -1,0 +1,47 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/physics/loadout.hpp"
+
+// The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
+// `physics` dependency -- see docs/MAP.md) and physics/loadout.hpp's `Loadout`. Lives in `app`
+// because it is the first module that already depends on both.
+namespace unbound::app {
+
+/// \brief Fills the `loadouts` domain's six per-loadout `EnumField` choice lists (suit,
+///   sidearm/small/medium/large weapon) from the game's own tables (physics/suit.hpp,
+///   physics/weapon_table.hpp). Call once at startup before the schema is used (config dir
+///   seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes the same
+///   lists from the same constant tables every call.
+/// \detail Suit choices are `light`/`medium`/`heavy`. A weapon-slot's choices are `none` plus the
+///   `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case token, e.g.
+///   "disc_launcher_s", NOT `WeaponSpec::name`'s capitalized display text) of every
+///   `k_weapon_table` row whose own slot category fits that inventory slot
+///   (`weaponCategoryFitsInventoryCategory`), in table order, excluding `k_melee`, `k_arm_throw`
+///   and `k_none` (the melee slot is not a config field; `none` already covers "empty").
+void installLoadoutChoices();
+
+/// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit and
+///   weapon-slot token fields (`weaponConfigToken`) mapped through the tables (an unrecognized
+///   suit token reads as `k_light`, an unrecognized weapon token as `k_none`), the melee slot
+///   always `k_melee`, then passed through `sanitizeLoadout` so the result always satisfies
+///   `validateLoadout` even for a hand-edited or ill-fitting file.
+/// \pre `1 <= i && i <= 9`.
+[[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
+
+/// \brief Writes `loadout` (suit and weapon-slot config tokens, melee omitted) and `name` into
+///   the `i`-th loadout's fields of `config`, as the same tokens `loadoutFromConfig` reads back --
+///   so a `loadoutToConfig` followed by `loadoutFromConfig` on the same index is the identity for
+///   every `loadout` that satisfies `validateLoadout`.
+/// \pre `1 <= i && i <= 9`.
+void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout);
+
+/// \brief The `i`-th loadout's display name: its `name` field, or "Loadout `i`" when that field is
+///   empty.
+/// \pre `1 <= i && i <= 9`.
+[[nodiscard]] std::string loadoutName(GameConfig const& config, int i);
+
+}  // namespace unbound::app

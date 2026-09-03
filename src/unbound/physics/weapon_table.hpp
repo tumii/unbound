@@ -122,6 +122,64 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     return k_weapon_table[static_cast<std::size_t>(t)];
 }
 
+/// \brief `t`'s lowercase snake_case config token (`k_disc_launcher_s` -> "disc_launcher_s",
+///   `k_none` -> "none"), derived one-to-one from the `WeaponType` enumerator name. What the
+///   `loadouts` config domain's suit/weapon-slot fields store on disk and round-trip through
+///   (config/game_config_fields.hpp's `EnumField::choices`, filled by
+///   app/loadout_config.hpp's `installLoadoutChoices`) -- as opposed to `weaponSpec(t).name`,
+///   which is the capitalized text a screen or a form label shows a player.
+/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr std::string_view weaponConfigToken(WeaponType t) {
+    switch (t) {
+        case WeaponType::k_melee:
+            return "melee";
+        case WeaponType::k_pistol:
+            return "pistol";
+        case WeaponType::k_shotgun:
+            return "shotgun";
+        case WeaponType::k_thumper:
+            return "thumper";
+        case WeaponType::k_chaingun_s:
+            return "chaingun_s";
+        case WeaponType::k_chaingun_m:
+            return "chaingun_m";
+        case WeaponType::k_chaingun_l:
+            return "chaingun_l";
+        case WeaponType::k_disc_launcher_s:
+            return "disc_launcher_s";
+        case WeaponType::k_disc_launcher_m:
+            return "disc_launcher_m";
+        case WeaponType::k_disc_launcher_l:
+            return "disc_launcher_l";
+        case WeaponType::k_grenade_launcher_s:
+            return "grenade_launcher_s";
+        case WeaponType::k_grenade_launcher_m:
+            return "grenade_launcher_m";
+        case WeaponType::k_grenade_launcher_l:
+            return "grenade_launcher_l";
+        case WeaponType::k_mortar:
+            return "mortar";
+        case WeaponType::k_arm_throw:
+            return "arm_throw";
+        case WeaponType::k_none:
+            return "none";
+    }
+    return "none";
+}
+
+/// \brief The inverse of `weaponConfigToken`: the `WeaponType` whose token equals `token`, or
+///   `k_none` for any token that names no row (an unrecognized string reads as an empty slot; the
+///   literal "none" resolves the same way, since `weaponConfigToken(k_none)` is itself "none" and
+///   the row is still in `k_weapon_table`).
+/// \detail Linear scan over `k_weapon_table` (16 rows) -- what the `loadouts` config domain's read
+///   side (`app/loadout_config.hpp`'s `loadoutFromConfig`) round-trips a saved token through.
+[[nodiscard]] constexpr WeaponType weaponFromConfigToken(std::string_view token) {
+    for (WeaponSpec const& row : k_weapon_table) {
+        if (weaponConfigToken(row.type) == token) return row.type;
+    }
+    return WeaponType::k_none;
+}
+
 /// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis
 ///   (see `spawnFiredProjectile`'s `pellet_index`) -- baked as small `tan`-like fractions rather
 ///   than an angle, so pellet spawning stays trig-free.

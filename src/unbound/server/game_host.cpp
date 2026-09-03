@@ -301,11 +301,14 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     switch (type) {
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
-            // A client-supplied loadout is untrusted: fall back to the suit's own default
-            // whenever it fails validateLoadout (wrong slot for the suit, an empty melee slot,
-            // k_arm_throw in a slot, ...), so `spawn` below is always built from a legal one.
+            // A client-supplied loadout is untrusted: repair it (rather than discard it) whenever
+            // it fails validateLoadout (wrong slot for the suit, an empty melee slot, k_arm_throw
+            // in a slot, ...), so `spawn` below is always built from a legal one.
+            // sanitizeLoadout keeps every slot that already fits and only clears the ones that
+            // don't, so a benign mismatch (e.g. a stale large-slot weapon on a suit that no longer
+            // has that slot) loses just that slot instead of the whole loadout.
             if (!validateLoadout(request.loadout)) {
-                request.loadout = defaultLoadout(request.loadout.suit);
+                request.loadout = sanitizeLoadout(request.loadout);
             }
             // Remembered regardless of whether THIS request lands right now
             // (resetAgent no-ops while spectating) -- a later ladder promotion

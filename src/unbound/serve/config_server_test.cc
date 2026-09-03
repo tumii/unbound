@@ -13,16 +13,40 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --
 // the exact flow the embedded page's JS performs.
 namespace unbound {
 namespace {
+
+// The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
+// of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real
+// by app/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
+// A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
+// defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
+// sibling game_config_test.cc uses.
+bool const k_g_loadout_test_choices_installed = [] {
+    std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
+    std::vector<std::string_view> const weapon_choices = {
+        "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+    }
+    return true;
+}();
 
 // One request against 127.0.0.1:port; returns the full response (or nullopt).
 std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
@@ -269,6 +293,89 @@ TEST(ConfigServerTest, PostNamedDomainConfigRejectsCrossDomainKeyWith400) {
         auto const read_back = httpRequest(port, "GET", "/configs/input/myname");
         ASSERT_TRUE(read_back.has_value());
         EXPECT_NE(read_back->find("404"), std::string::npos);
+    });
+}
+
+// The loadouts domain's schema rows are ordinary enum fields, same shape as render_mode's -- the
+// browser form has nothing bespoke to render them.
+TEST(ConfigServerTest, SchemaListsLoadoutFieldsWithTheirInstalledChoices) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_schema");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const schema = httpRequest(port, "GET", "/schema");
+        ASSERT_TRUE(schema.has_value());
+        EXPECT_NE(schema->find(R"("key":"loadout_3_suit","section":"loadouts","kind":"enum")"),
+                  std::string::npos);
+        EXPECT_NE(schema->find(R"("choices":["light","medium","heavy"])"), std::string::npos);
+        EXPECT_NE(schema->find(R"("key":"loadout_3_large","section":"loadouts","kind":"enum")"),
+                  std::string::npos);
+        EXPECT_NE(schema->find(R"("key":"loadout_3_name","section":"loadouts","kind":"string")"),
+                  std::string::npos);
+    });
+}
+
+// The named-domain save/read/select path (already proven generically for "input" above) carries
+// real weapon-table config tokens for "loadouts" -- what the in-game screen's own Save writes and
+// what the browser panel round-trips through the same schema form.
+TEST(ConfigServerTest, LoadoutsDomainNamedConfigRoundTripsRealWeaponTokens) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_roundtrip");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body =
+            "loadout_4_name = Lobber\n"
+            "loadout_4_suit = heavy\n"
+            "loadout_4_sidearm = shotgun\n"
+            "loadout_4_medium = disc_launcher_m\n"
+            "loadout_4_large = mortar\n";
+        auto const saved = httpRequest(port, "POST", "/configs/loadouts/myset", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+
+        auto const active = httpRequest(port, "POST", "/configs/active", "loadouts = myset\n");
+        ASSERT_TRUE(active.has_value());
+        EXPECT_NE(active->find("200 OK"), std::string::npos);
+
+        GameConfig const merged = loadGameConfigFromDomains(config_dir);
+        EXPECT_EQ(merged.loadout_4_name, "Lobber");
+        EXPECT_EQ(merged.loadout_4_suit, "heavy");
+        EXPECT_EQ(merged.loadout_4_sidearm, "shotgun");
+        EXPECT_EQ(merged.loadout_4_medium, "disc_launcher_m");
+        EXPECT_EQ(merged.loadout_4_large, "mortar");
+    });
+}
+
+// An unrecognized weapon token is a soft warning, not a rejection -- config_server.hpp's own
+// contract ("else parse warnings, same response shape as /config") applies to the loadouts domain
+// exactly like every other one: the file is still written.
+TEST(ConfigServerTest, LoadoutsDomainPostWarnsOnUnknownWeaponTokenButStillSaves) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_bad_token");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/configs/loadouts/myset2",
+                                       "loadout_2_small = frobnicator\n");
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("saved"), std::string::npos);
+        EXPECT_NE(saved->find("loadout_2_small"), std::string::npos);  // the warning names the key
+
+        auto const read_back = httpRequest(port, "GET", "/configs/loadouts/myset2");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);  // written despite the warning
+    });
+}
+
+// Same cross-domain hard-error rule as PostNamedDomainConfigRejectsCrossDomainKeyWith400 above,
+// exercised for "loadouts" specifically.
+TEST(ConfigServerTest, LoadoutsDomainPostRejectsCrossDomainKeyWith400) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_cross_domain");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected =
+            httpRequest(port, "POST", "/configs/loadouts/myset3", "window_width = 999\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("400"), std::string::npos);
+        EXPECT_NE(rejected->find("window_width"), std::string::npos);
+
+        auto const read_back = httpRequest(port, "GET", "/configs/loadouts/myset3");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("404"), std::string::npos);  // nothing written
     });
 }
 
