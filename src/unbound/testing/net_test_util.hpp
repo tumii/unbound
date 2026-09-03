@@ -19,7 +19,9 @@ namespace unbound {
 
 constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
-inline GameMap makeFlatMap() {
+/// \brief A trivial flat GameMap: a single 2x2-vertex layer, 2000 mm cell
+/// size (one 2 m x 2 m cell), every height 0 mm, every normal (0, 0, 1).
+[[nodiscard]] inline GameMap makeFlatMap() {
     GameMap map;
     map.width_m = 2000.0;
     map.depth_m = 2000.0;
@@ -33,24 +35,33 @@ inline GameMap makeFlatMap() {
     return map;
 }
 
-inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,
-                             SuitType suit = SuitType::k_light) {
+/// \brief A PlayerState at position `(x_mm, 0, z_mm)` mm (`prev_position` set
+/// equal to `position`), with the given `id` and `suit`, its small inventory
+/// slot (`InventorySlot::k_small`) loaded with `WeaponType::k_chaingun_s`.
+/// \detail Every suite that fires through this fixture gets the old
+/// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
+/// below.
+[[nodiscard]] inline PlayerState makeAgent(double x_mm, double z_mm, std::uint64_t id = 0,
+                                           SuitType suit = SuitType::k_light) {
     PlayerState p;
     p.agent_id = id;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
     p.suit_type = suit;
-    // A chaingun in the small slot -- egoInput below selects it, so every suite that fires
-    // through this fixture gets the old chaingun's automatic, cooldown-gated behaviour.
     p.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
     return p;
 }
 
-// A firing, moving, jetting input pattern -- deterministic per tick index.
-// (The timestamp is overwritten with the tick-tag by GameClient::predict; it
-// only matters for tests that queue inputs directly.)
-inline PlayerInputState egoInput(int t) {
+/// \brief A firing, moving, jetting input pattern, deterministic per tick
+/// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
+/// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
+/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `desired_slot =
+/// InventorySlot::k_small`; `aim_target = (6000, 0, 1500)` mm.
+/// \detail The timestamp is overwritten with the tick-tag by
+/// `GameClient::predict`; it only matters for tests that queue inputs
+/// directly.
+[[nodiscard]] inline PlayerInputState egoInput(int t) {
     PlayerInputState in;
     in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
     in.move_right = (t / 12) % 2 == 0;
@@ -61,9 +72,13 @@ inline PlayerInputState egoInput(int t) {
     return in;
 }
 
-// A moving (non-firing) pattern for a server-driven bot the client can't
-// predict -- what snapshot correction has to fix.
-inline PlayerInputState botInput(int t) {
+/// \brief A moving, non-firing input pattern, deterministic per tick index
+/// `t`: `timestamp = t * k_test_tick_ns`; `move_left` true while `(t / 8) %
+/// 2 == 0` (toggles every 8 ticks); `jet_held` true while `t % 2 == 0`; every
+/// other field default (in particular `fire_held` false).
+/// \detail For a server-driven bot the client can't predict -- what snapshot
+/// correction has to fix.
+[[nodiscard]] inline PlayerInputState botInput(int t) {
     PlayerInputState in;
     in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
     in.move_left = (t / 8) % 2 == 0;
@@ -71,17 +86,24 @@ inline PlayerInputState botInput(int t) {
     return in;
 }
 
-inline bool hasAgent(WorldState const& w, std::uint64_t id) {
+/// \brief True iff some agent in `w.agents` has `agent_id == id`.
+[[nodiscard]] inline bool hasAgent(WorldState const& w, std::uint64_t id) {
     for (PlayerState const& a : w.agents) {
         if (a.agent_id == id) return true;
     }
     return false;
 }
 
-// Compact, comparison-friendly digest of the dynamic world state -- equal
-// signatures mean "the same world" at the netcode's fidelity (ids, kinematics,
-// health, projectiles).
-inline std::vector<std::int64_t> worldSignature(WorldState const& w) {
+/// \brief A compact, comparison-friendly digest of `w`'s dynamic state:
+/// `w.tick` in nanoseconds, the agent count, then per agent (in `w.agents`
+/// order) `agent_id`, `position.x`/`position.z` in mm, `velocity.x`/
+/// `velocity.z` in mm/s, `armor`, `shield`; then the projectile count, then
+/// per projectile (in `w.projectiles` order) `id`, `position.x`/
+/// `position.z` in mm.
+/// \detail Equal signatures mean "the same world" at the netcode's fidelity
+/// (ids, kinematics, health, projectiles) -- built for bit-equality
+/// assertions between a predicted and an authoritative world.
+[[nodiscard]] inline std::vector<std::int64_t> worldSignature(WorldState const& w) {
     std::vector<std::int64_t> sig;
     sig.push_back(toNanos(w.tick));
     sig.push_back(static_cast<std::int64_t>(w.agents.size()));

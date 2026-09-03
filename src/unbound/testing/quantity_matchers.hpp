@@ -21,9 +21,13 @@
 
 namespace unbound::testing {
 
+/// \brief GoogleTest predicate-formatter backing `EXPECT_QUANTITY_EQ`: passes
+/// iff `a == b`; on failure, formats both `a` and `b` (with their units, via
+/// `MP_UNITS_STD_FMT::format`) into the assertion message alongside their
+/// source expressions.
 template <typename A, typename B>
-::testing::AssertionResult quantityEq(char const* a_expr, char const* b_expr, A const& a,
-                                      B const& b) {
+[[nodiscard]] ::testing::AssertionResult quantityEq(char const* a_expr, char const* b_expr,
+                                                    A const& a, B const& b) {
     if (a == b) {
         return ::testing::AssertionSuccess();
     }
@@ -32,10 +36,14 @@ template <typename A, typename B>
            << MP_UNITS_STD_FMT::format("{}", b) << ")";
 }
 
+/// \brief GoogleTest predicate-formatter backing `EXPECT_QUANTITY_NEAR`:
+/// passes iff `|a - b| <= tolerance`; on failure, formats `a`, `b`, their
+/// difference, and `tolerance` (with units, via `MP_UNITS_STD_FMT::format`)
+/// into the assertion message alongside their source expressions.
 template <typename A, typename B, typename Tol>
-::testing::AssertionResult quantityNear(char const* a_expr, char const* b_expr,
-                                        char const* tol_expr, A const& a, B const& b,
-                                        Tol const& tolerance) {
+[[nodiscard]] ::testing::AssertionResult quantityNear(char const* a_expr, char const* b_expr,
+                                                      char const* tol_expr, A const& a, B const& b,
+                                                      Tol const& tolerance) {
     auto const difference = mp_units::abs(a - b);
     if (difference <= tolerance) {
         return ::testing::AssertionSuccess();
