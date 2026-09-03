@@ -634,24 +634,30 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
 
 // The rising-edge decision itself now lives in the key mapper
 // (input/keymap.hpp); step() only consumes the resulting fire_pressed edge,
-// so re-pressing it (fire_pressed true again after a false tick) fires
-// again.
+// so re-pressing it (fire_pressed true again after its cooldown clears)
+// fires again. Through the sidearm slot -- slot 0 (melee) no longer fires a
+// projectile on fire_pressed, it commits a swing instead (PLAN-melee-slot),
+// so this waits out the pistol's own (non-zero) cooldown between presses.
 TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
     pressed_input.fire_pressed = true;
-    pressed_input.desired_slot = 0;
+    pressed_input.desired_slot = state.current_slot;
     state = step(state, pressed_input, map, LightSuit{});
     ASSERT_TRUE(state.fire_requested_this_tick);
 
     PlayerInputState held_input = pressed_input;
     held_input.fire_pressed = false;
-    state = step(state, held_input, map, LightSuit{});
-    ASSERT_FALSE(state.fire_requested_this_tick);
+    for (int i = 0; i < 20; ++i) {
+        state = step(state, held_input, map, LightSuit{});
+        ASSERT_FALSE(state.fire_requested_this_tick);
+    }
 
     state = step(state, pressed_input, map, LightSuit{});
     EXPECT_TRUE(state.fire_requested_this_tick);

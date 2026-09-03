@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -199,6 +200,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 // attribution stats. 0 for a non-positive or fully-wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
+/// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
+/// updates
+///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
+///   gate-above-zero rule as `applyDamage`). Returns the hitpoints actually removed. 0 for a
+///   non-positive `damage` or an already-empty armor.
+std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
+
 // The friendly-fire rule, consulted by every damage site so a predicting
 // client and the server agree on whether a shot hurts. Damage between two
 // agents on the same NUMBERED team is suppressed unless the session enables
@@ -234,6 +242,24 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 // resolveProjectileCollisions). No self-pairing (i < j), so an agent never
 // collides with itself.
 void resolveAgentCollisions(std::vector<PlayerState>* agents);
+
+/// \brief Resolves this tick's melee swings against every other agent.
+/// \pre `agents` non-null; every attacker's `melee_swing_yaw` was already set by this tick's
+///   step().
+/// \detail For each agent `a` in `*agents` (vector order) with `melee_requested_this_tick`, reads
+///   `meleeSpec` of the weapon in `a`'s own melee inventory slot and, for every OTHER agent `t` in
+///   `*agents` (vector order, `t != a`), tests: the horizontal distance between their capsule
+///   centres is at most `spec.range_mm + t`'s capsule radius; the vertical distance between those
+///   centres is at most half of `a`'s capsule height plus half of `t`'s; the horizontal direction
+///   from `a` to `t`, dotted against the unit heading `a.melee_swing_yaw` decodes to, is at least
+///   `spec.half_angle_cos`; and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. Every
+///   `t` that passes all four takes `applyArmorDamage(t, spec.armor_damage, now)`, a velocity
+///   impulse of `spec.knockback` along that same heading, and one `DamageEvent{a.agent_id,
+///   t.agent_id, removed}` appended to `*damage_out` (skipped when `damage_out` is null, mirroring
+///   `resolveProjectileCollisions`). An agent is never tested against itself. Pure over its
+///   arguments; deterministic order (attackers, then targets, both in vector order).
+void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 /// \brief The arm's next (charge, cooldown, launch) triple, returned by stepArm.
 struct ArmTick {

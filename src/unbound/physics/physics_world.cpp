@@ -9,6 +9,7 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -303,6 +304,14 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
     return shield_absorbed + (armor_before - state.armor);
 }
 
+std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
+    if (damage <= 0) return 0;
+    std::int32_t const armor_before = state.armor;
+    state.armor = std::max(0, state.armor - damage);
+    state.last_damage = now;
+    return armor_before - state.armor;
+}
+
 void resolveAgentCollisions(std::vector<PlayerState>* agents) {
     std::size_t const n = agents->size();
     for (std::size_t i = 0; i < n; ++i) {
@@ -354,6 +363,51 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
                                  k_impact_bounce_fraction);
             a.velocity = toExactSpeedVec(velocity_a);
             b.velocity = toExactSpeedVec(velocity_b);
+        }
+    }
+}
+
+void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+    std::size_t const count = agents->size();
+    std::vector<Capsule> volumes(count);
+    std::vector<Vec3<Length>> centers(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        PlayerState const& agent = (*agents)[i];
+        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        volumes[i] = volume;
+        centers[i] =
+            toLengthVec(agent.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+    }
+
+    for (std::size_t a = 0; a < count; ++a) {
+        PlayerState const& attacker = (*agents)[a];
+        if (!attacker.melee_requested_this_tick) continue;
+        MeleeSpec const& spec =
+            meleeSpec(attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+        double const heading = yawFromQuantum(attacker.melee_swing_yaw);
+        Vec3<double> const swing_dir{std::cos(heading), std::sin(heading), 0.0};
+        std::uint64_t const attacker_id = attacker.agent_id;
+        std::uint8_t const attacker_team = attacker.team_id;
+
+        for (std::size_t t = 0; t < count; ++t) {
+            if (t == a) continue;
+            Vec3<Length> const delta = centers[t] - centers[a];
+            Length const horizontal = magnitude(Vec3<Length>{delta.x, delta.y, 0.0 * mm});
+            if (horizontal > spec.range_mm + volumes[t].radiusMm()) continue;
+            Length const abs_dz = delta.z < 0.0 * mm ? -delta.z : delta.z;
+            if (abs_dz > (volumes[a].heightMm() + volumes[t].heightMm()) * 0.5) continue;
+            Vec3<double> const dir_2d = normalized(Vec3<Length>{delta.x, delta.y, 0.0 * mm});
+            if (dot(dir_2d, swing_dir) < spec.half_angle_cos) continue;
+
+            PlayerState& target = (*agents)[t];
+            if (!damageLands(attacker_id, attacker_team, target, friendly_fire)) continue;
+            std::int32_t const removed = applyArmorDamage(target, spec.armor_damage, now);
+            Vec3<Speed> const target_velocity{target.velocity};
+            target.velocity = toExactSpeedVec(target_velocity + swing_dir * spec.knockback);
+            if (damage_out != nullptr) {
+                damage_out->push_back(DamageEvent{attacker_id, target.agent_id, removed});
+            }
         }
     }
 }
@@ -1136,6 +1190,32 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         new_current_slot = input.desired_slot;
     }
 
+    NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
+
+    // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
+    // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
+    // (world_step.cpp) resolves its arc against the other agents on the tick it commits. No energy
+    // cost (the `prev.energy >= 0` clause documents that melee never checks energy, not a real
+    // gate). While the swing is out (including the commit tick) it locks the hand weapon's fire
+    // rule and the arm's launch below.
+    MeleeSpec const& melee_spec =
+        meleeSpec(prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    NanosecondI64 const decayed_melee_cooldown =
+        std::max<NanosecondI64>(0 * ns, prev.melee_cooldown_remaining - tick_dt);
+    NanosecondI64 const decayed_melee_swing =
+        std::max<NanosecondI64>(0 * ns, prev.melee_swing_remaining_ns - tick_dt);
+    bool const melee_wants_to_swing =
+        input.melee_pressed ||
+        (input.fire_pressed &&
+         new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
+    bool const melee_commits =
+        melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns && prev.energy >= 0;
+    NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
+    NanosecondI64 const new_melee_cooldown =
+        melee_commits ? melee_spec.cooldown : decayed_melee_cooldown;
+    std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee_swing_yaw;
+    bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
+
     // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
     // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
     // not wall-clock), so recovery is identical at any render frame rate; harmless to keep
@@ -1152,11 +1232,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // every tick fire_held is true, cooldown permitting) or semi-auto (only fires on fire_held's
     // rising edge, mirroring the jump/jet rising-edge pattern above -- holding the mouse down on a
     // single-shot weapon doesn't auto-repeat). Resets that slot's own cooldown entry immediately
-    // so the next tick's decay starts from a full cooldown, not zero.
+    // so the next tick's decay starts from a full cooldown, not zero. Locked out entirely while a
+    // melee swing is out -- a fire_pressed spent committing (or arriving during) that swing is
+    // lost, not queued, same as firing on cooldown today.
     WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
-    bool const fire_requested = (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
+    bool const fire_requested = !melee_locks_other_weapons &&
+                                (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
                                 new_cooldowns[new_current_slot] <= 0 * ns;
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
@@ -1166,11 +1249,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // The arm: an independent second launcher (PLAN-arm-weapon) -- spins up on
     // a throw_held press and launches on release once fully charged, per
     // stepArm, so a hand weapon fired via the block above never pauses while
-    // the arm charges/throws.
-    NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
-    ArmTick const arm_tick =
-        stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held, k_arm_spinup_ns,
-                weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
+    // the arm charges/throws. While a melee swing is out, `held` is forced true regardless of
+    // input.throw_held: the charge keeps counting but cannot release, so a release mid-swing
+    // launches on the first tick after instead.
+    ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining,
+                                     melee_locks_other_weapons || input.throw_held, k_arm_spinup_ns,
+                                     weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1208,6 +1292,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.arm_item = prev.arm_item;
     out.throw_requested_this_tick = arm_tick.launch;
     out.attach_refused = attach_refused;
+    out.melee_swing_remaining_ns = new_melee_swing;
+    out.melee_cooldown_remaining = new_melee_cooldown;
+    out.melee_swing_yaw = new_melee_swing_yaw;
+    out.melee_requested_this_tick = melee_commits;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     out.debug.movement_accel = toVec3d(movement_accel);
     out.debug.air_drag_accel = toVec3d(air_drag_accel);

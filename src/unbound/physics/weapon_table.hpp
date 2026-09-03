@@ -46,7 +46,9 @@ inline constexpr std::size_t k_weapon_type_count = 16;
 ///   data read by index. `damage_percent` scales the projectile's yield (both the direct-hit
 ///   damage and, for an exploding kind, the splash) relative to the kind's own numbers -- 100 is
 ///   unscaled. `pellets` is the number of projectiles one fire request spawns (1 for every row but
-///   the shotgun's 6).
+///   the shotgun's 6) -- `pellets == 0` marks a row that never spawns a projectile at all: `k_none`
+///   (an empty slot) and `k_melee` (a swing, resolved by `resolveMeleeHits`/`melee_table.hpp`
+///   instead of a projectile).
 struct WeaponSpec {
     WeaponType type = WeaponType::k_none;
     std::string_view name;
@@ -65,9 +67,11 @@ struct WeaponSpec {
 // `WeaponType`'s own order, one per enumerator, so `weaponSpec` can index straight into this
 // array.
 inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
-    // melee: as today -- unlimited cooldown, fires a TestBall at 130 m/s.
-    {WeaponType::k_melee, "Melee", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns,
-     130'000.0, false, 100, 1},
+    // melee: never spawns a projectile (pellets 0) -- resolveMeleeHits (physics_world.hpp) and
+    // melee_table.hpp's k_melee_table own its actual reach/damage/timing. kind/fire_cooldown/
+    // launch_speed/automatic are unused leftovers of this row's shape, kept at neutral values.
+    {WeaponType::k_melee, "Melee", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
+     false, 100, 0},
     // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage.
     {WeaponType::k_pistol, "Pistol", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
      150'000'000 * ns, 833'333.33, false, 60, 1},
