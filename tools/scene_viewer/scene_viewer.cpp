@@ -9,6 +9,7 @@
 #include <exception>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -40,6 +41,7 @@ namespace {
 using unbound::tools::SceneAction;
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneScript;
+using unbound::tools::SceneSpawn;
 
 constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // How far past the ego the synthesized aim_target sits -- only its DIRECTION
@@ -78,6 +80,24 @@ constexpr double k_aim_distance_mm = 10'000.0;
     return unbound::app::loadoutFromConfig(config, script.loadout_index);
 }
 
+// `--spawn`'s own height override, applied on top of `makeSpawnState`'s
+// result (never touching `makeSpawnState` itself): `k_air` leaves its 10 m-
+// above-ground spawn untouched (falling from there, today's default until
+// this option existed); `k_ground` drops `state`'s z to the surface directly
+// under the origin (`world::spawnSurfaceHeight`, the same surface
+// `makeSpawnState` itself samples), so the agent already stands on it at
+// tick 0 instead of ~1.4 s into falling -- ground-gated effects and near-
+// ground shots are then live from the first tick.
+[[nodiscard]] unbound::PlayerState placeSpawnHeight(unbound::GameMap const& map,
+                                                    SceneScript const& script,
+                                                    unbound::PlayerState state) {
+    if (script.spawn == SceneSpawn::k_air) return state;
+    unbound::MilliMeterF64 const surface = unbound::spawnSurfaceHeight(
+        map, unbound::milliMetersF64(0.0), unbound::milliMetersF64(0.0));
+    state.position.z = unbound::exactLengthFromMm(std::llround(unbound::toMillimetersF64(surface)));
+    return state;
+}
+
 // The PlayerInputState::aim_target the sim needs to derive a fire direction:
 // any point `k_aim_distance_mm` out from the ego's own feet, along the
 // scripted look ray (`view_yaw`/`view_pitch`, already resolved by
@@ -100,37 +120,47 @@ constexpr double k_aim_distance_mm = 10'000.0;
         unbound::exactLengthFromMm(std::llround(fz + dz * k_aim_distance_mm))};
 }
 
-// How `--camera` maps to the abstract Renderer's own camera state:
-// front/side/back/top all render through ViewMode::k_third at a SCRIPT-FIXED
-// yaw/pitch (ignoring any scripted `look` actions), matching the plan's "the
-// third-person camera math with a fixed yaw" -- `top` is the steepest pitch
-// the game's own mouselook ever allows (`k_third_pitch_limit`), since the
-// third-person camera's position offset is horizontal-only, so a literal
-// straight-down pitch would look past the agent entirely. first/third
-// instead read the yaw/pitch the script's own `look` actions resolved to,
-// tick by tick -- "the app's own cameras".
+// How `--camera` maps to the abstract Renderer's own camera state.
+// front/side/back/top all render through ViewMode::k_third with the agent's
+// own aim direction held at a SCRIPT-FIXED yaw/pitch (`fixed_yaw`/
+// `fixed_pitch`, ignoring any scripted `look` actions) -- but the third-
+// person camera itself orbits around that fixed pose at `camera_yaw`
+// instead of following it, since FrameScene::look_heading_yaw alone would
+// otherwise drive the camera position AND the held-item aim direction
+// together, so every fixed yaw produced the same camera-relative framing
+// (see ISSUES.md "scene_viewer: what the first pictures showed" (h)).
+// `camera_yaw` values are chosen relative to `fixed_yaw`'s 0: front looks
+// along it (0), side orbits a quarter turn (a true profile) and back a half
+// turn (the far side from front). `top` is the steepest pitch the game's own
+// mouselook ever allows (`k_third_pitch_limit`), since the third-person
+// camera's position offset is horizontal-only, so a literal straight-down
+// pitch would look past the agent entirely. first/third instead read the
+// yaw/pitch the script's own `look` actions resolved to, tick by tick --
+// "the app's own cameras" -- and never set `camera_yaw` (nullopt keeps the
+// camera following that same scripted look, exactly like the real game).
 struct CameraPlan {
     unbound::ViewMode view_mode = unbound::ViewMode::k_third;
     bool scripted_look = false;
     double fixed_yaw = 0.0;
     double fixed_pitch = 0.0;
+    std::optional<double> camera_yaw;
 };
 
 [[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
     switch (camera) {
         case SceneCamera::k_front:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0};
+            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0};
         case SceneCamera::k_back:
-            return CameraPlan{unbound::ViewMode::k_third, false, std::numbers::pi, 0.0};
+            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, std::numbers::pi};
         case SceneCamera::k_side:
-            return CameraPlan{unbound::ViewMode::k_third, false, std::numbers::pi / 2.0, 0.0};
+            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, std::numbers::pi / 2.0};
         case SceneCamera::k_top:
             return CameraPlan{unbound::ViewMode::k_third, false, 0.0,
-                              -unbound::render::k_third_pitch_limit};
+                              -unbound::render::k_third_pitch_limit, 0.0};
         case SceneCamera::k_first:
-            return CameraPlan{unbound::ViewMode::k_first, true, 0.0, 0.0};
+            return CameraPlan{unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt};
         case SceneCamera::k_third:
-            return CameraPlan{unbound::ViewMode::k_third, true, 0.0, 0.0};
+            return CameraPlan{unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt};
     }
     return CameraPlan{};
 }
@@ -158,7 +188,8 @@ int main(int argc, char** argv) {
     }
 
     unbound::Loadout const loadout = resolveLoadout(script);
-    unbound::PlayerState const initial_state = unbound::makeSpawnState(map, 0.0, 0.0, loadout);
+    unbound::PlayerState const initial_state =
+        placeSpawnHeight(map, script, unbound::makeSpawnState(map, 0.0, 0.0, loadout));
 
     unbound::WorldState world;
     world.tick = unbound::tickFromNanos(0);
@@ -235,6 +266,10 @@ int main(int argc, char** argv) {
         scene_input.view_mode = camera_plan.view_mode;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
+        scene_input.third_person_camera_yaw =
+            camera_plan.scripted_look ? std::nullopt
+                                      : std::optional<double>(camera_plan.fixed_yaw +
+                                                              camera_plan.camera_yaw.value_or(0.0));
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) scene_input.ego = world.agents.front();
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
@@ -249,6 +284,7 @@ int main(int argc, char** argv) {
         unbound::HudState hud;
         hud.has_player_state = false;
         hud.app_mode = unbound::AppMode::k_playing;
+        hud.show_debug_panel = script.debug_panel;
 
         renderer->requestScreenshot();
         renderer->beginFrame();
