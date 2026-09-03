@@ -175,7 +175,14 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "scene_viewer: SDL_Init failed: %s\n", SDL_GetError());
         return 3;
     }
-    SDL_Window* window = SDL_CreateWindow("scene_viewer", script.width, script.height, 0);
+    // SDL_WINDOW_HIDDEN: the viewer never shows a window (it renders to
+    // `.bmp` through GpuContext's offscreen screenshot path), and asking SDL
+    // to show one hangs forever under XWayland with the hermetic x11-only
+    // SDL build -- X11_ShowWindow blocks in xcb_wait_for_event for a
+    // MapNotify the compositor never sends for this window. See ISSUES.md
+    // "scene_viewer hangs in SDL_CreateWindow on the developer's box".
+    SDL_Window* window =
+        SDL_CreateWindow("scene_viewer", script.width, script.height, SDL_WINDOW_HIDDEN);
     if (window == nullptr) {
         std::fprintf(stderr, "scene_viewer: SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
