@@ -52,11 +52,13 @@ TEST(JoinPromptTest, WatchingShowsTheSpectatingForm) {
 
 // The keys quoted are the picker's own, never a second list: the team step
 // follows the mode's shape (F1-F4 with teams, F1 alone without), the loadout
-// step the suit keys, the spawn step the confirm key.
+// step the nine loadout keys, the spawn step the confirm key.
 TEST(JoinPromptTest, KeyHintsComeFromTheOneKeyList) {
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_team, true).keys, k_team_keys_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_team, false).keys, k_play_key_hint);
-    EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).keys, k_suit_keys_hint);
+    EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).keys, k_loadout_keys_hint);
+    EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).aside_keys,
+                 k_loadout_screen_key_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_spawn, true).keys, k_spawn_confirm_key_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_watching, false).keys, k_play_key_hint);
 
@@ -79,11 +81,13 @@ TEST(JoinPromptTest, TeamStepNamesF5AutoJoinOnlyInTeamModes) {
         std::string::npos);
 }
 
-// Only the team step offers a second way out (spectate); the later steps do
-// not, so the draw site's optional line stays empty there.
-TEST(JoinPromptTest, OnlyTheTeamStepOffersSpectate) {
+// The team step offers a second way out (spectate) and the loadout step offers the full editor
+// (N); the spawn step and the resting/watching prompt offer neither, so the draw site's optional
+// line stays empty there.
+TEST(JoinPromptTest, OnlyTeamAndLoadoutStepsOfferAnAside) {
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_team, true).aside_keys, k_spectate_key_hint);
-    EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).aside_keys, "");
+    EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_loadout, true).aside_keys,
+                 k_loadout_screen_key_hint);
     EXPECT_STREQ(joinPromptFor(JoinStage::k_pick_spawn, true).aside_keys, "");
     EXPECT_STREQ(joinPromptFor(JoinStage::k_watching, true).aside_keys, "");
 }

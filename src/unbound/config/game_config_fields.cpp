@@ -168,6 +168,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bind_open_menu", ConfigSection::k_input, BindingField{&GameConfig::bind_open_menu}},
         {"bind_respawn", ConfigSection::k_input, BindingField{&GameConfig::bind_respawn}},
         {"bind_map", ConfigSection::k_input, BindingField{&GameConfig::bind_map}},
+        {"bind_loadout_screen", ConfigSection::k_input,
+         BindingField{&GameConfig::bind_loadout_screen}},
         {"bind_chat", ConfigSection::k_input, BindingField{&GameConfig::bind_chat}},
         {"bind_chat_team", ConfigSection::k_input, BindingField{&GameConfig::bind_chat_team}},
         {"bind_screenshot", ConfigSection::k_input, BindingField{&GameConfig::bind_screenshot}},

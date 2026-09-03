@@ -210,4 +210,19 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr std::int32_t k_armor_max = 3500;                // CSV armor [hitpoints]
 };
 
+/// \brief The display name of `suit`, read from the concrete suit class's own `name()` -- the one
+///   source of truth for suit text (the loadout screen, the map-screen loadout panel and any other
+///   runtime `SuitType` dispatch read this rather than duplicating the string).
+[[nodiscard]] constexpr std::string_view suitDisplayName(SuitType suit) {
+    switch (suit) {
+        case SuitType::k_light:
+            return LightSuit::name();
+        case SuitType::k_medium:
+            return MediumSuit::name();
+        case SuitType::k_heavy:
+            return HeavySuit::name();
+    }
+    return LightSuit::name();
+}
+
 }  // namespace unbound

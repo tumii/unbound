@@ -119,7 +119,7 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                 std::string_view const pending_suit_name =
                     nameForSuitType(hud_state.pending_suit_type);
                 ImGui::TextColored(
-                    ImVec4(1, 1, 0, 1), "Press 1/2/3 for Light/Medium/Heavy suit (current: %.*s)",
+                    ImVec4(1, 1, 0, 1), "Press 1-9 for a loadout, N to edit (current suit: %.*s)",
                     static_cast<int>(pending_suit_name.size()), pending_suit_name.data());
             }
             ImGui::EndTabItem();
