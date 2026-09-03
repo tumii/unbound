@@ -27,17 +27,27 @@ SDL_MouseButtonFlags mouseMaskForName(std::string const& name) {
     return 0;
 }
 
+std::uint8_t wheelMaskForName(std::string const& name) {
+    if (name == "Mouse Wheel Up") return unbound::k_wheel_up_bit;
+    if (name == "Mouse Wheel Down") return unbound::k_wheel_down_bit;
+    return 0;
+}
+
 void resolveAction(unbound::GameConfig::Binding const& binding,
                    unbound::InputBindings::Action* out) {
     out->keys[0] = SDL_SCANCODE_UNKNOWN;
     out->keys[1] = SDL_SCANCODE_UNKNOWN;
     out->mouse_mask = 0;
+    out->wheel_mask = 0;
     int key_slot = 0;
     for (std::string const* name : {&binding.primary, &binding.secondary}) {
         if (name->empty()) continue;
-        SDL_MouseButtonFlags const mask = mouseMaskForName(*name);
-        if (mask != 0) {
-            out->mouse_mask |= mask;
+        SDL_MouseButtonFlags const mouse_mask = mouseMaskForName(*name);
+        std::uint8_t const wheel_mask = wheelMaskForName(*name);
+        if (mouse_mask != 0) {
+            out->mouse_mask |= mouse_mask;
+        } else if (wheel_mask != 0) {
+            out->wheel_mask |= wheel_mask;
         } else {
             out->keys[key_slot++] = resolveScancode(*name);
         }

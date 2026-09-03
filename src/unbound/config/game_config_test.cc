@@ -86,7 +86,9 @@ TEST(GameConfigTest, SerializedDefaultsParseBackIdentically) {
     EXPECT_EQ(round.bind_toggle_view.secondary, defaults.bind_toggle_view.secondary);
     EXPECT_EQ(round.bind_toggle_slice_view.primary, defaults.bind_toggle_slice_view.primary);
     EXPECT_EQ(round.bind_toggle_slice_view.secondary, defaults.bind_toggle_slice_view.secondary);
-    EXPECT_EQ(round.bind_weapon_5.secondary, defaults.bind_weapon_5.secondary);
+    EXPECT_EQ(round.bind_weapon_slot_4.secondary, defaults.bind_weapon_slot_4.secondary);
+    EXPECT_EQ(round.bind_weapon_next.primary, defaults.bind_weapon_next.primary);
+    EXPECT_EQ(round.bind_weapon_prev.primary, defaults.bind_weapon_prev.primary);
 }
 
 TEST(GameConfigTest, OverridesParse) {
@@ -219,6 +221,78 @@ TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     EXPECT_EQ(config.bind_toggle_slice_view.primary, "B");
     EXPECT_EQ(config.bind_toggle_slice_view.secondary, "Keypad 6");
     EXPECT_TRUE(warnings.empty());
+}
+
+// -- Weapon slot bindings (PLAN-housekeep-config-files) ------------------
+
+// Acceptance criteria: GameConfig{} defaults -- slot_1..4 = 1/Delete,
+// 2/End, 3/PageDown, 4/Insert; melee and arm unbound; next = Mouse Wheel
+// Down; prev = Mouse Wheel Up.
+TEST(GameConfigTest, WeaponSlotBindingsDefaultPerDesign) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.bind_weapon_slot_1.primary, "1");
+    EXPECT_EQ(defaults.bind_weapon_slot_1.secondary, "Delete");
+    EXPECT_EQ(defaults.bind_weapon_slot_2.primary, "2");
+    EXPECT_EQ(defaults.bind_weapon_slot_2.secondary, "End");
+    EXPECT_EQ(defaults.bind_weapon_slot_3.primary, "3");
+    EXPECT_EQ(defaults.bind_weapon_slot_3.secondary, "PageDown");
+    EXPECT_EQ(defaults.bind_weapon_slot_4.primary, "4");
+    EXPECT_EQ(defaults.bind_weapon_slot_4.secondary, "Insert");
+    EXPECT_TRUE(defaults.bind_weapon_slot_melee.primary.empty());
+    EXPECT_TRUE(defaults.bind_weapon_slot_melee.secondary.empty());
+    EXPECT_TRUE(defaults.bind_weapon_slot_arm.primary.empty());
+    EXPECT_TRUE(defaults.bind_weapon_slot_arm.secondary.empty());
+    EXPECT_EQ(defaults.bind_weapon_next.primary, "Mouse Wheel Down");
+    EXPECT_TRUE(defaults.bind_weapon_next.secondary.empty());
+    EXPECT_EQ(defaults.bind_weapon_prev.primary, "Mouse Wheel Up");
+    EXPECT_TRUE(defaults.bind_weapon_prev.secondary.empty());
+}
+
+TEST(GameConfigTest, WeaponSlotBindingsParseOverrides) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig(
+        "bind_weapon_slot_1 = F1\n"
+        "bind_weapon_slot_melee = Keypad 5\n"
+        "bind_weapon_next = Mouse Wheel Up\n",
+        &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(config.bind_weapon_slot_1.primary, "F1");
+    EXPECT_EQ(config.bind_weapon_slot_melee.primary, "Keypad 5");
+    EXPECT_EQ(config.bind_weapon_next.primary, "Mouse Wheel Up");
+}
+
+// Acceptance criteria: fieldDescriptors() has rows bind_weapon_slot_1..4,
+// bind_weapon_slot_melee, bind_weapon_slot_arm and no bind_weapon_1..5.
+TEST(GameConfigTest, DescriptorTableHasRenamedWeaponSlotKeysNotTheOldOnes) {
+    auto const& descriptors = fieldDescriptors();
+    auto const has_key = [&](std::string_view key) {
+        return std::any_of(descriptors.begin(), descriptors.end(),
+                           [&](FieldDescriptor const& f) { return f.key == key; });
+    };
+    for (std::string_view key :
+         {"bind_weapon_slot_1", "bind_weapon_slot_2", "bind_weapon_slot_3", "bind_weapon_slot_4",
+          "bind_weapon_slot_melee", "bind_weapon_slot_arm"}) {
+        EXPECT_TRUE(has_key(key)) << key << " missing from fieldDescriptors()";
+    }
+    for (std::string_view key :
+         {"bind_weapon_1", "bind_weapon_2", "bind_weapon_3", "bind_weapon_4", "bind_weapon_5"}) {
+        EXPECT_FALSE(has_key(key)) << key << " should no longer be a descriptor";
+    }
+}
+
+// Acceptance criteria: "parsing a line bind_weapon_1 = 1 yields the
+// unknown-key warning" -- the pre-rename key is just another unknown key now,
+// a soft warning that leaves the (renamed) field at its default, never a hard
+// error and never silently adopted by a same-named field that no longer
+// exists.
+TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
+    GameConfig const defaults;
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("bind_weapon_1 = 1\n", &warnings);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("bind_weapon_1"), std::string::npos);
+    EXPECT_EQ(config.bind_weapon_slot_1.primary, defaults.bind_weapon_slot_1.primary);
+    EXPECT_EQ(config.bind_weapon_slot_1.secondary, defaults.bind_weapon_slot_1.secondary);
 }
 
 TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
@@ -580,11 +654,11 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     custom.bind_jet = {"Mouse Left", ""};
     custom.bind_toggle_view = {"V", ""};
     custom.bind_toggle_slice_view = {"B", ""};
-    custom.bind_weapon_1 = {"F1", ""};
-    custom.bind_weapon_2 = {"F2", ""};
-    custom.bind_weapon_3 = {"F3", ""};
-    custom.bind_weapon_4 = {"F4", ""};
-    custom.bind_weapon_5 = {"F5", ""};
+    custom.bind_weapon_slot_1 = {"F1", ""};
+    custom.bind_weapon_slot_2 = {"F2", ""};
+    custom.bind_weapon_slot_3 = {"F3", ""};
+    custom.bind_weapon_slot_4 = {"F4", ""};
+    custom.bind_weapon_slot_melee = {"F5", ""};
 
     {
         std::ofstream file(legacy, std::ios::trunc);
