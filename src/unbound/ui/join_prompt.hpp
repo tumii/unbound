@@ -14,32 +14,38 @@ namespace unbound::ui {
 // The keys the funnel answers to (KEYS.md's "map/spawn screen" block), named
 // once: the picker panel's own labels and this prompt both read them, so the
 // two can never advertise different keys.
+/// The team-pick keys, named on the team step's prompt.
 inline constexpr char const* k_team_keys_hint = "F1-F4";
+/// The team-pick key in a teamless mode's prompt (only F1 is meaningful there).
 inline constexpr char const* k_play_key_hint = "F1";
+/// The spectate key, named on the team step's prompt.
 inline constexpr char const* k_spectate_key_hint = "F8";
 /// \brief The loadout step's own keys: pick one of the nine named loadouts.
 inline constexpr char const* k_loadout_keys_hint = "1-9";
 /// \brief Opens the full loadout editor (app/loadout_screen.hpp), named on the loadout step's
 ///   prompt as the second (aside) offer.
 inline constexpr char const* k_loadout_screen_key_hint = "N";
+/// The spawn-confirm key, named on the spawn step's prompt.
 inline constexpr char const* k_spawn_confirm_key_hint = "Enter";
 /// \brief The auto-join key (F5 / the Auto button), named on the team step's prompt.
 inline constexpr char const* k_auto_team_key_hint = "F5";
 
-// How loud the prompt reads: an unfinished step demands action, spectating is a
-// legitimate resting state. The colour per tone lives with the other shared
-// visuals (render/visuals.hpp) and is resolved at the draw site.
+/// \brief How loud the prompt reads: an unfinished step demands action,
+///   spectating is a legitimate resting state.
+/// \detail The colour per tone lives with the other shared visuals
+///   (render/visuals.hpp) and is resolved at the draw site.
 enum class JoinPromptTone : std::uint8_t {
-    k_step,     // the funnel is waiting on the player
-    k_resting,  // parked by choice -- nothing is owed
+    k_step,     ///< the funnel is waiting on the player
+    k_resting,  ///< parked by choice -- nothing is owed
 };
 
-// How many ordered steps the funnel has, for the "step N of M" line.
+/// How many ordered steps the funnel has, for the "step N of M" line.
 inline constexpr std::uint8_t k_join_prompt_step_count = 3;
 
-// One resolved prompt. `keys` is the key list that satisfies the step and
-// `action` the plain-language alternative; `aside_keys`/`aside_action` are the
-// optional second offer (empty `aside_keys` = none).
+/// \brief One resolved prompt.
+/// \detail `keys` is the key list that satisfies the step and `action` the
+///   plain-language alternative; `aside_keys`/`aside_action` are the optional
+///   second offer (empty `aside_keys` = none).
 struct JoinPrompt {
     bool show = false;
     std::uint8_t step = 0;  // 1-based place in the funnel, 0 = not a step
@@ -51,16 +57,18 @@ struct JoinPrompt {
     JoinPromptTone tone = JoinPromptTone::k_step;
 };
 
-// What the picker says when it REFUSES a spawn pick: the map declares zones for
-// this player's team and the point clicked is not in one, so no pick is placed
-// at all (server/spawn_select.hpp's spawnPickAllowed is the rule). Worded once,
-// here, because it is the prompt surface the funnel already owns.
+/// \brief What the picker says when it REFUSES a spawn pick: the map declares
+///   zones for this player's team and the point clicked is not in one, so no pick
+///   is placed at all (server/spawn_select.hpp's spawnPickAllowed is the rule).
+/// \detail Worded once, here, because it is the prompt surface the funnel already
+///   owns.
 inline constexpr char const* k_spawn_zone_refusal_text =
     "you must select a spawn within your team's spawnzone";
 
-// The prompt `stage` shows. `has_teams` is the SERVER's announced team count
-// being non-zero -- the same shape rule the picker follows, so a teamless mode
-// is never told to pick among teams it has not got.
+/// \brief The prompt `stage` shows.
+/// \detail `has_teams` is the SERVER's announced team count being non-zero -- the
+///   same shape rule the picker follows, so a teamless mode is never told to pick
+///   among teams it has not got.
 [[nodiscard]] constexpr JoinPrompt joinPromptFor(JoinStage stage, bool has_teams) {
     switch (stage) {
         case JoinStage::k_pick_team:
@@ -106,9 +114,9 @@ inline constexpr char const* k_spawn_zone_refusal_text =
     return JoinPrompt{};
 }
 
-// The prompt the map/spawn screen actually shows: the refusal while the last
-// pick was refused (it outranks the step, and stands even for a complete funnel
-// re-picking its next spawn), otherwise the funnel's own step prompt.
+/// \brief The prompt the map/spawn screen actually shows: the refusal while the
+///   last pick was refused (it outranks the step, and stands even for a complete
+///   funnel re-picking its next spawn), otherwise the funnel's own step prompt.
 [[nodiscard]] constexpr JoinPrompt spawnPickPromptFor(JoinStage stage, bool has_teams,
                                                       bool pick_refused) {
     if (!pick_refused) return joinPromptFor(stage, has_teams);
