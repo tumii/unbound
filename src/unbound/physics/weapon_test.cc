@@ -116,6 +116,16 @@ TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
     EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), ProjectileKind::k_grenade);
 }
 
+// --- armItemName: the HUD's name for what the arm currently holds -- kept
+// apart from weaponName(k_arm_throw) ("Arm"), which names the throw
+// mechanism itself, not the item (see armItemName's own doc comment). ---
+
+TEST(ArmItemNameTest, DiffersFromTheArmWeaponsOwnCatalogueName) {
+    EXPECT_NE(armItemName(ArmItem::k_grenade), weaponName(WeaponType::k_arm_throw));
+}
+
+TEST(ArmItemNameTest, IsNeverEmpty) { EXPECT_FALSE(armItemName(ArmItem::k_grenade).empty()); }
+
 // --- weaponFitsSlot: capacity ranking (a large slot may hold a small
 // weapon, never the reverse), suit gating, and the k_none/k_arm_throw
 // special cases. ---
