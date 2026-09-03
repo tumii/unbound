@@ -143,6 +143,14 @@ struct PlayerState {
     // every tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee)
     // is the default since every loadout always fills it.
     std::uint8_t current_slot = 0;
+    /// The slot equipped before the most recent slot change (equal to `current_slot` until the
+    /// first change). Presentation reads it for the swap animation (weapon_pose.hpp's
+    /// `weaponBoxPoses`); the sim never branches on it. Authoritative, rides the wire.
+    std::uint8_t previous_slot = 0;
+    /// Ticks left of the swap animation: set to `weapon_shape.hpp`'s `k_slot_switch_ticks` on the
+    /// tick `current_slot` changes, decremented by 1 per tick down to 0 otherwise. Presentation
+    /// only, like `dash_flash_ticks`. Authoritative, rides the wire.
+    std::uint8_t slot_switch_ticks = 0;
     // Indexed by InventorySlot. The *equipped* slot's entry recovers at full speed each tick, the
     // others at half speed ("passive reload"), regardless of whether that slot is even occupied --
     // harmless to keep decaying an empty slot's entry, simpler than special-casing.
