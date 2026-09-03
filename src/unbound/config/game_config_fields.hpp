@@ -58,12 +58,12 @@ struct FieldDescriptor {
 // One row per GameConfig field, in the order the config file groups them.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
-// Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the otherwise
-// fixed descriptor table, for a field whose legal values are not known until runtime (the
-// loadouts domain: `config` stays free of a `physics` dependency, so its own enum choices start
-// empty and a caller outside this module -- app/loadout_config.hpp's installLoadoutChoices -- fills
-// them from the game's weapon/suit tables at startup). No-op if `key` names no field, or a field
-// whose spec is not an `EnumField`.
+/// \brief Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the
+///   otherwise fixed descriptor table, for a field whose legal values are not known until runtime
+///   (the loadouts domain: `config` stays free of a `physics` dependency, so its own enum choices
+///   start empty and a caller outside this module -- app/loadout_config.hpp's
+///   installLoadoutChoices -- fills them from the game's weapon/suit tables at startup).
+/// \detail No-op if `key` names no field, or a field whose spec is not an `EnumField`.
 void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices);
 
 }  // namespace unbound
