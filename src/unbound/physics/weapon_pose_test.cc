@@ -154,6 +154,25 @@ TEST(WeaponPoseTest, MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWea
     }
 }
 
+// weaponPose's own \pre documents what happens when it's violated (an empty slot): the pose is
+// still finite, with zero half extents (weaponBoxHalfExtents(k_none) == 0) -- never NaN/garbage,
+// even though callers are expected to skip an empty slot rather than call this.
+TEST(WeaponPoseTest, EmptySlotStillReturnsAFinitePoseWithZeroHalfExtents) {
+    PlayerState state = makeState(SuitType::k_light);
+    ASSERT_EQ(state.weapons[static_cast<std::size_t>(InventorySlot::k_large)], WeaponType::k_none);
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    WeaponBoxPose const pose =
+        weaponPose(state, aim_dir, InventorySlot::k_large, WeaponMount::k_back);
+
+    EXPECT_QUANTITY_EQ(0.0 * mm, pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(0.0 * mm, pose.half_extents.y);
+    EXPECT_QUANTITY_EQ(0.0 * mm, pose.half_extents.z);
+    EXPECT_TRUE(std::isfinite(pose.center.x.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.center.y.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.center.z.numerical_value_in(mm)));
+}
+
 // --- weaponPose: left/right side mounts and the back stack ---
 
 TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
@@ -452,6 +471,35 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
     EXPECT_QUANTITY_NEAR(expected_sidearm_idle.center.x,
                          settled[static_cast<std::size_t>(InventorySlot::k_sidearm)]->center.x,
                          k_tol);
+}
+
+// weaponBoxPoses's own \detail: "every other slot -> its idle pose" -- an occupied slot that is
+// neither the current slot, the previous slot (mid-swap), nor melee must sit exactly at its own
+// idleWeaponPose while a DIFFERENT swap is in flight, not merely at the two tested endpoints.
+TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
+    PlayerState state = makeState(SuitType::k_medium);
+    ASSERT_NE(state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)], WeaponType::k_none);
+    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.slot_switch_ticks = k_slot_switch_ticks / 2;  // mid-swap, not an endpoint
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir);
+
+    WeaponBoxPose const melee_idle = idleWeaponPose(state, aim_dir, InventorySlot::k_melee);
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
+    WeaponBoxPose const& melee_actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];
+    EXPECT_QUANTITY_NEAR(melee_idle.center.x, melee_actual.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(melee_idle.center.y, melee_actual.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(melee_idle.center.z, melee_actual.center.z, k_tol);
+
+    WeaponBoxPose const medium_idle = idleWeaponPose(state, aim_dir, InventorySlot::k_medium);
+    ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_medium)].has_value());
+    WeaponBoxPose const& medium_actual = *poses[static_cast<std::size_t>(InventorySlot::k_medium)];
+    EXPECT_QUANTITY_NEAR(medium_idle.center.x, medium_actual.center.x, k_tol);
+    EXPECT_QUANTITY_NEAR(medium_idle.center.y, medium_actual.center.y, k_tol);
+    EXPECT_QUANTITY_NEAR(medium_idle.center.z, medium_actual.center.z, k_tol);
 }
 
 TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
