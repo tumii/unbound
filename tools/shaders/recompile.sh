@@ -27,6 +27,13 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 stale=""
+work_dir=""
+cleanup() {
+    if [ -n "$work_dir" ]; then
+        rm -rf "$work_dir"
+    fi
+}
+trap cleanup EXIT
 
 for src in "$shader_dir"/*.vert "$shader_dir"/*.frag; do
     [ -e "$src" ] || continue
@@ -38,6 +45,7 @@ for src in "$shader_dir"/*.vert "$shader_dir"/*.frag; do
             stale="$stale $src.spv"
         fi
         rm -rf "$work_dir"
+        work_dir=""
     else
         glslc -o "$src.spv" "$src"
     fi
