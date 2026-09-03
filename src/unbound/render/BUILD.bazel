@@ -698,6 +698,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":suit_render",
+        ":visuals",
         "//src/unbound/physics:types",
         "//third_party/sdl3",
     ],
