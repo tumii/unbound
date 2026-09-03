@@ -652,29 +652,24 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 namespace {
 
 // Shared by spawnFiredProjectile/spawnThrownProjectile: both derive the same
-// aim direction and spawn clearance off `state`/`input`/`suit`/`constraint`,
-// differing only in which WeaponFiringProperties/ProjectileKind pair drives
-// the launch -- the hand weapon's own lookup for the former, ArmThrow's for
-// the latter (see each caller). `pellet_mix` rotates `aim_direction` off a
-// right/up basis into `direction` (a no-op {0,0} mix for every caller but a
-// multi-pellet shotgun round) for the LAUNCH VELOCITY only -- the hand-weapon
-// spawn position below is muzzlePoint(state, aim_direction), the unrotated
-// direction, since every pellet of one shot leaves the same held box's same
-// muzzle. `damage_percent` is copied onto the returned
+// aim direction off `state`/`input`/`constraint`, differing only in which
+// WeaponFiringProperties/ProjectileKind pair drives the launch -- the hand weapon's own lookup
+// for the former, ArmThrow's for the latter (see each caller). `pellet_mix` rotates
+// `aim_direction` off a right/up basis into `direction` (a no-op {0,0} mix for every caller but a
+// multi-pellet shotgun round) for the LAUNCH VELOCITY only -- the hand-weapon spawn position
+// below is muzzlePoint(state, aim_direction), the unrotated direction, since every pellet of one
+// shot leaves the same held box's same muzzle. `damage_percent` is copied onto the returned
 // state as-is. `out.id` is deliberately left at its default (0): a fresh,
 // never-reused id is the caller's job (runPhysicsThread/stepWorld own the one
 // counter for it), not something this otherwise-pure function should mint
-// itself. `origin_above_eye` (spawnThrownProjectile only, default false) starts the
-// surface-point cast from the capsule centre plus this SUIT's own half-height minus
-// k_arm_throw_eye_inset_mm (constants.hpp) instead of from the true centre, so the arm's shell
-// appears near eye height rather than at the torso, correctly for whichever suit is throwing --
-// the hand-weapon path (origin_above_eye == false) is untouched, still casting from the exact
-// capsule centre via capsuleSurfacePointFromCenter. `weapon` is the firing catalogue row (or
-// k_arm_throw for a thrown item), copied onto the returned state's own `weapon` field --
-// resolveProjectileCollisions reads weaponSpec(weapon).flat_hit_damage off it. `grenade_spec` is
-// copied onto the returned state's chassis/payload fields verbatim; meaningful only when kind ==
-// k_grenade (every caller of a non-grenade kind passes the default {bouncy, explosive}, which
-// simply goes unread).
+// itself. `is_thrown` (spawnThrownProjectile only, default false) spawns at
+// `throwOrigin(state, aim_direction)` (physics/weapon_pose.hpp) -- the top-right eye-frame offset
+// -- instead of the hand path's `muzzlePoint`, since the arm has no held box to leave from.
+// `weapon` is the firing catalogue row (or k_arm_throw for a thrown item), copied onto the
+// returned state's own `weapon` field -- resolveProjectileCollisions reads
+// weaponSpec(weapon).flat_hit_damage off it. `grenade_spec` is copied onto the returned state's
+// chassis/payload fields verbatim; meaningful only when kind == k_grenade (every caller of a
+// non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
 template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
                                           Suit const& suit, MovementConstraint const& constraint,
@@ -682,17 +677,12 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
                                           ShotgunPelletMix const& pellet_mix,
                                           std::uint8_t damage_percent, WeaponType weapon,
                                           GrenadeSpec const& grenade_spec = GrenadeSpec{},
-                                          bool origin_above_eye = false) {
+                                          bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
     Vec3<Length> const ego_capsule_center =
         ego_position + Vec3<Length>{0.0 * mm, 0.0 * mm, ego_height_mm * 0.5};
-    // The capsule's central axis endpoints (inset from the visual
-    // top/bottom by the radius -- matches DrawCapsule's geometry).
-    Vec3<Length> ego_capsule_bottom{};
-    Vec3<Length> ego_capsule_top{};
-    capsuleAxisEndpoints(ego_capsule_center, ego_volume, ego_capsule_bottom, ego_capsule_top);
 
     // aim_target is the fixed-point world point the crosshair is on; lift it to
     // a typed length vector and take the {base = ego center -> target}
@@ -733,29 +723,17 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
                   aim_direction.y + right.y * pellet_mix.right_mix + up.y * pellet_mix.up_mix,
                   aim_direction.z + right.z * pellet_mix.right_mix + up.z * pellet_mix.up_mix});
 
-    ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(kind);
     Vec3<Speed> const launch_velocity =
         Vec3<Speed>{state.velocity} + direction * (firing.launch_speed_mm_per_second * mm / s);
     // A hand weapon spawns at its held box's muzzle (physics/weapon_pose.hpp's muzzlePoint), from
     // `aim_direction` -- NOT the pellet-mixed `direction` above -- so a shotgun's six pellets all
     // leave the same single muzzle point and only fan out afterward, in their launch velocities;
-    // the box is drawn there in both renderers, so the round visibly leaves it. The arm
-    // (origin_above_eye) is the one exception: it is thrown from the body, not a held box, so it
-    // keeps casting from the capsule's own surface just clear of contact -- see
-    // k_projectile_spawn_clearance_mm's own comment for why the clearance margin is baked into
-    // the radius passed to the ray cast rather than applied afterward. The cast starts from the
-    // capsule axis shifted up by this suit's own half-height (ego_height_mm / 2) minus
-    // k_arm_throw_eye_inset_mm instead of the true axis, so the shell appears near eye height
-    // rather than at the torso, correctly for whichever suit is throwing.
-    MilliMeterF64 const arm_origin_z_offset = ego_height_mm * 0.5 - k_arm_throw_eye_inset_mm;
+    // the box is drawn there in both renderers, so the round visibly leaves it. A thrown item
+    // (is_thrown) is the one exception: it is thrown from the body, not a held box, so it spawns
+    // at `throwOrigin(state, aim_direction)` instead -- the eye-frame top-right offset, suit-scaled
+    // the same way the hand/shoulder muzzles are (weapon_pose.hpp's "Eye-frame poses" section).
     Vec3<Length> const spawn_position =
-        origin_above_eye
-            ? capsuleSurfacePointFromCenter(
-                  ego_capsule_bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
-                  ego_capsule_top + Vec3<Length>{0.0 * mm, 0.0 * mm, arm_origin_z_offset},
-                  ego_volume.radiusMm() + physics.radius_mm + k_projectile_spawn_clearance_mm,
-                  direction)
-            : muzzlePoint(state, aim_direction);
+        is_thrown ? throwOrigin(state, aim_direction) : muzzlePoint(state, aim_direction);
 
     ProjectileState out;
     out.spawn_timestamp = state.timestamp;
@@ -815,7 +793,7 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
     }
     return spawnProjectileFromWeapon(state, input, suit, constraint, firing, kind,
                                      ShotgunPelletMix{}, damage_percent, WeaponType::k_arm_throw,
-                                     state.grenade, /*origin_above_eye=*/true);
+                                     state.grenade, /*is_thrown=*/true);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,

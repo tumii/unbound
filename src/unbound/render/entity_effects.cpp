@@ -1,9 +1,11 @@
 #include "src/unbound/render/entity_effects.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
@@ -198,18 +200,11 @@ void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
-    unbound::WeaponType const held_weapon = unbound::currentWeapon(state);
-    if (held_weapon != unbound::WeaponType::k_none) {
-        addWeaponBox(entity_renderer, unbound::heldWeaponPose(state, aim_dir),
-                     color_for_weapon(held_weapon));
-    }
+    std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
+        unbound::weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
-        if (i == state.current_slot) continue;
-        unbound::WeaponType const weapon = state.weapons[i];
-        if (weapon == unbound::WeaponType::k_none) continue;
-        auto const slot = static_cast<unbound::InventorySlot>(i);
-        addWeaponBox(entity_renderer, unbound::holsteredWeaponPose(state, aim_dir, slot),
-                     color_for_weapon(weapon));
+        if (!poses[i].has_value()) continue;
+        addWeaponBox(entity_renderer, *poses[i], color_for_weapon(state.weapons[i]));
     }
 }
 

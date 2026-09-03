@@ -661,25 +661,18 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The equipped weapon's held box plus one holstered box per occupied non-current slot -- the 2D
-// counterpart of entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no
-// mouselook in this view; "the heading IS the slice direction" is the same fallback
-// physics_world.cpp's clamped mode itself uses), for the ego and every other agent alike.
+// Every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D counterpart of
+// entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no mouselook in
+// this view; "the heading IS the slice direction" is the same fallback physics_world.cpp's
+// clamped mode itself uses), for the ego and every other agent alike.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state) {
     Vec3<double> const aim_dir{slice.direction.x, slice.direction.y, slice.direction.z};
-    WeaponType const held_weapon = currentWeapon(state);
-    if (held_weapon != WeaponType::k_none) {
-        drawWeaponBoxRect(renderer, camera, slice, heldWeaponPose(state, aim_dir),
-                          weaponColor(held_weapon));
-    }
+    std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
+        weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (i == state.current_slot) continue;
-        WeaponType const weapon = state.weapons[i];
-        if (weapon == WeaponType::k_none) continue;
-        auto const slot = static_cast<InventorySlot>(i);
-        drawWeaponBoxRect(renderer, camera, slice, holsteredWeaponPose(state, aim_dir, slot),
-                          weaponColor(weapon));
+        if (!poses[i].has_value()) continue;
+        drawWeaponBoxRect(renderer, camera, slice, *poses[i], weaponColor(state.weapons[i]));
     }
 }
 
