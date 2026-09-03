@@ -8,7 +8,7 @@
 // The join funnel's PROMPT: what the map/spawn screen says it is waiting for.
 // A pure view of join_flow.hpp's JoinStage -- no ImGui, no window -- so the
 // wording is unit-testable and the funnel's state stays the one source of
-// truth. Drawn by app/hud_overlays_common.cpp (both render backends).
+// truth. Drawn by render/hud_common.cpp (both render backends).
 namespace unbound::ui {
 
 // The keys the funnel answers to (KEYS.md's "map/spawn screen" block), named

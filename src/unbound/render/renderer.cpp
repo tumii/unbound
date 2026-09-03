@@ -839,7 +839,7 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
     // prompt, view_tuning.hpp) reserves a right-hand strip: fit and center the
     // map in what's left instead of the full window, so the column never
     // overlaps it (ISSUES.md, ship-gating playtest 2026-08-09). The 3D
-    // counterpart is app/view_cameras.cpp's makeMapSelectCamera.
+    // counterpart is render/view_cameras.cpp's makeMapSelectCamera.
     double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;
     double const usable_height = window_height - 2.0 * margin_px;

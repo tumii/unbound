@@ -100,9 +100,9 @@ constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so t
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // Neither spawn marker is a depth-tested 3D sphere any more: the remembered/
-// selected one is app/hud_overlays.cpp's drawSpawnMarker3d (ring + heading
+// selected one is render/hud_overlays_3d.cpp's drawSpawnMarker3d (ring + heading
 // arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
-// (render3d/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
+// (render/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
 // trail in screen space too -- both exempt from the depth test that would
 // otherwise let an upper terrain slab on a multi-layer map bury them, same as
 // the zone overlay (spawn_zone_renderer.cpp). 2D's birds-eye view has no depth
@@ -112,10 +112,10 @@ constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // their respawn countdown (own + others') -- the capsule stays visible
 // through the shell for the whole countdown, standing in for the live body
 // that does not exist in the world yet. Radius and center are DERIVED from
-// the suit's own capsule (app/suit_render.hpp's capsuleCenterUpMm /
+// the suit's own capsule (render/suit_render.hpp's capsuleCenterUpMm /
 // spawnGhostShellRadiusMm), never a hardcoded radius -- see ISSUES.md "Spawn
 // sphere must ENCLOSE the capsule, not sit next to it". A first-person
-// preview puts the camera inside the shell; render3d/entity_renderer.hpp's
+// preview puts the camera inside the shell; render/entity_renderer.hpp's
 // ghost-shell pipeline (cull NONE) is what keeps it from rasterizing to
 // nothing in that case.
 constexpr float k_spawn_ghost_sphere_alpha = 0.35f;
@@ -158,7 +158,7 @@ constexpr double k_chat_line_hold_s = 12.0;
 constexpr double k_chat_line_fade_s = 3.0;
 constexpr float k_chat_panel_width_px = 520.0f;
 
-// Chase/third-person spring arm (render3d/camera_arm.hpp's resolveSpringArm,
+// Chase/third-person spring arm (render/camera_arm.hpp's resolveSpringArm,
 // ISSUES.md "Third-person / chase camera clips through terrain"): shortens
 // the dolly-controlled arm toward the ego when solid volume blocks the line
 // of sight, so a hill or cave ceiling never cuts the view.

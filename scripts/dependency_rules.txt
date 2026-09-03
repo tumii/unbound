@@ -213,14 +213,20 @@ testing -> core
 testing -> physics
 testing -> world
 
+# ui -> audio is a known deviation from the plan's target picture (ui should
+# depend on core, world, physics:types, render:api only): ui:spectate
+# includes audio/sound.hpp for ListenerPose. Flagged here rather than
+# silently allowed.
+ui -> audio
+
 # ui:projectile_tracer needs render:camera3d (camera3d.hpp's Vec3) -- a known
 # follow-up (the plan's target picture is ui -> render:api only; splitting
 # Vec3/Vec4 out of camera3d.hpp into an api-level leaf is future work, see
 # the coder's handover).
-ui -> audio
+ui -> render:camera3d
+
 ui -> physics
 ui -> render:api
-ui -> render:camera3d
 ui -> world
 
 world -> core

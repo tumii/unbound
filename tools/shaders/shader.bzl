@@ -54,7 +54,7 @@ def glsl_shader(name, spv, visibility = None):
             produces `constexpr unsigned char k_basic_vert_spv[]` and
             `constexpr size_t k_basic_vert_spv_len` in the generated header
             `<name>.spv.h`, which callers `#include` by its full repo path
-            (e.g. "src/unbound/render3d/basic_vert.spv.h").
+            (e.g. "src/unbound/render/basic_vert.spv.h").
         spv: label of the `.spv` file beside its GLSL source (regenerate
             with tools/shaders/recompile.sh after editing the GLSL).
         visibility: visibility for the generated cc_library.

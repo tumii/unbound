@@ -314,7 +314,7 @@ inline constexpr float k_match_banner_text_scale = 2.0f;
 // Styling for the map/spawn screen's "what am I waiting for" window (the text
 // itself is ui/join_prompt.hpp's pure mapping). POSITION is not here: it is
 // fixed to the Loadout panel's own top-right corner and stacked under it
-// (ui/funnel_dialog_layout.hpp, app/view_tuning.hpp's k_funnel_dialog_width_px),
+// (ui/funnel_dialog_layout.hpp, render/view_tuning.hpp's k_funnel_dialog_width_px),
 // not a floating fraction of the viewport -- see hud_overlays_common.cpp's
 // drawJoinPrompt.
 inline constexpr float k_join_prompt_title_scale = 1.9f;

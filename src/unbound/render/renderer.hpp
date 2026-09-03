@@ -160,7 +160,7 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, Game
 // Paints each authored spawn zone's plan-view footprint over the birds-eye
 // terrain: an OPAQUE fill in its team's colour (render/visuals.hpp's palette,
 // dimmed for a zone `viewer_team` may not use) plus its outline. `fills` is the
-// SAME geometry the 3D path drapes over the ground (render3d/spawn_zone_mesh.hpp
+// SAME geometry the 3D path drapes over the ground (render/spawn_zone_mesh.hpp
 // -- one tessellation for both paths), built once per map by the caller; only
 // its plan-view x/y is read here. Call after drawBirdsEyeView, before the
 // screen-space markers: this view has no depth buffer, so draw ORDER is what

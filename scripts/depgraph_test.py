@@ -64,6 +64,10 @@ class CheckTest(unittest.TestCase):
         violations = depgraph.check([("audio", "render")], (set(), set()))
         self.assertIn("disallowed edge: audio -> render", violations)
 
+    def testEdgeListedInRulesProducesNoViolation(self):
+        violations = depgraph.check([("audio", "render")], ({("audio", "render")}, set()))
+        self.assertEqual(violations, [])
+
     def testWildcardPermitsAnyOutEdge(self):
         violations = depgraph.check([("app", "anything")], (set(), {"app"}))
         self.assertEqual(violations, [])

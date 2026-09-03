@@ -31,7 +31,7 @@
 // faces (front face CCW -- primitives.hpp guarantees outward-CCW winding, and
 // camera3d's no-y-flip projection preserves it on screen); the ghost-shell
 // pipeline shares the translucent blend state but culls NOTHING, because the
-// spawn countdown's translucent shell (app/view_tuning.hpp's
+// spawn countdown's translucent shell (render/view_tuning.hpp's
 // k_spawn_ghost_shell_margin_scale) can enclose the camera itself -- a
 // closed, outward-wound solid rasterizes to nothing under back-face culling
 // once the eye is inside it, since every triangle then presents its back
