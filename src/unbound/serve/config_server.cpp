@@ -398,6 +398,7 @@ function makeBindRow(parent, key, value) {
         field.classList.remove('capturing');
         window.removeEventListener('keydown', onKey, true);
         field.removeEventListener('mousedown', onMouse, true);
+        field.removeEventListener('wheel', onWheel, true);
         field.blur();
       };
       const onKey = (e) => {
@@ -413,8 +414,14 @@ function makeBindRow(parent, key, value) {
         e.stopPropagation();
         done(mouseNames[e.button] || null);
       };
+      const onWheel = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        done(e.deltaY < 0 ? 'Mouse Wheel Up' : 'Mouse Wheel Down');
+      };
       window.addEventListener('keydown', onKey, true);
       field.addEventListener('mousedown', onMouse, true);
+      field.addEventListener('wheel', onWheel, true);
     };
     row.append(field);
   }
