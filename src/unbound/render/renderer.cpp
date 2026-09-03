@@ -554,9 +554,9 @@ void drawBottomCapGlow(SDL_Renderer* renderer, Camera const& camera, double cent
 
 // One weapon box (PLAN-weapon-models.md's Phase B), drawn as a filled quad spanning its (forward,
 // up) face -- the box's length x height silhouette -- honestly projected into the slice view the
-// same way drawMeleeWedge projects its arc. The box's WIDTH (half_extents.x, along `right`) has no
-// representation in a 2D side view and is dropped, same as drawCapsule already drops any
-// out-of-slice spread.
+// same way drawMeleeSwing projects the blade and trail slabs. The box's WIDTH (half_extents.x,
+// along `right`) has no representation in a 2D side view and is dropped, same as drawCapsule
+// already drops any out-of-slice spread.
 void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        WeaponBoxPose const& pose, SDL_FColor color) {
     double const cx = pose.center.x.numerical_value_in(mm);

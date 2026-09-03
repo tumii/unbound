@@ -44,16 +44,19 @@ inline constexpr double k_weapon_pose_near_vertical_dot = 0.999;
 
 namespace detail {
 
-// The aim-frame basis every hand/shoulder pose and throwOrigin share: forward is aim_dir itself,
-// right/up complete a right-handed orthonormal frame, falling back to world +x for `right` when
-// aim_dir is within k_weapon_pose_near_vertical_dot of vertical (cross(aim_dir, world_up) would
-// otherwise be too short to normalize).
+/// \brief The aim-frame basis every hand/shoulder pose and `throwOrigin` share: `forward` is
+///   `aim_dir` itself, `right`/`up` complete a right-handed orthonormal frame.
 struct AimBasis {
     Vec3<double> forward;
     Vec3<double> right;
     Vec3<double> up;
 };
 
+/// \brief Builds `aim_dir`'s `AimBasis`.
+/// \pre `aim_dir` is a unit vector.
+/// \detail Falls back to world +x for `right` when `aim_dir` is within
+///   `k_weapon_pose_near_vertical_dot` of vertical (`cross(aim_dir, world_up)` would otherwise be
+///   too short to normalize).
 inline AimBasis aimBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(aim_dir.z) > k_weapon_pose_near_vertical_dot;
@@ -63,9 +66,9 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir) {
     return {aim_dir, right, up};
 }
 
-// The heading-frame basis every side/back mount shares: forward stands the box on end (world up),
-// right/up come from aim_dir's horizontal component (world +x when that is degenerate, e.g. a
-// purely vertical aim_dir) the same way holsteredWeaponPose used to.
+/// \brief The heading-frame basis every side/back mount shares: `forward` stands the box on end
+///   (world up), `right`/`up` come from `aim_dir`'s horizontal component, `horizontal` is that
+///   component itself (the heading, before the `right`/`up` derivation).
 struct HeadingBasis {
     Vec3<double> forward;
     Vec3<double> right;
@@ -73,6 +76,11 @@ struct HeadingBasis {
     Vec3<double> horizontal;
 };
 
+/// \brief Builds `aim_dir`'s `HeadingBasis`.
+/// \pre `aim_dir` is a unit vector.
+/// \detail `horizontal` falls back to world +x when `aim_dir`'s horizontal component is
+///   degenerate (e.g. a purely vertical `aim_dir`) -- the same fallback `holsteredWeaponPose`
+///   used to apply directly.
 inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     Vec3<double> const horizontal_raw{aim_dir.x, aim_dir.y, 0.0};
     Vec3<double> const horizontal = dot(horizontal_raw, horizontal_raw) > 1e-12
