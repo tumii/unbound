@@ -12,50 +12,54 @@
 
 namespace unbound {
 
-// A WebSocket (RFC 6455) transport behind the same datagram-flavored Channel
-// interface as UdpChannel -- the browser-client leg: a browser cannot speak
-// UDP, but its native WebSocket API delivers exactly what Channel promises
-// (message-framed binary, boundaries preserved). Riding TCP
-// it is reliable/ordered, which the snapshot-correction netcode tolerates
-// trivially (it survives loss; it certainly survives no-loss).
-//
-// Modes, mirroring UdpChannel:
-//   - Server: WebSocketChannel(listen_port) accepts up to k_max_peers
-//     connections, each its own PeerId; the HTTP upgrade handshake is the
-//     admission filter (junk TCP connections are dropped). A peer's slot is
-//     freed when its connection closes (browser refresh, app exit, crash RST)
-//     or when disconnect() closes it.
-//   - Client: connectTo(host, port) performs the upgrade handshake
-//     (non-blocking; see below), and its single peer is k_server_peer.
-// Sends before a peer exists are silent no-ops; receive() never blocks and
-// doubles as the connection pump (accept/handshake progress happens there).
-//
-// Prototype limits (documented, not accidental): binary frames only (text is
-// ignored), no fragmented messages (both ends are ours or a browser sending
-// small binary blobs; a fragmented or oversized peer is dropped), best-effort
-// sends (a would-block backpressure drop behaves like the UDP channel's lost
-// datagram), and a connection that accepts but never completes its handshake
-// is dropped once k_handshake_deadline elapses (see below) rather than
-// holding its slot forever.
+/// \brief A WebSocket (RFC 6455) transport behind the same datagram-flavored
+///   Channel interface as UdpChannel -- the browser-client leg: a browser
+///   cannot speak UDP, but its native WebSocket API delivers exactly what
+///   Channel promises (message-framed binary, boundaries preserved).
+/// \detail Riding TCP it is reliable/ordered, which the snapshot-correction
+///   netcode tolerates trivially (it survives loss; it certainly survives
+///   no-loss).
+///
+///   Modes, mirroring UdpChannel:
+///   - Server: WebSocketChannel(listen_port) accepts up to k_max_peers
+///     connections, each its own PeerId; the HTTP upgrade handshake is the
+///     admission filter (junk TCP connections are dropped). A peer's slot is
+///     freed when its connection closes (browser refresh, app exit, crash RST)
+///     or when disconnect() closes it.
+///   - Client: connectTo(host, port) performs the upgrade handshake
+///     (non-blocking; see below), and its single peer is k_server_peer.
+///   Sends before a peer exists are silent no-ops; receive() never blocks and
+///   doubles as the connection pump (accept/handshake progress happens there).
+///
+///   Prototype limits (documented, not accidental): binary frames only (text is
+///   ignored), no fragmented messages (both ends are ours or a browser sending
+///   small binary blobs; a fragmented or oversized peer is dropped), best-effort
+///   sends (a would-block backpressure drop behaves like the UDP channel's lost
+///   datagram), and a connection that accepts but never completes its handshake
+///   is dropped once k_handshake_deadline elapses (see below) rather than
+///   holding its slot forever.
 class WebSocketChannel : public Channel {
    public:
-    // Concurrent connections a server-mode channel will hold, matching the UDP
-    // channel's peer bound.
+    /// \brief Concurrent connections a server-mode channel will hold, matching
+    ///   the UDP channel's peer bound.
     static constexpr std::size_t k_max_peers = 72;
-    // How long an accepted TCP connection may sit without completing the
-    // WebSocket upgrade before receive() drops it -- a stalled or hostile
-    // connect must not hold one of k_max_peers slots indefinitely (ISSUES.md,
-    // "WebSocket handshake deadline"). Wall-clock, not sim-tick: this channel
-    // is driven by real sockets, not the fixed tick.
+    /// \brief How long an accepted TCP connection may sit without completing
+    ///   the WebSocket upgrade before receive() drops it -- a stalled or
+    ///   hostile connect must not hold one of k_max_peers slots indefinitely
+    ///   (ISSUES.md, "WebSocket handshake deadline").
+    /// \detail Wall-clock, not sim-tick: this channel is driven by real sockets,
+    ///   not the fixed tick.
     static constexpr std::chrono::milliseconds k_handshake_deadline{5000};
 
-    // Server: listen on `listen_port` (0 = OS-assigned; see localPort()).
-    // `handshake_deadline` is a constructor param (not a fixed constant) so
-    // tests can shrink it instead of sleeping the production value. Throws
-    // std::runtime_error on socket/bind/listen failure.
+    /// \brief Server: listen on `listen_port` (0 = OS-assigned; see
+    ///   localPort()).
+    /// \detail `handshake_deadline` is a constructor param (not a fixed
+    ///   constant) so tests can shrink it instead of sleeping the production
+    ///   value.
+    /// \throws std::runtime_error on socket/bind/listen failure.
     explicit WebSocketChannel(std::uint16_t listen_port,
                               std::chrono::milliseconds handshake_deadline = k_handshake_deadline);
-    // Client: unconnected until connectTo().
+    /// Client: unconnected until connectTo().
     WebSocketChannel();
     ~WebSocketChannel() override;
 
@@ -64,21 +68,23 @@ class WebSocketChannel : public Channel {
     WebSocketChannel(WebSocketChannel const&) = delete;
     WebSocketChannel& operator=(WebSocketChannel const&) = delete;
 
-    // The actually-bound listen port (server mode; resolves an ephemeral 0).
+    /// The actually-bound listen port (server mode; resolves an ephemeral 0).
     std::uint16_t localPort() const;
 
-    // Client mode: begin the TCP connect + WebSocket upgrade against a
-    // server. NON-BLOCKING: the handshake progresses inside receive() pumps
-    // and hasPeer() flips true once it completes -- callers that loop
-    // "send Hello, pump receive()" (the session client) need no changes,
-    // since sends before the socket opens are silently dropped like any
-    // pre-peer send. Throws std::runtime_error only on immediate local
-    // failures (bad address, no socket).
+    /// \brief Client mode: begin the TCP connect + WebSocket upgrade against a
+    ///   server.
+    /// \detail NON-BLOCKING: the handshake progresses inside receive() pumps
+    ///   and hasPeer() flips true once it completes -- callers that loop "send
+    ///   Hello, pump receive()" (the session client) need no changes, since
+    ///   sends before the socket opens are silently dropped like any pre-peer
+    ///   send.
+    /// \throws std::runtime_error only on immediate local failures (bad
+    ///   address, no socket).
     void connectTo(std::string const& host, std::uint16_t port);
 
-    // True once at least one peer has completed its handshake.
+    /// True once at least one peer has completed its handshake.
     [[nodiscard]] bool hasPeer() const;
-    // Peers with a completed handshake (server mode: how many clients are on).
+    /// Peers with a completed handshake (server mode: how many clients are on).
     [[nodiscard]] std::size_t peerCount() const;
 
     void sendTo(PeerId peer, std::vector<std::byte> payload) override;

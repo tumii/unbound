@@ -11,15 +11,17 @@
 // projected world size shrinks toward zero, the floors do not).
 namespace unbound::ui {
 
+/// One resolved marker ring's on-screen dimensions.
 struct SpawnMarkerRing {
     float radius_px = 0.0f;     // filled-disc / ring radius
     float thickness_px = 0.0f;  // ring stroke width
 };
 
-// `projected_radius_px` is the marker's world radius as the caller's camera
-// projects it to the screen. The returned radius is floored at `min_radius_px`;
-// the ring thickness is `thickness_fraction` of that radius, floored at
-// `min_thickness_px` so the outline stays visible at any distance/zoom.
+/// \brief `projected_radius_px` is the marker's world radius as the caller's
+///   camera projects it to the screen.
+/// \detail The returned radius is floored at `min_radius_px`; the ring thickness
+///   is `thickness_fraction` of that radius, floored at `min_thickness_px` so the
+///   outline stays visible at any distance/zoom.
 [[nodiscard]] inline SpawnMarkerRing spawnMarkerRing(float projected_radius_px, float min_radius_px,
                                                      float min_thickness_px,
                                                      float thickness_fraction) {
@@ -28,11 +30,12 @@ struct SpawnMarkerRing {
     return {radius_px, thickness_px};
 }
 
-// The nanosecond timestamp a respawn countdown started at `started_ns` with a
-// `delay_s`-second delay fires at. A non-positive delay fires immediately
-// (returns `started_ns`). Pure so the confirm->spawn timing is unit-tested
-// without a wall clock; the render loop fires do_respawn once `now_ns` reaches
-// this instant -- the shared, previewed client/server resync point.
+/// \brief The nanosecond timestamp a respawn countdown started at `started_ns`
+///   with a `delay_s`-second delay fires at.
+/// \detail A non-positive delay fires immediately (returns `started_ns`). Pure so
+///   the confirm->spawn timing is unit-tested without a wall clock; the render
+///   loop fires do_respawn once `now_ns` reaches this instant -- the shared,
+///   previewed client/server resync point.
 [[nodiscard]] inline std::int64_t respawnFireNs(std::int64_t started_ns, double delay_s) {
     if (delay_s <= 0.0) return started_ns;
     return started_ns + static_cast<std::int64_t>(delay_s * 1e9);
