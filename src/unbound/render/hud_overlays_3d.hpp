@@ -15,26 +15,26 @@
 // read snapshots, never the sim.
 namespace unbound::render {
 
-// Nameplate + health/shield bar above an agent, anchored via worldToScreen.
+/// \brief Draws the nameplate + health/shield bar above an agent, anchored via worldToScreen.
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name);
 
-// World-space entry (3D map camera): projects `world_pos` and a point offset by
-// `radius_mm` to derive the on-screen radius, projects `world_dir` for the
-// heading arrow, then draws via drawSpawnMarkerScreen. Culled when the marker is
-// behind the camera.
+/// \brief World-space spawn-marker entry (3D map camera): projects `world_pos` and a point offset
+///   by `radius_mm` to derive the on-screen radius, projects `world_dir` for the heading arrow,
+///   then draws via drawSpawnMarkerScreen.
+/// \detail Culled when the marker is behind the camera.
 void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                        unbound::render3d::Vec3 const& world_pos,
                        unbound::render3d::Vec3 const& world_dir, double radius_mm, SDL_Color fill,
                        SDL_Color ring, char const* name);
 
-// Arrowhead swung around the crosshair, pointing at the attached (or nearest
-// grabbable) face -- a structure surface or a shaft wall alike.
+/// \brief Draws the arrowhead swung around the crosshair, pointing at the attached (or nearest
+///   grabbable) face -- a structure surface or a shaft wall alike.
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
                            int viewport_h, unbound::PlayerState const& state,
                            unbound::GameMap const& map);
 
-// Corner force widget + at-ego ground-normal line (the F3 debug overlay).
+/// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay).
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                         unbound::PlayerState const& state);
 
