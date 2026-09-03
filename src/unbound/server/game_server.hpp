@@ -23,10 +23,11 @@
 
 namespace unbound {
 
-// Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from
-// stepWorld's event stream plus top-speed sampling. Keyed by the stable agent
-// id, so they persist across death/respawn (resetAgent keeps the id). NOT part
-// of WorldState / snapshots -- broadcast separately for the client scoreboard.
+/// \brief Per-agent session stats, accumulated AUTHORITATIVELY (server-only) from stepWorld's
+///   event stream plus top-speed sampling.
+/// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
+///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
+///   scoreboard.
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
@@ -35,126 +36,122 @@ struct PlayerStats {
     std::int32_t top_speed_mm_s = 0;
 };
 
-// The authoritative, headless game server: owns the canonical WorldState and
-// advances it one fixed tick at a time via stepWorld -- the exact same
-// deterministic kernel the client runs, with no SDL/render dependency.
-// Clients feed per-agent inputs (latest-wins) and read serialized snapshots;
-// the retained history is for a future rewind/correction consumer (unbuilt).
-//
-// Agent ids are server-assigned starting at 1 (0 is reserved for a client's
-// local ego). Unlike the local prototype there is no never-removed "ego":
-// every agent is removed on death.
+/// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
+///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
+///   runs, with no SDL/render dependency.
+/// \detail Clients feed per-agent inputs (latest-wins) and read serialized snapshots; the retained
+///   history is for a future rewind/correction consumer (unbuilt). Agent ids are server-assigned
+///   starting at 1 (0 is reserved for a client's local ego). Unlike the local prototype there is
+///   no never-removed "ego": every agent is removed on death.
 class GameServer {
    public:
-    // Empty world (just the slice); populate it with addAgent -- the dedicated-
-    // server "players join over time" flow.
+    /// \brief Empty world (just the slice); populate it with addAgent -- the dedicated-server
+    ///   "players join over time" flow.
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
-    // Pre-composed world -- the listen-server/host flow, where the world already
-    // holds the host's ego (conventionally k_ego_agent_id) plus any bots. Future
-    // addAgent ids continue past the highest id already present.
+    /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
+    ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
+    /// \detail Future addAgent ids continue past the highest id already present.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
-    // Adds an agent (e.g. on connect) with a server-assigned stable id, which
-    // is returned and also written into the stored agent's `agent_id`. `uid`
-    // is the joiner's stable config uid if already known at spawn time (see
-    // setAgentUid) -- 0 (default) when none was announced yet.
+    /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
+    ///   and also written into the stored agent's `agent_id`.
+    /// \detail `uid` is the joiner's stable config uid if already known at spawn time (see
+    ///   setAgentUid) -- 0 (default) when none was announced yet.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
+    /// Removes `agent_id` from the world, archiving its stats row under its known uid (if any) --
+    ///   see setAgentUid.
     void removeAgent(std::uint64_t agent_id);
 
-    // Associates `agent_id` with a stable per-player uid (net/messages.hpp
-    // PlayerInfoData::uid), for a uid learned AFTER addAgent (a k_player_info
-    // that arrives once already spawned) -- addAgent's own `uid` argument
-    // covers the common case. uid == 0 is a no-op: an agent with no stable
-    // identity keeps accumulating under its raw agent_id, exactly as before.
-    // If this uid has an ARCHIVED row from an earlier connection that
-    // disconnected (see removeAgent), that row's totals are adopted as
-    // `agent_id`'s starting stats -- how a reconnect resumes instead of
-    // starting at zero. UNAUTHENTICATED: the server never verifies a uid
-    // belongs to whoever announces it, so this can only be as trustworthy as
-    // the config file it comes from (see game_config.hpp `player_uid`).
+    /// \brief Associates `agent_id` with a stable per-player uid (net/messages.hpp
+    ///   PlayerInfoData::uid), for a uid learned AFTER addAgent (a k_player_info that arrives once
+    ///   already spawned) -- addAgent's own `uid` argument covers the common case.
+    /// \detail uid == 0 is a no-op: an agent with no stable identity keeps accumulating under its
+    ///   raw agent_id, exactly as before. If this uid has an ARCHIVED row from an earlier
+    ///   connection that disconnected (see removeAgent), that row's totals are adopted as
+    ///   `agent_id`'s starting stats -- how a reconnect resumes instead of starting at zero.
+    ///   UNAUTHENTICATED: the server never verifies a uid belongs to whoever announces it, so this
+    ///   can only be as trustworthy as the config file it comes from (see game_config.hpp
+    ///   `player_uid`).
     void setAgentUid(std::uint64_t agent_id, std::uint64_t uid);
 
-    // Server-authoritative (re)spawn: overwrite the agent with this id (keeping
-    // the id), or add it if absent. Used for respawn -- an agent keeps its id
-    // across death even though stepWorld prunes its dead body. A no-op while
-    // that id is spectating: a spectator has no body until it picks a team.
-    // Likewise a no-op while that id is eliminated from the current round (see
-    // isEliminated) -- that is how LifeKind::k_round_based keeps a downed
-    // player down until the next round starts.
+    /// \brief Server-authoritative (re)spawn: overwrite the agent with this id (keeping the id),
+    ///   or add it if absent.
+    /// \detail Used for respawn -- an agent keeps its id across death even though stepWorld prunes
+    ///   its dead body. A no-op while that id is spectating: a spectator has no body until it
+    ///   picks a team. Likewise a no-op while that id is eliminated from the current round (see
+    ///   isEliminated) -- that is how LifeKind::k_round_based keeps a downed player down until the
+    ///   next round starts.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
-    // Server-authoritative suicide: drains this agent's armor so the NEXT
-    // tick's stepWorld kills it exactly as any lethal hit would -- one death in
-    // the event stream (killer == victim), counted by the stats, the ladder and
-    // the announcements alike. Returns false when the id has no living body.
-    // Call between ticks, same discipline as setConstraint.
+    /// \brief Server-authoritative suicide: drains this agent's armor so the NEXT tick's
+    ///   stepWorld kills it exactly as any lethal hit would -- one death in the event stream
+    ///   (killer == victim), counted by the stats, the ladder and the announcements alike.
+    /// \detail Returns false when the id has no living body.
+    /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    // Buffers an agent's latest input, consumed on the next tick(). Latest-wins
-    // (like the render-side SnapshotBuffer); an agent with no buffered input is
-    // stepped with a default (no-keys) input. This is the zero-latency staging
-    // path (the listen-server host's own ego, scripted bots, tests).
+    /// \brief Buffers an agent's latest input, consumed on the next tick().
+    /// \detail Latest-wins (like the render-side SnapshotBuffer); an agent with no buffered input
+    ///   is stepped with a default (no-keys) input. This is the zero-latency staging path (the
+    ///   listen-server host's own ego, scripted bots, tests).
     void setInput(std::uint64_t agent_id, PlayerInputState input);
 
-    // The remote-client path: buffers an input to be applied at EXACTLY the
-    // tick its timestamp names (GameClient::predict stamps each input with the
-    // tick it produces). Applying inputs at their tagged tick -- the same tick
-    // the client predicted with them -- is what makes reconciliation replay
-    // converge. A tag at/before the current tick is dropped as late (counted
-    // below); re-sends of an already-queued tag overwrite it, so redundant
-    // input batches collapse naturally.
+    /// \brief The remote-client path: buffers an input to be applied at EXACTLY the tick its
+    ///   timestamp names (GameClient::predict stamps each input with the tick it produces).
+    /// \detail Applying inputs at their tagged tick -- the same tick the client predicted with
+    ///   them -- is what makes reconciliation replay converge. A tag at/before the current tick is
+    ///   dropped as late (counted below); re-sends of an already-queued tag overwrite it, so
+    ///   redundant input batches collapse naturally.
     void queueInput(std::uint64_t agent_id, PlayerInputState input);
 
-    // Tick-tagged inputs that arrived too late to be applied -- a rising count
-    // means the client's lead over the server is too small (or the link
-    // stalled). Diagnostic; also steers the future adaptive-lead work.
+    /// Tick-tagged inputs that arrived too late to be applied -- a rising count means the
+    ///   client's lead over the server is too small (or the link stalled). Diagnostic; also
+    ///   steers the future adaptive-lead work.
     std::int64_t lateInputsDropped() const { return m_late_inputs_dropped; }
 
-    // Session movement-mode switch: flips the authoritative world between
-    // clamped and free-heading. Call between ticks only (the session
-    // thread's loop top) -- the constraint must never change mid-step. When
-    // the incoming constraint carries a plane, the world's `slice` (the
-    // single source of truth for the clamped plane, see world_state.hpp) is
-    // re-pointed at it -- how the app's "re-clamp to the plane through the
-    // ego's current position" reaches the sim.
+    /// \brief Session movement-mode switch: flips the authoritative world between clamped and
+    ///   free-heading.
+    /// \detail When the incoming constraint carries a plane, the world's `slice` (the single
+    ///   source of truth for the clamped plane, see world_state.hpp) is re-pointed at it -- how
+    ///   the app's "re-clamp to the plane through the ego's current position" reaches the sim.
+    /// \pre Call between ticks only (the session thread's loop top) -- the constraint must never
+    ///   change mid-step.
     void setConstraint(MovementConstraint const& constraint) {
         m_world.constraint = constraint;
         if (constraint.clamped()) m_world.slice = constraint.slice();
     }
 
-    // Configures the match rules (mode preset + config overrides). Call
-    // between ticks only, same discipline as setConstraint. Resets the phase
-    // clock: k_roam pins phase live with no clock; every other mode restarts
-    // at warmup. Also (re)seeds m_world.phase/friendly_fire, the announced
-    // sim state -- see WorldState::phase.
+    /// \brief Configures the match rules (mode preset + config overrides).
+    /// \detail Resets the phase clock: k_roam pins phase live with no clock; every other mode
+    ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire, the announced sim state
+    ///   -- see WorldState::phase.
+    /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
     ModeRules const& modeRules() const { return m_rules; }
 
-    // Assigns `agent_id` to a team, validated against the active ModeRules:
-    // exactly [1, team_count] when the mode has teams, and only 0 (no team /
-    // FFA) when it has none -- so a mode with teams has no "no team" slot to
-    // sit in. Returns false and changes nothing on a team the mode has not
-    // got, so a hostile or stale client cannot land on one.
-    // The assignment is server-owned and kept per id, so it survives death and
-    // respawn like the id itself; it reaches every client on the snapshot.
-    // CHANGING an existing assignment REMOVES the agent's body -- no body
-    // survives a team switch, and the server (not the client) is what enforces
-    // it; the agent respawns through the picker like any other. A first
-    // assignment destroys nothing.
-    // Call between ticks only, same discipline as setConstraint.
+    /// \brief Assigns `agent_id` to a team, validated against the active ModeRules: exactly
+    ///   [1, team_count] when the mode has teams, and only 0 (no team / FFA) when it has none --
+    ///   so a mode with teams has no "no team" slot to sit in.
+    /// \detail Returns false and changes nothing on a team the mode has not got, so a hostile or
+    ///   stale client cannot land on one. The assignment is server-owned and kept per id, so it
+    ///   survives death and respawn like the id itself; it reaches every client on the snapshot.
+    ///   CHANGING an existing assignment REMOVES the agent's body -- no body survives a team
+    ///   switch, and the server (not the client) is what enforces it; the agent respawns through
+    ///   the picker like any other. A first assignment destroys nothing.
+    /// \pre Call between ticks only, same discipline as setConstraint.
     [[nodiscard]] bool assignTeam(std::uint64_t agent_id, std::uint8_t team_id);
 
-    // Moves `agent_id` to the spectator sentinel -- a separate entry point from
-    // assignTeam so k_spectator_team can never be reached by requesting a
-    // numbered team. Always accepted, and it REMOVES the agent's body: a
-    // spectator has none at all. The id -> team mapping survives, so picking a
-    // real team afterwards is all it takes to become spawnable again.
+    /// \brief Moves `agent_id` to the spectator sentinel -- a separate entry point from
+    ///   assignTeam so k_spectator_team can never be reached by requesting a numbered team.
+    /// \detail Always accepted, and it REMOVES the agent's body: a spectator has none at all. The
+    ///   id -> team mapping survives, so picking a real team afterwards is all it takes to become
+    ///   spawnable again.
     void assignSpectator(std::uint64_t agent_id);
 
-    // The team of `agent_id` as the server has it (0 = no team), including
-    // while that agent is dead and has no body in the world.
+    /// The team of `agent_id` as the server has it (0 = no team), including while that agent is
+    ///   dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
     /// \brief Number of present players the server has on `team_id`.
@@ -183,104 +180,96 @@ class GameServer {
     ///   never fails.
     [[nodiscard]] std::uint8_t assignAutoTeam(std::uint64_t agent_id);
 
-    // The map the authoritative world runs on -- read for spawn placement
-    // (ground height, spawn zones) between ticks, never mutated.
+    /// The map the authoritative world runs on -- read for spawn placement (ground height, spawn
+    ///   zones) between ticks, never mutated.
     [[nodiscard]] GameMap const& map() const { return m_map; }
 
-    // Accepts one chat line from `from_agent`: the text is sanitized and capped
-    // (world/chat.hpp) and the line is appended to the recent ring, whose oldest
-    // entries fall off past k_max_chat_backlog. Returns the stored line -- the
-    // authoritative form the caller routes; the client's own text is never
-    // forwarded verbatim. Returns std::nullopt, and leaves the ring untouched,
-    // when the sanitized text has no non-whitespace character -- the
-    // server's own bound against a line with nothing to say, regardless of
-    // how it arrived.
+    /// \brief Accepts one chat line from `from_agent`: the text is sanitized and capped
+    ///   (world/chat.hpp) and the line is appended to the recent ring, whose oldest entries fall
+    ///   off past k_max_chat_backlog.
+    /// \detail Returns the stored line -- the authoritative form the caller routes; the client's
+    ///   own text is never forwarded verbatim. Returns std::nullopt, and leaves the ring
+    ///   untouched, when the sanitized text has no non-whitespace character -- the server's own
+    ///   bound against a line with nothing to say, regardless of how it arrived.
     std::optional<ChatLine> postChat(std::uint64_t from_agent, ChatScope scope,
                                      std::string_view text);
 
-    // Whether `line` reaches `viewer_agent`: everyone sees a k_all line
-    // (spectators included); a k_team line normally reaches only agents the
-    // server has on the author's own team.
-    //
-    // DELIBERATE ASYMMETRY: a SPECTATOR is an explicit exception -- it is a
-    // permitted recipient of EVERY team's chat (reversing the original
-    // routing, where k_spectator_team compared equal like any other team and
-    // a spectator's team chat reached only other spectators). A PLAYER still
-    // only ever receives its own team's line. Do not fold this back into a
-    // plain teamOf(viewer) == teamOf(sender) equality -- that is the
-    // pre-reversal rule this deliberately overrides for spectating viewers.
+    /// \brief Whether `line` reaches `viewer_agent`: everyone sees a k_all line (spectators
+    ///   included); a k_team line normally reaches only agents the server has on the author's own
+    ///   team.
+    /// \detail DELIBERATE ASYMMETRY: a SPECTATOR is an explicit exception -- it is a permitted
+    ///   recipient of EVERY team's chat (reversing the original routing, where k_spectator_team
+    ///   compared equal like any other team and a spectator's team chat reached only other
+    ///   spectators). A PLAYER still only ever receives its own team's line. Do not fold this back
+    ///   into a plain teamOf(viewer) == teamOf(sender) equality -- that is the pre-reversal rule
+    ///   this deliberately overrides for spectating viewers.
     [[nodiscard]] bool chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent) const;
 
-    // The recent lines, oldest first -- what a joiner receives on connect.
+    /// The recent lines, oldest first -- what a joiner receives on connect.
     [[nodiscard]] std::deque<ChatLine> const& recentChat() const { return m_chat; }
 
     // --- The match queue (LifeKind::k_round_based only) ---
 
-    // Registers `agent_id` as a HUMAN entrant on the ladder, appended at the
-    // back. The front `team_count` entrants are the duelists (teams 1..n) and
-    // everyone behind them spectates, so a joiner lands in spectators until a
-    // warmup promotes it. Idempotent. Bots are never registered, which is the
-    // whole of "bots never enter the queue".
-    // In a mode that is not round-based this is pure bookkeeping: no team is
-    // touched and no promotion ever runs, so roam/tdm are untouched by it.
+    /// \brief Registers `agent_id` as a HUMAN entrant on the ladder, appended at the back.
+    /// \detail The front `team_count` entrants are the duelists (teams 1..n) and everyone behind
+    ///   them spectates, so a joiner lands in spectators until a warmup promotes it. Idempotent.
+    ///   Bots are never registered, which is the whole of "bots never enter the queue". In a mode
+    ///   that is not round-based this is pure bookkeeping: no team is touched and no promotion
+    ///   ever runs, so roam/tdm are untouched by it.
     void joinQueue(std::uint64_t agent_id);
 
-    // Drops `agent_id` from the ladder (disconnect). Its team assignment is
-    // left alone -- removeAgent/assignSpectator own the body.
+    /// Drops `agent_id` from the ladder (disconnect). Its team assignment is left alone --
+    ///   removeAgent/assignSpectator own the body.
     void leaveQueue(std::uint64_t agent_id);
 
-    // The ladder, front first: [0] and [1] are the current duelists.
+    /// The ladder, front first: [0] and [1] are the current duelists.
     [[nodiscard]] std::deque<std::uint64_t> const& queue() const { return m_queue; }
 
-    // Whether `agent_id` is out of the CURRENT round -- true from the tick it
-    // died until the next round starts. Always false outside a round-based mode.
+    /// Whether `agent_id` is out of the CURRENT round -- true from the tick it died until the
+    ///   next round starts. Always false outside a round-based mode.
     [[nodiscard]] bool isEliminated(std::uint64_t agent_id) const;
 
-    // The match announcements produced by the most recent tick(), for the
-    // reliable one-shot stream (and, later, on-screen banners). Empty on a tick
-    // that announced nothing, and always empty in a mode without rounds.
+    /// The match announcements produced by the most recent tick(), for the reliable one-shot
+    ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing, and
+    ///   always empty in a mode without rounds.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
-    // Per-team accumulated score (index = team_id; index 0 is the FFA/
-    // no-team bucket every k_roam/team_count==0 mode scores into -- see
-    // world/game_mode.hpp). Sized k_max_teams + 1 so every valid team id
-    // [1, k_max_teams] has its own slot alongside bucket 0. Fed from the same
-    // event stream stats() consumes.
+    /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every
+    ///   k_roam/team_count==0 mode scores into -- see world/game_mode.hpp). Sized
+    ///   k_max_teams + 1 so every valid team id [1, k_max_teams] has its own slot alongside
+    ///   bucket 0. Fed from the same event stream stats() consumes.
     std::array<std::int64_t, k_max_teams + 1> const& teamScores() const { return m_team_scores; }
 
     std::uint32_t roundIndex() const { return m_round_index; }
 
-    // Absolute world-clock ns the current phase is scheduled to end at, or 0
-    // if that phase has no clock running (e.g. roam, or a live phase with
-    // neither a score nor a time limit configured) -- what k_match_state's
-    // phase_ends_ns announces.
+    /// Absolute world-clock ns the current phase is scheduled to end at, or 0 if that phase has
+    ///   no clock running (e.g. roam, or a live phase with neither a score nor a time limit
+    ///   configured) -- what k_match_state's phase_ends_ns announces.
     std::int64_t phaseEndsNs() const;
 
-    // Advances the authoritative world by one tick (assembling each agent's
-    // buffered input) and records the result to history. `timing_out` (optional)
-    // receives the per-phase step cost.
+    /// \brief Advances the authoritative world by one tick (assembling each agent's buffered
+    ///   input) and records the result to history.
+    /// \detail `timing_out`, if non-null, receives the per-phase step cost.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr);
 
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
 
-    // The events emitted by the most recent tick() (fires/explosions for sound,
-    // damage/deaths already folded into stats above). Authoritative and produced
-    // exactly once per tick -- unlike a predicted client's replayed step, so a
-    // caller can consume these directly without de-duping.
+    /// The events emitted by the most recent tick() (fires/explosions for sound, damage/deaths
+    ///   already folded into stats above). Authoritative and produced exactly once per tick --
+    ///   unlike a predicted client's replayed step, so a caller can consume these directly
+    ///   without de-duping.
     WorldStepEvents const& events() const { return m_last_events; }
 
-    // Accumulated per-agent stats (agent_id -> stats), keyed the same way
-    // regardless of uid: a reconnect's uid-continuity (see setAgentUid) works
-    // by copying the archived totals into the NEW agent_id's entry here, not
-    // by changing this map's key. Grows with each new agent id and is kept
-    // even after an agent leaves, so departed players keep their final
-    // numbers on a scoreboard (see ISSUES.md "m_stats is never pruned" --
-    // m_uid_archive below adds the same unbounded-retention caveat).
+    /// Accumulated per-agent stats (agent_id -> stats), keyed the same way regardless of uid: a
+    ///   reconnect's uid-continuity (see setAgentUid) works by copying the archived totals into
+    ///   the NEW agent_id's entry here, not by changing this map's key. Grows with each new agent
+    ///   id and is kept even after an agent leaves, so departed players keep their final numbers
+    ///   on a scoreboard (see ISSUES.md "m_stats is never pruned" -- m_uid_archive below adds the
+    ///   same unbounded-retention caveat).
     std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
 
-    // Serialized authoritative snapshot of the current state -- the snapshot
-    // channel's payload.
+    /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
 
    private:
