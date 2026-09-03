@@ -62,17 +62,19 @@ TEST(InstallLoadoutChoicesTest, SidearmChoicesAreNoneAndEveryFittingRowInTableOr
     EXPECT_EQ(choicesFor("loadout_1_sidearm"), expected);
 }
 
-// The large slot accepts small/medium/large-category weapons (the capacity
-// ladder) but never melee, sidearm-only weapons, or the arm_throw sentinel.
-TEST(InstallLoadoutChoicesTest, LargeChoicesIncludeEveryFittingRowAndExcludeMeleeSidearmArmThrow) {
+// The large slot accepts sidearm/small/medium/large-category weapons (the single capacity ladder
+// PLAN-weapons-balance's weaponCategoryFitsInventoryCategory rule builds -- a sidearm weapon like
+// the pistol fits every non-melee slot) but never melee or the arm_throw sentinel.
+TEST(InstallLoadoutChoicesTest, LargeChoicesIncludeEveryFittingRowAndExcludeMeleeArmThrow) {
     installLoadoutChoices();
     std::vector<std::string_view> const& large = choicesFor("loadout_1_large");
-    for (char const* token : {"none", "mortar", "chaingun_s", "chaingun_m", "chaingun_l",
-                              "disc_launcher_s", "disc_launcher_m", "disc_launcher_l",
-                              "grenade_launcher_s", "grenade_launcher_m", "grenade_launcher_l"}) {
+    for (char const* token :
+         {"none", "mortar", "chaingun_s", "chaingun_m", "chaingun_l", "disc_launcher_s",
+          "disc_launcher_m", "disc_launcher_l", "grenade_launcher_s", "grenade_launcher_m",
+          "grenade_launcher_l", "pistol", "shotgun", "thumper"}) {
         EXPECT_TRUE(contains(large, token)) << "missing: " << token;
     }
-    for (char const* token : {"melee", "arm_throw", "pistol", "shotgun", "thumper"}) {
+    for (char const* token : {"melee", "arm_throw"}) {
         EXPECT_FALSE(contains(large, token)) << "unexpectedly present: " << token;
     }
 }

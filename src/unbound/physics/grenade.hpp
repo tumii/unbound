@@ -100,4 +100,8 @@ enum class ProjectileMotion : std::uint8_t {
     k_hover,
 };
 
+/// \brief Number of `ProjectileMotion` values -- the wire-decode range check (sync/serialization)
+///   rejects any raw byte at/past this.
+inline constexpr std::size_t k_projectile_motion_count = 3;
+
 }  // namespace unbound
