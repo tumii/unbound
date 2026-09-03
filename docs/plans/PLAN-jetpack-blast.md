@@ -1,6 +1,6 @@
 # PLAN-jetpack-blast: jet ground effect (sim) and modelled thrusters with flames and backfire (3D)
 
-Status: ready (Phase A any time; Phase B after PLAN-weapon-models has merged — it needs the `scene_viewer` and the rotated-instance path)
+Status: in-progress (Phase A coder live since 2026-09-03 from main `02b1f6b`, alongside PLAN-housekeep-config-files; Phase B after PLAN-weapon-models has merged — it needs the `scene_viewer` and the rotated-instance path)
 Backlog source: docs/backlog/improve-jetpack.md
 Concept sources: `csvs/unbound - movement.csv` rows "jet — use jet (costs energy!)", "direction + jet — apply force vector in that direction", "direction + 2x jet — dash in that direction (short burst, less energy-efficient but more punch)", "only jet — apply force that cancels gravity (used to hover)", "remark — jets are powerful but not overly economic, meaning you have to use terrain for good speeds/heights"; `csvs/unbound - numbers - armors.csv` row "#thrusters, 2, 4, 8"; `csvs/unbound - armors - public summary.csv` rows "general — build into armor, no big backpack jetpack; main parts in legs and left/right back of the upper body, smaller thrusters distributed elsewhere", "style — thrusters are permissive features, slightly glowing when inactive, brightly when active. all main thrusters leave a visible trail."; ISSUES "Jetpack ground-effect boost" (user 2026-09-03), "Thruster plume v2 + smoke trail" (user 2026-07-19)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.

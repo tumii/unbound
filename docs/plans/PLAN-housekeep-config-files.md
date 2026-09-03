@@ -1,6 +1,6 @@
 # PLAN-housekeep-config-files: complete default configs, wheel bindings, slot keys by loadout position
 
-Status: ready
+Status: in-progress (coder live since 2026-09-03 from main `02b1f6b`, alongside PLAN-jetpack-blast Phase A)
 Backlog source: docs/backlog/housekeep-config-files.md
 Concept sources: `csvs/unbound - loadout.csv` row "general — ... Slots in comon: melee, sidearm and small weapon slots; arm-slot and pack-slot are also available to all."; `csvs/unbound - movement.csv` rows "up, aka. jump", "down, aka. ski", "jet"; `docs/TARGET.md` "Config as data. All user settings (bindings, resolution, identity, ...) are plain key = value data, editable by hand or through the browser UI, which round-trips the same text"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
