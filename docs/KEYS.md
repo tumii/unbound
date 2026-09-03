@@ -34,7 +34,11 @@ Two mechanisms exist:
 | Attach (elemental) | `bind_attach` | unbound |
 | First ↔ third person | `bind_toggle_view` | Z |
 | Side view cycle | `bind_toggle_slice_view` | X |
-| Weapon 1-5 | `bind_weapon_1` … `bind_weapon_5` | 1/Delete, 2/End, 3/PageDown, 4/Insert, 5/Home |
+| Weapon slot 1-4 (n-th *occupied* non-melee slot of the current loadout, inventory order sidearm, small, medium, large, empties skipped) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
+| Equip melee | `bind_weapon_slot_melee` | unbound |
+| Equip arm (reserved; no equip state yet, no-op) | `bind_weapon_slot_arm` | unbound |
+| Weapon next / prev (one change per notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | Mouse Wheel Down / Mouse Wheel Up |
+| Weapon last | `bind_weapon_last` | Q |
 | Open config menu | `bind_open_menu` | Escape |
 | Suicide + open the map/spawn screen | `bind_respawn` | K |
 | Open map while alive | `bind_map` | M |

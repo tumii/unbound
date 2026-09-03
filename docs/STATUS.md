@@ -1748,12 +1748,26 @@ history of `docs/plans/PLAN-keymapping.md`)
   `serializeGameConfig` and a generated JSON schema (`configSchemaJson()`, served
   at `GET /schema`) all derive from that one table — adding a field is a
   one-place edit. Bad values warn-and-default, never block launch.
+- **Wheel bindings and slot keys by loadout position** (landed 2026-09-03,
+  `0bcea13`; design in git history of `docs/plans/PLAN-housekeep-config-files.md`).
+  `Mouse Wheel Up` / `Mouse Wheel Down` are bindable names for every
+  `InputAction` (`input/input_sampler` `Action::wheel_mask`, `WheelNotches`,
+  `applyWheelNotches`; a notch is a one-frame level, one press per frame per
+  direction). A direction bound to any action is consumed before
+  `Renderer::onMouseWheel`; an unbound one still dollies/zooms. Both the
+  in-game menu and the browser panel capture a wheel event into those names.
+  Slot keys are `bind_weapon_slot_1..4` → `physics/loadout.hpp`
+  `nthWeaponSlot` (n-th occupied non-melee slot), plus `bind_weapon_slot_melee`
+  and `bind_weapon_slot_arm` (no-op until the arm has equip state).
+  `bind_weapon_next`/`prev` default to the wheel. No sim or wire change.
 - **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
   config is split across six domains — `graphics`, `input`, `player`, `server`,
   `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
   text file. The config directory resolves `--config-dir` > `UNBOUND_CONFIG_DIR` >
-  `configs/`; a `default.<domain>.cfg` per domain is checked in (`hud`/
-  `loadouts` are placeholders). `active.cfg` selects which named config each
+  `configs/`; a `default.<domain>.cfg` per domain is checked in, each listing
+  every descriptor key of its domain in table order (unbound bindings as
+  `bind_x =`), pinned by `config/default_config_files_test` over the
+  `//configs:default_cfgs` filegroup. `active.cfg` selects which named config each
   domain loads (absent/partial = `default`). `--config <name>` **writes
   through** to `active.cfg` (`writeActiveSelectionForName`, selecting `name`
   for all six domains) before anything loads — there is no separate in-memory

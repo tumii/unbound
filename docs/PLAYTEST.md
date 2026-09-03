@@ -607,3 +607,34 @@ Settings: GPU machine; `scene_viewer` first, then the game in 3D and 2D.
     roughly where you move (velocity proxy, not your look — known); your
     rounds leave it. 2D (X): a rotated rectangle at the hand, small ones
     behind the capsule.
+
+## AA. Default configs, wheel bindings, slot keys (PLAN-housekeep-config-files, merged 2026-09-03, not yet playtested)
+
+Settings: the shipped `configs/default.input.cfg`, no personal input config
+(rename yours away for steps 142–146). Any map, medium suit unless stated.
+
+142. **Wheel cycles weapons, not the camera.** In play, third person: wheel
+    down cycles pistol → chaingun → disc_m and wraps; wheel up cycles back.
+    Correct: exactly one weapon change per notch and the camera distance does
+    not move. Wrong: two changes per notch, or the camera dollies as well.
+    Over-corrected: the wheel does nothing at all (notch consumed but no
+    weapon change).
+143. **In-game capture.** Escape → input tab → click `bind_weapon_next`
+    primary → roll the wheel down: the slot reads "Mouse Wheel Down". Backspace
+    on the slot clears it; back in play, wheel down now dollies the camera (2D:
+    zooms) and no longer changes weapons. Wrong: the slot stays in capture on a
+    wheel event, or reads "Mouse Wheel Up" for a downward roll.
+144. **Browser capture.** `./play --configure` → input tab → click any binding
+    slot → roll the wheel: the field shows "Mouse Wheel Up"/"Down"; save; after
+    a restart the game honours it. Wrong: the page scrolls instead, or the
+    field shows nothing.
+145. **Slot keys by loadout position.** Light suit: 1 equips pistol, 2 the
+    disc launcher, 3 and 4 do nothing (no weapon change, no error). Heavy:
+    1–4 equip shotgun/chaingun/disc_m/mortar. E still swings without changing
+    the equipped slot. Wrong: 1 equips the melee blade, or 3 on a light suit
+    changes the slot.
+146. **Seeded default file.** With your personal `<name>.input.cfg` renamed
+    away, start once: the seeded `default.input.cfg` has 41 key lines
+    (`bind_up_jump = Up, Left Ctrl`, `bind_ski_down = Down, Space`, `bind_jump =`
+    and `bind_ski =` empty) and the log shows no unknown-key or bad-value
+    warning. Wrong: any warning, or fewer keys.

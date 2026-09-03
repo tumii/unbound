@@ -183,7 +183,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, GameMap co
 4. B (after PLAN-weapon-models merges): `render/thruster_layout` (+ test); `primitives.hpp` `buildCone`; `EntityRenderer::addOrientedCone` on the rotated-instance path.
 5. B: `addThrusters`, delete `addThrusterPlume` + its constants, backend call sites, dependency rule line, `scene_viewer` scripts + PNG review. Hand-over: ISSUES "Thruster plume v2" trims to the smoke-trail half.
 
-Parallel with: PLAN-housekeep-config-files (disjoint). A is not parallel with anything else editing `physics_world.cpp`; B is not parallel with PLAN-weapon-models (shares `entity_renderer`).
+Parallel with: nothing pending (housekeep-config-files merged 2026-09-03). A is not parallel with anything else editing `physics_world.cpp`; B is not parallel with PLAN-weapon-models (shares `entity_renderer`).
 
 ## Open questions
 
