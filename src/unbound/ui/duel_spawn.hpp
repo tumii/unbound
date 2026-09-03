@@ -13,51 +13,52 @@
 // rule is unit-testable without a session.
 namespace unbound::ui {
 
-// What the local player's spawn decision is measured against, all of it
-// server-authoritative: the mode's life kind, the team the server has us on
-// (0 = none, k_spectator_team = spectating), whether we have a body, and the
-// (phase, round) the server is in.
+/// \brief What the local player's spawn decision is measured against, all of it
+///   server-authoritative: the mode's life kind, the team the server has us on
+///   (0 = none, k_spectator_team = spectating), whether we have a body, and the
+///   (phase, round) the server is in.
 struct DuelSpawnState {
     bool round_based = false;
     std::uint8_t team_id = 0;
     bool has_body = false;
     MatchPhase phase = MatchPhase::k_warmup;
     std::uint32_t round_index = 0;
-    // Whether the JOIN FUNNEL has ever confirmed a spawn this session (a real
-    // team/loadout/spawn-point pick, not the server's own ladder bookkeeping).
-    // Without this, a team landing on the server BEFORE the funnel is walked
-    // -- the ladder's own queue can do this on promotion, independent of any
-    // click -- would read as "promoted, bodiless, go" and auto-spawn at
-    // whatever placeholder state the caller happened to be holding, skipping
-    // loadout and spawn-point entirely. See ISSUES.md's join-funnel-bypass
-    // entry: this is the signal the previous pass lacked.
+    /// \brief Whether the JOIN FUNNEL has ever confirmed a spawn this session (a real
+    ///   team/loadout/spawn-point pick, not the server's own ladder bookkeeping).
+    /// \detail Without this, a team landing on the server BEFORE the funnel is walked
+    ///   -- the ladder's own queue can do this on promotion, independent of any
+    ///   click -- would read as "promoted, bodiless, go" and auto-spawn at
+    ///   whatever placeholder state the caller happened to be holding, skipping
+    ///   loadout and spawn-point entirely. See ISSUES.md's join-funnel-bypass
+    ///   entry: this is the signal the previous pass lacked.
     bool has_confirmed_spawn = false;
 };
 
-// Whether the server has promoted us into a duelist slot and left us bodiless
-// -- the state nothing but a spawn request resolves. A live round is excluded:
-// an eliminated duelist is bodiless there by design and the server refuses it
-// a body until the round ends. Also excluded: no confirmed spawn yet -- a
-// promotion is only ever a REPLAY of a spawn the funnel already produced,
-// never a substitute for walking the funnel the first time.
+/// \brief Whether the server has promoted us into a duelist slot and left us bodiless
+///   -- the state nothing but a spawn request resolves.
+/// \detail A live round is excluded: an eliminated duelist is bodiless there by
+///   design and the server refuses it a body until the round ends. Also excluded:
+///   no confirmed spawn yet -- a promotion is only ever a REPLAY of a spawn the
+///   funnel already produced, never a substitute for walking the funnel the first
+///   time.
 [[nodiscard]] inline constexpr bool wantsPromotionSpawn(DuelSpawnState const& state) {
     return state.round_based && state.has_confirmed_spawn && !state.has_body &&
            state.phase != MatchPhase::k_live && state.team_id != 0 &&
            state.team_id != k_spectator_team;
 }
 
-// How long an unanswered intent waits before asking again. A spawn request is
-// an unreliable datagram and warmup will not end without us, so a single lost
-// one must not strand the whole ladder.
+/// \brief How long an unanswered intent waits before asking again.
+/// \detail A spawn request is an unreliable datagram and warmup will not end
+///   without us, so a single lost one must not strand the whole ladder.
 inline constexpr std::int64_t k_duel_spawn_retry_ns = 1'000'000'000;  // 1s
 
-// One spawn intent per promotion, not one per frame: the intent re-arms when
-// the server moves to a new (phase, round) -- the warmup or intermission that
-// promoted us -- or once the retry interval has passed unanswered.
+/// One spawn intent per promotion, not one per frame: the intent re-arms when
+/// the server moves to a new (phase, round) -- the warmup or intermission that
+/// promoted us -- or once the retry interval has passed unanswered.
 class DuelSpawnIntent {
    public:
-    // True on the call a spawn request should be sent. `now_ns` is any
-    // monotonic clock the caller already has.
+    /// True on the call a spawn request should be sent. `now_ns` is any
+    /// monotonic clock the caller already has.
     [[nodiscard]] bool poll(DuelSpawnState const& state, std::int64_t now_ns) {
         if (state.phase != m_phase || state.round_index != m_round_index) {
             m_phase = state.phase;

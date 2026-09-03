@@ -13,20 +13,20 @@
 // it a timestamped path and draws the samples.
 namespace unbound::ui {
 
-// Linear interpolation of a point along the segment a->b at parameter t.
-// t is used unclamped; callers clamp to [0, 1] to avoid overshoot.
+/// \brief Linear interpolation of a point along the segment a->b at parameter t.
+/// \detail t is used unclamped; callers clamp to [0, 1] to avoid overshoot.
 [[nodiscard]] render3d::Vec3 lerpVec3(render3d::Vec3 const& a, render3d::Vec3 const& b, double t);
 
-// One drawable dot of the translucent streak, radius/alpha already faded.
+/// One drawable dot of the translucent streak, radius/alpha already faded.
 struct TracerSample {
     render3d::Vec3 center;
     double radius_mm = 0.0;
     float alpha = 0.0f;
 };
 
-// One point of the head-first path with the time it was recorded, so the fade
-// can key on age rather than distance (a slow round and a fast one fade over
-// the same wall-clock window, not the same length).
+/// \brief One point of the head-first path with the time it was recorded, so the
+///   fade can key on age rather than distance (a slow round and a fast one fade
+///   over the same wall-clock window, not the same length).
 struct TracerPathPoint {
     render3d::Vec3 position;
     std::int64_t timestamp_ns = 0;
@@ -40,12 +40,12 @@ struct TracerParams {
     double tail_radius_scale = 1.0;  // radius factor at the window's old edge (subtle taper)
 };
 
-// Builds the translucent streak from a head-first path (path[0] is the
-// interpolated head at now_ns, later entries go backward in time). Samples run
-// from just behind the head to the point that is window_ns old, gap-filled
-// between consecutive path points (spacing by fill_step_mm) and faded to zero
-// by age within the window. The head itself is not emitted -- the caller draws
-// it as a crisp opaque sphere on top.
+/// \brief Builds the translucent streak from a head-first path (path[0] is the
+///   interpolated head at now_ns, later entries go backward in time).
+/// \detail Samples run from just behind the head to the point that is window_ns
+///   old, gap-filled between consecutive path points (spacing by fill_step_mm)
+///   and faded to zero by age within the window. The head itself is not emitted
+///   -- the caller draws it as a crisp opaque sphere on top.
 [[nodiscard]] std::vector<TracerSample> buildTracerStreak(
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
     std::int64_t window_ns, std::int64_t now_ns);

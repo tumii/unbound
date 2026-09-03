@@ -16,9 +16,9 @@
 // set of widths), framing only each block's own row span.
 namespace unbound::ui {
 
-// A block row's role, in the fixed per-block order: the team name (spanning
-// the row -- omitted entirely for the single teamless block), a category
-// header, one row per player, then the derived total.
+/// \brief A block row's role, in the fixed per-block order: the team name
+///   (spanning the row -- omitted entirely for the single teamless block), a
+///   category header, one row per player, then the derived total.
 enum class ScoreboardRowKind : std::uint8_t {
     k_team_name,
     k_header,
@@ -26,10 +26,11 @@ enum class ScoreboardRowKind : std::uint8_t {
     k_total,
 };
 
-// A k_total row's column sums. GUIDELINES "data, one source of truth": every
-// field is a plain sum of the same column across the block's OWN player rows,
-// computed once by layoutScoreboard below -- never a second tally kept beside
-// the rows it totals.
+/// \brief A k_total row's column sums.
+/// \detail GUIDELINES "data, one source of truth": every field is a plain sum of
+///   the same column across the block's OWN player rows, computed once by
+///   layoutScoreboard below -- never a second tally kept beside the rows it
+///   totals.
 struct ScoreboardTotals {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
@@ -38,32 +39,34 @@ struct ScoreboardTotals {
     std::int64_t top_speed_mm_s = 0;
 };
 
-// One row of a block. `player_index` (valid iff kind == k_player) indexes the
-// caller's original `rows` vector -- the draw call reads name/stats from
-// there rather than a second copy. `totals` is valid iff kind == k_total.
+/// \brief One row of a block.
+/// \detail `player_index` (valid iff kind == k_player) indexes the caller's
+///   original `rows` vector -- the draw call reads name/stats from there rather
+///   than a second copy. `totals` is valid iff kind == k_total.
 struct ScoreboardRow {
     ScoreboardRowKind kind = ScoreboardRowKind::k_header;
     std::size_t player_index = 0;
     ScoreboardTotals totals;
 };
 
-// One team's (or the sole teamless board's) standalone block. `has_team`
-// false means "no numbered team" -- either a genuinely teamless board (no row
-// anywhere carries a nonzero team_id) or, inside an otherwise-teamed board,
-// the group of rows that still carry team_id == 0. `rows` holds the block's
-// k_team_name (present iff the board is teamed) / k_header / k_player* /
-// k_total rows, in that exact draw order.
+/// \brief One team's (or the sole teamless board's) standalone block.
+/// \detail `has_team` false means "no numbered team" -- either a genuinely
+///   teamless board (no row anywhere carries a nonzero team_id) or, inside an
+///   otherwise-teamed board, the group of rows that still carry team_id == 0.
+///   `rows` holds the block's k_team_name (present iff the board is teamed) /
+///   k_header / k_player* / k_total rows, in that exact draw order.
 struct ScoreboardBlock {
     bool has_team = false;
     std::uint8_t team_id = 0;
     std::vector<ScoreboardRow> rows;
 };
 
-// Groups `rows` into per-team blocks, preserving each team's first-appearance
-// order -- tolerates any input order (the render loop happens to pre-sort
-// team-contiguous, but this does not depend on it). A fully teamless input
-// (every row's team_id == 0) collapses to ONE block with no k_team_name row:
-// "one block, not a degenerate empty frame per team".
+/// \brief Groups `rows` into per-team blocks, preserving each team's
+///   first-appearance order -- tolerates any input order (the render loop
+///   happens to pre-sort team-contiguous, but this does not depend on it).
+/// \detail A fully teamless input (every row's team_id == 0) collapses to ONE
+///   block with no k_team_name row: "one block, not a degenerate empty frame per
+///   team".
 [[nodiscard]] inline std::vector<ScoreboardBlock> layoutScoreboard(
     std::vector<unbound::ScoreRow> const& rows) {
     bool const teamed = std::any_of(rows.begin(), rows.end(),
