@@ -19,7 +19,12 @@
 // per draw, because capsules with different radius/height ratios do NOT
 // uniform-scale into each other and a non-uniform scale would break the
 // normal transform -- see shaders/entity.vert) and one unit sphere that
-// projectiles/explosions/trails scale uniformly per draw.
+// projectiles/explosions/trails scale uniformly per draw. addOrientedBox
+// (weapon models) is the one genuinely non-uniform-scale primitive: it draws
+// one shared unit box, non-uniformly scaled per draw via its own basis
+// matrix, with a SEPARATELY derived normal-transform matrix (see addDraw's
+// own doc comment) rather than reusing the placement matrix the way every
+// uniform-scale add* above does.
 //
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
 // lists; add*() calls accumulate draws CPU-side (cheap -- one matrix build
@@ -122,11 +127,31 @@ class EntityRenderer {
     // invisible from inside. radius_mm <= 0 is ignored.
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color);
 
+    // OPAQUE oriented box (weapon models, PLAN-weapon-models.md's Phase B): `forward`/`right`/`up`
+    // are an orthonormal basis (unit length; EITHER handedness is accepted -- physics/weapon_pose.
+    // hpp's held pose is legitimately left-handed for some aim directions, see below),
+    // `half_extents_mm` the box's half size along (right, up, forward). Unlike every other add*
+    // above, this one is NOT uniform-scale: the per-instance model matrix carries the basis with a
+    // different length baked into each column, so the normal transform pushed alongside it is a
+    // SEPARATE, correctly-derived matrix (right / half_extents.x, up / half_extents.y, forward /
+    // half_extents.z as columns -- the inverse-transpose of a rotation-times-diagonal-scale
+    // matrix, precomputed here rather than in the shader) instead of reusing the placement matrix
+    // itself the way the uniform-scale primitives do. A box is symmetric under mirroring any one
+    // local axis, so a left-handed input basis describes the exact same solid as its
+    // right-handed mirror -- but only a RIGHT-handed basis keeps the shared mesh's baked
+    // outward-CCW winding (primitives.hpp) front-facing under the opaque pipeline's back-face
+    // cull; a left-handed one would mirror the mesh and cull every face instead, drawing nothing.
+    // Detected here (the signed volume dot(right, cross(up, forward)) < 0) and corrected by
+    // negating `right` for both matrices -- geometrically a no-op, restores the winding. Lit like
+    // the capsules; opaque. Any half extent <= 0 is ignored.
+    void addOrientedBox(Vec3 const& center_mm, Vec3 const& half_extents_mm, Vec3 const& forward,
+                        Vec3 const& right, Vec3 const& up, SDL_FColor const& color);
+
     // Records the accumulated draws into `pass` (already begun by the caller
     // with the matching color + depth targets): binds the shared buffers
     // once, then the opaque pipeline + draws, then the translucent pipeline
     // + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    // model) and fragment (set=3: color) uniforms on `cmd`.
+    // normal_matrix) and fragment (set=3: color) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
@@ -144,13 +169,19 @@ class EntityRenderer {
     struct PendingDraw {
         MeshRange mesh;
         float mvp[16] = {};
-        float model[16] = {};
+        float normal_matrix[16] = {};
         float color[4] = {};
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
     };
 
-    void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Vec3 const& center_mm,
-                 double scale, SDL_FColor const& color);
+    // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
+    // mat3() extracts for lighting -- equal to `model` itself for every uniform-scale caller
+    // (addCapsule et al: normalize() in the fragment stage absorbs a uniform scale factor
+    // regardless of its sign, so reusing `model` is exact, not an approximation) and a distinct,
+    // separately-derived matrix for addOrientedBox's non-uniform scale. Center (for the
+    // translucent back-to-front sort) is read off `model`'s own translation column.
+    void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Mat4 const& model,
+                 Mat4 const& normal_matrix, SDL_FColor const& color);
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
@@ -164,6 +195,7 @@ class EntityRenderer {
     // half of cylinder + 2*radius).
     std::array<double, k_suit_mesh_count> m_capsule_half_height_mm{};
     MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
+    MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();

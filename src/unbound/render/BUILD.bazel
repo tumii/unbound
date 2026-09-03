@@ -666,9 +666,7 @@ cc_library(
     deps = [
         ":camera3d",
         ":camera_arm",
-        ":entity_renderer",
         ":heightfield_pick",
-        ":suit_render",
         ":view_tuning",
         "//src/unbound/core",
         "//src/unbound/physics:types",

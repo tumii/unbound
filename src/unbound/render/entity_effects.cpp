@@ -7,10 +7,29 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/melee_table.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 
 namespace unbound::render {
+
+namespace {
+
+unbound::render3d::Vec3 toRenderVec3(unbound::Vec3<unbound::Length> const& v) {
+    return {v.x.numerical_value_in(unbound::mm), v.y.numerical_value_in(unbound::mm),
+            v.z.numerical_value_in(unbound::mm)};
+}
+
+unbound::render3d::Vec3 toRenderDir(unbound::Vec3<double> const& v) { return {v.x, v.y, v.z}; }
+
+void addWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
+                  unbound::WeaponBoxPose const& pose, SDL_FColor color) {
+    entity_renderer.addOrientedBox(toRenderVec3(pose.center), toRenderVec3(pose.half_extents),
+                                   toRenderDir(pose.forward), toRenderDir(pose.right),
+                                   toRenderDir(pose.up), color);
+}
+
+}  // namespace
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color) {
@@ -84,6 +103,24 @@ void addMeleeWedge(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::render3d::Vec3 const point{apex.x + std::cos(angle) * range_mm,
                                             apex.y + std::sin(angle) * range_mm, apex.z};
         entity_renderer.addTranslucentSphere(point, k_melee_wedge_edge_radius_mm, color);
+    }
+}
+
+void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
+    unbound::WeaponType const held_weapon = unbound::currentWeapon(state);
+    if (held_weapon != unbound::WeaponType::k_none) {
+        addWeaponBox(entity_renderer, unbound::heldWeaponPose(state, aim_dir),
+                     color_for_weapon(held_weapon));
+    }
+    for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
+        if (i == state.current_slot) continue;
+        unbound::WeaponType const weapon = state.weapons[i];
+        if (weapon == unbound::WeaponType::k_none) continue;
+        auto const slot = static_cast<unbound::InventorySlot>(i);
+        addWeaponBox(entity_renderer, unbound::holsteredWeaponPose(state, aim_dir, slot),
+                     color_for_weapon(weapon));
     }
 }
 

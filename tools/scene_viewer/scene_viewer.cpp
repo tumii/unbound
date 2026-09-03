@@ -1,4 +1,5 @@
 #include <SDL3/SDL.h>
+#include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
@@ -181,11 +182,22 @@ int main(int argc, char** argv) {
         return 3;
     }
 
+    // Mirrors main.cpp exactly: the 3D backend's drawFrame drives ImGui
+    // (ImGui_ImplSDL3_NewFrame/ImGui::NewFrame/ImGui::Render for the HUD
+    // overlays) but never creates the context itself -- GpuContext's ctor/dtor
+    // only cycles the SDLGPU3 backend, assuming a context already exists. A
+    // scripted scene draws the same FrameScene/HudState path the game does, so
+    // it needs the identical context lifetime around renderer construction.
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::StyleColorsDark();
+
     std::unique_ptr<unbound::Renderer> renderer;
     try {
         renderer = unbound::create3dRenderer(window, map, script.width, script.height);
     } catch (std::exception const& e) {
         std::fprintf(stderr, "scene_viewer: renderer init failed: %s\n", e.what());
+        ImGui::DestroyContext();
         SDL_DestroyWindow(window);
         SDL_Quit();
         return 3;
@@ -262,6 +274,7 @@ int main(int argc, char** argv) {
     }
 
     renderer.reset();
+    ImGui::DestroyContext();
     SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;
