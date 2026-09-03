@@ -4,29 +4,31 @@
 
 namespace unbound {
 
-// Which shape a StructurePrimitive is. A closed set: buildings/blocks,
-// ramps, and pipes. Serialized as the record's leading tag byte.
+/// \brief Which shape a StructurePrimitive is.
+/// \detail A closed set: buildings/blocks, ramps, and pipes. Serialized as the
+/// record's leading tag byte.
 enum class StructureKind : std::uint8_t {
-    k_box = 0,    // OrientedBox: axis-aligned block, yawed about +z.
-    k_wedge = 1,  // Wedge: a box with one face sloped (a ramp).
-    k_arc = 2,    // ArcSegment: an extruded, thick-walled circular pipe.
+    k_box = 0,    ///< OrientedBox: axis-aligned block, yawed about +z.
+    k_wedge = 1,  ///< Wedge: a box with one face sloped (a ramp).
+    k_arc = 2,    ///< ArcSegment: an extruded, thick-walled circular pipe.
 };
 
-// How a pipe's sweep ENDS are finished, where the inner and outer shells of a
-// thick-walled arc meet. Serialized as one byte after the arc fields.
+/// \brief How a pipe's sweep ENDS are finished, where the inner and outer
+/// shells of a thick-walled arc meet.
+/// \detail Serialized as one byte after the arc fields.
 enum class ArcEdge : std::uint8_t {
-    k_straight = 0,  // Flat radial cut joining the inner shell to the outer.
-    k_rounded = 1,   // Semicircular lip (radius = half the wall thickness)
-                     // blending the outer shell smoothly back to the inner one.
+    k_straight = 0,  ///< Flat radial cut joining the inner shell to the outer.
+    k_rounded = 1,   ///< Semicircular lip (radius = half the wall thickness)
+                     ///< blending the outer shell smoothly back to the inner one.
 };
 
-// A single map structure the heightfield cannot express (vertical faces,
-// overhangs, multi-valued height). Plain data only -- the mesh builders and
-// the (later) contact query name this without pulling in any algorithm.
-//
-// All lengths are doubles in millimetres, matching the heightfield's stored
-// units; orientation is yaw-only (rotation about world +z, radians). Fields
-// are shared across kinds; each kind reads only the subset documented below.
+/// \brief A single map structure the heightfield cannot express (vertical
+/// faces, overhangs, multi-valued height).
+/// \detail Plain data only -- the mesh builders and the (later) contact query
+/// name this without pulling in any algorithm. All lengths are doubles in
+/// millimetres, matching the heightfield's stored units; orientation is
+/// yaw-only (rotation about world +z, radians). Fields are shared across
+/// kinds; each kind reads only the subset documented below.
 struct StructurePrimitive {
     StructureKind kind = StructureKind::k_box;
 
