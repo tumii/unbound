@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/terrain_renderer.hpp"
+#include "src/unbound/render/terrain_renderer.hpp"
 
 #include "gtest/gtest.h"
 

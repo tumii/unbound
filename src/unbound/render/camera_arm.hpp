@@ -1,6 +1,6 @@
 #pragma once
 
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 
 // Spring-arm resolution for the third-person/chase cameras: shortens the arm
 // from a pivot near the ego toward the fully-extended (dolly-controlled)

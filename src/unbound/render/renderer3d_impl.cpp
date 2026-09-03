@@ -11,29 +11,28 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/app/entity_effects.hpp"
-#include "src/unbound/app/hud_overlays.hpp"
-#include "src/unbound/app/view_cameras.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/entity_effects.hpp"
+#include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/gpu_context.hpp"
+#include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
-#include "src/unbound/render/renderer.hpp"  // TrailEntry
+#include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/spawn_zone_renderer.hpp"
+#include "src/unbound/render/star_renderer.hpp"
+#include "src/unbound/render/structure_renderer.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/terrain_renderer.hpp"
+#include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/render3d/camera3d.hpp"
-#include "src/unbound/render3d/entity_renderer.hpp"
-#include "src/unbound/render3d/gpu_context.hpp"
-#include "src/unbound/render3d/heightfield_pick.hpp"
-#include "src/unbound/render3d/spawn_zone_renderer.hpp"
-#include "src/unbound/render3d/star_renderer.hpp"
-#include "src/unbound/render3d/structure_renderer.hpp"
-#include "src/unbound/render3d/terrain_renderer.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
@@ -65,7 +64,7 @@ class Renderer3d final : public Renderer {
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_map_camera(app::makeMapSelectCamera(map, height, width)) {
+          m_map_camera(render::makeMapSelectCamera(map, height, width)) {
         m_gpu.emplace(window);
         m_terrain.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                           map);
@@ -93,10 +92,10 @@ class Renderer3d final : public Renderer {
         double const seed_ground_mm =
             toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
         Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
-        app::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
-        app::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance, map);
-        app::updateFirstPersonCamera(&m_first, seed_pos,
-                                     app::firstPersonEyeHeightMm(SuitType::k_light), 0.0, 0.0);
+        render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
+        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance, map);
+        render::updateFirstPersonCamera(
+            &m_first, seed_pos, render::firstPersonEyeHeightMm(SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
     }
 
@@ -153,7 +152,7 @@ class Renderer3d final : public Renderer {
     [[nodiscard]] std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) override {
         Vec3d point;
         if (std::optional<Vec3d> const hit =
-                app::pickMapWorld(m_map_camera, *m_map, mouse_x, mouse_y, m_width, m_height)) {
+                render::pickMapWorld(m_map_camera, *m_map, mouse_x, mouse_y, m_width, m_height)) {
             point = *hit;
         } else {
             render3d::Ray const ray =
@@ -198,15 +197,16 @@ class Renderer3d final : public Renderer {
         Vec3 const anchor_pos = s.follow_active ? toRenderVec3(s.follow_state.position) : ego_pos;
         SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
-        app::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
-        app::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
-                                     m_third_distance, *m_map);
-        app::updateFirstPersonCamera(&m_first, anchor_pos, app::firstPersonEyeHeightMm(anchor_suit),
-                                     s.look_heading_yaw, s.look_view_pitch);
+        render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
+        render::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
+                                        m_third_distance, *m_map);
+        render::updateFirstPersonCamera(&m_first, anchor_pos,
+                                        render::firstPersonEyeHeightMm(anchor_suit),
+                                        s.look_heading_yaw, s.look_view_pitch);
         integrateFly(s);
         if (s.spawn_preview) {
-            app::updateThirdPersonCamera(&m_spawn_preview, toRenderVec3d(s.spawn_preview_point),
-                                         s.spawn_preview_heading, 0.0, m_third_distance, *m_map);
+            render::updateThirdPersonCamera(&m_spawn_preview, toRenderVec3d(s.spawn_preview_point),
+                                            s.spawn_preview_heading, 0.0, m_third_distance, *m_map);
         }
 
         bool const spawn_preview = s.spawn_preview;
@@ -235,8 +235,8 @@ class Renderer3d final : public Renderer {
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
             !spawn_preview) {
-            app::drawCrosshair(m_width, m_height);
-            app::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
+            render::drawCrosshair(m_width, m_height);
+            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
@@ -249,15 +249,15 @@ class Renderer3d final : public Renderer {
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
-            app::drawDebugVectors3d(cam, m_width, m_height, snapshot);
+            render::drawDebugVectors3d(cam, m_width, m_height, snapshot);
         }
         if (playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
-                app::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
+                render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
-                app::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
+                render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
             }
         }
         if (!playing) drawSpawnMarkerRings(s, cam);
@@ -380,10 +380,10 @@ class Renderer3d final : public Renderer {
 
     void drawSpawnMarkerRings(FrameScene const& s, Camera3D const& cam) {
         for (SpawnMarker const& m : s.spawn_markers) {
-            app::drawSpawnMarker3d(cam, m_width, m_height, groundLift(m.origin),
-                                   Vec3{m.direction.x, m.direction.y, m.direction.z},
-                                   render::k_map_marker_radius_mm, toColorU8(m.fill),
-                                   toColorU8(m.ring), m.name.c_str());
+            render::drawSpawnMarker3d(cam, m_width, m_height, groundLift(m.origin),
+                                      Vec3{m.direction.x, m.direction.y, m.direction.z},
+                                      render::k_map_marker_radius_mm, toColorU8(m.fill),
+                                      toColorU8(m.ring), m.name.c_str());
         }
     }
 
@@ -473,9 +473,9 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_inflate_scale,
                                                     render::k_shield_shell_color);
                 }
-                app::addSkiingGlow(*m_entity, agent.state, effect);
-                app::addThrusterPlume(*m_entity, agent.state, effect);
-                app::addMeleeWedge(*m_entity, agent.state, effect);
+                render::addSkiingGlow(*m_entity, agent.state, effect);
+                render::addThrusterPlume(*m_entity, agent.state, effect);
+                render::addMeleeWedge(*m_entity, agent.state, effect);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
@@ -485,9 +485,9 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_inflate_scale,
                                                     render::k_shield_shell_color);
                 }
-                app::addSkiingGlow(*m_entity, s.ego, player_effect_color);
-                app::addThrusterPlume(*m_entity, s.ego, player_effect_color);
-                app::addMeleeWedge(*m_entity, s.ego, player_effect_color);
+                render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
+                render::addThrusterPlume(*m_entity, s.ego, player_effect_color);
+                render::addMeleeWedge(*m_entity, s.ego, player_effect_color);
             }
 
             // Countdown ghost shells: the ego's own during its countdown, plus

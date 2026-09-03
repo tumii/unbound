@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 
 // Fixed star field for the 3D render path: a relative-speed cue against the
 // terrain/entities, not a simulated sky.

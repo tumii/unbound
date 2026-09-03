@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 
 // Pure geometry for the 3D projectile/ego tracer: a continuous streak behind a
 // smoothly-interpolated head, spanning a fixed TIME window. Kept out of

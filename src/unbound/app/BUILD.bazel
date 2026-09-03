@@ -146,75 +146,6 @@ cc_test(
     ],
 )
 
-# Per-frame 3D camera placement + map-select terrain pick.
-cc_library(
-    name = "view_cameras",
-    visibility = ["//visibility:public"],
-    srcs = ["view_cameras.cpp"],
-    hdrs = ["view_cameras.hpp"],
-    deps = [
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "//src/unbound/render:suit_render",
-        "//src/unbound/render:view_tuning",
-        "//src/unbound/render3d:camera3d",
-        "//src/unbound/render3d:camera_arm",
-        "//src/unbound/render3d:entity_renderer",
-        "//src/unbound/render3d:heightfield_pick",
-        "//src/unbound/world",
-    ],
-)
-
-cc_test(
-    name = "view_cameras_test",
-    srcs = ["view_cameras_test.cc"],
-    deps = [
-        ":view_cameras",
-        "//src/unbound/render3d:camera3d",
-        "//src/unbound/render:view_tuning",
-        "//src/unbound/world",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# 3D entity-pass per-agent effects (skiing glow, thruster plume).
-cc_library(
-    name = "entity_effects",
-    visibility = ["//visibility:public"],
-    srcs = ["entity_effects.cpp"],
-    hdrs = ["entity_effects.hpp"],
-    deps = [
-        "//src/unbound/physics:types",
-        "//src/unbound/render:entity_visual_tuning",
-        "//src/unbound/render:suit_render",
-        "//src/unbound/render3d:camera3d",
-        "//src/unbound/render3d:entity_renderer",
-        "//third_party/sdl3",
-    ],
-)
-
-# 3D-camera ImGui HUD overlays (crosshair, nameplate, attach arrow, debug force
-# widget + ground normal).
-cc_library(
-    name = "hud_overlays",
-    visibility = ["//visibility:public"],
-    srcs = ["hud_overlays.cpp"],
-    hdrs = ["hud_overlays.hpp"],
-    deps = [
-        "//src/unbound/physics:types",
-        "//src/unbound/render:entity_visual_tuning",
-        "//src/unbound/render:hud_common",
-        "//src/unbound/render:hud_overlay_tuning",
-        "//src/unbound/render:suit_render",
-        "//src/unbound/render3d:camera3d",
-        "//src/unbound/render3d:entity_renderer",
-        "//src/unbound/ui:attach_support",
-        "//src/unbound/world",
-        "@imgui",
-    ],
-)
-
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -327,7 +258,6 @@ cc_binary(
         "//src/unbound/render:api",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_overlay_tuning",
-        "//src/unbound/render:render",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
         "//src/unbound/serve",
@@ -344,11 +274,11 @@ cc_binary(
         "@imgui",
         "@imgui//:imgui_sdl3",
     ] + select({
-        "//src/unbound/render:backend_2d": ["//src/unbound/render:renderer2d"],
-        "//src/unbound/render:backend_3d": ["//src/unbound/render3d:renderer3d"],
+        "//src/unbound/render:backend_2d_flag": ["//src/unbound/render:backend_2d"],
+        "//src/unbound/render:backend_3d_flag": ["//src/unbound/render:backend_3d"],
         "//conditions:default": [
-            "//src/unbound/render:renderer2d",
-            "//src/unbound/render3d:renderer3d",
+            "//src/unbound/render:backend_2d",
+            "//src/unbound/render:backend_3d",
         ],
     }),
 )

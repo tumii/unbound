@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/gpu_context.hpp"
+#include "src/unbound/render/gpu_context.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>

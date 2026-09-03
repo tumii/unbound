@@ -1,4 +1,4 @@
-#include "src/unbound/app/hud_overlays.hpp"
+#include "src/unbound/render/hud_overlays_3d.hpp"
 
 #include <imgui.h>
 
@@ -8,17 +8,15 @@
 #include <string>
 
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/unbound/render/hud_common.hpp"            // drawSpawnMarkerScreen
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/render3d/entity_renderer.hpp"
 #include "src/unbound/ui/attach_support.hpp"  // isFaceSupported
 
-namespace unbound::app {
-
-using namespace unbound::render;
+namespace unbound::render {
 
 void drawCrosshair(int viewport_w, int viewport_h) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -347,4 +345,4 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     }
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::render

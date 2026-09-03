@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/terrain_renderer.hpp"
+#include "src/unbound/render/terrain_renderer.hpp"
 
 #include <cstddef>
 #include <cstring>
@@ -6,9 +6,9 @@
 #include <string>
 
 #include "src/unbound/render/region_wall_mesh.hpp"
+#include "src/unbound/render/terrain_frag.spv.h"
 #include "src/unbound/render/terrain_mesh.hpp"
-#include "src/unbound/render3d/terrain_frag.spv.h"
-#include "src/unbound/render3d/terrain_vert.spv.h"
+#include "src/unbound/render/terrain_vert.spv.h"
 
 namespace unbound::render3d {
 

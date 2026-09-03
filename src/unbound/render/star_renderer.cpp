@@ -1,4 +1,4 @@
-#include "src/unbound/render3d/star_renderer.hpp"
+#include "src/unbound/render/star_renderer.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -8,8 +8,8 @@
 #include <stdexcept>
 #include <string>
 
-#include "src/unbound/render3d/star_frag.spv.h"
-#include "src/unbound/render3d/star_vert.spv.h"
+#include "src/unbound/render/star_frag.spv.h"
+#include "src/unbound/render/star_vert.spv.h"
 
 namespace unbound::render3d {
 

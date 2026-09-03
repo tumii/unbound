@@ -1,11 +1,11 @@
-#include "src/unbound/render3d/heightfield_pick.hpp"
+#include "src/unbound/render/heightfield_pick.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <functional>
 
-#include "src/unbound/render3d/camera3d.hpp"
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound::render3d {
