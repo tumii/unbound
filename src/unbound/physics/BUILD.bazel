@@ -34,6 +34,7 @@ cc_library(
         "volume.hpp",
         "volume_contact.hpp",
         "weapon.hpp",
+        "weapon_pose.hpp",
         "weapon_table.hpp",
         "world_state.hpp",
     ],

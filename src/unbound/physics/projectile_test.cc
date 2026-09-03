@@ -1244,8 +1244,7 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
 // above the hand path's, so a thrown shell appears near eye height rather
 // than at the torso, correctly for whichever suit is throwing). ---
 
-TEST(SpawnThrownProjectileTest,
-     MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeedButSpawnsAboveEyeHeight) {
+TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1266,19 +1265,12 @@ TEST(SpawnThrownProjectileTest,
     ProjectileState const fired =
         spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
 
-    // Same aim derivation and spawn clearance as the hand path in x/y (a mostly
-    // horizontal aim here, so both spawn points sit on the capsule's
-    // cylindrical side wall, at the same tangent distance from their own
-    // axis); the arm's spawn point sits exactly this suit's own half-height
-    // minus k_arm_throw_eye_inset_mm above the hand path's, from the shifted
-    // axis this cylindrical-side cast starts from.
-    EXPECT_EQ(thrown.position.x, fired.position.x);
-    EXPECT_EQ(thrown.position.y, fired.position.y);
-    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
-    std::int64_t const expected_offset_mm =
-        static_cast<std::int64_t>(expected_offset.numerical_value_in(mm));
-    EXPECT_EQ(thrown.position.z.numerical_value_in(mm),
-              fired.position.z.numerical_value_in(mm) + expected_offset_mm);
+    // Position is NOT compared here any more (Phase B, PLAN-weapon-models.md): the hand path now
+    // spawns at the held weapon box's muzzle (physics/weapon_pose.hpp's muzzlePoint) while the arm
+    // still casts from the capsule surface -- the two are no longer the same formula with a
+    // vertical offset. See SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit below for the arm's own
+    // position derivation, and NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuitOrAimDirection for
+    // its clearance property.
 
     // Only the launch speed differs (the arm's row vs the grenade launcher S's):
     // the velocity added ON TOP OF the agent's own inherited velocity must point
@@ -1304,10 +1296,14 @@ TEST(SpawnThrownProjectileTest,
 // The throw-origin offset is derived per suit -- each suit's own
 // half-height (its collisionVolume().heightMm() / 2) minus constants.hpp's
 // k_arm_throw_eye_inset_mm -- not a single fixed amount shared by every
-// suit. Every suit's thrown spawn point must sit exactly ITS OWN such
-// offset above its own hand-weapon spawn point.
+// suit. Reproduces spawnThrownProjectile's own shifted-axis surface cast
+// (projectile.cpp's spawnProjectileFromWeapon, origin_above_eye branch)
+// directly from the public capsuleAxisEndpoints/capsuleSurfacePointFromCenter
+// building blocks -- Phase B (PLAN-weapon-models.md) moved the hand-weapon
+// path onto a different formula entirely (the held box's muzzle), so there is
+// no longer a same-formula sibling spawnFiredProjectile call to diff against.
 template <SuitEntityType Suit>
-void expectThrownSpawnOffsetMatchesFiredForSuit() {
+void expectThrownSpawnMatchesShiftedAxisCastForSuit() {
     Suit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1319,24 +1315,36 @@ void expectThrownSpawnOffsetMatchesFiredForSuit() {
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
 
-    PlayerState fired_state = state;
-    fired_state.weapons[0] = WeaponType::k_grenade_launcher_s;
-    fired_state.current_slot = 0;
-    ProjectileState const fired =
-        spawnFiredProjectile(fired_state, input, suit, MovementConstraint{});
+    Vec3<Length> const true_center{state.position.x, state.position.y,
+                                   state.position.z + suit.heightMm() * 0.5};
+    Vec3<Length> const aim{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<double> const direction = normalized(aim - true_center);
 
-    MilliMeterF64 const expected_offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
+    MilliMeterF64 const offset = suit.heightMm() * 0.5 - k_arm_throw_eye_inset_mm;
+    Vec3<Length> const shifted_center = true_center + Vec3<Length>{0.0 * mm, 0.0 * mm, offset};
+    Vec3<Length> bottom{};
+    Vec3<Length> top{};
+    capsuleAxisEndpoints(shifted_center, suit.collisionVolume(), bottom, top);
 
-    EXPECT_QUANTITY_EQ(fired.position.x, thrown.position.x);
-    EXPECT_QUANTITY_EQ(fired.position.y, thrown.position.y);
-    EXPECT_QUANTITY_EQ(fired.position.z + expected_offset, thrown.position.z);
+    // 20mm here matches projectile.cpp's private k_projectile_spawn_clearance_mm.
+    Length const cast_radius = suit.radiusMm() +
+                               physicsPropertiesForProjectile(ProjectileKind::k_grenade).radius_mm +
+                               20.0 * mm;
+    Vec3<Length> const expected =
+        capsuleSurfacePointFromCenter(bottom, top, cast_radius, direction);
+
+    EXPECT_NEAR(static_cast<double>(toMillimeters(thrown.position.x)),
+                expected.x.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(static_cast<double>(toMillimeters(thrown.position.y)),
+                expected.y.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(static_cast<double>(toMillimeters(thrown.position.z)),
+                expected.z.numerical_value_in(mm), 1.0);
 }
 
-TEST(SpawnThrownProjectileTest,
-     SpawnOffsetAboveTheFiredPointIsEachSuitsOwnHalfHeightLessTheEyeInset) {
-    expectThrownSpawnOffsetMatchesFiredForSuit<LightSuit>();
-    expectThrownSpawnOffsetMatchesFiredForSuit<MediumSuit>();
-    expectThrownSpawnOffsetMatchesFiredForSuit<HeavySuit>();
+TEST(SpawnThrownProjectileTest, SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit) {
+    expectThrownSpawnMatchesShiftedAxisCastForSuit<LightSuit>();
+    expectThrownSpawnMatchesShiftedAxisCastForSuit<MediumSuit>();
+    expectThrownSpawnMatchesShiftedAxisCastForSuit<HeavySuit>();
 }
 
 // The shifted-axis cast (see spawnThrownProjectile's own doc comment) must
