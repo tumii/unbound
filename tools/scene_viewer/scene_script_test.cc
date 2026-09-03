@@ -94,6 +94,47 @@ TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
     EXPECT_TRUE(std::holds_alternative<std::string>(result));
 }
 
+// PLAN-jetpack-blast Phase B: k_dash is instantaneous, like k_fire -- no
+// duration parameter, just `dash@<at_ms>`.
+TEST(ParseSceneArgsTest, DashParsesAsAnInstantaneousAction) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "dash@300"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_dash);
+    EXPECT_EQ(script.actions[0].at_ms, 300);
+}
+
+// `thrust_z:u|d:<ms>` -- the vertical thrust direction ('u'/'d') plus its
+// held duration.
+TEST(ParseSceneArgsTest, ThrustZUpParsesDirectionAndDuration) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "thrust_z:u:800@0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_thrust_z);
+    EXPECT_EQ(script.actions[0].move_dir, 'u');
+    EXPECT_EQ(script.actions[0].duration_ms, 800);
+    EXPECT_EQ(script.actions[0].at_ms, 0);
+}
+
+TEST(ParseSceneArgsTest, ThrustZDownParsesDirection) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "thrust_z:d:800@0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).actions[0].move_dir, 'd');
+}
+
+// parseSceneArgs has no undefined input -- an unrecognized thrust_z
+// direction is a parse error, not silently accepted.
+TEST(ParseSceneArgsTest, ThrustZUnknownDirectionIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "thrust_z:x:800@0"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
 // -- inputForTick ---------------------------------------------------------
 
 TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {
@@ -136,6 +177,43 @@ TEST(InputForTickTest, JetHeldCoversItsDuration) {
         EXPECT_TRUE(inputForTick(script, tick).jet_held);
     }
     EXPECT_FALSE(inputForTick(script, 25).jet_held);
+}
+
+// PLAN-jetpack-blast Phase B: k_dash is instantaneous (dash_pressed), same
+// shape as k_fire's fire_pressed.
+TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_dash, .at_ms = 100});
+
+    EXPECT_FALSE(inputForTick(script, 9).dash_pressed);
+    EXPECT_TRUE(inputForTick(script, 10).dash_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).dash_pressed);
+}
+
+// k_thrust_z is held: thrust_z is +1 for 'u' across the whole covered tick
+// range, 0 outside it.
+TEST(InputForTickTest, ThrustZUpHoldsPositiveForItsDuration) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_thrust_z, .at_ms = 50, .duration_ms = 200, .move_dir = 'u'});
+
+    EXPECT_EQ(inputForTick(script, 4).thrust_z, 0);
+    for (std::int64_t tick = 5; tick <= 24; ++tick) {
+        SCOPED_TRACE(tick);
+        EXPECT_EQ(inputForTick(script, tick).thrust_z, 1);
+    }
+    EXPECT_EQ(inputForTick(script, 25).thrust_z, 0);
+}
+
+// 'd' is the mirror image: -1 while held.
+TEST(InputForTickTest, ThrustZDownHoldsNegativeForItsDuration) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_thrust_z, .at_ms = 50, .duration_ms = 200, .move_dir = 'd'});
+
+    EXPECT_EQ(inputForTick(script, 4).thrust_z, 0);
+    EXPECT_EQ(inputForTick(script, 10).thrust_z, -1);
+    EXPECT_EQ(inputForTick(script, 25).thrust_z, 0);
 }
 
 TEST(InputForTickTest, LookSetsViewYawFromItsTickOnward) {
