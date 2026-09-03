@@ -61,10 +61,6 @@ constexpr double k_third_aim_step_mm = 500.0;
 // number.
 constexpr double k_first_pitch_limit = k_fly_pitch_limit;  // ~89 deg
 
-// First-person eye height: the eye rides the suit capsule height less this
-// inset, so it sits just below the head top.
-constexpr double k_first_eye_offset_mm = 150.0;  // eye inset below the head top
-
 // Respawn "map select" camera: a static, true top-down ORTHOGRAPHIC look at
 // the whole terrain -- parallel projection removes the perspective error a
 // tilted/foreshortened view would add to spawn placement. The mouse

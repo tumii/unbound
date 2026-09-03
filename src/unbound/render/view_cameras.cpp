@@ -4,9 +4,9 @@
 #include <cmath>
 #include <limits>
 
+#include "src/unbound/core/units.hpp"
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
-#include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 
 namespace unbound::render {
@@ -71,10 +71,7 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 }
 
 double firstPersonEyeHeightMm(unbound::SuitType suit_type) {
-    unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(suit_type);
-    double const total_height_mm =
-        static_cast<double>(dims.cylinder_height_mm) + 2.0 * static_cast<double>(dims.radius_mm);
-    return total_height_mm - k_first_eye_offset_mm;
+    return unbound::toMillimetersF64(unbound::eyeHeightMm(suit_type));
 }
 
 double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m, double usable_width_px,
