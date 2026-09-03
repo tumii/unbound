@@ -1,0 +1,173 @@
+#include "tools/scene_viewer/scene_script.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+
+namespace {
+
+using unbound::PlayerInputState;
+using unbound::SuitType;
+using unbound::tools::inputForTick;
+using unbound::tools::parseSceneArgs;
+using unbound::tools::SceneAction;
+using unbound::tools::SceneCamera;
+using unbound::tools::SceneScript;
+
+// -- parseSceneArgs -----------------------------------------------------
+
+// The acceptance criteria's own example: 2 shots, 1 action at 100 ms, with
+// every named flag reflected in the parsed script.
+TEST(ParseSceneArgsTest, ParsesTheDocumentedExample) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--camera", "front", "--at", "0,500",
+                        "--do", "fire@100"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_EQ(script.out_dir, "/tmp/s");
+    EXPECT_EQ(script.suit, SuitType::k_light);
+    EXPECT_EQ(script.camera, SceneCamera::k_front);
+    ASSERT_EQ(script.shots_ms.size(), 2u);
+    EXPECT_EQ(script.shots_ms[0], 0);
+    EXPECT_EQ(script.shots_ms[1], 500);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_fire);
+    EXPECT_EQ(script.actions[0].at_ms, 100);
+}
+
+TEST(ParseSceneArgsTest, AtTimesAreSortedAscending) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--at", "500,0,250"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    std::vector<std::int64_t> const expected{0, 250, 500};
+    EXPECT_EQ(std::get<SceneScript>(result).shots_ms, expected);
+}
+
+// The header promises `shots_ms` comes back deduplicated as well as sorted.
+TEST(ParseSceneArgsTest, AtTimesAreDeduplicated) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--at", "500,500,0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    std::vector<std::int64_t> const expected{0, 500};
+    EXPECT_EQ(std::get<SceneScript>(result).shots_ms, expected);
+}
+
+TEST(ParseSceneArgsTest, FireHoldSetsDuration) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "fire_hold:300@100"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_fire_hold);
+    EXPECT_EQ(script.actions[0].at_ms, 100);
+    EXPECT_EQ(script.actions[0].duration_ms, 300);
+}
+
+TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "switch:9@0"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "sideways"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("camera"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, MissingOutIsAnError) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--suit", "light"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--size", "0x0"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+// -- inputForTick ---------------------------------------------------------
+
+TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100});
+
+    EXPECT_FALSE(inputForTick(script, 9).fire_pressed);
+    EXPECT_FALSE(inputForTick(script, 9).fire_held);
+
+    PlayerInputState const at_tick = inputForTick(script, 10);
+    EXPECT_TRUE(at_tick.fire_pressed);
+    EXPECT_TRUE(at_tick.fire_held);
+
+    EXPECT_FALSE(inputForTick(script, 11).fire_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).fire_held);
+}
+
+TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 100, .duration_ms = 300});
+
+    EXPECT_FALSE(inputForTick(script, 9).fire_held);
+    for (std::int64_t tick = 10; tick <= 39; ++tick) {
+        SCOPED_TRACE(tick);
+        EXPECT_TRUE(inputForTick(script, tick).fire_held);
+        EXPECT_EQ(inputForTick(script, tick).fire_pressed, tick == 10);
+    }
+    EXPECT_FALSE(inputForTick(script, 40).fire_held);
+}
+
+TEST(InputForTickTest, JetHeldCoversItsDuration) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_jet, .at_ms = 50, .duration_ms = 200});
+
+    EXPECT_FALSE(inputForTick(script, 4).jet_held);
+    for (std::int64_t tick = 5; tick <= 24; ++tick) {
+        SCOPED_TRACE(tick);
+        EXPECT_TRUE(inputForTick(script, tick).jet_held);
+    }
+    EXPECT_FALSE(inputForTick(script, 25).jet_held);
+}
+
+TEST(InputForTickTest, LookSetsViewYawFromItsTickOnward) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_look, .at_ms = 0, .yaw_deg = 90.0, .pitch_deg = 0.0});
+
+    EXPECT_EQ(inputForTick(script, 0).view_yaw, 16384);
+    EXPECT_EQ(inputForTick(script, 1000).view_yaw, 16384);
+}
+
+TEST(InputForTickTest, SwitchSetsDesiredSlotFromItsTickOnward) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 2});
+
+    EXPECT_EQ(inputForTick(script, 0).desired_slot, 2);
+    EXPECT_EQ(inputForTick(script, 1000).desired_slot, 2);
+}
+
+// The greatest at_ms <= tick*10 wins, regardless of the actions' order in
+// the script -- put the later action first to prove order doesn't matter.
+TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 500, .slot = 3});
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 1});
+
+    EXPECT_EQ(inputForTick(script, 0).desired_slot, 1);
+    EXPECT_EQ(inputForTick(script, 49).desired_slot, 1);
+    EXPECT_EQ(inputForTick(script, 50).desired_slot, 3);
+}
+
+}  // namespace

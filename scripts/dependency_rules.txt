@@ -215,6 +215,21 @@ testing -> core
 testing -> physics
 testing -> world
 
+# tools/scene_viewer (PLAN-weapon-models.md's Phase A): the agent-facing dev
+# tool that boots the 3D renderer on a scripted scene. testonly (depends on
+# testing:map_fixtures for its flat-map option); never linked into a shipped
+# binary, so this is its own package rather than folded into `app`.
+tools/scene_viewer -> app
+tools/scene_viewer -> config
+tools/scene_viewer -> core
+tools/scene_viewer -> physics
+tools/scene_viewer -> platform
+tools/scene_viewer -> render:api
+tools/scene_viewer -> render:backend_3d
+tools/scene_viewer -> render:view_tuning
+tools/scene_viewer -> testing
+tools/scene_viewer -> world
+
 # ui -> audio is a known deviation from the plan's target picture (ui should
 # depend on core, world, physics:types, render:api only): ui:spectate
 # includes audio/sound.hpp for ListenerPose. Flagged here rather than

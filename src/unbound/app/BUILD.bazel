@@ -307,9 +307,55 @@ cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
     hdrs = ["screenshot_writer.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
         "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "screenshot_writer_test",
+    srcs = ["screenshot_writer_test.cc"],
+    deps = [
+        ":screenshot_writer",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The world-facing half of FrameScene assembly (camera/ego/agents/
+# projectiles), factored out of main.cpp's render loop so tools/scene_viewer
+# can build the same fields the game does without the shell's HUD/roster/
+# match buffers (see PLAN-weapon-models.md's Phase A).
+cc_library(
+    name = "frame_scene",
+    srcs = ["frame_scene.cpp"],
+    hdrs = ["frame_scene.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:suit_render",
+    ],
+)
+
+cc_test(
+    name = "frame_scene_test",
+    srcs = ["frame_scene_test.cc"],
+    deps = [
+        ":frame_scene",
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:suit_render",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -328,6 +374,7 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":ego_context",
+        ":frame_scene",
         ":loadout_config",
         ":loadout_screen",
         ":loadout_stats",
