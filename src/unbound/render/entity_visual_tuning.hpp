@@ -86,6 +86,16 @@ constexpr double k_melee_wedge_apex_radius_mm = 120.0;
 constexpr double k_melee_wedge_edge_radius_mm = 90.0;
 constexpr float k_melee_wedge_alpha = 0.55f;
 
+// Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
+// blade slabs behind the swing, replacing the wedge above. Segment count and thickness are
+// seeds; the window (400ms) is deliberately > the swing (250ms) so the whole arc is still on
+// screen the instant the sweep finishes, and < cooldown (700ms) - swing so it has fully faded
+// before the next swing could commit (see weapon_pose.hpp's meleeSwingProgress).
+constexpr int k_melee_trail_segment_count = 12;
+constexpr double k_melee_trail_half_thickness_mm = 8.0;
+constexpr float k_melee_trail_alpha = 0.6f;
+constexpr double k_melee_trail_window_ns = 400'000'000.0;
+
 // Projectile tracer streak: a crisp opaque head sphere trailed by one
 // continuous translucent streak built from the per-id path history
 // (buildTracerStreak, projectile_tracer.hpp).

@@ -173,6 +173,35 @@ cc_library(
     ],
 )
 
+# The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
+# of PlayerState alone, so both render backends draw the identical trail from the identical
+# state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
+# (render/entity_visual_tuning.hpp) are a .cpp-local implementation detail.
+cc_library(
+    name = "melee_trail",
+    visibility = ["//visibility:public"],
+    srcs = ["melee_trail.cpp"],
+    hdrs = ["melee_trail.hpp"],
+    deps = [
+        ":entity_visual_tuning",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "melee_trail_test",
+    srcs = ["melee_trail_test.cc"],
+    deps = [
+        ":entity_visual_tuning",
+        ":melee_trail",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
@@ -366,6 +395,7 @@ cc_library(
         ":hud",
         ":hud_common",
         ":hud_overlay_tuning",
+        ":melee_trail",
         ":primitives",
         ":region_wall_mesh",
         ":spawn_zone_mesh",
