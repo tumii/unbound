@@ -478,7 +478,13 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   spawnFiredProjectile, but firing through weapon_table.hpp's weaponSpec(k_arm_throw) (fire
 ///   cooldown/launch speed) and projectileKindFor(state.arm_item) instead of
 ///   currentWeapon(state) -- so the arm never touches the hand weapon's own firing properties.
-///   Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set.
+///   The spawn origin also differs: the surface-point cast starts from the capsule's central
+///   axis shifted up by `suit`'s own half-height (its collisionVolume().heightMm() / 2) minus
+///   constants.hpp's k_arm_throw_eye_inset_mm (near eye height, correctly for whichever suit
+///   `Suit` is) rather than from the true axis spawnFiredProjectile casts from, then steps out
+///   along the aim by the same capsule-radius-plus-clearance amount, so the shell still never
+///   spawns inside the body. Called by stepWorld exactly when
+///   PlayerState::throw_requested_this_tick is set.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);

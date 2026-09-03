@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "src/unbound/app/view_tuning.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -351,7 +352,9 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
 
     // Bottom-right overlay: one row per occupied inventory slot, each showing its name
     // (right-aligned) above a horizontal reload bar that fills from empty (just fired) to full
-    // (ready). The equipped slot's row gets a highlighted border and a brighter name.
+    // (ready), plus one fixed extra row for the arm (never a selectable slot, so it is drawn
+    // after every occupied slot rather than folded into occupied_slots above). The equipped
+    // slot's row gets a highlighted border and a brighter name; the arm row never does.
     constexpr float k_weapon_hud_width = 200.0f;
     constexpr float k_weapon_hud_bar_height = 12.0f;
     constexpr float k_weapon_hud_row_spacing = 6.0f;
@@ -371,12 +374,12 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize);
     ImDrawList* weapon_hud_draw_list = ImGui::GetWindowDrawList();
-    for (std::size_t i = 0; i < occupied_count; ++i) {
-        std::uint8_t const slot = occupied_slots[i];
-        WeaponType const weapon_type = snapshot.weapons[slot];
-        bool const is_active = slot == snapshot.current_slot;
-        std::string_view const name = weaponName(weapon_type);
 
+    // One row: name (right-aligned) above a reload bar filled to `fill_fraction` in `bar_color`,
+    // an outlined border around the whole row when `is_active`. Shared by the occupied inventory
+    // slots and the fixed arm row below, which never passes is_active = true.
+    auto const draw_weapon_row = [&](std::string_view name, bool is_active, float fill_fraction,
+                                     ImU32 bar_color) {
         ImVec2 const row_top_left = ImGui::GetCursorScreenPos();
         float const name_width = ImGui::CalcTextSize(name.data(), name.data() + name.size()).x;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + k_weapon_hud_width - name_width);
@@ -387,17 +390,12 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         ImVec2 const weapon_bar_origin = ImGui::GetCursorScreenPos();
         ImVec2 const weapon_bar_end{weapon_bar_origin.x + k_weapon_hud_width,
                                     weapon_bar_origin.y + k_weapon_hud_bar_height};
-        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
-        std::int64_t const remaining = toNanos(snapshot.slot_cooldown_remaining[slot]);
-        float const reload_fraction =
-            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                         : 1.0f;
         weapon_hud_draw_list->AddRectFilled(weapon_bar_origin, weapon_bar_end,
                                             IM_COL32(40, 40, 40, 200));
         weapon_hud_draw_list->AddRectFilled(
             weapon_bar_origin,
-            ImVec2(weapon_bar_origin.x + k_weapon_hud_width * reload_fraction, weapon_bar_end.y),
-            weaponHudColor(weapon_type));
+            ImVec2(weapon_bar_origin.x + k_weapon_hud_width * fill_fraction, weapon_bar_end.y),
+            bar_color);
         weapon_hud_draw_list->AddRect(weapon_bar_origin, weapon_bar_end,
                                       IM_COL32(200, 200, 200, 255));
         ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_bar_height));
@@ -405,14 +403,44 @@ void drawWeaponHud(HudState const& hud_state, int window_width, int window_heigh
         if (is_active) {
             ImVec2 const highlight_min{row_top_left.x - 4.0f, row_top_left.y - 3.0f};
             ImVec2 const highlight_max{weapon_bar_end.x + 4.0f, weapon_bar_end.y + 3.0f};
-            weapon_hud_draw_list->AddRect(highlight_min, highlight_max, weaponHudColor(weapon_type),
-                                          0.0f, 0, 2.0f);
+            weapon_hud_draw_list->AddRect(highlight_min, highlight_max, bar_color, 0.0f, 0, 2.0f);
         }
+    };
 
-        if (i + 1 < occupied_count) {
-            ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_row_spacing));
-        }
+    for (std::size_t i = 0; i < occupied_count; ++i) {
+        std::uint8_t const slot = occupied_slots[i];
+        WeaponType const weapon_type = snapshot.weapons[slot];
+        bool const is_active = slot == snapshot.current_slot;
+        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
+        std::int64_t const remaining = toNanos(snapshot.slot_cooldown_remaining[slot]);
+        float const reload_fraction =
+            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
+                         : 1.0f;
+        draw_weapon_row(weaponName(weapon_type), is_active, reload_fraction,
+                        weaponHudColor(weapon_type));
+        ImGui::Dummy(ImVec2(k_weapon_hud_width, k_weapon_hud_row_spacing));
     }
+
+    // The arm: a fixed extra row after every occupied slot, never selectable (no highlight, no
+    // key). While charging (arm_charge_ns > 0) the bar fills with charge progress toward
+    // k_arm_spinup_ns; once launched (arm_charge_ns back at 0) it instead drains
+    // arm_cooldown_remaining like a slot's reload bar, reading ready once both are 0.
+    float arm_fill_fraction;
+    std::int64_t const arm_charge = toNanos(snapshot.arm_charge_ns);
+    if (arm_charge > 0) {
+        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
+        arm_fill_fraction =
+            spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
+    } else {
+        std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+        std::int64_t const remaining = toNanos(snapshot.arm_cooldown_remaining);
+        arm_fill_fraction =
+            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
+                         : 1.0f;
+    }
+    draw_weapon_row(armItemName(snapshot.arm_item), false, arm_fill_fraction,
+                    weaponHudColor(WeaponType::k_arm_throw));
+
     ImGui::End();
     ImGui::PopStyleVar();
 }

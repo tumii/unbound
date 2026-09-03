@@ -193,4 +193,15 @@ inline constexpr Acceleration k_stiction_max_decel = 20000.0 * mm / (s * s);  //
 ///   launch -- see physics_world.hpp's stepArm. Backlog: "needs spinup of .5s".
 inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 
+/// \brief Inset below a suit's own capsule top ("head top") that spawnProjectileFromWeapon
+///   (projectile.cpp) subtracts from that suit's own capsule half-height
+///   (suit.hpp's SuitEntity::collisionVolume().heightMm() / 2) to place a thrown arm item's
+///   spawn origin near eye height, per suit -- fixes a thrown shell appearing from below the
+///   viewport instead of above it (developer playtest finding). Same numeric inset
+///   app/view_tuning.hpp's k_first_eye_offset_mm uses for the first-person eye camera; physics
+///   cannot depend on app, so this is its own copy of the same design choice, not a shared
+///   symbol. E.g. Light (half-height 900mm): 900mm - 150mm = 750mm above centre; Heavy
+///   (half-height 1100mm): 1100mm - 150mm = 950mm above centre.
+inline constexpr MilliMeterF64 k_arm_throw_eye_inset_mm = 150.0 * mm;
+
 }  // namespace unbound
