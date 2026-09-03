@@ -286,6 +286,7 @@ cc_library(
     hdrs = ["config_menu.hpp"],
     deps = [
         "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
         "//third_party/sdl3",
         "@imgui",
     ],

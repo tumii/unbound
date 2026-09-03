@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
@@ -83,7 +84,16 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 // apply_bindings). A capture-widget rebind is reported separately by
 // feedConfigMenuEvent below, since it lands on a later frame's event, not
 // during this render call.
-bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config);
+//
+// `hud_errors` is the last hud-layout re-parse's errors (main.cpp), shown as the hud domain's
+// status line (empty = the whole layout parsed cleanly) -- a broken line is reported here rather
+// than blanking the HUD. `*out_open_hud_browser` is set true the frame the hud domain's "Edit in
+// browser" button is clicked (left false otherwise); the caller (main.cpp) does the actual
+// process spawn, since this module has no `platform` dependency of its own.
+// \pre out_open_hud_browser != nullptr.
+bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
+                    std::vector<render::HudParseError> const& hud_errors,
+                    bool* out_open_hud_browser);
 
 // Feeds one SDL key/mouse-button-down event to an in-progress keybind
 // capture (menu->capturing). Escape cancels, Backspace clears the slot,

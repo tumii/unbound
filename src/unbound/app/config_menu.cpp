@@ -43,7 +43,8 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 
 bool fieldAppliesLive(FieldDescriptor const& field) {
     return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
-           field.key == "master_volume_percent" || field.key == "respawn_delay_s";
+           field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
+           field.key == "respawn_delay_s";
 }
 
 namespace {
@@ -62,7 +63,8 @@ constexpr float k_label_column_px = 220.0f;
 // individually. See ISSUES.md for wiring up the rest (window/render backend,
 // net/server).
 bool sectionAppliesLive(ConfigSection section) {
-    return section == ConfigSection::k_input || section == ConfigSection::k_player;
+    return section == ConfigSection::k_input || section == ConfigSection::k_player ||
+           section == ConfigSection::k_hud;
 }
 
 // Drag, not Slider: with io.ConfigDragClickToInputText (set once in main.cpp)
@@ -234,6 +236,37 @@ void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config) {
     writeActiveSelection(menu.config_dir, menu.active_selection);
 }
 
+// The hud domain's `#RRGGBB[AA]` colour-picker button for one hud_element_N row: parses the row's
+// current text (StringField), and -- only when it parses -- offers a small button that opens an
+// ImGui::ColorEdit4 popup bound to the parsed element's `color` token, writing the edited element
+// straight back into the field as serializeHudElement's canonical text on every change. A line
+// that does not currently parse (e.g. mid-edit) shows no button -- fixing the text first is what
+// the status line above (drawConfigMenu) is for.
+void drawHudColorPickerButton(StringField const& field, GameConfig* config) {
+    std::string& line = config->*field.member;
+    std::variant<render::HudElement, render::HudParseError> parsed =
+        render::parseHudElement(line, 0);
+    if (!std::holds_alternative<render::HudElement>(parsed)) return;
+    render::HudElement element = std::get<render::HudElement>(parsed);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("color")) ImGui::OpenPopup("hud_color_popup");
+    if (ImGui::BeginPopup("hud_color_popup")) {
+        float col[4] = {static_cast<float>(element.color.r) / 255.0f,
+                        static_cast<float>(element.color.g) / 255.0f,
+                        static_cast<float>(element.color.b) / 255.0f,
+                        static_cast<float>(element.color.a) / 255.0f};
+        if (ImGui::ColorEdit4("##hud_color", col)) {
+            element.color = render::HudColor{
+                static_cast<std::uint8_t>(std::lround(std::clamp(col[0], 0.0f, 1.0f) * 255.0f)),
+                static_cast<std::uint8_t>(std::lround(std::clamp(col[1], 0.0f, 1.0f) * 255.0f)),
+                static_cast<std::uint8_t>(std::lround(std::clamp(col[2], 0.0f, 1.0f) * 255.0f)),
+                static_cast<std::uint8_t>(std::lround(std::clamp(col[3], 0.0f, 1.0f) * 255.0f))};
+            line = render::serializeHudElement(element);
+        }
+        ImGui::EndPopup();
+    }
+}
+
 // The per-domain "config: [load v] [save-as text] [save as]" bar drawn atop
 // each section's field list.
 void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection domain,
@@ -293,7 +326,10 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     menu->capturing.reset();
 }
 
-bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
+bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
+                    std::vector<render::HudParseError> const& hud_errors,
+                    bool* out_open_hud_browser) {
+    *out_open_hud_browser = false;
     if (!menu->open) return false;
     bool input_domain_loaded = false;
 
@@ -312,6 +348,20 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
         if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
 
         drawDomainBar(menu, config, section, &input_domain_loaded);
+        if (section == ConfigSection::k_hud) {
+            if (hud_errors.empty()) {
+                ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "layout: 0 errors");
+            } else {
+                ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), "layout: %zu error(s)",
+                                   hud_errors.size());
+                for (render::HudParseError const& error : hud_errors) {
+                    ImGui::TextWrapped("  line %zu: %s", error.line_index + 1,
+                                       error.message.c_str());
+                }
+            }
+            if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;
+            ImGui::Separator();
+        }
         bool any_field = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
@@ -338,6 +388,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config) {
                         drawDoubleField(f, config);
                     } else if constexpr (std::is_same_v<Field, StringField>) {
                         drawStringField(f, config);
+                        if (section == ConfigSection::k_hud) drawHudColorPickerButton(f, config);
                     } else if constexpr (std::is_same_v<Field, EnumField>) {
                         drawEnumField(f, config);
                     } else if constexpr (std::is_same_v<Field, ColorField>) {
