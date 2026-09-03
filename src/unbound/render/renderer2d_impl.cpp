@@ -125,7 +125,7 @@ class Renderer2d final : public Renderer {
         updateTrails(s);
 
         // --- ImGui HUD overlays (composited over the world below) ---
-        drawPlayerDebugPanel(hud);
+        if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): gameplay_hud
         // is the condition status bars/weapons/the speed bar used to draw under here before they
         // became layout elements; aim_hud needs the ego's own body (a spectator following a
