@@ -9,35 +9,33 @@
 
 namespace unbound {
 
-// One push-out contact from the surface query: the outward unit normal (world,
-// pointing out of the structure toward the body), the penetration depth to
-// separate, and the world contact point.
+/// \brief One push-out contact from the surface query: the outward unit normal (world, pointing
+///   out of the structure toward the body), the penetration depth to separate, and the world
+///   contact point.
 struct SurfaceContact {
     Vec3<double> normal;
     Length penetration;
     Vec3<Length> point;
 };
 
-// Phase 1 surface query against the map's structures. Every structure is an
-// obstacle -- support-vs-obstacle classification (standing on a roof, skiing a
-// pipe wall) is Phase 2, so this returns only push-out contacts, in structure
-// (map) order for deterministic resolution. Tests the UPRIGHT capsule
-// (`capsule_bottom`/`capsule_top` its axis endpoints) or a sphere (the
-// degenerate bottom == top). A cheap per-structure bounding-sphere reject
-// prunes the exact test; structure counts are tiny, so nothing fancier.
-//
-// Pure: a function of (structures, geometry) only -- structures are static map
-// data, so this keeps step() a pure function of (state, input, map).
+/// \brief Phase 1 surface query against the map's structures for the UPRIGHT capsule
+///   (`capsule_bottom`/`capsule_top` its axis endpoints) or a sphere (the degenerate bottom ==
+///   top).
+/// \detail Every structure is an obstacle -- support-vs-obstacle classification (standing on a
+///   roof, skiing a pipe wall) is Phase 2, so this returns only push-out contacts, in structure
+///   (map) order for deterministic resolution. A cheap per-structure bounding-sphere reject prunes
+///   the exact test; structure counts are tiny, so nothing fancier. Pure: a function of
+///   (structures, geometry) only -- structures are static map data, so this keeps step() a pure
+///   function of (state, input, map).
 std::vector<SurfaceContact> queryStructureContacts(
     std::vector<StructurePrimitive> const& structures, Vec3<Length> const& capsule_bottom,
     Vec3<Length> const& capsule_top, Length radius);
 
-// A structure face classified as skiable SUPPORT this tick: the surface the
-// body stands or skis on (outward unit normal), whether one was found, the
-// support surface height (contact-point z) used to break the nearest-below
-// competition against terrain ground, and the capsule-to-face gap (0 when in
-// contact or deeper; step()'s gap-tracking spring closes it). `normal` is +z and
-// `supported` false when nothing qualifies.
+/// \brief A structure face classified as skiable SUPPORT this tick: the surface the body stands or
+///   skis on (outward unit normal), whether one was found, the support surface height
+///   (contact-point z) used to break the nearest-below competition against terrain ground, and the
+///   capsule-to-face gap (0 when in contact or deeper; step()'s gap-tracking spring closes it).
+/// \detail `normal` is +z and `supported` false when nothing qualifies.
 struct StructureSupport {
     bool supported = false;
     Vec3<double> normal{0.0, 0.0, 1.0};
@@ -82,10 +80,10 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
                                           bool ski_held, bool was_attached,
                                           Vec3<Speed> const& velocity);
 
-// The nearest point on any structure primitive to an arbitrary world point,
-// with that face's outward unit normal (pointing from the surface toward the
-// point) and the point-to-surface distance. `found` is false when no structure
-// lies within `max_distance`.
+/// \brief The nearest point on any structure primitive to an arbitrary world point, with that
+///   face's outward unit normal (pointing from the surface toward the point) and the
+///   point-to-surface distance.
+/// \detail `found` is false when no structure lies within `max_distance`.
 struct NearestSurface {
     bool found = false;
     Vec3<Length> point{};
@@ -93,28 +91,28 @@ struct NearestSurface {
     Length distance{};
 };
 
-// Nearest structure surface to `query_point`, searched out to `max_distance` --
-// unlike queryStructureContacts / classifyStructureSupport this needs no overlap
-// or contact, so it answers "where is the nearest wall/pipe I could aim at"
-// unconditionally. Read-only UI preview only (the attach-indicator arrow); it
-// never feeds authoritative state. Brute force over every structure (counts are
-// tiny). Pure -- a function of (structures, point) only.
+/// \brief Nearest structure surface to `query_point`, searched out to `max_distance`.
+/// \detail Unlike queryStructureContacts / classifyStructureSupport this needs no overlap or
+///   contact, so it answers "where is the nearest wall/pipe I could aim at" unconditionally.
+///   Read-only UI preview only (the attach-indicator arrow); it never feeds authoritative state.
+///   Brute force over every structure (counts are tiny). Pure -- a function of (structures, point)
+///   only.
 NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& structures,
                                        Vec3<Length> const& query_point, Length max_distance);
 
 // Face-affordance predicates on an outward unit normal, so the GUI can label a
 // surface the way the sim classifies it without reading the sim's private
 // thresholds. Both are pure functions of the normal's tilt (its z component).
-//
-// isWalkableFace: the body stands/walks on this face rather than wall-riding it
-//   -- the normal is within the sim's walk-support cutoff of +z (a roof, bridge,
-//   or floor). classifyStructureSupport's walking gate uses the same cutoff.
-// isFreshGrabbableFace: a fresh ski grab can take this face -- it is not an
-//   overhang (the sim's fresh-attach angle gate). Matches
-//   classifyStructureSupport's fresh-attach gate. Combine with !isWalkableFace
-//   for the wall-ride-only affordance (steep enough to grab, not flat enough to
-//   walk).
+
+/// \brief Whether the body stands/walks on this face rather than wall-riding it -- the normal is
+///   within the sim's walk-support cutoff of +z (a roof, bridge, or floor).
+/// \detail classifyStructureSupport's walking gate uses the same cutoff.
 bool isWalkableFace(Vec3<double> const& outward_normal);
+
+/// \brief Whether a fresh ski grab can take this face -- it is not an overhang (the sim's
+///   fresh-attach angle gate).
+/// \detail Matches classifyStructureSupport's fresh-attach gate. Combine with !isWalkableFace for
+///   the wall-ride-only affordance (steep enough to grab, not flat enough to walk).
 bool isFreshGrabbableFace(Vec3<double> const& outward_normal);
 
 /// \brief Verdict of the fresh-grab rule for a body about to latch onto a face it is not yet
@@ -137,12 +135,11 @@ enum class FreshGrabVerdict : std::uint8_t {
 [[nodiscard]] FreshGrabVerdict judgeFreshGrab(Vec3<Speed> const& velocity,
                                               Vec3<double> const& outward_normal);
 
-// Swept variant guarding against tunneling: sweeps the upright capsule from a
-// start pose to an end pose (both axis endpoints translate together, no
-// rotation) in linear substeps and returns the contacts at the FIRST substep
-// that touches any structure, with `*hit_t` set to that substep fraction in
-// [0, 1] (0 if already overlapping at the start). Empty, and `*hit_t`
-// untouched, when the swept path never touches a structure.
+/// \brief Swept variant guarding against tunneling: sweeps the upright capsule from a start pose
+///   to an end pose (both axis endpoints translate together, no rotation) in linear substeps and
+///   returns the contacts at the FIRST substep that touches any structure, with `*hit_t` set to
+///   that substep fraction in [0, 1] (0 if already overlapping at the start).
+/// \detail Empty, and `*hit_t` untouched, when the swept path never touches a structure.
 std::vector<SurfaceContact> sweptStructureContacts(
     std::vector<StructurePrimitive> const& structures, Vec3<Length> const& bottom_start,
     Vec3<Length> const& top_start, Vec3<Length> const& bottom_end, Vec3<Length> const& top_end,
