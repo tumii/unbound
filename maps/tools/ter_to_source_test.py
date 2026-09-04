@@ -51,11 +51,12 @@ class ReadHeightmapPngTest(unittest.TestCase):
         image.save(path)
 
     @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
-    def test_decodes_r256_plus_g_at_a_distinctive_pixel(self):
+    def test_decodes_g_times_metres_per_unit_at_a_distinctive_pixel(self):
         size = m.TER_GRID_SIZE
         pixels = [[(0, 0, 0)] * size for _ in range(size)]
-        # row != col and R != G: a row/col transposition or an R/G channel
-        # swap would both move or change this value.
+        # row != col, and a nonzero R/B (mirroring each other, as the pack
+        # format requires): a row/col transposition would move this value,
+        # and R leaking into the decode (the old, wrong formula) would too.
         pixels[3][200] = (7, 200, 7)
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "heightmap.png")
@@ -64,7 +65,7 @@ class ReadHeightmapPngTest(unittest.TestCase):
 
         self.assertEqual(len(heights), size)
         self.assertEqual(len(heights[0]), size)
-        self.assertAlmostEqual(heights[3][200], (7 * 256 + 200) / 32.0)
+        self.assertAlmostEqual(heights[3][200], 200 * m.HEIGHTMAP_PNG_METRES_PER_UNIT)
         self.assertEqual(heights[200][3], 0.0)
         self.assertEqual(heights[0][0], 0.0)
 
@@ -133,15 +134,24 @@ class StubMissionFromHeightmapTest(unittest.TestCase):
         col1 = round((team1[1] - ox) / m.CELL_M)
         self.assertEqual(team1[3], heights[row1][col1])
 
-    def test_area_m_round_trips_the_full_grid_through_crop_grid(self):
+    def test_area_m_centres_on_the_grids_own_vertex_extent(self):
+        # area_m is the full grid's (size - 1) * CELL_M vertex-to-vertex
+        # extent shrunk by CROP_MARGIN_M on every edge, so crop_grid's own
+        # margin restores that same extent -- crop_grid's own sample-count
+        # convention (round(span / cell), pre-existing, unrelated to this
+        # fix) then reads back (size - 1) samples per axis, not size, since
+        # a span of (size - 1) * CELL_M IS (size - 1) cells. The crop is
+        # centred on the grid's true midpoint (world (size - 1) * CELL_M / 2
+        # from the origin), not the size * CELL_M / 2 point one cell off it.
         size = 256
         heights = [[float(row * size + col) for col in range(size)] for row in range(size)]
         mission = m.stub_mission_from_heightmap(heights)
         grid, origin_m = m.crop_grid(heights, mission)
-        self.assertEqual(len(grid), size)
-        self.assertEqual(len(grid[0]), size)
+        self.assertEqual(len(grid), size - 1)
+        self.assertEqual(len(grid[0]), size - 1)
         ox, oy, _oz = m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
-        self.assertEqual(origin_m, (ox + size * m.CELL_M / 2.0, oy + size * m.CELL_M / 2.0))
+        self.assertEqual(origin_m,
+                         (ox + (size - 1) * m.CELL_M / 2.0, oy + (size - 1) * m.CELL_M / 2.0))
 
 
 class ParseMisTest(unittest.TestCase):
