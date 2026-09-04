@@ -9,11 +9,16 @@
 // already depends on both.
 namespace unbound::app {
 
-/// \brief Reads `config`'s `bind_weapon_slot_1..4`/`bind_weapon_slot_melee`/`bind_weapon_slot_arm`
-///   into a `HudWeaponKeyLabels`.
-/// \detail Each field takes its `Binding::primary` name, or `Binding::secondary` when `primary` is
-///   empty; a binding with both empty yields an empty label (unbound). Pure; call once at startup
-///   and again whenever a binding changes (same lifetime as `apply_bindings` in app/main.cpp).
+/// \brief Reads `config`'s weapon-select and direct-use bindings into a `HudWeaponKeyLabels`.
+/// \detail `slot[0..3]` take `bind_weapon_slot_1..4`: each field is that binding's
+///   `Binding::primary` name, or `Binding::secondary` when `primary` is empty; both empty yields an
+///   empty label (unbound). `melee` and `arm` read the DIRECT-USE bindings `bind_melee` and
+///   `bind_throw` first (same primary-then-secondary rule as a slot) -- these, not
+///   `bind_weapon_slot_melee`/`bind_weapon_slot_arm`, are what actually swings the blade or throws
+///   the arm's item, since both slots are unbound by default and reserved for a future re-equip
+///   flow. `bind_weapon_slot_melee`/`bind_weapon_slot_arm` are used only as a FALLBACK, when the
+///   direct-use binding's own primary AND secondary are both empty. Pure; call once at startup and
+///   again whenever a binding changes (same lifetime as `apply_bindings` in app/main.cpp).
 [[nodiscard]] HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config);
 
 }  // namespace unbound::app

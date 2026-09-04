@@ -73,11 +73,13 @@ struct HudKeyLevels {
 ///   through `physics/loadout.hpp`'s `nthWeaponSlot` -- selects the n-th OCCUPIED non-melee
 ///   inventory slot at the moment it is pressed; `drawWeaponsElement` reproduces that same
 ///   ranking over the current snapshot's occupied slots to know which label to show beside each
-///   row. `melee`/`arm` are `bind_weapon_slot_melee`/`bind_weapon_slot_arm`'s own bindings. Every
-///   field is empty when its action is unbound, which draws no label at all regardless of
-///   `keys=1`. Filled by `app::hudWeaponKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig` --
-///   HudState/render:api may not depend on `config`, so app is the seam, recomputed whenever a
-///   binding changes.
+///   row. `melee`/`arm` are the DIRECT-USE bindings `bind_melee`/`bind_throw` (the keys that
+///   actually swing the blade or throw the arm's item), falling back to
+///   `bind_weapon_slot_melee`/`bind_weapon_slot_arm` only when the direct-use binding is itself
+///   unbound (see `app::hudWeaponKeyLabels`'s own doc for the exact rule). Every field is empty
+///   when its action is unbound, which draws no label at all regardless of `keys=1`. Filled by
+///   `app::hudWeaponKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig` -- HudState/render:api
+///   may not depend on `config`, so app is the seam, recomputed whenever a binding changes.
 struct HudWeaponKeyLabels {
     std::array<std::string, 4> slot;
     std::string melee;

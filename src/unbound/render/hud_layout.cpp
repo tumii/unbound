@@ -600,9 +600,13 @@ std::array<std::string, 64> defaultHudLines() {
     fps.offset_y = 34.0f;
     lines[next++] = serializeHudElement(fps);
 
-    // The old status_bars rect (bottom-left, offset 24,-24, size 240x110) split into three 34px
-    // rows 4px apart (bottoms at 980/1018/1056 on a 1080-tall viewport), with a panel behind them
-    // grown by 8px on every side (16/-16/256x126) and a translucent dark fill.
+    // The old status_bars rect (bottom-left, offset 24,-24, size 240x110) split into three bars,
+    // sized and spaced the same as a weapons row's own bar (render/hud.cpp's drawWeaponsElement:
+    // 12px tall, k_bar_h, with the label drawn above rather than over it) rather than the original
+    // 34px-tall rows: width 200 (the weapons element's own default width), height 12, a 40px pitch
+    // between rows (a weapons row's own height at the light suit's default 4-row loadout, 160/4),
+    // bottoms at 976/1016/1056 on a 1080-tall viewport. The panel behind them (16/-16/256x126,
+    // unchanged) still contains all three bar rects and the label space above the topmost one.
     HudElement status_panel;
     status_panel.type = HudElementType::k_panel;
     status_panel.name = "status_box";
@@ -624,15 +628,15 @@ std::array<std::string, 64> defaultHudLines() {
     shield_bar.anchor = HudAnchor::k_bottom_left;
     shield_bar.pivot = HudAnchor::k_bottom_left;
     shield_bar.offset_x = 24.0f;
-    shield_bar.offset_y = -100.0f;
-    shield_bar.width = 240.0f;
-    shield_bar.height = 34.0f;
+    shield_bar.offset_y = -104.0f;
+    shield_bar.width = 200.0f;
+    shield_bar.height = 12.0f;
     lines[next++] = serializeHudElement(shield_bar);
 
     HudElement health_bar = shield_bar;
     health_bar.stat = HudBarStat::k_health;
     health_bar.name = "health";
-    health_bar.offset_y = -62.0f;
+    health_bar.offset_y = -64.0f;
     lines[next++] = serializeHudElement(health_bar);
 
     HudElement energy_bar = shield_bar;

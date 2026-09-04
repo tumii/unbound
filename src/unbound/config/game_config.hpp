@@ -286,13 +286,13 @@ struct GameConfig {
         "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,126 "
         "bg=#00000070";
     std::string hud_element_4 =
-        "type=bar name=shield group=status anchor=bottom-left offset=24,-100 size=240,34 "
+        "type=bar name=shield group=status anchor=bottom-left offset=24,-104 size=200,12 "
         "stat=shield";
     std::string hud_element_5 =
-        "type=bar name=health group=status anchor=bottom-left offset=24,-62 size=240,34 "
+        "type=bar name=health group=status anchor=bottom-left offset=24,-64 size=200,12 "
         "stat=health";
     std::string hud_element_6 =
-        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=240,34 "
+        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=200,12 "
         "stat=energy";
     std::string hud_element_7 =
         "type=bar name=speed anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
