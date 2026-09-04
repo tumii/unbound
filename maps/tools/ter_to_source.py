@@ -16,6 +16,11 @@ never read as a convincing sky dome for those two, 2026-09-04 playtest),
 run separately after this script; dangerous_crossing_t2/rolling_hills still
 point it at a real fetched equirect JPG (see README.md's Skybox section).
 
+--upsample <factor> (default 1, today's behaviour) bakes a smoother terrain
+mesh by Catmull-Rom-resampling the source 256x256/8 m grid to a
+(256-1)*factor+1/(8/factor m) grid before cropping -- see upsample_grid's
+docstring, and docs/ISSUES.md "Tribes 2 terrain is faceted".
+
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
         --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
@@ -338,30 +343,122 @@ def parse_mis(text):
                    area_m=area_m, flags=flags, interiors=interiors)
 
 
+# --- Upsample (bake-time smooth heightfield refinement, docs/ISSUES.md
+# "Tribes 2 terrain is faceted", developer decision 2026-09-04: "real
+# smoothness through upscaling" over smooth vertex normals) -----------------
+
+
+def _catmull_rom_1d(values, factor):
+    """Upsamples a 1D sequence at unit spacing into `(len(values) - 1) *
+    factor + 1` samples at `1 / factor` spacing, via the cubic Catmull-Rom
+    kernel (C1, interpolating).
+
+    \\pre `len(values) >= 2`; `factor >= 1` an integer.
+    \\detail For output index `j`, let `pos = j / factor`, `i = floor(pos)`,
+    `t = pos - i`; the sample is `w0*p0 + w1*p1 + w2*p2 + w3*p3` with
+    `p0..p3 = values[i-1..i+2]` and the four Catmull-Rom weights
+    `w0 = -0.5t^3 + t^2 - 0.5t`, `w1 = 1.5t^3 - 2.5t^2 + 1`,
+    `w2 = -1.5t^3 + 2t^2 + 0.5t`, `w3 = 0.5t^3 - 0.5t^2` (these sum to 1 for
+    every t, and at t=0 reduce to (0, 1, 0, 0), so every output sample at
+    `j = i * factor` equals `values[i]` exactly -- the kernel is
+    interpolating, not merely approximating). An index outside `[0,
+    len(values) - 1]` (p0 before the first sample, p3 after the last) CLAMPS
+    to that edge sample rather than wrapping or linearly extrapolating; the
+    one place this is visible is the first and last source cell, where a
+    linear ramp's upsampled half-step is not exactly on the line (the
+    clamped neighbour is not the true, off-grid extrapolated point) -- every
+    interior cell is unaffected, since a real p0/p3 exists there.
+    `factor == 1` returns `list(values)` (the identity upsample).
+    """
+    n = len(values)
+    if factor == 1:
+        return list(values)
+    out_n = (n - 1) * factor + 1
+    out = [0.0] * out_n
+    for j in range(out_n):
+        pos = j / factor
+        i = int(math.floor(pos))
+        if i > n - 2:
+            i = n - 2
+        t = pos - i
+        p0 = values[max(0, i - 1)]
+        p1 = values[i]
+        p2 = values[min(n - 1, i + 1)]
+        p3 = values[min(n - 1, i + 2)]
+        w0 = -0.5 * t**3 + t**2 - 0.5 * t
+        w1 = 1.5 * t**3 - 2.5 * t**2 + 1.0
+        w2 = -1.5 * t**3 + 2.0 * t**2 + 0.5 * t
+        w3 = 0.5 * t**3 - 0.5 * t**2
+        out[j] = w0 * p0 + w1 * p1 + w2 * p2 + w3 * p3
+    return out
+
+
+def upsample_grid(heights, factor):
+    """Bicubic (separable Catmull-Rom) upsample of a square heights grid.
+
+    \\pre `heights` is `size x size` (metres, `heights[row][col]`), `size >=
+    2`; `factor >= 1` an integer.
+    \\detail Applies `_catmull_rom_1d` along columns (each row independently,
+    growing every row from `size` to `(size - 1) * factor + 1` samples), then
+    again along rows (each of those columns independently, growing the row
+    count the same way) -- a separable 2D convolution; doing rows before
+    columns gives the identical result, since 1D Catmull-Rom is linear and
+    the two passes operate on independent axes. The returned `((size - 1) *
+    factor + 1)`-square grid spans the SAME physical extent as `heights`
+    (`(size - 1) * factor` new cells at `1 / factor` the spacing covers
+    exactly `size - 1` old cells), and passes through every original sample
+    at `(row * factor, col * factor)` exactly (`_catmull_rom_1d`'s t=0 case,
+    in both passes). Both axes' edges clamp per `_catmull_rom_1d` -- no
+    wraparound, no extrapolation past the grid. `factor == 1` returns a copy
+    of `heights`, unchanged.
+    """
+    if factor == 1:
+        return [list(row) for row in heights]
+    cols_upsampled = [_catmull_rom_1d(row, factor) for row in heights]
+    new_cols = len(cols_upsampled[0])
+    size = len(heights)
+    new_rows = (size - 1) * factor + 1
+    grid = [[0.0] * new_cols for _ in range(new_rows)]
+    for col in range(new_cols):
+        column = [cols_upsampled[row][col] for row in range(size)]
+        upsampled_column = _catmull_rom_1d(column, factor)
+        for row, value in enumerate(upsampled_column):
+            grid[row][col] = value
+    return grid
+
+
 # --- Crop ---------------------------------------------------------------------
 
 
-def crop_grid(heights, mission):
-    """Crops `heights` (a 256x256 read_ter grid) to the mission's playable
-    area, expanded by CROP_MARGIN_M on every side and snapped to CELL_M cells.
+def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M):
+    """Crops `heights` (a `read_ter`-shaped grid, `source_cell_m` metres per
+    cell) to the mission's playable area, expanded by CROP_MARGIN_M on every
+    side and snapped to `output_cell_m` cells.
 
+    \\pre `source_cell_m` (metres per `heights` cell; `None`, the default,
+    uses `mission.square_size_m` -- the .ter/.mis native 8 m grid) and
+    `output_cell_m` (metres per cropped-grid cell; CELL_M, 8 m, by default)
+    let a caller crop an already-`upsample_grid`-refined `heights` (finer
+    spacing than the mission's own) into an equally fine output grid by
+    passing both as the refined spacing.
     \\detail World origin (returned as `origin_m`) is the MissionArea's own
     centre `(area.x + area.w / 2, area.y + area.h / 2)`; grid cell (row, col)
-    samples the terrain at world `(cx + (col - (cols - 1) / 2) * CELL_M,
-    cy + (row - (rows - 1) / 2) * CELL_M)` -- row 0 is the south (min-y) edge,
-    col 0 the west (min-x) edge -- rounded to the nearest source cell and
-    clamped to [0, 255] on each axis (a crop point outside the 256x256
-    terrain block reads that edge's value, never an error). Returns
-    `(grid_u16, origin_m)`; `grid_u16[row][col]` is a u16 in [0, 65535].
+    samples the terrain at world `(cx + (col - (cols - 1) / 2) *
+    output_cell_m, cy + (row - (rows - 1) / 2) * output_cell_m)` -- row 0 is
+    the south (min-y) edge, col 0 the west (min-x) edge -- rounded to the
+    nearest `heights` cell (at `source_cell_m` spacing) and clamped to
+    `heights`'s own extent on each axis (a crop point outside `heights`
+    reads that edge's value, never an error). Returns `(grid_u16,
+    origin_m)`; `grid_u16[row][col]` is a u16 in [0, 65535].
     """
     ax, ay, aw, ah = mission.area_m
     ox, oy, _oz = mission.terrain_origin_m
-    cell = mission.square_size_m
+    cell = source_cell_m if source_cell_m is not None else mission.square_size_m
 
     span_x = aw + 2.0 * CROP_MARGIN_M
     span_y = ah + 2.0 * CROP_MARGIN_M
-    cols = int(round(span_x / CELL_M))
-    rows = int(round(span_y / CELL_M))
+    cols = int(round(span_x / output_cell_m))
+    rows = int(round(span_y / output_cell_m))
 
     cx = ax + aw / 2.0
     cy = ay + ah / 2.0
@@ -369,11 +466,11 @@ def crop_grid(heights, mission):
     terrain_size = len(heights)
     grid = [[0] * cols for _ in range(rows)]
     for row in range(rows):
-        world_y = cy + (row - (rows - 1) / 2.0) * CELL_M
+        world_y = cy + (row - (rows - 1) / 2.0) * output_cell_m
         src_row = int(round((world_y - oy) / cell))
         src_row = max(0, min(terrain_size - 1, src_row))
         for col in range(cols):
-            world_x = cx + (col - (cols - 1) / 2.0) * CELL_M
+            world_x = cx + (col - (cols - 1) / 2.0) * output_cell_m
             src_col = int(round((world_x - ox) / cell))
             src_col = max(0, min(terrain_size - 1, src_col))
             height_m = heights[src_row][src_col]
@@ -383,15 +480,17 @@ def crop_grid(heights, mission):
     return grid, (cx, cy)
 
 
-def sample_grid_height_m(grid, origin_m, x_m, y_m):
+def sample_grid_height_m(grid, origin_m, x_m, y_m, cell_m=CELL_M):
     """Bilinear-free nearest-cell height (metres) at world `(x_m, y_m)`,
     sampling the same `grid`/`origin_m` crop_grid produced (row 0 = south,
-    col 0 = west, centred on `origin_m`). Clamps to the grid edge."""
+    col 0 = west, centred on `origin_m`, `cell_m` metres per cell -- pass
+    the same `output_cell_m` crop_grid was given). Clamps to the grid
+    edge."""
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
     ox, oy = origin_m
-    col = (x_m - ox) / CELL_M + (cols - 1) / 2.0
-    row = (y_m - oy) / CELL_M + (rows - 1) / 2.0
+    col = (x_m - ox) / cell_m + (cols - 1) / 2.0
+    row = (y_m - oy) / cell_m + (rows - 1) / 2.0
     col_i = max(0, min(cols - 1, int(round(col))))
     row_i = max(0, min(rows - 1, int(round(row))))
     return grid[row_i][col_i] / TER_HEIGHT_UNITS_PER_METER
@@ -445,9 +544,12 @@ def spawn_strips(area, flags):
 # --- Manifest ------------------------------------------------------------------
 
 
-def build_manifest(name, mission, grid, origin_m, skybox_path):
+def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     """Builds the JSON-ready manifest dict for a converted map.
 
+    \\pre `cell_m` (metres per `grid` cell; CELL_M, 8 m, by default) matches
+    the `output_cell_m` `grid` was cropped at -- pass the same finer spacing
+    used with an upsample_grid-refined grid.
     \\detail `grid`/`origin_m` are crop_grid's output; `skybox_path` is
     written verbatim as `skybox.equirect`. One `flag_stand` objective and one
     ground-relative pedestal box (PEDESTAL_HALF_MM) per team, positioned at
@@ -455,12 +557,14 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
     `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box (INTERIOR_HALF_MM,
     yawed per `mission.interiors`'s resolved `yaw_deg`) per interior within
     INTERIOR_RADIUS_M of either flag; the two spawn_strips zones, computed
-    over the grid's own vertex-to-vertex extent (`(cols - 1) * CELL_M` by
-    `(rows - 1) * CELL_M` -- matching map_compile_lib's `width_m`/`depth_m`,
+    over the grid's own vertex-to-vertex extent (`(cols - 1) * cell_m` by
+    `(rows - 1) * cell_m` -- matching map_compile_lib's `width_m`/`depth_m`,
     an (N - 1)-cells-per-N-samples heightfield, not an N-cells one) so every
     zone vertex stays inside the baked map; `mirror` "none"; a single
     heightmap layer named `"<name>_layer0.png"` decoded at `z_zero_mm 0`,
-    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step).
+    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step); `cell_size_mm`
+    `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm` is a JSON
+    integer millimetre pitch).
     """
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
@@ -473,7 +577,7 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
     structures = []
     for team, fx, fy, _fz in sorted(mission.flags, key=lambda f: f[0]):
         lx_mm, ly_mm = local_mm(fx, fy)
-        ground_m = sample_grid_height_m(grid, origin_m, fx, fy)
+        ground_m = sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m)
         objectives.append({
             "kind": "flag_stand",
             "team": team,
@@ -501,8 +605,8 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
             structure["yaw_deg"] = yaw_deg
         structures.append(structure)
 
-    crop_w = (cols - 1) * CELL_M
-    crop_h = (rows - 1) * CELL_M
+    crop_w = (cols - 1) * cell_m
+    crop_h = (rows - 1) * cell_m
     crop_area = (ox - crop_w / 2.0, oy - crop_h / 2.0, crop_w, crop_h)
     strips = spawn_strips(crop_area, mission.flags)
     spawn_zones = []
@@ -515,7 +619,7 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
 
     manifest = {
         "name": name,
-        "cell_size_mm": int(CELL_M * 1000.0),
+        "cell_size_mm": int(round(cell_m * 1000.0)),
         "mirror": "none",
         "layers": [{
             "heightmap": "{}_layer0.png".format(name),
@@ -563,9 +667,9 @@ def write_png16(path, grid):
 # --- CLI -----------------------------------------------------------------------
 
 
-def _self_check_flags(mission, grid, origin_m):
+def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M):
     for team, fx, fy, fz in mission.flags:
-        ground_m = sample_grid_height_m(grid, origin_m, fx, fy)
+        ground_m = sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m)
         if abs(ground_m - fz) > FLAG_SELF_CHECK_TOLERANCE_M:
             print(
                 "ter_to_source: self-check failed for team {} flag: terrain height {:.2f} m, "
@@ -589,6 +693,11 @@ def main(argv=None):
                              "for a gen_sky.py-generated sky, or skybox/<asset>.jpg for a fetched "
                              "Poly Haven equirect)")
     parser.add_argument("--out", required=True, help="output directory (<name>_source)")
+    parser.add_argument("--upsample", type=int, default=1,
+                        help="bake-time smooth heightfield refinement factor (default 1, today's "
+                             "behaviour): the source 256x256 grid at 8 m is resampled by Catmull-Rom "
+                             "to (256 - 1) * factor + 1 samples at 8 / factor m before cropping -- "
+                             "see upsample_grid's docstring")
     args = parser.parse_args(argv)
 
     have_mis_ter = args.mis is not None and args.ter is not None
@@ -600,6 +709,9 @@ def main(argv=None):
     if args.heightmap_png is None and not have_mis_ter:
         print("ter_to_source: pass either --heightmap-png, or both --mis and --ter",
               file=sys.stderr)
+        return 2
+    if args.upsample < 1:
+        print("ter_to_source: --upsample must be a positive integer", file=sys.stderr)
         return 2
 
     resnap_flags_after_crop = False
@@ -619,17 +731,28 @@ def main(argv=None):
         print("ter_to_source: {}".format(e), file=sys.stderr)
         return 2
 
-    grid, origin_m = crop_grid(heights, mission)
+    # The upsample factor never changes the mission's own world-metre
+    # geometry (flags, area, spawn strips) -- only the heightfield's own
+    # cell pitch, applied to the raw 256x256 grid before crop_grid samples
+    # it, and threaded through as crop_grid/sample_grid_height_m/
+    # build_manifest's cell_m so the cropped grid and the manifest's
+    # cell_size_mm both carry the finer spacing.
+    cell_m = mission.square_size_m / args.upsample
+    if args.upsample != 1:
+        heights = upsample_grid(heights, args.upsample)
+
+    grid, origin_m = crop_grid(heights, mission, source_cell_m=cell_m, output_cell_m=cell_m)
     if resnap_flags_after_crop:
         # No independently authored z exists for a stub mission (see
         # stub_mission_from_heightmap); re-sample it from the actually
         # cropped grid so the self-check below compares like with like.
-        mission.flags = [(team, fx, fy, sample_grid_height_m(grid, origin_m, fx, fy))
-                         for team, fx, fy, _fz in mission.flags]
-    if not _self_check_flags(mission, grid, origin_m):
+        mission.flags = [
+            (team, fx, fy, sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m))
+            for team, fx, fy, _fz in mission.flags]
+    if not _self_check_flags(mission, grid, origin_m, cell_m=cell_m):
         return 2
 
-    manifest = build_manifest(args.name, mission, grid, origin_m, args.skybox)
+    manifest = build_manifest(args.name, mission, grid, origin_m, args.skybox, cell_m=cell_m)
 
     os.makedirs(args.out, exist_ok=True)
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
