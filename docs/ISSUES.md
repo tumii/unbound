@@ -1043,6 +1043,13 @@ follow-ups below remain.
   collapsed to one `k_`; `.clang-tidy` and the hook were left alone, the
   `k_k_` fossils were renamed in `2fd4882`. Root cause still
   unconfirmed; if it recurs, capture the exact staged set.
+  **Root cause found 2026-09-04**: a tester wrote a local named `kN`
+  (Google-style camel-case with a `k` prefix) and the hook's
+  readability-identifier-naming fix-it rewrote it to `k_k_n` — it splits
+  `kN` into `k_n` and then prepends the required `k_` prefix. Not a rule
+  bug to fix in `.clang-tidy`; the guidance is: write `k_snake_case` names
+  directly and never `kCamelCase`. Add that line to GUIDELINES when next
+  edited (developer-owned wording).
 - **clang-tidy never lints imgui-touching translation units** (coder, 2026-09-04):
   the pre-commit hook's clang-tidy fails with `'imgui.h' file not found` on
   every file that transitively includes imgui (`render/hud_overlays_3d.cpp`,
