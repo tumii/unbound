@@ -13,6 +13,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -328,6 +329,77 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     EXPECT_TRUE(still_served) << "the query disturbed the served session";
+}
+
+// setQueryResponder holds one responder PER request byte: k_server_info_request and
+// k_overview_request must both answer a stranger side by side, and a third request byte with no
+// registered responder gets no reply at all.
+TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> browser_link;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        browser_link.emplace(0);
+        browser_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id), makeAgent(6000.0, 5000.0, 1)};
+    GameHost host(
+        map, initial, &*host_link,
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.configureServerInfo("overview-host", "flatmap", 8, /*local_player_is_playing=*/true);
+    host_link->setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
+                                 [&host] { return encodeServerInfo(host.serverInfo()); });
+    host_link->setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, &map] {
+            return encodeOverview(buildOverviewFrame(host.state(), map, std::nullopt));
+        });
+    // k_overview_terrain_request is deliberately left unregistered here.
+
+    std::optional<ServerInfoData> info;
+    std::optional<OverviewFrame> overview;
+    for (int t = 0; t < 400 && (!info || !overview); ++t) {
+        browser_link->send(encodeServerInfoRequest());
+        browser_link->send(encodeOverviewRequest());
+        host.poll();  // pumps the transport (the responders answer inside receive())
+        host.tick();
+        for (auto const& [from, dg] : browser_link->receive()) {
+            if (messageType(dg) == MessageType::k_server_info) info = decodeServerInfo(dg);
+            if (messageType(dg) == MessageType::k_overview) overview = decodeOverview(dg);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(info.has_value()) << "no server info answer arrived";
+    ASSERT_TRUE(overview.has_value()) << "no overview answer arrived";
+    EXPECT_EQ(info->server_name, "overview-host");
+
+    bool saw_host_ego = false;
+    bool saw_bot = false;
+    for (OverviewAgent const& a : overview->agents) {
+        if (a.agent_id == k_ego_agent_id) saw_host_ego = true;
+        if (a.agent_id == 1u) saw_bot = true;
+    }
+    EXPECT_TRUE(saw_host_ego) << "the host's own spawned agent is missing from the overview";
+    EXPECT_TRUE(saw_bot) << "the host's other spawned agent is missing from the overview";
+    EXPECT_EQ(overview->map_width_mm, 2'000'000);  // makeFlatMap is 2000 m x 2000 m
+
+    // A request byte with no registered responder (k_overview_terrain_request) gets no reply.
+    bool terrain_reply = false;
+    for (int t = 0; t < 50; ++t) {
+        browser_link->send(encodeOverviewTerrainRequest());
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : browser_link->receive()) {
+            if (messageType(dg) == MessageType::k_overview_terrain) terrain_reply = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_FALSE(terrain_reply) << "an unregistered request byte must never be answered";
 }
 
 // With the Hello latch filter, a stranger's non-Hello datagram must neither

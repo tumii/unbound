@@ -46,7 +46,8 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.thickness_px == b.thickness_px && a.radius_px == b.radius_px && a.from_x == b.from_x &&
            a.from_y == b.from_y && a.to_x == b.to_x && a.to_y == b.to_y &&
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
-           a.keys == b.keys && a.text == b.text && a.stat == b.stat && a.name == b.name &&
+           a.keys == b.keys && a.range_m == b.range_m && a.terrain == b.terrain &&
+           a.shots == b.shots && a.text == b.text && a.stat == b.stat && a.name == b.name &&
            a.group == b.group;
 }
 
@@ -72,6 +73,7 @@ std::vector<TypeLine> const& typeLines() {
          "type=line anchor=center offset=0,0 from=-11,0 to=-3,0 thickness=1.5"},
         {HudElementType::k_circle, "type=circle anchor=center offset=0,0 radius=10 border=2"},
         {HudElementType::k_keymap, "type=keymap anchor=top-left offset=0,0 size=100,100"},
+        {HudElementType::k_minimap, "type=minimap anchor=top-right offset=-16,16 size=180,180"},
     };
     return k_lines;
 }
@@ -132,6 +134,59 @@ TEST(ParseHudElementTest, UnknownStatWordErrorsNamingTheAllowedWords) {
 TEST(ParseHudElementTest, BarWithoutStatErrorsNamingStat) {
     HudParseError const err = parseErr("type=bar anchor=top-left offset=0,0 size=20,100");
     EXPECT_EQ(err.message, "missing required key: stat");
+}
+
+// -- minimap's own tokens (range=/terrain=/shots=) ---------------------------------
+
+TEST(ParseHudElementTest, MinimapDefaultsToWholeMapAndTerrainAndShotsOn) {
+    HudElement const e = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
+    EXPECT_EQ(e.type, HudElementType::k_minimap);
+    EXPECT_FLOAT_EQ(e.range_m, 0.0f);
+    EXPECT_TRUE(e.terrain);
+    EXPECT_TRUE(e.shots);
+}
+
+TEST(ParseHudElementTest, MinimapWithoutSizeErrorsNamingSize) {
+    HudParseError const err = parseErr("type=minimap anchor=top-right offset=-16,16");
+    EXPECT_EQ(err.message, "missing required key: size");
+}
+
+TEST(ParseHudElementTest, MinimapRangeTerrainAndShotsTokensParse) {
+    HudElement const e = parseOk(
+        "type=minimap anchor=top-right offset=-16,16 size=180,180 range=250 terrain=0 shots=0");
+    EXPECT_FLOAT_EQ(e.range_m, 250.0f);
+    EXPECT_FALSE(e.terrain);
+    EXPECT_FALSE(e.shots);
+}
+
+TEST(ParseHudElementTest, MinimapNegativeRangeErrors) {
+    HudParseError const err =
+        parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 range=-1");
+    EXPECT_EQ(err.message, "range must be a number >= 0");
+}
+
+TEST(ParseHudElementTest, MinimapNonNumericRangeErrors) {
+    HudParseError const err =
+        parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 range=abc");
+    EXPECT_EQ(err.message, "range must be a number >= 0");
+}
+
+// The exact wording of the terrain=/shots= boolean-parse error isn't spelled out in
+// hud_layout.hpp's Doxygen (only that it follows "the same 0/1 rule as enabled") -- this only
+// pins that an out-of-range value is rejected, not a specific message.
+TEST(ParseHudElementTest, MinimapTerrainNotZeroOrOneErrors) {
+    parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 terrain=2");
+}
+
+TEST(ParseHudElementTest, MinimapShotsNotZeroOrOneErrors) {
+    parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 shots=2");
+}
+
+// range=/terrain=/shots= are minimap-only: given to any other type they are the same "unknown
+// key" error as any other unrecognised key.
+TEST(ParseHudElementTest, RangeOnAnotherTypeErrorsAsUnknownKeyNamingIt) {
+    HudParseError const err = parseErr(R"(type=text anchor=top-left offset=0,0 text=hi range=10)");
+    EXPECT_NE(err.message.find("range"), std::string::npos) << err.message;
 }
 
 // name=/group= are optional on every type, including the three that carry no size= token --
@@ -262,6 +317,25 @@ TEST(SerializeHudElementTest, OmitsPivotWhenEqualToAnchorIncludesWhenDifferent) 
 
     HudElement const diff_pivot = parseOk("type=fps anchor=bottom-right pivot=top-left offset=0,0");
     EXPECT_NE(serializeHudElement(diff_pivot).find("pivot="), std::string::npos);
+}
+
+// range=/terrain=/shots= at their defaults (0, true, true) are omitted entirely; a non-default
+// minimap line keeps the tokens and round-trips identically.
+TEST(SerializeHudElementTest, MinimapOmitsDefaultRangeTerrainShotsIncludesWhenSet) {
+    HudElement const defaults = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
+    std::string const default_serialized = serializeHudElement(defaults);
+    EXPECT_EQ(default_serialized.find("range="), std::string::npos) << default_serialized;
+    EXPECT_EQ(default_serialized.find("terrain="), std::string::npos) << default_serialized;
+    EXPECT_EQ(default_serialized.find("shots="), std::string::npos) << default_serialized;
+
+    HudElement const custom = parseOk(
+        "type=minimap anchor=top-right offset=-16,16 size=180,180 range=250 terrain=0 shots=0");
+    std::string const custom_serialized = serializeHudElement(custom);
+    EXPECT_NE(custom_serialized.find("range=250"), std::string::npos) << custom_serialized;
+    EXPECT_NE(custom_serialized.find("terrain=0"), std::string::npos) << custom_serialized;
+    EXPECT_NE(custom_serialized.find("shots=0"), std::string::npos) << custom_serialized;
+    HudElement const round = parseOk(custom_serialized);
+    EXPECT_TRUE(sameElement(custom, round));
 }
 
 TEST(SerializeHudElementTest, OmitsColourTokensAtDefaultIncludesWhenSet) {
@@ -502,6 +576,17 @@ TEST(DefaultHudLinesTest, ExactlyFifteenNonEmptyLinesTheRestEmpty) {
     for (std::size_t i = 15; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
+}
+
+// Element 15 (index 14) is the minimap the plan's default layout adds; element 14 (index 13) is
+// debug_vectors, moved down to offset=-16,212 (both spelled out in defaultHudLines' own \brief)
+// so the two top-right elements don't overlap.
+TEST(DefaultHudLinesTest, Element15IsMinimapAndElement14IsDebugVectorsMovedToOffset212) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    ASSERT_EQ(layout.elements.size(), 15u);
+    EXPECT_EQ(layout.elements[14].type, HudElementType::k_minimap);
+    EXPECT_EQ(layout.elements[13].type, HudElementType::k_debug_vectors);
+    EXPECT_FLOAT_EQ(layout.elements[13].offset_y, 212.0f);
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {

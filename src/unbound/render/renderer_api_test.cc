@@ -40,4 +40,13 @@ TEST(HudStateTest, ShowDebugPanelDefaultsToTrue) {
     EXPECT_TRUE(hud.show_debug_panel);
 }
 
+// overview/overview_terrain default to nullptr ("no minimap this frame" / "draws without
+// terrain") and world_hud defaults to false, per HudState's own field docs.
+TEST(HudStateTest, OverviewFieldsDefaultToNullAndWorldHudDefaultsToFalse) {
+    unbound::HudState const hud;
+    EXPECT_EQ(hud.overview, nullptr);
+    EXPECT_EQ(hud.overview_terrain, nullptr);
+    EXPECT_FALSE(hud.world_hud);
+}
+
 }  // namespace
