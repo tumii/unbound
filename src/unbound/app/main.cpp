@@ -1332,20 +1332,31 @@ int main(int argc, char** argv) {
                 matchesBinding(event.key.scancode, screenshot_keys)) {
                 renderer->requestScreenshot();
             }
-            // bind_respawn (default K): DIE AND RE-PICK. It kills whatever body
-            // it finds -- server-authoritatively, through the same death path
-            // any weapon takes (SuicideRequest) -- and opens the map/spawn
-            // screen, the same one bind_map opens. The funnel keeps the team
-            // and loadout already chosen, so it lands on the spawn step; the
-            // body's actual removal arrives with the next authoritative
-            // snapshot. Reliable from ANY live state (playing, watching, mid
-            // countdown, already on the map screen) by construction: the
-            // reopen is unconditional, not gated on app_mode (see
-            // reopen_funnel_screen above).
+            // bind_respawn (default K): DIE AND RE-PICK while alive -- it kills
+            // whatever body it finds -- server-authoritatively, through the
+            // same death path any weapon takes (SuicideRequest) -- and opens
+            // the map/spawn screen, the same one bind_map opens. While
+            // already bodiless at the funnel's k_pick_spawn stage (a death,
+            // or a prior K/M reopen) with no countdown in flight, K instead
+            // RE-SPAWNS immediately at the remembered spawn -- the same
+            // no-click confirm Enter does -- since there is no body left to
+            // kill and reopening an already-open picker is a no-op the
+            // player has to click through by hand. A funnel step still owed
+            // (no remembered spawn yet, or team/loadout unpicked) or a
+            // countdown already committed falls through to the reopen, same
+            // as today. Reliable from ANY live state (playing, watching, mid
+            // countdown, already on the map screen) by construction: neither
+            // path is gated on app_mode (see reopen_funnel_screen above).
             if (!config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
+                if (!join_funnel.has_body && respawn_fire_at_ns < 0 &&
+                    unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
+                    remembered_spawn) {
+                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else {
+                    reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
+                }
             }
             // bind_map (default M): open the SAME map-select screen while alive
             // to change the NEXT spawn/loadout without killing the ego
