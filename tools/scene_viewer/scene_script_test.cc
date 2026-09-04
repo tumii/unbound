@@ -19,6 +19,7 @@ using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneScript;
+using unbound::tools::SceneSpawn;
 
 // -- parseSceneArgs -----------------------------------------------------
 
@@ -81,6 +82,52 @@ TEST(ParseSceneArgsTest, UnknownCameraIsAnError) {
         parseSceneArgs({"--out", "/tmp/s", "--camera", "sideways"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("camera"), std::string::npos);
+}
+
+// `SceneScript::spawn`'s own default member initializer is k_ground, so an
+// invocation that never mentions --spawn must still come back k_ground.
+TEST(ParseSceneArgsTest, SpawnDefaultsToGround) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_ground);
+}
+
+TEST(ParseSceneArgsTest, SpawnGroundParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--spawn", "ground"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_ground);
+}
+
+TEST(ParseSceneArgsTest, SpawnAirParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--spawn", "air"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).spawn, SceneSpawn::k_air);
+}
+
+// parseSceneArgs has no undefined input -- an unrecognized --spawn value is a
+// parse error naming the offending flag, like --camera's own error.
+TEST(ParseSceneArgsTest, UnknownSpawnIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--spawn", "orbit"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("spawn"), std::string::npos);
+}
+
+// debug_panel is off by default (per SceneScript's own default member
+// initializer): a scripted screenshot has no interactive dev watching it.
+TEST(ParseSceneArgsTest, DebugPanelDefaultsToFalse) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).debug_panel);
+}
+
+TEST(ParseSceneArgsTest, DebugPanelFlagEnablesIt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--debug-panel"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).debug_panel);
 }
 
 TEST(ParseSceneArgsTest, MissingOutIsAnError) {
