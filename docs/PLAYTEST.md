@@ -734,3 +734,18 @@ pinned by tests instead).
 174. **Trail lifetime.** Swing once and watch: the trail is gone about 0.7 s
     after the swing started, before the next swing is allowed. Wrong: a
     residue that never fades; no trail at all.
+
+## AF. Four small app fixes (merged 2026-09-04 `091e211`, not yet playtested)
+
+175. **K while dead.** Die, let the map open, do not click: press K — you
+    respawn at the spawn you last confirmed, no picker round-trip. First death
+    of a session (nothing remembered): K opens the picker as before. K while
+    alive: suicide + map as before. Wrong: K does nothing while dead, or
+    respawns somewhere else.
+176. **Chat fades.** Send a chat line: it holds ~12 s, then fades over ~3 s.
+    Wrong: it stays until pushed off by 16 newer lines.
+177. **Scoreboard top speed.** Tab in a team game with two players on one
+    team: the team's top-speed total equals the faster player's, not the sum;
+    kills/deaths/damage still sum.
+178. **Dead bot names.** Kill a bot, Tab: its row still reads `bot_<suit>`,
+    not `agent N`.

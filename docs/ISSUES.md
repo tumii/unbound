@@ -282,14 +282,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectator strip shows queue place + who is up next only; the spectating
   CSV's "hotkeys for players/places/flags + mini stats" bar is still unbuilt
   (see the spectator-camera item above).
-- **The chat overlay's fade compares two different clocks.** `ChatLineTag::
-  received_at_ns` is `session.cpp`'s `nowNs()` (steady_clock **epoch**) but
-  `main.cpp`'s render loop ages it against `now_ns`, which is relative to the
-  loop's own `start_time` — so `age_s` comes out large-negative and a chat line
-  never fades, it just falls off the 16-line ring. The match banner (added with
-  the duel client half) sidesteps it by comparing against `frame_start`'s epoch,
-  like the hit marker does; fold chat onto the same clock when it is next
-  touched.
+- **The chat overlay's fade compares two different clocks.** — CLOSED 2026-09-04 (`091e211`): chat lines age against `frame_start`'s epoch like the hit marker; 12 s hold + 3 s fade unchanged. PLAYTEST §AF 176.
 - **Chat has no mute**, and a joiner that Hellos before it has an id receives
   the all-scope backlog only (its team is unknown at that moment). (The old
   "host-ego + one joiner only" caveat here is **stale**: `GameHost` keeps a
@@ -338,16 +331,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Stats / scoreboard (mostly done)
 
-- **Team top speed must aggregate as MAX, not sum** (user 2026-08-10; small,
-  ready to hand off). `app/scoreboard_layout.hpp`'s totals pass sums every
-  column, which is right for kills/deaths/damage and meaningless for
-  `top_speed_mm_s`. Fix: a column carries **how it aggregates** (sum / max /
-  none) as a property of the column and the totals pass honours it;
-  `ScoreboardTotals::top_speed_mm_s` becomes the block's max. No wire change,
-  no scoring model. `scoreboard_layout_test.cc` pins the derived-totals rule;
-  extend it with the max case. Keep the two landed properties: totals derived
-  from the block's own rows, colours from `render/visuals.hpp`'s `teamColor`
-  only.
+- **Team top speed must aggregate as MAX, not sum** — CLOSED 2026-09-04 (`091e211`): `ui/scoreboard_layout.hpp` `ScoreboardAggregate`/`ScoreboardColumn`/`k_scoreboard_columns` drive the totals pass; `top_speed_mm_s` is the block's max, pinned in `scoreboard_layout_test`. PLAYTEST §AF 177.
 - **Per-mode scoreboard columns and total score** (user, playtest 2026-08-09;
   backlog, post-v0). The column set and the total are mode-dependent (`ctf`:
   flags grabbed / returned / captured; each mode weights its counters
@@ -380,13 +364,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   accumulates entries forever. Bound both maps if that matters.
 - Bots appear on the scoreboard (they have ids and take/deal damage); filter
   them out if that's unwanted.
-- **Dead bots show as "agent N" on the scoreboard.** Name resolution scans the
-  live `bots` vector for the suit; once a bot is killed and pruned it's gone, so
-  its stats row loses the `bot_<suit>` name. Fix: remember suit-per-id (or put
-  bot names in the roster). Deferred.
-
-## Sound (spatial + per-source + loops in place)
-
+- **Dead bots show as "agent N" on the scoreboard.** — CLOSED 2026-09-04 (`091e211`): `main.cpp` keeps a `bot_suit_memory` (agent id → suit, never erased; ids are never recycled) so a pruned bot's row still reads `bot_<suit>`. PLAYTEST §AF 178.
 - **Attach hum still does not sound continuous, and its pitch input is a
   heuristic** (user 2026-07-31, high). Two coupled defects:
   (a) the loop audibly breaks up instead of holding a steady low hum for as
@@ -424,15 +402,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Config & front end
 
-- **K on the map screen does not respawn at the last selected spawn** (user
-  2026-09-03, re-reported; was "K while dead on respawn map does not re-spawn
-  on last selected spawnpoint anymore" under MISC). "K in map mode is still
-  broken — you need to re-select the spawn; the intention was that if you are
-  dead, K respawns you at the last selected spawn." Pointer: `bind_respawn`
-  handling in `app/main.cpp` and the funnel's `k_pick_spawn` stage
-  (`app/join_flow.hpp`): the last confirmed spawn point must survive death
-  (it is cleared or never stored on the death path) and K while dead must
-  re-issue the spawn request with it instead of reopening the picker.
+- **K on the map screen does not respawn at the last selected spawn** — CLOSED 2026-09-04 (`091e211`): K while dead at the spawn-pick stage with a remembered spawn and no countdown re-issues the spawn request (`app/main.cpp` `bind_respawn`); alive or mid-countdown unchanged. PLAYTEST §AF 175.
 - **Simplify spawn selection** (user 2026-09-03, feature). "A simple click
   suffices to place the ego; click-drag-release sets the heading. Players
   shall be able to free-look while in the spawn capsule, to get an overview
