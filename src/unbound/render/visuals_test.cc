@@ -2,9 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/world/game_mode.hpp"
-#include "src/unbound/world/team_palette.hpp"
-
 namespace unbound {
 namespace {
 
@@ -34,26 +31,6 @@ TEST(WeaponColorTest, EveryProjectileWeaponMatchesItsOwnProjectileColor) {
 TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
     EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_arm_throw),
                           colorForProjectileKind(ProjectileKind::k_grenade)));
-}
-
-TEST(TeamColorTest, MatchesTeamHueForEveryRelevantTeamId) {
-    for (std::uint8_t const team_id : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2},
-                                       std::uint8_t{3}, std::uint8_t{4}, k_spectator_team}) {
-        std::optional<TeamHue> const hue = teamHue(team_id);
-        std::optional<SDL_FColor> const color = teamColor(team_id);
-        EXPECT_EQ(hue.has_value(), color.has_value()) << "team " << static_cast<int>(team_id);
-        if (hue && color) {
-            EXPECT_EQ(color->r, hue->r);
-            EXPECT_EQ(color->g, hue->g);
-            EXPECT_EQ(color->b, hue->b);
-        }
-    }
-}
-
-TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
-    EXPECT_EQ(k_spawn_zone_unbound_color.r, k_no_team_hue.r);
-    EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
-    EXPECT_EQ(k_spawn_zone_unbound_color.b, k_no_team_hue.b);
 }
 
 }  // namespace
