@@ -22,6 +22,8 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -80,20 +82,42 @@ constexpr double k_aim_distance_mm = 10'000.0;
     return unbound::app::loadoutFromConfig(config, script.loadout_index);
 }
 
-// `--spawn`'s own height override, applied on top of `makeSpawnState`'s
-// result (never touching `makeSpawnState` itself): `k_air` leaves its 10 m-
-// above-ground spawn untouched (falling from there, today's default until
-// this option existed); `k_ground` drops `state`'s z to the surface directly
-// under the origin (`world::spawnSurfaceHeight`, the same surface
-// `makeSpawnState` itself samples), so the agent already stands on it at
-// tick 0 instead of ~1.4 s into falling -- ground-gated effects and near-
-// ground shots are then live from the first tick.
+// `--spawn`'s own height override, applied on top of `makeSpawnState`'s result (never touching
+// `makeSpawnState` itself): `k_air` leaves its 10 m-above-ground spawn untouched (falling from
+// there, today's default until this option existed); `k_ground` drops `state`'s z to the surface
+// it would actually land and rest on, so the agent already stands on it at tick 0 instead of
+// ~1.4 s into falling -- ground-gated effects and near-ground shots are then live from the first
+// tick. `PlayerState::position` is the capsule's FEET (its lowest point; physics_world.cpp's own
+// `stepAgent` comment and entity_renderer.cpp's `addCapsule` both anchor on that same point, half
+// a body below the capsule's own center), so no suit-height offset is added on top -- resting
+// means the feet sit exactly at the bearing face's height, same as `stepAgent`'s own ground clamp
+// (`new_pos.z = contact.ground->height_mm`, physics_world.cpp). The surface itself is found by
+// `classifyVolumeContact` -- the ACTUAL ground-contact code stepAgent resolves against, run once
+// here with the suit's own capsule radius (`suitRadiusMm`, physics/suit.hpp) over the footprint at
+// `state`'s spawn xy, queried from `state.position.z` (makeSpawnState's own 10 m-above-ground
+// height, comfortably above any realistic map geometry to fall onto) -- unlike
+// `world::spawnSurfaceHeight` (layer-0 terrain plus structure primitives only, spawn-time-only and
+// never layer-aware beyond that), this is volume-aware over every terrain layer, structure and
+// region exactly like a real fall from height would resolve, so a spawn under a multi-layer
+// platform (unlike the flat single-layer test fixture) lands on its true top rather than sinking
+// into it. `classifyVolumeContact` documents `ground` as absent only for an unbounded solid
+// column (nothing to stand on at all); `spawnSurfaceHeight` is the fallback for that
+// vanishingly-unlikely case, so this never fails to place the agent somewhere.
 [[nodiscard]] unbound::PlayerState placeSpawnHeight(unbound::GameMap const& map,
                                                     SceneScript const& script,
                                                     unbound::PlayerState state) {
     if (script.spawn == SceneSpawn::k_air) return state;
-    unbound::MilliMeterF64 const surface = unbound::spawnSurfaceHeight(
-        map, unbound::milliMetersF64(0.0), unbound::milliMetersF64(0.0));
+    unbound::MilliMeterF64 const x_mm =
+        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.x)));
+    unbound::MilliMeterF64 const y_mm =
+        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.y)));
+    unbound::MilliMeterF64 const query_z_mm =
+        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.z)));
+    unbound::FootprintDisc const disc{x_mm, y_mm, unbound::suitRadiusMm(state.suit_type)};
+    unbound::VolumeContact const contact = unbound::classifyVolumeContact(map, disc, query_z_mm);
+    unbound::MilliMeterF64 const surface = contact.ground.has_value()
+                                               ? contact.ground->height_mm
+                                               : unbound::spawnSurfaceHeight(map, x_mm, y_mm);
     state.position.z = unbound::exactLengthFromMm(std::llround(unbound::toMillimetersF64(surface)));
     return state;
 }
@@ -124,43 +148,53 @@ constexpr double k_aim_distance_mm = 10'000.0;
 // front/side/back/top all render through ViewMode::k_third with the agent's
 // own aim direction held at a SCRIPT-FIXED yaw/pitch (`fixed_yaw`/
 // `fixed_pitch`, ignoring any scripted `look` actions) -- but the third-
-// person camera itself orbits around that fixed pose at `camera_yaw`
-// instead of following it, since FrameScene::look_heading_yaw alone would
-// otherwise drive the camera position AND the held-item aim direction
-// together, so every fixed yaw produced the same camera-relative framing
-// (see ISSUES.md "scene_viewer: what the first pictures showed" (h)).
-// `camera_yaw` values are chosen relative to `fixed_yaw`'s 0: front looks
-// along it (0), side orbits a quarter turn (a true profile) and back a half
-// turn (the far side from front). `top` is the steepest pitch the game's own
-// mouselook ever allows (`k_third_pitch_limit`), since the third-person
-// camera's position offset is horizontal-only, so a literal straight-down
-// pitch would look past the agent entirely. first/third instead read the
-// yaw/pitch the script's own `look` actions resolved to, tick by tick --
-// "the app's own cameras" -- and never set `camera_yaw` (nullopt keeps the
-// camera following that same scripted look, exactly like the real game).
+// person camera itself orbits around that fixed pose at `camera_yaw`/
+// `camera_position_pitch` instead of following it, since
+// FrameScene::look_heading_yaw/look_view_pitch alone would otherwise drive
+// the camera position AND the held-item aim direction together, so every
+// fixed yaw produced the same camera-relative framing (see ISSUES.md
+// "scene_viewer: what the first pictures showed" (h)). `camera_yaw` values
+// are chosen relative to `fixed_yaw`'s 0: front looks along it (0), side
+// orbits a quarter turn (a true profile) and back a half turn (the far side
+// from front). `top` instead sets `camera_position_pitch` close to -pi/2 --
+// the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
+// merely steep LOOK pitch at the ordinary camera height still clips into any
+// tall geometry between the ordinary camera position and straight up;
+// lifting the arm itself gives a genuine overhead vantage instead (see
+// ISSUES.md (i)/(l)'s "known limit (b)" and its round-1 follow-up). first/
+// third instead read the yaw/pitch the script's own `look` actions resolved
+// to, tick by tick -- "the app's own cameras" -- and never set `camera_yaw`/
+// `camera_position_pitch` (nullopt keeps the camera following that same
+// scripted look, exactly like the real game).
 struct CameraPlan {
     unbound::ViewMode view_mode = unbound::ViewMode::k_third;
     bool scripted_look = false;
     double fixed_yaw = 0.0;
     double fixed_pitch = 0.0;
     std::optional<double> camera_yaw;
+    std::optional<double> camera_position_pitch;
 };
 
 [[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
     switch (camera) {
         case SceneCamera::k_front:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0};
+            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0, std::nullopt};
         case SceneCamera::k_back:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, std::numbers::pi};
+            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
+                              std::numbers::pi,           std::nullopt};
         case SceneCamera::k_side:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, std::numbers::pi / 2.0};
+            return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
+                              std::numbers::pi / 2.0,     std::nullopt};
         case SceneCamera::k_top:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0,
-                              -unbound::render::k_third_pitch_limit, 0.0};
+            return CameraPlan{
+                unbound::ViewMode::k_third, false, 0.0, -unbound::render::k_third_pitch_limit, 0.0,
+                -std::numbers::pi / 2.0};
         case SceneCamera::k_first:
-            return CameraPlan{unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt};
+            return CameraPlan{
+                unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt, std::nullopt};
         case SceneCamera::k_third:
-            return CameraPlan{unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt};
+            return CameraPlan{
+                unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt, std::nullopt};
     }
     return CameraPlan{};
 }
@@ -228,6 +262,12 @@ int main(int argc, char** argv) {
     // it needs the identical context lifetime around renderer construction.
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    // Unlike main.cpp's game session (where a persisted imgui.ini is wanted, so a player's window
+    // layout survives a restart), scene_viewer's own documented contract is "two runs of one
+    // script are byte-identical" -- an imgui.ini left in the CWD by an unrelated interactive game
+    // session (e.g. a collapsed/off-screen "Player Debug" window position) would otherwise leak
+    // into every scripted screenshot silently. Never reads or writes one.
+    ImGui::GetIO().IniFilename = nullptr;
     ImGui::StyleColorsDark();
 
     std::unique_ptr<unbound::Renderer> renderer;
@@ -270,6 +310,7 @@ int main(int argc, char** argv) {
             camera_plan.scripted_look ? std::nullopt
                                       : std::optional<double>(camera_plan.fixed_yaw +
                                                               camera_plan.camera_yaw.value_or(0.0));
+        scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) scene_input.ego = world.agents.front();
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};

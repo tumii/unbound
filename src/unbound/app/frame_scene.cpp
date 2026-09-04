@@ -42,6 +42,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.look_heading_yaw = input.look_heading_yaw;
     scene.look_view_pitch = input.look_view_pitch;
     scene.third_person_camera_yaw = input.third_person_camera_yaw;
+    scene.third_person_camera_pitch = input.third_person_camera_pitch;
 
     auto const interpolate_agent = [frac = input.agent_frac](PlayerState agent) {
         agent.position = lerpPoint(agent.prev_position, agent.position, frac);

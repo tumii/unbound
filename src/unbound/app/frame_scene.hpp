@@ -41,6 +41,10 @@ struct FrameSceneInput {
     /// behaviour); set to make it orbit at a different yaw than the ego's own aim direction --
     /// see `FrameScene::third_person_camera_yaw`.
     std::optional<double> third_person_camera_yaw;
+    /// nullopt keeps the third-person camera's arm horizontal-only (ordinary game behaviour); set
+    /// to lift the arm itself above geometry a horizontal offset would clip into -- see
+    /// `FrameScene::third_person_camera_pitch`.
+    std::optional<double> third_person_camera_pitch;
 
     /// Spectator follow camera; `follow_state` is read only when `follow_active`.
     bool follow_active = false;
