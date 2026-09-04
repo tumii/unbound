@@ -447,8 +447,8 @@ double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
 }
 
 // This frame's continuous-loop replace-set: one jet loop per jetting agent and
-// one attach loop per face-supported agent (structure or shaft wall), each at
-// that agent's position.
+// one attach loop per agent whose structure/wall attach latch is actually
+// bearing grip load (ui::isFaceGripLoaded), each at that agent's position.
 // The attach loop carries this agent's carve-work (from its velocity delta vs
 // last frame, kept in `prev_velocity`). Sampled from the rendered world's
 // agents (ego + remotes/bots) so remote loops ride the same snapshot flags +
@@ -462,7 +462,7 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
         Vec3d const vel = velocityMmPerS(a.velocity);
         next_velocity[a.agent_id] = vel;
         if (a.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
-        if (ui::isFaceSupported(a)) {
+        if (ui::isFaceGripLoaded(a)) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
             loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});

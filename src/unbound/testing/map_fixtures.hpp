@@ -81,16 +81,16 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// circular void region (radius 3000 mm, centered at the origin) that removes
 /// the slab within that radius -- the baseline shaft-through-a-roof case.
 [[nodiscard]] inline GameMap flatSlabWithShaft() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 3000.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 4000.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 3000.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 4000.0; }));
 
     Region shaft;
     shaft.shape = RegionShape::k_circle;
@@ -112,12 +112,12 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// default spawn point), where `flatSlabWithShaft`'s void shaft through its slab would otherwise
 /// put the origin in a pit with the slab reading as a ceiling.
 [[nodiscard]] inline GameMap flatFloor() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
     buildRegionIndex(&map);
     return map;
 }
@@ -133,16 +133,16 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// here and none at all on a 1 m slab, so this is the fixture that can tell
 /// a depenetration from a fall.
 [[nodiscard]] inline GameMap thickSlabWithShaft() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 4000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 4000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 3000.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 40'000.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 3000.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 40'000.0; }));
 
     Region shaft;
     shaft.shape = RegionShape::k_circle;
@@ -165,20 +165,20 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// piercing it off-center -- the case where a straight vertical panel would
 /// visibly fail to meet either curved surface.
 [[nodiscard]] inline GameMap hillyGroundWithRoundShaft() {
-    constexpr std::uint32_t k_k_n = 11;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 11;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     auto const floor_height_mm = [](double x_mm, double y_mm) {
         return 1000.0 * std::sin(x_mm / 6000.0) + 500.0 * std::cos(y_mm / 6000.0);
     };
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell, floor_height_mm));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, floor_height_mm));
     map.layers.push_back(map_fixtures_detail::buildLayer(
-        k_k_n, k_k_n, k_k_cell, [&floor_height_mm](double x_mm, double y_mm) {
+        k_n, k_n, k_cell, [&floor_height_mm](double x_mm, double y_mm) {
             return floor_height_mm(x_mm, y_mm) + 4000.0;
         }));
     map.layers.push_back(map_fixtures_detail::buildLayer(
-        k_k_n, k_k_n, k_k_cell, [&floor_height_mm](double x_mm, double y_mm) {
+        k_n, k_n, k_cell, [&floor_height_mm](double x_mm, double y_mm) {
             return floor_height_mm(x_mm, y_mm) + 5000.0;
         }));
 
@@ -202,15 +202,15 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// floor) at the east edge (x = +8000 mm). No regions -- the cavern pinches
 /// shut from layer parity alone.
 [[nodiscard]] inline GameMap convergingGap() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     map.layers.push_back(
-        map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell, [half_w_mm](double x_mm, double) {
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [half_w_mm](double x_mm, double) {
             double const t = (x_mm + half_w_mm) / (2.0 * half_w_mm);  // 0 west, 1 east
             return 5000.0 * (1.0 - t);  // 5 m at the west wall, 0 (== floor) at the east
         }));
@@ -226,16 +226,16 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// (base_layer 0) to half the cavern's height, z = [0, 2500] mm.
 /// \detail The divider stands independent of either face.
 [[nodiscard]] inline GameMap halfHeightDivider() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 5000.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 5000.0; }));
 
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     Region divider;
     divider.shape = RegionShape::k_wall;
     divider.sign = RegionSign::k_solid;
@@ -260,13 +260,13 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// ([0, 3000] and [3500, 6500]) each capped by a 500 mm solid slab. No
 /// regions -- layer parity alone.
 [[nodiscard]] inline GameMap twoStackedGaps() {
-    constexpr std::uint32_t k_k_n = 7;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 7;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     for (double h_mm : {0.0, 3000.0, 3500.0, 6500.0, 7000.0}) {
         map.layers.push_back(map_fixtures_detail::buildLayer(
-            k_k_n, k_k_n, k_k_cell, [h_mm](double, double) { return h_mm; }));
+            k_n, k_n, k_cell, [h_mm](double, double) { return h_mm; }));
     }
     buildRegionIndex(&map);
     return map;
@@ -279,16 +279,16 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// the whole floor-to-ceiling gap (base_layer 0, k_layer_gap) -- the case
 /// where the side isn't terrain at all.
 [[nodiscard]] inline GameMap verticalSideCavern() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 0.0; }));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 4000.0; }));
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 4000.0; }));
 
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     Region side_wall;
     side_wall.shape = RegionShape::k_wall;
     side_wall.sign = RegionSign::k_solid;
@@ -315,18 +315,18 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// single value flattened across the whole segment instead of each
 /// endpoint's own resolved height.
 [[nodiscard]] inline GameMap curvedFloorVerticalWall() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     auto const floor_height_mm = [](double, double y_mm) {
         return 1500.0 + 1500.0 * std::sin(y_mm / 3000.0);
     };
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell, floor_height_mm));
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
-                                                         [](double, double) { return 6000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, floor_height_mm));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 6000.0; }));
 
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     Region side_wall;
     side_wall.shape = RegionShape::k_wall;
     side_wall.sign = RegionSign::k_solid;
@@ -352,20 +352,20 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// \detail gen_cave.py's actual half-height-divider shape. Exercises the
 /// same per-vertex seam requirement for a k_layer_offset extent.
 [[nodiscard]] inline GameMap curvedFloorHalfHeightDivider() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     auto const floor_height_mm = [](double x_mm, double) {
         return 1500.0 + 1500.0 * std::sin(x_mm / 3000.0);
     };
-    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell, floor_height_mm));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, floor_height_mm));
     map.layers.push_back(map_fixtures_detail::buildLayer(
-        k_k_n, k_k_n, k_k_cell, [&floor_height_mm](double x_mm, double y_mm) {
+        k_n, k_n, k_cell, [&floor_height_mm](double x_mm, double y_mm) {
             return floor_height_mm(x_mm, y_mm) + 5000.0;
         }));
 
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     Region divider;
     divider.shape = RegionShape::k_wall;
     divider.sign = RegionSign::k_solid;
@@ -400,11 +400,11 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// a non-flat layer surface, whose baked normal should carry through rather
 /// than a flat +z.
 [[nodiscard]] inline GameMap tiltedSlabWithSolidGapWall() {
-    constexpr std::uint32_t k_k_n = 9;
-    constexpr double k_k_cell = 2000.0;
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
     constexpr double k_slope_x = 0.2;
     GameMap map;
-    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     auto const floor_height_mm = [](double x_mm, double) { return k_slope_x * x_mm; };
     auto const mid_height_mm = [&floor_height_mm](double x_mm, double y_mm) {
         return floor_height_mm(x_mm, y_mm) + 2000.0;
@@ -412,14 +412,14 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
     auto const top_height_mm = [&floor_height_mm](double x_mm, double y_mm) {
         return floor_height_mm(x_mm, y_mm) + 4000.0;
     };
-    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(k_k_n, k_k_n, k_k_cell, k_slope_x,
-                                                               0.0, floor_height_mm));
-    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(k_k_n, k_k_n, k_k_cell, k_slope_x,
-                                                               0.0, mid_height_mm));
-    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(k_k_n, k_k_n, k_k_cell, k_slope_x,
-                                                               0.0, top_height_mm));
+    map.layers.push_back(
+        map_fixtures_detail::buildTiltedLayer(k_n, k_n, k_cell, k_slope_x, 0.0, floor_height_mm));
+    map.layers.push_back(
+        map_fixtures_detail::buildTiltedLayer(k_n, k_n, k_cell, k_slope_x, 0.0, mid_height_mm));
+    map.layers.push_back(
+        map_fixtures_detail::buildTiltedLayer(k_n, k_n, k_cell, k_slope_x, 0.0, top_height_mm));
 
-    double const half_w_mm = static_cast<double>(k_k_n - 1) * k_k_cell / 2.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
     Region shaft;
     shaft.shape = RegionShape::k_wall;
     shaft.sign = RegionSign::k_void;

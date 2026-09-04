@@ -14,19 +14,19 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint32_t k_k_w = 101, k_k_h = 101;
-constexpr double k_k_cell_mm = 4000.0;
-constexpr double k_k_cx = (k_k_w - 1) / 2.0, k_k_cy = (k_k_h - 1) / 2.0;
-constexpr double k_k_rim_inner = 38.0, k_k_rim_outer = 46.0;
+constexpr std::uint32_t k_w = 101, k_h = 101;
+constexpr double k_cell_mm = 4000.0;
+constexpr double k_cx = (k_w - 1) / 2.0, k_cy = (k_h - 1) / 2.0;
+constexpr double k_rim_inner = 38.0, k_rim_outer = 46.0;
 
-double radiusCells(double ix, double iy) { return std::hypot(ix - k_k_cx, iy - k_k_cy); }
+double radiusCells(double ix, double iy) { return std::hypot(ix - k_cx, iy - k_cy); }
 
 double floorMm(double ix, double iy) {
     return std::max(0.0, std::round(1200.0 + 1200.0 * std::sin(ix / 9.0) * std::cos(iy / 11.0)));
 }
 
 double rimBlend(double ix, double iy) {
-    double t = (radiusCells(ix, iy) - k_k_rim_inner) / (k_k_rim_outer - k_k_rim_inner);
+    double t = (radiusCells(ix, iy) - k_rim_inner) / (k_rim_outer - k_rim_inner);
     t = std::clamp(t, 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
@@ -49,19 +49,19 @@ double topMm(double ix, double iy) {
 // two showcase solid regions.
 GameMap buildCaveFixture() {
     GameMap map;
-    map.cell_size_m = k_k_cell_mm / 1000.0;
-    map.width_m = (k_k_w - 1) * k_k_cell_mm / 1000.0;
-    map.depth_m = (k_k_h - 1) * k_k_cell_mm / 1000.0;
+    map.cell_size_m = k_cell_mm / 1000.0;
+    map.width_m = (k_w - 1) * k_cell_mm / 1000.0;
+    map.depth_m = (k_h - 1) * k_cell_mm / 1000.0;
 
     auto const build_layer = [&](auto&& height_fn) {
         MapLayer layer;
-        layer.grid_width = k_k_w;
-        layer.grid_height = k_k_h;
-        layer.heights_m.resize(static_cast<std::size_t>(k_k_w) * k_k_h);
-        layer.normals_xyz_m.assign(static_cast<std::size_t>(k_k_w) * k_k_h * 3, 0.0f);
-        for (std::uint32_t iy = 0; iy < k_k_h; ++iy) {
-            for (std::uint32_t ix = 0; ix < k_k_w; ++ix) {
-                std::size_t const idx = static_cast<std::size_t>(iy) * k_k_w + ix;
+        layer.grid_width = k_w;
+        layer.grid_height = k_h;
+        layer.heights_m.resize(static_cast<std::size_t>(k_w) * k_h);
+        layer.normals_xyz_m.assign(static_cast<std::size_t>(k_w) * k_h * 3, 0.0f);
+        for (std::uint32_t iy = 0; iy < k_h; ++iy) {
+            for (std::uint32_t ix = 0; ix < k_w; ++ix) {
+                std::size_t const idx = static_cast<std::size_t>(iy) * k_w + ix;
                 layer.heights_m[idx] = static_cast<float>(
                     height_fn(static_cast<double>(ix), static_cast<double>(iy)) / 1000.0);
                 layer.normals_xyz_m[idx * 3 + 2] = 1.0f;  // flat normal is enough for this check
@@ -76,19 +76,19 @@ GameMap buildCaveFixture() {
     struct Exit {
         double cx, cy, r;  // cells
     };
-    constexpr Exit k_k_exits[] = {
-        {k_k_cx, k_k_cy, 12.0},       {k_k_cx - 28.0, k_k_cy, 7.0}, {k_k_cx + 28.0, k_k_cy, 7.0},
-        {k_k_cx, k_k_cy - 28.0, 7.0}, {k_k_cx, k_k_cy + 28.0, 7.0},
+    constexpr Exit k_exits[] = {
+        {k_cx, k_cy, 12.0},       {k_cx - 28.0, k_cy, 7.0}, {k_cx + 28.0, k_cy, 7.0},
+        {k_cx, k_cy - 28.0, 7.0}, {k_cx, k_cy + 28.0, 7.0},
     };
-    for (Exit const& e : k_k_exits) {
+    for (Exit const& e : k_exits) {
         Region shaft;
         shaft.shape = RegionShape::k_circle;
         shaft.sign = RegionSign::k_void;
         shaft.extent = RegionExtent::k_layer_gap;
         shaft.base_layer = 1;
-        shaft.center_x_mm = (e.cx - k_k_cx) * k_k_cell_mm;
-        shaft.center_y_mm = (e.cy - k_k_cy) * k_k_cell_mm;
-        shaft.radius_mm = e.r * k_k_cell_mm;
+        shaft.center_x_mm = (e.cx - k_cx) * k_cell_mm;
+        shaft.center_y_mm = (e.cy - k_cy) * k_cell_mm;
+        shaft.radius_mm = e.r * k_cell_mm;
         map.regions.push_back(shaft);
     }
 

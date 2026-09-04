@@ -14,17 +14,17 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint32_t k_k_w = 41, k_k_h = 41;
-constexpr double k_k_cell_mm = 2000.0;
-constexpr double k_k_cx = (k_k_w - 1) / 2.0, k_k_cy = (k_k_h - 1) / 2.0;
-constexpr double k_k_rim_inner = 17.0, k_k_rim_outer = 19.5;
+constexpr std::uint32_t k_w = 41, k_h = 41;
+constexpr double k_cell_mm = 2000.0;
+constexpr double k_cx = (k_w - 1) / 2.0, k_cy = (k_h - 1) / 2.0;
+constexpr double k_rim_inner = 17.0, k_rim_outer = 19.5;
 
 double floorMm(double ix, double iy) {
     return std::max(0.0, std::round(1000.0 + 700.0 * std::sin(ix / 5.0) * std::cos(iy / 6.0)));
 }
-double radiusCells(double ix, double iy) { return std::hypot(ix - k_k_cx, iy - k_k_cy); }
+double radiusCells(double ix, double iy) { return std::hypot(ix - k_cx, iy - k_cy); }
 double rimBlend(double ix, double iy) {
-    double t = (radiusCells(ix, iy) - k_k_rim_inner) / (k_k_rim_outer - k_k_rim_inner);
+    double t = (radiusCells(ix, iy) - k_rim_inner) / (k_rim_outer - k_rim_inner);
     t = std::clamp(t, 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
@@ -40,19 +40,19 @@ double topMm(double ix, double iy) { return ceilingMm(ix, iy) + 1500.0; }
 // same three per-cell height formulas, same three regions.
 GameMap buildTestbedFixture() {
     GameMap map;
-    map.cell_size_m = k_k_cell_mm / 1000.0;
-    map.width_m = (k_k_w - 1) * k_k_cell_mm / 1000.0;
-    map.depth_m = (k_k_h - 1) * k_k_cell_mm / 1000.0;
+    map.cell_size_m = k_cell_mm / 1000.0;
+    map.width_m = (k_w - 1) * k_cell_mm / 1000.0;
+    map.depth_m = (k_h - 1) * k_cell_mm / 1000.0;
 
     auto const build_layer = [&](auto&& height_fn) {
         MapLayer layer;
-        layer.grid_width = k_k_w;
-        layer.grid_height = k_k_h;
-        layer.heights_m.resize(static_cast<std::size_t>(k_k_w) * k_k_h);
-        layer.normals_xyz_m.assign(static_cast<std::size_t>(k_k_w) * k_k_h * 3, 0.0f);
-        for (std::uint32_t iy = 0; iy < k_k_h; ++iy) {
-            for (std::uint32_t ix = 0; ix < k_k_w; ++ix) {
-                std::size_t const idx = static_cast<std::size_t>(iy) * k_k_w + ix;
+        layer.grid_width = k_w;
+        layer.grid_height = k_h;
+        layer.heights_m.resize(static_cast<std::size_t>(k_w) * k_h);
+        layer.normals_xyz_m.assign(static_cast<std::size_t>(k_w) * k_h * 3, 0.0f);
+        for (std::uint32_t iy = 0; iy < k_h; ++iy) {
+            for (std::uint32_t ix = 0; ix < k_w; ++ix) {
+                std::size_t const idx = static_cast<std::size_t>(iy) * k_w + ix;
                 layer.heights_m[idx] = static_cast<float>(
                     height_fn(static_cast<double>(ix), static_cast<double>(iy)) / 1000.0);
                 layer.normals_xyz_m[idx * 3 + 2] = 1.0f;  // flat normal is enough for this check
