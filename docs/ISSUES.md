@@ -758,6 +758,12 @@ follow-ups below remain.
   switch to, but still they can be activated)"). Key column left of the bar;
   melee/arm labels from the direct-use `bind_melee`/`bind_throw`. Coder live
   2026-09-04.
+- **Minimap heading arrow is wrong** (developer 2026-09-04: "the arrow does
+  not show where ego looks"). `OverviewAgent::heading` is the velocity
+  direction (no yaw rides the wire), so a standing player's tick never turns
+  with the view; the world→minimap mapping may also be mirrored/rotated
+  against the terrain. Coder live 2026-09-04: view yaw for the ego via
+  `HudState`, velocity proxy for remotes, mapping pinned by a pure test.
 - **Classic-maps-t1-ta leftovers** (reviewer 2026-09-04, `f891fed`): the converter's
   module docstring still lists only the `--mis/--ter` and `--heightmap-png`
   routes (C/D undocumented at the top); no test for a 257² heightmap whose
