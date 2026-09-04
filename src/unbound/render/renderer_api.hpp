@@ -105,6 +105,12 @@ struct FrameScene {
     bool allow_camera_input = true;  // false while the modal menu owns input (no fly integration)
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
+    /// \brief Horizontal FOV target in degrees (render/fov.hpp) for every perspective camera this
+    ///   frame; the 3D backend glides its current FOV toward it, the 2D backend ignores it.
+    double fov_target_deg = 90.0;
+    /// \brief Glide time to reach `fov_target_deg` in milliseconds; 0 (the default, what
+    ///   tools/scene_viewer relies on) snaps.
+    double fov_transition_ms = 0.0;
     // The third-person camera's own orbit yaw, when it must differ from
     // look_heading_yaw (which also drives the ego's held-item aim direction
     // and the first-person camera) -- nullopt keeps the ordinary game
@@ -232,6 +238,8 @@ class Renderer {
     [[nodiscard]] virtual double flyCameraYaw() const = 0;
 
     /// \brief Applies one mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.
+    /// \detail The shell does not call this in first person -- the unbound notch steps the FOV
+    ///   there instead (app/main.cpp), never reaching the renderer.
     virtual void onMouseWheel(float wheel_y, ViewMode view_mode) = 0;
 
     /// \brief The active slice changed (respawn / leaving a mouselook view): re-clamps any

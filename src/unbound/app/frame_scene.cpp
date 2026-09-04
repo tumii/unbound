@@ -41,6 +41,8 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.allow_camera_input = input.allow_camera_input;
     scene.look_heading_yaw = input.look_heading_yaw;
     scene.look_view_pitch = input.look_view_pitch;
+    scene.fov_target_deg = input.fov_target_deg;
+    scene.fov_transition_ms = input.fov_transition_ms;
     scene.third_person_camera_yaw = input.third_person_camera_yaw;
     scene.third_person_camera_pitch = input.third_person_camera_pitch;
 

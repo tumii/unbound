@@ -49,6 +49,18 @@ struct GameConfig {
     // reason.
     std::string view_mode = "side";
 
+    // -- Field of view (3D view only; horizontal degrees at the window's real aspect) --
+    // fov_deg is the rest value; hold-zoom keys pull the view to fov_min_deg / fov_max_deg,
+    // step keys and the first-person mouse wheel move it by fov_step_deg, and every change
+    // glides over fov_transition_ms (0 = instant). Read off `config` each frame: all five
+    // apply live. Ordering is enforced where they are read (render/fov.hpp normalizeFovRange):
+    // the smallest of the three is the zoomed-in end, the largest the wide end.
+    int fov_min_deg = 45;
+    int fov_deg = 90;
+    int fov_max_deg = 110;
+    int fov_step_deg = 5;
+    int fov_transition_ms = 100;
+
     // -- Player identity --
     std::string player_name = "player";
     // 0-255 each ("player_color = #RRGGBB" in the file). Defaults to the
@@ -201,9 +213,19 @@ struct GameConfig {
     // Reserved: the arm has no equip state yet (it is direct-use via bind_throw); the mapper
     // treats this as a no-op. Unbound by default.
     Binding bind_weapon_slot_arm{"", ""};
-    Binding bind_weapon_next{"Mouse Wheel Down", ""};
-    Binding bind_weapon_prev{"Mouse Wheel Up", ""};
+    Binding bind_weapon_next{"", ""};
+    Binding bind_weapon_prev{"", ""};
     Binding bind_weapon_last{"Q", ""};
+    // FOV keys (app/fov_input.hpp): hold_in/out are levels (release returns to the stepped
+    // value); step/min/max/reset are presses. The unbound mouse wheel steps the FOV in first
+    // person without any binding.
+    Binding bind_fov_hold_in{"Mouse Middle", ""};
+    Binding bind_fov_hold_out{"Left Alt", ""};
+    Binding bind_fov_step_in{"", ""};
+    Binding bind_fov_step_out{"", ""};
+    Binding bind_fov_min{"", ""};
+    Binding bind_fov_max{"", ""};
+    Binding bind_fov_reset{"", ""};
     // Whether the down action (elemental bind_down, or bind_ski_down while
     // jetting) thrusts downward; off leaves ski/attach engagement itself
     // untouched.

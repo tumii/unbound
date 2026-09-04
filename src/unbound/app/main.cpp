@@ -28,6 +28,7 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
+#include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
@@ -53,6 +54,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
+#include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -360,6 +362,15 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_weapon_next, action_binding(unbound::InputAction::k_weapon_next));
         resolveAction(config.bind_weapon_prev, action_binding(unbound::InputAction::k_weapon_prev));
         resolveAction(config.bind_weapon_last, action_binding(unbound::InputAction::k_weapon_last));
+        resolveAction(config.bind_fov_hold_in, action_binding(unbound::InputAction::k_fov_hold_in));
+        resolveAction(config.bind_fov_hold_out,
+                      action_binding(unbound::InputAction::k_fov_hold_out));
+        resolveAction(config.bind_fov_step_in, action_binding(unbound::InputAction::k_fov_step_in));
+        resolveAction(config.bind_fov_step_out,
+                      action_binding(unbound::InputAction::k_fov_step_out));
+        resolveAction(config.bind_fov_min, action_binding(unbound::InputAction::k_fov_set_min));
+        resolveAction(config.bind_fov_max, action_binding(unbound::InputAction::k_fov_set_max));
+        resolveAction(config.bind_fov_reset, action_binding(unbound::InputAction::k_fov_reset));
         // View toggle and the remaining app-level (non-gameplay) bindings stay
         // key-down-edge driven directly in the SDL event loop, so keyboard-only
         // via resolveBinding.
@@ -813,6 +824,14 @@ int main(int argc, char** argv) {
         unbound::ViewMode::k_third;  // which of third/first side re-enters
     double look_heading_yaw = 0.0;   // radians; seeded from the slice on entry
     double look_view_pitch = 0.0;    // radians, clamped per view_mode (mouselook_pitch.hpp)
+    // FOV (render/fov.hpp): fov_state is the stepped base the player has dialled in, seeded from
+    // and re-seeded whenever config.fov_deg itself changes (a menu edit or a config load moves
+    // the rest value); fov_rest_seen is what "changed" is measured against. prev_action_levels
+    // is fovCommandsFromLevels' edge-detection frame (app/fov_input.hpp) -- named distinctly from
+    // KeyMapper's own internal edge state below, which this is independent of.
+    unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
+    int fov_rest_seen = config.fov_deg;
+    unbound::ActionLevels prev_action_levels{};
     std::uint64_t next_constraint_request_id = 1;
     // Which camera is actually on screen: a following spectator's IS the
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
@@ -1258,6 +1277,11 @@ int main(int argc, char** argv) {
         // Accumulated from this frame's SDL_EVENT_MOUSE_WHEEL events, consumed once by
         // sampleActions below and reset next frame -- see input/input_sampler.hpp's WheelNotches.
         unbound::WheelNotches wheel_notches;
+        // Set by the wheel handler below when a notch in first person steps the FOV instead of
+        // reaching the renderer (render/fov.hpp); ORed into this frame's FovCommands after
+        // `levels` is sampled.
+        bool wheel_fov_step_in = false;
+        bool wheel_fov_step_out = false;
 
         SDL_Event event;
         bool chat_opened_this_frame = false;
@@ -1530,12 +1554,22 @@ int main(int argc, char** argv) {
                     wheel_notches.down = true;
                     wheel_bit = unbound::k_wheel_down_bit;
                 }
-                // 2D zoom or 3D gameplay-camera dolly, owned by the backend (first-person is a
-                // fixed eye-height view -- the 3D backend ignores the notch there). Only reaches
-                // the renderer when this direction is unbound -- a notch consumed by a binding
-                // (e.g. weapon next/prev) must not ALSO dolly/zoom the camera.
-                if (wheel_bit == 0 || !unbound::wheelDirectionBound(bindings, wheel_bit)) {
+                // 2D zoom or 3D gameplay-camera dolly, owned by the backend, UNLESS this direction
+                // is bound to an action (e.g. weapon next/prev) -- a notch consumed by a binding
+                // must not ALSO dolly/zoom the camera. First person is the one exception within
+                // "unbound": there the 3D backend has no dolly (a fixed eye-height view), so an
+                // unbound notch steps the FOV instead (render/fov.hpp) and never reaches the
+                // renderer -- see onMouseWheel's own \detail. wheel_y == 0 (wheel_bit == 0) always
+                // reaches the renderer exactly as before this plan.
+                if (wheel_bit == 0) {
                     renderer->onMouseWheel(wheel_y, active_view_mode());
+                } else if (!unbound::wheelDirectionBound(bindings, wheel_bit)) {
+                    if (active_view_mode() == unbound::ViewMode::k_first &&
+                        renderer->supportsMouselook()) {
+                        (wheel_y > 0.0f ? wheel_fov_step_in : wheel_fov_step_out) = true;
+                    } else {
+                        renderer->onMouseWheel(wheel_y, active_view_mode());
+                    }
                 }
             }
             if (!config_menu.open && !loadout_screen.open &&
@@ -1661,6 +1695,25 @@ int main(int argc, char** argv) {
         unbound::ActionLevels levels =
             input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
         wheel_notches = unbound::WheelNotches{};
+
+        // FOV (render/fov.hpp): edges/holds from this frame's levels, the first-person wheel
+        // notch ORed in as an additional step, re-seeding the stepped base whenever config.fov_deg
+        // itself moves (a menu edit or a config load) so that edit is what the view snaps toward,
+        // while a min/max-only edit just re-clamps the existing base.
+        unbound::render::FovCommands fov_commands =
+            unbound::app::fovCommandsFromLevels(levels, prev_action_levels);
+        prev_action_levels = levels;
+        fov_commands.step_in |= wheel_fov_step_in;
+        fov_commands.step_out |= wheel_fov_step_out;
+        unbound::render::FovRange const fov_range = unbound::render::normalizeFovRange(
+            config.fov_min_deg, config.fov_deg, config.fov_max_deg);
+        if (config.fov_deg != fov_rest_seen) {
+            fov_rest_seen = config.fov_deg;
+            fov_state.base_deg = fov_range.rest_deg;
+        }
+        double const fov_target_deg = unbound::render::applyFovCommands(
+            &fov_state, fov_range, config.fov_step_deg, fov_commands);
+
         // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
         // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
         // event loop: those two bindings must never both be live, so weapon-select
@@ -2351,6 +2404,8 @@ int main(int argc, char** argv) {
             !config_menu.open && !loadout_screen.open && !chat_input_open;
         scene_input.look_heading_yaw = look_heading_yaw;
         scene_input.look_view_pitch = look_view_pitch;
+        scene_input.fov_target_deg = fov_target_deg;
+        scene_input.fov_transition_ms = static_cast<double>(config.fov_transition_ms);
         // Sub-tick render smoothing: agents glide between authoritative ticks
         // by the wall-clock fraction into the current tick, exactly as the
         // projectile head does below. Presentation only -- camera/HUD read the

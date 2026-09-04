@@ -35,7 +35,6 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
     camera->position = position;
     camera->yaw = std::atan2(forward.y, forward.x);
     camera->pitch = std::asin(std::clamp(forward.z, -1.0, 1.0));
-    camera->vertical_fov = k_chase_vertical_fov;
     camera->near_mm = k_chase_near_mm;
     camera->far_mm = k_chase_far_mm;
 }
@@ -56,7 +55,6 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
     camera->position = arm.position;
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
-    camera->vertical_fov = k_chase_vertical_fov;
     camera->near_mm = k_chase_near_mm;
     camera->far_mm = k_chase_far_mm;
 }
@@ -67,7 +65,6 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
     camera->position = ego_pos + unbound::render3d::Vec3{0.0, 0.0, eye_height_mm};
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
-    camera->vertical_fov = k_chase_vertical_fov;
     camera->near_mm = k_chase_near_mm;
     camera->far_mm = k_chase_far_mm;
 }
