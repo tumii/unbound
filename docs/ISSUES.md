@@ -632,15 +632,19 @@ follow-ups below remain.
   with today's mount offsets (the "behind" clause always fires first; tester
   proved it by grid search) — a defensive backstop, note it in the constant's
   Doxygen when next touched. PLAYTEST §AM 209.
-- **Tribes 2 terrain is faceted — flat surfaces and sheer straight corners**
-  (developer playtest 2026-09-04: "the points in the heightmaps need to be
-  taken as points to interpolate between"). The 256×256 samples at 8 m are
-  baked as if each were a flat cell; they are vertex heights of a
-  continuous heightfield. Torque's terrain (T2's engine) renders each 8 m
-  square as two triangles with a per-square diagonal and the physics
-  interpolates on that mesh; our bake/render should treat samples as
-  vertices and interpolate (bilinear or triangle) between them, in both the
-  render mesh and the collision heightfield.
+- **Tribes 2 terrain is faceted — flat surfaces and sheer straight corners** — first half CLOSED 2026-09-04 (`2fc561f`): the sim (`sampleGround`/`layerSurfaceAt`)
+  and the render mesh now share `world/terrain_square.hpp` — Torque's exact
+  two-triangle rule with the per-square diagonal (`|h_bl−h_tr| < |h_br−h_tl|`
+  → 45°), replacing the sim's bilinear and the mesh's fixed diagonal; the NaN
+  hole case is narrower (a query in the triangle away from a hole corner is
+  finite). What the developer saw is mostly the 8 m sample spacing plus flat
+  shading with hard creases, which this does not change (viewer-compared).
+  **Remaining, developer to choose**: (a) smooth vertex normals in
+  `render/terrain_mesh` (render-only) and/or (b) bake-time smooth upsampling
+  (Catmull-Rom to 4 m cells) for the three T2 maps in the converter/compiler.
+  Leftovers: `terrain_mesh_test.cc`'s `expectedSurfaceOnlyChunks` hardcodes
+  the 45° diagonal (fixture happens to fit); `overview_terrain_test.cc` says
+  "bilinear".
   **Research (orchestrator, 2026-09-04, Torque3D source — the same terrain
   code lineage as T2's TGE):** `TerrainBlock::getHeight(pos)` finds the
   square, takes the fractional `(xp, yp)` inside it and interpolates on one
@@ -658,8 +662,7 @@ follow-ups below remain.
   our heightfield mesh and collision so terrain matches the original; plain
   bilinear is an acceptable first cut if the pipeline only has one
   interpolation hook. Sources: `Engine/source/terrain/terrData.cpp`,
-  `terrFile.cpp`, `terrCollision.cpp` (TorqueGameEngines/Torque3D).
-- **Debug view renders over the minimap** — CLOSED 2026-09-04 (`7a7d950`): it was the F3 force widget in `render/hud_overlays_3d.cpp`, hardcoded to the old top-right spot; it now draws at the `debug_vectors` HUD element's rect (default below the minimap) whenever F3 is on, regardless of the element's `enabled` (which gates only the passive layout copy), falling back to the default line's rect when a personal 14-line `.hud.cfg` lacks it; the in-game HUD tab shows a hint when the personal file predates line 15. PLAYTEST §AL 204.
+  `terrFile.cpp`, `terrCollision.cpp` (TorqueGameEngines/Torque3D).- **Debug view renders over the minimap** — CLOSED 2026-09-04 (`7a7d950`): it was the F3 force widget in `render/hud_overlays_3d.cpp`, hardcoded to the old top-right spot; it now draws at the `debug_vectors` HUD element's rect (default below the minimap) whenever F3 is on, regardless of the element's `enabled` (which gates only the passive layout copy), falling back to the default line's rect when a personal 14-line `.hud.cfg` lacks it; the in-game HUD tab shows a hint when the personal file predates line 15. PLAYTEST §AL 204.
 - **Spawn-screen map shows no overview symbols** — CLOSED 2026-09-04 (`7a7d950`): both map screens draw the overview symbols — the 3D map-select through the map camera (`drawOverviewSymbols3d`), the 2D bird's-eye in screen space — via three shared drawers in `render/hud.hpp` (`drawOverviewAgentSymbol/ShotSymbol/BlastSymbol`); 2D rings are 1 px (SDL lines). PLAYTEST §AL 205.
 - **M while spectating cannot return to spectating** — CLOSED 2026-09-04 (`7a7d950`): a third arm in `app/main.cpp`'s M handler returns a `JoinFunnel::watching` viewer from the map screen to free-fly. PLAYTEST §AL 206.
 - **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
