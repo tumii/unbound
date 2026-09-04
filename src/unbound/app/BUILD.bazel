@@ -20,6 +20,7 @@ cc_library(
         "//src/unbound/net:reliable_events",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/platform:paths",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",
@@ -33,6 +34,7 @@ cc_library(
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/world",
         "//src/unbound/world:chat",
+        "//src/unbound/world:overview_terrain",
     ],
 )
 
