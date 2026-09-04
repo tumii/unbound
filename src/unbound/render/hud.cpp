@@ -262,16 +262,23 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    if (e.label) {
-        std::string const label = render::hudBarLabel(e.stat, snap);
-        ImVec2 const label_pos =
-            e.horizontal ? ImVec2(rect.x, rect.y) : ImVec2(rect.x, rect.y - 14.0f);
-        addTextAt(draw_list, label_pos, IM_COL32(255, 255, 255, 255), label.c_str(), 12.0f);
-    }
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+    }
+    // Drawn after the fill (in front of it) and above the bar's own rect, the same row-label
+    // placement drawWeaponsElement uses for its own bars -- previously this drew UNDER the fill at
+    // the bar's own top-left for a horizontal bar, so the fraction fill painted over the label
+    // whenever the bar was more than barely full.
+    if (e.label) {
+        std::string const label = render::hudBarLabel(e.stat, snap);
+        constexpr float k_bar_label_font_px = 12.0f;
+        constexpr float k_bar_label_gap_px = 2.0f;
+        ImVec2 const label_size = calcTextSizeAt(label.c_str(), k_bar_label_font_px);
+        ImVec2 const label_pos(rect.x, rect.y - label_size.y - k_bar_label_gap_px);
+        addTextAt(draw_list, label_pos, IM_COL32(255, 255, 255, 255), label.c_str(),
+                  k_bar_label_font_px);
     }
 }
 
@@ -302,29 +309,42 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     std::size_t const row_count = occupied_count + 1;
     float const row_h = rect.h / static_cast<float>(row_count);
     constexpr float k_bar_h = 12.0f;
+    // Reserved strip left of every row's bar/name for that row's key label (a fixed column, not
+    // sized per row, so every row's bar/name lines up whether or not that particular row's own key
+    // happens to be bound) -- present only when `e.keys` is on; the key label itself is still
+    // skipped per row when that row's `key_label` is empty (an unbound action draws no label, but
+    // still leaves the column's width reserved).
+    constexpr float k_key_column_px = 30.0f;
+    float const key_column_w = e.keys ? k_key_column_px : 0.0f;
 
     // `key_label` is the display name of the key that selects this row (empty = no label, either
     // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
-    // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from.
+    // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from. Drawn as
+    // its own text left of the bar (in the reserved key column), never prefixed into `name`.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
-        char label[48];
+        ImU32 const text_color =
+            is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255);
         if (e.keys && !key_label.empty()) {
-            std::snprintf(label, sizeof(label), "%.*s %.*s", static_cast<int>(key_label.size()),
-                          key_label.data(), static_cast<int>(name.size()), name.data());
-        } else {
-            std::snprintf(label, sizeof(label), "%.*s", static_cast<int>(name.size()), name.data());
+            char key_text[16];
+            std::snprintf(key_text, sizeof(key_text), "%.*s", static_cast<int>(key_label.size()),
+                          key_label.data());
+            addTextAt(draw_list, ImVec2(rect.x, row_top), text_color, key_text, 13.0f);
         }
-        ImVec2 const label_size = calcTextSizeAt(label, 13.0f);
-        addTextAt(draw_list, ImVec2(rect.x + rect.w - label_size.x, row_top),
-                  is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255), label,
+        char name_text[48];
+        std::snprintf(name_text, sizeof(name_text), "%.*s", static_cast<int>(name.size()),
+                      name.data());
+        ImVec2 const name_size = calcTextSizeAt(name_text, 13.0f);
+        float const bar_x = rect.x + key_column_w;
+        float const bar_w = rect.w - key_column_w;
+        addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top), text_color, name_text,
                   13.0f);
-        ImVec2 const bar_origin(rect.x, row_top + label_size.y + 2.0f);
-        ImVec2 const bar_end(rect.x + rect.w, bar_origin.y + k_bar_h);
+        ImVec2 const bar_origin(bar_x, row_top + name_size.y + 2.0f);
+        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + k_bar_h);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
         draw_list->AddRectFilled(
-            bar_origin, ImVec2(bar_origin.x + rect.w * fill_fraction, bar_end.y), bar_color);
+            bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
         if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
         if (is_active) {
             draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
@@ -337,27 +357,31 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // of a single reload bar, each filled per grenadePipFills(snap), plus a translucent
     // "cooking" overlay spanning the whole row while the arm is charging -- the hook for the
     // future FLAG/BALL bar is the `arm_item != k_grenade` fallback below, which still draws
-    // today's single armFillFraction bar (dead code today: ArmItem has only one value).
+    // today's single armFillFraction bar (dead code today: ArmItem has only one value). The arm's
+    // key label draws in the same reserved key column draw_row uses, left of the item name/bar.
     auto const draw_grenade_row = [&](std::size_t row_index) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
+        if (e.keys && !hud_state.weapon_keys.arm.empty()) {
+            addTextAt(draw_list, ImVec2(rect.x, row_top), IM_COL32(165, 165, 165, 255),
+                      hud_state.weapon_keys.arm.c_str(), 13.0f);
+        }
         std::string const item_name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) +
                                       " " +
                                       capitalizedToken(grenadePayloadToken(snap.grenade.payload));
-        std::string const name = (e.keys && !hud_state.weapon_keys.arm.empty())
-                                     ? hud_state.weapon_keys.arm + " " + item_name
-                                     : item_name;
-        ImVec2 const label_size = calcTextSizeAt(name.c_str(), 13.0f);
-        addTextAt(draw_list, ImVec2(rect.x + rect.w - label_size.x, row_top),
-                  IM_COL32(165, 165, 165, 255), name.c_str(), 13.0f);
-        ImVec2 const bar_origin(rect.x, row_top + label_size.y + 2.0f);
-        ImVec2 const bar_end(rect.x + rect.w, bar_origin.y + k_bar_h);
+        ImVec2 const name_size = calcTextSizeAt(item_name.c_str(), 13.0f);
+        float const bar_x = rect.x + key_column_w;
+        float const bar_w = rect.w - key_column_w;
+        addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top),
+                  IM_COL32(165, 165, 165, 255), item_name.c_str(), 13.0f);
+        ImVec2 const bar_origin(bar_x, row_top + name_size.y + 2.0f);
+        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + k_bar_h);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
 
         std::uint8_t const pip_count = grenadeCountForSuit(snap.suit_type);
         std::array<float, 5> const fills = grenadePipFills(snap);
         constexpr float k_pip_gap = 3.0f;
         if (pip_count > 0) {
-            float const pip_w = (rect.w - k_pip_gap * static_cast<float>(pip_count - 1)) /
+            float const pip_w = (bar_w - k_pip_gap * static_cast<float>(pip_count - 1)) /
                                 static_cast<float>(pip_count);
             for (std::uint8_t p = 0; p < pip_count; ++p) {
                 float const pip_x = bar_origin.x + static_cast<float>(p) * (pip_w + k_pip_gap);
@@ -377,7 +401,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                         0.0f, 1.0f)
                            : 1.0f;
             draw_list->AddRectFilled(bar_origin,
-                                     ImVec2(bar_origin.x + rect.w * cook_fraction, bar_end.y),
+                                     ImVec2(bar_origin.x + bar_w * cook_fraction, bar_end.y),
                                      IM_COL32(255, 255, 255, 90));
         }
     };
