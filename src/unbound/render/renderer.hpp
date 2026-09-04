@@ -87,8 +87,9 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
 ///   direction from `state`'s capsule center (position lifted by half the suit's height) to
 ///   `aim_world_point`, normalized; falls back to `slice.direction` when that point is
 ///   (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
-///   from. Feeds `physics/weapon_pose.hpp`'s `weaponBoxPoses`, so the held weapon box and the
-///   melee-swing blade slot both follow it. Pure.
+///   from. Feeds `physics/weapon_pose.hpp`'s `weaponBoxPoses`, so the held weapon box follows it,
+///   and so does the melee slot's idle pose while no swing is in progress -- a swing in progress
+///   draws from `meleeBladePose` instead (state alone, no `aim_dir`). Pure.
 [[nodiscard]] Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
                                                       Vec3d const& aim_world_point);
 
@@ -102,6 +103,8 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
 [[nodiscard]] Vec3<double> weaponAimDirFromVelocity(PlayerState const& state, Slice const& slice);
 
 /// \brief Draws `state`'s capsule on the slice.
+/// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
+///   requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
