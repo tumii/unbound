@@ -209,6 +209,22 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
   plus a `--heightmap-png` route for the community heightmap pack (256×256
   RGB, height = R·256+G in 1/32 m; Pillow only there); `maps/tools/README.md`
   has the fetch routes and provenance.
+- **Eleven classic maps** (`f891fed`, PLAN-classic-maps-t1-ta done; design in git
+  history of that plan): the four real Tribes 2 missions `katabatic_t2`,
+  `riverdance_t2`, `dangerous_crossing_t2`, `raindance_t2` from `.mis`/`.ter`
+  (authored flags, team spawn groups, base blocks classified from the
+  mission's interiors — bunkers, pads, towers — as structure boxes; flags
+  sit on bunker roofs, so per-map `--flag-tolerance-m`), two Tribes 1
+  homonyms `raindance_t1`, `dangerous_crossing_t1` (257² wrap-sampled T1
+  heightmaps, `--flip-rows`, the T2 port's mission), five Tribes: Ascend
+  maps `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`,
+  `arx_novena_ta`, `drydock_ta` (`.r16` raw heightmaps at a guessed 4 m
+  cell and `--height-range-m` per map — relief and orientation are
+  playtest items, PLAYTEST §AO). Converter routes: `--mis/--ter`,
+  `--heightmap-png` (pack), `--heightmap-png16`, `--r16`; `gen_sky.py` is
+  table-driven. Sources (~1.8 MB checked in: PNG16 + manifests + generated
+  skies) and provenance in `maps/tools/README.md`; raw inputs stay in the
+  gitignored `maps/classic_import/`.
 - **Three classic maps** (`93f84c7`, PLAN-classic-maps done): `maps/katabatic_t2`,
   `maps/dangerous_crossing_t2`, `maps/raindance_t2` (`<name>_source/` =
   PNG16 + manifest + sky; since `af5cfd0` the heightmaps are Catmull-Rom

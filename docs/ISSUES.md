@@ -746,6 +746,12 @@ follow-ups below remain.
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
 - **Katabatic and Raindance skies replaced by flat/gradient generated skies** — CLOSED 2026-09-04 (`7a7d950`): `maps/tools/gen_sky.py` (stdlib, deterministic) writes 256×128 gradient equirects — Raindance rainy grey, Katabatic blue-black night (no sprinkle; the engine's stars draw over it); viewer-checked. PLAYTEST §AL 207.
+- **Classic-maps-t1-ta leftovers** (reviewer 2026-09-04, `f891fed`): the converter's
+  module docstring still lists only the `--mis/--ter` and `--heightmap-png`
+  routes (C/D undocumented at the top); no test for a 257² heightmap whose
+  last *column* fails the wrap check; the plan's 2 m flag self-check does
+  not hold for real T2 missions (flags on bunker roofs) — per-map tolerances
+  are the recorded rule.
 - **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
   `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
