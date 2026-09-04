@@ -77,16 +77,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   terrain skiing byte-unchanged when not jetting).
 
 - **Attach hum and "attachable" arrow show while standing on a walkable
-  surface** (user 2026-09-02, playtest of PLAN-attach-contact). "When standing
-  on surfaces, the attach hum sound is playing and the attachable arrow is
-  showing (both should not happen, but it should be like skiing on
-  sub-verticals, also on structures)." The audio cue and the HUD hint key off
-  face support / attachability, not off whether the grip bears load; since
-  2026-09-02 a face below ~80° bears no grip (`gripNormalLoad` tapers to zero,
-  physics_world.hpp), so both cues should gate on the grip's effective load (or
-  on the face being steeper than `k_attach_grip_taper` allows), not on
-  `structure_supported`. Pointer: the attach hum producer in `audio/` and the
-  attach hint in the HUD (`app/main.cpp`, search `attach`).
+  surface** — CLOSED 2026-09-04 (`2fd4882`): both gate on `physics/attach_grip.hpp` `attachGripLoaded` (the sim's grip-load test reduced to `normal.z < k_attach_grip_taper/k_gravity`, cross-linked from `physics_world.cpp`); a sub-vertical face still hums/shows, a walkable one does not. PLAYTEST §AG 179.
 - **Fresh-grab refusal is too harsh at high speed with an almost aligned
   approach** (user 2026-09-02). "Refusal sometimes seems too harsh (with
   'almost' aligned but high speeds); this should be tuned to be more forgiving
@@ -634,22 +625,7 @@ follow-ups below remain.
   not in the game. In the sandbox the viewer cannot run at all (no display
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
-- **Weapon model does not track the aim / view direction** (still open after
-  PLAN-weapon-models-2 `d5ae478`: 3D now aims the ego's boxes along
-  `aimDirFromLook`; 2D `renderer.cpp` `drawWeaponBoxes` still uses
-  `slice.direction` — the 2D backend has no mouselook, so this needs the 2D
-  aim target threaded in) (developer
-  playtest 2026-09-03, verbatim: "weapon model does not track aiming target
-  (this is the case in 2d, did not check 3d, so check that the model follows
-  the players view direction"). For the weapon-model-improvement coder: the
-  held box pose comes from `physics/weapon_pose.hpp` (`WeaponBoxPose`,
-  `muzzlePoint(state, aim_direction)`) and is drawn by
-  `render/entity_renderer` `addOrientedBox` (3D) and the 2D entity path; in 2D
-  the box visibly stays fixed while the aim (mouse) moves, so either the 2D
-  draw ignores the pose's `forward` or the pose is built from the body facing
-  rather than the aim. Verify 3D with the scene viewer (`--camera side`,
-  `--do` with an aim change) before assuming it is 2D-only; both must follow
-  the player's view direction.
+- **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
 - **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
   (`d5ae478`)**: every eye-frame offset scales by `suitOffsetScale(suit)`, pinned
   by `MuzzleDirectionFromEyeIsSuitInvariantForTheSameWeaponAndAim`.
@@ -1065,7 +1041,7 @@ follow-ups below remain.
   hook (local- and namespace-scope `inline constexpr`, shared header across
   two TUs, LLVM 22.1.8) and could not reproduce the doubling — every fix
   collapsed to one `k_`; `.clang-tidy` and the hook were left alone, the
-  `k_k_` fossils are renamed on the attach/2D-aim branch. Root cause still
+  `k_k_` fossils were renamed in `2fd4882`. Root cause still
   unconfirmed; if it recurs, capture the exact staged set.
 - **clang-tidy never lints imgui-touching translation units** (coder, 2026-09-04):
   the pre-commit hook's clang-tidy fails with `'imgui.h' file not found` on

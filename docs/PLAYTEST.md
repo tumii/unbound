@@ -749,3 +749,15 @@ pinned by tests instead).
     kills/deaths/damage still sum.
 178. **Dead bot names.** Kill a bot, Tab: its row still reads `bot_<suit>`,
     not `agent N`.
+
+## AG. Attach cues on grip load; 2D weapon aim (merged 2026-09-04 `2fd4882`, not yet playtested)
+
+179. **Attach cues.** Stand and walk on a flat roof or a gentle slope: no
+    attach hum, no "attachable" arrow. Ski onto a sub-vertical structure face
+    or a wall: hum and arrow as before. Wrong: hum while walking; no cue on a
+    steep face you can grip.
+180. **2D aim.** In the 2D backend (X), stand still and move the mouse around:
+    the held box (and the resting blade) turn to follow the mouse; walk one
+    way while aiming another: the box follows the mouse, not the heading. A
+    bot's box still follows its own movement. Wrong: the box fixed along the
+    slice heading.
