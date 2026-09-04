@@ -35,14 +35,16 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
                   SDL_FColor effect_color);
 
-/// \brief The melee swing: the blade slab (opaque, `blade_color`) at `physics/weapon_pose.hpp`'s
-///   `meleeBladePose` while `meleeSwingProgress` is below 1, plus `render/melee_trail.hpp`'s
-///   `buildMeleeTrail`'s slabs as translucent boxes in `effect_color` at each slab's own alpha.
-///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). From
+/// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
+///   translucent boxes in `effect_color` at each slab's own alpha. Draws nothing when no swing is
+///   in flight or fading (`meleeSwingProgress` is `nullopt`). The blade slab itself is not drawn
+///   here -- `addWeaponBoxes`' `weaponBoxPoses` already puts it at `meleeBladePose` for the melee
+///   slot while the swing is below progress 1, so drawing it again here would submit it twice;
+///   this keeps the swing's blade correct in every view (first person included, where only
+///   `addWeaponBoxes` runs) and for remote agents (who have no first-person special case). From
 ///   state alone, so a joined client draws a remote swing identically.
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor blade_color,
-                   SDL_FColor effect_color);
+                   unbound::PlayerState const& state, SDL_FColor effect_color);
 
 /// \brief One opaque box per entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state, aim_dir)`
 ///   (PLAN-weapon-models-2): mount, swap blend and melee sweep are all `weaponBoxPoses`' own
