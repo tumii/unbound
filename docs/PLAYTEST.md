@@ -776,8 +776,10 @@ file fails to load.
 
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
 first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
-Developer 2026-09-04: Katabatic/Raindance skies rejected (generated skies in
-flight); terrain faceted (ISSUES "Tribes 2 terrain is faceted"). Re-run after.
+Developer 2026-09-04: skies and faceting fixed since (`7a7d950`, `2fc561f`,
+`af5cfd0` — generated skies, per-square diagonal, ×2 Catmull-Rom upsampling to
+4 m cells). Re-run 181–187; note the spawn/flag strips sit 4 m off-centre
+(ISSUES leftover (a)) until the next regeneration.
 Caveat: the terrain origin, which edge is team 1's, and whether the pack's
 PNG row 0 is south are heuristics (no `.mis`); step 182 is where that shows.
 

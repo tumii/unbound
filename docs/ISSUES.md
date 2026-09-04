@@ -639,9 +639,17 @@ follow-ups below remain.
   hole case is narrower (a query in the triangle away from a hole corner is
   finite). What the developer saw is mostly the 8 m sample spacing plus flat
   shading with hard creases, which this does not change (viewer-compared).
-  **Developer chose (b) 2026-09-04 ("real smoothness through upscaling")**:
-  bake-time Catmull-Rom upsampling in `ter_to_source.py` (`--upsample 2`,
-  4 m cells, 511² samples) for the three T2 maps; coder live.
+  **Second half CLOSED 2026-09-04 (`af5cfd0`)**: `ter_to_source.py --upsample <f>`
+  (separable Catmull-Rom, clamped edges, exact at the originals, C¹) and the
+  three T2 sources regenerated at factor 2 (511², 4 m cells; `.fpsmap` ~11.8 MB
+  each, mostly the sky faces). Viewer-compared: ridges rounder, no 8 m
+  creases. Leftovers: (a) `stub_mission_from_heightmap` sizes the mission
+  area as `size·CELL_M` instead of `(size−1)·CELL_M`, a 4 m off-centre of the
+  crop on the heightmap-pack route — the three T2 maps carry it; fix with the
+  next regeneration (spawn strips/flags move 4 m). (b) No tool reads a PNG16
+  source back into the converter (the coder reconstructed the 256² input by
+  hand); a `--from-png16` route would make regeneration reproducible.
+  (c) No CLI-level test for `--upsample`.
   Leftovers: `terrain_mesh_test.cc`'s `expectedSurfaceOnlyChunks` hardcodes
   the 45° diagonal (fixture happens to fit); `overview_terrain_test.cc` says
   "bilinear".
