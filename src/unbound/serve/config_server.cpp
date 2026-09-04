@@ -205,10 +205,11 @@ const k_hud_anchor_fraction = {
 const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle']);
 const k_hud_content_pad = 6;
 
-// Colour reference: hud.cpp's naturalBarColor / weaponHudColor(k_arm_throw), copied by value (the
-// preview has no C++ to read them from) -- a `color=` token still overrides.
+// Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
+// them from) -- a `color=` token still overrides. `arm` is naturalBarColor's own
+// imColorForWeapon(WeaponType::k_arm_throw), i.e. render/visuals.hpp's weaponColor(k_arm_throw).
 const k_hud_bar_colors = {
-  health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C19',
+  health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C1A',
 };
 
 function hudAnchorPoint(tokens) {
