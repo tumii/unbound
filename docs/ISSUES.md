@@ -655,21 +655,9 @@ follow-ups below remain.
   bilinear is an acceptable first cut if the pipeline only has one
   interpolation hook. Sources: `Engine/source/terrain/terrData.cpp`,
   `terrFile.cpp`, `terrCollision.cpp` (TorqueGameEngines/Torque3D).
-- **Debug view renders over the minimap** (developer playtest 2026-09-04,
-  verbatim: "the debug view renders over it, regardless of whether it is in
-  the settings or not (default should have moved it down below the map, but
-  it is not affected)"). Suspects: the `debug_vectors` HUD element not
-  honouring `enabled`/`offset`, the "Player Debug" ImGui panel
-  (`show_debug_panel` default true, ImGui-positioned), or a personal 14-line
-  `.hud.cfg` overriding the 15-line default. Coder live 2026-09-04.
-- **Spawn-screen map shows no overview symbols** (developer 2026-09-04:
-  "shall have the same behavior as the in-game minimap"). The bird's-eye
-  spawn screen shades from `OverviewTerrain` but draws no agents/shots/blasts
-  from `HudState::overview`. Coder live 2026-09-04 (share the symbol drawer).
-- **M while spectating cannot return to spectating** (developer 2026-09-04:
-  "if you are spectating (F8) and press M for the map overview, you cannot
-  go back to spectating by M again, but you have to switch to a team and
-  then back"). `app/main.cpp` `bind_map` toggle. Coder live 2026-09-04.
+- **Debug view renders over the minimap** — CLOSED 2026-09-04 (`7a7d950`): it was the F3 force widget in `render/hud_overlays_3d.cpp`, hardcoded to the old top-right spot; it now draws at the `debug_vectors` HUD element's rect (default below the minimap) whenever F3 is on, regardless of the element's `enabled` (which gates only the passive layout copy), falling back to the default line's rect when a personal 14-line `.hud.cfg` lacks it; the in-game HUD tab shows a hint when the personal file predates line 15. PLAYTEST §AL 204.
+- **Spawn-screen map shows no overview symbols** — CLOSED 2026-09-04 (`7a7d950`): both map screens draw the overview symbols — the 3D map-select through the map camera (`drawOverviewSymbols3d`), the 2D bird's-eye in screen space — via three shared drawers in `render/hud.hpp` (`drawOverviewAgentSymbol/ShotSymbol/BlastSymbol`); 2D rings are 1 px (SDL lines). PLAYTEST §AL 205.
+- **M while spectating cannot return to spectating** — CLOSED 2026-09-04 (`7a7d950`): a third arm in `app/main.cpp`'s M handler returns a `JoinFunnel::watching` viewer from the map screen to free-fly. PLAYTEST §AL 206.
 - **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
   (`d5ae478`)**: every eye-frame offset scales by `suitOffsetScale(suit)`, pinned
   by `MuzzleDirectionFromEyeIsSuitInvariantForTheSameWeaponAndAim`.
@@ -739,11 +727,7 @@ follow-ups below remain.
   ground clearance (backfire sphere, ground-effect gain) needs the agent to
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
-- **Katabatic and Raindance skies replaced by flat/gradient generated skies**
-  (developer 2026-09-04: "not fit as sky boxes, remove them completely";
-  Raindance rainy grey, Katabatic cold blue-black icy winter night). Coder
-  live 2026-09-04 (`maps/tools/gen_sky.py`). Dangerous Crossing and
-  rolling_hills keep their photos.
+- **Katabatic and Raindance skies replaced by flat/gradient generated skies** — CLOSED 2026-09-04 (`7a7d950`): `maps/tools/gen_sky.py` (stdlib, deterministic) writes 256×128 gradient equirects — Raindance rainy grey, Katabatic blue-black night (no sprinkle; the engine's stars draw over it); viewer-checked. PLAYTEST §AL 207.
 - **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
   `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
@@ -1021,7 +1005,7 @@ follow-ups below remain.
   (d) JS: ticking "watch" with an empty address leaves one dangling 500 ms
   interval tick (self-healing). (e) `renderer.cpp` ~903 carries an inherited
   inline comment. (f) browser shot dots are white by plan; blasts are
-  coloured — the developer may want shots coloured too (one line now).
+  coloured — shots coloured too since `7a7d950` (developer: "yes, color rings").
 - **Server status tab in `--configure`** (user, 2026-08-04; **unblocked 2026-09-04** — the map-overview "watch" view, its live-view half, landed in `5ff0f5b`). `serve/ConfigServer` is a *launcher*: each start action `posix_spawn`s
   an independent child and keeps serving, but **nothing tracks or stops the
   children**. So a started server cannot be stopped from the panel, and

@@ -845,3 +845,21 @@ default seeds).
     shots as white dots; untick: polling stops.
 203. **Team colours.** Host a `tdm`: rings on the HUD minimap and discs in the
     browser use the same red/blue as capsules and zones.
+
+## AL. Playtest-batch fixes (merged 2026-09-04 `7a7d950`, not yet playtested)
+
+204. **Debug widget below the minimap.** 3D, F3 on: the force widget sits
+    below the minimap (the `debug_vectors` line's `offset=-16,212`), never
+    over it, with your personal `.hud.cfg` too (a hint appears in the HUD tab
+    if that file predates line 15). `enabled=0` on the line hides only the
+    passive layout copy; F3 still works. Wrong: still over the minimap; F3
+    showing nothing at all.
+205. **Map-screen symbols.** M in 3D: agents (team rings, your white ring +
+    heading), shots and blast rings on the map screen, like the minimap;
+    zones/markers as before. X then M in 2D: same (rings thinner).
+206. **Spectate ↔ map.** F8 to watch, M opens the map, M again returns to
+    free-fly without picking a team.
+207. **Skies.** Katabatic: deep blue-black night gradient with the engine's
+    own stars, no photo; Raindance: uniform rainy grey. Rebake first.
+208. **Browser shots.** Play tab watch view: shot dots and blast rings in the
+    projectile's colour.
