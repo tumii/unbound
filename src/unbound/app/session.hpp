@@ -340,8 +340,11 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
 
 // Builds a fresh spawn PlayerState for `loadout` at (x, y) mm: ground height
 // resolved from the map, flying-start height above it, full energy/armor, the
-// loadout's own suit/weapons copied in, current_slot set to the sidearm slot
-// (index 1 -- a fresh spawn holds a gun; slot 0 is melee) and every slot
+// loadout's own suit/weapons copied in, current_slot set by
+// physics/loadout.hpp's defaultSpawnSlot -- the occupied non-melee slot
+// holding the LARGEST-category weapon (sidearm < small < medium < large;
+// ties go to the higher slot index), so a fresh spawn always draws its
+// biggest gun regardless of which slot it sits in -- and every slot
 // cooldown zeroed. Also copies loadout.grenade (the arm's modular grenade),
 // sets grenades_ready to grenadeCountForSuit(loadout.suit) (a full pouch),
 // and zeros grenade_reload_remaining_ns. Used by the local respawn flow

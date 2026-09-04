@@ -126,10 +126,12 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
     EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
 }
 
-// makeSpawnState's own doc contract: the loadout's suit/weapons are copied
-// in verbatim, current_slot starts on the sidearm slot (index 1, not melee),
-// and every slot's cooldown starts at zero.
-TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheSidearmSlotAndZerosEveryCooldown) {
+// makeSpawnState's own doc contract: the loadout's suit/weapons are copied in verbatim,
+// current_slot starts on the occupied non-melee slot holding the LARGEST-category weapon
+// (defaultSpawnSlot, physics/loadout.hpp) -- the heavy default's largest is the mortar in the
+// large slot (index 4), not the shotgun in the sidearm slot -- and every slot's cooldown starts
+// at zero.
+TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryCooldown) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(SuitType::k_heavy);
 
@@ -137,7 +139,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheSidearmSlotAndZerosEveryCooldown
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
     EXPECT_EQ(spawn.weapons, loadout.weapons);
-    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_large));
     for (NanosecondI64 const& cooldown : spawn.slot_cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
     }

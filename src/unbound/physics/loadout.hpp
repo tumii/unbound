@@ -175,6 +175,31 @@ struct Loadout {
     return std::nullopt;
 }
 
+/// \brief The inventory slot a fresh spawn should have equipped: among `weapons`' OCCUPIED
+///   non-melee slots, the one whose weapon's own catalogue category (`weaponSpec(...).slot`, the
+///   sidearm < small < medium < large ladder `slot.hpp`'s `SlotCategory` declares) ranks highest.
+/// \pre None; every input is answered, including an all-empty-non-melee loadout.
+/// \detail A tie (two occupied slots whose weapons share a category, e.g. two sidearm-category
+///   weapons in a medium suit's sidearm and small slots) resolves to the HIGHER slot index. Falls
+///   back to the melee slot (`InventorySlot::k_melee`) when no non-melee slot is occupied. Pure,
+///   constexpr.
+[[nodiscard]] constexpr std::uint8_t defaultSpawnSlot(
+    std::array<WeaponType, k_inventory_slot_count> const& weapons) {
+    std::uint8_t best_index = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    std::optional<SlotCategory> best_category;
+    for (std::size_t i = 1; i < k_inventory_slot_count; ++i) {
+        WeaponType const w = weapons[i];
+        if (w == WeaponType::k_none) continue;
+        SlotCategory const category = weaponSpec(w).slot;
+        if (!best_category.has_value() ||
+            static_cast<int>(category) >= static_cast<int>(*best_category)) {
+            best_category = category;
+            best_index = static_cast<std::uint8_t>(i);
+        }
+    }
+    return best_index;
+}
+
 /// \brief The loadout a suit spawns with when the player has chosen none of its own.
 /// \detail light: {melee, pistol, disc_launcher_s, none, none}; medium: {melee, pistol,
 ///   chaingun_s, disc_launcher_m, none}; heavy: {melee, shotgun, chaingun_s, disc_launcher_m,
