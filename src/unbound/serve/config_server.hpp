@@ -43,6 +43,11 @@ struct StartAction {
 //                                 line); writes the active-selection file
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
+//   POST /overview                body "ip[:port]" -> that server's live overview
+//                                 (k_overview) as JSON {"ok":true,...} or
+//                                 {"ok":false,"error":"..."}; ~200 ms budget
+//   POST /overview_terrain        body "ip[:port]" -> its once-per-map shading
+//                                 (k_overview_terrain) as JSON; ~400 ms budget
 //   POST /start                  body "local" | "host" | "connect <addr>" |
 //                                 "serve" -> hand the action to the launcher;
 //                                 the panel KEEPS serving, so one browser
