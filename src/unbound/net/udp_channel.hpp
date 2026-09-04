@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
@@ -89,16 +90,16 @@ class UdpChannel : public Channel {
     ///   or use a slot is now required to carry it.
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
-    /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first
-    ///   byte equals `request_first_byte` is answered directly to its sender
-    ///   with `responder()`'s bytes -- it never admits a peer, never reaches the
-    ///   protocol layer, never disturbs a served session.
-    /// \detail This is what lets a server browser ping "who are you / how full"
-    ///   while a game is running.
+    /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte equals
+    ///   `request_first_byte` is answered directly to its sender with `responder()`'s bytes -- it
+    ///   never admits a peer, never reaches the protocol layer, never disturbs a served session.
+    /// \detail One responder PER request byte (a second call with the same byte replaces the
+    ///   first); different bytes coexist -- the server browser's `k_server_info_request` and the
+    ///   overview queries are served side by side. A non-peer datagram whose first byte has no
+    ///   responder is dropped as before.
     void setQueryResponder(std::uint8_t request_first_byte,
                            std::function<std::vector<std::byte>()> responder) {
-        m_query_first_byte = request_first_byte;
-        m_query_responder = std::move(responder);
+        m_query_responders[request_first_byte] = std::move(responder);
     }
 
     [[nodiscard]] bool hasPeer() const { return !m_peers.empty(); }
@@ -126,8 +127,8 @@ class UdpChannel : public Channel {
     bool m_peers_fixed = false;  // connectTo was called -> admit nobody else
     std::uint32_t m_next_peer_id = 1;
     std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
-    std::optional<std::uint8_t> m_query_first_byte;  // see setQueryResponder
-    std::function<std::vector<std::byte>()> m_query_responder;
+    // See setQueryResponder: one responder per request first byte, keyed on it.
+    std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class
     // comment and udp_channel.cpp's tokenForAddress): minted once, up front,
     // whether or not setLatchFilter ever turns on enforcement -- cheap, and
