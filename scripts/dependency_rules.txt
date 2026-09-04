@@ -48,6 +48,7 @@ render:backend_2d -> render:api
 render:backend_2d -> render:hud
 render:backend_2d -> render:hud_common
 render:backend_2d -> render:melee_trail
+render:backend_2d -> render:shield_regen
 render:backend_2d -> render:spawn_zone_mesh
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
@@ -127,6 +128,7 @@ render:hud -> physics
 render:hud -> render:api
 render:hud -> render:hud_bar_values
 render:hud -> render:hud_layout
+render:hud -> render:shield_regen
 render:hud -> render:view_tuning
 render:hud -> render:visuals
 
@@ -161,6 +163,8 @@ render:primitives -> render:terrain_mesh
 render:region_wall_mesh -> render:terrain_mesh
 render:region_wall_mesh -> world
 
+render:shield_regen -> physics
+
 render:spawn_zone_mesh -> render:terrain_mesh
 render:spawn_zone_mesh -> world
 
@@ -191,6 +195,7 @@ render:suit_render -> core
 render:suit_render -> physics
 render:suit_render -> render:camera3d
 render:suit_render -> render:entity_renderer
+render:suit_render -> render:shield_regen
 render:suit_render -> render:visuals
 
 render:terrain_mesh -> world
