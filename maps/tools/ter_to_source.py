@@ -12,6 +12,7 @@ Usage:
         --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
 """
 import argparse
+import json
 import math
 import os
 import re
@@ -457,7 +458,6 @@ def main(argv=None):
 
     os.makedirs(args.out, exist_ok=True)
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    import json
     with open(os.path.join(args.out, "{}.json".format(args.name)), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
