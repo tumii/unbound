@@ -111,7 +111,7 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 /// no regions. For anything that just wants solid ground under the origin (e.g. a viewer's
 /// default spawn point), where `flatSlabWithShaft`'s void shaft through its slab would otherwise
 /// put the origin in a pit with the slab reading as a ceiling.
-[[nodiscard]] inline GameMap flatSlab() {
+[[nodiscard]] inline GameMap flatFloor() {
     constexpr std::uint32_t k_k_n = 9;
     constexpr double k_k_cell = 2000.0;
     GameMap map;

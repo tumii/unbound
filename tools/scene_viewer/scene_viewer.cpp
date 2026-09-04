@@ -56,7 +56,7 @@ constexpr double k_aim_distance_mm = 10'000.0;
 // land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), or a
 // real shipped map resolved the way the game resolves `config.map_path`.
 [[nodiscard]] unbound::GameMap resolveMap(SceneScript const& script) {
-    if (script.map_name.empty()) return unbound::flatSlab();
+    if (script.map_name.empty()) return unbound::flatFloor();
     std::string const path =
         unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
     return unbound::loadMap(path);
