@@ -62,7 +62,8 @@ namespace unbound::render {
 [[nodiscard]] float shieldFraction(unbound::PlayerState const& state);
 
 /// \brief Same solid/blink gate as renderer.cpp's drawPlayer: solid while a shield remains; while
-///   regenerating it blinks keyed on the tick timestamp.
+///   `shieldRegenerating` (shield_regen.hpp) says the shield is regenerating it blinks keyed on
+///   the tick timestamp instead.
 [[nodiscard]] bool shieldDrawBorder(unbound::PlayerState const& state);
 
 }  // namespace unbound::render

@@ -19,6 +19,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
@@ -227,28 +228,16 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
     return IM_COL32(50, 230, 90, 255);
 }
 
-/// \brief Whether the shield is regenerating this frame.
-/// \detail Same no-damage gate (PlayerState::last_damage, k_shield_regen_delay
-///   from sim_constants.hpp) and shield-below-max condition that gates the
-///   world-space shield-border blink in renderer.cpp's drawPlayer and
-///   suit_render.cpp -- kept in lockstep with those so the HUD and the
-///   in-world indicator agree on when the shield is recharging.
-bool shieldRegenActive(PlayerState const& snap) {
-    bool const gate_open = !snap.last_damage.has_value() ||
-                           (snap.timestamp - *snap.last_damage) >= k_shield_regen_delay;
-    return gate_open && snap.shield < k_shield_max_hitpoints;
-}
-
 /// \brief Draws a pulsing outline around a shield bar's rect while the
 ///   shield is regenerating, a no-op otherwise.
-/// \detail The on/off phase is `(PlayerState::timestamp / k_shield_blink_half_period_ns) % 2`,
-///   the exact constant and formula the world-space shield-border blink uses
-///   (renderer.cpp's drawPlayer, suit_render.cpp), so the corner HUD bar and
-///   the in-world border pulse in sync off the deterministic sim clock (not
-///   wall time).
+/// \detail Gated by `render::shieldRegenerating` (shield_regen.hpp), the same gate the
+///   world-space shield-border blink uses (renderer.cpp's drawPlayer, suit_render.cpp). The on/off
+///   phase is `(PlayerState::timestamp / k_shield_blink_half_period_ns) % 2`, the exact constant
+///   and formula those use too, so the corner HUD bar and the in-world border pulse in sync off
+///   the deterministic sim clock (not wall time).
 void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
                           ImVec2 size) {
-    if (!shieldRegenActive(snap)) return;
+    if (!render::shieldRegenerating(snap)) return;
     bool const blink_on = (toNanos(snap.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
     if (!blink_on) return;
     constexpr float k_regen_pulse_outset_px = 2.0f;

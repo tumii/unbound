@@ -202,6 +202,21 @@ cc_test(
     ],
 )
 
+# Pure shield-regen gate (shieldRegenerating): the single no-damage-gate +
+# below-max check every shield-regen indicator (HUD bar pulse, world-space
+# border blink) keys off, physics:types-only so both renderer backends and
+# the shared HUD can depend on it without pulling in the 3D mesh/GPU leaves
+# suit_render carries.
+cc_library(
+    name = "shield_regen",
+    visibility = ["//visibility:public"],
+    srcs = ["shield_regen.cpp"],
+    hdrs = ["shield_regen.hpp"],
+    deps = [
+        "//src/unbound/physics:types",
+    ],
+)
+
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
@@ -211,6 +226,7 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_renderer",
+        ":shield_regen",
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -421,6 +437,7 @@ cc_library(
         ":api",
         ":hud_bar_values",
         ":hud_layout",
+        ":shield_regen",
         ":view_tuning",
         ":visuals",
         "//src/unbound/physics:types",
@@ -461,6 +478,7 @@ cc_library(
         ":hud",
         ":hud_common",
         ":melee_trail",
+        ":shield_regen",
         ":spawn_zone_mesh",
         ":view_tuning",
         ":visuals",

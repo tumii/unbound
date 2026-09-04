@@ -4,6 +4,7 @@
 
 #include "src/unbound/core/vec3.hpp"  // toRenderVec3i
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/visuals.hpp"
 
 namespace unbound::render {
@@ -83,9 +84,7 @@ float shieldFraction(unbound::PlayerState const& state) {
 }
 
 bool shieldDrawBorder(unbound::PlayerState const& state) {
-    bool const gate_open = !state.last_damage.has_value() ||
-                           (state.timestamp - *state.last_damage) >= unbound::k_shield_regen_delay;
-    bool const regenerating = gate_open && state.shield < unbound::k_shield_max_hitpoints;
+    bool const regenerating = shieldRegenerating(state);
     bool const blink_on =
         (unbound::toNanos(state.timestamp) / unbound::k_shield_blink_half_period_ns) % 2 == 0;
     return regenerating ? blink_on : (state.shield > 0);
