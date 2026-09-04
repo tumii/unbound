@@ -1272,9 +1272,11 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     // position derivation, and NeverSpawnsInsideTheThrowersOwnCapsuleForAnySuitOrAimDirection for
     // its clearance property.
 
-    // Only the launch speed differs (the arm's row vs the grenade launcher S's):
-    // the velocity added ON TOP OF the agent's own inherited velocity must point
-    // the same direction for both, at each weapon's own documented speed.
+    // Only the launch speed matches (the arm's row vs the grenade launcher S's own): each
+    // launch's DIRECTION is no longer expected to agree between the two, since the throw origin
+    // and the muzzle are different points -- both correct their own direction from their own
+    // spawn position toward the same aim_target instead (see spawnFiredProjectile's doc comment),
+    // so the two spawn points' rays to aim_target genuinely diverge by the offset between them.
     Vec3<Speed> const thrown_launch = Vec3<Speed>{thrown.velocity} - Vec3<Speed>{state.velocity};
     Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
     double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
@@ -1282,15 +1284,27 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     EXPECT_NEAR(thrown_speed, weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second, 1.0);
     EXPECT_NEAR(fired_speed,
                 weaponSpec(WeaponType::k_grenade_launcher_s).launch_speed_mm_per_second, 1.0);
-    // Loose tolerance: each side's velocity is independently rounded to the
-    // nearest whole mm/s (ExactSpeed) at its own, different launch speed, so
-    // the two unit directions agree only up to that rounding, not bit-exactly.
-    EXPECT_NEAR(thrown_launch.x.numerical_value_in(mm / s) / thrown_speed,
-                fired_launch.x.numerical_value_in(mm / s) / fired_speed, 5e-5);
-    EXPECT_NEAR(thrown_launch.y.numerical_value_in(mm / s) / thrown_speed,
-                fired_launch.y.numerical_value_in(mm / s) / fired_speed, 5e-5);
-    EXPECT_NEAR(thrown_launch.z.numerical_value_in(mm / s) / thrown_speed,
-                fired_launch.z.numerical_value_in(mm / s) / fired_speed, 5e-5);
+
+    // Each launch direction instead matches normalize(aim_target - its OWN spawn position) --
+    // the property this fix exists to guarantee: the trajectory passes through the crosshair
+    // target regardless of which muzzle/origin it actually left from.
+    Vec3<Length> const aim{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<Length> const thrown_spawn{thrown.position.x, thrown.position.y, thrown.position.z};
+    Vec3<Length> const fired_spawn{fired.position.x, fired.position.y, fired.position.z};
+    Vec3<double> const expected_thrown_dir = normalized(aim - thrown_spawn);
+    Vec3<double> const expected_fired_dir = normalized(aim - fired_spawn);
+    EXPECT_NEAR(thrown_launch.x.numerical_value_in(mm / s) / thrown_speed, expected_thrown_dir.x,
+                5e-5);
+    EXPECT_NEAR(thrown_launch.y.numerical_value_in(mm / s) / thrown_speed, expected_thrown_dir.y,
+                5e-5);
+    EXPECT_NEAR(thrown_launch.z.numerical_value_in(mm / s) / thrown_speed, expected_thrown_dir.z,
+                5e-5);
+    EXPECT_NEAR(fired_launch.x.numerical_value_in(mm / s) / fired_speed, expected_fired_dir.x,
+                5e-5);
+    EXPECT_NEAR(fired_launch.y.numerical_value_in(mm / s) / fired_speed, expected_fired_dir.y,
+                5e-5);
+    EXPECT_NEAR(fired_launch.z.numerical_value_in(mm / s) / fired_speed, expected_fired_dir.z,
+                5e-5);
 }
 
 // The spawn position is exactly weapon_pose.hpp's throwOrigin(state, aim_direction), where
@@ -1541,9 +1555,12 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
                 expected_muzzle.z.numerical_value_in(mm), 1.0);
 }
 
-// Doc contract: only the spawn POINT moved to the muzzle -- the aim direction itself is still
-// normalize(aim_target - capsule center), so where you aim is still where the round goes.
-TEST(SpawnFiredProjectileTest, LaunchDirectionStillEqualsNormalizedAimTargetMinusCapsuleCentre) {
+// Doc contract (bug fix, developer playtest 2026-09-04): the spawn point moved to the muzzle, but
+// the muzzle is offset from the capsule center it's derived from -- so the launch direction must
+// be re-derived from the ACTUAL spawn (muzzle) position toward aim_target, normalize(aim_target -
+// muzzle), NOT normalize(aim_target - capsule_center); otherwise the shot flies parallel to, but
+// never through, the point under the crosshair.
+TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheActualMuzzle) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -1557,13 +1574,22 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionStillEqualsNormalizedAimTargetMinu
 
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
-    Vec3<double> const expected_dir = normalized(aim_target - capsule_center);
+    Vec3<double> const capsule_center_dir = normalized(aim_target - capsule_center);
+    Vec3<Length> const muzzle = muzzlePoint(state, capsule_center_dir);
+    Vec3<double> const expected_dir = normalized(aim_target - muzzle);
 
     Vec3<double> const launch_dir =
         normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity});
     EXPECT_NEAR(launch_dir.x, expected_dir.x, 1e-6);
     EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-6);
     EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-6);
+
+    // Not vacuous: the muzzle-relative direction genuinely differs from the (buggy,
+    // pre-fix) capsule-center-relative one for this off-axis aim.
+    EXPECT_GT(std::abs(expected_dir.x - capsule_center_dir.x) +
+                  std::abs(expected_dir.y - capsule_center_dir.y) +
+                  std::abs(expected_dir.z - capsule_center_dir.z),
+              1e-4);
 }
 
 // Doc contract: a shotgun's pellets all leave the SAME single muzzle -- one weapon, one box, one

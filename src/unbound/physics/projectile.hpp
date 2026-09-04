@@ -506,26 +506,32 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 /// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
 ///   `weapons` and this tick's timestamp/position/velocity) plus `input.aim_target` (the
 ///   fixed-point world-space point the crosshair is on, computed main-thread-side from
-///   screen/camera -- see input_sampler.hpp) are almost all this needs; it derives the aim
-///   *direction* itself from `aim_target - ego_capsule_center` (the {base, target} pair), so the
-///   physics thread never touches camera/screen state directly, only this one plain world-space
-///   point. `constraint` is only a degenerate-aim fallback direction (mouse exactly on the
-///   capsule center): the clamped plane's direction, or the input's view_yaw heading when
-///   unclamped. The spawn position is `physics/weapon_pose.hpp`'s `muzzlePoint(state,
-///   aim_direction)` -- the held weapon box's own muzzle, the SAME point for every pellet of a
-///   multi-pellet weapon (see below); launch velocity is added on top of the ego's own. Sets the
-///   returned state's damage_percent from weaponSpec(currentWeapon(state)).damage_percent; for
-///   `pellet_index > 0`, rotates the aim direction by weapon_table.hpp's
-///   k_shotgun_pattern[pellet_index] (a trig-free right/up mix) before deriving the launch
-///   velocity ONLY -- the spawn position stays at the unrotated `aim_direction`'s muzzle for every
-///   pellet, since they are one weapon's one box, not six separate muzzles. pellet_index == 0 is
-///   the unrotated centre shot, what every weapon but the shotgun ever passes. Also sets the
-///   returned state's `weapon` to `currentWeapon(state)` (what `resolveProjectileCollisions`
-///   later reads `flat_hit_damage` off) and, for a `k_grenade`-kind row (the thumper and every
-///   grenade launcher), `chassis`/`payload`: `k_impact`/`k_explosive` for the thumper
-///   specifically, `k_bouncy`/`k_explosive` for every other `k_grenade`-kind row (a grenade
-///   launcher round) -- neither is ever configurable from the loadout screen, unlike the arm's own
-///   grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld exactly when
+///   screen/camera -- see input_sampler.hpp) are almost all this needs. It first derives a
+///   capsule-center-relative `aim_direction` from `aim_target - ego_capsule_center` (the {base,
+///   target} pair), so the physics thread never touches camera/screen state directly, only this
+///   one plain world-space point; `constraint` is only this direction's degenerate-aim fallback
+///   (mouse exactly on the capsule center): the clamped plane's direction, or the input's
+///   view_yaw heading when unclamped. The spawn position is `physics/weapon_pose.hpp`'s
+///   `muzzlePoint(state, aim_direction)` -- the held weapon box's own muzzle, the SAME point for
+///   every pellet of a multi-pellet weapon (see below), offset from the capsule center by the
+///   suit's own muzzle mount. The LAUNCH direction is then re-derived as `normalize(aim_target -
+///   spawn_position)` -- NOT `aim_direction` itself -- so the shot's trajectory actually passes
+///   through the crosshair target despite leaving from the offset muzzle rather than the eye
+///   line; it falls back to `aim_direction` only when `aim_target` is degenerate relative to the
+///   spawn position (behind the muzzle, or within a few mm of it). Launch velocity along that
+///   direction is added on top of the ego's own. Sets the returned state's damage_percent from
+///   weaponSpec(currentWeapon(state)).damage_percent; for `pellet_index > 0`, rotates the
+///   corrected launch direction by weapon_table.hpp's k_shotgun_pattern[pellet_index] (a
+///   trig-free right/up mix) before deriving the launch velocity ONLY -- the spawn position
+///   stays at the unrotated `aim_direction`'s muzzle for every pellet, since they are one
+///   weapon's one box, not six separate muzzles. pellet_index == 0 is the unrotated centre shot,
+///   what every weapon but the shotgun ever passes. Also sets the returned state's `weapon` to
+///   `currentWeapon(state)` (what `resolveProjectileCollisions` later reads `flat_hit_damage`
+///   off) and, for a `k_grenade`-kind row (the thumper and every grenade launcher),
+///   `chassis`/`payload`: `k_impact`/`k_explosive` for the thumper specifically,
+///   `k_bouncy`/`k_explosive` for every other `k_grenade`-kind row (a grenade launcher round) --
+///   neither is ever configurable from the loadout screen, unlike the arm's own grenade (see
+///   spawnThrownProjectile). Called by runPhysicsThread/stepWorld exactly when
 ///   PlayerState::fire_requested_this_tick is set by step(), once per
 ///   weaponSpec(currentWeapon(state)).pellets.
 /// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
@@ -535,13 +541,16 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes.
-/// \detail Identical aim derivation and velocity inheritance as spawnFiredProjectile, but firing
-///   through weapon_table.hpp's weaponSpec(k_arm_throw) (fire cooldown/launch speed) and
-///   projectileKindFor(state.arm_item) instead of currentWeapon(state) -- so the arm never
-///   touches the hand weapon's own firing properties. The spawn origin also differs: it is
-///   `physics/weapon_pose.hpp`'s `throwOrigin(state, aim_direction)` -- the eye-frame top-right
-///   offset, suit-scaled the same way the hand/shoulder muzzles are -- rather than
-///   spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from. Sets
+/// \detail Identical aim derivation (including the spawn-position-relative launch direction
+///   correction -- see spawnFiredProjectile's own doc comment) and velocity inheritance as
+///   spawnFiredProjectile, but firing through weapon_table.hpp's weaponSpec(k_arm_throw) (fire
+///   cooldown/launch speed) and projectileKindFor(state.arm_item) instead of currentWeapon(state)
+///   -- so the arm never touches the hand weapon's own firing properties. The spawn origin also
+///   differs: it is `physics/weapon_pose.hpp`'s `throwOrigin(state, aim_direction)` -- the
+///   eye-frame top-right offset, suit-scaled the same way the hand/shoulder muzzles are -- rather
+///   than spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from; the
+///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
+///   correction as the hand path. Sets
 ///   the returned state's `weapon` to `k_arm_throw` (never
 ///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
 ///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
