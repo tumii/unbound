@@ -181,6 +181,16 @@ cc_test(
 )
 
 cc_test(
+    name = "terrain_square_test",
+    srcs = ["terrain_square_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "volume_sample_test",
     srcs = ["volume_sample_test.cc"],
     deps = [
