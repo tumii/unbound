@@ -8,6 +8,8 @@
 #include <optional>
 #include <set>
 
+#include "src/unbound/world/terrain_square.hpp"
+
 namespace unbound {
 
 namespace {
@@ -15,25 +17,18 @@ namespace {
 constexpr double k_inf = std::numeric_limits<double>::infinity();
 // Tolerance for treating two interval bounds as touching (merge) or a region
 // span as landing exactly on an existing one. Heights come from float32
-// storage bilinearly blended; this is generous relative to that error while
-// staying far tighter than any real gap the game authors.
+// storage, triangle-interpolated (world/terrain_square.hpp); this is
+// generous relative to that error while staying far tighter than any real
+// gap the game authors.
 constexpr double k_touch_eps_mm = 1e-6;
 
-// Exact at t == 0 / t == 1, even when the OTHER endpoint is non-finite: a
-// naive `a + (b - a) * t` propagates a NaN `b` into a t == 0 result too
-// (IEEE `0.0 * NaN` is NaN, not 0), which corrupts a bilinear query that
-// lands exactly on a grid lattice point diagonally adjacent to a legacy NaN
-// (hole) cell -- the corner carries zero weight but still contaminates the
-// blend. Since gridAxis only ever produces t in [0, 1], clamping the
-// endpoints is exact, not an approximation.
-double lerp(double a, double b, double t) {
-    if (t <= 0.0) return a;
-    if (t >= 1.0) return b;
-    return a + (b - a) * t;
-}
-
-// Clamping bilinear-weight lookup for one grid axis; mirrors sampleGround's
-// own walk so a layer-0 query lands on the identical cells and weights.
+// Clamping fractional-position lookup for one grid axis; mirrors
+// sampleGround's own walk so a layer-0 query lands on the identical cell and
+// (xp, yp) fraction. terrainSquareWeights/terrainSquareBlend (called below)
+// are what make the NaN-safety this used to need here: a zero-weight corner
+// is skipped structurally rather than folded into a 0.0 * NaN term, so a
+// query landing exactly on a lattice point diagonally adjacent to a legacy
+// NaN (hole) cell still comes back finite.
 void gridAxis(double world_mm, double cell_size_m, std::uint32_t grid_count, int* i0, int* i1,
               double* frac) {
     double const cell_size_mm = cell_size_m * 1000.0;
@@ -230,18 +225,24 @@ LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, dou
     std::size_t const i01 = cell_index(ix0, iy1);
     std::size_t const i11 = cell_index(ix1, iy1);
 
-    // Heights are total: always blend the four corners, unlike the retired
-    // hole-fallback path -- a legacy NaN corner blends into a NaN result
-    // rather than being special-cased here (see layerSurfaceAt's contract).
-    double const height_m = lerp(lerp(layer.heights_m[i00], layer.heights_m[i10], fx),
-                                 lerp(layer.heights_m[i01], layer.heights_m[i11], fx), fy);
+    // Two triangles per square, the least-deviation diagonal (world/
+    // terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted"), not
+    // a smooth bilinear blend of all four corners: a query in the triangle
+    // NOT touching a legacy NaN (hole) corner comes back finite even though
+    // the old bilinear blend would have propagated the hole there too (see
+    // layerSurfaceAt's contract).
+    bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],
+                                              layer.heights_m[i01], layer.heights_m[i11]);
+    TerrainSquareWeights const weights = terrainSquareWeights(split45, fx, fy);
+    double const height_m = terrainSquareBlend(weights, layer.heights_m[i00], layer.heights_m[i10],
+                                               layer.heights_m[i01], layer.heights_m[i11]);
     double normal[3] = {0.0, 0.0, 1.0};
     for (int c = 0; c < 3; ++c) {
         double const n00 = layer.normals_xyz_m[i00 * 3 + c];
         double const n10 = layer.normals_xyz_m[i10 * 3 + c];
         double const n01 = layer.normals_xyz_m[i01 * 3 + c];
         double const n11 = layer.normals_xyz_m[i11 * 3 + c];
-        normal[c] = lerp(lerp(n00, n10, fx), lerp(n01, n11, fx), fy);
+        normal[c] = terrainSquareBlend(weights, n00, n10, n01, n11);
     }
 
     out.height_mm = height_m * 1000.0 * mm;

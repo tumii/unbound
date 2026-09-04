@@ -36,9 +36,13 @@
 // * Winding: counter-clockwise when viewed from +z (i.e. looking down the
 //   -z axis at the x/y plane with x right, y "up" in the 2D sense). Each
 //   grid cell (the quad between four adjacent samples) becomes two
-//   triangles. The geometric face normal (cross product of the first two
-//   edges in index order) points the same way as the stored vertex normals
-//   for ordinary up-facing terrain.
+//   triangles, split on Torque's least-deviation diagonal (world/
+//   terrain_square.hpp `terrainSquareSplit45`; docs/ISSUES.md "Tribes 2
+//   terrain is faceted") rather than a fixed corner -- vertices are true
+//   heightfield sample points, never a flat cell. The geometric face normal
+//   (cross product of the first two edges in index order) points the same
+//   way as the stored vertex normals for ordinary up-facing terrain, for
+//   either diagonal.
 //
 // * Chunking: each layer's grid is split into tiles of at most
 //   cells_per_chunk x cells_per_chunk cells (edge chunks are smaller when the
