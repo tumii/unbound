@@ -48,6 +48,7 @@ render:backend_2d -> render:api
 render:backend_2d -> render:hud
 render:backend_2d -> render:hud_common
 render:backend_2d -> render:melee_trail
+render:backend_2d -> render:minimap_layout
 render:backend_2d -> render:shield_regen
 render:backend_2d -> render:spawn_zone_mesh
 render:backend_2d -> render:view_tuning
@@ -155,6 +156,7 @@ render:hud_overlays_3d -> physics
 render:hud_overlays_3d -> render:entity_renderer
 render:hud_overlays_3d -> render:entity_visual_tuning
 render:hud_overlays_3d -> render:hud_common
+render:hud_overlays_3d -> render:hud_layout
 render:hud_overlays_3d -> render:hud_overlay_tuning
 render:hud_overlays_3d -> render:suit_render
 render:hud_overlays_3d -> render:visuals
