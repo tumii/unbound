@@ -11,6 +11,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
 // entity/HUD-overlay code in app/main.cpp.
@@ -137,21 +138,14 @@ inline constexpr float k_team_tint_strength = 0.6f;
 
 /// \brief `team_id`'s hue from the one team palette (1-4), or nullopt for team 0 ("no team", FFA)
 ///   or the spectator sentinel -- neither has a body to draw.
+/// \detail The palette itself is `world/team_palette.hpp`'s `teamHue`, SDL-free so the dedicated
+///   server and the browser panel can name the same hues -- this is just that converted to
+///   `SDL_FColor`, never a second table.
 inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
-    switch (team_id) {
-        case 1:
-            return SDL_FColor{0.95f, 0.30f, 0.25f, 1.0f};  // red
-        case 2:
-            return SDL_FColor{0.25f, 0.55f, 1.00f, 1.0f};  // blue
-        case 3:
-            return SDL_FColor{0.95f, 0.80f, 0.20f, 1.0f};  // gold
-        case 4:
-            return SDL_FColor{0.35f, 0.85f, 0.45f, 1.0f};  // green
-        default:
-            return std::nullopt;
-    }
+    std::optional<TeamHue> const hue = teamHue(team_id);
+    if (!hue) return std::nullopt;
+    return SDL_FColor{hue->r, hue->g, hue->b, 1.0f};
 }
-static_assert(k_max_teams == 4, "the team palette must cover every numbered team");
 
 /// \brief `base` pulled `k_team_tint_strength` of the way toward `team_id`'s hue -- the single
 ///   blend both paths use, for capsule bodies and nameplate text alike. `base` unchanged if
@@ -169,7 +163,8 @@ inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
 // (team 0, which serves every team) has no team hue to take, so it gets this
 // neutral slate; deliberately not a fifth team colour, because it is not a
 // team.
-inline constexpr SDL_FColor k_spawn_zone_unbound_color{0.78f, 0.80f, 0.86f, 1.0f};
+inline constexpr SDL_FColor k_spawn_zone_unbound_color{k_no_team_hue.r, k_no_team_hue.g,
+                                                       k_no_team_hue.b, 1.0f};
 // A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
 // other team comes up is map knowledge -- but sunk toward the dark overview
 // ground by this factor, so the zones that ARE yours read first.
