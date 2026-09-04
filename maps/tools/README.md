@@ -103,7 +103,12 @@ map's south/west and north/east edges --
 `HEIGHTMAP_PNG_FLAG_BAND_FRACTION` of the grid in from that edge, on
 whichever axis has the larger elevation contrast between its outer bands (a
 proxy "base axis" absent real flag data), centred on the cross-axis so the
-two are exactly equidistant from the map centre. This is a heuristic, not
+two are exactly equidistant from the map centre -- the raw grid's own centre
+(world `origin + (grid size // 2) * CELL_M`, from the flags' shared
+cross-axis index alone), which is 4 m off the manifest's own local origin
+(`crop_grid`'s centred-on-`(size - 1) * CELL_M` extent, per the centring fix
+above), so in the baked map's local millimetres the two flags sit at
+cross-axis 4000 mm, not 0. This is a heuristic, not
 reconstructed mission data -- **playtest step 2 (ISSUES/PLAYTEST) is the real
 check**: ski the map and confirm the terrain reads like the original and
 team 1's flag is on team 1's actual side. Two assumptions this coder could

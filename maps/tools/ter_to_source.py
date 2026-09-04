@@ -73,9 +73,13 @@ HEIGHTMAP_PNG_METRES_PER_UNIT = (20.0 * 256.0 / 255.0 + 1.0) / TER_HEIGHT_UNITS_
 # origin and MissionArea, since neither exists for this input. The origin
 # matches the T2 convention this same map's true TerrainBlock.position would
 # most likely have used (Katabatic's own, per PLAN-classic-maps.md's Design,
-# is "typically -1024 -1024 0"); the mission area is the full 256x256 grid
-# shrunk by CROP_MARGIN_M on every side, so crop_grid's own margin restores
-# exactly the full terrain with no clamping. See maps/tools/README.md.
+# is "typically -1024 -1024 0"); the mission area is the full grid's own
+# (256 - 1) * CELL_M vertex-to-vertex extent shrunk by CROP_MARGIN_M on every
+# side, so crop_grid's own margin restores that same extent -- crop_grid's
+# own sample-count convention then reads back 255 samples per axis, not the
+# source 256, since a span of (256 - 1) * CELL_M literally spans 255 cells;
+# the one far-edge row/column this drops falls inside CROP_MARGIN_M either
+# way, never clamped. See maps/tools/README.md.
 HEIGHTMAP_PNG_TERRAIN_ORIGIN_M = (-1024.0, -1024.0, 0.0)
 # Engineering seed, no design source: how far in from the map edge the stub
 # flag sits, as a fraction of the grid. Picked to clear the crop margin with

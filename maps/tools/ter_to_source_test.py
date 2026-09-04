@@ -70,6 +70,20 @@ class ReadHeightmapPngTest(unittest.TestCase):
         self.assertEqual(heights[0][0], 0.0)
 
     @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_blue_not_equal_red_raises(self):
+        size = m.TER_GRID_SIZE
+        pixels = [[(0, 0, 0)] * size for _ in range(size)]
+        # Pack-format sanity check only (read_heightmap_png's docstring):
+        # blue must mirror red on every pixel; it does not use either
+        # channel in the height decode, so this is not a decode-formula test.
+        pixels[3][200] = (7, 200, 9)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap.png")
+            self._write_png(path, pixels)
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png(path)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
     def test_wrong_size_raises(self):
         pixels = [[(0, 0, 0)] * 128 for _ in range(128)]
         with tempfile.TemporaryDirectory() as tmp:
