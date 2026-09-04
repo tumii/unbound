@@ -9,8 +9,8 @@
 
 namespace unbound {
 
-// A start action chosen in the panel -- the game's front door: play locally,
-// host a listen-server, connect to an address, or run the dedicated server.
+/// \brief A start action chosen in the panel -- the game's front door: play locally, host a
+///   listen-server, connect to an address, or run the dedicated server.
 struct StartAction {
     enum class Mode { k_local, k_host, k_connect, k_serve };
     Mode mode = Mode::k_local;
@@ -55,21 +55,22 @@ struct StartAction {
 // Connection: close.
 class ConfigServer {
    public:
-    // Binds 127.0.0.1:`port` (0 = OS-assigned; see port()). Throws
-    // std::runtime_error on socket failure.
+    /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).
+    /// \throws std::runtime_error on socket failure.
     explicit ConfigServer(std::uint16_t port = 0);
     ~ConfigServer();
 
     ConfigServer(ConfigServer const&) = delete;
     ConfigServer& operator=(ConfigServer const&) = delete;
 
+    /// \brief The bound loopback port -- the OS-assigned one if the constructor was given 0.
     std::uint16_t port() const;
 
-    // Serves the panel against `config_dir` (the six-domain config
-    // directory, e.g. "configs"). Every start action is handed to `launch`
-    // (which spawns a game/server instance and returns a one-line status
-    // shown in the browser); serving continues until the page's quit action
-    // (or a broken socket).
+    /// \brief Serves the panel against `config_dir` (the six-domain config directory, e.g.
+    ///   "configs").
+    /// \detail Every start action is handed to `launch` (which spawns a game/server instance and
+    ///   returns a one-line status shown in the browser); serving continues until the page's quit
+    ///   action (or a broken socket).
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch);
 

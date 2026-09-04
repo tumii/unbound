@@ -456,54 +456,56 @@ struct GameConfig {
     std::string loadout_9_grenade_payload = "explosive";
 };
 
-// Parses `key = value` lines ('#' comments, blank lines ignored). Unknown
-// keys and malformed values leave the default in place and append a
-// human-readable note to `warnings` (if given) -- a config typo must never
-// take the game down.
+/// \brief Parses `key = value` lines ('#' comments, blank lines ignored) into a `GameConfig`.
+/// \detail Unknown keys and malformed values leave the default in place and append a
+///   human-readable note to `warnings` (if given) -- a config typo must never take the game down.
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 
-// The canonical text form of a config (comments included) -- what a fresh
-// config file is seeded with, and what the browser UI will eventually POST
-// back.
+/// \brief The canonical text form of `config` (comments included).
+/// \detail What a fresh config file is seeded with, and what the browser UI will eventually POST
+///   back.
 std::string serializeGameConfig(GameConfig const& config);
 
-// A machine-readable description of every field (key/section/kind/
-// constraints/default) as JSON, generated from the same descriptor table
-// parseGameConfig and serializeGameConfig use. Served at GET /schema so the
-// browser UI can render itself instead of hardcoding field lists.
+/// \brief A machine-readable description of every field (key/section/kind/constraints/default) as
+///   JSON.
+/// \detail Generated from the same descriptor table `parseGameConfig` and `serializeGameConfig`
+///   use. Served at GET /schema so the browser UI can render itself instead of hardcoding field
+///   lists.
 std::string configSchemaJson();
 
-// Loads `path`; a missing/unreadable file yields defaults and a note in
-// `warnings`. (Writing the seed file on first run is the app's decision, not
-// this module's.)
+/// \brief Loads a whole `GameConfig` from `path`.
+/// \detail A missing/unreadable file yields defaults and a note in `warnings`. (Writing the seed
+///   file on first run is the app's decision, not this module's.)
 GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* warnings = nullptr);
 
-// GameConfig::player_uid's on-disk hex text -> the 64-bit value the wire
-// carries (net/messages.hpp PlayerInfoData::uid, app/session.hpp
-// PlayerIdentity::uid). Empty or not valid hex (e.g. a hand-edited config)
-// yields 0 -- "no stable identity" -- never a thrown error: a bad config
-// value must not block a join.
+/// \brief `GameConfig::player_uid`'s on-disk hex text -> the 64-bit value the wire carries
+///   (net/messages.hpp `PlayerInfoData::uid`, app/session.hpp `PlayerIdentity::uid`).
+/// \detail Empty or not valid hex (e.g. a hand-edited config) yields 0 -- "no stable identity" --
+///   never a thrown error: a bad config value must not block a join.
 [[nodiscard]] std::uint64_t parsePlayerUid(std::string const& hex);
 
 // -- Per-domain named configs (configs/<name>.<domain>.cfg) -----------------
 
-// The domain token ("graphics", "input", "player", "server", "hud",
-// "loadouts") a section serializes as in the schema, file suffixes and
-// active.cfg keys.
-// The match rules a server starts with: the named preset for `game_mode`, with
-// every explicitly-set option applied on top. A zero option means "keep the
-// preset's own value" (the fields default to 0, and 0 is also roam's own
-// value everywhere), so only a deliberate non-zero overrides; friendly_fire
-// reads the same way -- 1 turns it on, 0 leaves the preset alone.
+/// \brief The match rules a server starts with: the named preset for `config.game_mode`, with
+///   every explicitly-set option applied on top.
+/// \detail A zero option means "keep the preset's own value" (the fields default to 0, and 0 is
+///   also roam's own value everywhere), so only a deliberate non-zero overrides; friendly_fire
+///   reads the same way -- 1 turns it on, 0 leaves the preset alone.
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
 
+/// \brief The domain token ("graphics", "input", "player", "server", "hud", "loadouts") `section`
+///   serializes as in the schema, file suffixes and active.cfg keys.
 std::string_view configSectionName(ConfigSection section);
+
+/// \brief The `ConfigSection` whose `configSectionName` is `name`, or `nullopt` if none matches.
 std::optional<ConfigSection> configSectionFromName(std::string_view name);
 
-// All six sections, in table order (graphics, input, player, server, hud,
-// loadouts) -- what a full six-domain load/migration/seed iterates over.
+/// \brief All six sections, in table order (graphics, input, player, server, hud, loadouts).
+/// \detail What a full six-domain load/migration/seed iterates over.
 std::vector<ConfigSection> const& allConfigSections();
 
+/// \brief The result of parsing one domain's config text: the assembled `config`, plus what went
+///   wrong.
 struct DomainParseResult {
     GameConfig config;
     std::vector<std::string> warnings;  // unknown key / bad value: kept the default
@@ -511,69 +513,65 @@ struct DomainParseResult {
     bool ok() const { return errors.empty(); }
 };
 
-// Parses `text` for `section`'s fields only, applied onto `base` (fields
-// outside `section` are left untouched, so six of these calls chained
-// together assemble one full GameConfig). A key naming a field in a
-// DIFFERENT domain is a hard error (not warn-and-default) -- an `.input.cfg`
-// must reject a stray `window_width`. A key naming no field at all, or a
-// malformed value, still warns and keeps the default, same as
-// parseGameConfig.
+/// \brief Parses `text` for `section`'s fields only, applied onto `base`.
+/// \detail Fields outside `section` are left untouched, so six of these calls chained together
+///   assemble one full `GameConfig`. A key naming a field in a DIFFERENT domain is a hard error
+///   (not warn-and-default) -- an `.input.cfg` must reject a stray `window_width`. A key naming no
+///   field at all, or a malformed value, still warns and keeps the default, same as
+///   `parseGameConfig`.
 DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
                                         GameConfig const& base = GameConfig{});
 
-// Serializes only `section`'s fields, same `key = value` text form as
-// serializeGameConfig.
+/// \brief Serializes only `section`'s fields of `config`, same `key = value` text form as
+///   `serializeGameConfig`.
 std::string serializeGameConfigDomain(ConfigSection section, GameConfig const& config);
 
-// `[a-z0-9][a-z0-9_-]{0,31}` -- the saved-config name grammar (matches
-// maps/*.fpsmap's convention).
+/// \brief Whether `name` matches the saved-config name grammar `[a-z0-9][a-z0-9_-]{0,31}` (matches
+///   maps/*.fpsmap's convention).
 bool isValidConfigName(std::string const& name);
 
-// "<name>.<domain>.cfg".
+/// \brief The on-disk file name for saved config `name` in `domain`: "<name>.<domain>.cfg".
 std::string domainFileName(std::string const& name, ConfigSection domain);
 
-// Names discovered in `dir` for `domain`: files matching
-// `*.{domain}.cfg` with a grammar-valid `<name>`, plus "default" always
-// included even if configs/default.<domain>.cfg hasn't been written yet.
-// Malformed filenames are skipped, never an error. Sorted, de-duplicated.
+/// \brief Names discovered in `dir` for `domain`.
+/// \detail Files matching `*.{domain}.cfg` with a grammar-valid `<name>` (`isValidConfigName`),
+///   plus "default" always included even if configs/default.<domain>.cfg hasn't been written yet.
+///   Malformed filenames are skipped, never an error. Sorted, de-duplicated.
 std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSection domain);
 
-// One-time setup for `dir`. If `dir` doesn't exist yet and `legacy_cfg_path`
-// does: parses the legacy single-file config, re-serializes it through the
-// six domain serializers into `dir`/migrated.<domain>.cfg, writes
-// `dir`/active.cfg selecting "migrated" for every domain, and renames
-// `legacy_cfg_path` to "<legacy_cfg_path>.migrated-backup" (kept, never
-// deleted). If neither `dir` nor the legacy file exists: seeds
-// `dir`/default.<domain>.cfg from schema defaults. No-op if `dir` already
-// exists. Returns a one-line human-readable note, or empty if nothing
-// happened.
+/// \brief One-time setup for `dir`.
+/// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
+///   config, re-serializes it through the six domain serializers into `dir`/migrated.<domain>.cfg,
+///   writes `dir`/active.cfg selecting "migrated" for every domain, and renames `legacy_cfg_path`
+///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
+///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. No-op if `dir` already
+///   exists. Returns a one-line human-readable note, or empty if nothing happened.
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
 
-// `dir`/active.cfg: domain -> saved-config name. A missing file, or a domain
-// missing from it, resolves to "default".
+/// \brief `dir`/active.cfg read back as domain -> saved-config name.
+/// \detail A missing file, or a domain missing from it, resolves to "default".
 std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir);
 
-// Writes `dir`/active.cfg from a full domain -> name selection.
+/// \brief Writes `dir`/active.cfg from a full domain -> name `selection`.
 void writeActiveSelection(std::string const& dir,
                           std::map<ConfigSection, std::string> const& selection);
 
-// The `--config <name>` CLI flag's write-through: selects `name` for all six
-// domains in `dir`/active.cfg (writeActiveSelection), so every path that
-// resolves config purely off active.cfg -- the loaded session, the in-game
-// settings menu, the browser panel -- agrees on the same selection from then
-// on. An invalid `name` (isValidConfigName) leaves any existing active.cfg
-// untouched and returns false, so a typo can never clobber the user's prior
-// selection.
+/// \brief The `--config <name>` CLI flag's write-through: selects `name` for all six domains in
+///   `dir`/active.cfg (`writeActiveSelection`).
+/// \detail So every path that resolves config purely off active.cfg -- the loaded session, the
+///   in-game settings menu, the browser panel -- agrees on the same selection from then on. An
+///   invalid `name` (`isValidConfigName`) leaves any existing active.cfg untouched and returns
+///   false, so a typo can never clobber the user's prior selection.
 bool writeActiveSelectionForName(std::string const& dir, std::string const& name);
 
-// Loads all six domains from `dir` into one merged GameConfig, each domain
-// resolved via `dir`/active.cfg. A resolved name whose file is missing falls
-// back to `default.<domain>.cfg`, and if that's missing too, to schema
-// defaults; malformed files warn and keep that domain's defaults, same
-// spirit as loadGameConfig. The k_player domain mints and persists a FRESH
-// player_uid (rather than inheriting default's) whenever it falls back to
-// default.player.cfg, so a newly-named config gets its own stable identity
-// from its first launch onward instead of sharing default's.
+/// \brief Loads all six domains from `dir` into one merged `GameConfig`, each domain resolved via
+///   `dir`/active.cfg.
+/// \detail A resolved name whose file is missing falls back to `default.<domain>.cfg`, and if
+///   that's missing too, to schema defaults; malformed files warn and keep that domain's defaults,
+///   same spirit as `loadGameConfig`. The k_player domain mints and persists a FRESH player_uid
+///   (rather than inheriting default's) whenever it falls back to default.player.cfg, so a
+///   newly-named config gets its own stable identity from its first launch onward instead of
+///   sharing default's.
 GameConfig loadGameConfigFromDomains(std::string const& dir,
                                      std::vector<std::string>* warnings = nullptr);
 
