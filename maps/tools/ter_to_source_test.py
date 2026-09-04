@@ -34,6 +34,67 @@ class ReadTerTest(unittest.TestCase):
             m.read_ter(self._buffer({})[:100])
 
 
+class ChooseBaseAxisTest(unittest.TestCase):
+
+    def test_picks_the_larger_contrast_axis(self):
+        size = 20
+        # Flat except a strong south-to-north ramp: row (y) contrast wins.
+        heights = [[10.0 * row for _col in range(size)] for row in range(size)]
+        self.assertEqual(m.choose_base_axis(heights), "y")
+
+        # Flat except a strong west-to-east ramp: column (x) contrast wins.
+        heights = [[10.0 * col for col in range(size)] for _row in range(size)]
+        self.assertEqual(m.choose_base_axis(heights), "x")
+
+    def test_flat_heightmap_ties_to_y(self):
+        heights = [[5.0 for _col in range(20)] for _row in range(20)]
+        self.assertEqual(m.choose_base_axis(heights), "y")
+
+
+class StubMissionFromHeightmapTest(unittest.TestCase):
+
+    def test_flags_opposite_edges_equidistant_from_centre_and_z_from_grid(self):
+        size = 256
+        heights = [[10.0 * row for _col in range(size)] for row in range(size)]
+        mission = m.stub_mission_from_heightmap(heights)
+
+        self.assertEqual(mission.square_size_m, m.CELL_M)
+        self.assertEqual(mission.terrain_origin_m, m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M)
+        self.assertEqual(mission.interiors, [])
+
+        teams = sorted(f[0] for f in mission.flags)
+        self.assertEqual(teams, [1, 2])
+        team1 = next(f for f in mission.flags if f[0] == 1)
+        team2 = next(f for f in mission.flags if f[0] == 2)
+
+        ox, oy, _oz = m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
+        cx = ox + size * m.CELL_M / 2.0
+        cy = oy + size * m.CELL_M / 2.0
+        dist1 = ((team1[1] - cx) ** 2 + (team1[2] - cy) ** 2) ** 0.5
+        dist2 = ((team2[1] - cx) ** 2 + (team2[2] - cy) ** 2) ** 0.5
+        self.assertAlmostEqual(dist1, dist2, places=6)
+
+        # A pure south-to-north ramp makes y the base axis: team 1 south
+        # (smaller y) of team 2, on the map's shared centre column.
+        self.assertLess(team1[2], team2[2])
+        self.assertEqual(team1[1], team2[1])
+
+        # z is read straight off `heights` at the flag's own cell.
+        row1 = round((team1[2] - oy) / m.CELL_M)
+        col1 = round((team1[1] - ox) / m.CELL_M)
+        self.assertEqual(team1[3], heights[row1][col1])
+
+    def test_area_m_round_trips_the_full_grid_through_crop_grid(self):
+        size = 256
+        heights = [[float(row * size + col) for col in range(size)] for row in range(size)]
+        mission = m.stub_mission_from_heightmap(heights)
+        grid, origin_m = m.crop_grid(heights, mission)
+        self.assertEqual(len(grid), size)
+        self.assertEqual(len(grid[0]), size)
+        ox, oy, _oz = m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
+        self.assertEqual(origin_m, (ox + size * m.CELL_M / 2.0, oy + size * m.CELL_M / 2.0))
+
+
 class ParseMisTest(unittest.TestCase):
 
     def _mission_text(self, square_size="8", flag2_block=(
