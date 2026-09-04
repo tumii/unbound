@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/physics/match_phase.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -14,6 +15,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 namespace unbound {
 
@@ -62,7 +64,11 @@ enum class MessageType : std::uint8_t {
     k_join_refused = 29,         ///< server -> client: your join was declined, and why
     k_suicide_request = 30,      ///< client -> server: kill my body now (reliable, no payload)
     k_team_assigned = 31,        ///< server -> client: the team an auto-join landed on (reliable)
-    k_num_messages,              ///< always keep unnumbered at back
+    k_overview_request = 32,     ///< anyone -> server: out-of-band overview query (browser watch)
+    k_overview = 33,             ///< server -> querier: OverviewFrame (never latches)
+    k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
+    k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
+    k_num_messages,                   ///< always keep unnumbered at back
 };
 
 /// \brief Why a server declined a join.
@@ -329,6 +335,21 @@ std::vector<std::byte> encodeSuicideRequest();
 ///   unknown reason byte.
 std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason);
 
+/// \brief Out-of-band overview query, answered like k_server_info_request (see
+///   net/udp_channel.hpp's setQueryResponder) -- the payload is only the type byte.
+std::vector<std::byte> encodeOverviewRequest();
+/// \brief Encodes `frame` per physics/overview.hpp's wire layout: type | tick_ns | map_width_mm |
+///   map_depth_mm | agent_count | agents | shot_count | shots | blast_count | blasts.
+/// \detail Each vector is truncated to its `k_overview_*_cap` (first entries kept) so the
+///   datagram always fits one send.
+std::vector<std::byte> encodeOverview(OverviewFrame const& frame);
+/// \brief Out-of-band terrain-shading query, answered like k_server_info_request.
+std::vector<std::byte> encodeOverviewTerrainRequest();
+/// \brief Encodes `terrain` per its wire layout: type | map_width_mm | map_depth_mm | cols | rows
+///   | cols*rows shade bytes.
+/// \pre terrain.shade.size() == terrain.cols * terrain.rows; cols, rows in [1, 128].
+std::vector<std::byte> encodeOverviewTerrain(OverviewTerrain const& terrain);
+
 /// \brief The datagram's message type.
 /// \throws std::runtime_error on an empty datagram or an unrecognized type
 ///   byte.
@@ -365,6 +386,16 @@ ChatMessage decodeChat(std::vector<std::byte> const& datagram);
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_overview datagram.
+/// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a count above its
+///   cap (k_overview_agent_cap/k_overview_shot_cap/k_overview_blast_cap), `suit >=
+///   k_suit_type_count`, `kind >= k_projectile_kind_count`, or `team_id > k_max_teams`. Round-trip
+///   identity holds for any frame within the caps.
+OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_overview_terrain datagram.
+/// \detail Throws std::runtime_error on a wrong tag, cols or rows outside [1, 128], or a payload
+///   whose length is not exactly the header plus cols*rows bytes.
+OverviewTerrain decodeOverviewTerrain(std::vector<std::byte> const& datagram);
 
 /// \brief One reliable envelope off the wire: the sender's monotonic sequence
 ///   number and the inner datagram it carries.

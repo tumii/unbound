@@ -104,8 +104,7 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_peers_fixed(other.m_peers_fixed),
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
-      m_query_first_byte(other.m_query_first_byte),
-      m_query_responder(std::move(other.m_query_responder)),
+      m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
       m_bytes_sent(other.m_bytes_sent.load(std::memory_order_relaxed)),
@@ -122,8 +121,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peers_fixed = other.m_peers_fixed;
         m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
-        m_query_first_byte = other.m_query_first_byte;
-        m_query_responder = std::move(other.m_query_responder);
+        m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
         m_bytes_sent.store(other.m_bytes_sent.load(std::memory_order_relaxed),
@@ -233,14 +231,16 @@ std::vector<Datagram> UdpChannel::receive() {
                 payload_len = un - k_token_bytes;
             }
         } else {
-            // Out-of-band query (server browser ping): answer the sender
-            // directly, never admit, never deliver.
-            if (m_query_first_byte && un >= 1 &&
-                std::to_integer<std::uint8_t>(buf[0]) == *m_query_first_byte && m_query_responder) {
-                std::vector<std::byte> const reply = m_query_responder();
-                ::sendto(m_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&src),
-                         src_len);
-                continue;
+            // Out-of-band query (server browser ping, minimap overview query, ...): answer the
+            // sender directly, never admit, never deliver. One responder per first byte.
+            if (un >= 1) {
+                auto const it = m_query_responders.find(std::to_integer<std::uint8_t>(buf[0]));
+                if (it != m_query_responders.end()) {
+                    std::vector<std::byte> const reply = it->second();
+                    ::sendto(m_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&src),
+                             src_len);
+                    continue;
+                }
             }
             if (m_peers_fixed) continue;  // client side: strangers can't inject
             // Server side: admit the sender as a new peer. With a latch filter

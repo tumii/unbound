@@ -45,11 +45,13 @@ cc_library(
     hdrs = ["messages.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/sync:serialization",
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:overview_terrain",
     ],
 )
 
