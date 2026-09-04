@@ -55,6 +55,10 @@ Dependency-free value types and helpers. `types.hpp` (Vec2/3 doubles),
 `interp.hpp` (sub-tick lerp). Tests: `angle_test`, `interp_test`.
 
 ### world
+`team_palette.hpp` (`:team_palette`, the team hue table — one source for
+capsules, zones, minimap, browser); `overview_terrain.hpp`
+(`:overview_terrain`, the map's grey height-shade grid for minimap and spawn
+screen);
 The map and everything derived from it, physics-free. `map_data.hpp`
 (`GameMap`, layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O),
 `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
@@ -70,6 +74,8 @@ stb/json deps never enter the game graph. Tests include the baked integration
 fixtures `testbed_map_test`, `cave_map_test`.
 
 ### physics
+`overview.hpp` (`:overview`, pure: `buildOverviewFrame` — agents/shots/blasts
+for the minimap and the browser watch view);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
@@ -153,6 +159,8 @@ longer exist):
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
   `hud.hpp` (`:hud`, ImGui HUD drawing) is shared by both backends;
+  `minimap_layout.hpp` (`:minimap_layout`, pure: overview view fit,
+  world→element mapping, symbol scale);
   `skybox_renderer.hpp` (`:skybox_renderer`, the baked cubemap as the 3D
   background; `buildFaceUploadBuffer` pure);
   `melee_trail.hpp` (`:melee_trail`, pure: the swing's fading slab trail

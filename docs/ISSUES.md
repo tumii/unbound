@@ -472,7 +472,7 @@ follow-ups below remain.
 - **Loadouts tab** in the browser panel is still a placeholder (documented in
   the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
 - **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03): font
-  type per element; minimap; artificial horizon; inheritance indicator;
+  type per element; minimap (landed `5ff0f5b`); artificial horizon; inheritance indicator;
   curved bars; per-weapon crosshairs; crosshair import from file; in-game
   drag (today only the browser preview drags); preview resize handles
   rewriting `size=` (PLAN-hud-editor follow-up, `1bf5071`); unique-name
@@ -940,15 +940,25 @@ follow-ups below remain.
   one boundary sweep per tick, and every projectile a lighter version of the
   same — all allocating. Never profiled; measure before optimising — layer and
   region counts are both tiny today.
-- **Map overview functionality**: from the game state, generate a simple 2D
-  overview — map with symbols for agents, simplified projectiles — used as
-  (a) a minimap, (b) a full map overlay for tactical reading and
-  respawn-location setting, (c) a low-fidelity live "watch" view on the web
-  interface. Blocks the two spawn-flow leftovers below, and the server status
-  tab immediately below.
-- **Server status tab in `--configure`** (user, 2026-08-04; scheduled to land
-  **together with the map-overview "watch" view above**, which is its live-view
-  half). `serve/ConfigServer` is a *launcher*: each start action `posix_spawn`s
+- **Map overview functionality — (a) minimap and (c) browser watch view CLOSED
+  2026-09-04 (`5ff0f5b`, STATUS "Map overview + minimap")**. Remaining (b): the
+  spawn-screen overview — zones + markers layers on the shared
+  `OverviewTerrain`, replacing `drawBirdsEyeView`/2D `drawSpawnMarkers`, and
+  respawn-location setting from it.
+- **Minimap leftovers** (reviewer 2026-09-04, `5ff0f5b`): (a) `overviewViewContains`
+  (`render/minimap_layout.hpp`) is declared and tested but never called —
+  the ImGui clip rect does the culling; delete or use it. (b) the browser
+  watch view's `overviewProjectileRgb` duplicates `colorForProjectileKind`'s
+  five rows as JS literals (`serve` cannot depend on `render`); an SDL-free
+  projectile palette leaf in `world/` (like `team_palette`) would give both a
+  single source — GUIDELINES "values shown in tools read from the game's
+  tables". (c) terrain cells are all submitted and left to the clip rect
+  instead of skipped by index range in range mode (2304 quads at 48²).
+  (d) JS: ticking "watch" with an empty address leaves one dangling 500 ms
+  interval tick (self-healing). (e) `renderer.cpp` ~903 carries an inherited
+  inline comment. (f) browser shot dots are white by plan; blasts are
+  coloured — the developer may want shots coloured too (one line now).
+- **Server status tab in `--configure`** (user, 2026-08-04; **unblocked 2026-09-04** — the map-overview "watch" view, its live-view half, landed in `5ff0f5b`). `serve/ConfigServer` is a *launcher*: each start action `posix_spawn`s
   an independent child and keeps serving, but **nothing tracks or stops the
   children**. So a started server cannot be stopped from the panel, and
   starting another on the same port throws a runtime error the user has to
