@@ -46,15 +46,15 @@ cc_test(
     ],
 )
 
-# Pure predicate: latched onto ANY supporting face (structure or shaft wall).
-# Shared by the two attach-feedback call sites (HUD arrow, attach sound loop)
-# so both honor either latch alike; renderer-free, unit-tested.
+# Pure predicate: the structure/wall attach latch, if any, is actually bearing grip load (not just
+# latched -- see physics:sim's attachGripLoaded). Shared by the two attach-feedback call sites (HUD
+# arrow, attach sound loop) so both honor it alike; renderer-free, unit-tested.
 cc_library(
     name = "attach_support",
     hdrs = ["attach_support.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:types",
+        "//src/unbound/physics:sim",
     ],
 )
 
@@ -63,7 +63,7 @@ cc_test(
     srcs = ["attach_support_test.cc"],
     deps = [
         ":attach_support",
-        "//src/unbound/physics:types",
+        "//src/unbound/physics:sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
