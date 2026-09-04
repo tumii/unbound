@@ -14,14 +14,16 @@
 // happens here. An unknown name warns and leaves the slot unbound.
 namespace unbound::app {
 
-// A single scancode name -> SDL_Scancode (empty -> unknown, unknown name warns).
+/// \brief A single scancode name -> SDL_Scancode. Empty maps to SDL_SCANCODE_UNKNOWN
+///   silently; any other unresolved name maps to SDL_SCANCODE_UNKNOWN and warns to stdout.
 [[nodiscard]] SDL_Scancode resolveScancode(std::string const& name);
 
-// A two-slot binding -> a pair of SDL scancodes (keyboard-only actions).
+/// \brief A two-slot binding -> a pair of SDL scancodes (keyboard-only actions),
+///   written into \p out in primary/secondary order via resolveScancode.
 void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&out)[2]);
 
-// "Mouse ..." names bind mouse buttons (movement actions only); anything else is
-// an SDL scancode name.
+/// \brief "Mouse ..." names bind mouse buttons (movement actions only); anything else,
+///   including empty, maps to 0. Exact, case-sensitive match.
 [[nodiscard]] SDL_MouseButtonFlags mouseMaskForName(std::string const& name);
 
 /// \brief "Mouse Wheel Up" -> k_wheel_up_bit, "Mouse Wheel Down" -> k_wheel_down_bit, anything
@@ -33,8 +35,9 @@ void resolveBinding(unbound::GameConfig::Binding const& binding, SDL_Scancode (&
 void resolveAction(unbound::GameConfig::Binding const& binding,
                    unbound::InputBindings::Action* out);
 
-// True when this key event matches either slot of a resolved binding (never
-// matches an unbound slot on a SDL_SCANCODE_UNKNOWN event).
+/// \brief True when this key event matches either slot of a resolved binding.
+/// \detail A SDL_SCANCODE_UNKNOWN \p pressed never matches, even against an unbound
+///   (also SDL_SCANCODE_UNKNOWN) slot.
 [[nodiscard]] bool matchesBinding(SDL_Scancode pressed, SDL_Scancode const (&slots)[2]);
 
 }  // namespace unbound::app

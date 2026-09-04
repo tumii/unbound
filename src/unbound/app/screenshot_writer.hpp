@@ -6,8 +6,10 @@
 
 namespace unbound::app {
 
-// Saves RGBA pixel data as a timestamped BMP inside `dir` (created if absent).
-// Returns the written path, or empty on failure.
+/// \brief Saves RGBA pixel data as a timestamped BMP inside `dir` (created if absent).
+/// \detail The filename is `screenshot_<local-clock timestamp>.bmp`, second resolution, so
+///   two calls within the same second overwrite each other. Returns the written path, or
+///   empty on failure (a null pixel-backed surface, or the underlying `SDL_SaveBMP` failing).
 std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& dir);
 
 /// \brief Saves `pixels` as a BMP at the exact path `path` (its parent directory created if

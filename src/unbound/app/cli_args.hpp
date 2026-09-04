@@ -34,6 +34,13 @@ struct NetConfig {
     std::optional<std::string> config_name;
 };
 
+/// \brief Parses argv into a NetConfig, starting from \p default_port and the k_local
+///   defaults.
+/// \detail Scans argv[1..argc) left to right: `--host`/`--serve` set the mode outright;
+///   `--connect`, `--port`, `--config-dir` and `--config` each also consume the following
+///   argv entry as their value (a trailing flag with no following entry leaves that field at
+///   its default); `--configure` sets configure_first; any other token is ignored and warned
+///   to stdout. Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
 
 }  // namespace unbound::app
