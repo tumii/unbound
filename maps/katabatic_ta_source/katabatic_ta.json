@@ -1,6 +1,6 @@
 {
   "name": "katabatic_ta",
-  "cell_size_mm": 4000,
+  "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
@@ -92,7 +92,7 @@
       "position_mm": [
         -900000.0,
         0.0,
-        81281.25
+        84906.25
       ]
     },
     {

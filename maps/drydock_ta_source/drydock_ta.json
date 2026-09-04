@@ -1,6 +1,6 @@
 {
   "name": "drydock_ta",
-  "cell_size_mm": 4000,
+  "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
@@ -101,7 +101,7 @@
       "position_mm": [
         876000.0,
         0.0,
-        143437.5
+        143531.25
       ]
     }
   ],

@@ -1,6 +1,6 @@
 {
   "name": "dangerous_crossing_ta",
-  "cell_size_mm": 4000,
+  "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
@@ -101,7 +101,7 @@
       "position_mm": [
         0.0,
         876000.0,
-        102562.5
+        99843.75
       ]
     }
   ],
