@@ -60,13 +60,17 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
 }
 
-// -- Smoke: config default -> resolved binding -> wheel notch -> mapper -----
-// The same path main.cpp takes: GameConfig's default bind_weapon_next
-// ("Mouse Wheel Down") resolves to a wheel-bound Action, a down notch turns
+// -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----
+// The same path main.cpp takes: a personal config that still binds
+// bind_weapon_next to the wheel (PLAN-add-fov: next/prev default unbound so
+// the wheel steps FOV in first person instead, but a config MAY re-bind them
+// -- see PLAYTEST F3) resolves to a wheel-bound Action, a down notch turns
 // into a one-frame action level, and KeyMapper advances desired_slot to the
 // next occupied slot exactly as a real wheel-down would in play.
-TEST(WheelBindingSmokeTest, DefaultWeaponNextOnAWheelDownNotchAdvancesToTheNextOccupiedSlot) {
-    GameConfig const config;  // bind_weapon_next default = "Mouse Wheel Down"
+TEST(WheelBindingSmokeTest, WeaponNextBoundToTheWheelOnADownNotchAdvancesToTheNextOccupiedSlot) {
+    GameConfig config;
+    config.bind_weapon_next = GameConfig::Binding{"Mouse Wheel Down", ""};
+    config.bind_weapon_prev = GameConfig::Binding{"Mouse Wheel Up", ""};
     InputBindings bindings;
     resolveAction(config.bind_weapon_next,
                   &bindings.actions[static_cast<std::size_t>(InputAction::k_weapon_next)]);

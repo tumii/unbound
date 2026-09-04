@@ -44,7 +44,7 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 bool fieldAppliesLive(FieldDescriptor const& field) {
     return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
            field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
-           field.key == "respawn_delay_s";
+           field.key == "respawn_delay_s" || field.key.starts_with("fov_");
 }
 
 namespace {
