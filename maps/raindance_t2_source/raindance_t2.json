@@ -1,6 +1,6 @@
 {
   "name": "raindance_t2",
-  "cell_size_mm": 8000,
+  "cell_size_mm": 4000,
   "mirror": "none",
   "layers": [
     {
@@ -92,7 +92,7 @@
       "position_mm": [
         0.0,
         -872000.0,
-        26250.0
+        34437.5
       ]
     },
     {
