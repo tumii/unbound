@@ -6,23 +6,34 @@ Python converters that never enter the Bazel game graph.
 
 ## ter_to_source.py
 
-Converts a freeware Tribes 2 mission (`.mis` TorqueScript + `.ter`
-heightfield) into this engine's map source format: a 16-bit grayscale PNG
-heightmap layer plus a JSON manifest (flag-stand objectives, pedestal/base
-structures, per-team spawn-zone strips, a skybox reference). Pure stdlib, no
-network, no third-party packages.
+Converts a freeware Tribes 2 mission into this engine's map source format: a
+16-bit grayscale PNG heightmap layer plus a JSON manifest (flag-stand
+objectives, pedestal/base structures, per-team spawn-zone strips, a skybox
+reference). Two input routes:
+
+- `--mis`/`--ter`: the mission's own TorqueScript + raw heightfield (Route A/B
+  below). Pure stdlib, no network, no third-party packages.
+- `--heightmap-png`: a 256x256 RGB PNG heightmap with no accompanying `.mis`
+  (the developer's Tribes-heightmap pack, see "The heightmap-only pack"
+  below). Needs Pillow (`pip install pillow`), imported lazily so this route
+  is the only place the script is not pure stdlib.
 
 ```sh
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/Katabatic.mis \
     --ter maps/classic_import/Katabatic.ter --name katabatic_t2 \
     --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+
+python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Katabatic.png \
+    --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
 ```
 
 Exits 2 with a message if the mission is missing `MissionArea`/`TerrainBlock`,
 `squareSize` is not 8, it does not have exactly two flag stands (one team 1,
 one team 2), or the terrain height under a flag disagrees with the flag's own
 authored z by more than 2 m (the self-check: it usually means the `.ter`'s
-header is a different length than assumed -- see `read_ter`'s docstring).
+header is a different length than assumed -- see `read_ter`'s docstring; the
+`--heightmap-png` route always passes this check since it re-derives its own
+flag z from the cropped grid, see "The heightmap-only pack" below).
 
 Run `python3 -m unittest maps/tools/ter_to_source_test.py` (or
 `bazel test //maps/tools:ter_to_source_test`) to check it against the
@@ -36,13 +47,62 @@ is checked into this repository. Sierra released Tribes 2 as freeware in
 linked from tribesnext.com and mirrored at
 `https://depot.tribes2.net/legacy/tribes2gsi.exe`. As of 2026-09-03/04 a
 Reddit user in the Tribes community also posted pre-extracted heightmap packs
-for Tribes 1, Tribes 2 and Tribes: Ascend on Mega; the developer named the
-Tribes 2 pack as a possible shortcut over the 600 MB installer + `.vl2`
-extraction (see the "Status" note below for what that pack actually turned
-out to contain, and why this coder could not use it in the sandbox). No
-licence is claimed over anything fetched by either route -- it is not
-redistributed here, only converted to derived PNG/JSON source, per this
-plan's Scope.
+for Tribes 1, Tribes 2 and Tribes: Ascend on Mega; the developer fetched the
+Tribes 2 pack (`Tribes 2 Heightmaps.zip`, extracted to
+`maps/classic_import/t2/`) as a shortcut over the 600 MB installer + `.vl2`
+extraction -- see "The heightmap-only pack" below for what it actually
+contains and how the three classic maps were converted from it. No licence is
+claimed over anything fetched by either route -- it is not redistributed
+here, only converted to derived PNG/JSON source, per this plan's Scope.
+
+### The heightmap-only pack (the route actually used, 2026-09-04)
+
+`maps/classic_import/t2/*.png` (gitignored, one file per Tribes 2 map, no
+`.mis`) are 256x256 8-bit RGB PNGs. Verified against `Katabatic.png`,
+`DangerousCrossing.png` and `Raindance.png` 2026-09-04: the red channel is
+0-20, the green channel the full 0-255 range, and blue equals red on every
+pixel of all three files -- i.e. height (metres) = `(R * 256 + G) / 32`, the
+same fixed-point encoding `read_ter` reads from a raw `.ter`'s little-endian
+u16, just repacked one byte per channel (see `read_heightmap_png`'s
+docstring). There is no `.mis`, so `--heightmap-png` builds a stand-in
+Mission instead of parsing one (`stub_mission_from_heightmap`): the terrain
+origin is the T2 convention `(-1024, -1024, 0)` (a real map's own
+`TerrainBlock.position` may differ; unverifiable without the `.mis`), the
+mission area is the full grid shrunk by `CROP_MARGIN_M` on every edge (so
+`crop_grid`'s own margin restores exactly the full terrain, lossless), and
+the two flags are placed on the map's south/west and north/east edges --
+`HEIGHTMAP_PNG_FLAG_BAND_FRACTION` of the grid in from that edge, on
+whichever axis has the larger elevation contrast between its outer bands (a
+proxy "base axis" absent real flag data), centred on the cross-axis so the
+two are exactly equidistant from the map centre. This is a heuristic, not
+reconstructed mission data -- **playtest step 2 (ISSUES/PLAYTEST) is the real
+check**: ski the map and confirm the terrain reads like the original and
+team 1's flag is on team 1's actual side. Two assumptions this coder could
+not verify without a `.mis` or a picture reference, flagged for that
+playtest: (a) which edge is actually the "front" base vs. the far one --
+`stub_mission_from_heightmap` always puts team 1 at the grid's row-0/col-0
+edge, an arbitrary but consistent choice; (b) whether the PNG's row 0 is the
+map's south edge (matching `read_ter`'s own row convention, assumed here) or
+its north edge -- if a converted map reads mirrored north/south on the
+playtest, the fix is a vertical flip in `read_heightmap_png`, not a re-run of
+the converter's math.
+
+```sh
+python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Katabatic.png \
+    --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+
+python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/DangerousCrossing.png \
+    --name dangerous_crossing_t2 --skybox skybox/kloofendal_overcast_puresky.jpg \
+    --out maps/dangerous_crossing_t2_source
+
+python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Raindance.png \
+    --name raindance_t2 --skybox skybox/goegap.jpg --out maps/raindance_t2_source
+```
+
+The **`--mis`/`--ter` routes below remain available** (unexercised by this
+coder, no real `.mis` was in hand) for whoever later obtains the real mission
+files and wants authored flag positions, spawn zones and interiors instead of
+the heuristic above.
 
 **Route A -- the full freeware installer** (self-contained, no third-party
 account or link needed):
@@ -64,20 +124,17 @@ Copy the six files this finds into `maps/classic_import/` (gitignored), named
 `Riverdance.mis`/`.ter` (Raindance's Tribes 2 remake is named *Riverdance*;
 `--name raindance_t2` at the convert step below).
 
-**Route B -- the Mega-hosted pack** the developer pointed at: fetch the
-`.mis`/`.ter` pair the same way as Route A once extracted (a `mega`-capable
-tool is needed to pull the file first: `megatools`, `megadl`, or
-`pip install mega.py`; none is present in this coding sandbox and its network
-egress does not reach `mega.nz`/`mega.co.nz`'s content hosts by policy, only
-`g.api.mega.co.nz` answered -- see the Status note). Whichever machine
-fetches it, inspect the pack's contents before assuming it matches Route A's
-`.mis`/`.ter` pair -- it may instead be pre-rendered PNG/RAW heightmaps at
-some resolution, which `ter_to_source.py`'s current input side (raw
-`.ter`/`.mis`) does not read; adapt the converter's *input* side if so (its
-output side -- the manifest shape -- is the fixed contract).
+**Route B -- the Mega-hosted pack** the developer pointed at: this turned out
+to be `Tribes 2 Heightmaps.zip`, 256x256 RGB PNGs per map with no `.mis` --
+see "The heightmap-only pack" above for the route actually used to convert
+the three classic maps from it, and `--heightmap-png`'s own contract. A
+`mega`-capable tool (`megatools`, `megadl`, `pip install mega.py`) is still
+needed to fetch it fresh; this coder worked from an already-fetched, already-
+extracted copy at `maps/classic_import/t2/` (`g.api.mega.co.nz` answers from
+this sandbox but the content hosts do not, and no `mega` client is
+installed, so a from-scratch Route B fetch was not exercised here).
 
-Once the six files (or whichever subset Route A/B produced) sit in
-`maps/classic_import/`:
+Once the six `.mis`/`.ter` files (Route A) sit in `maps/classic_import/`:
 
 ```sh
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/Katabatic.mis \
@@ -95,21 +152,31 @@ python3 maps/tools/ter_to_source.py --mis maps/classic_import/Riverdance.mis \
 
 Each `--out` directory also needs its skybox JPG + `LICENSE.txt` (Poly Haven,
 CC0) beside it, per the Skybox section below, before `bazel build //maps:all`
-can bake the three `.fpsmap`s (the `maps/BUILD.bazel` genrules and
-`world/classic_maps_test.cc` fixture are PLAN-classic-maps.md Sequencing step
-5, not yet added -- see STATUS below).
+can bake the three `.fpsmap`s.
 
 ### Skybox assets (Poly Haven, CC0)
 
 Verified reachable from this sandbox 2026-09-04 (`api.polyhaven.com` and
-`dl.polyhaven.org` both answer): fetch a tonemapped equirect JPG, downscale
-to 2048x1024 so it stays well under 1.5 MB, and drop it beside its
-`LICENSE.txt` under `maps/<name>_source/skybox/`:
+`dl.polyhaven.org` both answer -- but see the `User-Agent` note below): fetch
+a tonemapped equirect JPG, downscale to 2048x1024 so it stays well under
+1.5 MB, and drop it beside its `LICENSE.txt` under `maps/<name>_source/skybox/`:
 
 ```sh
 python3 - <<'PY'
-import json, urllib.request
+import json, urllib.request, os
 from PIL import Image
+
+# Cloudflare (fronting api.polyhaven.com) 403s urllib's default User-Agent
+# ("Python-urllib/x.y"); any ordinary browser/curl-like one passes.
+HEADERS = {"User-Agent": "curl/8.5.0"}
+
+def fetch_json(url):
+    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS)))
+
+def fetch_bytes(url, path):
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req) as resp, open(path, "wb") as f:
+        f.write(resp.read())
 
 for asset_id, out_map in [
     ("snowy_park_01", "katabatic_t2"),
@@ -117,13 +184,12 @@ for asset_id, out_map in [
     ("goegap", "raindance_t2"),
     ("kloppenheim_06_puresky", "rolling_hills"),
 ]:
-    files = json.load(urllib.request.urlopen(f"https://api.polyhaven.com/files/{asset_id}"))
+    files = fetch_json(f"https://api.polyhaven.com/files/{asset_id}")
     url = files["tonemapped"]["url"]
-    raw_path = f"/tmp/{asset_id}.jpg"
-    urllib.request.urlretrieve(url, raw_path)
+    raw_path = f"/tmp/{asset_id}_raw.jpg"
+    fetch_bytes(url, raw_path)
     im = Image.open(raw_path).convert("RGB").resize((2048, 1024), Image.LANCZOS)
     out_dir = f"maps/{out_map}_source/skybox"
-    import os
     os.makedirs(out_dir, exist_ok=True)
     im.save(f"{out_dir}/{asset_id}.jpg", "JPEG", quality=90, optimize=True)
     with open(f"{out_dir}/LICENSE.txt", "w") as f:
@@ -141,23 +207,44 @@ plan's own placeholder suggestions (`kiara_1_dawn`,
 overcast/desert on Poly Haven today; a same-theme id was substituted per the
 plan's own instruction to do so.
 
-## Status (2026-09-04, this coder's run)
+## Status (2026-09-04, second coder run -- PLAN-classic-maps.md remaining path)
 
-The coder implementing PLAN-classic-maps.md could not write any file under
-`maps/<name>_source/` (an enforced ownership boundary for this role, not a
-plan restriction) -- so **no map source was produced or committed**: not the
-three `.mis`/`.ter` conversions, not the rolling_hills skybox asset, not the
-`maps/BUILD.bazel` genrules/filegroups for the three new maps (those would
-reference `<name>_source/` directories that do not exist and would break
-`bazel build //...`), not `world/classic_maps_test.cc` (its `data` dependency
-on the baked `.fpsmap`s cannot build without the source). Everything that
-does not require writing under `maps/<name>_source/` is done: the skybox
-engine feature (`world::Skybox`, `map_compile_lib::bakeSkybox`/parsing,
-`render::SkyboxRenderer`) and this converter + its test. See the hand-over in
-the coder's final report for the exact remaining commands.
+The developer relaxed the coder role's `maps/<name>_source/` write guard
+2026-09-04, and provided an already-fetched, already-extracted copy of the
+Mega heightmap pack at `maps/classic_import/t2/` (gitignored). This run:
+
+- Verified the pack's encoding against `Katabatic.png`, `DangerousCrossing.png`
+  and `Raindance.png` (R in 0-20, G the low byte, B == R on every pixel of all
+  three) and added the `--heightmap-png` input route (`read_heightmap_png`,
+  `choose_base_axis`, `stub_mission_from_heightmap`) -- see "The
+  heightmap-only pack" above.
+- Converted the three classic maps through it: `maps/katabatic_t2_source/`,
+  `maps/dangerous_crossing_t2_source/`, `maps/raindance_t2_source/` (a JSON
+  manifest + 16-bit PNG heightmap each).
+- Fetched and downscaled the four Poly Haven skybox JPGs (`snowy_park_01`,
+  `kloofendal_overcast_puresky`, `goegap`, `kloppenheim_06_puresky`; each with
+  its own `LICENSE.txt`) and added `rolling_hills_source/rolling_hills.json`'s
+  own `skybox` entry.
+- Added the three `maps/BUILD.bazel` genrule/filegroup pairs and
+  `world/classic_maps_test.cc` (`TEST_P` over the three fixtures, per the
+  plan's Test contract); `bazel build //maps:all` bakes all seven `.fpsmap`s
+  hermetically, `bazel test //...` and `scripts/dependency-graph.sh --check`
+  are green.
+- Fixed a pre-existing half-cell edge overhang in `build_manifest`'s
+  `crop_area` (it used `cols * CELL_M` for the crop's width/height, one cell
+  more than `map_compile_lib`'s own `width_m = (grid_width - 1) * cell_mm`
+  convention -- an (N-1)-cells-per-N-samples heightfield -- so every
+  converted map's spawn-zone strips reached slightly past the actual baked
+  map edge). Now `(cols - 1) * CELL_M`/`(rows - 1) * CELL_M`, matching
+  `crop_grid`'s own internal sample-position formula; affects both input
+  routes, not just `--heightmap-png`.
+
+Not done, and not verifiable without the viewer (see the coder's final
+report for the exact `scene_viewer` commands and the two orientation
+assumptions "The heightmap-only pack" flags above): playtest steps 1-6.
 
 Mega: `g.api.mega.co.nz` answers from this sandbox but the actual file-content
-hosts do not, and no `mega`-capable CLI/library is installed, so Route B was
-not attempted end to end here; Route A (the freeware installer) was not
-fetched either, since the resulting `.mis`/`.ter` files could not be placed
-anywhere committable regardless.
+hosts do not, and no `mega`-capable CLI/library is installed, so a from-
+scratch Route B fetch was not exercised here (this run worked from the
+already-extracted copy the developer provided); Route A (the freeware
+installer) was not fetched either -- the heightmap-only pack was sufficient.
