@@ -35,7 +35,6 @@ constexpr double k_chase_distance_max_mm = 20'000.0;     // 20 m (furthest dolly
 constexpr double k_chase_dolly_step = 1.15;              // per wheel notch (matches 2D zoom step)
 constexpr double k_chase_height_mm = 1'800.0;     // camera height above the ego's feet anchor
 constexpr double k_chase_look_height_mm = 900.0;  // look-at height above the ego's feet (mid-body)
-constexpr double k_chase_vertical_fov = 1.0;      // radians (~57 deg), matches the fly cam default
 constexpr double k_chase_near_mm = 100.0;         // 0.1 m
 constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m map through fog
 

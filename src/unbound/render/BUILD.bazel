@@ -552,6 +552,7 @@ cc_library(
         ":entity_effects",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":fov",
         ":gpu_context",
         ":heightfield_pick",
         ":hud",
