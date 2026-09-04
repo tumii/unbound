@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <random>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <unordered_set>
@@ -19,7 +20,8 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/view_state.hpp"  // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/view_state.hpp"    // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -338,18 +340,17 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
 
-// Builds a fresh spawn PlayerState for `loadout` at (x, y) mm: ground height
-// resolved from the map, flying-start height above it, full energy/armor, the
-// loadout's own suit/weapons copied in, current_slot set by
-// physics/loadout.hpp's defaultSpawnSlot -- the occupied non-melee slot
-// holding the LARGEST-category weapon (sidearm < small < medium < large;
-// ties go to the higher slot index), so a fresh spawn always draws its
-// biggest gun regardless of which slot it sits in -- and every slot
-// cooldown zeroed. Also copies loadout.grenade (the arm's modular grenade),
-// sets grenades_ready to grenadeCountForSuit(loadout.suit) (a full pouch),
-// and zeros grenade_reload_remaining_ns. Used by the local respawn flow
-// (main thread), the session threads' world composition, and the host's
-// server-side spawn factory.
+/// \brief Builds a fresh spawn `PlayerState` for `loadout` at (`spawn_x`, `spawn_y`) mm.
+/// \detail Ground height is resolved from `map`, the body starts `k_spawn_height_above_ground_mm`
+///   above it (a flying start), energy/armor start full for `loadout.suit`, and `loadout`'s own
+///   suit/weapons are copied in verbatim. `current_slot` is set by physics/loadout.hpp's
+///   `defaultSpawnSlot(loadout.weapons)` -- the occupied non-melee slot holding the
+///   LARGEST-category weapon (sidearm < small < medium < large; ties go to the higher slot index),
+///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every
+///   slot's cooldown starts at zero. Also copies `loadout.grenade` (the arm's modular grenade),
+///   sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and zeros
+///   `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
+///   threads' world composition, and the host's server-side spawn factory.
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout);
 
@@ -358,18 +359,24 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 // so every call site resolves before handing it a team id).
 [[nodiscard]] std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count);
 
-// `count` bot capsules, suits cycling light/medium/heavy past 3, on team
-// `team_id` (already resolved against the running mode's team_count by the
-// caller -- this function is dumb about modes). Each bot's placement is
-// chosen the same way a human's is: a random offset along `slice` (kept near
-// the action for a map with no zone this team may use) fed to
-// server/spawn_select.hpp's selectSpawn, which pulls it inside the team's
-// spawn zone (world/map_data.hpp's SpawnZone) when the map declares one, and
-// clears every earlier bot in this same call by
-// k_min_body_overlap_mm. Agent ids continue after the ego's (1..N).
+/// \brief `count` bot capsules on team `team_id`, suits cycling light/medium/heavy past 3.
+/// \pre `team_id` is already resolved against the running mode's `team_count` (`resolveBotTeam`) --
+///   this function is dumb about modes, and hands `team_id` straight to `selectSpawn` as-is
+///   (including 0, "teamless").
+/// \detail Each bot's placement is chosen the same way a human's is: a random offset along `slice`
+///   (kept near the action for a map with no zone this team may use) fed to
+///   server/spawn_select.hpp's `selectSpawn`, which pulls it inside the team's spawn zone
+///   (world/map_data.hpp's `SpawnZone`) when the map declares one. `initial_occupied` seeds
+///   `selectSpawn`'s own occupied-point list (e.g. the ego's current position/team, when it has a
+///   body -- see `makeWorld`) before any bot in this call is placed; every bot placed after it,
+///   whether against `initial_occupied` or an earlier bot in this same call, clears
+///   `k_min_body_overlap_mm` from a body sharing its own `team_id`, or `selectSpawn`'s larger
+///   `minEnemyClearanceMm()` from any other body -- including every occupied point at all when
+///   `team_id == 0` (teamless), since `selectSpawn` then treats every occupied point as an enemy,
+///   never a teammate. Agent ids continue after the ego's (1..N).
 [[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
-                                                 std::mt19937& rng, int count,
-                                                 std::uint8_t team_id);
+                                                 std::mt19937& rng, int count, std::uint8_t team_id,
+                                                 std::span<SpawnPoint const> initial_occupied = {});
 
 // Builds a fresh world: the ego first, then spawnBots' bots, all on one
 // shared slice. `bot_count`/`bot_team` are GameConfig::bots/bot_team, with
