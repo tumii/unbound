@@ -608,20 +608,16 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     }
 }
 
-// The melee swing (2D): the blade (physics/weapon_pose.hpp's meleeBladePose) drawn opaque in
-// weaponColor(k_melee) while the sweep is in progress, plus render/melee_trail.hpp's
-// buildMeleeTrail's slabs drawn in `effect_color` at each slab's own alpha -- the 2D counterpart
-// of entity_effects.cpp's addMeleeSwing, from state alone (so a joined client draws a remote
-// swing identically) via the same drawWeaponBoxRect projection drawWeaponBoxes uses.
+// The melee swing trail (2D): render/melee_trail.hpp's buildMeleeTrail's slabs drawn in
+// `effect_color` at each slab's own alpha -- the 2D counterpart of entity_effects.cpp's
+// addMeleeSwing, from state alone (so a joined client draws a remote swing identically) via the
+// same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
+// -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
+// the swing is below progress 1, so drawing it again here would submit it twice.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {
     std::optional<double> const progress = meleeSwingProgress(state);
     if (!progress.has_value()) return;
-
-    if (*progress < 1.0) {
-        drawWeaponBoxRect(renderer, camera, slice, meleeBladePose(state, *progress),
-                          weaponColor(WeaponType::k_melee));
-    }
 
     for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {
         SDL_FColor slab_color = effect_color;
