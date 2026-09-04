@@ -303,16 +303,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     float const row_h = rect.h / static_cast<float>(row_count);
     constexpr float k_bar_h = 12.0f;
 
-    // `key_hint` is the 1-based inventory slot number (-1 = no hint, the arm row): the actual key
-    // bound to a slot lives in GameConfig/app, which HudState (render:api) may not depend on, so
-    // `keys=1` shows the slot NUMBER rather than the bound key's name.
+    // `key_label` is the display name of the key that selects this row (empty = no label, either
+    // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
+    // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
-                              float fill_fraction, ImU32 bar_color, int key_hint) {
+                              float fill_fraction, ImU32 bar_color, std::string_view key_label) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
         char label[48];
-        if (e.keys && key_hint >= 0) {
-            std::snprintf(label, sizeof(label), "%d %.*s", key_hint, static_cast<int>(name.size()),
-                          name.data());
+        if (e.keys && !key_label.empty()) {
+            std::snprintf(label, sizeof(label), "%.*s %.*s", static_cast<int>(key_label.size()),
+                          key_label.data(), static_cast<int>(name.size()), name.data());
         } else {
             std::snprintf(label, sizeof(label), "%.*s", static_cast<int>(name.size()), name.data());
         }
@@ -340,8 +340,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // today's single armFillFraction bar (dead code today: ArmItem has only one value).
     auto const draw_grenade_row = [&](std::size_t row_index) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
-        std::string const name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) + " " +
-                                 capitalizedToken(grenadePayloadToken(snap.grenade.payload));
+        std::string const item_name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) +
+                                      " " +
+                                      capitalizedToken(grenadePayloadToken(snap.grenade.payload));
+        std::string const name = (e.keys && !hud_state.weapon_keys.arm.empty())
+                                     ? hud_state.weapon_keys.arm + " " + item_name
+                                     : item_name;
         ImVec2 const label_size = calcTextSizeAt(name.c_str(), 13.0f);
         addTextAt(draw_list, ImVec2(rect.x + rect.w - label_size.x, row_top),
                   IM_COL32(165, 165, 165, 255), name.c_str(), 13.0f);
@@ -378,6 +382,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
     };
 
+    // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
+    // OCCUPIED non-melee slot is what `bind_weapon_slot_r` selects (physics/loadout.hpp's
+    // `nthWeaponSlot`), so walking `occupied_slots` in the same ascending order and counting every
+    // non-melee entry reproduces the same ranking here.
+    std::uint8_t weapon_slot_rank = 0;
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
         WeaponType const weapon_type = snap.weapons[slot];
@@ -387,14 +396,20 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         float const reload_fraction =
             cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                          : 1.0f;
+        std::string_view key_label;
+        if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
+            key_label = hud_state.weapon_keys.melee;
+        } else if (++weapon_slot_rank <= hud_state.weapon_keys.slot.size()) {
+            key_label = hud_state.weapon_keys.slot[weapon_slot_rank - 1];
+        }
         draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
-                 imColorForWeapon(weapon_type), static_cast<int>(slot) + 1);
+                 imColorForWeapon(weapon_type), key_label);
     }
     if (snap.arm_item == ArmItem::k_grenade) {
         draw_grenade_row(occupied_count);
     } else {
         draw_row(occupied_count, armItemName(snap.arm_item), false, render::armFillFraction(snap),
-                 imColorForWeapon(WeaponType::k_arm_throw), -1);
+                 imColorForWeapon(WeaponType::k_arm_throw), hud_state.weapon_keys.arm);
     }
 }
 

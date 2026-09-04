@@ -25,6 +25,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
+        "//src/unbound/server:spawn_select",
         "//src/unbound/sync",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
@@ -50,6 +51,7 @@ cc_test(
         "//src/unbound/net:reliable_events",
         "//src/unbound/physics:sim",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:spawn_select",
         "//src/unbound/sync:serialization",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
@@ -222,6 +224,32 @@ cc_test(
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
+# the seam that lets the `weapons` HUD element show actual key names without render depending on
+# config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
+cc_library(
+    name = "hud_weapon_keys",
+    srcs = ["hud_weapon_keys.cpp"],
+    hdrs = ["hud_weapon_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+    ],
+)
+
+cc_test(
+    name = "hud_weapon_keys_test",
+    srcs = ["hud_weapon_keys_test.cc"],
+    deps = [
+        ":hud_weapon_keys",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -421,6 +449,7 @@ cc_binary(
         ":ego_context",
         ":fov_input",
         ":frame_scene",
+        ":hud_weapon_keys",
         ":loadout_config",
         ":loadout_screen",
         ":loadout_stats",

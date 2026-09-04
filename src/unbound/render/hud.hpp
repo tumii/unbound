@@ -36,7 +36,9 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap); `bar` reads
 ///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarLabel`) to pick and
 ///   render which of health/shield/energy/speed/arm it shows, `panel` fills `bg` and outlines in
-///   `color` when `border` > 0, `keymap` reads `hud_state.keys`. `minimap` draws
+///   `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
+///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
+///   render/view_state.hpp). `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
 ///   is set) per render/minimap_layout.hpp's fit, gated on `hud_state.world_hud &&
 ///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. Every

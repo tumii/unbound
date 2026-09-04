@@ -342,5 +342,102 @@ TEST(NthWeaponSlotTest, NPastTheFourNonMeleeSlotsIsNullopt) {
     EXPECT_EQ(nthWeaponSlot(weapons, 255), std::nullopt);
 }
 
+// --- defaultSpawnSlot ---
+
+// The plain ladder case: one occupied slot per category, no ties -- the
+// large-category weapon (the highest rank present) wins regardless of which
+// index it sits at.
+TEST(DefaultSpawnSlotTest, TheLargestOccupiedCategoryWinsAcrossTheFullLadder) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_large));
+}
+
+// Same ladder with the large slot empty -- medium (the new highest) wins.
+TEST(DefaultSpawnSlotTest, TheHighestOccupiedCategoryWinsWhenTheTopSlotIsEmpty) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_medium));
+}
+
+// Two occupied slots whose weapons share a catalogue category (both sidearm,
+// per weaponSpec) -- the tie resolves to the HIGHER slot index, per
+// defaultSpawnSlot's own doc comment.
+TEST(DefaultSpawnSlotTest, ATieBetweenEqualCategoriesResolvesToTheHigherSlotIndex) {
+    std::array<WeaponType, k_inventory_slot_count> weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_pistol, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_small))
+        << "sidearm (index 1) and small (index 2) tie on category -- small (the higher index) "
+           "must win";
+
+    // Moving the tie up the ladder (medium vs. large, both holding a
+    // medium-category weapon) keeps the same higher-index rule.
+    weapons = {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
+               WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_m};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_large));
+}
+
+// No non-melee slot occupied at all -- falls back to the melee slot, per the
+// documented `\pre`: every input (including this one) is answered.
+TEST(DefaultSpawnSlotTest, AllNonMeleeSlotsEmptyFallsBackToTheMeleeSlot) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_melee));
+}
+
+// Same fallback even when the melee slot itself is empty (an otherwise
+// ill-formed loadout validateLoadout would reject) -- defaultSpawnSlot never
+// validates, it only asks "is index 0 occupied", which it never does.
+TEST(DefaultSpawnSlotTest, FallsBackToTheMeleeSlotIndexEvenWhenMeleeItselfIsEmpty) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_none, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_melee));
+}
+
+// A one-occupied-non-melee-slot loadout: the melee slot is never picked over
+// it, however low the occupied weapon's own category ranks.
+TEST(DefaultSpawnSlotTest, MeleeIsNeverPickedWhileAnyNonMeleeSlotIsOccupied) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+}
+
+// weaponSpec files k_arm_throw under SlotCategory::k_melee (weapon_table.hpp's own comment: "every
+// suit already satisfies k_melee") -- the lowest rank on the ladder. So wherever it sits alongside
+// a genuine sidearm-or-above weapon, defaultSpawnSlot's own "own catalogue category ranks highest"
+// rule always prefers the real weapon, regardless of which of the two sits at the higher index.
+TEST(DefaultSpawnSlotTest, AnArmThrowEntryNeverOutranksAGenuineWeaponElsewhere) {
+    std::array<WeaponType, k_inventory_slot_count> weapons = {
+        WeaponType::k_melee, WeaponType::k_arm_throw, WeaponType::k_pistol, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_small))
+        << "arm_throw sits before the real weapon (lower index) -- the real one must still win";
+
+    weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_arm_throw,
+               WeaponType::k_none, WeaponType::k_none};
+    EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+        << "arm_throw sits after the real weapon (higher index) -- its melee-ranked category must "
+           "not let the tie rule hand it the win";
+}
+
+// defaultLoadout's own doc comment pins each suit's exact weapon list; this exercises
+// defaultSpawnSlot over all three, matching the largest-category weapon each one carries: light's
+// biggest is the small-category disc launcher, medium's is the medium-category disc launcher,
+// heavy's is the large-category mortar.
+TEST(DefaultSpawnSlotTest, EveryDefaultLoadoutResolvesToItsOwnLargestWeaponsSlot) {
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_light).weapons),
+              static_cast<std::uint8_t>(InventorySlot::k_small));
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_medium).weapons),
+              static_cast<std::uint8_t>(InventorySlot::k_medium));
+    EXPECT_EQ(defaultSpawnSlot(defaultLoadout(SuitType::k_heavy).weapons),
+              static_cast<std::uint8_t>(InventorySlot::k_large));
+}
+
 }  // namespace
 }  // namespace unbound
