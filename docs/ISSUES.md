@@ -537,17 +537,8 @@ follow-ups below remain.
   ~16 actions vs ~46 for a `sim_constants.hpp` edit. GUI affordance thresholds
   are no longer read as raw constants either — `isWalkableFace` /
   `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
-- **`//src/unbound/physics` back-compat alias** (→ `:sim`) can be dropped once
-  `bazel query 'rdeps(//..., //src/unbound/physics)'` shows no users, forcing
-  every consumer to name `:types` (data) or `:sim` (kernel) explicitly.
-  Optional; the alias is otherwise a harmless convenience.
-- **`physics_world.hpp` still includes `constants.hpp`** for the
-  `k_impact_bounce_fraction` default args on `resolveImpactVelocity`/
-  `resolveWallImpact`, so the sim-driver TUs (session/server/client/world_step)
-  still recompile on a tuning edit. Dropping it needs those to become overloads
-  (2-arg + 3-arg) with the default sourced in the `.cpp`. Small, deferred — the
-  dominant `state.hpp` fanout is already gone.
-
+- **`//src/unbound/physics` back-compat alias** — CLOSED 2026-09-04: the alias no longer exists and nothing names the bare target (checked by a coder 2026-09-04).
+- **`physics_world.hpp` still includes `constants.hpp`** — CLOSED 2026-09-04: already split into 2-/3-arg overloads with the default sourced in `physics_world.cpp`; the header excludes `constants.hpp` and says so (checked 2026-09-04).
 - **`spawn_select`'s ring search banks clearance off the slice a CLAMPED
   session throws away** (found by the weapons-balance coder 2026-09-03). The
   search (`server/spawn_select.cpp`) is a full-2D ring walk; the server's
