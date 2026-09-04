@@ -625,13 +625,7 @@ follow-ups below remain.
   multiple weapons of the same size, take the one in the slot with the
   highest number"). `makeSpawnState` equips the sidearm today. Coder live
   2026-09-04.
-- **Explosion drawn off-centre from where the disc was heading** (developer
-  playtest 2026-09-04 with screenshots: the disc flies at the crosshair into
-  a slope, the blast sphere sits ~40 px up-left of it). Same root as the
-  tunnelling entry below: the ground hit keeps the end-of-tick x/y and only
-  clamps z, so on a slope the impact point is not the swept path's true
-  crossing. Coder live 2026-09-04 (back-project to the crossing, sweep
-  agents up to it).
+- **Explosion drawn off-centre from where the disc was heading** — CLOSED 2026-09-04 (`bb994a9`): `stepProjectile` bisects an airborne projectile's tick segment to the true ground/ceiling crossing (20 iterations, sub-mm, deterministic); a body already within `k_ground_epsilon_mm` keeps the old clamp so it still slides. `stepProjectile`'s omitted constraint now defaults to `freeHeading()` (production always passes the session's). PLAYTEST §AM 210.
 - **Heightmap pack decode was wrong — the T2 maps are terraced** — CLOSED 2026-09-04 (`bf3385e`): `read_heightmap_png` decodes `height = G ·
   HEIGHTMAP_PNG_METRES_PER_UNIT` (≈ 0.6587 m/unit, a seed that keeps the old
   range: 0–168 m; the pack's true scale would need the `.ter`), B == R kept
@@ -640,16 +634,7 @@ follow-ups below remain.
   samples and the flags sit at cross-axis 4000 mm in manifest space (4 m off
   the manifest origin, symmetric in the world). The three maps are
   regenerated at ×2 (509², 4 m). Viewer-compared: rolling hills, no risers.
-- **Fast projectiles can tunnel past an agent above a ground hit** (coder
-  observation 2026-09-04, pre-existing): `stepProjectile`'s ground clamp only
-  clips the end-of-tick `z` to `ground + radius` and does not back-project
-  x/y to the true crossing point, and `resolveProjectileCollisions` skips
-  the agent sweep once `should_despawn` is set by the ground hit — so a
-  chaingun round (~8.3 m per tick) fired steeply down from a raised muzzle can
-  pass an agent between spawn and the ground crossing. Easier to trigger now
-  that shots really aim through the crosshair. Two `game_server_test` duel
-  fixtures were retargeted from z = 1000 to 1500 mm to stay out of it. Fix:
-  sweep agents up to the ground-crossing point before despawning.
+- **Fast projectiles can tunnel past an agent above a ground hit** — CLOSED 2026-09-04 (`bb994a9`): `resolveProjectileCollisions` runs the direct-hit sweep over the corrected segment even on a despawn tick (only the proximity check is skipped); pinned by a chaingun-through-a-capsule test. Leftover: the two duel fixtures retargeted to z = 1500 mm were not moved back — try z = 1000 when next touched.
 - **Fired projectiles no longer hit the crosshair — CLOSED 2026-09-04
   (`031ab81`, HIGH)**: `spawnFiredProjectile`/`spawnThrownProjectile` launch
   along `normalize(aim_target − spawn_position)` (muzzle/throw origin) with a
