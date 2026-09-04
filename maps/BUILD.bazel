@@ -31,6 +31,33 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The three classic Tribes 2 terrain imports (PLAN-classic-maps.md), converted
+# by maps/tools/ter_to_source.py from the developer's heightmap pack -- see
+# maps/tools/README.md for provenance and the exact convert commands.
+genrule(
+    name = "katabatic_t2_fpsmap_gen",
+    srcs = glob(["katabatic_t2_source/**"]),
+    outs = ["katabatic_t2.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location katabatic_t2_source/katabatic_t2.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "dangerous_crossing_t2_fpsmap_gen",
+    srcs = glob(["dangerous_crossing_t2_source/**"]),
+    outs = ["dangerous_crossing_t2.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t2_source/dangerous_crossing_t2.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "raindance_t2_fpsmap_gen",
+    srcs = glob(["raindance_t2_source/**"]),
+    outs = ["raindance_t2.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t2_source/raindance_t2.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
 # as one vertical cavern side, a half-height divider, a converging rim, and one
 # spawn zone per duelist team -- every map feature exactly once. See
@@ -70,10 +97,31 @@ filegroup(
 )
 
 filegroup(
+    name = "katabatic_t2_fpsmap",
+    srcs = [":katabatic_t2.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "dangerous_crossing_t2_fpsmap",
+    srcs = [":dangerous_crossing_t2.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "raindance_t2_fpsmap",
+    srcs = [":raindance_t2.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
         ":cave.fpsmap",
         ":cave_stress.fpsmap",
+        ":dangerous_crossing_t2.fpsmap",
+        ":katabatic_t2.fpsmap",
+        ":raindance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":testbed.fpsmap",
     ],
