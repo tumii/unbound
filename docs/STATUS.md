@@ -212,8 +212,9 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
 - **Three classic maps** (`93f84c7`, PLAN-classic-maps done): `maps/katabatic_t2`,
   `maps/dangerous_crossing_t2`, `maps/raindance_t2` (`<name>_source/` =
   PNG16 + manifest + sky; since `af5cfd0` the heightmaps are Catmull-Rom
-  upsampled ×2 at bake-source time — 511² samples, 4 m cells — for real
-  curvature between the T2 samples; skies: Dangerous Crossing a Poly Haven
+  upsampled ×2 at bake-source time — 509² samples, 4 m cells — for real
+  curvature between the T2 samples (the pack's G channel is the height,
+  scale a documented seed, `bf3385e`); skies: Dangerous Crossing a Poly Haven
   photo (CC0), Katabatic/Raindance generated gradients from
   `maps/tools/gen_sky.py`) bake with the four
   existing maps; `rolling_hills` has a sky too. No `.mis` was available, so
