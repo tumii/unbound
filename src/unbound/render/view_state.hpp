@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <string>
 
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
@@ -111,6 +113,17 @@ struct HudState {
     ///   sets this false by default (true only under `--debug-panel`), since a scripted screenshot
     ///   has no interactive dev watching it.
     bool show_debug_panel = true;
+    /// \brief This frame's overview (physics/overview.hpp), built by the render loop from the same
+    ///   snapshot the rest of the HUD reads; nullptr = no minimap this frame. Non-owning, like
+    ///   `layout`.
+    OverviewFrame const* overview = nullptr;
+    /// \brief The map's once-per-map height shading (world/overview_terrain.hpp); nullptr draws the
+    ///   minimap without terrain. Non-owning.
+    OverviewTerrain const* overview_terrain = nullptr;
+    /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
+    ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
+    ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
+    bool world_hud = false;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

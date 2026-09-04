@@ -14,14 +14,18 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
 
@@ -518,12 +522,143 @@ void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& r
     arrow_for(debug.net_accel, IM_COL32(255, 255, 255, 255));
 }
 
+ImU32 colorU32FromSDL(SDL_FColor const& c, float alpha) {
+    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
+                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(alpha * 255.0f + 0.5f));
+}
+
+ImU32 terrainCellColorU32(std::uint8_t shade) {
+    float const t = static_cast<float>(shade) / 255.0f;
+    float const grey =
+        static_cast<float>(k_overview_shade_floor) + static_cast<float>(k_overview_shade_span) * t;
+    int const r = static_cast<int>(grey);
+    int const g = r;
+    int const b = static_cast<int>(grey * 0.9f);
+    return IM_COL32(r, g, b, 255);
+}
+
+void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
+                        OverviewTerrain const& terrain) {
+    double const cell_w = static_cast<double>(terrain.map_width_mm) / terrain.cols;
+    double const cell_h = static_cast<double>(terrain.map_depth_mm) / terrain.rows;
+    double const half_w = static_cast<double>(terrain.map_width_mm) / 2.0;
+    double const half_h = static_cast<double>(terrain.map_depth_mm) / 2.0;
+    for (std::uint32_t row = 0; row < terrain.rows; ++row) {
+        double const y0 = -half_h + static_cast<double>(row) * cell_h;
+        for (std::uint32_t col = 0; col < terrain.cols; ++col) {
+            double const x0 = -half_w + static_cast<double>(col) * cell_w;
+            render::OverviewScreenPoint const p0 = render::overviewToScreen(view, x0, y0);
+            render::OverviewScreenPoint const p1 =
+                render::overviewToScreen(view, x0 + cell_w, y0 + cell_h);
+            draw_list->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y),
+                                     terrainCellColorU32(terrain.at(col, row)));
+        }
+    }
+}
+
+void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
+                      OverviewAgent const& agent, float scale) {
+    render::OverviewScreenPoint const center =
+        render::overviewToScreen(view, agent.x_mm, agent.y_mm);
+    ImVec2 const c(center.x, center.y);
+    float const radius = render::overviewSuitRadiusPx(agent.suit, scale);
+    float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(agent.suit)];
+    int const grey = static_cast<int>(luma * 255.0f + 0.5f);
+    draw_list->AddCircleFilled(c, radius, IM_COL32(grey, grey, grey, 255));
+    TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
+    draw_list->AddCircle(
+        c, radius, colorU32FromSDL(SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f}, 1.0f), 0,
+        render::k_overview_team_ring_px * scale);
+    if (agent.is_viewer) {
+        draw_list->AddCircle(c, radius + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
+                             render::k_overview_viewer_ring_px * scale);
+        if (agent.heading_milli_x != 0 || agent.heading_milli_y != 0) {
+            float const dx = static_cast<float>(agent.heading_milli_x) / 1000.0f;
+            float const dy = static_cast<float>(agent.heading_milli_y) / 1000.0f;
+            float const len = render::k_overview_heading_tick_factor * radius;
+            draw_list->AddLine(c, ImVec2(c.x + dx * len, c.y + dy * len),
+                               IM_COL32(255, 255, 255, 255), 1.5f * scale);
+        }
+    }
+}
+
+void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
+                        render::HudElement const& e) {
+    if (!hud_state.world_hud || hud_state.overview == nullptr) return;
+    OverviewFrame const& frame = *hud_state.overview;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    draw_list->PushClipRect(box_min, box_max, true);
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+
+    OverviewAgent const* viewer = nullptr;
+    for (OverviewAgent const& agent : frame.agents) {
+        if (agent.is_viewer) {
+            viewer = &agent;
+            break;
+        }
+    }
+    double const center_x_mm = viewer != nullptr ? static_cast<double>(viewer->x_mm) : 0.0;
+    double const center_y_mm = viewer != nullptr ? static_cast<double>(viewer->y_mm) : 0.0;
+    render::OverviewView const view = render::fitOverviewView(
+        rect, frame.map_width_mm, frame.map_depth_mm, e.range_m, center_x_mm, center_y_mm);
+    float const scale = render::overviewSymbolScale(view);
+
+    if (e.terrain && hud_state.overview_terrain != nullptr) {
+        drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain);
+    }
+
+    render::OverviewScreenPoint const map_min =
+        render::overviewToScreen(view, -frame.map_width_mm / 2.0, -frame.map_depth_mm / 2.0);
+    render::OverviewScreenPoint const map_max =
+        render::overviewToScreen(view, frame.map_width_mm / 2.0, frame.map_depth_mm / 2.0);
+    draw_list->AddRect(ImVec2(map_min.x, map_min.y), ImVec2(map_max.x, map_max.y),
+                       colorU32(e.color), 0.0f, 0, 1.0f);
+
+    if (e.shots) {
+        for (OverviewBlast const& blast : frame.blasts) {
+            std::int64_t const age_ns = std::max<std::int64_t>(blast.age_ns, 0);
+            if (age_ns >= k_explosion_visual_lifetime_ns) continue;
+            float const alpha = 1.0f - static_cast<float>(age_ns) /
+                                           static_cast<float>(k_explosion_visual_lifetime_ns);
+            render::OverviewScreenPoint const p =
+                render::overviewToScreen(view, blast.x_mm, blast.y_mm);
+            float const radius_px =
+                std::max(static_cast<float>(blast.radius_mm * view.pixels_per_mm),
+                         render::k_overview_blast_min_radius_px * scale);
+            draw_list->AddCircle(ImVec2(p.x, p.y), radius_px,
+                                 IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.0f + 0.5f)));
+        }
+
+        for (OverviewShot const& shot : frame.shots) {
+            SDL_FColor const color = colorForProjectileKind(shot.kind);
+            render::OverviewScreenPoint const p =
+                render::overviewToScreen(view, shot.x_mm, shot.y_mm);
+            draw_list->AddCircleFilled(ImVec2(p.x, p.y), render::k_overview_shot_radius_px * scale,
+                                       colorU32FromSDL(color, color.a));
+        }
+    }
+
+    for (OverviewAgent const& agent : frame.agents) {
+        if (agent.is_viewer) continue;
+        drawMinimapAgent(draw_list, view, agent, scale);
+    }
+    if (viewer != nullptr) drawMinimapAgent(draw_list, view, *viewer, scale);
+
+    draw_list->PopClipRect();
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, colorU32(e.color), 0.0f, 0, e.border_px);
+    }
+}
+
 /// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud,
 ///   filled by each backend's drawFrame from its FrameScene) allow `type` to draw at all this
 ///   frame.
-/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; every other type
-///   (panel/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before
-///   asking.
+/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; minimap needs world_hud
+///   (wider than gameplay_hud -- a free-flying spectator has no body yet watches the world);
+///   every other type (panel/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips
+///   chat before asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType type) {
     switch (type) {
         case render::HudElementType::k_fps:
@@ -534,6 +669,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType typ
         case render::HudElementType::k_circle:
         case render::HudElementType::k_keymap:
             return hud_state.aim_hud;
+        case render::HudElementType::k_minimap:
+            return hud_state.world_hud;
         default:
             return hud_state.gameplay_hud;
     }
@@ -582,6 +719,9 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
             case render::HudElementType::k_keymap:
                 drawKeymapElement(rect, element, hud_state.keys);
+                break;
+            case render::HudElementType::k_minimap:
+                drawMinimapElement(hud_state, rect, element);
                 break;
             case render::HudElementType::k_chat:
                 break;

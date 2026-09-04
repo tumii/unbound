@@ -126,15 +126,18 @@ class Renderer2d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
-        // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): gameplay_hud
-        // is the condition status bars/weapons/the speed bar used to draw under here before they
-        // became layout elements; aim_hud needs the ego's own body (a spectator following a
-        // player gets no crosshair) and nothing more, because the 2D side view has no mouselook
-        // view mode, free-fly or spawn-preview camera to narrow it by (renderer3d_impl.cpp does).
-        // `hud` is `const&`, so a local copy carries them in.
+        // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
+        // gameplay_hud is the condition status bars/weapons/the speed bar used to draw under here
+        // before they became layout elements; aim_hud needs the ego's own body (a spectator
+        // following a player gets no crosshair) and nothing more, because the 2D side view has no
+        // mouselook view mode, free-fly or spawn-preview camera to narrow it by
+        // (renderer3d_impl.cpp does); world_hud is the minimap's own gate, wider than gameplay_hud
+        // (a free-flying spectator has no body yet still watches the world). `hud` is `const&`, so
+        // a local copy carries them in.
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = playing && s.ego_has_body;
+        hud_for_layout.world_hud = playing;
         drawHudLayout(hud_for_layout, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);

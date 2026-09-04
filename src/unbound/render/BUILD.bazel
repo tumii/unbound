@@ -22,8 +22,10 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/core",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//src/unbound/world:overview_terrain",
     ],
 )
 
@@ -463,10 +465,14 @@ cc_library(
         ":api",
         ":hud_bar_values",
         ":hud_layout",
+        ":minimap_layout",
         ":shield_regen",
         ":view_tuning",
         ":visuals",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:team_palette",
         "@imgui",
     ],
 )
