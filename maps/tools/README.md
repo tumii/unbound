@@ -227,7 +227,7 @@ the worktree at `maps/classic_import/ta/outs.zip`.
 unzip -o maps/classic_import/ta/outs.zip -d maps/classic_import/ta
 
 I=maps/classic_import
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 585 529 \
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 529 585 \
     --cell-m 4 --height-range-m 50 275 --name katabatic_ta \
     --skybox skybox/katabatic_ta_sky.png --out maps/katabatic_ta_source
 
@@ -252,16 +252,48 @@ bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/
 ```
 
 Every `.r16` (except KATA) is 526,338 bytes = 513x513 little-endian u16;
-`KATA_height585_529.r16` is 618,930 bytes = 585x529 -- both verified
-2026-09-05 against the plan's own table. `--r16` always builds a stub
+`KATA_height585_529.r16` is 618,930 bytes = 529 x 585 x 2 -- verified
+2026-09-05 against the plan's own table (which read the file name as width
+585, height 529; see the fix below). `--r16` always builds a stub
 mission (route D never reads a `.mis`), so its self-check always passes
 trivially (it re-derives its own flag z from the cropped grid); no
 `--flag-tolerance-m` or `--flip-rows` decision applies here, unlike routes A
 and C above. Every flag-to-flag distance lands inside the CSV-derived
-[400, 2100] m band the test contract checks (1804 m for
-`katabatic_ta`'s 585-column grid, 1748 m for the four 513-sample grids),
-and every manifest carries 2 structures (the pedestals only -- no `.mis`
-means no interiors). `--height-range-m` per map (T1/T2-homonym maps reuse
+[400, 2100] m band the test contract checks (1804 m for `katabatic_ta`,
+1748 m for the four 513-sample grids), and every manifest carries 2
+structures (the pedestals only -- no `.mis` means no interiors).
+
+**2026-09-05 fix: `katabatic_ta`'s width/height were swapped.** A developer
+screenshot from the origin showed the agent standing in a narrow slot
+between near-vertical walls hundreds of metres tall. `KATA_height585_529.r16`
+has no embedded metadata (a bare `.r16`, no header, no sidecar file --
+`outs.zip` carries no scale hint for any `.r16`); the file name's own
+`585_529` was read as `--r16-size 585 529` (width 585, height 529), matching
+the plan's own Design-table assumption. That reading decodes SMOOTHLY along
+rows (single-4m-cell steps average ~49 raw units, ~2.4 m) but WILDLY along
+columns (average ~990 raw units, ~49 m PER 4 M CELL -- a near-vertical wall
+every step, exactly the reported symptom); reading it the other way,
+`--r16-size 529 585` (width 529, height 585 -- the file name is literally
+"height585_529", i.e. 585 ROWS by 529 columns, not 585 columns), is smooth
+on BOTH axes (mean single-cell step ~1.5-1.7 m, comparable to the other four
+maps' 0.6-1.5 m). This was a pure row/col transposition, not a byte-order or
+sign bug: LE decodes smoothly and BE decodes as pure noise on every one of
+the five `.r16` files (verified, not just the plan's own single-row check
+of `rain.r16`), and every file's byte count already matched a header-less
+raw grid exactly, so neither of the sandbox's other two hypotheses applied
+here. `--height-range-m 50 275` (T2 Katabatic's own measured relief, the
+existing "same relief as the original" engineering choice) is unchanged --
+the bug was purely which axis was 529 long and which was 585, not the
+absolute scale; post-fix `dangerous_crossing_ta`/`raindance_ta` (513x513,
+so no axis to transpose) were re-checked the same way (row/col step
+statistics under both LE and BE, all five files) and found unremarkable --
+`dangerous_crossing_ta`'s own mean step (~1.4-1.5 m/cell) is close to
+katabatic_ta's post-fix figure and is Dangerous Crossing's own intended
+chasm terrain (PLAYTEST step 4 already anticipates "DX's chasm becomes a
+cliff you cannot jet out of" as an over-correction risk, not a bug); neither
+needed a command change.
+
+`--height-range-m` per map (T1/T2-homonym maps reuse
 that map's own `.ter`-measured min/max from the table in
 PLAN-classic-maps-t1-ta.md's Design; Arx Novena and Drydock have no
 original, so 40-160 m/40-200 m are engineering-judgement relief seeds, not
@@ -455,3 +487,19 @@ Not done, not verifiable without the viewer or a human playtest (see the
 coder's final report for the exact `scene_viewer` commands): PLAYTEST steps
 1-7 (base-block placement/orientation, T1/T:A terrain orientation, relief
 scale, travel time, skies, 2D mode).
+
+## Status (2026-09-05, fifth coder run -- fix round 1: katabatic_ta row/col swap)
+
+Developer screenshots of all eleven maps: the six T2/T1 maps and
+`arx_novena_ta`/`drydock_ta` read correctly; `katabatic_ta` put the agent in
+a narrow slot between near-vertical walls hundreds of metres tall, both
+grounded and airborne. Root cause and fix: see "Obtaining the Tribes: Ascend
+classic maps' source files" above's "2026-09-05 fix" paragraph --
+`KATA_height585_529.r16`'s width/height were transposed
+(`--r16-size 585 529` instead of the correct `529 585`); every other T:A
+`.r16` is square (513x513), so no transposition is possible there and none
+was needed. `katabatic_ta` regenerated with the corrected `--r16-size`;
+`bazel build //maps:all`, `bazel test //...` (118) and
+`scripts/dependency-graph.sh --check` stay green; its flag-to-flag distance
+(1804 m) and structure count (2) are unchanged (the fix is a pure
+orientation correction, not a rescale).
