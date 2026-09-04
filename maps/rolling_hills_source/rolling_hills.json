@@ -8,6 +8,11 @@
     }
   ],
   "name": "rolling_hills",
+  "skybox": {
+    "equirect": "skybox/kloppenheim_06_puresky.jpg",
+    "face_size": 512,
+    "yaw_deg": 0.0
+  },
   "structures": [
     {
       "center_mm": [
