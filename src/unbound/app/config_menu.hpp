@@ -21,8 +21,7 @@
 // -- input, player identity and master_volume_percent re-apply live).
 namespace unbound::app {
 
-// The ImGui widget a FieldSpec alternative renders as. A pure function of the
-// variant's alternative, so the mapping is unit-testable without ImGui.
+/// \brief The ImGui widget a FieldSpec alternative renders as.
 enum class ConfigWidgetKind {
     k_slider_int,
     k_checkbox,
@@ -33,27 +32,27 @@ enum class ConfigWidgetKind {
     k_keybind_capture,
 };
 
+/// \brief The ImGui widget a FieldSpec alternative renders as.
 [[nodiscard]] ConfigWidgetKind widgetKindForField(FieldSpec const& spec);
 
-// Whether an edit to this field takes effect in the running session/sound
-// thread with no restart. The whole `input` and `player` domains apply live
-// (bindings re-resolve; mouse sensitivity and identity are read where used at
-// the moment they are used); within the otherwise restart-only `graphics`
-// domain, `master_volume_percent` and the five `fov_*` fields are also live
-// (main.cpp republishes master_volume_percent to the sound thread's
-// SnapshotBuffer<float> on change; `fov_*` is read off `config` each frame at
-// the view site, app/fov_input.hpp) -- window size, render backend and
-// view_mode still need a relaunch. Within `server`,
-// `respawn_delay_s` is live for local play/hosting (read at confirm time,
-// same as before its move); a joined CLIENT always uses the host's announced
-// value regardless of a local edit. Pure; drawConfigMenu uses this to
-// annotate individual field rows.
+/// \brief Whether an edit to this field takes effect in the running session/sound thread
+///   with no restart.
+/// \detail The whole `input` and `player` domains apply live (bindings re-resolve; mouse
+///   sensitivity and identity are read where used at the moment they are used); within the
+///   otherwise restart-only `graphics` domain, `master_volume_percent` and the five `fov_*`
+///   fields are also live (main.cpp republishes master_volume_percent to the sound thread's
+///   SnapshotBuffer<float> on change; `fov_*` is read off `config` each frame at the view
+///   site, app/fov_input.hpp) -- window size, render backend and view_mode still need a
+///   relaunch. Within `server`, `respawn_delay_s` is live for local play/hosting (read at
+///   confirm time, same as before its move); a joined CLIENT always uses the host's
+///   announced value regardless of a local edit. Pure; drawConfigMenu uses this to annotate
+///   individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
-// What name a domain's "save as" click actually saves under: the typed
-// save-as text verbatim, or -- when it's empty -- the domain's currently
-// active/selected config name, so re-saving over the loaded config needs no
-// retyping. Pure; drawDomainBar uses this for the real widget.
+/// \brief What name a domain's "save as" click actually saves under: the typed save-as
+///   text verbatim, or -- when it's empty -- the domain's currently active/selected config
+///   name, so re-saving over the loaded config needs no retyping.
+/// \detail Pure; drawDomainBar uses this for the real widget.
 [[nodiscard]] std::string resolveSaveAsName(std::string_view save_as_text,
                                             std::string_view active_name);
 
@@ -71,8 +70,8 @@ struct ConfigMenuState {
     std::optional<std::pair<std::string, int>> capturing;
 };
 
-// Opens the menu: seeds active_selection/discovered_names from `config_dir`.
-// Call once on the toggle-open edge, not every frame.
+/// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
+/// \pre Call once on the toggle-open edge, not every frame.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
