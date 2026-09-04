@@ -126,6 +126,32 @@ TEST(UpdateThirdPersonCameraTest, NegativePositionPitchRaisesTheCameraAboveTheTa
     EXPECT_DOUBLE_EQ(raised_camera.pitch, view_pitch);
 }
 
+// PLAN-add-fov: projection (including FOV) is the renderer's own
+// responsibility, not this module's -- each update*Camera function must leave
+// vertical_fov exactly as it found it.
+TEST(UpdateChaseCameraTest, LeavesVerticalFovUntouched) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Camera3D camera;
+    camera.vertical_fov = 0.123;
+    updateChaseCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, Slice{}, 3000.0, map);
+    EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
+}
+
+TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Camera3D camera;
+    camera.vertical_fov = 0.123;
+    updateThirdPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 0.4, 0.1, 0.0, 4000.0, map);
+    EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
+}
+
+TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
+    render3d::Camera3D camera;
+    camera.vertical_fov = 0.123;
+    updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 1700.0, 0.2, -0.1);
+    EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
+}
+
 TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReservedStrip) {
     // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip
     // (ISSUES.md, ship-gating playtest 2026-08-09): the map-select camera must

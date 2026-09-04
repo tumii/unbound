@@ -37,6 +37,11 @@ struct FrameSceneInput {
     bool allow_camera_input = true;
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;
+    /// Horizontal FOV target in degrees and its glide time in milliseconds -- see
+    /// `FrameScene::fov_target_deg` / `FrameScene::fov_transition_ms`; the defaults (90 / 0)
+    /// are what a caller with no FOV state of its own (tools/scene_viewer) leaves in place.
+    double fov_target_deg = 90.0;
+    double fov_transition_ms = 0.0;
     /// nullopt keeps the third-person camera following `look_heading_yaw` (ordinary game
     /// behaviour); set to make it orbit at a different yaw than the ego's own aim direction --
     /// see `FrameScene::third_person_camera_yaw`.

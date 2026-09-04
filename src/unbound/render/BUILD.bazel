@@ -552,6 +552,7 @@ cc_library(
         ":entity_effects",
         ":entity_renderer",
         ":entity_visual_tuning",
+        ":fov",
         ":gpu_context",
         ":heightfield_pick",
         ":hud",
@@ -766,6 +767,27 @@ cc_test(
     srcs = ["camera3d_test.cc"],
     deps = [
         ":camera3d",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure field-of-view math (PLAN-add-fov): range normalisation, key/wheel command application, the
+# render-side glide toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-
+# library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded
+# into :view_tuning (that's plain data) or :common (the 2D backend never reads it).
+cc_library(
+    name = "fov",
+    srcs = ["fov.cpp"],
+    hdrs = ["fov.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "fov_test",
+    srcs = ["fov_test.cc"],
+    deps = [
+        ":fov",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

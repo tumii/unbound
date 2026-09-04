@@ -64,6 +64,7 @@ render:backend_3d -> render:camera3d
 render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
+render:backend_3d -> render:fov
 render:backend_3d -> render:gpu_context
 render:backend_3d -> render:heightfield_pick
 render:backend_3d -> render:hud

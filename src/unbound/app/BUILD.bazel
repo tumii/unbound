@@ -107,6 +107,33 @@ cc_test(
     ],
 )
 
+# FOV action-level -> render/fov.hpp FovCommands edge detection (PLAN-add-fov): the same
+# header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
+# render backend.
+cc_library(
+    name = "fov_input",
+    hdrs = ["fov_input.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:fov",
+    ],
+)
+
+cc_test(
+    name = "fov_input_test",
+    srcs = ["fov_input_test.cc"],
+    deps = [
+        ":fov_input",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: pure
 # data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
 # hoc condition list. Renderer-free, unit-tested.
@@ -390,6 +417,7 @@ cc_binary(
         ":binding_resolve",
         ":config_menu",
         ":ego_context",
+        ":fov_input",
         ":frame_scene",
         ":loadout_config",
         ":loadout_screen",
@@ -410,6 +438,7 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
+        "//src/unbound/render:fov",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",

@@ -82,6 +82,27 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_FALSE(scene.third_person_camera_pitch.has_value());
 }
 
+// PLAN-add-fov: fov_target_deg/fov_transition_ms are copied straight through
+// like the other camera fields; a caller that never sets them (their own
+// defaults) gets the FrameScene defaults 90 / 0.
+TEST(BuildFrameSceneTest, FovTargetAndTransitionAreCopiedThrough) {
+    FrameSceneInput input;
+    input.fov_target_deg = 45.0;
+    input.fov_transition_ms = 250.0;
+
+    FrameScene const scene = buildFrameScene(input);
+
+    EXPECT_DOUBLE_EQ(scene.fov_target_deg, 45.0);
+    EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 250.0);
+}
+
+TEST(BuildFrameSceneTest, FovFieldsDefaultToNinetyDegreesAndAnInstantSnap) {
+    FrameScene const scene = buildFrameScene(FrameSceneInput{});
+
+    EXPECT_DOUBLE_EQ(scene.fov_target_deg, 90.0);
+    EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 0.0);
+}
+
 // A set third_person_camera_yaw/pitch passes through unchanged -- the
 // scene_viewer --camera side/back/top case that orbits the camera at a yaw
 // independent of the ego's own aim direction.

@@ -21,7 +21,8 @@ namespace unbound::render {
 ///   `map` resolves a spring arm (render/camera_arm.hpp) that shortens the offset toward the ego
 ///   when solid volume (terrain, a slab, a cave wall) blocks the line of sight -- see
 ///   view_tuning.hpp's `k_camera_arm_*` constants and ISSUES.md "Third-person / chase camera clips
-///   through terrain".
+///   through terrain". Leaves `camera->vertical_fov` untouched -- projection (including FOV) is
+///   the renderer's own responsibility (render/renderer3d_impl.cpp), placement is this function's.
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
                        unbound::Slice const& slice, double dolly_distance_mm,
                        unbound::GameMap const& map);
@@ -34,7 +35,8 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
 ///   reproduces the ordinary horizontal-only offset every gameplay caller uses (looking up/down
 ///   tilts the camera in place rather than flying it up), while a caller building a dedicated
 ///   overhead vantage (e.g. `tools/scene_viewer`'s `--camera top`) can pass a steep negative value
-///   to lift the arm itself above tall geometry a purely horizontal offset could clip into.
+///   to lift the arm itself above tall geometry a purely horizontal offset could clip into. Leaves
+///   `camera->vertical_fov` untouched, same as updateChaseCamera.
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
                              double view_pitch, double position_pitch_rad, double dolly_distance_mm,
@@ -42,6 +44,7 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 
 /// \brief Positions the first-person eye-height camera at the ego's feet plus `eye_height_mm`,
 ///   looking along the shared mouselook yaw/pitch. No dolly.
+/// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera.
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double eye_height_mm,
                              double heading_yaw, double view_pitch);
