@@ -109,21 +109,6 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
 ///   contact carries the body instead. Continuous and monotonic in `required_pull`. Pure.
 [[nodiscard]] Acceleration gripNormalLoad(Acceleration required_pull);
 
-/// \brief Whether `state`'s structure/wall attach latch, if any, is a face steep enough that the
-///   grip actually bears load right now -- `gripNormalLoad(...) > 0` for the same ride, evaluated
-///   at rest.
-/// \detail False when neither `structure_supported` nor `wall_supported` is set. Otherwise calls
-///   `gripNormalLoad(requiredAttachPull(state.velocity, state.attach_normal, state.attach_normal))`
-///   -- passing the same normal as both `from_normal` and `to_normal` makes `requiredAttachPull`'s
-///   curvature term vanish identically (the tangential component of `velocity` is, by construction,
-///   already orthogonal to `state.attach_normal`), leaving just gravity's component along the
-///   normal, independent of `state.velocity`. This is the same test step() applies before funding
-///   the grip brake mid-ride (see step()'s use of `gripNormalLoad`), so a face shallower than
-///   `k_attach_grip_taper` allows -- e.g. a sub-vertical roof or structure a body merely skis on --
-///   reads as unloaded even while the latch is set. Read-only query over already-computed state, no
-///   sim behaviour change. Pure.
-[[nodiscard]] bool attachGripLoaded(PlayerState const& state);
-
 /// \brief One tick of the grip contact's brake on an attached ride with no movement key held.
 /// \pre `outward_normal` is a unit vector; `normal_load >= 0` (the caller's already-funded
 /// `effective_load`, not the

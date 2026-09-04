@@ -240,14 +240,6 @@ Acceleration gripNormalLoad(Acceleration required_pull) {
     return k_attach_grip_preload * taper_fraction;
 }
 
-bool attachGripLoaded(PlayerState const& state) {
-    if (!state.structure_supported && !state.wall_supported) return false;
-    Vec3<Speed> const velocity{state.velocity};
-    Acceleration const required_pull =
-        requiredAttachPull(velocity, state.attach_normal, state.attach_normal);
-    return gripNormalLoad(required_pull) > 0.0 * (m / (s * s));
-}
-
 Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal,
                            Acceleration normal_load, Acceleration* exerted_out) {
     Speed const v_normal = dot(velocity, outward_normal);

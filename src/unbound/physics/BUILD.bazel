@@ -11,6 +11,7 @@ cc_library(
     name = "types",
     hdrs = [
         "arm_item.hpp",
+        "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
         "entity.hpp",
