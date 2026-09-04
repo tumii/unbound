@@ -55,41 +55,45 @@ void expectPermutation(int face_index,
     }
 }
 
-// Face order is Skybox's own: +X,-X,+Y,-Y,+Z,-Z (indices 0..5).
+// Face order is Skybox's own: +X,-X,+Y,-Y,+Z,-Z (indices 0..5). `map(r, c)`
+// is the SOURCE coordinate for a given DESTINATION (r, c) -- the inverse of
+// skybox_renderer.hpp's documented (destination-from-source) permutation
+// table, e.g. +X's destination (N-1-col, row) inverts to source
+// (col, N-1-row) for a given destination (row, col).
 
-TEST(SkyboxRendererTest, PlusXIsTranspose) {
+TEST(SkyboxRendererTest, PlusXIsA90DegreeRotation) {
     expectPermutation(0, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{c, r};
+        return std::pair<std::uint32_t, std::uint32_t>{c, k_n - 1 - r};
     });
 }
 
-TEST(SkyboxRendererTest, MinusXIsAntiTranspose) {
+TEST(SkyboxRendererTest, MinusXIsA90DegreeRotationTheOtherWay) {
     expectPermutation(1, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - c, k_n - 1 - r};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - c, r};
     });
 }
 
-TEST(SkyboxRendererTest, PlusYIsHorizontalMirror) {
+TEST(SkyboxRendererTest, PlusYIs180DegreeRotation) {
     expectPermutation(2, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{r, k_n - 1 - c};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, k_n - 1 - c};
     });
 }
 
-TEST(SkyboxRendererTest, MinusYIsVerticalMirror) {
+TEST(SkyboxRendererTest, MinusYIsIdentity) {
     expectPermutation(3, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, c};
+        return std::pair<std::uint32_t, std::uint32_t>{r, c};
     });
 }
 
-TEST(SkyboxRendererTest, PlusZIsVerticalMirror) {
+TEST(SkyboxRendererTest, PlusZIsIdentity) {
     expectPermutation(4, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, c};
+        return std::pair<std::uint32_t, std::uint32_t>{r, c};
     });
 }
 
-TEST(SkyboxRendererTest, MinusZIsHorizontalMirror) {
+TEST(SkyboxRendererTest, MinusZIs180DegreeRotation) {
     expectPermutation(5, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{r, k_n - 1 - c};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, k_n - 1 - c};
     });
 }
 
@@ -100,13 +104,18 @@ TEST(SkyboxRendererTest, OutputSizeMatchesInputForEveryFace) {
     }
 }
 
-// The header's own claim: "identity is never it" -- every face's permutation
-// actually moves at least one pixel (this buffer has no fixed points under
-// any of the six documented permutations at N = 4).
-TEST(SkyboxRendererTest, NoFacePermutationIsIdentity) {
+// The header's own claim: identity is never it on the +-X faces (indices 0,
+// 1, a 90-degree rotation each way); +-Y and +-Z (indices 2..5) alternate
+// 180-degree rotation and identity.
+TEST(SkyboxRendererTest, OnlyMinusYAndPlusZAreIdentity) {
     std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
     for (int face = 0; face < 6; ++face) {
-        EXPECT_NE(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
+        bool const expect_identity = face == 3 || face == 4;
+        if (expect_identity) {
+            EXPECT_EQ(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
+        } else {
+            EXPECT_NE(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
+        }
     }
 }
 

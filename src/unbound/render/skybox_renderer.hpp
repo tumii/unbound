@@ -21,12 +21,13 @@
 // on the +-Y/+-Z faces, an asymmetry baked into every cubemap implementation,
 // not a bug here). SkyboxRenderer's upload step (buildFaceUploadBuffer, pure
 // and gtest-able without a GPU device) re-indexes each face's pixels with a
-// small, exact, per-face 2D permutation (identity is never it: a transpose
-// for +-X, a mirror for +-Y/+-Z) so that a plain "position IS the sample
-// direction" vertex/fragment pair (shaders/skybox.vert, shaders/skybox.frag)
-// samples the hardware-native cube texture and reproduces bakeSkybox's
-// intended face content exactly. See skybox_renderer.cpp for the derivation
-// comment beside k_face_remap.
+// small, exact, per-face 2D permutation (identity is never it on the +-X
+// faces; +-Y and +-Z alternate identity/180-degree rotation) so that a plain
+// "position IS the sample direction" vertex/fragment pair (shaders/
+// skybox.vert, shaders/skybox.frag) samples the hardware-native cube
+// texture (the real Vulkan/SDL_GPU cube face-selection table, texel row 0 =
+// top) and reproduces bakeSkybox's intended face content exactly. See
+// skybox_renderer.cpp's buildFaceUploadBuffer for the derivation comment.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL and camera3d's plain-double math.
@@ -38,9 +39,9 @@ namespace unbound::render3d {
 /// \pre `src.size() == face_size * face_size * 4`; `face_index` is in [0, 6).
 /// \detail Pure. `face_index` follows the `Skybox` struct's own order (+X,-X,+Y,-Y,+Z,-Z). The
 ///   permutation per face (destination (row, col) as a function of the source (row, col), 0-based,
-///   N = face_size): +X transpose (col, row); -X anti-transpose (N-1-col, N-1-row); +Y horizontal
-///   mirror (row, N-1-col); -Y vertical mirror (N-1-row, col); +Z vertical mirror (N-1-row, col);
-///   -Z horizontal mirror (row, N-1-col).
+///   N = face_size): +X (N-1-col, row); -X (col, N-1-row); +Y 180-degree rotation
+///   (N-1-row, N-1-col); -Y identity (row, col); +Z identity (row, col); -Z 180-degree rotation
+///   (N-1-row, N-1-col).
 [[nodiscard]] std::vector<std::uint8_t> buildFaceUploadBuffer(std::vector<std::uint8_t> const& src,
                                                               std::uint32_t face_size,
                                                               int face_index);
