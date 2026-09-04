@@ -483,13 +483,7 @@ follow-ups below remain.
   layout elements (world-anchored or modal) and keep their old code paths.
   Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the
   `[[nodiscard]]` the old free operators had (reviewer nit).
-- **Shield-regen gate logic lives in three render files** (reviewer
-  2026-09-03): `render/hud.cpp` `shieldRegenActive`, `renderer.cpp`
-  `drawPlayer`, `suit_render.cpp` `shieldDrawBorder` all repeat
-  `!last_damage || timestamp - last_damage >= k_shield_regen_delay &&
-  shield < max`; one helper next to `shieldDrawBorder` would do. (The HUD
-  shield pulse landed 2026-09-03, PLAYTEST §W 119a; the developer's HUD editor
-  notes are `docs/backlog/improve-hud-editor.md`.)
+- **Shield-regen gate logic lives in three render files** — CLOSED 2026-09-04 (`273831a`): one `render:shield_regen` leaf, `shieldRegenerating(PlayerState const&)`, used by `hud.cpp`, `renderer.cpp`, `suit_render.cpp`; pinned in `shield_regen_test` (inclusive delay boundary). Placed as its own leaf on `physics:types` rather than in `suit_render` to avoid a new `hud`/`backend_2d` → `suit_render` edge; the reviewer notes it does mp-units arithmetic inside `render/` — a pre-existing pattern the leaf now contains.
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
   whatever's there (see `ensureConfigDir`). Before shipping, a first run with
@@ -1041,13 +1035,7 @@ follow-ups below remain.
   bug to fix in `.clang-tidy`; the guidance is: write `k_snake_case` names
   directly and never `kCamelCase`. Add that line to GUIDELINES when next
   edited (developer-owned wording).
-- **clang-tidy never lints imgui-touching translation units** (coder, 2026-09-04):
-  the pre-commit hook's clang-tidy fails with `'imgui.h' file not found` on
-  every file that transitively includes imgui (`render/hud_overlays_3d.cpp`,
-  `render/hud_common.cpp` seen), non-fatal because of the `|| true` in
-  `tools/format_and_tidy.sh`, so `--fix` is silently skipped for them.
-  Likely `tools/gen_compile_commands.py`'s `systemize_external_includes`
-  not matching imgui's Bazel repo path when rewriting to `-isystem`.
+- **clang-tidy never lints imgui-touching translation units** — CLOSED 2026-09-04 (`273831a`): not an include-rewrite bug — Bazel only symlinks an external repo into the execroot once an action using it has run, so `bazel aquery` alone leaves fetched-but-unbuilt repos (imgui in a fresh worktree) unresolvable; `tools/gen_compile_commands.py` now rewrites top-level `external/<repo>` flags to absolute `output_base` paths (`bazel-out/...` flags untouched).
 - **`docs/STATUS.md` is 1600 lines and grows with every landed item.** Every
   agent that opens it whole pays for all of it. Condense it per section into
   what explains the *current* shape (GUIDELINES "Living plans": no history, no
