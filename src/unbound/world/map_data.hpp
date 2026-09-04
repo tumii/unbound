@@ -132,10 +132,16 @@ GameMap loadMap(std::string const& path);
 /// \detail Used by map generation tools, not by the running game.
 void saveMap(GameMap const& map, std::string const& path);
 
-/// \brief Bilinear-samples layer 0's height and normal at world (x, y),
-/// given in millimeters.
+/// \brief Samples layer 0's height and normal at world (x, y), given in
+/// millimeters.
 /// \detail World (0, 0) is the map's horizontal center; out-of-range
-/// coordinates clamp to the map edge.
+/// coordinates clamp to the map edge. Within a cell, height and normal are
+/// linearly interpolated on Torque's two-triangle-per-square rule (world/
+/// terrain_square.hpp `terrainSquareSplit45`/`terrainSquareWeights`; see
+/// docs/ISSUES.md "Tribes 2 terrain is faceted"): the cell's least-deviation
+/// diagonal picks which of its two triangles (x, y) falls in, and the
+/// result is the linear blend of that triangle's three corners -- never a
+/// smooth bilinear blend of all four, and never a single flat cell height.
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 /// \brief Highest surface a spawn at world (x, y) should stand on: layer-0

@@ -729,6 +729,44 @@ TEST(VolumeSampleTerrain, ExactLatticePointAdjacentToNaNHoleIsNotContaminated) {
     EXPECT_FALSE(std::isfinite(s11.height_mm.numerical_value_in(mm)));
 }
 
+// The narrower NaN-hole edge case layerSurfaceAt's own Doxygen calls out: an
+// OFF-LATTICE interior point in the triangle that does not touch the NaN
+// corner must come back finite too -- not just the exact-lattice-point case
+// above. This is strictly narrower than the retired bilinear blend, where
+// ANY query anywhere in a cell touching a hole was NaN; the two-triangle
+// rule keeps half of such a cell (the triangle that excludes the hole
+// corner) finite even off-lattice.
+TEST(VolumeSampleTerrain, InteriorPointInTriangleAwayFromNaNHoleIsFiniteButTouchingItIsNaN) {
+    GameMap map;
+    map.cell_size_m = 2.0;
+    map.width_m = 2.0;  // 2x2 grid, 1 cell each way
+    map.depth_m = 2.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    // bl=1.5, br=2.5, tl=3.5, tr=NaN. dev45=|bl-tr|=NaN, dev135=|br-tl|=1.0:
+    // NaN comparisons are always false, so this square falls back to
+    // Split135 (terrain_square.hpp), whose two triangles are (br,bl,tl) and
+    // (br,tl,tr).
+    layer.heights_m = {1.5f, 2.5f, 3.5f, std::numeric_limits<float>::quiet_NaN()};
+    layer.normals_xyz_m.assign(4 * 3, 0.0f);
+    for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+
+    // xp=0.2, yp=0.3: 1-xp=0.8 > yp, so this lands in the (br,bl,tl)
+    // triangle -- the NaN tr corner has exactly zero weight here.
+    LayerSurface const away = layerSurfaceAt(map, 0, -600.0 * mm, -400.0 * mm);
+    ASSERT_TRUE(std::isfinite(away.height_mm.numerical_value_in(mm)));
+    EXPECT_NEAR(away.height_mm.numerical_value_in(mm), 2300.0, 1e-6);  // 0.2*2.5+0.5*1.5+0.3*3.5
+
+    // xp=0.7, yp=0.5: 1-xp=0.3 <= yp, so this lands in the (br,tl,tr)
+    // triangle -- the NaN tr corner now has a nonzero weight, so the result
+    // must genuinely be NaN, not masked.
+    LayerSurface const touching = layerSurfaceAt(map, 0, 400.0 * mm, 0.0 * mm);
+    EXPECT_FALSE(std::isfinite(touching.height_mm.numerical_value_in(mm)));
+}
+
 // ---------------------------------------------------------------------------
 // Curved-surface joins.
 // ---------------------------------------------------------------------------

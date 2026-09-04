@@ -8,6 +8,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "src/unbound/world/terrain_square.hpp"
 
 namespace unbound {
 namespace {
@@ -218,6 +219,99 @@ TEST(SpawnSurfaceHeightTest, ArcOuterRingTopAndAxialBounds) {
     MilliMeterF64 const terrain = sampleGround(map, 0.0 * mm, 6000.0 * mm).height_mm;
     EXPECT_DOUBLE_EQ(spawnSurfaceHeight(map, 0.0 * mm, 6000.0 * mm).numerical_value_in(mm),
                      terrain.numerical_value_in(mm));
+}
+
+// ---------------------------------------------------------------------------
+// sampleGround -- Torque's two-triangle-per-square interpolation rule
+// (docs/ISSUES.md "Tribes 2 terrain is faceted").
+// ---------------------------------------------------------------------------
+
+// On a planar height field (h = a + b*x_m + c*y_m over the whole grid), the
+// two-triangle rule must reproduce the plane exactly at off-lattice points --
+// both triangles of a planar square agree, so the diagonal choice cannot
+// matter here.
+TEST(SampleGroundTerrainSquare, PlanarHeightFieldMatchesThePlaneOffLattice) {
+    constexpr double k_a = 5.0, k_b = 0.3, k_c = -0.15;
+    constexpr std::uint32_t k_grid = 5;
+    constexpr double k_cell_m = 3.0;
+
+    GameMap map;
+    map.cell_size_m = k_cell_m;
+    map.width_m = (k_grid - 1) * k_cell_m;
+    map.depth_m = (k_grid - 1) * k_cell_m;
+
+    MapLayer layer;
+    layer.grid_width = k_grid;
+    layer.grid_height = k_grid;
+    layer.heights_m.resize(k_grid * k_grid);
+    layer.normals_xyz_m.assign(k_grid * k_grid * 3, 0.0f);
+    for (std::uint32_t iy = 0; iy < k_grid; ++iy) {
+        double const y_m = -map.depth_m / 2.0 + iy * k_cell_m;
+        for (std::uint32_t ix = 0; ix < k_grid; ++ix) {
+            double const x_m = -map.width_m / 2.0 + ix * k_cell_m;
+            std::size_t const idx = iy * k_grid + ix;
+            layer.heights_m[idx] = static_cast<float>(k_a + k_b * x_m + k_c * y_m);
+            layer.normals_xyz_m[idx * 3 + 2] = 1.0f;
+        }
+    }
+    map.layers.push_back(std::move(layer));
+
+    // A handful of off-lattice interior points, scattered across several
+    // cells (not just the one at the grid's centre).
+    for (auto const [x_m, y_m] : {std::pair{1.3, -2.7}, std::pair{-4.1, 0.6}, std::pair{5.9, 5.2},
+                                  std::pair{-0.4, -5.8}, std::pair{3.0, 3.0}}) {
+        double const expected_mm = (k_a + k_b * x_m + k_c * y_m) * 1000.0;
+        GroundSample const sample = sampleGround(map, x_m * 1000.0 * mm, y_m * 1000.0 * mm);
+        EXPECT_NEAR(sample.height_mm.numerical_value_in(mm), expected_mm, 1e-2)
+            << "x_m=" << x_m << " y_m=" << y_m;
+    }
+}
+
+// On a single saddle-shaped square (the same corner heights terrain_square_
+// test.cc exercises directly), a point on each side of the least-deviation
+// diagonal must match the ISSUES.md triangle formula for that side -- i.e.
+// sampleGround is really routing through terrainSquareWeights/Blend, not
+// some other interpolation.
+TEST(SampleGroundTerrainSquare, SaddlePointOnEachSideOfTheDiagonalMatchesTriangleFormula) {
+    constexpr double k_bl = 2.0, k_br = 10.0, k_tl = -5.0, k_tr = 2.5;
+    ASSERT_TRUE(terrainSquareSplit45(k_bl, k_br, k_tl, k_tr));  // fixture sanity: Split45
+
+    constexpr double k_cell_m = 4.0;
+    GameMap map;
+    map.cell_size_m = k_cell_m;
+    map.width_m = k_cell_m;
+    map.depth_m = k_cell_m;
+
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {static_cast<float>(k_bl), static_cast<float>(k_br), static_cast<float>(k_tl),
+                       static_cast<float>(k_tr)};
+    layer.normals_xyz_m.assign(4 * 3, 0.0f);
+    for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(layer));
+
+    double const half_mm = k_cell_m * 1000.0 / 2.0;
+    double const cell_mm = k_cell_m * 1000.0;
+
+    // xp=0.7, yp=0.2: in the BL,BR,TR triangle (xp > yp).
+    {
+        double const xp = 0.7, yp = 0.2;
+        double const x_mm = -half_mm + xp * cell_mm;
+        double const y_mm = -half_mm + yp * cell_mm;
+        double const expected_mm = 1000.0 * (k_bl + xp * (k_br - k_bl) + yp * (k_tr - k_br));
+        GroundSample const sample = sampleGround(map, x_mm * mm, y_mm * mm);
+        EXPECT_NEAR(sample.height_mm.numerical_value_in(mm), expected_mm, 1e-2);
+    }
+    // xp=0.2, yp=0.7: in the BL,TL,TR triangle (xp <= yp).
+    {
+        double const xp = 0.2, yp = 0.7;
+        double const x_mm = -half_mm + xp * cell_mm;
+        double const y_mm = -half_mm + yp * cell_mm;
+        double const expected_mm = 1000.0 * (k_bl + xp * (k_tr - k_tl) + yp * (k_tl - k_bl));
+        GroundSample const sample = sampleGround(map, x_mm * mm, y_mm * mm);
+        EXPECT_NEAR(sample.height_mm.numerical_value_in(mm), expected_mm, 1e-2);
+    }
 }
 
 }  // namespace
