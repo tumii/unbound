@@ -120,6 +120,9 @@ constexpr int k_ground_crossing_bisection_iterations = 20;
 /// \pre `seg_end`'s own column is expected to already penetrate that face (every call site has just
 ///   established this from its own classifyVolumeContact query); returns std::nullopt if it turns
 ///   out not to (defensive only) so the caller can fall back to the plain end-of-segment clamp.
+/// \pre `seg_start` does not penetrate the face: every call site only reaches this function once
+///   its own `was_grounded_at_start`/`was_at_ceiling_at_start` gate has ruled out a body that
+///   started within `k_ground_epsilon_mm` of it, which is what guarantees this.
 std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length> const& seg_start,
                                                  Vec3<Length> const& seg_end,
                                                  std::optional<FaceId> prev_face, Length radius,

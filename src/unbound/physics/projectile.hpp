@@ -448,7 +448,14 @@ struct ChassisProperties {
 ///   This is what lets resolveProjectileCollisions's own swept agent sweep, run against
 ///   `prev_position` -> this corrected `position`, catch an agent standing between the tick's start
 ///   and the true ground crossing instead of silently skipping past it (see ISSUES.md "Fast
-///   projectiles can tunnel past an agent above a ground hit").
+///   projectiles can tunnel past an agent above a ground hit"). A body already within
+///   `k_ground_epsilon_mm` of its bearing ground/ceiling at the START of this tick (a
+///   resting/sliding ball, re-clamped onto the same surface every tick) skips the bisection
+///   entirely and keeps the plain single-point z clamp instead: from a near-zero starting gap,
+///   gravity's one-tick nudge alone already reads as "penetrating" almost immediately, which would
+///   make the search report a crossing at essentially the tick's START rather than its end,
+///   freezing a sliding/rolling body's horizontal motion in place tick after tick instead of
+///   letting it advance.
 /// \detail For `kind == k_grenade`, `prev.chassis` (not `prev.kind`) picks the impact behaviour via
 ///   `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` follows the same
 ///   bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing chassis instead
