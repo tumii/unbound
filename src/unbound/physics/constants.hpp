@@ -217,17 +217,4 @@ inline constexpr NanosecondI64 k_arm_spinup_ns = 500'000'000 * ns;  // 0.5s
 ///   (PLAN-weapons-balance).
 inline constexpr NanosecondI64 k_grenade_reload_ns = 10'000'000'000 * ns;  // 10s
 
-/// \brief Extra clearance beyond the exact tangent point for any spawn position built from a
-///   surface-point cast (see `capsuleSurfacePointFromCenter` in collision.hpp). Without this, a
-///   mathematically exact (zero-gap) spawn position gets rounded to the nearest integer
-///   millimetre for storage, which can tip it into a sub-millimetre overlap depending on the
-///   firing angle -- and that overlap gets caught as a hit_t~=0 collision on the projectile's
-///   very first tick, snapping its position back near the spawn point instead of letting it
-///   travel. This is about the gap between two DIFFERENT entities' shapes at spawn time, not an
-///   intrinsic property of either one, so it lives here rather than as a TestBall/suit accessor.
-///   Unused today (PLAN-weapon-models-2 moved the arm's own spawn onto `weapon_pose.hpp`'s
-///   `throwOrigin`, an eye-frame offset rather than a surface cast); kept for the next
-///   surface-cast spawn that needs it.
-inline constexpr MilliMeterF64 k_projectile_spawn_clearance_mm = 20.0 * mm;
-
 }  // namespace unbound
