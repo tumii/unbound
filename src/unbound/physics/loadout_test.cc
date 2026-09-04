@@ -344,3 +344,5 @@ TEST(NthWeaponSlotTest, NPastTheFourNonMeleeSlotsIsNullopt) {
 
 }  // namespace
 }  // namespace unbound
+
+// clang-tidy k_k_ doubling repro probe (temporary, reverted after diagnosis).
