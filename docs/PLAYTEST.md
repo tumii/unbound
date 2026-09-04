@@ -776,6 +776,8 @@ file fails to load.
 
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
 first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
+Developer 2026-09-04: Katabatic/Raindance skies rejected (generated skies in
+flight); terrain faceted (ISSUES "Tribes 2 terrain is faceted"). Re-run after.
 Caveat: the terrain origin, which edge is team 1's, and whether the pack's
 PNG row 0 is south are heuristics (no `.mis`); step 182 is where that shows.
 
@@ -797,39 +799,19 @@ PNG row 0 is south are heuristics (no `.mis`); step 182 is where that shows.
     README if you like it.
 187. **Dangerous Crossing, Raindance.** Steps 181–183 on each.
 
-## AJ. Field of view (PLAN-add-fov, merged 2026-09-04 `0f4f888`, not yet playtested)
+## AJ. Field of view (PLAN-add-fov) — CONFIRMED 2026-09-04 ("Zooming (fov) works great"); 188–194 struck
 
 Setup: `render_mode = 3d`, `view_mode = first`, 1920×1080, a fresh
 `configs/default.*.cfg` (or a personal input file without `bind_weapon_next`/
 `prev` and without `fov_*` keys). Local play on rolling_hills. F8 done by the
 orchestrator (default viewer frame is 90° horizontal, no first-frame glide).
 
-188. **Default unchanged.** At rest the first-person view looks as before
-    (90° horizontal at 16:9 ≈ the old 88°). Wrong: visibly narrower or
-    fisheye. Over-corrected: nameplates or the attach indicator drift off
-    bodies.
-189. **Hold zoom.** Hold Mouse Middle: the view narrows to 45° in ~0.1 s and
-    stays; release: back in ~0.1 s to where it was. Hold Left Alt: 110°.
-    Both: rest. Wrong: a snap instead of a glide; release landing on 90 after
-    190 stepped the base elsewhere.
-190. **Wheel = FOV step in first person only.** Wheel up 3 notches: 90 → 75 in
-    three 5° steps; down 3: back to 90; nine up stop at 45. Z (third person):
-    the wheel dollies again and the FOV stays; X (side view): wheel dollies
-    the chase camera; 2D backend: pixel zoom. Wrong: weapons cycling on the
-    wheel (unless you bound it), or the FOV stepping in third person.
-191. **Live config.** Escape → graphics: the five `fov_*` rows read "(live)".
-    `fov_deg` 60 and close: the view is at 60. `fov_transition_ms` 1000: a
-    Mouse Middle hold takes a full second each way; 0: instant.
-192. **Set/reset keys.** Bind `bind_fov_min` = V, `bind_fov_max` = B,
-    `bind_fov_reset` = G: V → 45, B → 110, G → `fov_deg`; each glides.
-193. **Spectate + follow.** Die, F8, F7 onto a bot, Z into first-person
-    follow: wheel steps the FOV, Mouse Middle zooms; Z back to third-person
-    follow: the wheel dollies.
-194. **Fly camera.** F5 in play: the fly camera shows the same FOV; Mouse
-    Middle still zooms it; Left Shift boost keeps working.
 
 ## AK. Minimap and map overview (PLAN-add-minimap, merged 2026-09-04 `5ff0f5b`, not yet playtested; game-only — the viewer draws no HUD)
 
+Developer 2026-09-04: "seems to work fine, BUT hard to judge since the debug
+view renders over it"; spawn-screen symbols missing; browser watch untested;
+three defects filed in ISSUES and in flight — re-run 195–203 after they land.
 Settings: `./play` (local), map `rolling_hills_1600x1600`, default `hud`
 config (fresh checkout or delete the personal hud file so the 15-line
 default seeds).
