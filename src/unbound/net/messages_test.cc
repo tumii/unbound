@@ -7,9 +7,13 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/overview.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 namespace unbound {
 namespace {
@@ -520,6 +524,290 @@ TEST(MessagesTest, SuicideRequestIsATypeByteOnly) {
     std::vector<std::byte> const datagram = encodeSuicideRequest();
     ASSERT_EQ(messageType(datagram), MessageType::k_suicide_request);
     EXPECT_EQ(datagram.size(), 1u);
+}
+
+// -- k_overview / k_overview_terrain -----------------------------------------------------
+//
+// Little-endian raw-byte helpers, and hand-built (but never magic-offset) malformed datagrams --
+// each corrupted datagram is assembled the same way the encoder would build it (pushing one field
+// at a time), so the index of the byte under test is wherever the previous pushes left it, never
+// a hardcoded number.
+
+void appendU16LE(std::vector<std::byte>& out, std::uint16_t v) {
+    out.push_back(static_cast<std::byte>(v & 0xFF));
+    out.push_back(static_cast<std::byte>((v >> 8) & 0xFF));
+}
+void appendI32LE(std::vector<std::byte>& out, std::int32_t v) {
+    auto const u = static_cast<std::uint32_t>(v);
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::byte>((u >> (8 * i)) & 0xFF));
+}
+void appendI64LE(std::vector<std::byte>& out, std::int64_t v) {
+    auto const u = static_cast<std::uint64_t>(v);
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((u >> (8 * i)) & 0xFF));
+}
+void appendU64LE(std::vector<std::byte>& out, std::uint64_t v) {
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
+}
+void appendI16LE(std::vector<std::byte>& out, std::int16_t v) {
+    auto const u = static_cast<std::uint16_t>(v);
+    appendU16LE(out, u);
+}
+
+OverviewAgent makeOverviewAgent(std::uint64_t id, bool is_viewer) {
+    OverviewAgent a;
+    a.agent_id = id;
+    a.x_mm = 1000 + static_cast<std::int32_t>(id);
+    a.y_mm = -2000;
+    a.heading_milli_x = 600;
+    a.heading_milli_y = 800;
+    a.team_id = 2;
+    a.suit = SuitType::k_medium;
+    a.is_viewer = is_viewer;
+    return a;
+}
+OverviewShot makeOverviewShot(std::int32_t x_mm, ProjectileKind kind) {
+    OverviewShot s;
+    s.x_mm = x_mm;
+    s.y_mm = -50;
+    s.kind = kind;
+    return s;
+}
+OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns, ProjectileKind kind) {
+    OverviewBlast b;
+    b.x_mm = x_mm;
+    b.y_mm = 30;
+    b.radius_mm = 1500;
+    b.age_ns = age_ns;
+    b.kind = kind;
+    return b;
+}
+
+// Header only, per physics/overview.hpp's wire layout: type | tick_ns | map_width_mm |
+// map_depth_mm | agent_count -- the caller appends whatever (if anything) it wants to claim.
+std::vector<std::byte> overviewHeader(std::uint8_t agent_count) {
+    std::vector<std::byte> out;
+    out.push_back(static_cast<std::byte>(MessageType::k_overview));
+    appendI64LE(out, 0);
+    appendI32LE(out, 1000);
+    appendI32LE(out, 1000);
+    out.push_back(static_cast<std::byte>(agent_count));
+    return out;
+}
+
+TEST(MessagesTest, OverviewRequestIsATypeByteOnly) {
+    std::vector<std::byte> const datagram = encodeOverviewRequest();
+    EXPECT_EQ(messageType(datagram), MessageType::k_overview_request);
+    EXPECT_EQ(datagram.size(), 1u);
+}
+
+TEST(MessagesTest, OverviewRoundTripsAgentsShotsAndBlastsWithIsViewerAndNegativeAge) {
+    OverviewFrame frame;
+    frame.tick_ns = 123'456'789;
+    frame.map_width_mm = 16'000;
+    frame.map_depth_mm = 16'000;
+    frame.agents = {makeOverviewAgent(5, false), makeOverviewAgent(7, true)};
+    frame.shots = {makeOverviewShot(10, ProjectileKind::k_chaingun_round),
+                   makeOverviewShot(20, ProjectileKind::k_mortar),
+                   makeOverviewShot(30, ProjectileKind::k_disc)};
+    // Negative age preserved; a non-default kind proves OverviewBlast::kind round-trips too.
+    frame.blasts = {makeOverviewBlast(40, -250'000'000, ProjectileKind::k_mortar)};
+
+    std::vector<std::byte> const dg = encodeOverview(frame);
+    EXPECT_EQ(messageType(dg), MessageType::k_overview);
+    EXPECT_EQ(decodeOverview(dg), frame);
+}
+
+TEST(MessagesTest, OverviewRoundTripsAtEveryCap) {
+    OverviewFrame frame;
+    frame.tick_ns = 1;
+    frame.map_width_mm = 1000;
+    frame.map_depth_mm = 2000;
+    for (std::uint64_t i = 0; i < k_overview_agent_cap; ++i) {
+        frame.agents.push_back(makeOverviewAgent(i, i == 0));
+    }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_shot_cap); ++i) {
+        frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
+    }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap); ++i) {
+        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_grenade));
+    }
+    EXPECT_EQ(decodeOverview(encodeOverview(frame)), frame);
+}
+
+TEST(MessagesTest, OverviewEncodeTruncatesOverCapKeepingTheFirstEntries) {
+    OverviewFrame frame;
+    frame.tick_ns = 1;
+    frame.map_width_mm = 1000;
+    frame.map_depth_mm = 2000;
+    for (std::uint64_t i = 0; i < k_overview_agent_cap + 3; ++i) {
+        frame.agents.push_back(makeOverviewAgent(i, false));
+    }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_shot_cap) + 3; ++i) {
+        frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
+    }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap) + 3; ++i) {
+        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_test_ball));
+    }
+
+    OverviewFrame const decoded = decodeOverview(encodeOverview(frame));
+    ASSERT_EQ(decoded.agents.size(), k_overview_agent_cap);
+    ASSERT_EQ(decoded.shots.size(), k_overview_shot_cap);
+    ASSERT_EQ(decoded.blasts.size(), k_overview_blast_cap);
+    for (std::size_t i = 0; i < k_overview_agent_cap; ++i) {
+        EXPECT_EQ(decoded.agents[i].agent_id, i) << "index " << i;
+    }
+    for (std::size_t i = 0; i < k_overview_shot_cap; ++i) {
+        EXPECT_EQ(decoded.shots[i].x_mm, static_cast<std::int32_t>(i)) << "index " << i;
+    }
+    for (std::size_t i = 0; i < k_overview_blast_cap; ++i) {
+        EXPECT_EQ(decoded.blasts[i].x_mm, static_cast<std::int32_t>(i)) << "index " << i;
+    }
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsWrongTagAndTruncationAfterAgentCount) {
+    EXPECT_THROW(decodeOverview(encodeHello()), std::runtime_error);
+
+    // agent_count claims 1 agent but not one byte of agent data follows.
+    std::vector<std::byte> const truncated = overviewHeader(1);
+    EXPECT_THROW(decodeOverview(truncated), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsAnAgentCountByteAboveTheCap) {
+    std::vector<std::byte> const over_cap =
+        overviewHeader(static_cast<std::uint8_t>(k_overview_agent_cap + 1));
+    EXPECT_THROW(decodeOverview(over_cap), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeSuitByte) {
+    std::vector<std::byte> bad_suit = overviewHeader(1);
+    appendU64LE(bad_suit, 1);                                       // agent_id
+    appendI32LE(bad_suit, 0);                                       // x_mm
+    appendI32LE(bad_suit, 0);                                       // y_mm
+    appendI16LE(bad_suit, 0);                                       // heading_milli_x
+    appendI16LE(bad_suit, 0);                                       // heading_milli_y
+    bad_suit.push_back(std::byte{0});                               // team_id
+    bad_suit.push_back(static_cast<std::byte>(k_suit_type_count));  // suit: out of range
+    bad_suit.push_back(std::byte{0});                               // is_viewer
+    bad_suit.push_back(std::byte{0});                               // shot_count
+    bad_suit.push_back(std::byte{0});                               // blast_count
+    EXPECT_THROW(decodeOverview(bad_suit), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeTeamIdByte) {
+    std::vector<std::byte> bad_team = overviewHeader(1);
+    appendU64LE(bad_team, 1);
+    appendI32LE(bad_team, 0);
+    appendI32LE(bad_team, 0);
+    appendI16LE(bad_team, 0);
+    appendI16LE(bad_team, 0);
+    bad_team.push_back(static_cast<std::byte>(k_max_teams + 1));  // team_id: out of range
+    bad_team.push_back(std::byte{0});                             // suit (valid: k_light)
+    bad_team.push_back(std::byte{0});                             // is_viewer
+    bad_team.push_back(std::byte{0});                             // shot_count
+    bad_team.push_back(std::byte{0});                             // blast_count
+    EXPECT_THROW(decodeOverview(bad_team), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeShotKindByte) {
+    std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
+    bad_kind.push_back(std::byte{1});                                     // shot_count = 1
+    appendI32LE(bad_kind, 0);                                             // x_mm
+    appendI32LE(bad_kind, 0);                                             // y_mm
+    bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
+    bad_kind.push_back(std::byte{0});                                     // blast_count
+    EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
+}
+
+// The same range check applies to a blast's own trailing kind byte, a separate decode path from
+// a shot's (checked above) -- both must be rejected independently.
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeBlastKindByte) {
+    std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
+    bad_kind.push_back(std::byte{0});                                     // shot_count = 0
+    bad_kind.push_back(std::byte{1});                                     // blast_count = 1
+    appendI32LE(bad_kind, 0);                                             // x_mm
+    appendI32LE(bad_kind, 0);                                             // y_mm
+    appendI32LE(bad_kind, 1000);                                          // radius_mm
+    appendI64LE(bad_kind, 0);                                             // age_ns
+    bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
+    EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewTerrainRequestIsATypeByteOnly) {
+    std::vector<std::byte> const datagram = encodeOverviewTerrainRequest();
+    EXPECT_EQ(messageType(datagram), MessageType::k_overview_terrain_request);
+    EXPECT_EQ(datagram.size(), 1u);
+}
+
+TEST(MessagesTest, OverviewTerrainRoundTripsAt48x48ByteExactAndAt1x1) {
+    OverviewTerrain big;
+    big.cols = 48;
+    big.rows = 48;
+    big.map_width_mm = 48'000;
+    big.map_depth_mm = 48'000;
+    big.shade.resize(48u * 48u);
+    for (std::size_t i = 0; i < big.shade.size(); ++i) {
+        big.shade[i] = static_cast<std::uint8_t>(i % 256);
+    }
+    std::vector<std::byte> const dg = encodeOverviewTerrain(big);
+    EXPECT_EQ(messageType(dg), MessageType::k_overview_terrain);
+    OverviewTerrain const round = decodeOverviewTerrain(dg);
+    EXPECT_EQ(round.cols, big.cols);
+    EXPECT_EQ(round.rows, big.rows);
+    EXPECT_EQ(round.map_width_mm, big.map_width_mm);
+    EXPECT_EQ(round.map_depth_mm, big.map_depth_mm);
+    EXPECT_EQ(round.shade, big.shade);
+
+    OverviewTerrain one;
+    one.cols = 1;
+    one.rows = 1;
+    one.map_width_mm = 500;
+    one.map_depth_mm = 500;
+    one.shade = {200};
+    OverviewTerrain const round_one = decodeOverviewTerrain(encodeOverviewTerrain(one));
+    EXPECT_EQ(round_one.cols, 1u);
+    EXPECT_EQ(round_one.rows, 1u);
+    EXPECT_EQ(round_one.shade, one.shade);
+}
+
+TEST(MessagesTest, OverviewTerrainDecodeRejectsWrongTagOutOfRangeColsAndBadLength) {
+    EXPECT_THROW(decodeOverviewTerrain(encodeHello()), std::runtime_error);
+
+    // Header only, per world/overview_terrain.hpp's wire layout: type | map_width_mm |
+    // map_depth_mm | cols | rows -- the caller appends whatever shade bytes (if any) it wants.
+    auto const terrain_header = [](std::uint16_t cols, std::uint16_t rows) {
+        std::vector<std::byte> out;
+        out.push_back(static_cast<std::byte>(MessageType::k_overview_terrain));
+        appendI32LE(out, 1000);
+        appendI32LE(out, 1000);
+        appendU16LE(out, cols);
+        appendU16LE(out, rows);
+        return out;
+    };
+
+    // cols = 0 is outside [1, 128] -- no shade bytes needed for the range check to fire.
+    EXPECT_THROW(decodeOverviewTerrain(terrain_header(0, 1)), std::runtime_error);
+
+    // cols = 129 is outside [1, 128] even with a length-matching shade payload.
+    std::vector<std::byte> cols_over = terrain_header(129, 1);
+    cols_over.resize(cols_over.size() + 129, std::byte{0});
+    EXPECT_THROW(decodeOverviewTerrain(cols_over), std::runtime_error);
+
+    // A valid, in-range 2x2 terrain, then one byte short and one byte long.
+    OverviewTerrain terrain;
+    terrain.cols = 2;
+    terrain.rows = 2;
+    terrain.map_width_mm = 100;
+    terrain.map_depth_mm = 100;
+    terrain.shade = {1, 2, 3, 4};
+    std::vector<std::byte> const valid = encodeOverviewTerrain(terrain);
+
+    std::vector<std::byte> short_payload = valid;
+    short_payload.pop_back();
+    EXPECT_THROW(decodeOverviewTerrain(short_payload), std::runtime_error);
+
+    std::vector<std::byte> long_payload = valid;
+    long_payload.push_back(std::byte{9});
+    EXPECT_THROW(decodeOverviewTerrain(long_payload), std::runtime_error);
 }
 
 }  // namespace

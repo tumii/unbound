@@ -453,5 +453,48 @@ TEST(ConfigServerTest, HudDomainPostRejectsCrossDomainKeyWith400) {
     });
 }
 
+// -- Play tab watch view (PLAN-add-minimap) --------------------------------------
+
+// Against a dead port (nobody answers the out-of-band overview query), config_server.hpp's own
+// endpoint comment promises JSON {"ok":false,"error":"..."}, the same "offline" failure text the
+// sibling /query endpoint gives -- within its own budget, not a hang.
+TEST(ConfigServerTest, OverviewAgainstAnUnreachableAddressComesBackOfflineAsJson) {
+    std::string const config_dir = tempConfigDir("config_server_test_overview_offline");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const overview = httpRequest(port, "POST", "/overview", "127.0.0.1:9");
+        ASSERT_TRUE(overview.has_value());
+        EXPECT_NE(overview->find("200 OK"), std::string::npos);
+        EXPECT_NE(overview->find("application/json"), std::string::npos);
+        EXPECT_NE(overview->find(R"({"ok":false,"error":")"), std::string::npos) << *overview;
+        EXPECT_NE(overview->find("offline"), std::string::npos) << *overview;
+    });
+}
+
+// Same failure shape as /overview above, for the terrain-shading query.
+TEST(ConfigServerTest, OverviewTerrainAgainstAnUnreachableAddressComesBackOfflineAsJson) {
+    std::string const config_dir = tempConfigDir("config_server_test_overview_terrain_offline");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const overview_terrain = httpRequest(port, "POST", "/overview_terrain", "127.0.0.1:9");
+        ASSERT_TRUE(overview_terrain.has_value());
+        EXPECT_NE(overview_terrain->find("200 OK"), std::string::npos);
+        EXPECT_NE(overview_terrain->find("application/json"), std::string::npos);
+        EXPECT_NE(overview_terrain->find(R"({"ok":false,"error":")"), std::string::npos)
+            << *overview_terrain;
+        EXPECT_NE(overview_terrain->find("offline"), std::string::npos) << *overview_terrain;
+    });
+}
+
+// The Play tab's watch checkbox and canvas are part of the page markup unconditionally (the JS
+// polling/draw behaviour itself is playtest-only -- no JS harness in this repo).
+TEST(ConfigServerTest, PageCarriesTheWatchCheckboxAndCanvas) {
+    std::string const config_dir = tempConfigDir("config_server_test_watch_markup");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find(R"(id="play-watch")"), std::string::npos);
+        EXPECT_NE(page->find(R"(id="play-map")"), std::string::npos);
+    });
+}
+
 }  // namespace
 }  // namespace unbound

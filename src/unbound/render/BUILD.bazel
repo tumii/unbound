@@ -22,8 +22,10 @@ cc_library(
     deps = [
         ":hud_layout",
         "//src/unbound/core",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//src/unbound/world:overview_terrain",
     ],
 )
 
@@ -43,6 +45,31 @@ cc_test(
     srcs = ["hud_layout_test.cc"],
     deps = [
         ":hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure fit/projection/symbol-size math for the `minimap` HUD element -- no
+# ImGui, no SDL; render/hud.cpp's drawMinimapElement is the one drawer.
+cc_library(
+    name = "minimap_layout",
+    srcs = ["minimap_layout.cpp"],
+    hdrs = ["minimap_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_layout",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "minimap_layout_test",
+    srcs = ["minimap_layout_test.cc"],
+    deps = [
+        ":hud_layout",
+        ":minimap_layout",
+        "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -128,6 +155,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:team_palette",
         "//third_party/sdl3",
     ],
 )
@@ -137,6 +165,8 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -449,10 +479,14 @@ cc_library(
         ":api",
         ":hud_bar_values",
         ":hud_layout",
+        ":minimap_layout",
         ":shield_regen",
         ":view_tuning",
         ":visuals",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
+        "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:team_palette",
         "@imgui",
     ],
 )
@@ -500,6 +534,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:overview_terrain",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",

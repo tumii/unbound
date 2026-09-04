@@ -181,6 +181,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "line") return HudElementType::k_line;
     if (s == "circle") return HudElementType::k_circle;
     if (s == "keymap") return HudElementType::k_keymap;
+    if (s == "minimap") return HudElementType::k_minimap;
     return std::nullopt;
 }
 
@@ -208,6 +209,8 @@ std::string_view typeToString(HudElementType t) {
             return "circle";
         case HudElementType::k_keymap:
             return "keymap";
+        case HudElementType::k_minimap:
+            return "minimap";
     }
     return "text";
 }
@@ -220,6 +223,7 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_chat:
         case HudElementType::k_debug_vectors:
         case HudElementType::k_keymap:
+        case HudElementType::k_minimap:
             return true;
         default:
             return false;
@@ -317,6 +321,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_thickness = false;
     bool seen_radius = false;
     bool seen_border = false;
+    bool seen_range = false;
+    bool seen_terrain = false;
+    bool seen_shots = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -447,6 +454,29 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "radius must be a number"};
             }
             seen_radius = true;
+        } else if (key == "range") {
+            if (!parseFloatValue(value, &e.range_m) || e.range_m < 0.0f) {
+                return HudParseError{line_index, "range must be a number >= 0"};
+            }
+            seen_range = true;
+        } else if (key == "terrain") {
+            if (value == "0") {
+                e.terrain = false;
+            } else if (value == "1") {
+                e.terrain = true;
+            } else {
+                return HudParseError{line_index, "terrain must be 0 or 1"};
+            }
+            seen_terrain = true;
+        } else if (key == "shots") {
+            if (value == "0") {
+                e.shots = false;
+            } else if (value == "1") {
+                e.shots = true;
+            } else {
+                return HudParseError{line_index, "shots must be 0 or 1"};
+            }
+            seen_shots = true;
         } else {
             return HudParseError{line_index, "unknown key: " + key};
         }
@@ -472,6 +502,11 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     if (e.type == HudElementType::k_circle) {
         if (!seen_radius) return HudParseError{line_index, "missing required key: radius"};
         if (!seen_border) return HudParseError{line_index, "missing required key: border"};
+    }
+    if (e.type != HudElementType::k_minimap) {
+        if (seen_range) return HudParseError{line_index, "unknown key: range"};
+        if (seen_terrain) return HudParseError{line_index, "unknown key: terrain"};
+        if (seen_shots) return HudParseError{line_index, "unknown key: shots"};
     }
     return e;
 }
@@ -505,6 +540,9 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.label) out << " label=0";
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
+    if (e.range_m != 0.0f) out << " range=" << formatFloat(e.range_m);
+    if (!e.terrain) out << " terrain=0";
+    if (!e.shots) out << " shots=0";
     if (e.type == HudElementType::k_text || !e.text.empty()) out << " text=\"" << e.text << "\"";
     if (e.type == HudElementType::k_bar) out << " stat=" << barStatToString(e.stat);
     if (e.type == HudElementType::k_line || e.thickness_px != 1.0f) {
@@ -685,10 +723,23 @@ std::array<std::string, 64> defaultHudLines() {
     debug_vectors.anchor = HudAnchor::k_top_right;
     debug_vectors.pivot = HudAnchor::k_top_right;
     debug_vectors.offset_x = -16.0f;
-    debug_vectors.offset_y = 16.0f;
+    debug_vectors.offset_y = 212.0f;
     debug_vectors.width = 160.0f;
     debug_vectors.height = 160.0f;
     lines[next++] = serializeHudElement(debug_vectors);
+
+    HudElement minimap;
+    minimap.type = HudElementType::k_minimap;
+    minimap.name = "minimap";
+    minimap.anchor = HudAnchor::k_top_right;
+    minimap.pivot = HudAnchor::k_top_right;
+    minimap.offset_x = -16.0f;
+    minimap.offset_y = 16.0f;
+    minimap.width = 180.0f;
+    minimap.height = 180.0f;
+    minimap.bg = HudColor{0, 0, 0, 0x80};
+    minimap.border_px = 1.0f;
+    lines[next++] = serializeHudElement(minimap);
 
     return lines;
 }

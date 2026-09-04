@@ -886,40 +886,23 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
                  (screen_y - camera.origin_screen_y) / camera.pixels_per_mm, 0.0};
 }
 
-void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y,
+void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+                      OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
+                      float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team) {
-    constexpr int k_grid_samples = 60;
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
-    double const cell_w = (2.0 * half_width_mm) / k_grid_samples;
-    double const cell_h = (2.0 * half_depth_mm) / k_grid_samples;
+    double const cell_w = (2.0 * half_width_mm) / terrain.cols;
+    double const cell_h = (2.0 * half_depth_mm) / terrain.rows;
 
-    // First pass: sample heights so the shading can normalize against
-    // this map's actual min/max instead of an assumed range.
-    std::vector<double> heights(static_cast<std::size_t>(k_grid_samples) * k_grid_samples);
-    double min_height = 1e18;
-    double max_height = -1e18;
-    for (int iy = 0; iy < k_grid_samples; ++iy) {
-        double const world_y = -half_depth_mm + (iy + 0.5) * cell_h;
-        for (int ix = 0; ix < k_grid_samples; ++ix) {
-            double const world_x = -half_width_mm + (ix + 0.5) * cell_w;
-            double const h =
-                sampleGround(map, world_x * mm, world_y * mm).height_mm.numerical_value_in(mm);
-            heights[static_cast<std::size_t>(iy) * k_grid_samples + ix] = h;
-            min_height = std::min(min_height, h);
-            max_height = std::max(max_height, h);
-        }
-    }
-    double const height_range = std::max(1.0, max_height - min_height);
-
-    for (int iy = 0; iy < k_grid_samples; ++iy) {
-        double const world_y = -half_depth_mm + iy * cell_h;
-        for (int ix = 0; ix < k_grid_samples; ++ix) {
-            double const world_x = -half_width_mm + ix * cell_w;
-            double const h = heights[static_cast<std::size_t>(iy) * k_grid_samples + ix];
-            double const t = (h - min_height) / height_range;  // 0=lowest, 1=highest
-            Uint8 const shade = static_cast<Uint8>(40.0 + 180.0 * t);
+    for (std::uint32_t row = 0; row < terrain.rows; ++row) {
+        double const world_y = -half_depth_mm + row * cell_h;
+        for (std::uint32_t col = 0; col < terrain.cols; ++col) {
+            double const world_x = -half_width_mm + col * cell_w;
+            double const t =
+                static_cast<double>(terrain.at(col, row)) / 255.0;  // 0=lowest, 1=highest
+            Uint8 const shade =
+                static_cast<Uint8>(k_overview_shade_floor + k_overview_shade_span * t);
 
             float const sx0 =
                 static_cast<float>(camera.origin_screen_x + world_x * camera.pixels_per_mm);

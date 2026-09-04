@@ -20,6 +20,7 @@ cc_library(
         "//src/unbound/net:reliable_events",
         "//src/unbound/net:reliable_stream",
         "//src/unbound/platform:paths",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",
@@ -33,6 +34,7 @@ cc_library(
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/world",
         "//src/unbound/world:chat",
+        "//src/unbound/world:overview_terrain",
     ],
 )
 
@@ -434,6 +436,7 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/input",
         "//src/unbound/input:keymap",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
@@ -451,6 +454,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:spawn_marker",
+        "//src/unbound/world:overview_terrain",
         "//src/unbound/ui:spectate",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",

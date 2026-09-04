@@ -316,6 +316,35 @@ std::uint64_t getU64le(std::vector<std::byte> const& b, std::size_t* pos) {
     }
     return v;
 }
+
+// Fixed-width little-endian helpers for the overview wire (physics/overview.hpp): every field
+// there is u8/u16/u32/i64, never u64-only like the rest of this file's own fields.
+std::uint8_t getU8(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos >= b.size()) throw std::runtime_error("net message: truncated overview");
+    return static_cast<std::uint8_t>(b[(*pos)++]);
+}
+void putU16le(std::vector<std::byte>& out, std::uint16_t v) {
+    out.push_back(static_cast<std::byte>(v & 0xFFU));
+    out.push_back(static_cast<std::byte>((v >> 8) & 0xFFU));
+}
+std::uint16_t getU16le(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos + 2 > b.size()) throw std::runtime_error("net message: truncated overview");
+    std::uint16_t const v = static_cast<std::uint16_t>(static_cast<std::uint8_t>(b[*pos])) |
+                            static_cast<std::uint16_t>(static_cast<std::uint8_t>(b[*pos + 1]) << 8);
+    *pos += 2;
+    return v;
+}
+void putU32le(std::vector<std::byte>& out, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFU));
+}
+std::uint32_t getU32le(std::vector<std::byte> const& b, std::size_t* pos) {
+    if (*pos + 4 > b.size()) throw std::runtime_error("net message: truncated overview");
+    std::uint32_t v = 0;
+    for (int i = 0; i < 4; ++i) {
+        v |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(b[(*pos)++])) << (8 * i);
+    }
+    return v;
+}
 }  // namespace
 
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
@@ -747,6 +776,161 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     request.x_mm = get_i64(x_offset);
     request.y_mm = get_i64(x_offset + 8);
     return request;
+}
+
+std::vector<std::byte> encodeOverviewRequest() {
+    return {static_cast<std::byte>(MessageType::k_overview_request)};
+}
+
+std::vector<std::byte> encodeOverview(OverviewFrame const& frame) {
+    std::vector<std::byte> payload;
+    putU64le(payload, static_cast<std::uint64_t>(frame.tick_ns));
+    putU32le(payload, static_cast<std::uint32_t>(frame.map_width_mm));
+    putU32le(payload, static_cast<std::uint32_t>(frame.map_depth_mm));
+
+    std::size_t const agent_count = std::min(frame.agents.size(), k_overview_agent_cap);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(agent_count)));
+    for (std::size_t i = 0; i < agent_count; ++i) {
+        OverviewAgent const& agent = frame.agents[i];
+        putU64le(payload, agent.agent_id);
+        putU32le(payload, static_cast<std::uint32_t>(agent.x_mm));
+        putU32le(payload, static_cast<std::uint32_t>(agent.y_mm));
+        putU16le(payload, static_cast<std::uint16_t>(agent.heading_milli_x));
+        putU16le(payload, static_cast<std::uint16_t>(agent.heading_milli_y));
+        payload.push_back(static_cast<std::byte>(agent.team_id));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(agent.suit)));
+        payload.push_back(static_cast<std::byte>(agent.is_viewer ? 1 : 0));
+    }
+
+    std::size_t const shot_count = std::min(frame.shots.size(), k_overview_shot_cap);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(shot_count)));
+    for (std::size_t i = 0; i < shot_count; ++i) {
+        OverviewShot const& shot = frame.shots[i];
+        putU32le(payload, static_cast<std::uint32_t>(shot.x_mm));
+        putU32le(payload, static_cast<std::uint32_t>(shot.y_mm));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(shot.kind)));
+    }
+
+    std::size_t const blast_count = std::min(frame.blasts.size(), k_overview_blast_cap);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(blast_count)));
+    for (std::size_t i = 0; i < blast_count; ++i) {
+        OverviewBlast const& blast = frame.blasts[i];
+        putU32le(payload, static_cast<std::uint32_t>(blast.x_mm));
+        putU32le(payload, static_cast<std::uint32_t>(blast.y_mm));
+        putU32le(payload, static_cast<std::uint32_t>(blast.radius_mm));
+        putU64le(payload, static_cast<std::uint64_t>(blast.age_ns));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(blast.kind)));
+    }
+
+    return withType(MessageType::k_overview, std::move(payload));
+}
+
+OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_overview);
+    std::size_t pos = 1;
+    OverviewFrame frame;
+    frame.tick_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
+    frame.map_width_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+    frame.map_depth_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+
+    std::uint8_t const agent_count = getU8(datagram, &pos);
+    if (agent_count > k_overview_agent_cap) {
+        throw std::runtime_error("net message: overview agent count over cap");
+    }
+    frame.agents.reserve(agent_count);
+    for (std::uint8_t i = 0; i < agent_count; ++i) {
+        OverviewAgent agent;
+        agent.agent_id = getU64le(datagram, &pos);
+        agent.x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        agent.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        agent.heading_milli_x = static_cast<std::int16_t>(getU16le(datagram, &pos));
+        agent.heading_milli_y = static_cast<std::int16_t>(getU16le(datagram, &pos));
+        agent.team_id = getU8(datagram, &pos);
+        if (agent.team_id > k_max_teams) throw std::runtime_error("net message: overview bad team");
+        std::uint8_t const suit_byte = getU8(datagram, &pos);
+        if (suit_byte >= k_suit_type_count)
+            throw std::runtime_error("net message: overview bad suit");
+        agent.suit = static_cast<SuitType>(suit_byte);
+        agent.is_viewer = getU8(datagram, &pos) != 0;
+        frame.agents.push_back(agent);
+    }
+
+    std::uint8_t const shot_count = getU8(datagram, &pos);
+    if (shot_count > k_overview_shot_cap) {
+        throw std::runtime_error("net message: overview shot count over cap");
+    }
+    frame.shots.reserve(shot_count);
+    for (std::uint8_t i = 0; i < shot_count; ++i) {
+        OverviewShot shot;
+        shot.x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        shot.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        std::uint8_t const kind_byte = getU8(datagram, &pos);
+        if (kind_byte >= k_projectile_kind_count) {
+            throw std::runtime_error("net message: overview bad kind");
+        }
+        shot.kind = static_cast<ProjectileKind>(kind_byte);
+        frame.shots.push_back(shot);
+    }
+
+    std::uint8_t const blast_count = getU8(datagram, &pos);
+    if (blast_count > k_overview_blast_cap) {
+        throw std::runtime_error("net message: overview blast count over cap");
+    }
+    frame.blasts.reserve(blast_count);
+    for (std::uint8_t i = 0; i < blast_count; ++i) {
+        OverviewBlast blast;
+        blast.x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        blast.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        blast.radius_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        blast.age_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        std::uint8_t const blast_kind_byte = getU8(datagram, &pos);
+        if (blast_kind_byte >= k_projectile_kind_count) {
+            throw std::runtime_error("net message: overview bad kind");
+        }
+        blast.kind = static_cast<ProjectileKind>(blast_kind_byte);
+        frame.blasts.push_back(blast);
+    }
+
+    return frame;
+}
+
+std::vector<std::byte> encodeOverviewTerrainRequest() {
+    return {static_cast<std::byte>(MessageType::k_overview_terrain_request)};
+}
+
+std::vector<std::byte> encodeOverviewTerrain(OverviewTerrain const& terrain) {
+    std::vector<std::byte> payload;
+    putU32le(payload, static_cast<std::uint32_t>(terrain.map_width_mm));
+    putU32le(payload, static_cast<std::uint32_t>(terrain.map_depth_mm));
+    putU16le(payload, static_cast<std::uint16_t>(terrain.cols));
+    putU16le(payload, static_cast<std::uint16_t>(terrain.rows));
+    payload.reserve(payload.size() + terrain.shade.size());
+    for (std::uint8_t const shade : terrain.shade) payload.push_back(static_cast<std::byte>(shade));
+    return withType(MessageType::k_overview_terrain, std::move(payload));
+}
+
+OverviewTerrain decodeOverviewTerrain(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_overview_terrain);
+    std::size_t pos = 1;
+    OverviewTerrain terrain;
+    terrain.map_width_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+    terrain.map_depth_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+    std::uint16_t const cols = getU16le(datagram, &pos);
+    std::uint16_t const rows = getU16le(datagram, &pos);
+    if (cols < 1 || cols > 128 || rows < 1 || rows > 128) {
+        throw std::runtime_error("net message: overview terrain bad grid size");
+    }
+    terrain.cols = cols;
+    terrain.rows = rows;
+    std::size_t const cell_count = static_cast<std::size_t>(cols) * rows;
+    if (pos + cell_count != datagram.size()) {
+        throw std::runtime_error("net message: overview terrain truncated or oversized");
+    }
+    terrain.shade.resize(cell_count);
+    for (std::size_t i = 0; i < cell_count; ++i) {
+        terrain.shade[i] = static_cast<std::uint8_t>(datagram[pos + i]);
+    }
+    return terrain;
 }
 
 }  // namespace unbound

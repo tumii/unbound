@@ -49,6 +49,7 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -72,6 +73,7 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -418,6 +420,10 @@ int main(int argc, char** argv) {
             "Run ./bazel-bin/src/unbound/world/gen_rolling_hills from the repo root first.\n");
         return 1;
     }
+    // The HUD minimap / 2D bird's-eye / browser watch view's one shared terrain grid -- built
+    // once per map (never per frame, never per query), rebuilt below whenever the map changes.
+    unbound::OverviewTerrain overview_terrain = unbound::buildOverviewTerrain(
+        map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
 
     // The served session's clamp: "y0" reproduces the old shared y=0 slice,
     // anything else (default "none") runs the session unclamped so each client's
@@ -664,6 +670,10 @@ int main(int argc, char** argv) {
     // tick from these; it owns the trail history itself.
     std::int64_t snapshot_arrival_ns = -1;
     std::int64_t last_snapshot_ns = -1;
+
+    // The minimap's per-frame agent source (ego, when it has a body, plus every bot) -- reused
+    // across frames so only genuine growth reallocates, per buildOverviewFrame's own span input.
+    std::vector<unbound::PlayerState> overview_agents;
 
     // A joiner waits for the server's session announcement before showing the
     // map; every other mode starts in the bird's-eye picker directly.
@@ -1249,6 +1259,8 @@ int main(int argc, char** argv) {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
                     map = unbound::loadMap(new_path);
+                    overview_terrain = unbound::buildOverviewTerrain(
+                        map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
@@ -2384,6 +2396,25 @@ int main(int argc, char** argv) {
         hud_state.ping = ping_buffer.read();
         hud_state.layout = &hud_layout;
         hud_state.keys = hudKeyLevelsFromActionLevels(levels);
+
+        // The minimap's world read: ego (when it has a body) plus every bot, in that order --
+        // the same split vectors the rest of the render loop already holds. `viewer` is the
+        // followed agent when spectating one, else the ego itself when it has a body, else
+        // nobody (matches a free-flying spectator's own bodiless HUD).
+        overview_agents.clear();
+        if (local_view.has_body) overview_agents.push_back(snapshot);
+        overview_agents.insert(overview_agents.end(), bots.begin(), bots.end());
+        std::optional<std::uint64_t> const overview_viewer_agent_id =
+            followed != nullptr
+                ? std::optional<std::uint64_t>(followed->agent_id)
+                : (local_view.has_body ? std::optional<std::uint64_t>(snapshot.agent_id)
+                                       : std::nullopt);
+        unbound::OverviewFrame const overview_frame = unbound::buildOverviewFrame(
+            unbound::OverviewSource{overview_agents, projectiles, explosions,
+                                    unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
+            map);
+        hud_state.overview = &overview_frame;
+        hud_state.overview_terrain = &overview_terrain;
 
         // --- Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
         // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via

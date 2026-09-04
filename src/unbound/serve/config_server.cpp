@@ -1,11 +1,14 @@
 #include "src/unbound/serve/config_server.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -15,7 +18,10 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
 
@@ -107,6 +113,8 @@ round); elements sharing `group=` move together; drag a box to move it (rewrites
 <div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port"></div>
 <div class="row"><label></label><button class="small" onclick="queryServer()">query</button></div>
 <pre id="play-info" class="dim">enter an address and query it.</pre>
+<div class="row"><label></label><label><input type="checkbox" id="play-watch" onchange="toggleWatch()"> watch</label></div>
+<canvas id="play-map" width="360" height="360" style="display:none"></canvas>
 <button class="action" onclick="start('local')">Play local</button>
 <button class="action" onclick="start('host')">Host &amp; play</button>
 <button class="action" onclick="startConnect()">Connect</button>
@@ -858,6 +866,116 @@ async function queryServer() {
   const r = await fetch('/query', { method: 'POST', body: address });
   info.textContent = await r.text();
 }
+// Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
+// panel process -- the browser-side form of the HUD minimap (physics/overview.hpp), same terrain
+// grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
+// Mirrors render/visuals.hpp's colorForProjectileKind, indexed by the raw ProjectileKind byte
+// (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
+// the browser's own SDL-free read of the same palette the HUD minimap draws its blast rings in.
+const overviewProjectileRgb = [
+  [217, 38, 38], [255, 230, 51], [51, 102, 255], [255, 140, 26], [64, 204, 89],
+];
+function overviewProjectileColor(kind, alpha) {
+  const rgb = overviewProjectileRgb[kind] || overviewProjectileRgb[0];
+  return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + alpha + ')';
+}
+let watchTimer = null;
+let watchTerrain = null;
+let watchFailures = 0;
+function toggleWatch() {
+  const on = document.getElementById('play-watch').checked;
+  const canvas = document.getElementById('play-map');
+  if (on) {
+    canvas.style.display = 'block';
+    watchTerrain = null;
+    watchFailures = 0;
+    pollOverview();
+    watchTimer = setInterval(pollOverview, 500);
+  } else {
+    if (watchTimer !== null) clearInterval(watchTimer);
+    watchTimer = null;
+    canvas.style.display = 'none';
+  }
+}
+function drawWatchFrame(overview) {
+  const canvas = document.getElementById('play-map');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (watchTerrain === null) return;
+  const scale = Math.min(canvas.width / watchTerrain.map_w_mm, canvas.height / watchTerrain.map_d_mm);
+  const ox = canvas.width / 2;
+  const oy = canvas.height / 2;
+  const toScreen = (x_mm, y_mm) => [ox + x_mm * scale, oy + y_mm * scale];
+  const cols = watchTerrain.cols, rows = watchTerrain.rows;
+  const cellW = watchTerrain.map_w_mm / cols, cellH = watchTerrain.map_d_mm / rows;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const shade = parseInt(watchTerrain.shade_hex.substr((row * cols + col) * 2, 2), 16);
+      const v = 40 + 180 * shade / 255;
+      ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + Math.round(v * 0.9) + ')';
+      const [sx, sy] = toScreen(-watchTerrain.map_w_mm / 2 + col * cellW,
+                                -watchTerrain.map_d_mm / 2 + row * cellH);
+      ctx.fillRect(sx, sy, cellW * scale, cellH * scale);
+    }
+  }
+  ctx.strokeStyle = '#dcdcdc';
+  const [bx0, by0] = toScreen(-watchTerrain.map_w_mm / 2, -watchTerrain.map_d_mm / 2);
+  ctx.strokeRect(bx0, by0, watchTerrain.map_w_mm * scale, watchTerrain.map_d_mm * scale);
+  if (overview === null) return;
+  for (const b of overview.blasts) {
+    const alpha = 1 - b.age_ns / 350e6;
+    if (alpha < 0) continue;
+    ctx.strokeStyle = overviewProjectileColor(b.kind, alpha);
+    const [sx, sy] = toScreen(b.x, b.y);
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(b.r * scale, 3), 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'white';
+  for (const s of overview.shots) {
+    const [sx, sy] = toScreen(s.x, s.y);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  const suitRadii = [3, 4, 5];
+  for (const a of overview.agents) {
+    const [sx, sy] = toScreen(a.x, a.y);
+    ctx.fillStyle = a.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, suitRadii[a.suit] || 4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+async function pollOverview() {
+  const address = document.getElementById('play-address').value.trim();
+  const info = document.getElementById('play-info');
+  if (address.length === 0) {
+    info.textContent = 'enter an address first.';
+    document.getElementById('play-watch').checked = false;
+    toggleWatch();
+    return;
+  }
+  if (watchTerrain === null) {
+    const tr = await (await fetch('/overview_terrain', { method: 'POST', body: address })).json();
+    if (tr.ok) watchTerrain = tr;
+  }
+  const r = await (await fetch('/overview', { method: 'POST', body: address })).json();
+  if (!r.ok) {
+    watchFailures++;
+    info.textContent = r.error;
+    if (watchFailures >= 3) {
+      document.getElementById('play-watch').checked = false;
+      toggleWatch();
+    }
+    return;
+  }
+  watchFailures = 0;
+  drawWatchFrame(r);
+}
 async function start(mode) {
   // The panel stays alive: every action launches an independent game/server
   // process, so one browser window can start a server and join it N times.
@@ -1083,6 +1201,125 @@ std::string queryGameServer(std::string const& address, int default_port) {
     }
 }
 
+// The browser watch view's own colour: world/team_palette.hpp's teamHue (or the neutral hue for
+// team 0), rendered "#rrggbb" -- the SAME palette the HUD minimap's rings and the spawn zones
+// draw, never a second table (serve links no SDL, so it names TeamHue directly, not visuals.hpp's
+// SDL_FColor teamColor).
+std::string overviewAgentColorHex(std::uint8_t team_id) {
+    TeamHue const hue = teamHue(team_id).value_or(k_no_team_hue);
+    auto const byte = [](float c) {
+        return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f));
+    };
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", byte(hue.r), byte(hue.g), byte(hue.b));
+    return std::string(buf);
+}
+
+// `{"ok":true,"tick_ns":N,"map_w_mm":N,"map_d_mm":N,"agents":[...],"shots":[...],"blasts":[...]}`
+// -- the Play tab's watch canvas draws directly from this, at whatever tick rate it polls at.
+std::string overviewJson(OverviewFrame const& frame) {
+    std::ostringstream out;
+    out << "{\"ok\":true,\"tick_ns\":" << frame.tick_ns << ",\"map_w_mm\":" << frame.map_width_mm
+        << ",\"map_d_mm\":" << frame.map_depth_mm << ",\"agents\":[";
+    for (std::size_t i = 0; i < frame.agents.size(); ++i) {
+        if (i != 0) out << ",";
+        OverviewAgent const& agent = frame.agents[i];
+        out << "{\"id\":" << agent.agent_id << ",\"x\":" << agent.x_mm << ",\"y\":" << agent.y_mm
+            << ",\"hx\":" << agent.heading_milli_x << ",\"hy\":" << agent.heading_milli_y
+            << ",\"team\":" << static_cast<int>(agent.team_id)
+            << ",\"suit\":" << static_cast<int>(agent.suit)
+            << ",\"color\":" << jsonString(overviewAgentColorHex(agent.team_id)) << "}";
+    }
+    out << "],\"shots\":[";
+    for (std::size_t i = 0; i < frame.shots.size(); ++i) {
+        if (i != 0) out << ",";
+        OverviewShot const& shot = frame.shots[i];
+        out << "{\"x\":" << shot.x_mm << ",\"y\":" << shot.y_mm
+            << ",\"kind\":" << static_cast<int>(shot.kind) << "}";
+    }
+    out << "],\"blasts\":[";
+    for (std::size_t i = 0; i < frame.blasts.size(); ++i) {
+        if (i != 0) out << ",";
+        OverviewBlast const& blast = frame.blasts[i];
+        out << "{\"x\":" << blast.x_mm << ",\"y\":" << blast.y_mm << ",\"r\":" << blast.radius_mm
+            << ",\"age_ns\":" << blast.age_ns << ",\"kind\":" << static_cast<int>(blast.kind)
+            << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+// `{"ok":true,"map_w_mm":N,"map_d_mm":N,"cols":N,"rows":N,"shade_hex":"<2*cols*rows hex chars>"}`.
+std::string overviewTerrainJson(OverviewTerrain const& terrain) {
+    std::ostringstream out;
+    out << "{\"ok\":true,\"map_w_mm\":" << terrain.map_width_mm
+        << ",\"map_d_mm\":" << terrain.map_depth_mm << ",\"cols\":" << terrain.cols
+        << ",\"rows\":" << terrain.rows << ",\"shade_hex\":\"";
+    char buf[3];
+    for (std::uint8_t const shade : terrain.shade) {
+        std::snprintf(buf, sizeof(buf), "%02x", shade);
+        out << buf;
+    }
+    out << "\"}";
+    return out.str();
+}
+
+// `{"ok":false,"error":"..."}` -- `error_text` is the same wording queryGameServer's plain-text
+// answer would give (trailing newline stripped), so the panel's watch info line reads the same
+// whether it came from /query or from here.
+std::string overviewFailureJson(std::string error_text) {
+    while (!error_text.empty() && error_text.back() == '\n') error_text.pop_back();
+    return "{\"ok\":false,\"error\":" + jsonString(error_text) + "}";
+}
+
+// Shared by queryOverview/queryOverviewTerrain: splitAddress + the same out-of-band wait loop
+// queryGameServer uses, generalized over the request/reply message types and a decode-to-JSON
+// callback so each caller only names its own wire pair. `budget_polls` * 10ms is the wait budget
+// (20 => ~200ms for /overview, 40 => ~400ms for /overview_terrain, matching /query's own).
+std::string queryOutOfBand(
+    std::string const& address, int default_port, std::vector<std::byte> const& request,
+    MessageType want, int budget_polls,
+    std::function<std::string(std::vector<std::byte> const&)> const& on_reply) {
+    std::string host;
+    int port = 0;
+    splitAddress(trimmed(address), default_port, &host, &port);
+    if (host.empty()) return overviewFailureJson("no address given");
+    try {
+        UdpChannel channel;
+        channel.connectTo(host, static_cast<std::uint16_t>(port));
+        channel.send(request);
+        for (int i = 0; i < budget_polls; ++i) {
+            for (auto const& [from, datagram] : channel.receive()) {
+                try {
+                    if (messageType(datagram) != want) continue;
+                    return on_reply(datagram);
+                } catch (std::exception const&) {
+                    // stray datagram: keep waiting
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return overviewFailureJson("offline: no answer from " + host + ":" + std::to_string(port));
+    } catch (std::exception const& e) {
+        return overviewFailureJson(std::string("query failed: ") + e.what());
+    }
+}
+
+std::string queryOverview(std::string const& address, int default_port) {
+    return queryOutOfBand(address, default_port, encodeOverviewRequest(), MessageType::k_overview,
+                          /*budget_polls=*/20, [](std::vector<std::byte> const& datagram) {
+                              return overviewJson(decodeOverview(datagram));
+                          });
+}
+
+std::string queryOverviewTerrain(std::string const& address, int default_port) {
+    return queryOutOfBand(address, default_port, encodeOverviewTerrainRequest(),
+                          MessageType::k_overview_terrain, /*budget_polls=*/40,
+                          [](std::vector<std::byte> const& datagram) {
+                              return overviewTerrainJson(decodeOverviewTerrain(datagram));
+                          });
+}
+
 std::optional<StartAction> parseStartAction(std::string const& body) {
     std::string const text = trimmed(body);
     if (text == "local") return StartAction{StartAction::Mode::k_local, {}};
@@ -1222,6 +1459,13 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "POST" && request.target == "/query") {
             GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
             respond(fd, "200 OK", "text/plain", queryGameServer(request.body, config.net_port));
+        } else if (request.method == "POST" && request.target == "/overview") {
+            GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
+            respond(fd, "200 OK", "application/json", queryOverview(request.body, config.net_port));
+        } else if (request.method == "POST" && request.target == "/overview_terrain") {
+            GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
+            respond(fd, "200 OK", "application/json",
+                    queryOverviewTerrain(request.body, config.net_port));
         } else if (request.method == "POST" && request.target == "/start") {
             if (trimmed(request.body) == "quit") {
                 respond(fd, "200 OK", "text/plain", "panel closed\n");

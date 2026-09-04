@@ -272,16 +272,19 @@ class Renderer3d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
-        // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): the same
-        // conditions status bars/weapons/the speed bar and the crosshair used to draw under
-        // individually, before they became layout elements. aim_hud is the crosshair's own gate
-        // (the drawAttachIndicator3d condition below), which unlike gameplay_hud needs the ego's
-        // own body -- a spectator following a player gets no crosshair. `hud` is `const&`, so a
-        // local copy carries them in -- see view_state.hpp's HudState for what each one means.
+        // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
+        // gameplay_hud/aim_hud are the same conditions status bars/weapons/the speed bar and the
+        // crosshair used to draw under individually, before they became layout elements. aim_hud is
+        // the crosshair's own gate (the drawAttachIndicator3d condition below), which unlike
+        // gameplay_hud needs the ego's own body -- a spectator following a player gets no
+        // crosshair. world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying
+        // spectator has no body yet still watches the world. `hud` is `const&`, so a local copy
+        // carries them in -- see view_state.hpp's HudState for what each one means.
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = playing && s.ego_has_body && s.view_mode != ViewMode::k_side &&
                                  !s.fly_active && !spawn_preview;
+        hud_for_layout.world_hud = playing;
         drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
