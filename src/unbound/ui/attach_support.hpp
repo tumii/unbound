@@ -7,7 +7,7 @@
 // just whether a face is latched.
 namespace unbound::ui {
 
-/// True when `state`'s structure/wall attach latch is actually bearing grip load right now.
+/// \brief True when `state`'s structure/wall attach latch is actually bearing grip load right now.
 /// \detail Forwards to `physics/attach_grip.hpp`'s `attachGripLoaded`: a face shallow enough that
 ///   the grip tapers to zero (e.g. skiing a sub-vertical roof or structure) reads false even while
 ///   `structure_supported`/`wall_supported` is set.
