@@ -10,7 +10,7 @@
 namespace unbound::render3d {
 namespace {
 
-constexpr std::uint32_t k_k_n = 4;
+constexpr std::uint32_t k_n = 4;
 
 // An NxN RGBA8 face whose R/G channels carry its own (row, col) so a
 // permutation can be read back exactly; B/A are constants, to also pin that
@@ -39,18 +39,18 @@ std::uint8_t at(std::vector<std::uint8_t> const& buf, std::uint32_t n, std::uint
 void expectPermutation(int face_index,
                        std::pair<std::uint32_t, std::uint32_t> (*map)(std::uint32_t,
                                                                       std::uint32_t)) {
-    std::vector<std::uint8_t> const src = buildIndexedFace(k_k_n);
-    std::vector<std::uint8_t> const dst = buildFaceUploadBuffer(src, k_k_n, face_index);
+    std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
+    std::vector<std::uint8_t> const dst = buildFaceUploadBuffer(src, k_n, face_index);
     ASSERT_EQ(dst.size(), src.size());
-    for (std::uint32_t r = 0; r < k_k_n; ++r) {
-        for (std::uint32_t c = 0; c < k_k_n; ++c) {
+    for (std::uint32_t r = 0; r < k_n; ++r) {
+        for (std::uint32_t c = 0; c < k_n; ++c) {
             auto const [sr, sc] = map(r, c);
-            EXPECT_EQ(at(dst, k_k_n, r, c, 0), static_cast<std::uint8_t>(sr))
+            EXPECT_EQ(at(dst, k_n, r, c, 0), static_cast<std::uint8_t>(sr))
                 << "face " << face_index << " (" << r << "," << c << ")";
-            EXPECT_EQ(at(dst, k_k_n, r, c, 1), static_cast<std::uint8_t>(sc))
+            EXPECT_EQ(at(dst, k_n, r, c, 1), static_cast<std::uint8_t>(sc))
                 << "face " << face_index << " (" << r << "," << c << ")";
-            EXPECT_EQ(at(dst, k_k_n, r, c, 2), 7);
-            EXPECT_EQ(at(dst, k_k_n, r, c, 3), 255);
+            EXPECT_EQ(at(dst, k_n, r, c, 2), 7);
+            EXPECT_EQ(at(dst, k_n, r, c, 3), 255);
         }
     }
 }
@@ -65,38 +65,38 @@ TEST(SkyboxRendererTest, PlusXIsTranspose) {
 
 TEST(SkyboxRendererTest, MinusXIsAntiTranspose) {
     expectPermutation(1, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_k_n - 1 - c, k_k_n - 1 - r};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - c, k_n - 1 - r};
     });
 }
 
 TEST(SkyboxRendererTest, PlusYIsHorizontalMirror) {
     expectPermutation(2, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{r, k_k_n - 1 - c};
+        return std::pair<std::uint32_t, std::uint32_t>{r, k_n - 1 - c};
     });
 }
 
 TEST(SkyboxRendererTest, MinusYIsVerticalMirror) {
     expectPermutation(3, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_k_n - 1 - r, c};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, c};
     });
 }
 
 TEST(SkyboxRendererTest, PlusZIsVerticalMirror) {
     expectPermutation(4, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{k_k_n - 1 - r, c};
+        return std::pair<std::uint32_t, std::uint32_t>{k_n - 1 - r, c};
     });
 }
 
 TEST(SkyboxRendererTest, MinusZIsHorizontalMirror) {
     expectPermutation(5, [](std::uint32_t r, std::uint32_t c) {
-        return std::pair<std::uint32_t, std::uint32_t>{r, k_k_n - 1 - c};
+        return std::pair<std::uint32_t, std::uint32_t>{r, k_n - 1 - c};
     });
 }
 
 TEST(SkyboxRendererTest, OutputSizeMatchesInputForEveryFace) {
-    std::vector<std::uint8_t> const src = buildIndexedFace(k_k_n);
+    std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
     for (int face = 0; face < 6; ++face) {
-        EXPECT_EQ(buildFaceUploadBuffer(src, k_k_n, face).size(), src.size());
+        EXPECT_EQ(buildFaceUploadBuffer(src, k_n, face).size(), src.size());
     }
 }
 
@@ -104,9 +104,9 @@ TEST(SkyboxRendererTest, OutputSizeMatchesInputForEveryFace) {
 // actually moves at least one pixel (this buffer has no fixed points under
 // any of the six documented permutations at N = 4).
 TEST(SkyboxRendererTest, NoFacePermutationIsIdentity) {
-    std::vector<std::uint8_t> const src = buildIndexedFace(k_k_n);
+    std::vector<std::uint8_t> const src = buildIndexedFace(k_n);
     for (int face = 0; face < 6; ++face) {
-        EXPECT_NE(buildFaceUploadBuffer(src, k_k_n, face), src) << "face " << face;
+        EXPECT_NE(buildFaceUploadBuffer(src, k_n, face), src) << "face " << face;
     }
 }
 
