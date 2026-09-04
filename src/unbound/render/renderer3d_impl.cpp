@@ -508,8 +508,7 @@ class Renderer3d final : public Renderer {
                 unbound::Vec3<double> const remote_velocity_dir = aimDirFromVelocity(agent.state);
                 double const remote_yaw = std::atan2(remote_velocity_dir.y, remote_velocity_dir.x);
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
-                render::addMeleeSwing(*m_entity, agent.state, weaponColor(WeaponType::k_melee),
-                                      effect);
+                render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
                                        weaponColor);
             }
@@ -524,8 +523,7 @@ class Renderer3d final : public Renderer {
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 render::addThrusters(*m_entity, *m_map, s.ego, s.look_heading_yaw, player_color,
                                      player_effect_color);
-                render::addMeleeSwing(*m_entity, s.ego, weaponColor(WeaponType::k_melee),
-                                      player_effect_color);
+                render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
             }
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --

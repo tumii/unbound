@@ -106,6 +106,22 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
     return map;
 }
 
+/// \brief The single-layer version of `flatSlabWithShaft`: 9x9 cells, 2000 mm apart (16 m x 16 m,
+/// centered on the origin), one flat floor at z = 0 mm and nothing above it -- no slab, no shaft,
+/// no regions. For anything that just wants solid ground under the origin (e.g. a viewer's
+/// default spawn point), where `flatSlabWithShaft`'s void shaft through its slab would otherwise
+/// put the origin in a pit with the slab reading as a ceiling.
+[[nodiscard]] inline GameMap flatFloor() {
+    constexpr std::uint32_t k_k_n = 9;
+    constexpr double k_k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_k_n, k_k_n, k_k_cell);
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_k_n, k_k_n, k_k_cell,
+                                                         [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
 /// \brief flatSlabWithShaft's geometry with a MOUNTAIN-thick slab: 9x9 cells,
 /// 4000 mm apart (32 m x 32 m, centered on the origin), a flat floor at
 /// z = 0 mm, a flat slab spanning z = [3000, 40000] mm (37 m thick), and a
