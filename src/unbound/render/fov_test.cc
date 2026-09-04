@@ -64,12 +64,12 @@ TEST(NormalizeFovRangeTest, RestBelowHardMinClampsBeforeOrdering) {
 // applyFovCommands -- range 45/90/110, step 5, base 90 unless noted.
 // --------------------------------------------------------------------------
 
-FovRange const k_k_range{45.0, 90.0, 110.0};
-constexpr double k_k_step = 5.0;
+FovRange const k_range{45.0, 90.0, 110.0};
+constexpr double k_step = 5.0;
 
 TEST(ApplyFovCommandsTest, NoCommandsReturnsBaseAndLeavesStateUnchanged) {
     FovControlState state;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, FovCommands{});
+    double const target = applyFovCommands(&state, k_range, k_step, FovCommands{});
     EXPECT_DOUBLE_EQ(target, 90.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 90.0);
 }
@@ -78,7 +78,7 @@ TEST(ApplyFovCommandsTest, StepInSubtractsStepDeg) {
     FovControlState state;
     FovCommands commands;
     commands.step_in = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 85.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 85.0);
 }
@@ -87,11 +87,11 @@ TEST(ApplyFovCommandsTest, StepOutAfterStepInReturnsToTheOriginalBase) {
     FovControlState state;
     FovCommands in;
     in.step_in = true;
-    ASSERT_DOUBLE_EQ(applyFovCommands(&state, k_k_range, k_k_step, in), 85.0);
+    ASSERT_DOUBLE_EQ(applyFovCommands(&state, k_range, k_step, in), 85.0);
 
     FovCommands out;
     out.step_out = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, out);
+    double const target = applyFovCommands(&state, k_range, k_step, out);
     EXPECT_DOUBLE_EQ(target, 90.0);
 }
 
@@ -100,7 +100,7 @@ TEST(ApplyFovCommandsTest, StepInAndStepOutTogetherCancelToNoChange) {
     FovCommands commands;
     commands.step_in = true;
     commands.step_out = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
 }
 
@@ -110,7 +110,7 @@ TEST(ApplyFovCommandsTest, TenStepInsFromFiftyClampAtLo) {
     FovCommands commands;
     commands.step_in = true;
     double target = 0.0;
-    for (int i = 0; i < 10; ++i) target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    for (int i = 0; i < 10; ++i) target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 45.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 45.0);
 }
@@ -119,7 +119,7 @@ TEST(ApplyFovCommandsTest, SetMinReturnsLoAndUpdatesState) {
     FovControlState state;
     FovCommands commands;
     commands.set_min = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 45.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 45.0);
 }
@@ -128,7 +128,7 @@ TEST(ApplyFovCommandsTest, SetMaxReturnsHiAndUpdatesState) {
     FovControlState state;
     FovCommands commands;
     commands.set_max = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 110.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 110.0);
 }
@@ -138,7 +138,7 @@ TEST(ApplyFovCommandsTest, ResetFromASteppedBaseReturnsToRest) {
     state.base_deg = 60.0;
     FovCommands commands;
     commands.reset = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 90.0);
 }
@@ -149,7 +149,7 @@ TEST(ApplyFovCommandsTest, ResetTakesPrecedenceOverSetMinAndSetMaxTheSameFrame) 
     commands.reset = true;
     commands.set_min = true;
     commands.set_max = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
 }
 
@@ -158,7 +158,7 @@ TEST(ApplyFovCommandsTest, SetMinTakesPrecedenceOverSetMaxWithNoReset) {
     FovCommands commands;
     commands.set_min = true;
     commands.set_max = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 45.0);
 }
 
@@ -167,7 +167,7 @@ TEST(ApplyFovCommandsTest, SetMaxPlusStepInTheSameFrameStepsFromTheNewSetValue) 
     FovCommands commands;
     commands.set_max = true;
     commands.step_in = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 105.0);
 }
 
@@ -175,7 +175,7 @@ TEST(ApplyFovCommandsTest, HoldInReturnsLoButLeavesStateAtBase) {
     FovControlState state;
     FovCommands commands;
     commands.hold_in = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 45.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 90.0);
 }
@@ -184,7 +184,7 @@ TEST(ApplyFovCommandsTest, HoldOutReturnsHiButLeavesStateAtBase) {
     FovControlState state;
     FovCommands commands;
     commands.hold_out = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 110.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 90.0);
 }
@@ -194,7 +194,7 @@ TEST(ApplyFovCommandsTest, BothHoldsTogetherReturnBase) {
     FovCommands commands;
     commands.hold_in = true;
     commands.hold_out = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 90.0);
 }
@@ -204,15 +204,15 @@ TEST(ApplyFovCommandsTest, HoldInPlusStepInReturnsLoAndAdvancesTheStoredBase) {
     FovCommands commands;
     commands.hold_in = true;
     commands.step_in = true;
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, commands);
+    double const target = applyFovCommands(&state, k_range, k_step, commands);
     EXPECT_DOUBLE_EQ(target, 45.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 85.0);
 }
 
 TEST(ApplyFovCommandsTest, BaseOutsideTheRangeClampsEvenWithNoCommands) {
     FovControlState state;
-    state.base_deg = 30.0;  // below kRange.lo_deg (45)
-    double const target = applyFovCommands(&state, k_k_range, k_k_step, FovCommands{});
+    state.base_deg = 30.0;  // below k_range.lo_deg (45)
+    double const target = applyFovCommands(&state, k_range, k_step, FovCommands{});
     EXPECT_DOUBLE_EQ(target, 45.0);
     EXPECT_DOUBLE_EQ(state.base_deg, 45.0);
 }
@@ -221,7 +221,7 @@ TEST(ApplyFovCommandsTest, ZeroStepDegMakesStepsNoOps) {
     FovControlState state;
     FovCommands commands;
     commands.step_in = true;
-    double const target = applyFovCommands(&state, k_k_range, /*step_deg=*/0.0, commands);
+    double const target = applyFovCommands(&state, k_range, /*step_deg=*/0.0, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
 }
 
@@ -229,7 +229,7 @@ TEST(ApplyFovCommandsTest, NegativeStepDegMakesStepsNoOps) {
     FovControlState state;
     FovCommands commands;
     commands.step_in = true;
-    double const target = applyFovCommands(&state, k_k_range, /*step_deg=*/-5.0, commands);
+    double const target = applyFovCommands(&state, k_range, /*step_deg=*/-5.0, commands);
     EXPECT_DOUBLE_EQ(target, 90.0);
 }
 
