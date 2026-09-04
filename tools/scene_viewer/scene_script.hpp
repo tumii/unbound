@@ -24,9 +24,11 @@ namespace unbound::tools {
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
 
 /// \brief Where the scripted agent starts, vertically.
-/// \detail `k_ground` places it standing on the surface under the origin (world::
-///   `spawnSurfaceHeight`), so ground-gated effects and near-ground shots are live at `t = 0`;
-///   `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling from there.
+/// \detail `k_ground` places it standing on the surface under the origin (`world::
+///   classifyVolumeContact`, falling back to `world::spawnSurfaceHeight` only for the
+///   vanishingly-unlikely unbounded-solid-column case), so ground-gated effects and near-ground
+///   shots are live at `t = 0`; `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling
+///   from there.
 enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
@@ -78,7 +80,7 @@ struct SceneScript {
     std::vector<SceneAction> actions;
 
     std::string out_dir;
-    /// Empty => the flat test-fixture plane (`testing::flatSlabWithShaft`); otherwise a map name
+    /// Empty => the flat test-fixture plane (`testing::flatSlab`); otherwise a map name
     /// resolved the same way the game resolves `config.map_path` (`maps/<name>.fpsmap` via
     /// `resolveRuntimePath`).
     std::string map_name;

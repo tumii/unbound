@@ -51,12 +51,12 @@ constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // far out on the scripted look ray is equivalent to any other.
 constexpr double k_aim_distance_mm = 10'000.0;
 
-// The map to render: the flat test-fixture plane (a solid floor with a
-// distant slab/shaft above it, so a top-down shot still shows something
-// besides the ground), or a real shipped map resolved the way the game
-// resolves `config.map_path`.
+// The map to render: the flat test-fixture plane (a single solid floor at
+// z = 0, no slab or shaft, so ground shots and the default spawn point never
+// land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), or a
+// real shipped map resolved the way the game resolves `config.map_path`.
 [[nodiscard]] unbound::GameMap resolveMap(SceneScript const& script) {
-    if (script.map_name.empty()) return unbound::flatSlabWithShaft();
+    if (script.map_name.empty()) return unbound::flatSlab();
     std::string const path =
         unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
     return unbound::loadMap(path);
