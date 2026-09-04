@@ -786,7 +786,11 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
     PlayerInputState in;
     in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.fire_held = true;
-    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
+    // rather than steeply below it, so the muzzle-relative launch direction (see
+    // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
+    // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
+    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < max_ticks; ++t) {
         in.timestamp = server.state().tick;
         server.setInput(shooter, in);
@@ -962,7 +966,11 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     PlayerInputState in;
     in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
     in.fire_held = true;
-    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
+    // rather than steeply below it, so the muzzle-relative launch direction (see
+    // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
+    // pitching down through the ground within the chaingun's single (~8m) physics-tick step.
+    in.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
     for (int t = 0; t < 400 && server.state().phase == MatchPhase::k_live; ++t) {
         in.timestamp = server.state().tick;
         server.setInput(a, in);
