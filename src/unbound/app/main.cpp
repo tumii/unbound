@@ -535,6 +535,16 @@ int main(int argc, char** argv) {
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
     unbound::SnapshotBuffer<std::vector<unbound::PlayerTag>> roster_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::PlayerScore>> stats_buffer;
+    // Bot suit memory, client-local and scoreboard-only: a bot has no roster
+    // entry (PlayerTag), so its display name is derived from `suit_type` on
+    // its live `bots` row -- which disappears the moment the bot is pruned
+    // (killed and not yet respawned), leaving name_for's scoreboard lookup
+    // nothing to read and falling back to "agent <id>". Remembered here
+    // instead: every frame's live bots upsert this map (below), and the
+    // scoreboard falls back to it before "agent <id>". Never erased, so a
+    // bot keeps its bot_<suit> name for the rest of the session, the same
+    // way a human keeps theirs via the roster.
+    std::map<std::uint64_t, unbound::SuitType> bot_suit_memory;
     // Spawn markers (join-metadata, never sim state): the main thread announces
     // the local player's confirmed spawn here; the session thread broadcasts it
     // and republishes every OTHER player's spawn back for the map-select
@@ -1332,20 +1342,31 @@ int main(int argc, char** argv) {
                 matchesBinding(event.key.scancode, screenshot_keys)) {
                 renderer->requestScreenshot();
             }
-            // bind_respawn (default K): DIE AND RE-PICK. It kills whatever body
-            // it finds -- server-authoritatively, through the same death path
-            // any weapon takes (SuicideRequest) -- and opens the map/spawn
-            // screen, the same one bind_map opens. The funnel keeps the team
-            // and loadout already chosen, so it lands on the spawn step; the
-            // body's actual removal arrives with the next authoritative
-            // snapshot. Reliable from ANY live state (playing, watching, mid
-            // countdown, already on the map screen) by construction: the
-            // reopen is unconditional, not gated on app_mode (see
-            // reopen_funnel_screen above).
+            // bind_respawn (default K): DIE AND RE-PICK while alive -- it kills
+            // whatever body it finds -- server-authoritatively, through the
+            // same death path any weapon takes (SuicideRequest) -- and opens
+            // the map/spawn screen, the same one bind_map opens. While
+            // already bodiless at the funnel's k_pick_spawn stage (a death,
+            // or a prior K/M reopen) with no countdown in flight, K instead
+            // RE-SPAWNS immediately at the remembered spawn -- the same
+            // no-click confirm Enter does -- since there is no body left to
+            // kill and reopening an already-open picker is a no-op the
+            // player has to click through by hand. A funnel step still owed
+            // (no remembered spawn yet, or team/loadout unpicked) or a
+            // countdown already committed falls through to the reopen, same
+            // as today. Reliable from ANY live state (playing, watching, mid
+            // countdown, already on the map screen) by construction: neither
+            // path is gated on app_mode (see reopen_funnel_screen above).
             if (!config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
+                if (!join_funnel.has_body && respawn_fire_at_ns < 0 &&
+                    unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
+                    remembered_spawn) {
+                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else {
+                    reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
+                }
             }
             // bind_map (default M): open the SAME map-select screen while alive
             // to change the NEXT spawn/loadout without killing the ego
@@ -1671,6 +1692,9 @@ int main(int argc, char** argv) {
         auto const explosions_shared = explosion_buffer.readShared();
         auto const roster_shared = roster_buffer.readShared();
         std::vector<unbound::PlayerState> const& bots = *bots_shared;
+        // Refreshed every frame from the live snapshot -- see bot_suit_memory's
+        // declaration for why this outlives a bot's death.
+        for (unbound::PlayerState const& b : bots) bot_suit_memory[b.agent_id] = b.suit_type;
         std::vector<unbound::ProjectileState> const& projectiles = *projectiles_shared;
         std::vector<unbound::Explosion> const& explosions = *explosions_shared;
         std::vector<unbound::PlayerTag> const& roster = *roster_shared;
@@ -1958,9 +1982,18 @@ int main(int argc, char** argv) {
                 }
                 return own_team;  // not yet known (e.g. just joined): assume our own team
             };
+            // Ages on the session's own steady_clock epoch (session.cpp's
+            // nowNs(), the convention `received_at_ns` is stamped in), never
+            // `now_ns` -- that one is relative to this loop's own start_time,
+            // a different clock that made age_s come out large-negative and
+            // left a line to fall off the ring instead of fading. Same
+            // convention the hit marker and match banner compare against.
+            std::int64_t const chat_now_ns =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
             auto const line_alpha = [&](unbound::ChatLineTag const& line) {
                 if (chat_input_open) return 1.0f;
-                double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
+                double const age_s = static_cast<double>(chat_now_ns - line.received_at_ns) / 1e9;
                 if (age_s <= unbound::render::k_chat_line_hold_s) return 1.0f;
                 double const fade = 1.0 - (age_s - unbound::render::k_chat_line_hold_s) /
                                               unbound::render::k_chat_line_fade_s;
@@ -2423,6 +2456,12 @@ int main(int argc, char** argv) {
                     return tag->name;
                 for (unbound::PlayerState const& b : bots) {
                     if (b.agent_id == id) return unbound::render::botName(b.suit_type);
+                }
+                // Not currently alive: a pruned dead bot has no row in `bots`
+                // this frame, so fall back to its remembered suit rather than
+                // the anonymous "agent <id>" -- see bot_suit_memory.
+                if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
+                    return unbound::render::botName(it->second);
                 }
                 return "agent " + std::to_string(id);
             };
