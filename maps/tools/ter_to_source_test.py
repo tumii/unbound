@@ -4,12 +4,20 @@ contract, exercised on synthetic inputs (no real Tribes 2 files needed)."""
 import json
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ter_to_source as m
+
+try:
+    from PIL import Image
+    _HAVE_PIL = True
+except ImportError:
+    _HAVE_PIL = False
 
 
 class ReadTerTest(unittest.TestCase):
@@ -32,6 +40,47 @@ class ReadTerTest(unittest.TestCase):
     def test_short_buffer_raises(self):
         with self.assertRaises(ValueError):
             m.read_ter(self._buffer({})[:100])
+
+
+class ReadHeightmapPngTest(unittest.TestCase):
+
+    def _write_png(self, path, pixels):
+        size = len(pixels)
+        image = Image.new("RGB", (size, size))
+        image.putdata([p for row in pixels for p in row])
+        image.save(path)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_decodes_r256_plus_g_at_a_distinctive_pixel(self):
+        size = m.TER_GRID_SIZE
+        pixels = [[(0, 0, 0)] * size for _ in range(size)]
+        # row != col and R != G: a row/col transposition or an R/G channel
+        # swap would both move or change this value.
+        pixels[3][200] = (7, 200, 7)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap.png")
+            self._write_png(path, pixels)
+            heights = m.read_heightmap_png(path)
+
+        self.assertEqual(len(heights), size)
+        self.assertEqual(len(heights[0]), size)
+        self.assertAlmostEqual(heights[3][200], (7 * 256 + 200) / 32.0)
+        self.assertEqual(heights[200][3], 0.0)
+        self.assertEqual(heights[0][0], 0.0)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_wrong_size_raises(self):
+        pixels = [[(0, 0, 0)] * 128 for _ in range(128)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap.png")
+            self._write_png(path, pixels)
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png(path)
+
+    def test_missing_pillow_raises_value_error(self):
+        with mock.patch.dict(sys.modules, {"PIL": None}):
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png("does/not/matter.png")
 
 
 class ChooseBaseAxisTest(unittest.TestCase):
