@@ -45,6 +45,19 @@ cc_library(
     ],
 )
 
+# The one terrain grid every top-down overview draws from (HUD minimap, 2D
+# bird's-eye, browser watch view) -- built once per map, never per frame.
+cc_library(
+    name = "overview_terrain",
+    srcs = ["overview_terrain.cpp"],
+    hdrs = ["overview_terrain.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//src/unbound/core",
+    ],
+)
+
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
