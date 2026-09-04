@@ -13,6 +13,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
@@ -31,6 +32,42 @@ GameMap makeFlatGroundMap() {
     layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
     layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     map.layers.push_back(layer);
+    return map;
+}
+
+// The ramp geometry slopedFloorAndCeiling() bakes, named so a test computing its own analytic
+// sphere-vs-plane crossing can reference the same numbers instead of duplicating them. The slope
+// is deliberately shallow (~1.7 deg): at this angle, a crossing computed as a plain vertical
+// offset (surface height + radius) and one computed via the fully perpendicular sphere-to-plane
+// distance agree to a small fraction of a millimetre, so a test against this fixture does not have
+// to commit to which of the two a resting sphere's contact height actually uses.
+constexpr double k_sloped_fixture_slope = 0.03;
+// The vertical gap slopedFloorAndCeiling()'s tilted ceiling keeps above its tilted floor, at every
+// x -- see k_sloped_fixture_slope's own comment.
+constexpr double k_sloped_fixture_gap_mm = 6000.0;
+
+// A uniformly tilted floor/ceiling pair: 9x9 cells, 2000 mm apart (16 m x 16 m, centered on the
+// origin), floor height k_sloped_fixture_slope * x_mm (a matching tilted baked normal via
+// map_fixtures's buildTiltedLayer) and a ceiling running the identical tilt exactly
+// k_sloped_fixture_gap_mm above it. No regions -- layer parity alone gives an open cavern between
+// the two. Built from testing::map_fixtures_detail's own grid builder (the same one every named
+// fixture there uses) rather than a new one of its own, since a real analytic plane -- not an
+// undulating surface like hillyGroundWithRoundShaft -- is what gives the ground-crossing tests
+// below a closed-form crossing point to compare against.
+GameMap slopedFloorAndCeiling() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    auto const floor_height_mm = [](double x_mm, double) { return k_sloped_fixture_slope * x_mm; };
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_sloped_fixture_slope, 0.0, floor_height_mm));
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, k_sloped_fixture_slope, 0.0,
+        [&floor_height_mm](double x_mm, double y_mm) {
+            return floor_height_mm(x_mm, y_mm) + k_sloped_fixture_gap_mm;
+        }));
+    buildRegionIndex(&map);
     return map;
 }
 
@@ -2388,6 +2425,215 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
     EXPECT_EQ(thrown.chassis, GrenadeChassis::k_impact);
     EXPECT_EQ(thrown.payload, GrenadePayload::k_explosive);
     EXPECT_EQ(thrown.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent);
+}
+
+// ---------------------------------------------------------------------------
+// stepProjectile: a ground/ceiling crossing on a genuinely sloped face lands on the segment's true
+// crossing point, not the tick's raw end x/y with only z clamped (bug fix, ISSUES.md "Explosion
+// drawn off-centre from where the disc was heading"; doc contract: stepProjectile's own \detail on
+// findGroundCrossing/the bisection). resolveProjectileCollisions: a projectile that already
+// despawned via that same ground hit still runs the direct-hit sweep against its ACTUAL
+// prev_position -> position segment (ISSUES.md "Fast projectiles can tunnel past an agent above a
+// ground hit").
+// ---------------------------------------------------------------------------
+
+// A disc fired down and across the shallow ramp must end the impact tick at the point where its
+// own path -- prev_position to the tick's raw (uncorrected) end position -- actually crosses the
+// ramp, not at the tick's raw end x/y with only z clamped down to the surface. The disc ignores
+// gravity and its own air drag is negligible at this speed over one 10 ms tick, so the raw end
+// position is, to well under a millimetre, prev_position + velocity * tick -- letting the expected
+// crossing be solved here from the ramp's own analytic plane equation
+// (height = k_sloped_fixture_slope * x_mm) alone, never by calling stepProjectile or
+// classifyVolumeContact a second time.
+TEST(StepProjectileTest, GroundCrossingOnASlopedRampLandsOnTheSegmentNotTheEndOfTickPoint) {
+    GameMap const map = slopedFloorAndCeiling();
+    DiscProjectile const disc;
+    double const radius_mm = asMm(disc.collisionVolume().radius_mm);
+
+    double const start_x_mm = 0.0;
+    double const start_y_mm = -1500.0;  // off the x axis too -- the crossing must land here in 3D,
+                                        // not just get x/z right while y silently resets
+    double const start_z_mm =
+        k_sloped_fixture_slope * start_x_mm + radius_mm + 500.0;  // 500mm clear of the ramp
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(start_x_mm) * mm,
+                                            static_cast<Millimeters>(start_y_mm) * mm,
+                                            static_cast<Millimeters>(start_z_mm) * mm};
+    double const vx_mm_per_s = 100'000.0;  // 100 m/s across the ramp
+    double const vy_mm_per_s = 40'000.0;   // 40 m/s along the ramp's own unchanging axis
+    double const vz_mm_per_s = -97'000.0;  // 97 m/s down -- steep enough to punch through this tick
+    state.velocity = Vec3<ExactSpeed>{static_cast<Millimeters>(vx_mm_per_s) * mm / s,
+                                      static_cast<Millimeters>(vy_mm_per_s) * mm / s,
+                                      static_cast<Millimeters>(vz_mm_per_s) * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    double const dt_s = k_physics_tick.numerical_value_in(s);
+    double const raw_end_x_mm = start_x_mm + vx_mm_per_s * dt_s;
+    double const raw_end_y_mm = start_y_mm + vy_mm_per_s * dt_s;
+    double const raw_end_z_mm = start_z_mm + vz_mm_per_s * dt_s;
+    double const dx = raw_end_x_mm - start_x_mm;
+    double const dy = raw_end_y_mm - start_y_mm;
+    double const dz = raw_end_z_mm - start_z_mm;
+
+    // The fraction t along [start, raw_end] where the sphere's center reaches the ramp's own
+    // resting height (surface + radius) -- the ramp's height depends only on x, so y plays no part
+    // in solving t, only in the expected_y_mm this t is then applied to below.
+    double const t = (radius_mm + k_sloped_fixture_slope * start_x_mm - start_z_mm) /
+                     (dz - k_sloped_fixture_slope * dx);
+    ASSERT_GT(t, 0.0) << "test setup: the crossing must be strictly inside this tick";
+    ASSERT_LT(t, 1.0) << "test setup: the crossing must be strictly inside this tick";
+    double const expected_x_mm = start_x_mm + t * dx;
+    double const expected_y_mm = start_y_mm + t * dy;
+    double const expected_z_mm = start_z_mm + t * dz;
+    // Not vacuous: the true crossing point must differ substantially from the tick's raw end x --
+    // otherwise a regression back to the old end-of-tick-only clamp could pass by accident.
+    ASSERT_GT(std::abs(expected_x_mm - raw_end_x_mm), 100.0)
+        << "test setup: the crossing point must differ visibly from the raw end-of-tick x";
+
+    EXPECT_TRUE(next.should_despawn);  // the disc doesn't bounce -- a ground hit despawns it
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_x_mm) * mm, next.position.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_y_mm) * mm, next.position.y, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_z_mm) * mm, next.position.z, 1.0 * mm);
+}
+
+// The mirror of the ramp case above: a disc fired up and across the shallow, identically-tilted
+// ceiling must end the impact tick at the segment's true crossing point with the ceiling's
+// underside (surface - radius), not the tick's raw end x/y with only z clamped.
+TEST(StepProjectileTest, CeilingCrossingOnASlopedRoofLandsOnTheSegmentNotTheEndOfTickPoint) {
+    GameMap const map = slopedFloorAndCeiling();
+    DiscProjectile const disc;
+    double const radius_mm = asMm(disc.collisionVolume().radius_mm);
+
+    double const start_x_mm = 0.0;
+    double const start_y_mm = 2200.0;  // off the x axis too -- see the ramp case's own comment
+    double const ceiling_at_start_mm =
+        k_sloped_fixture_slope * start_x_mm + k_sloped_fixture_gap_mm;
+    double const start_z_mm =
+        ceiling_at_start_mm - radius_mm - 500.0;  // 500mm clear, below the ceiling
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(start_x_mm) * mm,
+                                            static_cast<Millimeters>(start_y_mm) * mm,
+                                            static_cast<Millimeters>(start_z_mm) * mm};
+    double const vx_mm_per_s = 100'000.0;  // 100 m/s across, same as the ramp case
+    double const vy_mm_per_s = -25'000.0;  // 25 m/s along the ceiling's own unchanging axis
+    double const vz_mm_per_s = 80'000.0;   // 80 m/s up -- steep enough to punch through this tick
+    state.velocity = Vec3<ExactSpeed>{static_cast<Millimeters>(vx_mm_per_s) * mm / s,
+                                      static_cast<Millimeters>(vy_mm_per_s) * mm / s,
+                                      static_cast<Millimeters>(vz_mm_per_s) * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    double const dt_s = k_physics_tick.numerical_value_in(s);
+    double const raw_end_x_mm = start_x_mm + vx_mm_per_s * dt_s;
+    double const raw_end_y_mm = start_y_mm + vy_mm_per_s * dt_s;
+    double const raw_end_z_mm = start_z_mm + vz_mm_per_s * dt_s;
+    double const dx = raw_end_x_mm - start_x_mm;
+    double const dy = raw_end_y_mm - start_y_mm;
+    double const dz = raw_end_z_mm - start_z_mm;
+
+    // The fraction t along [start, raw_end] where the sphere's center reaches the ceiling's own
+    // resting height (surface - radius), approached from below.
+    double const t =
+        (ceiling_at_start_mm - radius_mm - start_z_mm) / (dz - k_sloped_fixture_slope * dx);
+    ASSERT_GT(t, 0.0) << "test setup: the crossing must be strictly inside this tick";
+    ASSERT_LT(t, 1.0) << "test setup: the crossing must be strictly inside this tick";
+    double const expected_x_mm = start_x_mm + t * dx;
+    double const expected_y_mm = start_y_mm + t * dy;
+    double const expected_z_mm = start_z_mm + t * dz;
+    ASSERT_GT(std::abs(expected_x_mm - raw_end_x_mm), 100.0)
+        << "test setup: the crossing point must differ visibly from the raw end-of-tick x";
+
+    EXPECT_TRUE(next.should_despawn);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_x_mm) * mm, next.position.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_y_mm) * mm, next.position.y, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(expected_z_mm) * mm, next.position.z, 1.0 * mm);
+}
+
+// A purely vertical ground crossing (no horizontal motion at all) has nothing for the bisection to
+// resolve in x/y -- both ends of the tick's segment already share the same x/y -- so it must land
+// exactly there, with only z corrected to ground height + radius.
+TEST(StepProjectileTest, VerticalGroundCrossingLeavesXYUnchangedAndLandsAtGroundPlusRadius) {
+    GameMap const map = makeFlatGroundMap();
+    TestBall const ball;
+    double const radius_mm = asMm(ball.collisionVolume().radius_mm);
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{3000 * mm, -1500 * mm,
+                                            static_cast<Millimeters>(radius_mm + 150.0) * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    EXPECT_QUANTITY_EQ(state.position.x, next.position.x);
+    EXPECT_QUANTITY_EQ(state.position.y, next.position.y);
+    EXPECT_QUANTITY_NEAR(static_cast<Millimeters>(radius_mm) * mm, next.position.z,
+                         k_ground_epsilon_mm * mm);
+}
+
+// Regression test for the coder's own fix (ISSUES.md "Fast projectiles can tunnel past an agent
+// above a ground hit"): an ALREADY-grounded ball (resting at ground height + radius) must keep
+// advancing horizontally tick over tick under its own sliding velocity -- the new bisection must
+// not freeze it in place, since stepProjectile's own doc comment says an already-grounded body
+// keeps the OLD single-point clamp, not the new segment bisection.
+TEST(StepProjectileTest, AlreadyGroundedBallKeepsSlidingHorizontally) {
+    GameMap const map = makeFlatGroundMap();
+    TestBall const ball;
+    double const radius_mm = asMm(ball.collisionVolume().radius_mm);
+    ProjectileState state;
+    state.position =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, static_cast<Millimeters>(radius_mm) * mm};
+    state.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState next = state;
+    for (int i = 0; i < 5; ++i) {
+        next = stepProjectile(next, map, tickFromNanos(0));
+    }
+
+    EXPECT_GT(toMillimeters(next.position.x), toMillimeters(state.position.x));
+}
+
+// A fast round (the chaingun's) fired steeply down through an agent's capsule, on its way to a
+// ground hit it also crosses THIS SAME TICK, must still connect: resolveProjectileCollisions's own
+// doc contract says a projectile whose OWN stepProjectile this tick already set should_despawn (the
+// ground hit here) still runs the direct-hit sweep against its ACTUAL, corrected prev_position ->
+// position segment. The round travels straight down the agent's own capsule axis, so its swept path
+// passes through the capsule on the way to the ground regardless of the capsule's exact height.
+TEST(ResolveProjectileCollisionsTest,
+     FastRoundThatDespawnsOnGroundContactStillDamagesAnAgentItPassedOnTheWayDown) {
+    GameMap const map = makeFlatGroundMap();
+    LightSuit const suit;
+
+    ProjectileState fired;
+    fired.kind = ProjectileKind::k_chaingun_round;
+    fired.owner = 7;
+    fired.spawn_timestamp = tickFromNanos(0);
+    fired.position = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) + 2000.0) * mm};
+    fired.velocity = Vec3<ExactSpeed>{
+        0 * mm / s, 0 * mm / s,
+        static_cast<Millimeters>(-weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second) *
+            mm / s};
+
+    TickPoint const now = tickFromNanos(300'000'000);  // past k_owner_collision_grace
+    ProjectileState const stepped = stepProjectile(fired, map, now);
+    ASSERT_TRUE(stepped.should_despawn) << "test setup: must actually hit the ground this tick";
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;  // not the round's owner (7) -- no self-collision grace applies
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<ProjectileState> projectiles = {stepped};
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, now, &projectiles, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].target_agent, 2u);
+    EXPECT_GT(damage[0].amount, 0);
+    EXPECT_LT(agents[0].shield, k_shield_max_hitpoints);
 }
 
 }  // namespace
