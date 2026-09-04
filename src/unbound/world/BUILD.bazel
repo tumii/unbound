@@ -102,6 +102,26 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The one team palette, SDL-free -- render/visuals.hpp derives teamColor /
+# k_spawn_zone_unbound_color from this, and the dedicated server / browser
+# panel (neither links SDL) can name the same hues the renderers draw.
+cc_library(
+    name = "team_palette",
+    hdrs = ["team_palette.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":game_mode"],
+)
+
+cc_test(
+    name = "team_palette_test",
+    srcs = ["team_palette_test.cc"],
+    deps = [
+        ":team_palette",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "chat_test",
     srcs = ["chat_test.cc"],
