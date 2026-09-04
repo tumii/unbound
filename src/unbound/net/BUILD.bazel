@@ -149,7 +149,6 @@ cc_test(
         "//src/unbound/client:game_client",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        "//src/unbound/render:melee_trail",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
