@@ -269,9 +269,16 @@ struct PlayerInputState {
     // render/renderer.hpp). Fixed-point (mm) so it serializes exactly and both
     // client and server use the identical point -- pixel-perfect, with no trig.
     // The fire *direction* is derived at spawn as normalize(aim_target - the
-    // firer's own capsule center), i.e. the aim is a {base = ego, target =
-    // aim_target} pair; the physics thread never touches camera/screen state.
-    // (In full 3D the target generalizes to the crosshair ray's geometry hit.)
+    // ACTUAL spawn position, i.e. the muzzle/throw origin) -- NOT the firer's
+    // own capsule center -- so the shot's trajectory passes through aim_target
+    // despite leaving from a muzzle/throw origin offset from the eye line
+    // (physics/projectile.hpp's spawnFiredProjectile/spawnThrownProjectile).
+    // The capsule-center-relative direction is still used to place that muzzle/
+    // throw origin itself, and as the fallback when aim_target is degenerate
+    // relative to the spawn position. The aim is a {base = ego, target =
+    // aim_target} pair either way; the physics thread never touches
+    // camera/screen state. (In full 3D the target generalizes to the
+    // crosshair ray's geometry hit.)
     Vec3Point<ExactLength> aim_target;
     bool fire_held = false;  // current mouse-down state, level for automatic weapons
     /// A fire request this tick (edge, for semi-auto weapons); the mapper's rising edge of
