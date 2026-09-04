@@ -1,6 +1,6 @@
 # PLAN-add-fov: Field of view for the 3D view — configurable range, zoom keys, wheel zoom in first person, smooth transition
 
-Status: ready
+Status: in-progress (coder live since 2026-09-04 from main `dd84e11`, alongside PLAN-classic-maps second half in maps/ + world/)
 Backlog source: docs/backlog/add-fov.md
 Concept sources: `csvs/unbound - gunplay.csv` row "zoom — available with all weapons at all times, different zoomlevels or seamless (option if fov-scaled sensitivity or not)"; `docs/TARGET.md` "Parameterizable HUD + web GUI to configure it" (every player-facing knob is a config field the browser panel and the in-game menu render from one schema)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.

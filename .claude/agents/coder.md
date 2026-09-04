@@ -12,7 +12,7 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=coder GUARD_DENY_RE='(^|/)(docs|csvs|\\.claude)/|(^|/)maps/[^/]+_source/|(^|/)configs/active\\.cfg' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=coder GUARD_DENY_RE='(^|/)(docs|csvs|\\.claude)/|(^|/)configs/active\\.cfg' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
 ---
 
 You implement one plan for `unbound`, a C++20/Bazel jetpack-shooter prototype. You work in a git worktree of your own (the current directory), on a branch of your own. Nothing you do touches the main checkout, and the orchestrator merges your branch after test and review.
