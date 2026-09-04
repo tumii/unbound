@@ -14,6 +14,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_square.hpp"
 
 namespace unbound::render3d {
 namespace {
@@ -166,6 +167,65 @@ TEST(TerrainMeshTest, NormalsPassThroughUnchanged) {
         EXPECT_FLOAT_EQ(v.normal[0], expected[0]);
         EXPECT_FLOAT_EQ(v.normal[1], expected[1]);
         EXPECT_FLOAT_EQ(v.normal[2], expected[2]);
+    }
+}
+
+// --- Diagonal choice (docs/ISSUES.md "Tribes 2 terrain is faceted") ---------
+
+// A saddle cell's two triangles must share the SAME diagonal
+// terrainSquareSplit45 picks for those four corner heights -- checked for
+// both orientations (a saddle where Split45 wins, and its mirror where
+// Split135 wins), so the mesh builder isn't just always cutting a fixed
+// corner and happening to agree on one case.
+TEST(TerrainMeshTest, SaddleCellTrianglesShareTheLeastDeviationDiagonal) {
+    struct Case {
+        float bl, br, tl, tr;
+    };
+    // Same corner sets terrain_square_test.cc pins directly: one where the
+    // bl/tr diagonal is flatter (Split45 wins), one where br/tl is (Split135).
+    constexpr Case k_cases[] = {
+        {2.0f, 10.0f, -5.0f, 2.5f},
+        {10.0f, 2.0f, 2.5f, -5.0f},
+    };
+    for (Case const& c : k_cases) {
+        GameMap map;
+        map.cell_size_m = 4.0;
+        map.width_m = 4.0;
+        map.depth_m = 4.0;
+        MapLayer layer;
+        layer.grid_width = 2;
+        layer.grid_height = 2;
+        layer.heights_m = {c.bl, c.br, c.tl, c.tr};
+        layer.normals_xyz_m.assign(4 * 3, 0.0f);
+        for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+        map.layers.push_back(std::move(layer));
+
+        std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
+        ASSERT_EQ(chunks.size(), 1u);
+        TerrainChunk const& chunk = chunks[0];
+        ASSERT_EQ(chunk.vertices.size(), 4u);
+        ASSERT_EQ(chunk.indices.size(), 6u);  // exactly 2 triangles
+
+        // Row-major grid indices: 0=bl, 1=br, 2=tl, 3=tr (grid_width=2).
+        std::array<std::uint32_t, 3> const tri_a = {chunk.indices[0], chunk.indices[1],
+                                                    chunk.indices[2]};
+        std::array<std::uint32_t, 3> const tri_b = {chunk.indices[3], chunk.indices[4],
+                                                    chunk.indices[5]};
+        auto const contains = [](std::array<std::uint32_t, 3> const& tri, std::uint32_t v) {
+            return tri[0] == v || tri[1] == v || tri[2] == v;
+        };
+        // The diagonal's two vertices are the ones shared by BOTH triangles;
+        // the other two corners each belong to exactly one triangle.
+        bool const bl_tr_shared =
+            contains(tri_a, 0) && contains(tri_b, 0) && contains(tri_a, 3) && contains(tri_b, 3);
+        bool const br_tl_shared =
+            contains(tri_a, 1) && contains(tri_b, 1) && contains(tri_a, 2) && contains(tri_b, 2);
+        ASSERT_TRUE(bl_tr_shared != br_tl_shared)  // exactly one diagonal is shared
+            << "bl=" << c.bl << " br=" << c.br << " tl=" << c.tl << " tr=" << c.tr;
+
+        bool const expect_split45 = terrainSquareSplit45(c.bl, c.br, c.tl, c.tr);
+        EXPECT_EQ(bl_tr_shared, expect_split45)
+            << "bl=" << c.bl << " br=" << c.br << " tl=" << c.tl << " tr=" << c.tr;
     }
 }
 
