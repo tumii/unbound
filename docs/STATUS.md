@@ -219,8 +219,8 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
   heightmaps, `--flip-rows`, the T2 port's mission), five Tribes: Ascend
   maps `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`,
   `arx_novena_ta`, `drydock_ta` (`.r16` raw heightmaps at a guessed 4 m
-  cell and `--height-range-m` per map — relief and orientation are
-  playtest items, PLAYTEST §AO). Converter routes: `--mis/--ter`,
+  cell, `--upsample 2` → 2 m, `--height-range-m` per map — relief and
+  orientation are playtest items, PLAYTEST §AO; since `aefdef9`). Converter routes: `--mis/--ter`,
   `--heightmap-png` (pack), `--heightmap-png16`, `--r16`; `gen_sky.py` is
   table-driven. Sources (~1.8 MB checked in: PNG16 + manifests + generated
   skies) and provenance in `maps/tools/README.md`; raw inputs stay in the
