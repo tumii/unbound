@@ -611,6 +611,20 @@ follow-ups below remain.
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
 - **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
+- **Bots spawn outside spawn zones** (developer playtest 2026-09-04). The
+  human path goes through `server/spawn_select` and the team's zones; bots
+  evidently do not. Coder live 2026-09-04.
+- **Weapons HUD prints inventory numbers that are not the keys** (developer
+  2026-09-04: "numbers next to weapons that do not fit (1 for melee), numbers
+  should not be there, but if the option for 'show key at weapons' is there,
+  the actual key shall be drawn left of the bar"). `drawWeaponsElement` with
+  `keys=1` prints the inventory index; it must print the bound key name via
+  `nthWeaponSlot`, and nothing with `keys=0`. Coder live 2026-09-04.
+- **Spawn should equip the largest weapon** (developer 2026-09-04: "player
+  should always default to largest weapon, independent from its slot. if
+  multiple weapons of the same size, take the one in the slot with the
+  highest number"). `makeSpawnState` equips the sidearm today. Coder live
+  2026-09-04.
 - **Explosion drawn off-centre from where the disc was heading** (developer
   playtest 2026-09-04 with screenshots: the disc flies at the crosshair into
   a slope, the blast sphere sits ~40 px up-left of it). Same root as the
