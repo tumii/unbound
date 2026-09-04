@@ -9,8 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
@@ -576,17 +578,35 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     }
 }
 
+/// \brief The viewer's minimap heading tick direction (unit world x/y): `viewer_heading_yaw`
+///   (`cos`, `sin`) when set, else the overview's own velocity-derived heading. Pure.
+/// \detail `viewer_heading_yaw` is only ever meaningful for the agent whose row IS the local ego
+///   (see HudState::viewer_heading_yaw_override); the caller passes `nullopt` for every other
+///   agent, including a followed remote, which keeps this identical to the velocity proxy.
+std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
+                                                  std::optional<double> viewer_heading_yaw) {
+    if (viewer_heading_yaw.has_value()) {
+        return {std::cos(*viewer_heading_yaw), std::sin(*viewer_heading_yaw)};
+    }
+    return {static_cast<double>(agent.heading_milli_x) / 1000.0,
+            static_cast<double>(agent.heading_milli_y) / 1000.0};
+}
+
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
-                      OverviewAgent const& agent, float scale) {
+                      OverviewAgent const& agent, float scale,
+                      std::optional<double> viewer_heading_yaw) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
     float const radius = render::overviewSuitRadiusPx(agent.suit, scale);
     float heading_dx = 0.0f;
     float heading_dy = 0.0f;
-    if (agent.is_viewer && (agent.heading_milli_x != 0 || agent.heading_milli_y != 0)) {
-        float const len = render::k_overview_heading_tick_factor * radius;
-        heading_dx = static_cast<float>(agent.heading_milli_x) / 1000.0f * len;
-        heading_dy = static_cast<float>(agent.heading_milli_y) / 1000.0f * len;
+    if (agent.is_viewer) {
+        auto const [heading_x, heading_y] = minimapHeadingDirection(agent, viewer_heading_yaw);
+        if (heading_x != 0.0 || heading_y != 0.0) {
+            float const len = render::k_overview_heading_tick_factor * radius;
+            heading_dx = static_cast<float>(heading_x * len);
+            heading_dy = static_cast<float>(heading_y * len);
+        }
     }
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
                             agent.team_id, agent.is_viewer, heading_dx, heading_dy);
@@ -650,9 +670,11 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
-        drawMinimapAgent(draw_list, view, agent, scale);
+        drawMinimapAgent(draw_list, view, agent, scale, std::nullopt);
     }
-    if (viewer != nullptr) drawMinimapAgent(draw_list, view, *viewer, scale);
+    if (viewer != nullptr) {
+        drawMinimapAgent(draw_list, view, *viewer, scale, hud_state.viewer_heading_yaw_override);
+    }
 
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {

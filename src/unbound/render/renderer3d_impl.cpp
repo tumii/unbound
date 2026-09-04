@@ -286,6 +286,13 @@ class Renderer3d final : public Renderer {
         hud_for_layout.aim_hud = playing && s.ego_has_body && s.view_mode != ViewMode::k_side &&
                                  !s.fly_active && !spawn_preview;
         hud_for_layout.world_hud = playing;
+        // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
+        // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
+        // a body, not following another agent -- a followed remote has no view yaw on the wire, so
+        // it keeps the velocity-derived heading regardless of this override).
+        hud_for_layout.viewer_heading_yaw_override = (playing && s.ego_has_body && !s.follow_active)
+                                                         ? std::optional<double>(s.look_heading_yaw)
+                                                         : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
