@@ -212,6 +212,62 @@ raindance_t2/dangerous_crossing_t2's own counts) since `--mis` is the same
 file. PLAYTEST still decides whether the T1 terrain itself (not just the
 flip) reads like the original -- see PLAYTEST step 3.
 
+### Obtaining the Tribes: Ascend classic maps' source files (route D)
+
+`katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta` are homonyms of T2
+maps above; `arx_novena_ta` and `drydock_ta` have no T2/T1 counterpart in
+this pack (backlog: "if homonymous maps exist take those, else from ta
+additionally add arx novena and drydock"). No T:A mission data exists
+anywhere reachable, so every one is a stub mission (`--r16`, always). Source:
+the developer's Mega link, unreachable from the sandbox (Mega's content
+hosts are denied); decrypted by the planner to `outs.zip` and copied into
+the worktree at `maps/classic_import/ta/outs.zip`.
+
+```sh
+unzip -o maps/classic_import/ta/outs.zip -d maps/classic_import/ta
+
+I=maps/classic_import
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 585 529 \
+    --cell-m 4 --height-range-m 50 275 --name katabatic_ta \
+    --skybox skybox/katabatic_ta_sky.png --out maps/katabatic_ta_source
+
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/rain.r16 --r16-size 513 513 --cell-m 4 \
+    --height-range-m 48.4 144.5 --name raindance_ta \
+    --skybox skybox/raindance_ta_sky.png --out maps/raindance_ta_source
+
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/DX.r16 --r16-size 513 513 --cell-m 4 \
+    --height-range-m 2.8 247.2 --name dangerous_crossing_ta \
+    --skybox skybox/dangerous_crossing_ta_sky.png --out maps/dangerous_crossing_ta_source
+
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/arx.r16 --r16-size 513 513 --cell-m 4 \
+    --height-range-m 40 160 --name arx_novena_ta \
+    --skybox skybox/arx_novena_ta_sky.png --out maps/arx_novena_ta_source
+
+python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/drydock.r16 --r16-size 513 513 --cell-m 4 \
+    --height-range-m 40 200 --name drydock_ta \
+    --skybox skybox/drydock_ta_sky.png --out maps/drydock_ta_source
+
+python3 maps/tools/gen_sky.py katabatic_ta raindance_ta dangerous_crossing_ta arx_novena_ta drydock_ta
+bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/
+```
+
+Every `.r16` (except KATA) is 526,338 bytes = 513x513 little-endian u16;
+`KATA_height585_529.r16` is 618,930 bytes = 585x529 -- both verified
+2026-09-05 against the plan's own table. `--r16` always builds a stub
+mission (route D never reads a `.mis`), so its self-check always passes
+trivially (it re-derives its own flag z from the cropped grid); no
+`--flag-tolerance-m` or `--flip-rows` decision applies here, unlike routes A
+and C above. Every flag-to-flag distance lands inside the CSV-derived
+[400, 2100] m band the test contract checks (1804 m for
+`katabatic_ta`'s 585-column grid, 1748 m for the four 513-sample grids),
+and every manifest carries 2 structures (the pedestals only -- no `.mis`
+means no interiors). `--height-range-m` per map (T1/T2-homonym maps reuse
+that map's own `.ter`-measured min/max from the table in
+PLAN-classic-maps-t1-ta.md's Design; Arx Novena and Drydock have no
+original, so 40-160 m/40-200 m are engineering-judgement relief seeds, not
+measurements) -- unverified without the viewer/playtest; PLAYTEST step 4
+decides whether either needs a wider or narrower range.
+
 ### Skybox assets (Poly Haven, CC0)
 
 Verified reachable from this sandbox 2026-09-04 (`api.polyhaven.com` and

@@ -85,6 +85,48 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack (no
+# mission data exists; stub missions). See maps/tools/README.md.
+genrule(
+    name = "katabatic_ta_fpsmap_gen",
+    srcs = glob(["katabatic_ta_source/**"]),
+    outs = ["katabatic_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location katabatic_ta_source/katabatic_ta.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "raindance_ta_fpsmap_gen",
+    srcs = glob(["raindance_ta_source/**"]),
+    outs = ["raindance_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_ta_source/raindance_ta.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "dangerous_crossing_ta_fpsmap_gen",
+    srcs = glob(["dangerous_crossing_ta_source/**"]),
+    outs = ["dangerous_crossing_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_ta_source/dangerous_crossing_ta.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "arx_novena_ta_fpsmap_gen",
+    srcs = glob(["arx_novena_ta_source/**"]),
+    outs = ["arx_novena_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location arx_novena_ta_source/arx_novena_ta.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "drydock_ta_fpsmap_gen",
+    srcs = glob(["drydock_ta_source/**"]),
+    outs = ["drydock_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location drydock_ta_source/drydock_ta.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
 # as one vertical cavern side, a half-height divider, a converging rim, and one
 # spawn zone per duelist team -- every map feature exactly once. See
@@ -160,15 +202,50 @@ filegroup(
 )
 
 filegroup(
+    name = "katabatic_ta_fpsmap",
+    srcs = [":katabatic_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "raindance_ta_fpsmap",
+    srcs = [":raindance_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "dangerous_crossing_ta_fpsmap",
+    srcs = [":dangerous_crossing_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "arx_novena_ta_fpsmap",
+    srcs = [":arx_novena_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "drydock_ta_fpsmap",
+    srcs = [":drydock_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
+        ":arx_novena_ta.fpsmap",
         ":cave.fpsmap",
         ":cave_stress.fpsmap",
         ":dangerous_crossing_t1.fpsmap",
         ":dangerous_crossing_t2.fpsmap",
+        ":dangerous_crossing_ta.fpsmap",
+        ":drydock_ta.fpsmap",
         ":katabatic_t2.fpsmap",
+        ":katabatic_ta.fpsmap",
         ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
+        ":raindance_ta.fpsmap",
         ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":testbed.fpsmap",
