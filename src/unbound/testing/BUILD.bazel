@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Test-only support: EXPECT_QUANTITY_EQ / EXPECT_QUANTITY_NEAR for asserting
 # on mp-units quantities directly (no `.numerical_value_in(...)` unwrapping
@@ -47,4 +47,38 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# A small labelled synthetic equirect (six distinct per-direction colours
+# plus an up/down cue) for exercising the skybox bake/render path with no
+# real sky asset -- see gen_skybox_probe.cpp for the scratch-directory tool
+# that writes it (plus a flat heightmap and a manifest) out for manual
+# map_compile/scene_viewer verification.
+cc_library(
+    name = "equirect_fixture",
+    testonly = True,
+    hdrs = ["equirect_fixture.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "equirect_fixture_test",
+    srcs = ["equirect_fixture_test.cc"],
+    deps = [
+        ":equirect_fixture",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Scratch-directory generator: writes a tiny flat heightmap PNG, the labelled
+# equirect above, and a manifest referencing both (skybox included) to the
+# directory named by argv[1] -- map source, but never under maps/<name>_source/
+# and never baked by the Bazel graph. See its own --help text for the
+# map_compile/scene_viewer commands that consume the output.
+cc_binary(
+    name = "gen_skybox_probe",
+    testonly = True,
+    srcs = ["gen_skybox_probe.cpp"],
+    deps = [":equirect_fixture"],
 )

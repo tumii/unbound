@@ -48,6 +48,14 @@ struct MapLayer {
     std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
 };
 
+/// \brief A baked cubemap: six square RGBA8 faces in SDL_GPU layer order
+/// +X,-X,+Y,-Y,+Z,-Z, z-up world (+Z face is the zenith). `face_size == 0`
+/// means the map has no skybox and `rgba` is empty.
+struct Skybox {
+    std::uint32_t face_size = 0;
+    std::vector<std::uint8_t> rgba;
+};
+
 /// \brief An entire map: physical extent + one or more height layers + the
 /// structure primitives (verticals/overhangs the single-valued heightfield
 /// cannot hold).
@@ -57,6 +65,7 @@ struct GameMap {
     double cell_size_m = 0.0;
     std::vector<MapLayer> layers;
     std::vector<StructurePrimitive> structures;
+    Skybox skybox;
 
     std::vector<Region> regions;
     std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints

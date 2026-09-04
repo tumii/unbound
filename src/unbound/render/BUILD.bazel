@@ -558,6 +558,7 @@ cc_library(
         ":hud_common",
         ":hud_overlay_tuning",
         ":hud_overlays_3d",
+        ":skybox_renderer",
         ":spawn_zone_renderer",
         ":star_renderer",
         ":structure_renderer",
@@ -901,6 +902,49 @@ cc_test(
     srcs = ["star_renderer_test.cc"],
     deps = [
         ":star_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Skybox shaders: a literal unit cube whose vertex position IS the cube
+# sample direction (shaders/skybox.vert/.frag) -- SkyboxRenderer pre-permutes
+# each face's pixels on upload so this stays trivial.
+glsl_shader(
+    name = "skybox_vert",
+    spv = "shaders/skybox.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
+glsl_shader(
+    name = "skybox_frag",
+    spv = "shaders/skybox.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# A map's static skybox: uploads GameMap::skybox as a real cube texture and
+# draws it as the far background, before StarRenderer.
+cc_library(
+    name = "skybox_renderer",
+    srcs = ["skybox_renderer.cpp"],
+    hdrs = ["skybox_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":skybox_frag",
+        ":skybox_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+# buildFaceUploadBuffer only -- pure, no GPU device involved, so it's exercised
+# directly by gtest (SkyboxRenderer itself needs a live SDL_GPUDevice: playtest).
+cc_test(
+    name = "skybox_renderer_test",
+    srcs = ["skybox_renderer_test.cc"],
+    deps = [
+        ":skybox_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

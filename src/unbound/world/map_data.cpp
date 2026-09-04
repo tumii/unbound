@@ -54,6 +54,9 @@ namespace {
 //   per objective:
 //     uint8   kind, uint8 team_id
 //     3x double  x/y/z_mm
+//   uint32    skybox_face_size (0 = no skybox, and no bytes follow)
+//   6 * skybox_face_size * skybox_face_size * 4 bytes: RGBA8 cube faces,
+//     SDL_GPU cube layer order +X,-X,+Y,-Y,+Z,-Z
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a
@@ -193,6 +196,12 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, o.x_mm);
         writeRaw(out, o.y_mm);
         writeRaw(out, o.z_mm);
+    }
+
+    writeRaw(out, map.skybox.face_size);
+    if (map.skybox.face_size > 0) {
+        out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
+                  static_cast<std::streamsize>(map.skybox.rgba.size()));
     }
 
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
@@ -340,6 +349,15 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, o.x_mm);
         readRaw(in, o.y_mm);
         readRaw(in, o.z_mm);
+    }
+
+    readRaw(in, map.skybox.face_size);
+    if (map.skybox.face_size > 0) {
+        std::size_t const byte_count =
+            6 * static_cast<std::size_t>(map.skybox.face_size) * map.skybox.face_size * 4;
+        map.skybox.rgba.resize(byte_count);
+        in.read(reinterpret_cast<char*>(map.skybox.rgba.data()),
+                static_cast<std::streamsize>(byte_count));
     }
 
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);

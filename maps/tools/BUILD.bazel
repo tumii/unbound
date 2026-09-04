@@ -1,0 +1,15 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+# Tribes 2 .mis/.ter -> map source converter (docs/plans/PLAN-classic-maps.md).
+# Pure stdlib, like maps/*_source/gen_*.py; no bazel data dep on real Tribes 2
+# files (those are fetched into the gitignored maps/classic_import/, see
+# README.md, and never enter the Bazel graph).
+py_test(
+    name = "ter_to_source_test",
+    srcs = [
+        "ter_to_source.py",
+        "ter_to_source_test.py",
+    ],
+    legacy_create_init = False,
+    main = "ter_to_source_test.py",
+)

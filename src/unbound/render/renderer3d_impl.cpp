@@ -25,6 +25,7 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
@@ -102,6 +103,10 @@ class Renderer3d final : public Renderer {
                              render::capsuleDimsForSuit(SuitType::k_medium),
                              render::capsuleDimsForSuit(SuitType::k_heavy)});
         m_star.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format);
+        if (map.skybox.face_size > 0) {
+            m_skybox.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
+                             map.skybox);
+        }
         // Zones are static map data: tessellated + uploaded once, here.
         m_spawn_zones.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                               map);
@@ -127,6 +132,7 @@ class Renderer3d final : public Renderer {
     ~Renderer3d() override {
         // GpuContext's dtor waits for GPU idle and shuts down the ImGui SDLGPU3
         // + platform backends; reset the passes first (order mirrors teardown).
+        m_skybox.reset();
         m_star.reset();
         m_spawn_zones.reset();
         m_entity.reset();
@@ -483,6 +489,12 @@ class Renderer3d final : public Renderer {
         render3d::Mat4 const view = render3d::viewMatrix(cam);
         render3d::Mat4 const proj = render3d::projectionMatrix(cam, aspect);
         render3d::Mat4 const mvp = proj * view;
+        // The skybox's own view matrix: same camera orientation, translation
+        // stripped (position at the world origin), so the cube around the
+        // camera never appears to move except by rotating with it.
+        Camera3D cam_no_translation = cam;
+        cam_no_translation.position = Vec3{};
+        render3d::Mat4 const skybox_view = render3d::viewMatrix(cam_no_translation);
         float mvp_f[16];
         for (int i = 0; i < 16; ++i) mvp_f[i] = static_cast<float>(mvp.data[i]);
         float const cam_x = static_cast<float>(cam.position.x);
@@ -586,6 +598,7 @@ class Renderer3d final : public Renderer {
         m_gpu->renderFrame(
             SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+                if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
                 m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
@@ -666,6 +679,7 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::StructureRenderer> m_structure;
     std::optional<render3d::EntityRenderer> m_entity;
     std::optional<render3d::StarRenderer> m_star;
+    std::optional<render3d::SkyboxRenderer> m_skybox;
     std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
 
     Camera3D m_chase;
