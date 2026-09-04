@@ -44,7 +44,9 @@ TEST(ScoreboardLayoutTest, TeamlessBoardIsOneBlockWithNoNameRow) {
     EXPECT_EQ(totals.deaths, 3);
     EXPECT_EQ(totals.damage_dealt, 140);
     EXPECT_EQ(totals.damage_taken, 80);
-    EXPECT_EQ(totals.top_speed_mm_s, 14000);
+    // top_speed_mm_s aggregates as MAX, not sum: the block's best rider, not
+    // the two riders' speeds added together.
+    EXPECT_EQ(totals.top_speed_mm_s, 8000);
 }
 
 TEST(ScoreboardLayoutTest, TeamedBoardGroupsByFirstAppearanceWithNameRow) {
@@ -76,7 +78,8 @@ TEST(ScoreboardLayoutTest, TeamedBoardGroupsByFirstAppearanceWithNameRow) {
     EXPECT_EQ(team2_totals.deaths, 1);
     EXPECT_EQ(team2_totals.damage_dealt, 320);
     EXPECT_EQ(team2_totals.damage_taken, 40);
-    EXPECT_EQ(team2_totals.top_speed_mm_s, 16000);
+    // MAX of carol's 9000 and erin's 7000, not their sum.
+    EXPECT_EQ(team2_totals.top_speed_mm_s, 9000);
 
     // Team 1's block: name, header, dave, total -- untouched by team 2's rows.
     ASSERT_EQ(blocks[1].rows.size(), 4U);
@@ -87,6 +90,20 @@ TEST(ScoreboardLayoutTest, TeamedBoardGroupsByFirstAppearanceWithNameRow) {
     EXPECT_EQ(team1_totals.damage_dealt, 50);
     EXPECT_EQ(team1_totals.damage_taken, 90);
     EXPECT_EQ(team1_totals.top_speed_mm_s, 5000);
+}
+
+TEST(ScoreboardLayoutTest, TopSpeedTotalIsTheBlocksMaxRegardlessOfRowOrder) {
+    // The team's slowest rider listed first, its fastest last -- the max must
+    // not accidentally track "last row seen" or "first row seen".
+    std::vector<unbound::ScoreRow> const rows{
+        makeRow("slow", 1, 0, 0, 0, 0, 1000),
+        makeRow("mid", 1, 0, 0, 0, 0, 9000),
+        makeRow("fast", 1, 0, 0, 0, 0, 5000),
+    };
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    ASSERT_EQ(blocks.size(), 1U);
+    EXPECT_EQ(blocks[0].rows.back().totals.top_speed_mm_s, 9000);
 }
 
 TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {

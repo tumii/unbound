@@ -2,8 +2,10 @@
 #define UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "src/unbound/render/view_state.hpp"
@@ -26,11 +28,20 @@ enum class ScoreboardRowKind : std::uint8_t {
     k_total,
 };
 
-/// \brief A k_total row's column sums.
-/// \detail GUIDELINES "data, one source of truth": every field is a plain sum of
-///   the same column across the block's OWN player rows, computed once by
-///   layoutScoreboard below -- never a second tally kept beside the rows it
-///   totals.
+/// \brief How a k_total row derives one column from the block's player rows.
+/// \detail A property of the COLUMN, not of any one row: `k_sum` is right for a
+///   count that keeps meaning added up (kills, deaths, damage), `k_max` for a
+///   quantity where the block's figure is its best single row (top speed --
+///   summing every player's top speed is meaningless), `k_none` for a column
+///   layoutScoreboard leaves untouched (reserved for a future column with no
+///   sensible block-level figure at all).
+enum class ScoreboardAggregate : std::uint8_t { k_sum, k_max, k_none };
+
+/// \brief A k_total row's column figures.
+/// \detail GUIDELINES "data, one source of truth": every field is derived from
+///   the same column across the block's OWN player rows by that column's
+///   `ScoreboardAggregate` (see k_scoreboard_columns below), computed once by
+///   layoutScoreboard -- never a second tally kept beside the rows it totals.
 struct ScoreboardTotals {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
@@ -38,6 +49,28 @@ struct ScoreboardTotals {
     std::int64_t damage_taken = 0;
     std::int64_t top_speed_mm_s = 0;
 };
+
+/// \brief One column's plain-old-data description: where to read it from a
+///   player row, where to write it in a block's totals, and how those values
+///   aggregate into that total.
+struct ScoreboardColumn {
+    std::int64_t unbound::ScoreRow::* field;
+    std::int64_t ScoreboardTotals::* total_field;
+    ScoreboardAggregate aggregate;
+};
+
+/// \brief Every scoreboard column's aggregation rule, in one place: the
+///   totals pass below walks this table instead of hand-summing each field,
+///   so a column's aggregation is data attached to the column, not a rule
+///   the algorithm special-cases per field.
+inline constexpr std::array<ScoreboardColumn, 5> k_scoreboard_columns{{
+    {&unbound::ScoreRow::kills, &ScoreboardTotals::kills, ScoreboardAggregate::k_sum},
+    {&unbound::ScoreRow::deaths, &ScoreboardTotals::deaths, ScoreboardAggregate::k_sum},
+    {&unbound::ScoreRow::damage_dealt, &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum},
+    {&unbound::ScoreRow::damage_taken, &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum},
+    {&unbound::ScoreRow::top_speed_mm_s, &ScoreboardTotals::top_speed_mm_s,
+     ScoreboardAggregate::k_max},
+}};
 
 /// \brief One row of a block.
 /// \detail `player_index` (valid iff kind == k_player) indexes the caller's
@@ -93,17 +126,26 @@ struct ScoreboardBlock {
     }
 
     // Totals are a second pass over each block's own rows, never accumulated
-    // alongside a caller-owned running tally.
+    // alongside a caller-owned running tally. Each column aggregates per its
+    // own ScoreboardAggregate (k_scoreboard_columns): k_sum adds, k_max keeps
+    // the block's best row, k_none is left at the field's default.
     for (ScoreboardBlock& block : blocks) {
         ScoreboardTotals totals;
-        for (ScoreboardRow const& row : block.rows) {
-            if (row.kind != ScoreboardRowKind::k_player) continue;
-            unbound::ScoreRow const& r = rows[row.player_index];
-            totals.kills += r.kills;
-            totals.deaths += r.deaths;
-            totals.damage_dealt += r.damage_dealt;
-            totals.damage_taken += r.damage_taken;
-            totals.top_speed_mm_s += r.top_speed_mm_s;
+        for (ScoreboardColumn const& column : k_scoreboard_columns) {
+            if (column.aggregate == ScoreboardAggregate::k_none) continue;
+            std::int64_t accumulated = column.aggregate == ScoreboardAggregate::k_max
+                                           ? std::numeric_limits<std::int64_t>::min()
+                                           : 0;
+            bool any_player = false;
+            for (ScoreboardRow const& row : block.rows) {
+                if (row.kind != ScoreboardRowKind::k_player) continue;
+                std::int64_t const value = rows[row.player_index].*column.field;
+                any_player = true;
+                accumulated = column.aggregate == ScoreboardAggregate::k_max
+                                  ? std::max(accumulated, value)
+                                  : accumulated + value;
+            }
+            totals.*column.total_field = any_player ? accumulated : 0;
         }
         ScoreboardRow total_row;
         total_row.kind = ScoreboardRowKind::k_total;
