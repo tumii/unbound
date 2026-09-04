@@ -30,6 +30,7 @@
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_scene.hpp"
+#include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
@@ -318,6 +319,7 @@ int main(int argc, char** argv) {
     // capture-widget rebind or an `input` domain load), so a rebind takes
     // effect without a restart.
     unbound::InputBindings bindings;
+    unbound::HudWeaponKeyLabels weapon_key_labels;
     SDL_Scancode toggle_view_keys[2];
     SDL_Scancode toggle_slice_view_keys[2];
     SDL_Scancode open_menu_keys[2];
@@ -361,6 +363,7 @@ int main(int argc, char** argv) {
                       action_binding(unbound::InputAction::k_weapon_slot_melee));
         resolveAction(config.bind_weapon_slot_arm,
                       action_binding(unbound::InputAction::k_weapon_slot_arm));
+        weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
         resolveAction(config.bind_weapon_next, action_binding(unbound::InputAction::k_weapon_next));
         resolveAction(config.bind_weapon_prev, action_binding(unbound::InputAction::k_weapon_prev));
         resolveAction(config.bind_weapon_last, action_binding(unbound::InputAction::k_weapon_last));
@@ -2406,6 +2409,7 @@ int main(int argc, char** argv) {
         hud_state.ping = ping_buffer.read();
         hud_state.layout = &hud_layout;
         hud_state.keys = hudKeyLevelsFromActionLevels(levels);
+        hud_state.weapon_keys = weapon_key_labels;
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the

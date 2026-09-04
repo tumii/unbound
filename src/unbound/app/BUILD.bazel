@@ -227,6 +227,20 @@ cc_test(
     ],
 )
 
+# The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
+# the seam that lets the `weapons` HUD element show actual key names without render depending on
+# config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
+cc_library(
+    name = "hud_weapon_keys",
+    srcs = ["hud_weapon_keys.cpp"],
+    hdrs = ["hud_weapon_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+    ],
+)
+
 # Read-only per-loadout stats readout (suit + per-slot weapon name/DPS) for the loadout screen,
 # read straight from the game's own tables. Pure, renderer-free leaf.
 cc_library(
@@ -421,6 +435,7 @@ cc_binary(
         ":ego_context",
         ":fov_input",
         ":frame_scene",
+        ":hud_weapon_keys",
         ":loadout_config",
         ":loadout_screen",
         ":loadout_stats",
