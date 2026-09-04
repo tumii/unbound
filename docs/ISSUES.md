@@ -649,8 +649,10 @@ follow-ups below remain.
   `zBL + xp·(zTR−zTL) + yp·(zTL−zBL)`; without it (diagonal
   bottom-right→top-left) `1−xp > yp` → `zBR + (1−xp)·(zBL−zBR) + yp·(zTL−zBL)`
   else `zBR + (1−xp)·(zTL−zTR) + yp·(zTR−zBR)`. The per-square flag is chosen
-  in `TerrainFile::_buildGridMap` as `split45 = mindev45 < mindev135` — the
-  diagonal whose plane deviates least from the four corner heights. Height
+  in `TerrainFile::_buildGridMap` as `split45 = mindev45 < mindev135`; at the
+  leaf level that reduces to comparing the two diagonals' endpoint height
+  gaps, `|h_bl − h_tr| < |h_br − h_tl|` → Split45 (reviewer-verified against
+  the source; ties → the 135° diagonal). Height
   unit 1/32 m, 8 m squares, 256² samples, edges wrap. Recommendation: bake
   the same rule (two triangles per square, least-deviation diagonal) into
   our heightfield mesh and collision so terrain matches the original; plain
