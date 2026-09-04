@@ -51,6 +51,7 @@ cc_test(
         "//src/unbound/net:reliable_events",
         "//src/unbound/physics:sim",
         "//src/unbound/server:game_host",
+        "//src/unbound/server:spawn_select",
         "//src/unbound/sync:serialization",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
@@ -239,6 +240,18 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:api",
+    ],
+)
+
+cc_test(
+    name = "hud_weapon_keys_test",
+    srcs = ["hud_weapon_keys_test.cc"],
+    deps = [
+        ":hud_weapon_keys",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
