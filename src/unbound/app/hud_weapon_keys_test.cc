@@ -46,23 +46,46 @@ TEST(HudWeaponKeyLabelsTest, BothNamesEmptyYieldsAnEmptyUnboundLabel) {
     EXPECT_TRUE(labels.slot[1].empty());
 }
 
-TEST(HudWeaponKeyLabelsTest, MeleeAndArmReadTheirOwnBindingsWithTheSameFallbackRule) {
+TEST(HudWeaponKeyLabelsTest, MeleeAndArmReadTheDirectUseBindingsFirst) {
     GameConfig config;
-    config.bind_weapon_slot_melee.primary = "E";
-    config.bind_weapon_slot_melee.secondary = "";
-    config.bind_weapon_slot_arm.primary = "";
-    config.bind_weapon_slot_arm.secondary = "R";
+    config.bind_melee.primary = "E";
+    config.bind_melee.secondary = "";
+    config.bind_throw.primary = "";
+    config.bind_throw.secondary = "F";
+    // The slot bindings are unbound by default and reserved for a future re-equip flow -- set
+    // them here too, to non-empty values, to prove the direct-use bindings win over them.
+    config.bind_weapon_slot_melee.primary = "Z";
+    config.bind_weapon_slot_arm.primary = "Z";
 
     HudWeaponKeyLabels const labels = hudWeaponKeyLabels(config);
 
     EXPECT_EQ(labels.melee, "E");
+    EXPECT_EQ(labels.arm, "F");
+}
+
+TEST(HudWeaponKeyLabelsTest, MeleeAndArmFallBackToSlotBindingsWhenDirectUseIsUnbound) {
+    GameConfig config;
+    config.bind_melee.primary = "";
+    config.bind_melee.secondary = "";
+    config.bind_throw.primary = "";
+    config.bind_throw.secondary = "";
+    config.bind_weapon_slot_melee.primary = "Z";
+    config.bind_weapon_slot_arm.secondary = "R";
+
+    HudWeaponKeyLabels const labels = hudWeaponKeyLabels(config);
+
+    EXPECT_EQ(labels.melee, "Z");
     EXPECT_EQ(labels.arm, "R");
 }
 
-TEST(HudWeaponKeyLabelsTest, MeleeAndArmAreEmptyWhenBothOfTheirOwnNamesAreEmpty) {
+TEST(HudWeaponKeyLabelsTest, MeleeAndArmAreEmptyWhenEveryFallbackIsEmpty) {
     GameConfig config;
+    config.bind_melee.primary = "";
+    config.bind_melee.secondary = "";
     config.bind_weapon_slot_melee.primary = "";
     config.bind_weapon_slot_melee.secondary = "";
+    config.bind_throw.primary = "";
+    config.bind_throw.secondary = "";
     config.bind_weapon_slot_arm.primary = "";
     config.bind_weapon_slot_arm.secondary = "";
 
