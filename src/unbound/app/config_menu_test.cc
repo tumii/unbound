@@ -97,10 +97,13 @@ TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
     FAIL() << "master_volume_percent missing from the descriptor table";
 }
 
+// PLAN-add-fov: the five fov_* fields are the other live exception in the otherwise restart-only
+// `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
+        if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
 }

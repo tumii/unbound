@@ -226,8 +226,9 @@ TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
 // -- Weapon slot bindings (PLAN-housekeep-config-files) ------------------
 
 // Acceptance criteria: GameConfig{} defaults -- slot_1..4 = 1/Delete,
-// 2/End, 3/PageDown, 4/Insert; melee and arm unbound; next = Mouse Wheel
-// Down; prev = Mouse Wheel Up.
+// 2/End, 3/PageDown, 4/Insert; melee and arm unbound; next/prev unbound too
+// (PLAN-add-fov: the wheel is handed back to the renderer/FOV by default,
+// see fov_test.cc's smoke case for what a bound wheel still does).
 TEST(GameConfigTest, WeaponSlotBindingsDefaultPerDesign) {
     GameConfig const defaults;
     EXPECT_EQ(defaults.bind_weapon_slot_1.primary, "1");
@@ -242,9 +243,9 @@ TEST(GameConfigTest, WeaponSlotBindingsDefaultPerDesign) {
     EXPECT_TRUE(defaults.bind_weapon_slot_melee.secondary.empty());
     EXPECT_TRUE(defaults.bind_weapon_slot_arm.primary.empty());
     EXPECT_TRUE(defaults.bind_weapon_slot_arm.secondary.empty());
-    EXPECT_EQ(defaults.bind_weapon_next.primary, "Mouse Wheel Down");
+    EXPECT_TRUE(defaults.bind_weapon_next.primary.empty());
     EXPECT_TRUE(defaults.bind_weapon_next.secondary.empty());
-    EXPECT_EQ(defaults.bind_weapon_prev.primary, "Mouse Wheel Up");
+    EXPECT_TRUE(defaults.bind_weapon_prev.primary.empty());
     EXPECT_TRUE(defaults.bind_weapon_prev.secondary.empty());
 }
 
