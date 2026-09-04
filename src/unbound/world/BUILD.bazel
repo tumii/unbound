@@ -214,6 +214,21 @@ cc_binary(
 )
 
 cc_test(
+    name = "classic_maps_test",
+    srcs = ["classic_maps_test.cc"],
+    data = [
+        "//maps:dangerous_crossing_t2_fpsmap",
+        "//maps:katabatic_t2_fpsmap",
+        "//maps:raindance_t2_fpsmap",
+    ],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = ["testdata/converted_t2_manifest.json"],
