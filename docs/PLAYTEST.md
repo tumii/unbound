@@ -882,3 +882,9 @@ off-centre", fix in flight (re-check as 210 when it lands).
     aside). Heavy is the worst case (largest muzzle offset). Wrong: the
     impact offset to the muzzle's side; a shot that veers when aiming very
     close to your own body (fallback).
+
+210. **Explosion centred on slopes** (merged 2026-09-04 `bb994a9`). Fire a disc
+    at a hillside at 20–60 m: the blast ring is centred where the disc met
+    the ground, on the crosshair line, not displaced up-slope; a mortar shell
+    lobbed onto a ridge likewise. Wrong: the sphere hanging off the impact
+    point or inside the hill.
