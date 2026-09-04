@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -173,20 +174,22 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
 /// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
-///   from above, one filled cell per grid entry in the shared grey ramp, plus the live in-progress
-///   spawn pick (if any) as a yellow crosshair with a preview line out to the current mouse
-///   position.
+///   from above, one filled cell per grid entry in the shared grey ramp, the live agents/shots/
+///   blasts from `overview` (the same symbols the HUD minimap draws, render/hud.cpp's
+///   drawMinimapElement), plus the live in-progress spawn pick (if any) as a yellow crosshair with
+///   a preview line out to the current mouse position.
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
 ///   crosshair -- see drawSpawnZonesBirdsEye. No ground sampling happens here any more -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
-///   browser watch view draw).
+///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
+///   connection before the first snapshot) -- then only terrain/zones/pick draw, as before.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
-                      std::uint8_t viewer_team = 0);
+                      std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr);
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
 ///   OPAQUE fill in its team's colour (render/visuals.hpp's palette, dimmed for a zone

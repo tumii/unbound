@@ -25,6 +25,7 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
@@ -302,7 +303,7 @@ class Renderer3d final : public Renderer {
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
-            render::drawDebugVectors3d(cam, m_width, m_height, snapshot);
+            render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
         }
         if (playing) {
             for (RenderAgent const& agent : s.agents) {
@@ -313,6 +314,7 @@ class Renderer3d final : public Renderer {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
             }
         }
+        if (!playing) drawOverviewSymbols3d(hud, cam);
         if (!playing) drawSpawnMarkerRings(s, cam);
         if (!playing) drawMapSelectPreviewOverlay(s, cam);
 
@@ -496,6 +498,84 @@ class Renderer3d final : public Renderer {
                 ImVec2(static_cast<float>(dot_sp.x), static_cast<float>(dot_sp.y)), dot_radius_px,
                 im_color(render::k_map_dir_line_color));
         }
+    }
+
+    // The 3D map-select counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop:
+    // the SAME shared ImGui symbol drawers (render::drawOverviewAgentSymbol/ShotSymbol/
+    // BlastSymbol) and the SAME fixed screen-pixel sizing (render::overviewSuitRadiusPx/
+    // k_overview_* against a symbol scale from render::overviewSymbolScale), so agents/shots/
+    // blasts read identically to the HUD minimap and the 2D bird's-eye -- just placed by
+    // perspective-projecting each symbol's world point (at terrain height, groundLift) through the
+    // map-select camera instead of the flat affine math those two use, since this camera is a real
+    // 3D view. A blast's ring stays at the fixed floor radius rather than growing with
+    // Explosion::radius_mm the way the flat views do: this camera has no single mm -> px ratio to
+    // convert through, and at the scale a whole map is viewed from, a real blast radius is well
+    // under that floor almost always anyway.
+    void drawOverviewSymbols3d(HudState const& hud_state, Camera3D const& cam) {
+        if (hud_state.overview == nullptr) return;
+        OverviewFrame const& frame = *hud_state.overview;
+        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+
+        render::OverviewView scale_view;
+        scale_view.width = static_cast<float>(m_width);
+        scale_view.height = static_cast<float>(m_height);
+        float const scale = render::overviewSymbolScale(scale_view);
+
+        render3d::CameraBasis const basis = render3d::cameraBasis(cam);
+        auto const project = [&](std::int32_t x_mm, std::int32_t y_mm) -> std::optional<ImVec2> {
+            Vec3 const world =
+                groundLift(Vec3d{static_cast<double>(x_mm), static_cast<double>(y_mm), 0.0});
+            render3d::ScreenPoint const p = render3d::worldToScreen(
+                cam, static_cast<double>(m_width), static_cast<double>(m_height), world);
+            if (p.behind) return std::nullopt;
+            return ImVec2(static_cast<float>(p.x), static_cast<float>(p.y));
+        };
+
+        for (OverviewBlast const& blast : frame.blasts) {
+            std::int64_t const age_ns = std::max<std::int64_t>(blast.age_ns, 0);
+            if (age_ns >= k_explosion_visual_lifetime_ns) continue;
+            std::optional<ImVec2> const p = project(blast.x_mm, blast.y_mm);
+            if (!p) continue;
+            float const alpha = 1.0f - static_cast<float>(age_ns) /
+                                           static_cast<float>(k_explosion_visual_lifetime_ns);
+            drawOverviewBlastSymbol(draw_list, *p, render::k_overview_blast_min_radius_px * scale,
+                                    blast.kind, alpha);
+        }
+
+        for (OverviewShot const& shot : frame.shots) {
+            std::optional<ImVec2> const p = project(shot.x_mm, shot.y_mm);
+            if (!p) continue;
+            drawOverviewShotSymbol(draw_list, *p, render::k_overview_shot_radius_px * scale,
+                                   shot.kind);
+        }
+
+        auto const draw_agent = [&](OverviewAgent const& agent) {
+            std::optional<ImVec2> const p = project(agent.x_mm, agent.y_mm);
+            if (!p) return;
+            float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
+            float heading_dx = 0.0f;
+            float heading_dy = 0.0f;
+            if (agent.is_viewer && (agent.heading_milli_x != 0 || agent.heading_milli_y != 0)) {
+                Vec3 const heading_world{static_cast<double>(agent.heading_milli_x) / 1000.0,
+                                         static_cast<double>(agent.heading_milli_y) / 1000.0, 0.0};
+                double const screen_dx = render3d::dot(basis.right, heading_world);
+                double const screen_dy = -render3d::dot(basis.up, heading_world);
+                float const len = render::k_overview_heading_tick_factor * radius_px;
+                heading_dx = static_cast<float>(screen_dx) * len;
+                heading_dy = static_cast<float>(screen_dy) * len;
+            }
+            drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit, agent.team_id,
+                                    agent.is_viewer, heading_dx, heading_dy);
+        };
+        OverviewAgent const* viewer = nullptr;
+        for (OverviewAgent const& agent : frame.agents) {
+            if (agent.is_viewer) {
+                viewer = &agent;
+                continue;
+            }
+            draw_agent(agent);
+        }
+        if (viewer != nullptr) draw_agent(*viewer);
     }
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool spawn_preview,

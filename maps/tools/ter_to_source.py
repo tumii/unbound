@@ -9,9 +9,16 @@ Pure stdlib, like maps/*_source/gen_*.py, for the --mis/--ter route. The
 lazily so it stays the only route that does. See maps/tools/README.md for
 where to obtain either input and the full fetch-to-bake pipeline.
 
+--skybox is a manifest reference only (written verbatim as skybox.equirect),
+not fetched here: katabatic_t2/raindance_t2 now point it at a small
+procedural sky maps/tools/gen_sky.py generates (a fetched Poly Haven photo
+never read as a convincing sky dome for those two, 2026-09-04 playtest),
+run separately after this script; dangerous_crossing_t2/rolling_hills still
+point it at a real fetched equirect JPG (see README.md's Skybox section).
+
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
-        --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+        --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 """
 import argparse
 import json
@@ -578,7 +585,9 @@ def main(argv=None):
                              "mutually exclusive with --mis/--ter")
     parser.add_argument("--name", required=True, help="the map's short name, e.g. katabatic_t2")
     parser.add_argument("--skybox", required=True,
-                        help="skybox equirect path, relative to --out (e.g. skybox/snowy_park_01.jpg)")
+                        help="skybox equirect path, relative to --out (e.g. skybox/katabatic_sky.png "
+                             "for a gen_sky.py-generated sky, or skybox/<asset>.jpg for a fetched "
+                             "Poly Haven equirect)")
     parser.add_argument("--out", required=True, help="output directory (<name>_source)")
     args = parser.parse_args(argv)
 

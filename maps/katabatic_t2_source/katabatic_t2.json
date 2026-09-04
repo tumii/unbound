@@ -106,7 +106,7 @@
     }
   ],
   "skybox": {
-    "equirect": "skybox/snowy_park_01.jpg",
+    "equirect": "skybox/katabatic_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0
   }

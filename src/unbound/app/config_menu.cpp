@@ -359,6 +359,12 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                                        error.message.c_str());
                 }
             }
+            if (config->hud_element_15.empty()) {
+                ImGui::TextColored(
+                    ImVec4(0.95f, 0.85f, 0.4f, 1.0f),
+                    "this file predates the minimap/debug_vectors defaults (no hud_element_15) "
+                    "-- delete it to pick up the current default.hud.cfg.");
+            }
             if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;
             ImGui::Separator();
         }

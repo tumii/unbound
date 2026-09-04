@@ -1,7 +1,12 @@
 #pragma once
 
-#include <array>
+#include <imgui.h>
 
+#include <array>
+#include <cstdint>
+
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/view_state.hpp"
 
 namespace unbound {
@@ -45,5 +50,34 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
+
+/// \brief Draws one agent's overview symbol: a suit-filled disc, a team-hued ring, and -- only for
+///   the viewer -- an outer white ring plus a heading tick.
+/// \detail Shared by the HUD minimap (`drawMinimapElement`, flat-projected via render/
+///   minimap_layout.hpp) and the 3D map-select screen (perspective-projected through the map
+///   camera) so both read identically. `center`/`radius_px` are already resolved screen pixels
+///   (the caller's own projection, `render::overviewSuitRadiusPx` for the radius); `scale` is the
+///   same symbol scale the caller sized `radius_px` from (`render::overviewSymbolScale`), used
+///   here only for the ring/tick line thicknesses and the viewer ring's radius offset.
+///   `heading_dx`/`heading_dy` are the ALREADY-SCALED screen-space heading tick vector (drawn only
+///   when `is_viewer`; pass (0, 0) for a non-viewer or an agent below the overview's
+///   heading-report speed floor -- see physics/overview.hpp's OverviewAgent).
+void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
+                             SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
+                             float heading_dy);
+
+/// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
+/// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --
+///   the same per-kind palette the minimap's blast rings and every other projectile drawer read.
+void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
+                            ProjectileKind kind);
+
+/// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
+/// \detail Unfilled ring, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) at
+///   `alpha` -- the caller fades `alpha` down over the blast's age (1 = just spawned, 0 = about to
+///   disappear).
+/// \pre 0 <= alpha <= 1.
+void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
+                             ProjectileKind kind, float alpha);
 
 }  // namespace unbound

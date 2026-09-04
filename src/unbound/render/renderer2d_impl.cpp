@@ -189,7 +189,8 @@ class Renderer2d final : public Renderer {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
             drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
                              s.mouse_x, s.mouse_y,
-                             s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team);
+                             s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team,
+                             hud.overview);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
