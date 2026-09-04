@@ -639,9 +639,9 @@ follow-ups below remain.
   hole case is narrower (a query in the triangle away from a hole corner is
   finite). What the developer saw is mostly the 8 m sample spacing plus flat
   shading with hard creases, which this does not change (viewer-compared).
-  **Remaining, developer to choose**: (a) smooth vertex normals in
-  `render/terrain_mesh` (render-only) and/or (b) bake-time smooth upsampling
-  (Catmull-Rom to 4 m cells) for the three T2 maps in the converter/compiler.
+  **Developer chose (b) 2026-09-04 ("real smoothness through upscaling")**:
+  bake-time Catmull-Rom upsampling in `ter_to_source.py` (`--upsample 2`,
+  4 m cells, 511² samples) for the three T2 maps; coder live.
   Leftovers: `terrain_mesh_test.cc`'s `expectedSurfaceOnlyChunks` hardcodes
   the 45° diagonal (fixture happens to fit); `overview_terrain_test.cc` says
   "bilinear".
