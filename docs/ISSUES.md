@@ -1084,6 +1084,13 @@ follow-ups below remain.
   - Trivial one-liners (component-wise operators, `size`/`empty`/`clear`)
     stay uncommented — name plus signature says it all.
 
+- **Pre-commit clang-tidy naming fix-it doubles the `k_` prefix on
+  `inline constexpr` declarations** (coder report 2026-09-04): a new
+  `inline constexpr` table came back as `k_k_scoreboard_columns` on first
+  commit and had to be corrected by hand; the same doubling is fossilised in
+  `src/unbound/testing/map_fixtures.hpp` (`k_k_n`, `k_k_cell` in every
+  fixture). Look at the readability-identifier-naming rule for constexpr in
+  `tools/format_and_tidy.sh` / `.clang-tidy`, then rename the fixture locals.
 - **`docs/STATUS.md` is 1600 lines and grows with every landed item.** Every
   agent that opens it whole pays for all of it. Condense it per section into
   what explains the *current* shape (GUIDELINES "Living plans": no history, no
