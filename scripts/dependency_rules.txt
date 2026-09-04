@@ -69,6 +69,7 @@ render:backend_3d -> render:hud
 render:backend_3d -> render:hud_common
 render:backend_3d -> render:hud_overlay_tuning
 render:backend_3d -> render:hud_overlays_3d
+render:backend_3d -> render:skybox_renderer
 render:backend_3d -> render:spawn_zone_renderer
 render:backend_3d -> render:star_renderer
 render:backend_3d -> render:structure_renderer
@@ -170,6 +171,11 @@ render:spawn_zone_renderer -> render:spawn_zone_mesh
 render:spawn_zone_renderer -> render:terrain_mesh
 render:spawn_zone_renderer -> render:visuals
 render:spawn_zone_renderer -> world
+
+render:skybox_renderer -> render:camera3d
+render:skybox_renderer -> render:skybox_frag
+render:skybox_renderer -> render:skybox_vert
+render:skybox_renderer -> world
 
 render:star_renderer -> render:camera3d
 render:star_renderer -> render:star_frag
