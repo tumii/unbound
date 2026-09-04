@@ -57,15 +57,20 @@ std::uint32_t numChunks(std::uint32_t total_cells, std::uint32_t cells_per_chunk
 
 // Pushes the two triangles for one whole (unclipped) cell whose four corner
 // vertex indices are `idx` (bl, br, tr, tl order, matching corners[]'s own
-// convention throughout this file) and whose corner heights are `z_mm` in
-// the same order, splitting on the least-deviation diagonal
+// convention throughout this file) and whose corner heights are `corner_z`
+// in the same order, splitting on the least-deviation diagonal
 // (world/terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted")
 // instead of a fixed bl-tr diagonal. Both diagonals keep the file's CCW-
-// from-+z winding convention.
+// from-+z winding convention. terrainSquareSplit45 only compares relative
+// deviation, so `corner_z` may be in any consistent unit -- callers that can
+// (buildTerrainChunks' fast path) pass the SAME raw heights_m samples the
+// sim's layerSurfaceAt/sampleGround compare, unrounded by the float-mm
+// conversion, so a near-tie deviation can never pick a different diagonal
+// here than in the sim for the same grid cell.
 void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
-                               std::array<double, 4> const& z_mm,
+                               std::array<double, 4> const& corner_z,
                                std::vector<std::uint32_t>* indices) {
-    bool const split45 = terrainSquareSplit45(z_mm[0], z_mm[1], z_mm[3], z_mm[2]);
+    bool const split45 = terrainSquareSplit45(corner_z[0], corner_z[1], corner_z[3], corner_z[2]);
     if (split45) {
         indices->push_back(idx[0]);
         indices->push_back(idx[1]);
@@ -487,6 +492,11 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             growBounds(v, min_x, max_x, min_y, max_y);
             chunk->vertices.push_back(v);
         }
+        // `corners` here is a subdivided sub-cell's synthesized quad (see
+        // emitClippedCell's recursion), not raw lattice samples, so there is
+        // no matching raw heights_m to feed -- corners[*].position[2] (itself
+        // computed via layerSurfaceAt, same as the sim would for this exact
+        // point) is the correct source.
         pushCellDiagonalTriangles({base + 0, base + 1, base + 2, base + 3},
                                   {static_cast<double>(corners[0].position[2]),
                                    static_cast<double>(corners[1].position[2]),
@@ -659,10 +669,11 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                     }
                 }
 
-                // Two CCW (viewed from +z) triangles per cell:
-                //   (i00, i10, i11) and (i00, i11, i01)
-                // where i00 is the lower-x/lower-y corner. A cell with any
-                // corner missing (a hole) emits nothing.
+                // Two CCW (viewed from +z) triangles per cell, split on the
+                // least-deviation diagonal (pushCellDiagonalTriangles): either
+                // (i00, i10, i11) + (i00, i11, i01) or (i00, i10, i01) +
+                // (i10, i11, i01), where i00 is the lower-x/lower-y corner.
+                // A cell with any corner missing (a hole) emits nothing.
                 for (std::uint32_t ly = 0; ly < cells_y_here; ++ly) {
                     for (std::uint32_t lx = 0; lx < cells_x_here; ++lx) {
                         std::size_t const c00 = static_cast<std::size_t>(ly) * verts_x + lx;
@@ -709,12 +720,18 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             }
                         }
                         if (!any_touch) {
+                            // Feed the diagonal choice the SAME raw heights_m
+                            // samples (unscaled, unrounded through the mm
+                            // conversion) the sim's layerSurfaceAt/sampleGround
+                            // compare -- not the vertex positions' float-mm
+                            // round trip -- so a near-tie deviation can never
+                            // pick a different diagonal here than in the sim.
                             pushCellDiagonalTriangles(
                                 {i00, i10, i11, i01},
-                                {static_cast<double>(lattice[c00].position[2]),
-                                 static_cast<double>(lattice[c00 + 1].position[2]),
-                                 static_cast<double>(lattice[c00 + verts_x + 1].position[2]),
-                                 static_cast<double>(lattice[c00 + verts_x].position[2])},
+                                {static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
+                                 static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
+                                 static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
+                                 static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])},
                                 &chunk.indices);
                             continue;
                         }
