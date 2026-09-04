@@ -1,0 +1,113 @@
+{
+  "name": "katabatic_ta",
+  "cell_size_mm": 4000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "katabatic_ta_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -900000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        904000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -1054000.0,
+          -1166000.0
+        ],
+        [
+          -843200.0,
+          -1166000.0
+        ],
+        [
+          -843200.0,
+          1166000.0
+        ],
+        [
+          -1054000.0,
+          1166000.0
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          843200.0,
+          -1166000.0
+        ],
+        [
+          1054000.0,
+          -1166000.0
+        ],
+        [
+          1054000.0,
+          1166000.0
+        ],
+        [
+          843200.0,
+          1166000.0
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -900000.0,
+        0.0,
+        81281.25
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        904000.0,
+        0.0,
+        195093.75
+      ]
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/katabatic_ta_sky.png",
+    "face_size": 512,
+    "yaw_deg": 0.0
+  }
+}

@@ -1,12 +1,17 @@
-// PLAN-classic-maps.md's Test contract for the three converted Tribes 2
+// PLAN-classic-maps-t1-ta.md's Test contract for the converted Tribes 2
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags
-// on opposite halves of the base axis and equidistant from the map centre,
-// a pedestal under each flag), plus the skybox face size. Loads the actual
-// baked //maps:*_fpsmap products, not an in-test rebuild -- unlike
-// cave_map_test.cc/testbed_map_test.cc there is no independent generator to
-// cross-check against; ter_to_source.py's own tests (maps/tools/
-// ter_to_source_test.py) cover the converter's numeric core instead.
+// on opposite halves of the base axis at a base-to-base distance the CSV's
+// "30 s no-boost" travel time supports, a pedestal under each flag, every
+// structure a well-formed box inside the map), plus the skybox face size and
+// the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not
+// an in-test rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is
+// no independent generator to cross-check against; ter_to_source.py's own
+// tests (maps/tools/ter_to_source_test.py) cover the converter's numeric
+// core instead. Real (non-centred) missions are not equidistant from their
+// own MissionArea's centre (Dangerous Crossing's flags sit 345 m and 254 m
+// from it), so this contract checks the flag-to-flag distance and the
+// opposite-halves rule instead of "equidistant from the centre".
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -81,7 +86,7 @@ TEST_P(ClassicMapsTest, HasTwoSpawnZonesInsideTheMapAndOverTerrain) {
     EXPECT_EQ(teams_seen, 0b0110);
 }
 
-TEST_P(ClassicMapsTest, FlagsAreOnOppositeHalvesAndEquidistantFromTheCentre) {
+TEST_P(ClassicMapsTest, FlagsAreOnOppositeHalvesAtAPlausibleBaseToBaseDistance) {
     GameMap const map = loadMap(mapPath(GetParam()));
     ASSERT_EQ(map.objectives.size(), 2u);
     MapObjective const* team1 = nullptr;
@@ -93,12 +98,16 @@ TEST_P(ClassicMapsTest, FlagsAreOnOppositeHalvesAndEquidistantFromTheCentre) {
     ASSERT_NE(team1, nullptr);
     ASSERT_NE(team2, nullptr);
 
-    double const dist1_mm = std::hypot(team1->x_mm, team1->y_mm);
-    double const dist2_mm = std::hypot(team2->x_mm, team2->y_mm);
-    EXPECT_NEAR(dist1_mm, dist2_mm, 0.10 * std::max(dist1_mm, dist2_mm));
-
     double const dx_mm = team2->x_mm - team1->x_mm;
     double const dy_mm = team2->y_mm - team1->y_mm;
+    double const dist_mm = std::hypot(dx_mm, dy_mm);
+    // csvs/unbound - gametypes.csv "maps: are always symmetrical, approximate
+    // dimensions by traveltime base2base: 30[s] (no-boost)": real 400-2100 m
+    // covers every measured map (Katabatic 1060 m, Riverdance 1000 m, DC
+    // 600 m, Raindance 850 m) and every stub's band-fraction placement.
+    EXPECT_GE(dist_mm, 400.0 * 1000.0);
+    EXPECT_LE(dist_mm, 2100.0 * 1000.0);
+
     if (std::abs(dx_mm) >= std::abs(dy_mm)) {
         EXPECT_LT(team1->x_mm * team2->x_mm, 0.0) << "expected team 1/2 on opposite x halves";
     } else {
@@ -130,8 +139,55 @@ TEST_P(ClassicMapsTest, HasA512SkyboxFace) {
     EXPECT_EQ(map.skybox.rgba.size(), 6u * 512u * 512u * 4u);
 }
 
-INSTANTIATE_TEST_SUITE_P(ClassicT2Maps, ClassicMapsTest,
-                         ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2"),
+TEST_P(ClassicMapsTest, EveryStructureIsAWellFormedBoxInsideTheMap) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    double const half_w_mm = map.width_m * 500.0;
+    double const half_h_mm = map.depth_m * 500.0;
+    for (StructurePrimitive const& structure : map.structures) {
+        EXPECT_EQ(structure.kind, StructureKind::k_box);
+        EXPECT_GT(structure.half_x_mm, 0.0);
+        EXPECT_GT(structure.half_y_mm, 0.0);
+        EXPECT_GT(structure.half_z_mm, 0.0);
+        EXPECT_GE(structure.center_x_mm, -half_w_mm);
+        EXPECT_LE(structure.center_x_mm, half_w_mm);
+        EXPECT_GE(structure.center_y_mm, -half_h_mm);
+        EXPECT_LE(structure.center_y_mm, half_h_mm);
+    }
+}
+
+TEST_P(ClassicMapsTest, HasAFourMetreCellPitchAndAReasonableExtent) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    EXPECT_DOUBLE_EQ(map.cell_size_m, 4.0);
+    // Not a tight bound (extents follow each mission's own area plus the
+    // crop margin, never pinned exactly) -- just above the flag-to-flag
+    // distance floor above, so the map is not degenerate. The smallest real
+    // T2 mission measured here, riverdance_t2, is 840 x 1416 m.
+    EXPECT_GT(map.width_m, 600.0);
+    EXPECT_GT(map.depth_m, 600.0);
+}
+
+class ClassicT2MapsTest : public ::testing::TestWithParam<std::string> {};
+
+TEST_P(ClassicT2MapsTest, HasMoreStructuresThanJustThePedestals) {
+    // The four real Tribes 2 missions keep base-block interiors beyond the
+    // two flag pedestals (towers, pads, buildings); the T1/T:A stub-mission
+    // maps carry no interiors at all.
+    GameMap const map = loadMap(mapPath(GetParam()));
+    EXPECT_GT(map.structures.size(), 2u);
+}
+
+INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
+                         ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
+                                           "riverdance_t2", "raindance_t1", "dangerous_crossing_t1",
+                                           "katabatic_ta", "raindance_ta", "dangerous_crossing_ta",
+                                           "arx_novena_ta", "drydock_ta"),
+                         [](::testing::TestParamInfo<std::string> const& info) {
+                             return info.param;
+                         });
+
+INSTANTIATE_TEST_SUITE_P(ClassicT2Maps, ClassicT2MapsTest,
+                         ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
+                                           "riverdance_t2"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });

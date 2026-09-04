@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Generates the two small procedural sky equirectangulars that replaced the classic maps'
-mismatched stock-photo skyboxes (2026-09-04 playtest finding: "skyboxes of katabatic and raindance
-are not fit as sky boxes"): Raindance gets a uniform rainy grey with a slightly darker zenith,
-Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon band).
-Gradient only -- no star sprinkle: render/star_renderer.hpp already draws sharp per-pixel stars
-over the baked sky, and a sprinkle baked into this small a texture upscales into large blurry
-blobs instead of points once it is stretched across the sky dome. Pure stdlib (struct/zlib), like
-maps/*_source/gen_*.py -- no Pillow.
+"""Generates every classic map's small procedural sky equirectangular (docs/plans/
+PLAN-classic-maps-t1-ta.md): Raindance/Riverdance get a uniform rainy grey with a slightly darker
+zenith, Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon
+band), and the rest a table-driven two-colour vertical gradient picked for the map's vibe (SKIES
+below). dangerous_crossing_t2 is not in SKIES: it keeps its fetched Poly Haven photo (see
+maps/tools/README.md). Gradient only -- no star sprinkle: render/star_renderer.hpp already draws
+sharp per-pixel stars over the baked sky, and a sprinkle baked into this small a texture upscales
+into large blurry blobs instead of points once it is stretched across the sky dome. Pure stdlib
+(struct/zlib), like maps/*_source/gen_*.py -- no Pillow.
 
 Row 0 is the image top, which world/map_compile_lib.cpp's loadSkyboxImage reads as the zenith
 (straight up) with no vertical flip -- unlike the *_layer*.png heightmaps, whose gen_*.py scripts
 flip on write to match loadHeightmapPng's own flip-on-load.
 
 Deterministic (a pure function of (u, v), no RNG); each PNG is WIDTHxHEIGHT, well under the
-512x256 cap this replaced the multi-hundred-KB JPGs with. The two manifests' skybox.equirect
-fields point at the generated file names already; this script only (re)writes the PNGs.
+512x256 cap this replaced the multi-hundred-KB JPGs with. Every manifest's skybox.equirect field
+points at the generated file name already; this script only (re)writes the PNGs.
 
-Run from anywhere:  python3 maps/tools/gen_sky.py
+Run from anywhere:  python3 maps/tools/gen_sky.py [name ...]
 """
+import argparse
 import os
 import struct
+import sys
 import zlib
 
 WIDTH = 256
@@ -56,6 +59,38 @@ def katabatic_pixel(u, v):
     return tuple(int(round(lerp(zenith[i], horizon[i], ease))) for i in range(3))
 
 
+def gradient_pixel(zenith_rgb, horizon_rgb):
+    """Returns a `pixel(u, v)` for a two-colour sky: `zenith_rgb` at v=0 (up)
+    and v=1 (down), `horizon_rgb` at v=0.5, smoothstep-eased on
+    `1 - |v - 0.5| / 0.5`, independent of u. Deterministic; components
+    rounded to ints."""
+    def pixel(u, v):
+        del u
+        t = 1.0 - abs(v - 0.5) / 0.5
+        ease = t * t * (3.0 - 2.0 * t)
+        return tuple(int(round(lerp(zenith_rgb[i], horizon_rgb[i], ease))) for i in range(3))
+    return pixel
+
+
+# Map name -> pixel function; the target path is
+# maps/<name>_source/skybox/<name>_sky.png (katabatic_t2/raindance_t2 keep
+# their pre-existing katabatic_sky.png/raindance_sky.png names, see
+# main()/_target_path). dangerous_crossing_t2 is deliberately absent -- it
+# keeps its fetched Poly Haven photo.
+SKIES = {
+    "raindance_t2": raindance_pixel,
+    "riverdance_t2": raindance_pixel,
+    "raindance_t1": raindance_pixel,
+    "raindance_ta": raindance_pixel,
+    "katabatic_t2": katabatic_pixel,
+    "katabatic_ta": gradient_pixel((120, 150, 200), (200, 215, 230)),
+    "dangerous_crossing_t1": gradient_pixel((110, 120, 135), (170, 178, 190)),
+    "dangerous_crossing_ta": gradient_pixel((110, 120, 135), (170, 178, 190)),
+    "arx_novena_ta": gradient_pixel((60, 70, 110), (200, 150, 110)),
+    "drydock_ta": gradient_pixel((70, 110, 180), (190, 200, 210)),
+}
+
+
 def render(width, height, pixel_fn):
     """Evaluates `pixel_fn(u, v)` over a width x height grid (u, v in [0, 1], row 0 = v = 0 = the
     image top)."""
@@ -86,21 +121,45 @@ def write_png_rgb8(path, pixels):
         f.write(chunk(b"IEND", b""))
 
 
-def main():
+# Pre-existing file names, kept so already-authored manifests do not need to
+# change their skybox.equirect field.
+_LEGACY_FILENAMES = {
+    "katabatic_t2": "katabatic_sky.png",
+    "raindance_t2": "raindance_sky.png",
+}
+
+
+def _target_path(maps_dir, name):
+    filename = _LEGACY_FILENAMES.get(name, "{}_sky.png".format(name))
+    return os.path.join(maps_dir, "{}_source".format(name), "skybox", filename)
+
+
+def main(argv=None):
+    """`gen_sky.py [name ...]`: writes the listed maps' skies (all of SKIES
+    when none given). Existing file names for katabatic_t2/raindance_t2 are
+    unchanged (`katabatic_sky.png`, `raindance_sky.png`); every other map's
+    file is `<name>_sky.png`. Exit 2 on an unknown name."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("names", nargs="*",
+                        help="map names to (re)generate skies for; all of SKIES when none given")
+    args = parser.parse_args(argv)
+
+    names = args.names if args.names else sorted(SKIES.keys())
+    unknown = [name for name in names if name not in SKIES]
+    if unknown:
+        print("gen_sky: unknown map(s) {}; known: {}".format(
+            ", ".join(unknown), ", ".join(sorted(SKIES))), file=sys.stderr)
+        return 2
+
     here = os.path.dirname(os.path.abspath(__file__))
     maps_dir = os.path.dirname(here)
-
-    targets = [
-        (os.path.join(maps_dir, "raindance_t2_source", "skybox", "raindance_sky.png"),
-         raindance_pixel),
-        (os.path.join(maps_dir, "katabatic_t2_source", "skybox", "katabatic_sky.png"),
-         katabatic_pixel),
-    ]
-    for path, pixel_fn in targets:
+    for name in names:
+        path = _target_path(maps_dir, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        write_png_rgb8(path, render(WIDTH, HEIGHT, pixel_fn))
-        print(f"wrote {path} ({WIDTH}x{HEIGHT})")
+        write_png_rgb8(path, render(WIDTH, HEIGHT, SKIES[name]))
+        print("wrote {} ({}x{})".format(path, WIDTH, HEIGHT))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

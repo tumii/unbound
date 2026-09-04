@@ -41,6 +41,23 @@ class ReadTerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.read_ter(self._buffer({})[:100])
 
+    def test_header_bytes_shifts_the_decoded_origin_sample(self):
+        # header_bytes=0: (0, 0) reads what the default (header_bytes=1)
+        # layout stores at offset 0, i.e. the low byte of the file version
+        # plus the high byte of (0, 0)'s own value under the default header
+        # -- simplest to check directly against a purpose-built buffer whose
+        # header length varies.
+        for header_bytes in (0, 3):
+            buf = bytearray(header_bytes + 256 * 256 * 2)
+            struct.pack_into("<H", buf, header_bytes, 96)
+            heights = m.read_ter(bytes(buf), header_bytes=header_bytes)
+            self.assertEqual(heights[0][0], 96 / 32.0)
+
+    def test_header_bytes_too_short_raises(self):
+        buf = self._buffer({})[:100]
+        with self.assertRaises(ValueError):
+            m.read_ter(buf, header_bytes=3)
+
 
 class ReadHeightmapPngTest(unittest.TestCase):
 
@@ -98,6 +115,112 @@ class ReadHeightmapPngTest(unittest.TestCase):
                 m.read_heightmap_png("does/not/matter.png")
 
 
+class ReadHeightmapPng16Test(unittest.TestCase):
+
+    def _write_png16(self, path, levels):
+        rows = len(levels)
+        cols = len(levels[0])
+        image = Image.new("I;16", (cols, rows))
+        image.putdata([v for row in levels for v in row])
+        image.save(path)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_decodes_exact_levels(self):
+        levels = [[0, 100, 200, 300], [400, 500, 600, 700], [800, 900, 1000, 1100],
+                  [1200, 1300, 1400, 65535]]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap16.png")
+            self._write_png16(path, levels)
+            decoded = m.read_heightmap_png16(path)
+        self.assertEqual(decoded, levels)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_257x257_wrap_sample_trims_to_256x256(self):
+        levels = [[(row * 257 + col) % 65535 for col in range(257)] for row in range(257)]
+        for row in range(257):
+            levels[row][256] = levels[row][0]
+        for col in range(257):
+            levels[256][col] = levels[0][col]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap16.png")
+            self._write_png16(path, levels)
+            decoded = m.read_heightmap_png16(path)
+        self.assertEqual(len(decoded), 256)
+        self.assertEqual(len(decoded[0]), 256)
+        for row in range(256):
+            self.assertEqual(decoded[row], levels[row][:256])
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_257x257_mismatched_last_row_raises(self):
+        levels = [[0] * 257 for _ in range(257)]
+        levels[256][0] = 1  # row 256 != row 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap16.png")
+            self._write_png16(path, levels)
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png16(path)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_8bit_grayscale_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap8.png")
+            Image.new("L", (4, 4)).save(path)
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png16(path)
+
+    def test_missing_pillow_raises_value_error(self):
+        with mock.patch.dict(sys.modules, {"PIL": None}):
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png16("does/not/matter.png")
+
+
+class ReadR16Test(unittest.TestCase):
+
+    def test_decodes_little_endian_levels(self):
+        data = struct.pack("<6H", 0, 100, 65535, 1, 2, 3)
+        levels = m.read_r16(data, 3, 2)
+        self.assertEqual(levels, [[0, 100, 65535], [1, 2, 3]])
+
+    def test_wrong_byte_count_raises(self):
+        data = struct.pack("<6H", 0, 100, 65535, 1, 2, 3) + b"\x00"  # 13 bytes, not 12
+        with self.assertRaises(ValueError):
+            m.read_r16(data, 3, 2)
+
+
+class LevelsToHeightsTest(unittest.TestCase):
+
+    def test_normalise_false_maps_the_full_u16_range(self):
+        heights = m.levels_to_heights([[0, 32768, 65535]], 10.0, 20.0, normalise=False)
+        self.assertAlmostEqual(heights[0][0], 10.0)
+        self.assertAlmostEqual(heights[0][2], 20.0)
+        self.assertAlmostEqual(heights[0][1], 15.0, places=3)
+
+    def test_normalise_true_maps_the_grids_own_range(self):
+        heights = m.levels_to_heights([[100, 200], [150, 300]], 10.0, 20.0, normalise=True)
+        self.assertAlmostEqual(heights[0][0], 10.0)
+        self.assertAlmostEqual(heights[1][1], 20.0)
+        self.assertAlmostEqual(heights[1][0], 12.5)
+
+    def test_normalise_true_constant_grid_is_lo_everywhere(self):
+        heights = m.levels_to_heights([[42, 42], [42, 42]], 10.0, 20.0, normalise=True)
+        self.assertEqual(heights, [[10.0, 10.0], [10.0, 10.0]])
+
+    def test_hi_below_lo_raises(self):
+        with self.assertRaises(ValueError):
+            m.levels_to_heights([[0]], 20.0, 10.0)
+
+
+class FlipRowsTest(unittest.TestCase):
+
+    def test_reverses_row_order(self):
+        grid = [[1, 2], [3, 4], [5, 6]]
+        self.assertEqual(m.flip_rows(grid), [[5, 6], [3, 4], [1, 2]])
+
+    def test_idempotent_twice(self):
+        grid = [[1, 2], [3, 4], [5, 6]]
+        self.assertEqual(m.flip_rows(m.flip_rows(grid)), grid)
+
+
 class ChooseBaseAxisTest(unittest.TestCase):
 
     def test_picks_the_larger_contrast_axis(self):
@@ -114,13 +237,24 @@ class ChooseBaseAxisTest(unittest.TestCase):
         heights = [[5.0 for _col in range(20)] for _row in range(20)]
         self.assertEqual(m.choose_base_axis(heights), "y")
 
+    def test_non_square_grid_picks_the_larger_contrast_axis(self):
+        rows, cols = 4, 8
+        heights = [[10.0 * col for col in range(cols)] for _row in range(rows)]
+        self.assertEqual(m.choose_base_axis(heights), "x")
+
+        heights = [[10.0 * row for _col in range(cols)] for row in range(rows)]
+        self.assertEqual(m.choose_base_axis(heights), "y")
+
+        heights = [[5.0 for _col in range(cols)] for _row in range(rows)]
+        self.assertEqual(m.choose_base_axis(heights), "y")
+
 
 class StubMissionFromHeightmapTest(unittest.TestCase):
 
     def test_flags_opposite_edges_equidistant_from_centre_and_z_from_grid(self):
         size = 256
         heights = [[10.0 * row for _col in range(size)] for row in range(size)]
-        mission = m.stub_mission_from_heightmap(heights)
+        mission = m.stub_mission_from_heightmap(heights, origin_m=m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M)
 
         self.assertEqual(mission.square_size_m, m.CELL_M)
         self.assertEqual(mission.terrain_origin_m, m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M)
@@ -159,13 +293,55 @@ class StubMissionFromHeightmapTest(unittest.TestCase):
         # from the origin), not the size * CELL_M / 2 point one cell off it.
         size = 256
         heights = [[float(row * size + col) for col in range(size)] for row in range(size)]
-        mission = m.stub_mission_from_heightmap(heights)
+        mission = m.stub_mission_from_heightmap(heights, origin_m=m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M)
         grid, origin_m = m.crop_grid(heights, mission)
         self.assertEqual(len(grid), size - 1)
         self.assertEqual(len(grid[0]), size - 1)
         ox, oy, _oz = m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
         self.assertEqual(origin_m,
                          (ox + (size - 1) * m.CELL_M / 2.0, oy + (size - 1) * m.CELL_M / 2.0))
+
+    def _ramp_6x10(self):
+        # A pure west-to-east ramp on a 6x10 (rows x cols) grid makes x the
+        # base axis regardless of CROP_MARGIN_M or origin, so every test
+        # below can share it without the band-axis choice flipping.
+        rows, cols = 6, 10
+        return [[10.0 * col for col in range(cols)] for _row in range(rows)], rows, cols
+
+    def test_default_origin_centres_the_grid_on_the_world_origin(self):
+        heights, _rows, _cols = self._ramp_6x10()
+        cell_m = 4.0
+        with mock.patch.object(m, "CROP_MARGIN_M", 4.0):
+            mission = m.stub_mission_from_heightmap(heights, cell_m=cell_m)
+
+        self.assertEqual(mission.square_size_m, cell_m)
+        self.assertEqual(mission.terrain_origin_m, (-18.0, -10.0, 0.0))
+        self.assertEqual(mission.area_m, (-14.0, -6.0, 28.0, 12.0))
+
+    def test_explicit_origin_is_honoured_for_a_non_square_grid(self):
+        heights, _rows, _cols = self._ramp_6x10()
+        origin_m = (100.0, 200.0, 5.0)
+        mission = m.stub_mission_from_heightmap(heights, origin_m=origin_m, cell_m=4.0)
+        self.assertEqual(mission.terrain_origin_m, origin_m)
+
+    def test_flags_on_the_band_indices_and_the_grids_own_cross_axis_centre(self):
+        # x is the base axis (see _ramp_6x10): flags sit at row = rows // 2,
+        # columns col_band // 2 and cols - col_band // 2
+        # (HEIGHTMAP_PNG_FLAG_BAND_FRACTION = 0.15, so
+        # col_band = round(10 * 0.15) = 2, lo/hi indices 1 and 9).
+        heights, rows, cols = self._ramp_6x10()
+        cell_m = 4.0
+        with mock.patch.object(m, "CROP_MARGIN_M", 4.0):
+            mission = m.stub_mission_from_heightmap(heights, cell_m=cell_m)
+
+        team1 = next(f for f in mission.flags if f[0] == 1)
+        team2 = next(f for f in mission.flags if f[0] == 2)
+        ox, oy, _oz = mission.terrain_origin_m
+        mid_row = rows // 2
+        self.assertAlmostEqual(team1[1], ox + 1 * cell_m)
+        self.assertAlmostEqual(team1[2], oy + mid_row * cell_m)
+        self.assertAlmostEqual(team2[1], ox + 9 * cell_m)
+        self.assertAlmostEqual(team2[2], oy + mid_row * cell_m)
 
 
 class ParseMisTest(unittest.TestCase):
@@ -222,6 +398,100 @@ class ParseMisTest(unittest.TestCase):
     def test_wrong_square_size_raises(self):
         with self.assertRaises(ValueError):
             m.parse_mis(self._mission_text(square_size="4"))
+
+    def _real_mission_header(self):
+        return (
+            'new SimGroup(MissionGroup) {\n'
+            '    new TerrainBlock(Terrain) {\n'
+            '        position = "-1024 -1024 0";\n'
+            '        squareSize = "8";\n'
+            '        terrainFile = "~/data/terrains/foo.ter";\n'
+            '    };\n'
+            '    new MissionArea(MissionArea) {\n'
+            '        area = "-512 -512 1024 1024";\n'
+            '    };\n')
+
+    def test_team_from_enclosing_group_and_case_insensitive_datablock(self):
+        text = (
+            self._real_mission_header() +
+            '    new SimGroup(Team1) {\n'
+            '        new SimGroup(MainBase1) {\n'
+            '            new SimGroup(MainBase1Misc) {\n'
+            '                new Item() {\n'
+            '                    dataBlock = "FLAG";\n'
+            '                    position = "-800 0 12.5";\n'
+            '                };\n'
+            '            };\n'
+            '        };\n'
+            '    };\n'
+            '    new SimGroup(team2) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            position = "800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        mission = m.parse_mis(text)
+        self.assertEqual(sorted(mission.flags), [(1, -800.0, 0.0, 12.5), (2, 800.0, 0.0, 12.5)])
+
+    def test_flag_outside_any_team_group_without_team_field_is_ignored(self):
+        text = (
+            self._real_mission_header() +
+            '    new Item() {\n'
+            '        dataBlock = "Flag";\n'
+            '        position = "0 0 12.5";\n'
+            '    };\n'
+            '    new SimGroup(Team1) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            position = "-800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        with self.assertRaises(ValueError):
+            m.parse_mis(text)
+
+    def test_explicit_team_field_wins_over_enclosing_group(self):
+        text = (
+            self._real_mission_header() +
+            '    new SimGroup(Team1) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            team = "2";\n'
+            '            position = "-800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '    new SimGroup(Team2) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            team = "1";\n'
+            '            position = "800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        mission = m.parse_mis(text)
+        self.assertEqual(sorted(mission.flags), [(1, 800.0, 0.0, 12.5), (2, -800.0, 0.0, 12.5)])
+
+
+class ClassifyInteriorTest(unittest.TestCase):
+
+    def test_classifications(self):
+        self.assertEqual(m.classify_interior("sbunk2.dif"), "building")
+        self.assertEqual(m.classify_interior("~/data/interiors/stowr6.dif"), "tower")
+        self.assertEqual(m.classify_interior("svpad.dif"), "pad")
+        self.assertIsNone(m.classify_interior("srock8.dif"))
+        self.assertIsNone(m.classify_interior("sspir4.dif"))
+        self.assertIsNone(m.classify_interior("dbrdg3a.dif"))
+        self.assertIsNone(m.classify_interior("dmisc_nefrdbridge1.dif"))
+        self.assertIsNone(m.classify_interior("ROCKTOWER.DIF"))
+
+    def test_interior_half_mm(self):
+        self.assertEqual(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
+        self.assertIsNot(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
+        self.assertEqual(m.interior_half_mm("pad"), m.PAD_HALF_MM)
+        self.assertEqual(m.interior_half_mm("building"), m.INTERIOR_HALF_MM)
+        with self.assertRaises(KeyError):
+            m.interior_half_mm("rock")
 
 
 class UpsampleGridTest(unittest.TestCase):
@@ -350,6 +620,7 @@ class BuildManifestTest(unittest.TestCase):
         mission.interiors = [
             (-190.0, 0.0, 10.0, 90.0, "near.dif"),
             (5000.0, 5000.0, 0.0, 0.0, "far.dif"),
+            (10.0, 10.0, 0.0, 0.0, "arock1.dif"),
         ]
         heights = [[10.0 for _c in range(256)] for _r in range(256)]
         grid, origin = m.crop_grid(heights, mission)
@@ -362,8 +633,9 @@ class BuildManifestTest(unittest.TestCase):
         self.assertEqual(manifest["layers"][0]["z_zero_mm"], 0.0)
         self.assertEqual(len(manifest["objectives"]), 2)
         self.assertEqual({o["team"] for o in manifest["objectives"]}, {1, 2})
-        # 2 pedestals + 1 interior within 100 m of a flag (the second, far.dif, is not)
-        self.assertEqual(len(manifest["structures"]), 3)
+        # 2 pedestals + 2 buildings (near.dif and far.dif -- no radius filter
+        # any more); arock1.dif classifies to None and is skipped.
+        self.assertEqual(len(manifest["structures"]), 4)
         self.assertEqual({z["team"] for z in manifest["spawn_zones"]}, {1, 2})
         self.assertEqual(manifest["skybox"], {
             "equirect": "skybox/snowy_park_01.jpg",
@@ -386,6 +658,24 @@ class BuildManifestTest(unittest.TestCase):
         flag1 = next(o for o in manifest["objectives"] if o["team"] == 1)
         self.assertEqual(flag1["position_mm"][2], 11000.0)
 
+    def test_distant_tower_becomes_a_box_a_distant_rock_does_not(self):
+        mission = FakeMission((-256.0, -256.0, 512.0, 512.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        mission.flags = [(1, -200.0, 0.0, 10.0), (2, 200.0, 0.0, 10.0)]
+        mission.interiors = [
+            (500.0, 500.0, 0.0, 0.0, "stowr6.dif"),
+            (-500.0, -500.0, 0.0, 0.0, "srock8.dif"),
+        ]
+        heights = [[10.0 for _c in range(256)] for _r in range(256)]
+        grid, origin = m.crop_grid(heights, mission)
+        manifest = m.build_manifest("katabatic_t2", mission, grid, origin,
+                                    "skybox/snowy_park_01.jpg")
+        # 2 pedestals + the tower; the rock is skipped.
+        self.assertEqual(len(manifest["structures"]), 3)
+        towers = [s for s in manifest["structures"] if s["half_mm"] == m.TOWER_HALF_MM]
+        self.assertEqual(len(towers), 1)
+        self.assertEqual(towers[0]["center_mm"][2], m.TOWER_HALF_MM[2])
+        self.assertTrue(towers[0]["ground_relative"])
+
     def test_manifest_is_json_serializable(self):
         # The checked-in C++ fixture (src/unbound/world/testdata/
         # converted_t2_manifest.json, exercised against parseManifest by
@@ -401,6 +691,82 @@ class BuildManifestTest(unittest.TestCase):
         manifest = m.build_manifest("katabatic_t2", mission, grid, origin,
                                     "skybox/snowy_park_01.jpg")
         json.loads(json.dumps(manifest))
+
+
+def _png_dims(path):
+    with open(path, "rb") as f:
+        data = f.read(24)
+    return struct.unpack(">II", data[16:24])
+
+
+class MainCliTest(unittest.TestCase):
+
+    def _write_mis_ter_fixture(self, tmp):
+        mis_path = Path(tmp) / "fixture.mis"
+        ter_path = Path(tmp) / "fixture.ter"
+        mis_path.write_text(
+            'new SimGroup(MissionGroup) {\n'
+            '    new TerrainBlock(Terrain) {\n'
+            '        position = "-1024 -1024 0";\n'
+            '        squareSize = "8";\n'
+            '    };\n'
+            '    new MissionArea(MissionArea) {\n'
+            '        area = "-512 -512 1024 1024";\n'
+            '    };\n'
+            '    new SimGroup(Team1) {\n'
+            '        new Item() { dataBlock = "Flag"; position = "-800 0 3.125"; };\n'
+            '    };\n'
+            '    new SimGroup(Team2) {\n'
+            '        new Item() { dataBlock = "Flag"; position = "800 0 3.125"; };\n'
+            '    };\n'
+            '};\n')
+        buf = bytearray(1 + 256 * 256 * 2)  # every sample = 100 -> 3.125 m
+        for i in range(256 * 256):
+            struct.pack_into("<H", buf, 1 + i * 2, 100)
+        ter_path.write_bytes(bytes(buf))
+        return str(mis_path), str(ter_path)
+
+    def test_mis_ter_upsample_2_writes_expected_dimensions_and_cell_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mis_path, ter_path = self._write_mis_ter_fixture(tmp)
+            out_dir = str(Path(tmp) / "out")
+            rc = m.main([
+                "--mis", mis_path, "--ter", ter_path, "--name", "clitest",
+                "--skybox", "skybox/x.png", "--out", out_dir, "--upsample", "2",
+            ])
+            self.assertEqual(rc, 0)
+            with open(Path(out_dir) / "clitest.json") as f:
+                manifest = json.load(f)
+            self.assertEqual(manifest["cell_size_mm"], 4000)
+            cols_base = round((1024.0 + 2 * m.CROP_MARGIN_M) / 8.0)
+            expected = 2 * (cols_base - 1) + 1
+            width, height = _png_dims(Path(out_dir) / "clitest_layer0.png")
+            self.assertEqual(width, expected)
+            self.assertEqual(height, expected)
+
+    def test_r16_with_mis_is_rejected(self):
+        rc = m.main([
+            "--r16", "unused.r16", "--r16-size", "2", "2", "--height-range-m", "0", "10",
+            "--mis", "unused.mis", "--name", "x", "--skybox", "skybox/x.png", "--out", "/tmp/out",
+        ])
+        self.assertEqual(rc, 2)
+
+    def test_heightmap_png16_without_height_range_is_rejected(self):
+        rc = m.main([
+            "--heightmap-png16", "unused.png", "--name", "x", "--skybox", "skybox/x.png",
+            "--out", "/tmp/out",
+        ])
+        self.assertEqual(rc, 2)
+
+    def test_r16_size_byte_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r16_path = Path(tmp) / "bad.r16"
+            r16_path.write_bytes(b"\x00" * 7)  # not 2*2*2 = 8 bytes
+            rc = m.main([
+                "--r16", str(r16_path), "--r16-size", "2", "2", "--height-range-m", "0", "10",
+                "--name", "x", "--skybox", "skybox/x.png", "--out", str(Path(tmp) / "out"),
+            ])
+            self.assertEqual(rc, 2)
 
 
 if __name__ == "__main__":

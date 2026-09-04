@@ -40,7 +40,6 @@ from dataclasses import dataclass, field
 TER_HEADER_BYTES = 1
 TER_GRID_SIZE = 256
 TER_HEIGHT_BYTES = TER_GRID_SIZE * TER_GRID_SIZE * 2
-TER_MIN_BYTES = TER_HEADER_BYTES + TER_HEIGHT_BYTES
 TER_HEIGHT_UNITS_PER_METER = 32.0
 
 CELL_M = 8.0
@@ -51,9 +50,12 @@ Z_ZERO_MM = 0.0
 
 PEDESTAL_HALF_MM = [4000.0, 4000.0, 500.0]
 PEDESTAL_Z_OFFSET_MM = 500.0
+# Base-block half-extents (docs/plans/PLAN-classic-maps-t1-ta.md's Design,
+# "just blocks for orientation"): a generic building, a tall thin tower and a
+# flat landing pad, keyed by classify_interior's own three non-None kinds.
 INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
-INTERIOR_Z_OFFSET_MM = 5000.0
-INTERIOR_RADIUS_M = 100.0
+TOWER_HALF_MM = [5000.0, 5000.0, 12000.0]
+PAD_HALF_MM = [10000.0, 10000.0, 1500.0]
 FLAG_Z_OFFSET_MM = 1000.0
 SPAWN_STRIP_FRACTION = 0.10
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
@@ -86,6 +88,10 @@ HEIGHTMAP_PNG_TERRAIN_ORIGIN_M = (-1024.0, -1024.0, 0.0)
 # room to spare; not tuned against any real T2 base placement.
 HEIGHTMAP_PNG_FLAG_BAND_FRACTION = 0.15
 
+# --heightmap-png16 (Tribes 1) / --r16 (Tribes: Ascend) routes: both decode a
+# 16-bit level grid to metres via levels_to_heights.
+PNG16_MAX = 65535
+
 
 class ConverterError(ValueError):
     """A mission/terrain file failed validation (bad squareSize, wrong flag
@@ -95,20 +101,21 @@ class ConverterError(ValueError):
 # --- .ter -------------------------------------------------------------------
 
 
-def read_ter(data):
+def read_ter(data, header_bytes=TER_HEADER_BYTES):
     """Decodes a Tribes 2 .ter heightfield.
 
-    \\pre `data` is the raw file bytes.
-    \\detail Byte 0 is the file version (ignored); bytes 1..131072 are 256x256
+    \\pre `data` is the raw file bytes; `header_bytes >= 0`.
+    \\detail Bytes `header_bytes .. header_bytes + 131072` are 256x256
     little-endian u16 samples, row-major, height in metres = value / 32.
     Returns a 256-row list of 256-float lists, `heights[row][col]`.
-    \\throws ValueError if `data` is shorter than 131073 bytes.
+    \\throws ValueError if `data` is shorter than `header_bytes + 131072`.
     """
-    if len(data) < TER_MIN_BYTES:
+    min_bytes = header_bytes + TER_HEIGHT_BYTES
+    if len(data) < min_bytes:
         raise ValueError(
-            "ter file too short: {} bytes, need >= {}".format(len(data), TER_MIN_BYTES))
+            "ter file too short: {} bytes, need >= {}".format(len(data), min_bytes))
     heights = [[0.0] * TER_GRID_SIZE for _ in range(TER_GRID_SIZE)]
-    offset = TER_HEADER_BYTES
+    offset = header_bytes
     for row in range(TER_GRID_SIZE):
         for col in range(TER_GRID_SIZE):
             value = struct.unpack_from("<H", data, offset)[0]
@@ -183,83 +190,196 @@ def read_heightmap_png(path):
     return heights
 
 
+def read_heightmap_png16(path):
+    """Decodes a 16-bit grayscale PNG heightmap (the Tribes 1 pack) into raw
+    integer levels.
+
+    \\pre Pillow is installed (lazy import, this route only).
+    \\detail Returns `levels[row][col]`, ints in [0, 65535], row 0 = the
+    image's top row. A 257x257 image is trimmed to 256x256 after checking
+    that row 256 equals row 0 and column 256 equals column 0 (the T1 pack's
+    wrap sample); any other size is returned unchanged (non-square allowed).
+    \\throws ValueError if Pillow is missing, the image is not 16-bit
+    grayscale (mode "I;16"/"I"), or a 257x257 image's wrap row/column
+    differs.
+    """
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise ValueError(
+            "Pillow is required for --heightmap-png16 (pip install pillow); the --mis/--ter and "
+            "--r16 routes do not need it ({})".format(e))
+    image = Image.open(path)
+    if image.mode not in ("I;16", "I;16B", "I"):
+        raise ValueError(
+            "heightmap PNG {} has mode {}, expected 16-bit grayscale (I;16/I)".format(
+                path, image.mode))
+    width, height = image.size
+    pixels = image.load()
+    levels = [[int(pixels[col, row]) for col in range(width)] for row in range(height)]
+    if width == 257 and height == 257:
+        if levels[0] != levels[256]:
+            raise ValueError(
+                "heightmap PNG {} is 257x257 but row 256 != row 0 (expected the T1 pack's wrap "
+                "sample)".format(path))
+        col0 = [levels[row][0] for row in range(257)]
+        col256 = [levels[row][256] for row in range(257)]
+        if col0 != col256:
+            raise ValueError(
+                "heightmap PNG {} is 257x257 but column 256 != column 0 (expected the T1 pack's "
+                "wrap sample)".format(path))
+        levels = [row[:256] for row in levels[:256]]
+    return levels
+
+
+def read_r16(data, width, height):
+    """Decodes a raw little-endian u16 heightmap (the Tribes: Ascend pack).
+
+    \\pre `width >= 2`, `height >= 2`.
+    \\detail Returns `levels[row][col]` ints, row 0 = the first `width`
+    samples of the file. Pure stdlib.
+    \\throws ValueError if `len(data) != width * height * 2`.
+    """
+    expected = width * height * 2
+    if len(data) != expected:
+        raise ValueError(
+            "r16 data is {} bytes, expected {} for {}x{}".format(
+                len(data), expected, width, height))
+    levels = [[0] * width for _ in range(height)]
+    offset = 0
+    for row in range(height):
+        for col in range(width):
+            levels[row][col] = struct.unpack_from("<H", data, offset)[0]
+            offset += 2
+    return levels
+
+
+def levels_to_heights(levels, lo_m, hi_m, normalise=False):
+    """Maps integer levels to metres, `lo_m + t * (hi_m - lo_m)`.
+
+    \\pre `hi_m >= lo_m`; `levels` rectangular, values in [0, 65535].
+    \\detail `t = v / 65535` when `normalise` is False (route C: the source
+    is already normalised); `t = (v - vmin) / (vmax - vmin)` over the grid's
+    own min/max when True (route D), with `vmax == vmin` giving `lo_m`
+    everywhere. Returns floats, same shape.
+    \\throws ValueError if `hi_m < lo_m`.
+    """
+    if hi_m < lo_m:
+        raise ValueError("--height-range-m LO HI needs LO <= HI, got {} {}".format(lo_m, hi_m))
+    span = hi_m - lo_m
+    if normalise:
+        flat = [v for row in levels for v in row]
+        vmin = min(flat)
+        vmax = max(flat)
+        if vmax == vmin:
+            return [[lo_m for _v in row] for row in levels]
+        vrange = vmax - vmin
+        return [[lo_m + (v - vmin) / vrange * span for v in row] for row in levels]
+    return [[lo_m + v / PNG16_MAX * span for v in row] for row in levels]
+
+
+def flip_rows(grid):
+    """Returns `grid` with its row order reversed (row 0 becomes the last row).
+    Pure; any rectangular list-of-lists."""
+    return list(reversed(grid))
+
+
 def choose_base_axis(heights):
     """Picks a stand-in "base axis" for a heightmap that carries no .mis (no
     authored flag positions to derive one from): whichever world axis (x or
     y) has the larger elevation contrast between its two outer
     HEIGHTMAP_PNG_FLAG_BAND_FRACTION bands.
 
-    \\pre `heights` is square (TER_GRID_SIZE x TER_GRID_SIZE), metres,
-    `heights[row][col]`.
-    \\detail Row means (one per row, averaged across columns) and column
-    means (one per column, averaged across rows) each yield a contrast: the
-    absolute difference between the mean of the first band's rows/columns and
-    the mean of the last band's. Returns "x" when the column contrast is
-    strictly greater than the row contrast, "y" otherwise (the tie-break, so
-    a perfectly flat or symmetric heightmap still picks a deterministic
-    axis).
+    \\pre `heights` is rectangular (rows x cols, rows, cols >= 2); no longer
+    requires a square grid.
+    \\detail Band size per axis is `round(len_along_axis *
+    HEIGHTMAP_PNG_FLAG_BAND_FRACTION)`, min 1. Row means (one per row,
+    averaged across columns) and column means (one per column, averaged
+    across rows) each yield a contrast: the absolute difference between the
+    mean of the first band's rows/columns and the mean of the last band's.
+    Returns "x" when the column contrast is strictly greater than the row
+    contrast, "y" otherwise (the tie-break, so a perfectly flat or symmetric
+    heightmap still picks a deterministic axis).
     """
-    size = len(heights)
-    band = max(1, int(round(size * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
-    row_means = [sum(heights[row]) / size for row in range(size)]
-    col_means = [sum(heights[row][col] for row in range(size)) / size for col in range(size)]
-    row_contrast = abs(sum(row_means[-band:]) / band - sum(row_means[:band]) / band)
-    col_contrast = abs(sum(col_means[-band:]) / band - sum(col_means[:band]) / band)
+    rows = len(heights)
+    cols = len(heights[0]) if rows else 0
+    row_band = max(1, int(round(rows * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    col_band = max(1, int(round(cols * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    row_means = [sum(heights[row]) / cols for row in range(rows)]
+    col_means = [sum(heights[row][col] for row in range(rows)) / rows for col in range(cols)]
+    row_contrast = abs(sum(row_means[-row_band:]) / row_band - sum(row_means[:row_band]) / row_band)
+    col_contrast = abs(sum(col_means[-col_band:]) / col_band - sum(col_means[:col_band]) / col_band)
     return "x" if col_contrast > row_contrast else "y"
 
 
-def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M):
-    """Builds a stand-in Mission for a heightmap that carries no .mis: no
-    MissionArea, no FlagStand, no InteriorInstance to read.
+def stub_mission_from_heightmap(heights, origin_m=None, cell_m=CELL_M):
+    """Builds a stand-in Mission for a grid with no .mis: no MissionArea, no
+    FlagStand, no InteriorInstance to read.
 
-    \\pre `heights` is square (TER_GRID_SIZE x TER_GRID_SIZE), metres,
-    `heights[row][col]`, `origin_m` the block's SW corner (x, y, z) metres.
-    \\detail `area_m` is the full grid's own vertex-to-vertex extent
-    ((TER_GRID_SIZE - 1) * CELL_M per side -- TER_GRID_SIZE - 1 cells span
-    TER_GRID_SIZE samples, the same convention crop_grid/build_manifest use
-    for a cropped grid's own extent) shrunk by CROP_MARGIN_M on every edge,
-    so crop_grid's own margin restores exactly the full terrain, lossless
-    and never clamped. One flag per team
-    is placed on the map's south/west edge (team 1) and north/east edge
-    (team 2), HEIGHTMAP_PNG_FLAG_BAND_FRACTION of the grid in from that edge,
-    on whichever world axis choose_base_axis(heights) picks; the cross-axis
-    coordinate is the grid's own centre column/row for both flags, so the two
-    are exactly equidistant from the map centre by construction. A flag's z
-    is read directly off `heights` at its cell (self-consistent, since there
-    is no independently authored z to check it against -- `main` re-samples
-    it once more from the actually cropped grid before the usual self-check,
-    which then always agrees). No interiors (the pack carries none).
+    \\pre `heights` rectangular `rows x cols`, rows, cols >= 2, metres,
+    `heights[row][col]`; `cell_m > 0`.
+    \\detail `origin_m=None` centres the grid on the world origin:
+    `(-(cols-1)*cell_m/2, -(rows-1)*cell_m/2, 0)`; an explicit origin (the
+    --heightmap-png route passes HEIGHTMAP_PNG_TERRAIN_ORIGIN_M) is used as
+    the SW corner instead. `square_size_m = cell_m`. `area_m` is the grid's
+    own vertex-to-vertex extent (`(cols - 1) * cell_m` by `(rows - 1) *
+    cell_m` -- `N - 1` cells span `N` samples, the same convention
+    crop_grid/build_manifest use for a cropped grid's own extent) shrunk by
+    CROP_MARGIN_M on every edge, so crop_grid's own margin restores exactly
+    the full terrain, lossless and never clamped. One flag per team is
+    placed on the map's south/west edge (team 1) and north/east edge (team
+    2), HEIGHTMAP_PNG_FLAG_BAND_FRACTION of the grid in from that edge, on
+    whichever world axis choose_base_axis(heights) picks; the cross-axis
+    coordinate is the grid's own centre column/row (`cols // 2` /
+    `rows // 2`) for both flags, so the two are exactly equidistant from the
+    map centre by construction. A flag's z is read directly off `heights` at
+    its cell (self-consistent, since there is no independently authored z to
+    check it against -- `main` re-samples it once more from the actually
+    cropped grid before the usual self-check, which then always agrees). No
+    interiors.
     """
-    size = len(heights)
-    band = max(1, int(round(size * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
-    ox, oy, _oz = origin_m
-    full_extent_m = (size - 1) * CELL_M
-    area_m = (ox + CROP_MARGIN_M, oy + CROP_MARGIN_M, full_extent_m - 2.0 * CROP_MARGIN_M,
-              full_extent_m - 2.0 * CROP_MARGIN_M)
+    rows = len(heights)
+    cols = len(heights[0]) if rows else 0
+    if origin_m is None:
+        ox = -(cols - 1) * cell_m / 2.0
+        oy = -(rows - 1) * cell_m / 2.0
+        oz = 0.0
+    else:
+        ox, oy, oz = origin_m
+
+    row_band = max(1, int(round(rows * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    col_band = max(1, int(round(cols * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    full_extent_x_m = (cols - 1) * cell_m
+    full_extent_y_m = (rows - 1) * cell_m
+    area_m = (ox + CROP_MARGIN_M, oy + CROP_MARGIN_M,
+              full_extent_x_m - 2.0 * CROP_MARGIN_M, full_extent_y_m - 2.0 * CROP_MARGIN_M)
 
     axis = choose_base_axis(heights)
-    mid = size // 2
-    lo_index = band // 2
-    hi_index = size - band // 2
+    mid_col = cols // 2
+    mid_row = rows // 2
 
     def world_x(col):
-        return ox + col * CELL_M
+        return ox + col * cell_m
 
     def world_y(row):
-        return oy + row * CELL_M
+        return oy + row * cell_m
 
     if axis == "y":
-        row1, col1 = lo_index, mid
-        row2, col2 = hi_index, mid
+        lo_index = row_band // 2
+        hi_index = rows - row_band // 2
+        row1, col1 = lo_index, mid_col
+        row2, col2 = hi_index, mid_col
     else:
-        row1, col1 = mid, lo_index
-        row2, col2 = mid, hi_index
+        lo_index = col_band // 2
+        hi_index = cols - col_band // 2
+        row1, col1 = mid_row, lo_index
+        row2, col2 = mid_row, hi_index
 
     flags = [
         (1, world_x(col1), world_y(row1), heights[row1][col1]),
         (2, world_x(col2), world_y(row2), heights[row2][col2]),
     ]
-    return Mission(terrain_origin_m=origin_m, square_size_m=CELL_M, area_m=area_m, flags=flags,
+    return Mission(terrain_origin_m=(ox, oy, oz), square_size_m=cell_m, area_m=area_m, flags=flags,
                    interiors=[])
 
 
@@ -267,12 +387,20 @@ def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
 
 _BLOCK_OPEN_RE = re.compile(r"new\s+(\w+)\s*\(([^)]*)\)\s*\{")
 _FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
+_TEAM_GROUP_RE = re.compile(r"^team([12])$", re.IGNORECASE)
 
 
 def _iter_blocks(text):
-    """Yields (class_name, object_name, body) for every `new Class(name) { ... }`
-    block in `text`, at any nesting depth, tracking brace depth from the
-    block's own opening brace to find its matching close."""
+    """Yields (class_name, object_name, start, end, body) for every
+    `new Class(name) { ... }` block in `text`, at any nesting depth, tracking
+    brace depth from the block's own opening brace to find its matching
+    close.
+
+    \\detail `start`/`end` are the block's own character offsets in `text`
+    (`start` at "new", `end` just past the matching closing "}"), so a
+    caller can recover nesting (an ancestor's span contains a descendant's)
+    without building an explicit tree.
+    """
     for m in _BLOCK_OPEN_RE.finditer(text):
         class_name = m.group(1)
         object_name = m.group(2).strip()
@@ -287,11 +415,39 @@ def _iter_blocks(text):
                 depth -= 1
             i += 1
         body = text[m.end():i - 1]
-        yield class_name, object_name, body
+        yield class_name, object_name, m.start(), i, body
 
 
 def _fields_of(body):
     return dict(_FIELD_RE.findall(body))
+
+
+def _enclosing_team(blocks, start, end):
+    """Finds the team a nested block belongs to by its enclosing SimGroups.
+
+    \\pre `blocks` is the full `list(_iter_blocks(text))` of the same
+    mission; `start`/`end` are one block's own span within it (as yielded by
+    `_iter_blocks`).
+    \\detail Among every `SimGroup` block whose span contains `[start, end)`,
+    picks the one with the smallest span (the innermost) whose object name
+    matches `^team([12])$` case-insensitively (`SimGroup(Team1)`,
+    `SimGroup(team2)`); a `SimGroup` ancestor that does not match this
+    pattern (e.g. a base's own sub-group) is skipped in favour of a matching
+    one further out. Returns `1` or `2`, or `None` if no enclosing `SimGroup`
+    matches.
+    """
+    candidates = []
+    for class_name, object_name, bstart, bend, _body in blocks:
+        if class_name != "SimGroup":
+            continue
+        if bstart <= start and bend >= end:
+            m = _TEAM_GROUP_RE.match(object_name)
+            if m:
+                candidates.append((bend - bstart, int(m.group(1))))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda c: c[0])
+    return candidates[0][1]
 
 
 @dataclass
@@ -306,29 +462,27 @@ class Mission:
 def parse_mis(text):
     """Parses a Tribes 2 .mis TorqueScript mission file.
 
-    \\detail Scans for `new <Class>(<name>) { key = "value"; ... }` blocks at
-    any nesting depth (brace-depth tracked from each block's own opener).
-    `TerrainBlock.position` ("x y z", the block's SW corner) and
-    `squareSize` set `terrain_origin_m`/`square_size_m`; `MissionArea.area`
-    ("x y w h") sets `area_m`; an `Item` block with `dataBlock` "FlagStand"
-    (or, failing that, "Flag") carrying `team` ("1"/"2") and `position`
-    becomes a `flags` entry; an `InteriorInstance` block's `position`,
-    `rotation` ("ax ay az deg") and `interiorFile` becomes an `interiors`
-    entry, with `yaw_deg` taken from `deg` when the rotation axis is exactly
-    (0, 0, 1) (negated for (0, 0, -1)) and 0 otherwise.
-    \\throws ValueError if `MissionArea` is missing, if `TerrainBlock` (with
-    `position`/`squareSize`) is missing, if `squareSize` is not 8, or if the
-    mission does not have exactly one `FlagStand`/`Flag` for team 1 and one
-    for team 2.
+    \\detail As before for TerrainBlock/MissionArea/InteriorInstance. A flag
+    is an `Item` whose `dataBlock` lower-cases to "flag" or "flagstand"; its
+    team is the item's own `team` field when present, else the innermost
+    enclosing `SimGroup` whose object name matches `^team([12])$` ignoring
+    case (`SimGroup(Team1)`, `SimGroup(team2)`); an item with neither is
+    ignored. Nested groups are tracked by brace depth, so a flag inside
+    `Team1 > MainBase1 > MainBase1Misc` is team 1. Item object names are
+    irrelevant (`new Item()` is fine).
+    \\throws ValueError (ConverterError) if MissionArea or TerrainBlock is
+    missing, squareSize != 8, or the flags are not exactly one per team 1 and
+    2.
     """
+    blocks = list(_iter_blocks(text))
+
     terrain_origin_m = None
     square_size_m = None
     area_m = None
-    flagstand_flags = []
-    fallback_flags = []
+    flags = []
     interiors = []
 
-    for class_name, _object_name, body in _iter_blocks(text):
+    for class_name, _object_name, start, end, body in blocks:
         fields = _fields_of(body)
         if class_name == "TerrainBlock":
             position = fields.get("position")
@@ -342,14 +496,20 @@ def parse_mis(text):
             if area is not None:
                 area_m = tuple(float(v) for v in area.split())
         elif class_name == "Item":
-            data_block = fields.get("dataBlock")
-            if data_block in ("FlagStand", "Flag"):
-                team = fields.get("team")
+            data_block = fields.get("dataBlock", "")
+            if data_block.lower() in ("flag", "flagstand"):
                 position = fields.get("position")
-                if team is not None and position is not None:
-                    x, y, z = (float(v) for v in position.split())
-                    entry = (int(float(team)), x, y, z)
-                    (flagstand_flags if data_block == "FlagStand" else fallback_flags).append(entry)
+                if position is None:
+                    continue
+                team_field = fields.get("team")
+                if team_field is not None:
+                    team = int(float(team_field))
+                else:
+                    team = _enclosing_team(blocks, start, end)
+                if team is None:
+                    continue
+                x, y, z = (float(v) for v in position.split())
+                flags.append((team, x, y, z))
         elif class_name == "InteriorInstance":
             position = fields.get("position")
             rotation = fields.get("rotation")
@@ -372,7 +532,6 @@ def parse_mis(text):
     if square_size_m != 8.0:
         raise ConverterError(
             "TerrainBlock.squareSize is {}, expected 8".format(square_size_m))
-    flags = flagstand_flags if flagstand_flags else fallback_flags
     teams = sorted(f[0] for f in flags)
     if len(flags) != 2 or teams != [1, 2]:
         raise ConverterError(
@@ -497,10 +656,11 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     at world `(cx + (col - (cols - 1) / 2) * output_cell_m, cy + (row -
     (rows - 1) / 2) * output_cell_m)` -- row 0 is the south (min-y) edge,
     col 0 the west (min-x) edge -- rounded to the nearest `heights` cell (at
-    `source_cell_m` spacing) and clamped to `heights`'s own extent on each
-    axis (a crop point outside `heights` reads that edge's value, never an
-    error). Returns `(grid_u16, origin_m)`; `grid_u16[row][col]` is a u16 in
-    [0, 65535].
+    `source_cell_m` spacing) and clamped to `heights`'s own extent on EACH
+    axis independently (`heights` need not be square -- e.g. `katabatic_ta`'s
+    585x529 .r16; a crop point outside `heights` reads that edge's value,
+    never an error). Returns `(grid_u16, origin_m)`; `grid_u16[row][col]` is
+    a u16 in [0, 65535].
     """
     ax, ay, aw, ah = mission.area_m
     ox, oy, _oz = mission.terrain_origin_m
@@ -516,16 +676,17 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     cx = ax + aw / 2.0
     cy = ay + ah / 2.0
 
-    terrain_size = len(heights)
+    terrain_rows = len(heights)
+    terrain_cols = len(heights[0]) if terrain_rows else 0
     grid = [[0] * cols for _ in range(rows)]
     for row in range(rows):
         world_y = cy + (row - (rows - 1) / 2.0) * output_cell_m
         src_row = int(round((world_y - oy) / cell))
-        src_row = max(0, min(terrain_size - 1, src_row))
+        src_row = max(0, min(terrain_rows - 1, src_row))
         for col in range(cols):
             world_x = cx + (col - (cols - 1) / 2.0) * output_cell_m
             src_col = int(round((world_x - ox) / cell))
-            src_col = max(0, min(terrain_size - 1, src_col))
+            src_col = max(0, min(terrain_cols - 1, src_col))
             height_m = heights[src_row][src_col]
             level = int(round(height_m * TER_HEIGHT_UNITS_PER_METER))
             grid[row][col] = max(0, min(65535, level))
@@ -597,6 +758,39 @@ def spawn_strips(area, flags):
 # --- Manifest ------------------------------------------------------------------
 
 
+def classify_interior(interior_file):
+    """Maps an InteriorInstance's file name to a block class.
+
+    \\detail Lower-cased basename (path and extension stripped): containing
+    "rock" or "spir" -> None; "brdg" or "bridge" -> None; "towr" or "tower"
+    -> "tower"; "vpad" -> "pad"; anything else -> "building". Checked in that
+    order (a "rocktower" is None).
+    """
+    stem = os.path.splitext(os.path.basename(interior_file))[0].lower()
+    if "rock" in stem or "spir" in stem:
+        return None
+    if "brdg" in stem or "bridge" in stem:
+        return None
+    if "towr" in stem or "tower" in stem:
+        return "tower"
+    if "vpad" in stem:
+        return "pad"
+    return "building"
+
+
+def interior_half_mm(kind):
+    """`"tower"` -> TOWER_HALF_MM, `"pad"` -> PAD_HALF_MM, `"building"` ->
+    INTERIOR_HALF_MM; copies, never the module list. \\throws KeyError
+    otherwise."""
+    if kind == "tower":
+        return list(TOWER_HALF_MM)
+    if kind == "pad":
+        return list(PAD_HALF_MM)
+    if kind == "building":
+        return list(INTERIOR_HALF_MM)
+    raise KeyError(kind)
+
+
 def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     """Builds the JSON-ready manifest dict for a converted map.
 
@@ -607,17 +801,20 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     written verbatim as `skybox.equirect`. One `flag_stand` objective and one
     ground-relative pedestal box (PEDESTAL_HALF_MM) per team, positioned at
     the flag's (grid-local) x/y and, for the objective, terrain height (from
-    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box (INTERIOR_HALF_MM,
-    yawed per `mission.interiors`'s resolved `yaw_deg`) per interior within
-    INTERIOR_RADIUS_M of either flag; the two spawn_strips zones, computed
-    over the grid's own vertex-to-vertex extent (`(cols - 1) * cell_m` by
-    `(rows - 1) * cell_m` -- matching map_compile_lib's `width_m`/`depth_m`,
-    an (N - 1)-cells-per-N-samples heightfield, not an N-cells one) so every
-    zone vertex stays inside the baked map; `mirror` "none"; a single
-    heightmap layer named `"<name>_layer0.png"` decoded at `z_zero_mm 0`,
-    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step); `cell_size_mm`
-    `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm` is a JSON
-    integer millimetre pitch).
+    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box per interior
+    anywhere on the map whose `classify_interior` is not None (rocks,
+    spires and bridges are skipped; no radius filter), `half_mm` from
+    `interior_half_mm`, `center_mm` z the half-extent's own z (so the box
+    sits on the ground when `ground_relative`), yawed per
+    `mission.interiors`'s resolved `yaw_deg`; the two spawn_strips zones,
+    computed over the grid's own vertex-to-vertex extent (`(cols - 1) *
+    cell_m` by `(rows - 1) * cell_m` -- matching map_compile_lib's
+    `width_m`/`depth_m`, an (N - 1)-cells-per-N-samples heightfield, not an
+    N-cells one) so every zone vertex stays inside the baked map; `mirror`
+    "none"; a single heightmap layer named `"<name>_layer0.png"` decoded at
+    `z_zero_mm 0`, `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step);
+    `cell_size_mm` `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm`
+    is a JSON integer millimetre pitch).
     """
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
@@ -643,15 +840,16 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
             "ground_relative": True,
         })
 
-    flag_xy = [(x, y) for _team, x, y, _z in mission.flags]
-    for ix, iy, _iz, yaw_deg, _ifile in mission.interiors:
-        if not any(math.hypot(ix - fx, iy - fy) <= INTERIOR_RADIUS_M for fx, fy in flag_xy):
+    for ix, iy, _iz, yaw_deg, ifile in mission.interiors:
+        kind = classify_interior(ifile)
+        if kind is None:
             continue
+        half_mm = interior_half_mm(kind)
         lx_mm, ly_mm = local_mm(ix, iy)
         structure = {
             "kind": "box",
-            "center_mm": [lx_mm, ly_mm, INTERIOR_Z_OFFSET_MM],
-            "half_mm": list(INTERIOR_HALF_MM),
+            "center_mm": [lx_mm, ly_mm, half_mm[2]],
+            "half_mm": half_mm,
             "ground_relative": True,
         }
         if yaw_deg != 0.0:
@@ -720,26 +918,56 @@ def write_png16(path, grid):
 # --- CLI -----------------------------------------------------------------------
 
 
-def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M):
+def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M,
+                       tolerance_m=FLAG_SELF_CHECK_TOLERANCE_M):
     for team, fx, fy, fz in mission.flags:
         ground_m = sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m)
-        if abs(ground_m - fz) > FLAG_SELF_CHECK_TOLERANCE_M:
+        if abs(ground_m - fz) > tolerance_m:
             print(
                 "ter_to_source: self-check failed for team {} flag: terrain height {:.2f} m, "
                 "flag z {:.2f} m (mission position), more than {} m apart".format(
-                    team, ground_m, fz, FLAG_SELF_CHECK_TOLERANCE_M),
+                    team, ground_m, fz, tolerance_m),
                 file=sys.stderr)
             return False
     return True
 
 
 def main(argv=None):
+    """CLI. Exit 0 on success, 2 on any usage/validation/self-check error
+    (message on stderr). Route selection: exactly one of --mis+--ter,
+    --heightmap-png, --heightmap-png16, --r16 (+--r16-size W H);
+    --height-range-m LO HI required by the png16 and r16 routes and rejected
+    by the others; --mis allowed with --heightmap-png16 (mission metadata)
+    and rejected with --r16/--heightmap-png; --cell-m must equal the .mis
+    squareSize when a .mis is read; --upsample >= 1; --flag-tolerance-m > 0;
+    --flip-rows reverses the source rows before cropping. Writes
+    `<name>.json` + `<name>_layer0.png`.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mis", help="path to the .mis mission file (with --ter)")
-    parser.add_argument("--ter", help="path to the .ter heightfield file (with --mis)")
+    parser.add_argument("--mis", help="path to the .mis mission file (route A, with --ter; or "
+                                       "route C, with --heightmap-png16)")
+    parser.add_argument("--ter", help="path to the .ter heightfield file (route A, with --mis)")
     parser.add_argument("--heightmap-png", dest="heightmap_png",
-                        help="path to a 256x256 heightmap-only PNG (no .mis) -- Pillow required, "
-                             "mutually exclusive with --mis/--ter")
+                        help="path to a 256x256 heightmap-only PNG (route B, no .mis) -- Pillow "
+                             "required")
+    parser.add_argument("--heightmap-png16", dest="heightmap_png16",
+                        help="path to a 16-bit grayscale PNG heightmap (route C, the Tribes 1 "
+                             "pack) -- Pillow required; needs --height-range-m; --mis optional")
+    parser.add_argument("--r16", help="path to a raw little-endian u16 heightmap (route D, the "
+                                       "Tribes: Ascend pack) -- needs --r16-size and "
+                                       "--height-range-m")
+    parser.add_argument("--r16-size", dest="r16_size", type=int, nargs=2, metavar=("W", "H"),
+                        help="--r16's width and height in samples")
+    parser.add_argument("--height-range-m", dest="height_range_m", type=float, nargs=2,
+                        metavar=("LO", "HI"),
+                        help="metres a route C/D heightmap's level range maps to")
+    parser.add_argument("--cell-m", dest="cell_m", type=float, default=CELL_M,
+                        help="source sample pitch in metres (default {}): the stub-mission "
+                             "routes' own Mission.square_size_m, and checked against a .mis's own "
+                             "squareSize when one is read".format(CELL_M))
+    parser.add_argument("--flip-rows", dest="flip_rows", action="store_true",
+                        help="reverse the source grid's row order right after reading, before "
+                             "cropping -- for a source whose row 0 is north")
     parser.add_argument("--name", required=True, help="the map's short name, e.g. katabatic_t2")
     parser.add_argument("--skybox", required=True,
                         help="skybox equirect path, relative to --out (e.g. skybox/katabatic_sky.png "
@@ -751,45 +979,107 @@ def main(argv=None):
                              "behaviour): the source 256x256 grid at 8 m is resampled by Catmull-Rom "
                              "to (256 - 1) * factor + 1 samples at 8 / factor m before cropping -- "
                              "see upsample_grid's docstring")
+    parser.add_argument("--ter-header-bytes", dest="ter_header_bytes", type=int,
+                        default=TER_HEADER_BYTES,
+                        help="byte offset of the .ter's height samples (route A only, default {}) "
+                             "-- see read_ter's docstring".format(TER_HEADER_BYTES))
+    parser.add_argument("--flag-tolerance-m", dest="flag_tolerance_m", type=float,
+                        default=FLAG_SELF_CHECK_TOLERANCE_M,
+                        help="max metres between a flag's authored z and the cropped terrain's own "
+                             "height under it before the self-check fails (default {})".format(
+                                 FLAG_SELF_CHECK_TOLERANCE_M))
     args = parser.parse_args(argv)
 
-    have_mis_ter = args.mis is not None and args.ter is not None
-    have_one_of_mis_ter = args.mis is not None or args.ter is not None
-    if args.heightmap_png is not None and have_one_of_mis_ter:
-        print("ter_to_source: pass either --heightmap-png, or both --mis and --ter, not both",
+    has_ter = args.ter is not None
+    has_mis = args.mis is not None
+    has_png = args.heightmap_png is not None
+    has_png16 = args.heightmap_png16 is not None
+    has_r16 = args.r16 is not None
+
+    if sum([has_ter, has_png, has_png16, has_r16]) != 1:
+        print("ter_to_source: pass exactly one of --mis+--ter, --heightmap-png, "
+              "--heightmap-png16, --r16", file=sys.stderr)
+        return 2
+    if has_ter and not has_mis:
+        print("ter_to_source: --ter needs --mis", file=sys.stderr)
+        return 2
+    if has_mis and not has_ter and not has_png16:
+        print("ter_to_source: --mis needs --ter (route A) or --heightmap-png16 (route C)",
               file=sys.stderr)
         return 2
-    if args.heightmap_png is None and not have_mis_ter:
-        print("ter_to_source: pass either --heightmap-png, or both --mis and --ter",
+    if has_mis and (has_png or has_r16):
+        print("ter_to_source: --mis is rejected with --heightmap-png/--r16", file=sys.stderr)
+        return 2
+    if has_r16 and args.r16_size is None:
+        print("ter_to_source: --r16 needs --r16-size W H", file=sys.stderr)
+        return 2
+    if (has_png16 or has_r16) and args.height_range_m is None:
+        print("ter_to_source: --heightmap-png16/--r16 need --height-range-m LO HI",
+              file=sys.stderr)
+        return 2
+    if (has_ter or has_png) and args.height_range_m is not None:
+        print("ter_to_source: --height-range-m is rejected with --mis+--ter/--heightmap-png",
               file=sys.stderr)
         return 2
     if args.upsample < 1:
         print("ter_to_source: --upsample must be a positive integer", file=sys.stderr)
         return 2
+    if args.flag_tolerance_m <= 0:
+        print("ter_to_source: --flag-tolerance-m must be positive", file=sys.stderr)
+        return 2
 
     resnap_flags_after_crop = False
+    mission = None
     try:
-        if args.heightmap_png is not None:
-            heights = read_heightmap_png(args.heightmap_png)
-            mission = stub_mission_from_heightmap(heights)
-            resnap_flags_after_crop = True
-        else:
+        if has_ter:
             with open(args.mis, "r", encoding="utf-8", errors="replace") as f:
                 mis_text = f.read()
             with open(args.ter, "rb") as f:
                 ter_data = f.read()
             mission = parse_mis(mis_text)
-            heights = read_ter(ter_data)
+            heights = read_ter(ter_data, header_bytes=args.ter_header_bytes)
+        elif has_png:
+            heights = read_heightmap_png(args.heightmap_png)
+            mission = stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M)
+            resnap_flags_after_crop = True
+        elif has_png16:
+            levels = read_heightmap_png16(args.heightmap_png16)
+            heights = levels_to_heights(levels, args.height_range_m[0], args.height_range_m[1],
+                                        normalise=False)
+            if has_mis:
+                with open(args.mis, "r", encoding="utf-8", errors="replace") as f:
+                    mis_text = f.read()
+                mission = parse_mis(mis_text)
+            else:
+                mission = stub_mission_from_heightmap(heights, cell_m=args.cell_m)
+                resnap_flags_after_crop = True
+        else:
+            with open(args.r16, "rb") as f:
+                r16_data = f.read()
+            levels = read_r16(r16_data, args.r16_size[0], args.r16_size[1])
+            heights = levels_to_heights(levels, args.height_range_m[0], args.height_range_m[1],
+                                        normalise=True)
+            mission = stub_mission_from_heightmap(heights, cell_m=args.cell_m)
+            resnap_flags_after_crop = True
     except ValueError as e:
         print("ter_to_source: {}".format(e), file=sys.stderr)
         return 2
 
+    mis_was_read = has_ter or (has_png16 and has_mis)
+    if mis_was_read and args.cell_m != mission.square_size_m:
+        print("ter_to_source: --cell-m {} does not match the .mis squareSize {}".format(
+            args.cell_m, mission.square_size_m), file=sys.stderr)
+        return 2
+
+    if args.flip_rows:
+        heights = flip_rows(heights)
+
     # The upsample factor never changes the mission's own world-metre
     # geometry (flags, area, spawn strips) -- only the heightfield's own
-    # cell pitch, applied to the raw 256x256 grid before crop_grid samples
-    # it, and threaded through as crop_grid/sample_grid_height_m/
-    # build_manifest's cell_m so the cropped grid and the manifest's
-    # cell_size_mm both carry the finer spacing.
+    # cell pitch, applied to the raw grid before crop_grid samples it, and
+    # threaded through as crop_grid/sample_grid_height_m/build_manifest's
+    # cell_m so the cropped grid and the manifest's cell_size_mm both carry
+    # the finer spacing.
     cell_m = mission.square_size_m / args.upsample
     if args.upsample != 1:
         heights = upsample_grid(heights, args.upsample)
@@ -803,7 +1093,8 @@ def main(argv=None):
         mission.flags = [
             (team, fx, fy, sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m))
             for team, fx, fy, _fz in mission.flags]
-    if not _self_check_flags(mission, grid, origin_m, cell_m=cell_m):
+    if not _self_check_flags(mission, grid, origin_m, cell_m=cell_m,
+                             tolerance_m=args.flag_tolerance_m):
         return 2
 
     manifest = build_manifest(args.name, mission, grid, origin_m, args.skybox, cell_m=cell_m)
