@@ -611,20 +611,9 @@ follow-ups below remain.
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
 - **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
-- **Bots spawn outside spawn zones** (developer playtest 2026-09-04). The
-  human path goes through `server/spawn_select` and the team's zones; bots
-  evidently do not. Coder live 2026-09-04.
-- **Weapons HUD prints inventory numbers that are not the keys** (developer
-  2026-09-04: "numbers next to weapons that do not fit (1 for melee), numbers
-  should not be there, but if the option for 'show key at weapons' is there,
-  the actual key shall be drawn left of the bar"). `drawWeaponsElement` with
-  `keys=1` prints the inventory index; it must print the bound key name via
-  `nthWeaponSlot`, and nothing with `keys=0`. Coder live 2026-09-04.
-- **Spawn should equip the largest weapon** (developer 2026-09-04: "player
-  should always default to largest weapon, independent from its slot. if
-  multiple weapons of the same size, take the one in the slot with the
-  highest number"). `makeSpawnState` equips the sidearm today. Coder live
-  2026-09-04.
+- **Bots spawn outside spawn zones** — CLOSED 2026-09-04 (`cfd4908`): `spawnBots` (app/session) used a raw ±40 m random offset and never called `selectSpawn`; it now feeds that offset as the request to `selectSpawn` — team zone, map extent clamp, clearance against earlier bots and the ego's body (seeded from `makeWorld`). Teamless bots (`team_id == 0`) get `minEnemyClearanceMm()`. PLAYTEST §AN 211.
+- **Weapons HUD prints inventory numbers that are not the keys** — CLOSED 2026-09-04 (`cfd4908`): `app/hud_weapon_keys.hpp` builds `render::HudWeaponKeyLabels` from the bindings (recomputed on rebind) into `HudState::weapon_keys`; `drawWeaponsElement` prints the bound key for the n-th occupied non-melee slot (`nthWeaponSlot` ranking), melee/arm their own binding, nothing when unbound or `keys=0`. Leftover: the ranking is re-walked in hud.cpp rather than shared with `nthWeaponSlot`. PLAYTEST §AN 212.
+- **Spawn should equip the largest weapon** — CLOSED 2026-09-04 (`cfd4908`): `physics/loadout.hpp` `defaultSpawnSlot(weapons)`: highest category on the sidearm<small<medium<large ladder, ties → highest slot index, never melee/arm; `makeSpawnState` uses it — a Heavy now spawns holding the mortar. PLAYTEST §AN 213.
 - **Explosion drawn off-centre from where the disc was heading** — CLOSED 2026-09-04 (`bb994a9`): `stepProjectile` bisects an airborne projectile's tick segment to the true ground/ceiling crossing (20 iterations, sub-mm, deterministic); a body already within `k_ground_epsilon_mm` keeps the old clamp so it still slides. `stepProjectile`'s omitted constraint now defaults to `freeHeading()` (production always passes the session's). PLAYTEST §AM 210.
 - **Heightmap pack decode was wrong — the T2 maps are terraced** — CLOSED 2026-09-04 (`bf3385e`): `read_heightmap_png` decodes `height = G ·
   HEIGHTMAP_PNG_METRES_PER_UNIT` (≈ 0.6587 m/unit, a seed that keeps the old
