@@ -4,10 +4,15 @@ into this engine's authorable map source: a 16-bit grayscale PNG heightmap
 layer plus a JSON manifest (flag-stand objectives, pedestal/base-block
 structures, per-team spawn-zone strips, a skybox reference).
 
-Pure stdlib, like maps/*_source/gen_*.py, for the --mis/--ter route. The
---heightmap-png route (a .mis-less heightmap-only pack) needs Pillow, imported
-lazily so it stays the only route that does. See maps/tools/README.md for
-where to obtain either input and the full fetch-to-bake pipeline.
+Four mutually exclusive input routes (main()'s docstring has the exact flag
+combinations): route A, --mis + --ter, a real Tribes 2 mission and its .ter
+heightfield; route B, --heightmap-png, a .mis-less Tribes 2 heightmap-only
+pack (8-bit RGB, green channel is height); route C, --heightmap-png16, the
+Tribes 1 pack (16-bit grayscale PNG, --mis optional for mission metadata);
+route D, --r16, the Tribes: Ascend pack (a raw little-endian u16 heightmap,
+needs --r16-size). Pure stdlib for route A; B/C need Pillow, imported lazily
+so it stays the only dependency those routes add. See maps/tools/README.md
+for where to obtain each input and the full fetch-to-bake pipeline.
 
 --skybox is a manifest reference only (written verbatim as skybox.equirect),
 not fetched here: katabatic_t2/raindance_t2 now point it at a small
