@@ -448,7 +448,7 @@ Checked-in asset bytes (`du -sh`, source dirs only, PNG + JSON, no
 riverdance_t2_source 136K, raindance_t1_source 104K,
 dangerous_crossing_t1_source 128K, katabatic_ta_source 180K,
 raindance_ta_source 152K, dangerous_crossing_ta_source 156K,
-arx_novena_ta_source 160K, drydock_ta_source 156K -- 2.5M total for all
+arx_novena_ta_source 160K, drydock_ta_source 156K -- 1.8M total for all
 eleven `*_source/` directories combined.
 
 Not done, not verifiable without the viewer or a human playtest (see the
