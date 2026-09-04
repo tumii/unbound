@@ -9,6 +9,13 @@ std::string keyLabel(GameConfig::Binding const& binding) {
     return binding.secondary;
 }
 
+std::string keyLabelWithFallback(GameConfig::Binding const& direct_use_binding,
+                                 GameConfig::Binding const& slot_binding) {
+    std::string const direct_use_label = keyLabel(direct_use_binding);
+    if (!direct_use_label.empty()) return direct_use_label;
+    return keyLabel(slot_binding);
+}
+
 }  // namespace
 
 HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config) {
@@ -17,8 +24,8 @@ HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config) {
     labels.slot[1] = keyLabel(config.bind_weapon_slot_2);
     labels.slot[2] = keyLabel(config.bind_weapon_slot_3);
     labels.slot[3] = keyLabel(config.bind_weapon_slot_4);
-    labels.melee = keyLabel(config.bind_weapon_slot_melee);
-    labels.arm = keyLabel(config.bind_weapon_slot_arm);
+    labels.melee = keyLabelWithFallback(config.bind_melee, config.bind_weapon_slot_melee);
+    labels.arm = keyLabelWithFallback(config.bind_throw, config.bind_weapon_slot_arm);
     return labels;
 }
 
