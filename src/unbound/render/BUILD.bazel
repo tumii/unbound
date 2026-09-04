@@ -771,6 +771,17 @@ cc_test(
     ],
 )
 
+# Pure field-of-view math (PLAN-add-fov): range normalisation, key/wheel command application, the
+# render-side glide toward a target FOV, and the horizontal -> vertical FOV conversion. Standard-
+# library only -- no SDL, no mp-units, no I/O -- so it is exercised entirely by gtest. Not folded
+# into :view_tuning (that's plain data) or :common (the 2D backend never reads it).
+cc_library(
+    name = "fov",
+    srcs = ["fov.cpp"],
+    hdrs = ["fov.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # Per-frame 3D camera placement + map-select terrain pick.
 cc_library(
     name = "view_cameras",
