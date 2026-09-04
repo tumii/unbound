@@ -32,15 +32,17 @@ enum class ConfigWidgetKind {
     k_keybind_capture,
 };
 
-/// \brief The ImGui widget a FieldSpec alternative renders as.
+/// \brief Maps a FieldSpec alternative to the widget it renders as.
+/// \detail Pure, unit-testable without ImGui.
 [[nodiscard]] ConfigWidgetKind widgetKindForField(FieldSpec const& spec);
 
 /// \brief Whether an edit to this field takes effect in the running session/sound thread
 ///   with no restart.
-/// \detail The whole `input` and `player` domains apply live (bindings re-resolve; mouse
-///   sensitivity and identity are read where used at the moment they are used); within the
-///   otherwise restart-only `graphics` domain, `master_volume_percent` and the five `fov_*`
-///   fields are also live (main.cpp republishes master_volume_percent to the sound thread's
+/// \detail The whole `input`, `player` and `hud` domains apply live (bindings re-resolve;
+///   mouse sensitivity and identity are read where used at the moment they are used; the hud
+///   layout is re-parsed off `config` every frame, main.cpp); within the otherwise
+///   restart-only `graphics` domain, `master_volume_percent` and the five `fov_*` fields are
+///   also live (main.cpp republishes master_volume_percent to the sound thread's
 ///   SnapshotBuffer<float> on change; `fov_*` is read off `config` each frame at the view
 ///   site, app/fov_input.hpp) -- window size, render backend and view_mode still need a
 ///   relaunch. Within `server`, `respawn_delay_s` is live for local play/hosting (read at
@@ -71,7 +73,7 @@ struct ConfigMenuState {
 };
 
 /// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
-/// \pre Call once on the toggle-open edge, not every frame.
+/// \detail Call once on the toggle-open edge, not every frame.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
