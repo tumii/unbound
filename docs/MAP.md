@@ -231,8 +231,11 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
 
 ## Data outside `src/`
 
-- `maps/`: seven maps (`cave`, `cave_stress`, `rolling_hills_1600x1600`,
-  `testbed`, `katabatic_t2`, `dangerous_crossing_t2`, `raindance_t2`);
+- `maps/`: fifteen maps (`cave`, `cave_stress`, `rolling_hills_1600x1600`,
+  `testbed`; T2 `katabatic_t2`, `riverdance_t2`, `dangerous_crossing_t2`,
+  `raindance_t2`; T1 `raindance_t1`, `dangerous_crossing_t1`; T:A
+  `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`, `arx_novena_ta`,
+  `drydock_ta`);
   `maps/tools/ter_to_source.py` converts Tribes 2 `.mis`/`.ter` or the
   heightmap pack in the gitignored `maps/classic_import/` drop folder into a
   `<name>_source/`. Sources are checked in, `.fpsmap` files are build products

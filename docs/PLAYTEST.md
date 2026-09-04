@@ -902,3 +902,33 @@ off-centre", fix in flight (re-check as 210 when it lands).
     Melee".
 213. **Spawn weapon.** Spawn as Heavy: the mortar is in hand; Medium: the
     disc launcher (medium slot); Light: the disc (small). Wrong: the sidearm.
+
+## AO. Classic maps: real T2 missions, Tribes 1 and Tribes: Ascend (PLAN-classic-maps-t1-ta, merged 2026-09-04 `f891fed`; viewer-checked, not yet played)
+
+Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake
+first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`);
+`map_path = maps/<name>.fpsmap`. Viewer 2026-09-04: all eleven load and
+render with their skies; `katabatic_ta` needed its `.r16` axes swapped (done).
+
+214. **T2 with real bases.** `katabatic_t2`, team 1: you spawn in the strip at
+    your edge; the flag pedestal and a bunker/pad/tower cluster are visible at
+    the base; remote towers on the mid hills. Ski base to base: smooth hills,
+    heights read like Katabatic. Wrong: boxes floating or buried; flags far
+    from the bases.
+215. **Riverdance vs Raindance.** `riverdance_t2` (T2's own remake) and
+    `raindance_t2` (Classic-mod port of T1) both load; say which reads closer
+    to what you remember.
+216. **T1/T:A orientation.** For each of `raindance_t1`, `dangerous_crossing_t1`,
+    `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`: original,
+    mirrored or transposed? The fix is `--flip-rows` in that map's README
+    command — a regenerate, not code.
+217. **Relief scale.** Same maps plus `arx_novena_ta`, `drydock_ta`: hills too
+    tall/flat? Suggest a `--height-range-m` pair per map. Over-corrected:
+    Arx a pancake; DX's chasm a cliff you cannot jet out of.
+218. **Travel time.** Base to base without dash on each of the eleven: near
+    the CSV's 30 s; note the numbers (T:A 4 m cells are a guess — a
+    consistently long time means `--cell-m 3` or `3.5` for the `_ta` maps).
+219. **Skies.** Each new map shows its gradient (rainy grey, ice-blue day,
+    overcast alpine, warm dusk, dry clear); `dangerous_crossing_t2` keeps its
+    photo; no parallax when you translate.
+220. **2D.** `render_mode = 2d`: every new map loads and plays.
