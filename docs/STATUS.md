@@ -209,7 +209,12 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   origin of the map, steps the real sim at 100 Hz from tick 0, applies the
   scripted actions (`fire`, `fire_hold:<ms>`, `switch:<slot>`, `throw`,
   `throw_hold:<ms>`, `jet:<ms>`, `jump`, `ski:<ms>`, `move:<f|b|l|r>:<ms>`,
-  `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
+  `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`); `--spawn ground|air`
+  (default ground: standing on the surface under the origin; air: the game's
+  10 m spawn height), `--debug-panel` (Player Debug ImGui window, off by
+  default), and `--camera front|side|back|top` orbit the agent while its own
+  aim stays put (`FrameScene::third_person_camera_yaw/pitch`, landed
+  `e6bb0a0`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
   Every tick is stepped before its screenshot, so `0.bmp` is one tick past
   spawn with any `@0` edge applied. Exit 0; 2 on a bad argument (message names
   it); 3 when no GPU/window is available. Deterministic: two runs of one

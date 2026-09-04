@@ -699,6 +699,22 @@ follow-ups below remain.
   are predicted; the server's confirmed origin must not replace the predicted
   one). Design intent, developer's words: shooter's advantage, as in hitscan
   games.
+- **scene_viewer usability batch — (g), (h), (i), (l) CLOSED 2026-09-04
+  (`e6bb0a0`)**: cameras orbit independently of the aim
+  (`FrameScene::third_person_camera_yaw/pitch`, `updateThirdPersonCamera`
+  `position_pitch_rad`), `--spawn ground|air` (default ground, resting height
+  via `classifyVolumeContact`), `--camera top` really overhead, debug panel
+  off unless `--debug-panel`. Verified on the developer's display.
+  **Leftovers**: (m) `--debug-panel` draws nothing — the code path is
+  unbroken (reviewer traced it to `ImGui::Render` in the same pass), so it
+  is a hidden-window/first-frame ImGui effect to debug empirically; (n) the
+  default map is `flatSlabWithShaft` — a 3 m shaft at the origin, so the
+  agent stands on the shaft floor and the slab reads as a ceiling in every
+  ground shot; give the viewer a plain-slab default or spawn beside the
+  shaft; (o) `SceneSpawn::k_ground`'s Doxygen names `spawnSurfaceHeight`
+  where the code uses `classifyVolumeContact`; (p) seen from the side/back,
+  a Heavy's idle sidearm box floats ~1 m in front of the body — check the
+  right-arm idle mount offset in `physics/weapon_shape.hpp`.
 - **scene_viewer: what the first pictures showed** (orchestrator, 2026-09-03,
   contact sheet sent to the developer; every frame is `light`/`heavy` on
   `flat`, 1280×720): (g) an ImGui "Player Debug / spectating: free fly" panel

@@ -551,11 +551,9 @@ appears — by design now), 128 CONFIRMED (`cmp` identical), 131 CONFIRMED
 (exit 2, "unknown --camera 'sideways'"), 130 plausible (slot-2 rounds are blue
 discs beside the suit; jump frames indistinguishable at this scale). 129 NOT
 confirmed — see ISSUES "scene_viewer: what the first pictures showed" (h),(i).
-Struck: 127, 128, 131.
+2026-09-04: 129 CONFIRMED after `e6bb0a0` (front/side/back distinct, top
+overhead; `--distance 8000` halves the suit). Struck: 127–129, 131.
 
-129. **Cameras.** `--camera side`, `back`, `top`, `first`, `third` each frame
-    the suit as named; `top` is a steep three-quarter view, not straight down
-    (documented limit). `--distance 8000` doubles the distance.
 130. **Actions.** `--do switch:2@0,fire_hold:300@100 --at 150,300`: the shots
     show the slot-2 weapon's rounds; `jump@0 --at 0,200`: `0.bmp` is already
     one tick into the jump (documented: every tick, including 0, is stepped
