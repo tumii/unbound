@@ -333,13 +333,19 @@ TEST(UdpSessionTest, StrangerCanQueryServerInfoWithoutDisturbingTheSession) {
 
 // setQueryResponder holds one responder PER request byte: k_server_info_request and
 // k_overview_request must both answer a stranger side by side, and a third request byte with no
-// registered responder gets no reply at all.
+// registered responder gets no reply at all. A served joiner (latched before the queries, like
+// StrangerCanQueryServerInfoWithoutDisturbingTheSession's client_link) must keep converging
+// (Welcomes keep arriving) the whole time the stranger is querying -- the out-of-band responders
+// must never disturb the served session.
 TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
     std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> client_link;
     std::optional<UdpChannel> browser_link;
     try {
         host_link.emplace(0);
         host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
         browser_link.emplace(0);
         browser_link->connectTo("127.0.0.1", host_link->localPort());
     } catch (std::exception const& e) {
@@ -361,21 +367,41 @@ TEST(UdpSessionTest, StrangerCanQueryOverviewAlongsideServerInfo) {
         });
     // k_overview_terrain_request is deliberately left unregistered here.
 
+    // Latch the real client first (Hello), so the queries below provably can't steal the session.
+    bool welcomed = false;
+    for (int t = 0; t < 400 && !welcomed; ++t) {
+        client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) welcomed = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(welcomed);
+
     std::optional<ServerInfoData> info;
     std::optional<OverviewFrame> overview;
+    bool still_converging = false;
     for (int t = 0; t < 400 && (!info || !overview); ++t) {
         browser_link->send(encodeServerInfoRequest());
         browser_link->send(encodeOverviewRequest());
+        client_link->send(encodeHello());  // the joiner keeps converging alongside the queries
         host.poll();  // pumps the transport (the responders answer inside receive())
         host.tick();
         for (auto const& [from, dg] : browser_link->receive()) {
             if (messageType(dg) == MessageType::k_server_info) info = decodeServerInfo(dg);
             if (messageType(dg) == MessageType::k_overview) overview = decodeOverview(dg);
         }
+        for (auto const& [from, dg] : client_link->receive()) {
+            if (messageType(dg) == MessageType::k_welcome) still_converging = true;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     ASSERT_TRUE(info.has_value()) << "no server info answer arrived";
     ASSERT_TRUE(overview.has_value()) << "no overview answer arrived";
+    EXPECT_TRUE(still_converging)
+        << "the served joiner stopped hearing Welcomes while the stranger queried";
     EXPECT_EQ(info->server_name, "overview-host");
 
     bool saw_host_ego = false;
