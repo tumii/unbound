@@ -960,10 +960,8 @@ ManifestSpec parseManifest(std::string const& json_text) {
         LayerSource src;
         src.heightmap_path = readString(requireMember(l, "heightmap", "layer"), "layer.heightmap");
         src.kind_mask_path = optString(l, "kind_mask", "", "layer.kind_mask");
-        src.z_zero_mm = static_cast<double>(
-            readInteger(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm"));
-        src.z_step_mm = static_cast<double>(
-            readInteger(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm"));
+        src.z_zero_mm = readNumber(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm");
+        src.z_step_mm = readNumber(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm");
         if (src.z_step_mm <= 0.0) fail("layer.z_step_mm must be > 0");
         spec.layers.push_back(std::move(src));
     }
