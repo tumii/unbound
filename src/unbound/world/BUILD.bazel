@@ -275,8 +275,10 @@ cc_test(
     name = "classic_maps_test",
     srcs = ["classic_maps_test.cc"],
     data = [
+        "//maps:dangerous_crossing_t1_fpsmap",
         "//maps:dangerous_crossing_t2_fpsmap",
         "//maps:katabatic_t2_fpsmap",
+        "//maps:raindance_t1_fpsmap",
         "//maps:raindance_t2_fpsmap",
         "//maps:riverdance_t2_fpsmap",
     ],

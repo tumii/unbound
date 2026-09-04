@@ -66,6 +66,25 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# Tribes 1 homonyms of two of the T2 imports above, converted from the T1
+# heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
+# maps/tools/README.md).
+genrule(
+    name = "raindance_t1_fpsmap_gen",
+    srcs = glob(["raindance_t1_source/**"]),
+    outs = ["raindance_t1.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t1_source/raindance_t1.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "dangerous_crossing_t1_fpsmap_gen",
+    srcs = glob(["dangerous_crossing_t1_source/**"]),
+    outs = ["dangerous_crossing_t1.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t1_source/dangerous_crossing_t1.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
 # as one vertical cavern side, a half-height divider, a converging rim, and one
 # spawn zone per duelist team -- every map feature exactly once. See
@@ -129,12 +148,26 @@ filegroup(
 )
 
 filegroup(
+    name = "raindance_t1_fpsmap",
+    srcs = [":raindance_t1.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "dangerous_crossing_t1_fpsmap",
+    srcs = [":dangerous_crossing_t1.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
         ":cave.fpsmap",
         ":cave_stress.fpsmap",
+        ":dangerous_crossing_t1.fpsmap",
         ":dangerous_crossing_t2.fpsmap",
         ":katabatic_t2.fpsmap",
+        ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
         ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
