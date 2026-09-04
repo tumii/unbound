@@ -1,0 +1,113 @@
+{
+  "name": "drydock_ta",
+  "cell_size_mm": 4000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "drydock_ta_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -872000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        876000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -1022000.0,
+          -1022000.0
+        ],
+        [
+          -817600.0,
+          -1022000.0
+        ],
+        [
+          -817600.0,
+          1022000.0
+        ],
+        [
+          -1022000.0,
+          1022000.0
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          817600.0,
+          -1022000.0
+        ],
+        [
+          1022000.0,
+          -1022000.0
+        ],
+        [
+          1022000.0,
+          1022000.0
+        ],
+        [
+          817600.0,
+          1022000.0
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -872000.0,
+        0.0,
+        163593.75
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        876000.0,
+        0.0,
+        143437.5
+      ]
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/drydock_ta_sky.png",
+    "face_size": 512,
+    "yaw_deg": 0.0
+  }
+}
