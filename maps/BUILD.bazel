@@ -58,6 +58,14 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+genrule(
+    name = "riverdance_t2_fpsmap_gen",
+    srcs = glob(["riverdance_t2_source/**"]),
+    outs = ["riverdance_t2.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location riverdance_t2_source/riverdance_t2.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The region-volume testbed: a circular shaft over hilly ground, a solid wall
 # as one vertical cavern side, a half-height divider, a converging rim, and one
 # spawn zone per duelist team -- every map feature exactly once. See
@@ -115,6 +123,12 @@ filegroup(
 )
 
 filegroup(
+    name = "riverdance_t2_fpsmap",
+    srcs = [":riverdance_t2.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "all",
     srcs = [
         ":cave.fpsmap",
@@ -122,6 +136,7 @@ filegroup(
         ":dangerous_crossing_t2.fpsmap",
         ":katabatic_t2.fpsmap",
         ":raindance_t2.fpsmap",
+        ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":testbed.fpsmap",
     ],
