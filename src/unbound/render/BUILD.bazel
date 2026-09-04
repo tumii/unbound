@@ -155,6 +155,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
     ],

@@ -899,11 +899,6 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     drawArrow(draw_list, origin, accel_point(state.debug.net_accel),
               im_color(k_debug_net_style.color), k_debug_net_style.label);
 
-    // Ground perpendicular: only relevant near the ground (the closer to
-    // a real contact, the more it matters), and drawn at true world
-    // scale -- from the ground itself, through the ego's full height,
-    // and 1m further -- rather than a fixed-length debug arrow, so it
-    // reads as "this is the surface's actual tilt here", not a force.
     double const height_above_ground_mm =
         static_cast<double>(state.position.z.numerical_value_in(mm)) - state.debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {

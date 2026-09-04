@@ -34,11 +34,6 @@ OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm, doub
     };
 }
 
-bool overviewViewContains(OverviewView const& view, OverviewScreenPoint p, float margin_px) {
-    return p.x >= view.left - margin_px && p.x <= view.left + view.width + margin_px &&
-           p.y >= view.top - margin_px && p.y <= view.top + view.height + margin_px;
-}
-
 float overviewSymbolScale(OverviewView const& view) {
     float const limiting = std::min(view.width, view.height);
     return std::clamp(limiting / k_overview_reference_px, k_overview_symbol_scale_min,
