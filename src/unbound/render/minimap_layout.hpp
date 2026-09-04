@@ -58,11 +58,6 @@ struct OverviewScreenPoint {
 [[nodiscard]] OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm,
                                                    double y_mm);
 
-/// \brief Whether `p` lies inside the view rect grown by `margin_px` on every side -- the
-///   symbol-level cull before drawing. Pure.
-[[nodiscard]] bool overviewViewContains(OverviewView const& view, OverviewScreenPoint p,
-                                        float margin_px);
-
 /// \brief The symbol scale for a view: `clamp(min(width, height) / k_overview_reference_px,
 ///   k_overview_symbol_scale_min, k_overview_symbol_scale_max)`, so a 180 px element draws at 1.
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);

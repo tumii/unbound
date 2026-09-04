@@ -11,6 +11,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
 // Visual DATA shared by the 2D renderer (renderer.cpp/hud.cpp) and the 3D
@@ -42,21 +43,11 @@ namespace unbound {
 // --- Projectile palette -----------------------------------------------
 
 /// \brief Tracer/explosion color per projectile body. Ground truth: projectile colors come from
-///   here, never re-hardcoded.
+///   world/projectile_palette.hpp's `projectileHue`, never re-hardcoded here or anywhere else
+///   (the browser watch view's JS colour table is generated from the same leaf).
 inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
-    switch (kind) {
-        case ProjectileKind::k_chaingun_round:
-            return SDL_FColor{1.0f, 0.9f, 0.2f, 1.0f};  // yellow tracer
-        case ProjectileKind::k_disc:
-            return SDL_FColor{0.2f, 0.4f, 1.0f, 1.0f};  // blue
-        case ProjectileKind::k_grenade:
-            return SDL_FColor{1.0f, 0.55f, 0.1f, 1.0f};  // orange
-        case ProjectileKind::k_mortar:
-            return SDL_FColor{0.25f, 0.8f, 0.35f, 1.0f};  // green
-        case ProjectileKind::k_test_ball:
-            return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};  // original red
-    }
-    return SDL_FColor{0.85f, 0.15f, 0.15f, 1.0f};
+    ProjectileHue const hue = projectileHue(static_cast<std::uint8_t>(kind));
+    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
 // --- Weapon box palette ----------------------------------------------------

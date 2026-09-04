@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
@@ -557,15 +558,46 @@ ImU32 terrainCellColorU32(std::uint8_t shade) {
     return IM_COL32(r, g, b, 255);
 }
 
+/// \brief The index range along one axis (of `count` equal cells spanning `[-half, half]` mm)
+///   that can overlap the view window `[view.center - half_view, view.center + half_view]` mm.
+/// \detail `[begin, end)`, both clamped to `[0, count]`; used to skip cells the range-mode minimap
+///   cannot show at all rather than submitting all `count` of them and relying on the ImGui clip
+///   rect to discard the rest. In whole-map mode the view spans the whole map, so this covers
+///   every cell same as before -- the skip only changes anything once the map exceeds the view.
+std::pair<std::uint32_t, std::uint32_t> visibleCellRange(double center_mm, double half_view_mm,
+                                                         double half_extent_mm, double cell_mm,
+                                                         std::uint32_t count) {
+    double const min_mm = center_mm - half_view_mm;
+    double const max_mm = center_mm + half_view_mm;
+    double const begin_raw = (min_mm + half_extent_mm) / cell_mm;
+    double const end_raw = std::ceil((max_mm + half_extent_mm) / cell_mm);
+    auto const clamp_index = [count](double raw) -> std::uint32_t {
+        if (raw <= 0.0) return 0;
+        if (raw >= static_cast<double>(count)) return count;
+        return static_cast<std::uint32_t>(raw);
+    };
+    return {clamp_index(begin_raw), clamp_index(end_raw)};
+}
+
 void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
                         OverviewTerrain const& terrain) {
     double const cell_w = static_cast<double>(terrain.map_width_mm) / terrain.cols;
     double const cell_h = static_cast<double>(terrain.map_depth_mm) / terrain.rows;
     double const half_w = static_cast<double>(terrain.map_width_mm) / 2.0;
     double const half_h = static_cast<double>(terrain.map_depth_mm) / 2.0;
-    for (std::uint32_t row = 0; row < terrain.rows; ++row) {
+    double const half_view_w_mm = view.pixels_per_mm > 0.0
+                                      ? (static_cast<double>(view.width) / 2.0) / view.pixels_per_mm
+                                      : half_w;
+    double const half_view_h_mm =
+        view.pixels_per_mm > 0.0 ? (static_cast<double>(view.height) / 2.0) / view.pixels_per_mm
+                                 : half_h;
+    auto const [col_begin, col_end] =
+        visibleCellRange(view.center_x_mm, half_view_w_mm, half_w, cell_w, terrain.cols);
+    auto const [row_begin, row_end] =
+        visibleCellRange(view.center_y_mm, half_view_h_mm, half_h, cell_h, terrain.rows);
+    for (std::uint32_t row = row_begin; row < row_end; ++row) {
         double const y0 = -half_h + static_cast<double>(row) * cell_h;
-        for (std::uint32_t col = 0; col < terrain.cols; ++col) {
+        for (std::uint32_t col = col_begin; col < col_end; ++col) {
             double const x0 = -half_w + static_cast<double>(col) * cell_w;
             render::OverviewScreenPoint const p0 = render::overviewToScreen(view, x0, y0);
             render::OverviewScreenPoint const p1 =

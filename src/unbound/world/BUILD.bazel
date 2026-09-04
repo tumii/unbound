@@ -150,6 +150,15 @@ cc_test(
     ],
 )
 
+# The one projectile-body palette, SDL-free -- render/visuals.hpp derives
+# colorForProjectileKind from this, and the browser panel's watch view (no
+# SDL link) builds its JS colour table from it.
+cc_library(
+    name = "projectile_palette",
+    hdrs = ["projectile_palette.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_test(
     name = "chat_test",
     srcs = ["chat_test.cc"],

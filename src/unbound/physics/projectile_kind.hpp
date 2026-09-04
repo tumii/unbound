@@ -2,6 +2,8 @@
 
 #include <cstddef>
 
+#include "src/unbound/world/projectile_palette.hpp"
+
 namespace unbound {
 
 // DATA, not algorithm: the projectile taxonomy on its own, with no dependency
@@ -27,5 +29,7 @@ enum class ProjectileKind {
 /// \brief Number of ProjectileKind values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
 inline constexpr std::size_t k_projectile_kind_count = 5;
+static_assert(k_projectile_kind_count == k_projectile_hue_count,
+              "world/projectile_palette.hpp's palette must cover every ProjectileKind");
 
 }  // namespace unbound
