@@ -225,6 +225,21 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
                     nullptr);
 }
 
+// The `debug_vectors` element's own shipped default (render/hud_layout.hpp's defaultHudLines),
+// parsed once: the fallback rect drawDebugVectors3d uses when the active HUD layout carries no
+// debug_vectors element at all (a null layout, or a personal `.hud.cfg` that predates this
+// element) -- one source of truth for that rect (`anchor=top-right offset=-16,212`, below the
+// minimap) rather than a second copy of its numbers here.
+HudElement const& defaultDebugVectorsElement() {
+    static HudLayout const k_layout = parseHudLayout(defaultHudLines());
+    for (HudElement const& element : k_layout.elements) {
+        if (element.type == HudElementType::k_debug_vectors) return element;
+    }
+    static HudElement const k_fallback{};
+    return k_fallback;  // unreachable: defaultHudLines() always carries one, pinned by
+                      // hud_layout_test's DefaultHudLinesTest suite.
+}
+
 }  // namespace
 
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
@@ -306,8 +321,9 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
             }
         }
     }
-    if (debug_vectors_element == nullptr || !debug_vectors_element->enabled) return;
-    HudRect const rect = resolveHudRect(*debug_vectors_element, static_cast<float>(viewport_w),
+    HudElement const& element =
+        debug_vectors_element != nullptr ? *debug_vectors_element : defaultDebugVectorsElement();
+    HudRect const rect = resolveHudRect(element, static_cast<float>(viewport_w),
                                         static_cast<float>(viewport_h), 0.0f, 0.0f);
     drawDebugForceWidget3d(camera, rect, state);
 

@@ -494,8 +494,13 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
 // A camera-independent, fixed orthographic front view (x = screen right, z = screen up, y/depth
 // dropped) of the same acceleration breakdown the F3 "force widget" draws camera-relative
 // (render/hud_overlays_3d.cpp's drawDebugForceWidget3d, renderer.cpp's drawDebugVectors): this
-// element is a NEW, backend-agnostic layout element (drawn by both backends from one shared
-// drawer), not a replacement for that existing per-backend F3 overlay, which stays as it is.
+// element is a SEPARATE, backend-agnostic drawer, gated on its own `enabled` and drawn every
+// gameplay_hud frame drawHudLayout runs -- unlike the F3 overlay's own runtime toggle -- not a
+// replacement for that per-backend overlay, which still draws independently on its own trigger.
+// The two now agree on WHERE `debug_vectors` sits: drawDebugVectors3d resolves this same
+// element's rect whenever F3 is on (ignoring `enabled`, which only gates THIS passive copy),
+// falling back to the element's shipped default rect when the active layout carries none. Both
+// can be on screen at once (this one, plus F3's) since neither gates the other.
 void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& rect,
                              render::HudElement const& e) {
     if (!hud_state.has_player_state) return;

@@ -67,10 +67,15 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
                              float heading_dy);
 
 /// \brief Draws one in-flight projectile's overview dot at an already-resolved screen point.
+/// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --
+///   the same per-kind palette the minimap's blast rings and every other projectile drawer read.
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                             ProjectileKind kind);
 
 /// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
+/// \detail Unfilled ring, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) at
+///   `alpha` -- the caller fades `alpha` down over the blast's age (1 = just spawned, 0 = about to
+///   disappear).
 /// \pre 0 <= alpha <= 1.
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                              ProjectileKind kind, float alpha);

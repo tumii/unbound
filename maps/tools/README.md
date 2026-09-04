@@ -21,11 +21,17 @@ reference). Two input routes:
 ```sh
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/Katabatic.mis \
     --ter maps/classic_import/Katabatic.ter --name katabatic_t2 \
-    --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+    --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 
 python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Katabatic.png \
-    --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+    --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 ```
+
+Katabatic (and Raindance below) now point `--skybox` at a small procedural
+sky `maps/tools/gen_sky.py` generates, not a fetched Poly Haven photo -- see
+"Skybox assets" below for why (a 2026-09-04 playtest finding: neither stock
+photo read as a convincing sky dome in-game) and run `gen_sky.py` after this
+script to produce the PNG these paths name.
 
 Exits 2 with a message if the mission is missing `MissionArea`/`TerrainBlock`,
 `squareSize` is not 8, it does not have exactly two flag stands (one team 1,
@@ -89,14 +95,14 @@ the converter's math.
 
 ```sh
 python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Katabatic.png \
-    --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+    --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 
 python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/DangerousCrossing.png \
     --name dangerous_crossing_t2 --skybox skybox/kloofendal_overcast_puresky.jpg \
     --out maps/dangerous_crossing_t2_source
 
 python3 maps/tools/ter_to_source.py --heightmap-png maps/classic_import/t2/Raindance.png \
-    --name raindance_t2 --skybox skybox/goegap.jpg --out maps/raindance_t2_source
+    --name raindance_t2 --skybox skybox/raindance_sky.png --out maps/raindance_t2_source
 ```
 
 The **`--mis`/`--ter` routes below remain available** (unexercised by this
@@ -139,7 +145,7 @@ Once the six `.mis`/`.ter` files (Route A) sit in `maps/classic_import/`:
 ```sh
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/Katabatic.mis \
     --ter maps/classic_import/Katabatic.ter --name katabatic_t2 \
-    --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+    --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/DangerousCrossing.mis \
     --ter maps/classic_import/DangerousCrossing.ter --name dangerous_crossing_t2 \
@@ -147,12 +153,14 @@ python3 maps/tools/ter_to_source.py --mis maps/classic_import/DangerousCrossing.
 
 python3 maps/tools/ter_to_source.py --mis maps/classic_import/Riverdance.mis \
     --ter maps/classic_import/Riverdance.ter --name raindance_t2 \
-    --skybox skybox/goegap.jpg --out maps/raindance_t2_source
+    --skybox skybox/raindance_sky.png --out maps/raindance_t2_source
 ```
 
-Each `--out` directory also needs its skybox JPG + `LICENSE.txt` (Poly Haven,
-CC0) beside it, per the Skybox section below, before `bazel build //maps:all`
-can bake the three `.fpsmap`s.
+Dangerous Crossing's `--out` directory needs its skybox JPG + `LICENSE.txt`
+(Poly Haven, CC0) beside it, per the Skybox section below; Katabatic's and
+Raindance's need `python3 maps/tools/gen_sky.py` run afterward instead (no
+JPG/LICENSE.txt -- see the note above and gen_sky.py's own docstring).
+`bazel build //maps:all` bakes the three `.fpsmap`s once either is done.
 
 ### Skybox assets (Poly Haven, CC0)
 
@@ -206,6 +214,12 @@ plan's own placeholder suggestions (`kiara_1_dawn`,
 `kloofendal_48d_partly_cloudy_puresky`) because those ids are not tagged
 overcast/desert on Poly Haven today; a same-theme id was substituted per the
 plan's own instruction to do so.
+
+**2026-09-04 update**: `snowy_park_01`/`goegap` (Katabatic/Raindance) never
+read as convincing sky domes in-game, so a later coder run removed both JPGs
+and their `LICENSE.txt` and replaced them with `maps/tools/gen_sky.py`'s
+small procedural skies -- see that script's docstring. Dangerous Crossing
+and rolling_hills keep their Poly Haven photos as fetched above.
 
 ## Status (2026-09-04, second coder run -- PLAN-classic-maps.md remaining path)
 
