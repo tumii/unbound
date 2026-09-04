@@ -153,16 +153,24 @@ class Renderer2d final : public Renderer {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
                           player_effect_color);
             }
-            // Other agents under the ego so the player's capsule stays on top.
+            // Other agents under the ego so the player's capsule stays on top. No local mouse to
+            // read for them, so their held weapon aims along their own horizontal velocity (the
+            // same proxy the 3D backend uses for a remote's weapon boxes).
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, agent.state,
+                           weaponAimDirFromVelocity(agent.state, s.slice),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }
-            // A spectator (or a dead/unspawned ego) has no capsule to draw.
+            // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
+            // aims at this frame's mouse-derived world point -- the same source
+            // PlayerInputState::aim_target is built from -- so it tracks the mouse instead of
+            // trailing the movement heading.
             if (s.ego_has_body) {
-                drawPlayer(m_renderer, m_camera, s.slice, snapshot, player_color,
-                           s.ego_name.c_str(), player_effect_color);
+                Vec3d const ego_aim_world = screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y);
+                drawPlayer(m_renderer, m_camera, s.slice, snapshot,
+                           weaponAimDirFromWorldPoint(snapshot, s.slice, ego_aim_world),
+                           player_color, s.ego_name.c_str(), player_effect_color);
             }
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
