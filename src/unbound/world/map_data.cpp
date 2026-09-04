@@ -8,6 +8,8 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/world/terrain_square.hpp"
+
 namespace unbound {
 
 namespace {
@@ -75,7 +77,9 @@ void readRaw(std::ifstream& in, T& value) {
     in.read(reinterpret_cast<char*>(&value), sizeof(T));
 }
 
-// Clamping bilinear-weight lookup for one grid axis.
+// Clamping fractional-cell lookup for one grid axis: which two lattice
+// indices (x_mm, y_mm) falls between and the fraction (xp or yp) between
+// them, for the two-triangle interpolation below.
 void gridAxis(double world_mm, double cell_size_m, std::uint32_t grid_count, int* i0, int* i1,
               double* frac) {
     double const cell_size_mm = cell_size_m * 1000.0;
@@ -88,8 +92,6 @@ void gridAxis(double world_mm, double cell_size_m, std::uint32_t grid_count, int
     *i1 = (*i0 + 1 <= static_cast<int>(max_pos)) ? *i0 + 1 : *i0;
     *frac = cell_pos - static_cast<double>(*i0);
 }
-
-double lerp(double a, double b, double t) { return a + (b - a) * t; }
 
 }  // namespace
 
@@ -391,8 +393,15 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
     std::size_t const i01 = cell_index(ix0, iy1);
     std::size_t const i11 = cell_index(ix1, iy1);
 
-    double const height_m = lerp(lerp(layer.heights_m[i00], layer.heights_m[i10], fx),
-                                 lerp(layer.heights_m[i01], layer.heights_m[i11], fx), fy);
+    // Two triangles per square, the least-deviation diagonal (world/
+    // terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted"):
+    // (i00, i10, i01, i11) name the (bl, br, tl, tr) corners fx/fy blend
+    // within.
+    bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],
+                                              layer.heights_m[i01], layer.heights_m[i11]);
+    TerrainSquareWeights const weights = terrainSquareWeights(split45, fx, fy);
+    double const height_m = terrainSquareBlend(weights, layer.heights_m[i00], layer.heights_m[i10],
+                                               layer.heights_m[i01], layer.heights_m[i11]);
 
     double normal[3];
     for (int c = 0; c < 3; ++c) {
@@ -400,7 +409,7 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
         double const n10 = layer.normals_xyz_m[i10 * 3 + c];
         double const n01 = layer.normals_xyz_m[i01 * 3 + c];
         double const n11 = layer.normals_xyz_m[i11 * 3 + c];
-        normal[c] = lerp(lerp(n00, n10, fx), lerp(n01, n11, fx), fy);
+        normal[c] = terrainSquareBlend(weights, n00, n10, n01, n11);
     }
     double const len =
         std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);

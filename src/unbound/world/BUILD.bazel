@@ -4,6 +4,7 @@ cc_library(
     name = "world",
     srcs = [
         "map_data.cpp",
+        "terrain_square.cpp",
         "volume_sample.cpp",
     ],
     hdrs = [
@@ -11,6 +12,7 @@ cc_library(
         "region.hpp",
         "spawn_zone.hpp",
         "structure_primitive.hpp",
+        "terrain_square.hpp",
         "volume_sample.hpp",
     ],
     visibility = ["//visibility:public"],

@@ -30,8 +30,9 @@ struct FaceId {
     friend bool operator==(FaceId const&, FaceId const&) = default;
 };
 
-/// \brief A layer's own horizontal surface at one world column: bilinear
-/// height + baked normal, read straight from the grid (never recomputed).
+/// \brief A layer's own horizontal surface at one world column: triangle-
+/// interpolated height + baked normal, read straight from the grid (never
+/// recomputed).
 struct LayerSurface {
     MilliMeterF64 height_mm = 0.0 * mm;
     double normal_x = 0.0;
@@ -39,18 +40,32 @@ struct LayerSurface {
     double normal_z = 1.0;
 };
 
-/// \brief Bilinear height + normal of `layer_index` at world (x_mm, y_mm),
-/// on the same centered/clamped grid convention sampleGround uses.
-/// \detail Heights are total (no NO-SURFACE hole in the new doctrine), so
-/// this is always defined for a valid layer index; an out-of-range index or
-/// an empty grid returns the degenerate default (0 height, +z normal)
-/// rather than a nullopt, since there is no such layer to have an opinion.
+/// \brief Triangle-interpolated height + normal of `layer_index` at world
+/// (x_mm, y_mm), on the same centered/clamped grid convention sampleGround
+/// uses.
+/// \detail Within a cell, height and normal are linearly interpolated on
+/// Torque's two-triangle-per-square rule (world/terrain_square.hpp
+/// `terrainSquareSplit45`/`terrainSquareWeights`; docs/ISSUES.md "Tribes 2
+/// terrain is faceted"): the cell's least-deviation diagonal picks which of
+/// its two triangles (x_mm, y_mm) falls in, and the result is the linear
+/// blend of that triangle's three corners -- never a smooth bilinear blend
+/// of all four, and never a single flat cell height.
+///
+/// Heights are total (no NO-SURFACE hole in the new doctrine), so this is
+/// always defined for a valid layer index; an out-of-range index or an
+/// empty grid returns the degenerate default (0 height, +z normal) rather
+/// than a nullopt, since there is no such layer to have an opinion.
 ///
 /// A legacy baked layer can still carry a NaN height (the retired hole
-/// sentinel); the bilinear blend then yields NaN here too. This function
-/// does not filter it -- solidIntervals and bearingFace, the only callers
-/// that build solid geometry from it, treat a non-finite result as that
-/// layer being absent at this column, never propagate it into a bound.
+/// sentinel); a query in the triangle touching that corner still yields NaN
+/// here (the corner has nonzero weight), but a query in the OTHER triangle
+/// of the same cell (not touching it) now comes back finite -- narrower than
+/// the old bilinear blend's "any query in a cell touching a hole is NaN",
+/// since only 3 of a cell's 4 corners ever contribute to one query. This
+/// function does not filter a genuine NaN result: solidIntervals and
+/// bearingFace, the only callers that build solid geometry from it, treat a
+/// non-finite result as that layer being absent at this column, never
+/// propagate it into a bound.
 LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMeterF64 x_mm,
                             MilliMeterF64 y_mm);
 
@@ -228,8 +243,7 @@ struct BearingFace {
 
 /// \brief Footprint-aware support selection (the volume doctrine's decision
 /// 3): WHICH face bears the body is decided by the footprint, the
-/// HEIGHT/normal reported is always the bilinear CENTER sample of that one
-/// face.
+/// HEIGHT/normal reported is always the CENTER sample of that one face.
 /// \detail Per-column rule (applied at each sample point): a body whose z
 /// lies strictly INSIDE a solid interval -- above its lower bound, more
 /// than `rest_tolerance_mm` below its upper -- is depenetrated along the
