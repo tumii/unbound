@@ -1061,6 +1061,19 @@ follow-ups below remain.
   `src/unbound/testing/map_fixtures.hpp` (`k_k_n`, `k_k_cell` in every
   fixture). Look at the readability-identifier-naming rule for constexpr in
   `tools/format_and_tidy.sh` / `.clang-tidy`, then rename the fixture locals.
+  2026-09-04 follow-up: a coder ran three probes through the real pre-commit
+  hook (local- and namespace-scope `inline constexpr`, shared header across
+  two TUs, LLVM 22.1.8) and could not reproduce the doubling — every fix
+  collapsed to one `k_`; `.clang-tidy` and the hook were left alone, the
+  `k_k_` fossils are renamed on the attach/2D-aim branch. Root cause still
+  unconfirmed; if it recurs, capture the exact staged set.
+- **clang-tidy never lints imgui-touching translation units** (coder, 2026-09-04):
+  the pre-commit hook's clang-tidy fails with `'imgui.h' file not found` on
+  every file that transitively includes imgui (`render/hud_overlays_3d.cpp`,
+  `render/hud_common.cpp` seen), non-fatal because of the `|| true` in
+  `tools/format_and_tidy.sh`, so `--fix` is silently skipped for them.
+  Likely `tools/gen_compile_commands.py`'s `systemize_external_includes`
+  not matching imgui's Bazel repo path when rewriting to `-isystem`.
 - **`docs/STATUS.md` is 1600 lines and grows with every landed item.** Every
   agent that opens it whole pays for all of it. Condense it per section into
   what explains the *current* shape (GUIDELINES "Living plans": no history, no
