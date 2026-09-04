@@ -618,14 +618,14 @@ follow-ups below remain.
   clamps z, so on a slope the impact point is not the swept path's true
   crossing. Coder live 2026-09-04 (back-project to the crossing, sweep
   agents up to it).
-- **Heightmap pack decode was wrong — the T2 maps are terraced** (developer
-  screenshots 2026-09-04: staircase hills, ~8 m risers, after upsampling).
-  Orchestrator inspected `Katabatic.png` row 128: G rises smoothly with
-  height and never wraps, R = B ≈ round(G·20/255); so `height = (R·256+G)/32`
-  injected an 8 m riser at every R step. The height is the 8-bit G channel;
-  absolute scale unknown (pack normalised) — seed `k ≈ 0.6567 m/unit` keeps
-  the previous range. Coder live 2026-09-04 (decode fix + regenerate ×2,
-  and the 4 m off-centre fix on the way).
+- **Heightmap pack decode was wrong — the T2 maps are terraced** — CLOSED 2026-09-04 (`bf3385e`): `read_heightmap_png` decodes `height = G ·
+  HEIGHTMAP_PNG_METRES_PER_UNIT` (≈ 0.6587 m/unit, a seed that keeps the old
+  range: 0–168 m; the pack's true scale would need the `.ter`), B == R kept
+  as a format check; `stub_mission_from_heightmap` sizes the area
+  `(size−1)·CELL_M` (the 4 m off-centre leftover), so the crop reads 255
+  samples and the flags sit at cross-axis 4000 mm in manifest space (4 m off
+  the manifest origin, symmetric in the world). The three maps are
+  regenerated at ×2 (509², 4 m). Viewer-compared: rolling hills, no risers.
 - **Fast projectiles can tunnel past an agent above a ground hit** (coder
   observation 2026-09-04, pre-existing): `stepProjectile`'s ground clamp only
   clips the end-of-tick `z` to `ground + radius` and does not back-project
