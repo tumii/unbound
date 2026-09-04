@@ -320,6 +320,12 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   (`k_overview_request`/`k_overview`, `k_overview_terrain_request`/
   `k_overview_terrain`; `UdpChannel::setQueryResponder` is keyed per type,
   strangers get read-only answers). No sim, snapshot or config-key change.
+  Since `7a7d950`: both map screens (3D map-select via the map camera, 2D
+  bird's-eye) draw the same symbols through `render/hud.hpp`'s shared
+  `drawOverview*Symbol` drawers; browser shot dots are kind-coloured; the F3
+  force widget draws at the `debug_vectors` element's rect (F3 is the
+  trigger, `enabled=` gates only the passive layout copy); M returns a
+  spectator from the map screen to free-fly.
 - **Editor v2** (`1bf5071`, design in git history of `docs/plans/PLAN-hud-editor.md`):
   every element may carry `name=` (label) and `group=` (moves together);
   the old `status_bars` block is gone (a file still using it gets a parse
