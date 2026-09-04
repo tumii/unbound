@@ -45,6 +45,17 @@ SPAWN_STRIP_FRACTION = 0.10
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
 SKYBOX_FACE_SIZE = 512
 
+# --heightmap-png route (a .mis-less heightmap-only pack; ISSUES "Classic-maps
+# engine-half leftovers" (d)): a stand-in for the real mission's own SW-corner
+# origin and MissionArea, since neither exists for this input. The origin
+# matches the T2 convention this same map's true TerrainBlock.position would
+# most likely have used (Katabatic's own, per PLAN-classic-maps.md's Design,
+# is "typically -1024 -1024 0"); the mission area is the full 256x256 grid
+# shrunk by CROP_MARGIN_M on every side, so crop_grid's own margin restores
+# exactly the full terrain with no clamping. See maps/tools/README.md.
+HEIGHTMAP_PNG_TERRAIN_ORIGIN_M = (-1024.0, -1024.0, 0.0)
+HEIGHTMAP_PNG_FLAG_BAND_FRACTION = 0.15
+
 
 class ConverterError(ValueError):
     """A mission/terrain file failed validation (bad squareSize, wrong flag
@@ -74,6 +85,125 @@ def read_ter(data):
             heights[row][col] = value / TER_HEIGHT_UNITS_PER_METER
             offset += 2
     return heights
+
+
+# --- --heightmap-png (a .mis-less heightmap-only pack) ------------------------
+
+
+def read_heightmap_png(path):
+    """Decodes a heightmap-only Tribes 2 pack image: a 256x256 8-bit RGB PNG
+    whose red channel holds the height's top bits (0..20) and green channel
+    the low 8 bits -- the same fixed-point value read_ter reads as a little-
+    endian u16 from a raw .ter, just repacked one byte per channel (verified
+    against the three classic maps' own PNGs 2026-09-04: blue equals red on
+    every pixel and is ignored here). Height in metres = (R * 256 + G) / 32,
+    row-major, `heights[row][col]` -- same row/column convention as read_ter
+    (row 0 is whichever edge the .ter's own row 0 is; PLAN-classic-maps.md's
+    Design fixes that to south, and this route does not reorder rows, so a
+    transposed/mirrored read shows up at the playtest's "check the flag on
+    YOUR side" step, per maps/tools/README.md).
+
+    \\pre Pillow is installed (`pip install pillow`) -- only this input route
+    needs it; the rest of this script, including the --mis/--ter route, stays
+    pure stdlib.
+    \\throws ValueError if Pillow is not importable, or the image does not
+    decode to exactly TER_GRID_SIZE x TER_GRID_SIZE.
+    """
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise ValueError(
+            "Pillow is required for --heightmap-png (pip install pillow); the --mis/--ter "
+            "route does not need it ({})".format(e))
+    image = Image.open(path).convert("RGB")
+    width, height = image.size
+    if width != TER_GRID_SIZE or height != TER_GRID_SIZE:
+        raise ValueError("heightmap PNG {} is {}x{}, expected {}x{}".format(
+            path, width, height, TER_GRID_SIZE, TER_GRID_SIZE))
+    pixels = image.load()
+    heights = [[0.0] * TER_GRID_SIZE for _ in range(TER_GRID_SIZE)]
+    for row in range(TER_GRID_SIZE):
+        for col in range(TER_GRID_SIZE):
+            r, g, _b = pixels[col, row]
+            heights[row][col] = (r * 256 + g) / TER_HEIGHT_UNITS_PER_METER
+    return heights
+
+
+def choose_base_axis(heights):
+    """Picks a stand-in "base axis" for a heightmap that carries no .mis (no
+    authored flag positions to derive one from): whichever world axis (x or
+    y) has the larger elevation contrast between its two outer
+    HEIGHTMAP_PNG_FLAG_BAND_FRACTION bands.
+
+    \\pre `heights` is square (TER_GRID_SIZE x TER_GRID_SIZE), metres,
+    `heights[row][col]`.
+    \\detail Row means (one per row, averaged across columns) and column
+    means (one per column, averaged across rows) each yield a contrast: the
+    absolute difference between the mean of the first band's rows/columns and
+    the mean of the last band's. Returns "x" when the column contrast is
+    strictly greater than the row contrast, "y" otherwise (the tie-break, so
+    a perfectly flat or symmetric heightmap still picks a deterministic
+    axis).
+    """
+    size = len(heights)
+    band = max(1, int(round(size * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    row_means = [sum(heights[row]) / size for row in range(size)]
+    col_means = [sum(heights[row][col] for row in range(size)) / size for col in range(size)]
+    row_contrast = abs(sum(row_means[-band:]) / band - sum(row_means[:band]) / band)
+    col_contrast = abs(sum(col_means[-band:]) / band - sum(col_means[:band]) / band)
+    return "x" if col_contrast > row_contrast else "y"
+
+
+def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M):
+    """Builds a stand-in Mission for a heightmap that carries no .mis: no
+    MissionArea, no FlagStand, no InteriorInstance to read.
+
+    \\pre `heights` is square (TER_GRID_SIZE x TER_GRID_SIZE), metres,
+    `heights[row][col]`, `origin_m` the block's SW corner (x, y, z) metres.
+    \\detail `area_m` is the full grid (TER_GRID_SIZE * CELL_M per side)
+    shrunk by CROP_MARGIN_M on every edge, so crop_grid's own margin restores
+    exactly the full terrain, lossless and never clamped. One flag per team
+    is placed on the map's south/west edge (team 1) and north/east edge
+    (team 2), HEIGHTMAP_PNG_FLAG_BAND_FRACTION of the grid in from that edge,
+    on whichever world axis choose_base_axis(heights) picks; the cross-axis
+    coordinate is the grid's own centre column/row for both flags, so the two
+    are exactly equidistant from the map centre by construction. A flag's z
+    is read directly off `heights` at its cell (self-consistent, since there
+    is no independently authored z to check it against -- `main` re-samples
+    it once more from the actually cropped grid before the usual self-check,
+    which then always agrees). No interiors (the pack carries none).
+    """
+    size = len(heights)
+    band = max(1, int(round(size * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
+    ox, oy, _oz = origin_m
+    full_extent_m = size * CELL_M
+    area_m = (ox + CROP_MARGIN_M, oy + CROP_MARGIN_M, full_extent_m - 2.0 * CROP_MARGIN_M,
+              full_extent_m - 2.0 * CROP_MARGIN_M)
+
+    axis = choose_base_axis(heights)
+    mid = size // 2
+    lo_index = band // 2
+    hi_index = size - band // 2
+
+    def world_x(col):
+        return ox + col * CELL_M
+
+    def world_y(row):
+        return oy + row * CELL_M
+
+    if axis == "y":
+        row1, col1 = lo_index, mid
+        row2, col2 = hi_index, mid
+    else:
+        row1, col1 = mid, lo_index
+        row2, col2 = mid, hi_index
+
+    flags = [
+        (1, world_x(col1), world_y(row1), heights[row1][col1]),
+        (2, world_x(col2), world_y(row2), heights[row2][col2]),
+    ]
+    return Mission(terrain_origin_m=origin_m, square_size_m=CELL_M, area_m=area_m, flags=flags,
+                   interiors=[])
 
 
 # --- .mis --------------------------------------------------------------------
@@ -312,9 +442,13 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
     the flag's (grid-local) x/y and, for the objective, terrain height (from
     `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box (INTERIOR_HALF_MM,
     yawed per `mission.interiors`'s resolved `yaw_deg`) per interior within
-    INTERIOR_RADIUS_M of either flag; the two spawn_strips zones; `mirror`
-    "none"; a single heightmap layer named `"<name>_layer0.png"` decoded at
-    `z_zero_mm 0`, `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step).
+    INTERIOR_RADIUS_M of either flag; the two spawn_strips zones, computed
+    over the grid's own vertex-to-vertex extent (`(cols - 1) * CELL_M` by
+    `(rows - 1) * CELL_M` -- matching map_compile_lib's `width_m`/`depth_m`,
+    an (N - 1)-cells-per-N-samples heightfield, not an N-cells one) so every
+    zone vertex stays inside the baked map; `mirror` "none"; a single
+    heightmap layer named `"<name>_layer0.png"` decoded at `z_zero_mm 0`,
+    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step).
     """
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
@@ -355,7 +489,9 @@ def build_manifest(name, mission, grid, origin_m, skybox_path):
             structure["yaw_deg"] = yaw_deg
         structures.append(structure)
 
-    crop_area = (ox - cols * CELL_M / 2.0, oy - rows * CELL_M / 2.0, cols * CELL_M, rows * CELL_M)
+    crop_w = (cols - 1) * CELL_M
+    crop_h = (rows - 1) * CELL_M
+    crop_area = (ox - crop_w / 2.0, oy - crop_h / 2.0, crop_w, crop_h)
     strips = spawn_strips(crop_area, mission.flags)
     spawn_zones = []
     for team in (1, 2):
@@ -430,27 +566,52 @@ def _self_check_flags(mission, grid, origin_m):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mis", required=True, help="path to the .mis mission file")
-    parser.add_argument("--ter", required=True, help="path to the .ter heightfield file")
+    parser.add_argument("--mis", help="path to the .mis mission file (with --ter)")
+    parser.add_argument("--ter", help="path to the .ter heightfield file (with --mis)")
+    parser.add_argument("--heightmap-png", dest="heightmap_png",
+                        help="path to a 256x256 heightmap-only PNG (no .mis) -- Pillow required, "
+                             "mutually exclusive with --mis/--ter")
     parser.add_argument("--name", required=True, help="the map's short name, e.g. katabatic_t2")
     parser.add_argument("--skybox", required=True,
                         help="skybox equirect path, relative to --out (e.g. skybox/snowy_park_01.jpg)")
     parser.add_argument("--out", required=True, help="output directory (<name>_source)")
     args = parser.parse_args(argv)
 
-    with open(args.mis, "r", encoding="utf-8", errors="replace") as f:
-        mis_text = f.read()
-    with open(args.ter, "rb") as f:
-        ter_data = f.read()
+    have_mis_ter = args.mis is not None and args.ter is not None
+    have_one_of_mis_ter = args.mis is not None or args.ter is not None
+    if args.heightmap_png is not None and have_one_of_mis_ter:
+        print("ter_to_source: pass either --heightmap-png, or both --mis and --ter, not both",
+              file=sys.stderr)
+        return 2
+    if args.heightmap_png is None and not have_mis_ter:
+        print("ter_to_source: pass either --heightmap-png, or both --mis and --ter",
+              file=sys.stderr)
+        return 2
 
+    resnap_flags_after_crop = False
     try:
-        mission = parse_mis(mis_text)
-        heights = read_ter(ter_data)
+        if args.heightmap_png is not None:
+            heights = read_heightmap_png(args.heightmap_png)
+            mission = stub_mission_from_heightmap(heights)
+            resnap_flags_after_crop = True
+        else:
+            with open(args.mis, "r", encoding="utf-8", errors="replace") as f:
+                mis_text = f.read()
+            with open(args.ter, "rb") as f:
+                ter_data = f.read()
+            mission = parse_mis(mis_text)
+            heights = read_ter(ter_data)
     except ValueError as e:
         print("ter_to_source: {}".format(e), file=sys.stderr)
         return 2
 
     grid, origin_m = crop_grid(heights, mission)
+    if resnap_flags_after_crop:
+        # No independently authored z exists for a stub mission (see
+        # stub_mission_from_heightmap); re-sample it from the actually
+        # cropped grid so the self-check below compares like with like.
+        mission.flags = [(team, fx, fy, sample_grid_height_m(grid, origin_m, fx, fy))
+                         for team, fx, fy, _fz in mission.flags]
     if not _self_check_flags(mission, grid, origin_m):
         return 2
 
