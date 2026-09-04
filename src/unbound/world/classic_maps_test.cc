@@ -178,7 +178,8 @@ TEST_P(ClassicT2MapsTest, HasMoreStructuresThanJustThePedestals) {
 
 INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                          ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
-                                           "riverdance_t2"),
+                                           "riverdance_t2", "raindance_t1",
+                                           "dangerous_crossing_t1"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });

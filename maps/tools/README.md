@@ -163,6 +163,55 @@ give authored flags, spawn axes and base interiors instead of the heuristic
 `stub_mission_from_heightmap` this route falls back to. Kept for whoever
 wants a quick heightmap-only conversion of a map with no `.mis` in reach.
 
+### Obtaining the Tribes 1 classic maps' source files (route C)
+
+`raindance_t1` and `dangerous_crossing_t1` have Tribes 1 homonyms of two of
+the T2 imports above. No T1 mission data is reachable, so each is built from
+the T1 heightmap pack's own PNG plus the T2 Classic-mod port's `.mis` for
+flags/base interiors (`levizoesch/tribes.mapping`'s `v1.0.8/heightmaps/CTF`,
+257x257 16-bit grayscale PNGs, verified 2026-09-05 that row 256 equals row 0
+and column 256 equals column 0 on both files -- the wrap sample
+`read_heightmap_png16` trims).
+
+```sh
+T1=https://raw.githubusercontent.com/levizoesch/tribes.mapping/main/v1.0.8/heightmaps/CTF
+mkdir -p maps/classic_import/t1
+curl -fsSL -o maps/classic_import/t1/Raindance.png $T1/Raindance.png
+curl -fsSL -o maps/classic_import/t1/DangerousCrossing.png $T1/DangerousCrossing.png
+
+I=maps/classic_import
+python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/Raindance.png \
+    --height-range-m 48.4 144.5 --mis $I/t2mis/Raindance_nef.mis --flag-tolerance-m 15 \
+    --flip-rows --name raindance_t1 --upsample 2 \
+    --skybox skybox/raindance_t1_sky.png --out maps/raindance_t1_source
+
+python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/DangerousCrossing.png \
+    --height-range-m 2.8 247.2 --mis $I/t2mis/DangerousCrossing_nef.mis --flag-tolerance-m 25 \
+    --flip-rows --name dangerous_crossing_t1 --upsample 2 \
+    --skybox skybox/dangerous_crossing_t1_sky.png --out maps/dangerous_crossing_t1_source
+
+python3 maps/tools/gen_sky.py raindance_t1 dangerous_crossing_t1
+bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/
+```
+
+**Decision rule 2 applied, `--flip-rows` needed** (PLAN-classic-maps-t1-ta.md's
+decision rule 2): without `--flip-rows`, both maps' self-checks failed
+badly and with OPPOSITE-SIGN errors per flag (Raindance -32/+29 m, Dangerous
+Crossing -17/-61 m) -- a mirrored heightmap. With `--flip-rows`, both errors
+shrink and, for Dangerous Crossing's team 1, nearly vanish (Raindance -11/+6
+m, Dangerous Crossing +2/-23 m), so the T1 pack's row 0 is the map's NORTH
+edge (opposite `read_ter`'s own south-is-row-0 convention) -- `--flip-rows`
+is necessary here, not merely better. `--flag-tolerance-m` (15/25 m, both
+comfortably above the flipped max) is generous for the same reason route A's
+own real missions needed it (see the "2026-09-04/05 finding" above): the
+`.mis` flag sits on the T2 base's own elevated platform, and here that gap
+stacks with real cross-source noise between the T1 and T2 terrains of the
+"same" map. Both maps reuse the T2 port's own interiors and flag-to-flag
+distance exactly (851 m / 599 m, structure counts 17 / 8, matching
+raindance_t2/dangerous_crossing_t2's own counts) since `--mis` is the same
+file. PLAYTEST still decides whether the T1 terrain itself (not just the
+flip) reads like the original -- see PLAYTEST step 3.
+
 ### Skybox assets (Poly Haven, CC0)
 
 Verified reachable from this sandbox 2026-09-04 (`api.polyhaven.com` and
