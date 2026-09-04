@@ -48,6 +48,19 @@ cc_test(
     ],
 )
 
+# Pure fit/projection/symbol-size math for the `minimap` HUD element -- no
+# ImGui, no SDL; render/hud.cpp's drawMinimapElement is the one drawer.
+cc_library(
+    name = "minimap_layout",
+    srcs = ["minimap_layout.cpp"],
+    hdrs = ["minimap_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":hud_layout",
+        "//src/unbound/physics:types",
+    ],
+)
+
 # A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
 # ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
 # hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is
