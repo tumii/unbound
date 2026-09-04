@@ -816,8 +816,8 @@ int main(int argc, char** argv) {
         return renderer->pickSpawnWorld(px, py);
     };
 
-    // --- Mouselook view state (third/first person) --------------------------
-    // Mouselook views need a mouselook-capable (3D) backend + a free-heading
+    // Mouselook view state (third/first person). Mouselook views need a
+    // mouselook-capable (3D) backend + a free-heading
     // session: local play is always free-heading and publishes its own
     // constraint (constraint_buffer); a host/client gets mouselook only when the
     // served session is unclamped (server_clamp = none). While active, the sim
@@ -1936,9 +1936,9 @@ int main(int argc, char** argv) {
         // spent -- reopening the map must not greet the player with it.
         if (playing) spawn_pick_refused = false;
 
-        // --- ImGui frame: the backend starts it, the shell submits its own
+        // ImGui frame: the backend starts it, the shell submits its own
         // windows (settings menu / loadout / respawn), then drawFrame draws the
-        // HUD + world and runs ImGui::Render internally. ---
+        // HUD + world and runs ImGui::Render internally.
         renderer->beginFrame();
 
         if (connecting) {
@@ -2430,12 +2430,11 @@ int main(int argc, char** argv) {
         hud_state.overview = &overview_frame;
         hud_state.overview_terrain = &overview_terrain;
 
-        // --- Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
+        // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
         // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via
-        // buildFrameScene (app/frame_scene.hpp, shared with tools/scene_viewer -- see
-        // PLAN-weapon-models.md's Phase A); the HUD-only overlays (spawn markers, hit marker,
-        // scoreboard, match HUD) are filled in below, next to the roster/match/chat buffers they
-        // are joined from.
+        // buildFrameScene (app/frame_scene.hpp, shared with tools/scene_viewer); the HUD-only
+        // overlays (spawn markers, hit marker, scoreboard, match HUD) are filled in below, next
+        // to the roster/match/chat buffers they are joined from.
         unbound::app::FrameSceneInput scene_input;
         scene_input.now_ns = now_ns;
         scene_input.snapshot_ns = snapshot_ns;
