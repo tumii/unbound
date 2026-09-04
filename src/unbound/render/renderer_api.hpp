@@ -113,6 +113,13 @@ struct FrameScene {
     // fixed front/side/back/top cameras can orbit a subject whose own
     // facing stays put, instead of rotating together with the camera.
     std::optional<double> third_person_camera_yaw;
+    // The third-person camera's own arm elevation (view_cameras.hpp's
+    // `position_pitch_rad`), independent of `look_view_pitch` (the camera's
+    // look direction) -- nullopt keeps the ordinary horizontal-only offset
+    // every gameplay caller relies on. tools/scene_viewer sets this for
+    // `--camera top`, to lift the arm itself above geometry a purely
+    // horizontal offset at the ordinary camera height could clip into.
+    std::optional<double> third_person_camera_pitch;
 
     // Spectator follow camera: a spectator has no body of its own, so the
     // third/first-person cameras frame `follow_state` (one of `agents`)

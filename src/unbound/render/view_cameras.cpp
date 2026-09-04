@@ -42,9 +42,11 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
 
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
-                             double view_pitch, double dolly_distance_mm,
+                             double view_pitch, double position_pitch_rad, double dolly_distance_mm,
                              unbound::GameMap const& map) {
-    unbound::render3d::Vec3 const heading{std::cos(heading_yaw), std::sin(heading_yaw), 0.0};
+    unbound::render3d::Vec3 const heading{std::cos(position_pitch_rad) * std::cos(heading_yaw),
+                                          std::cos(position_pitch_rad) * std::sin(heading_yaw),
+                                          std::sin(position_pitch_rad)};
     unbound::render3d::Vec3 const pivot =
         ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_third_height_mm};
     unbound::render3d::Vec3 const desired = pivot - heading * dolly_distance_mm;
