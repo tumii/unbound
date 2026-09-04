@@ -771,3 +771,28 @@ confirm in game until a map carries a `skybox` (the classic maps). One thing
 to do after pulling: **rebake the shipped maps** — `bazel build //maps:all &&
 cp -f bazel-bin/maps/*.fpsmap maps/` — the `.fpsmap` trailer grew and an old
 file fails to load.
+
+## AI. Classic maps (PLAN-classic-maps, merged 2026-09-04 `93f84c7`, viewer-checked, not yet played)
+
+Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
+first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
+Caveat: the terrain origin, which edge is team 1's, and whether the pack's
+PNG row 0 is south are heuristics (no `.mis`); step 182 is where that shows.
+
+181. **Katabatic loads.** `map_path = maps/katabatic_t2.fpsmap`, join team 1:
+    your spawn zone is the strip at your edge; the flag pedestal is visible
+    from spawn; the snow sky does not move when you translate and rotates
+    with the camera. Wrong: sky parallax; no sky; pedestal floating/buried.
+182. **Orientation.** Ski the classic route (down the base hill, across the
+    middle, up the enemy hill): the terrain reads like the original — front
+    hill, flat middle, two side ridges. Mirrored/transposed → say which way;
+    the fix is a flip in `read_heightmap_png` or a different team-1 edge in
+    `stub_mission_from_heightmap`, not a re-bake by hand.
+183. **Heights.** The pedestal sits on the ground at both flags (no float,
+    no burial).
+184. **Travel time.** Base to base without dash on Katabatic: near the 30 s
+    the CSV names for a ctf map; note the three maps' numbers.
+185. **2D.** `render_mode = 2d`: the three maps load and play; no sky.
+186. **rolling_hills sky.** The clear-day sky shows; a screenshot for the
+    README if you like it.
+187. **Dangerous Crossing, Raindance.** Steps 181–183 on each.
