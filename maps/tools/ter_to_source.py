@@ -430,7 +430,7 @@ def upsample_grid(heights, factor):
 # --- Crop ---------------------------------------------------------------------
 
 
-def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M):
+def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor=1):
     """Crops `heights` (a `read_ter`-shaped grid, `source_cell_m` metres per
     cell) to the mission's playable area, expanded by CROP_MARGIN_M on every
     side and snapped to `output_cell_m` cells.
@@ -440,16 +440,27 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M):
     `output_cell_m` (metres per cropped-grid cell; CELL_M, 8 m, by default)
     let a caller crop an already-`upsample_grid`-refined `heights` (finer
     spacing than the mission's own) into an equally fine output grid by
-    passing both as the refined spacing.
+    passing both as the refined spacing; `factor` (an integer >= 1, the same
+    factor `upsample_grid` was given) must accompany them.
     \\detail World origin (returned as `origin_m`) is the MissionArea's own
-    centre `(area.x + area.w / 2, area.y + area.h / 2)`; grid cell (row, col)
-    samples the terrain at world `(cx + (col - (cols - 1) / 2) *
-    output_cell_m, cy + (row - (rows - 1) / 2) * output_cell_m)` -- row 0 is
-    the south (min-y) edge, col 0 the west (min-x) edge -- rounded to the
-    nearest `heights` cell (at `source_cell_m` spacing) and clamped to
-    `heights`'s own extent on each axis (a crop point outside `heights`
-    reads that edge's value, never an error). Returns `(grid_u16,
-    origin_m)`; `grid_u16[row][col]` is a u16 in [0, 65535].
+    centre `(area.x + area.w / 2, area.y + area.h / 2)`. The per-axis sample
+    count is `(base - 1) * factor + 1`, where `base = round(span /
+    mission.square_size_m)` is the factor=1 (today's) sample count -- the
+    same "(N - 1) * factor + 1" rule `upsample_grid` itself applies to the
+    raw grid -- rather than `round(span / output_cell_m)` independently:
+    `mission.area_m` (e.g. `stub_mission_from_heightmap`'s) is sized in
+    `mission.square_size_m` units, so re-deriving the sample count at a
+    DIFFERENT `output_cell_m` would silently pad one extra clamped-edge row
+    and column whenever `output_cell_m != mission.square_size_m` (`factor ==
+    1` reproduces `round(span / output_cell_m)` exactly, since `base` IS
+    that count and `factor` is 1). Grid cell (row, col) samples the terrain
+    at world `(cx + (col - (cols - 1) / 2) * output_cell_m, cy + (row -
+    (rows - 1) / 2) * output_cell_m)` -- row 0 is the south (min-y) edge,
+    col 0 the west (min-x) edge -- rounded to the nearest `heights` cell (at
+    `source_cell_m` spacing) and clamped to `heights`'s own extent on each
+    axis (a crop point outside `heights` reads that edge's value, never an
+    error). Returns `(grid_u16, origin_m)`; `grid_u16[row][col]` is a u16 in
+    [0, 65535].
     """
     ax, ay, aw, ah = mission.area_m
     ox, oy, _oz = mission.terrain_origin_m
@@ -457,8 +468,10 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M):
 
     span_x = aw + 2.0 * CROP_MARGIN_M
     span_y = ah + 2.0 * CROP_MARGIN_M
-    cols = int(round(span_x / output_cell_m))
-    rows = int(round(span_y / output_cell_m))
+    cols_base = int(round(span_x / mission.square_size_m))
+    rows_base = int(round(span_y / mission.square_size_m))
+    cols = (cols_base - 1) * factor + 1
+    rows = (rows_base - 1) * factor + 1
 
     cx = ax + aw / 2.0
     cy = ay + ah / 2.0
@@ -741,7 +754,8 @@ def main(argv=None):
     if args.upsample != 1:
         heights = upsample_grid(heights, args.upsample)
 
-    grid, origin_m = crop_grid(heights, mission, source_cell_m=cell_m, output_cell_m=cell_m)
+    grid, origin_m = crop_grid(heights, mission, source_cell_m=cell_m, output_cell_m=cell_m,
+                               factor=args.upsample)
     if resnap_flags_after_crop:
         # No independently authored z exists for a stub mission (see
         # stub_mission_from_heightmap); re-sample it from the actually
