@@ -166,14 +166,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 }
 
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::PlayerState const& state, SDL_FColor blade_color,
-                   SDL_FColor effect_color) {
+                   unbound::PlayerState const& state, SDL_FColor effect_color) {
     std::optional<double> const progress = unbound::meleeSwingProgress(state);
     if (!progress.has_value()) return;
-
-    if (*progress < 1.0) {
-        addWeaponBox(entity_renderer, unbound::meleeBladePose(state, *progress), blade_color);
-    }
 
     for (MeleeTrailSlab const& slab : buildMeleeTrail(state)) {
         SDL_FColor color = effect_color;
