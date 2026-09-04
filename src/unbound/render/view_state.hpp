@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -66,6 +67,23 @@ struct HudKeyLevels {
     bool attach = false;
 };
 
+/// \brief Display names for the keys bound to weapon selection, for the `weapons` HUD element's
+///   `keys=1` row labels (render/hud.cpp's `drawWeaponsElement`).
+/// \detail `slot[n - 1]` (n in [1, 4]) is the key bound to `bind_weapon_slot_<n>`, which --
+///   through `physics/loadout.hpp`'s `nthWeaponSlot` -- selects the n-th OCCUPIED non-melee
+///   inventory slot at the moment it is pressed; `drawWeaponsElement` reproduces that same
+///   ranking over the current snapshot's occupied slots to know which label to show beside each
+///   row. `melee`/`arm` are `bind_weapon_slot_melee`/`bind_weapon_slot_arm`'s own bindings. Every
+///   field is empty when its action is unbound, which draws no label at all regardless of
+///   `keys=1`. Filled by `app::hudWeaponKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig` --
+///   HudState/render:api may not depend on `config`, so app is the seam, recomputed whenever a
+///   binding changes.
+struct HudWeaponKeyLabels {
+    std::array<std::string, 4> slot;
+    std::string melee;
+    std::string arm;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -95,6 +113,10 @@ struct HudState {
     render::HudLayout const* layout = nullptr;
     /// \brief This frame's action levels, for the `keymap` element.
     HudKeyLevels keys;
+    /// \brief The weapon-select key labels for the `weapons` element's `keys=1` rows (see
+    ///   `HudWeaponKeyLabels`). Default-constructed (every field empty) draws no labels, same as
+    ///   `keys=0`.
+    HudWeaponKeyLabels weapon_keys;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
     ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except

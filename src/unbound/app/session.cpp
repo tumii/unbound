@@ -31,6 +31,7 @@
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/ui/attach_support.hpp"
@@ -198,15 +199,19 @@ std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
     return 0;
 }
 
-// `count` bot capsules, suits cycling light/medium/heavy past 3, at random
-// positions along the slice, all on `team_id`. They run the exact same
-// step() physics as the ego (settling under gravity onto the slice), just
-// with no input, so they land and stand where they fall. Respawned alongside
-// the ego.
+// They run the exact same step() physics as the ego (settling under gravity
+// onto the slice), just with no input, so they land and stand where they
+// fall. Respawned alongside the ego. See the header for the placement/
+// clearance contract.
 std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::mt19937& rng,
-                                   int count, std::uint8_t team_id) {
+                                   int count, std::uint8_t team_id,
+                                   std::span<SpawnPoint const> initial_occupied) {
     // Random signed distances along the slice from its origin (the ego's own
-    // spawn point), kept modest so they land near the action and stay in-map.
+    // spawn point), kept modest so a map with no zone for `team_id` still
+    // lands its bots near the action -- selectSpawn below pulls this into the
+    // team's spawn zone (world/map_data.hpp's SpawnZone) whenever one exists,
+    // exactly as a human's own requested point does (server/spawn_select.hpp
+    // is that same authoritative picker both paths share).
     std::uniform_real_distribution<double> offset_dist(-40000.0, 40000.0);  // +-40m along the slice
     std::array<SuitType, 3> const suit_types = {SuitType::k_light, SuitType::k_medium,
                                                 SuitType::k_heavy};
@@ -216,28 +221,43 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
     // Demo-local agent ids: the ego is k_ego_agent_id (0), so the bots
     // take 1..N. (Real join/leave id assignment becomes the server's job.)
     std::uint64_t next_bot_id = k_ego_agent_id + 1;
+    // Seeded from `initial_occupied` (e.g. the ego's own body -- see
+    // makeWorld) and grown with every bot this call places, so a later bot
+    // keeps selectSpawn's clearance from an earlier one instead of stacking
+    // on it.
+    std::vector<SpawnPoint> occupied(initial_occupied.begin(), initial_occupied.end());
+    occupied.reserve(occupied.size() + static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i) {
         SuitType const suit_type = suit_types[static_cast<std::size_t>(i) % suit_types.size()];
         double const offset = offset_dist(rng);
-        double const x = slice.origin.x + slice.direction.x * offset;
-        double const y = slice.origin.y + slice.direction.y * offset;
-        PlayerState bot = makeSpawnState(map, x, y, defaultLoadout(suit_type));
+        double const requested_x = slice.origin.x + slice.direction.x * offset;
+        double const requested_y = slice.origin.y + slice.direction.y * offset;
+        SpawnPoint const point = selectSpawn(map, team_id, requested_x, requested_y, occupied);
+        PlayerState bot = makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(suit_type));
         bot.agent_id = next_bot_id++;
         bot.team_id = team_id;
+        occupied.push_back(SpawnPoint{point.x_mm, point.y_mm, team_id});
         bots.push_back(bot);
     }
     return bots;
 }
 
 // Builds a fresh world: the ego first, then spawnBots' bots, all on one
-// shared slice. Used at startup and rebuilt on every respawn.
+// shared slice. Used at startup and rebuilt on every respawn. `ego` always
+// has a body here (that is what this function places), so its own position/
+// team seeds spawnBots' occupied set -- a bot in this same call can never
+// land on it.
 WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
                      std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team) {
     WorldState world;
     world.slice = slice;
     world.tick = ego.timestamp;
     world.agents.push_back(ego);  // ego keeps its default agent_id == k_ego_agent_id (0)
-    for (PlayerState const& bot : spawnBots(map, slice, bot_rng, bot_count, bot_team)) {
+    std::array<SpawnPoint, 1> const ego_occupied = {
+        SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),
+                   static_cast<double>(toMillimeters(ego.position.y)), ego.team_id}};
+    for (PlayerState const& bot :
+         spawnBots(map, slice, bot_rng, bot_count, bot_team, ego_occupied)) {
         world.agents.push_back(bot);
     }
     return world;
@@ -331,7 +351,7 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
     state.weapons = loadout.weapons;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.current_slot = defaultSpawnSlot(loadout.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
     state.grenade = loadout.grenade;
     state.grenades_ready = grenadeCountForSuit(loadout.suit);

@@ -23,9 +23,11 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 // The look-ahead sound lead's one pure part: step a copy of the authoritative
 // world forward, collect the explosions it predicts, dedup by projectile id.
@@ -126,10 +128,12 @@ TEST(IsLocalConfirmedHitTest, FalseForSelfDamage) {
     EXPECT_FALSE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/0, 5}, 0));
 }
 
-// makeSpawnState's own doc contract: the loadout's suit/weapons are copied
-// in verbatim, current_slot starts on the sidearm slot (index 1, not melee),
-// and every slot's cooldown starts at zero.
-TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheSidearmSlotAndZerosEveryCooldown) {
+// makeSpawnState's own doc contract: the loadout's suit/weapons are copied in verbatim,
+// current_slot starts on the occupied non-melee slot holding the LARGEST-category weapon
+// (defaultSpawnSlot, physics/loadout.hpp) -- the heavy default's largest is the mortar in the
+// large slot (index 4), not the shotgun in the sidearm slot -- and every slot's cooldown starts
+// at zero.
+TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryCooldown) {
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(SuitType::k_heavy);
 
@@ -137,7 +141,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheSidearmSlotAndZerosEveryCooldown
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
     EXPECT_EQ(spawn.weapons, loadout.weapons);
-    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_large));
     for (NanosecondI64 const& cooldown : spawn.slot_cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
     }
@@ -224,6 +228,107 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/2);
 
     for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
+}
+
+// makeFlatMap's own extent plus one circular spawn zone bound to team 1, mirroring
+// server/spawn_select_test.cc's twoTeamZoneMap fixture shape.
+GameMap makeFlatMapWithTeamZone(std::uint8_t team_id, double radius_mm) {
+    GameMap map = makeFlatMap();
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 0.0;
+    zone.footprint.radius_mm = radius_mm;
+    zone.team_id = team_id;
+    map.spawn_zones.push_back(zone);
+    return map;
+}
+
+// spawnBots' own doc contract: placement is fed to server/spawn_select.hpp's selectSpawn, "which
+// pulls it inside the team's spawn zone ... when the map declares one" -- every bot placed for a
+// team with a declared zone must land inside that zone's own footprint.
+TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
+    GameMap const map = makeFlatMapWithTeamZone(/*team_id=*/1, /*radius_mm=*/3000.0);
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/1);
+
+    ASSERT_EQ(bots.size(), 4u);
+    for (PlayerState const& bot : bots) {
+        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, x_mm, y_mm))
+            << "bot at (" << x_mm << ", " << y_mm << ") landed outside its team's zone";
+    }
+}
+
+// A map tiny enough (1mm half-extent) that the "random offset along slice" every bot's request
+// starts from is certain to land well outside it: selectSpawn's own doc says an out-of-zone
+// request "is first clamped to the map extent", and -- with no zone declared here at all -- that
+// clamp is the WHOLE placement rule, so every returned bot must stay within it.
+TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
+    GameMap map = makeFlatMap();
+    map.width_m = 0.002;
+    map.depth_m = 0.002;
+    map.cell_size_m = 0.002;
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_d_mm = map.depth_m * 1000.0 / 2.0;
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/0);
+
+    ASSERT_EQ(bots.size(), 4u);
+    for (PlayerState const& bot : bots) {
+        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        EXPECT_LE(x_mm, half_w_mm + 1.0) << "x escaped the map extent";
+        EXPECT_GE(x_mm, -half_w_mm - 1.0) << "x escaped the map extent";
+        EXPECT_LE(y_mm, half_d_mm + 1.0) << "y escaped the map extent";
+        EXPECT_GE(y_mm, -half_d_mm - 1.0) << "y escaped the map extent";
+    }
+}
+
+// spawnBots' own doc contract's last clause: "clears every earlier bot in this same call by
+// k_min_body_overlap_mm" -- every pair placed in one batch stays at least that far apart in plan
+// view. A non-zero, non-teamless team id (as AllBotsTakeTheGivenTeamId above also uses) so
+// selectSpawn's occupied-point rule reads every earlier bot as a TEAMMATE (k_min_body_overlap_mm),
+// not the larger enemy clearance a teamless (team 0) batch would owe each other instead.
+TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
+    GameMap const map = makeFlatMap();
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/6, /*team_id=*/1);
+
+    ASSERT_EQ(bots.size(), 6u);
+    for (std::size_t i = 0; i < bots.size(); ++i) {
+        for (std::size_t j = i + 1; j < bots.size(); ++j) {
+            double const dx_mm = static_cast<double>(toMillimeters(bots[i].position.x) -
+                                                     toMillimeters(bots[j].position.x));
+            double const dy_mm = static_cast<double>(toMillimeters(bots[i].position.y) -
+                                                     toMillimeters(bots[j].position.y));
+            EXPECT_GE(dx_mm * dx_mm + dy_mm * dy_mm, k_min_body_overlap_mm * k_min_body_overlap_mm)
+                << "bots " << i << " and " << j << " are too close";
+        }
+    }
+}
+
+// makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's
+// literal weapon list (MakeSpawnStateTest above already pins the heavy default concretely): for
+// ANY loadout, current_slot is exactly physics/loadout.hpp's own defaultSpawnSlot(loadout.weapons)
+// -- here a medium suit deliberately built with a tie (sidearm-category pistols in both the
+// sidearm AND small slots), so a spawn that used the wrong slot (e.g. the first occupied one
+// rather than the highest-index tied one) would be caught.
+TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) {
+    GameMap const map = makeFlatMap();
+    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
+
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout);
+
+    EXPECT_EQ(spawn.current_slot, defaultSpawnSlot(loadout.weapons));
 }
 
 // GameConfig::bot_team resolved against ModeRules::team_count (runPhysicsThread/
