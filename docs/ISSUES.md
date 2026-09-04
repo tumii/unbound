@@ -628,8 +628,23 @@ follow-ups below remain.
   square as two triangles with a per-square diagonal and the physics
   interpolates on that mesh; our bake/render should treat samples as
   vertices and interpolate (bilinear or triangle) between them, in both the
-  render mesh and the collision heightfield. Research note: see the
-  orchestrator's web-search summary below this entry once added.
+  render mesh and the collision heightfield.
+  **Research (orchestrator, 2026-09-04, Torque3D source — the same terrain
+  code lineage as T2's TGE):** `TerrainBlock::getHeight(pos)` finds the
+  square, takes the fractional `(xp, yp)` inside it and interpolates on one
+  of two triangles: with `Split45` (diagonal bottom-left→top-right)
+  `xp > yp` → `zBL + xp·(zBR−zBL) + yp·(zTR−zBR)` else
+  `zBL + xp·(zTR−zTL) + yp·(zTL−zBL)`; without it (diagonal
+  bottom-right→top-left) `1−xp > yp` → `zBR + (1−xp)·(zBL−zBR) + yp·(zTL−zBL)`
+  else `zBR + (1−xp)·(zTL−zTR) + yp·(zTR−zBR)`. The per-square flag is chosen
+  in `TerrainFile::_buildGridMap` as `split45 = mindev45 < mindev135` — the
+  diagonal whose plane deviates least from the four corner heights. Height
+  unit 1/32 m, 8 m squares, 256² samples, edges wrap. Recommendation: bake
+  the same rule (two triangles per square, least-deviation diagonal) into
+  our heightfield mesh and collision so terrain matches the original; plain
+  bilinear is an acceptable first cut if the pipeline only has one
+  interpolation hook. Sources: `Engine/source/terrain/terrData.cpp`,
+  `terrFile.cpp`, `terrCollision.cpp` (TorqueGameEngines/Torque3D).
 - **Debug view renders over the minimap** (developer playtest 2026-09-04,
   verbatim: "the debug view renders over it, regardless of whether it is in
   the settings or not (default should have moved it down below the map, but
