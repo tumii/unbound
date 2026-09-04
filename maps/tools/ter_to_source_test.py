@@ -161,6 +161,19 @@ class ReadHeightmapPng16Test(unittest.TestCase):
                 m.read_heightmap_png16(path)
 
     @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_257x257_mismatched_last_column_raises(self):
+        # Row 256 == row 0 (both all zero), so the row check passes -- the mismatch is only in
+        # column 256 vs column 0, at a row other than 0/256, so this exercises the column check
+        # on its own rather than tripping the row check first.
+        levels = [[0] * 257 for _ in range(257)]
+        levels[1][256] = 1  # column 256 != column 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "heightmap16.png")
+            self._write_png16(path, levels)
+            with self.assertRaises(ValueError):
+                m.read_heightmap_png16(path)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
     def test_8bit_grayscale_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "heightmap8.png")
