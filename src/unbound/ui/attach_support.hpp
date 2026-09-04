@@ -1,16 +1,18 @@
 #pragma once
 
-#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 
 // Shared by the attach-feedback call sites (HUD arrow, attach sound loop) so
-// both honor either latch alike.
+// both honor whether the grip is actually bearing load alike, rather than
+// just whether a face is latched.
 namespace unbound::ui {
 
-/// True when `state` is latched onto a supporting face this tick -- a
-/// structure surface or a shaft wall (state.hpp's two latches; at most one is
-/// ever set per tick, so this is just "either").
-[[nodiscard]] inline bool isFaceSupported(unbound::PlayerState const& state) {
-    return state.structure_supported || state.wall_supported;
+/// True when `state`'s structure/wall attach latch is actually bearing grip load right now.
+/// \detail Forwards to `physics/physics_world.hpp`'s `attachGripLoaded`: a face shallow enough that
+///   the grip tapers to zero (e.g. skiing a sub-vertical roof or structure) reads false even while
+///   `structure_supported`/`wall_supported` is set.
+[[nodiscard]] inline bool isFaceGripLoaded(unbound::PlayerState const& state) {
+    return unbound::attachGripLoaded(state);
 }
 
 }  // namespace unbound::ui

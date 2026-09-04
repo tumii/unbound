@@ -14,7 +14,7 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/ui/attach_support.hpp"  // isFaceSupported
+#include "src/unbound/ui/attach_support.hpp"  // isFaceGripLoaded
 
 namespace unbound::render {
 
@@ -241,11 +241,14 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     unbound::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
     ImU32 color = 0;
 
-    if (ui::isFaceSupported(state) && unbound::isWalkableFace(state.attach_normal)) {
-        return;  // walkable roof/bridge/floor, not a wall ride: no arrow
-    }
-
-    if (ui::isFaceSupported(state)) {
+    bool const latched = state.structure_supported || state.wall_supported;
+    if (latched) {
+        if (!ui::isFaceGripLoaded(state)) {
+            // Riding, but the grip bears no load on this face (a walkable roof/bridge/floor, or
+            // any structure shallower than the sim's grip taper allows) -- the ordinary ski
+            // contact carries the body, so this reads as skiing, not attaching: no arrow.
+            return;
+        }
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
         unbound::Vec3<double> const& n = state.attach_normal;
