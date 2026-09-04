@@ -358,10 +358,15 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 // so every call site resolves before handing it a team id).
 [[nodiscard]] std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count);
 
-// `count` bot capsules along `slice`, suits cycling light/medium/heavy past
-// 3, each at a random offset along the slice and on team `team_id` (already
-// resolved against the running mode's team_count by the caller -- this
-// function is dumb about modes). Agent ids continue after the ego's (1..N).
+// `count` bot capsules, suits cycling light/medium/heavy past 3, on team
+// `team_id` (already resolved against the running mode's team_count by the
+// caller -- this function is dumb about modes). Each bot's placement is
+// chosen the same way a human's is: a random offset along `slice` (kept near
+// the action for a map with no zone this team may use) fed to
+// server/spawn_select.hpp's selectSpawn, which pulls it inside the team's
+// spawn zone (world/map_data.hpp's SpawnZone) when the map declares one, and
+// clears every earlier bot in this same call by
+// k_min_body_overlap_mm. Agent ids continue after the ego's (1..N).
 [[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
                                                  std::mt19937& rng, int count,
                                                  std::uint8_t team_id);
