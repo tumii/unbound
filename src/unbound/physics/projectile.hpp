@@ -465,8 +465,15 @@ struct ChassisProperties {
 ///   `chassisProperties(...).lifetime`; proximity/contact-triggered mine detonation is
 ///   `resolveProjectileCollisions`'s job (it alone has the agents). Mortar (`k_mortar`) is
 ///   unaffected -- its own bounce-window-then-despawn rule via `fuseProperties` is unchanged.
+/// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
+///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
+///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
+///   its own explicit session constraint rather than relying on this default anyway -- so the
+///   default only ever matters to a caller (a test) that omits the argument, and clamping it there
+///   would silently flatten any y-off-axis setup's `position`/`velocity` onto the x-slice via
+///   `projectOntoSlice`, undoing this function's own ground/ceiling crossing search along the way.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               MovementConstraint const& constraint = MovementConstraint{});
+                               MovementConstraint const& constraint = freeHeading());
 
 /// \brief Whether the projectile has outlived its kind's lifetime() -- the pure lifetime-based
 ///   backstop.
