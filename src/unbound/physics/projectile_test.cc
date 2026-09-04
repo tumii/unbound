@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <type_traits>
@@ -1648,6 +1649,253 @@ TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) 
     EXPECT_EQ(toMillimeters(a.position.x), toMillimeters(b.position.x));
     EXPECT_EQ(toMillimeters(a.position.y), toMillimeters(b.position.y));
     EXPECT_EQ(toMillimeters(a.position.z), toMillimeters(b.position.z));
+}
+
+// ---------------------------------------------------------------------------
+// spawnFiredProjectile/spawnThrownProjectile: the launch ray actually passes through aim_target
+// (bug fix, ISSUES.md "Fired projectiles no longer hit the crosshair"; doc contract: "the LAUNCH
+// direction is then re-derived as normalize(aim_target - spawn_position) ... so the shot's
+// trajectory actually passes through the crosshair target"). Checked geometrically -- the closest
+// distance from aim_target to the infinite ray leaving the spawn point along the projectile's own
+// launch direction -- rather than by reproducing the muzzle/throw-origin formula, so it holds even
+// if those formulas' own offsets are retuned.
+// ---------------------------------------------------------------------------
+
+Vec3<Length> asVec3Length(Vec3Point<ExactLength> const& p) { return Vec3<Length>{p.x, p.y, p.z}; }
+
+// Closest distance from `target` to the infinite ray `spawn + t * direction` (`direction` a unit
+// vector).
+Length distanceFromRayToPoint(Vec3<Length> const& spawn, Vec3<double> const& direction,
+                              Vec3<Length> const& target) {
+    Vec3<Length> const to_target = target - spawn;
+    Length const t = dot(direction, to_target);
+    Vec3<Length> const closest = spawn + direction * t;
+    return magnitude(target - closest);
+}
+
+// The launch direction alone: every test below fires from a stationary agent (state.velocity left
+// at its zero default), so a fired/thrown projectile's own velocity IS the launch velocity with
+// nothing inherited on top of it, and comparing it directly against aim_target is meaningful.
+Vec3<double> launchDirectionOf(ProjectileState const& p) {
+    return normalized(Vec3<Speed>{p.velocity});
+}
+
+// An aim point `forward_mm` ahead and `down_mm` below `suit`'s own eye height, from a firer
+// standing at the world origin -- per-suit since eye height varies by suit (weapon_pose.hpp's
+// eyeHeightMm).
+Vec3Point<ExactLength> aimAheadAndBelowEye(SuitType suit, double forward_mm, double down_mm) {
+    auto const z_mm = static_cast<Millimeters>(std::llround(asMm(eyeHeightMm(suit)) - down_mm));
+    return Vec3Point<ExactLength>{static_cast<Millimeters>(std::llround(forward_mm)) * mm, 0 * mm,
+                                  z_mm * mm};
+}
+
+template <SuitEntityType Suit>
+void expectFiredRayPassesThroughAimTarget(WeaponType weapon, InventorySlot slot,
+                                          Vec3Point<ExactLength> const& aim_target) {
+    Suit const suit;
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(slot)] = weapon;
+    state.current_slot = static_cast<std::uint8_t>(slot);
+
+    PlayerInputState input;
+    input.aim_target = aim_target;
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+
+    Length const distance = distanceFromRayToPoint(
+        asVec3Length(fired.position), launchDirectionOf(fired), asVec3Length(aim_target));
+    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / " << weaponSpec(weapon).name;
+}
+
+template <SuitEntityType Suit>
+void expectThrownRayPassesThroughAimTarget(Vec3Point<ExactLength> const& aim_target) {
+    Suit const suit;
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.aim_target = aim_target;
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+
+    Length const distance = distanceFromRayToPoint(
+        asVec3Length(thrown.position), launchDirectionOf(thrown), asVec3Length(aim_target));
+    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / thrown";
+}
+
+// Hand (a sidearm -- k_hand mount), shoulder (the mortar, the only weapon whose own catalogue row
+// is SlotCategory::k_large -- weapon_shape.hpp's heldMount maps that to k_shoulder, a DIFFERENT
+// eye-frame offset than the hand's), and a throw (weapon_pose.hpp's throwOrigin, no held box at
+// all) -- the three distinct spawn origins spawnFiredProjectile/spawnThrownProjectile's doc
+// comment names.
+template <SuitEntityType Suit>
+void expectRayPassesThroughAimTargetForHandShoulderAndThrow(
+    Vec3Point<ExactLength> const& aim_target) {
+    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_pistol, InventorySlot::k_sidearm,
+                                               aim_target);
+    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_mortar, InventorySlot::k_large,
+                                               aim_target);
+    expectThrownRayPassesThroughAimTarget<Suit>(aim_target);
+}
+
+TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAtEyeHeight) {
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<LightSuit>(
+        aimAheadAndBelowEye(SuitType::k_light, 20'000.0, 0.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<MediumSuit>(
+        aimAheadAndBelowEye(SuitType::k_medium, 20'000.0, 0.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<HeavySuit>(
+        aimAheadAndBelowEye(SuitType::k_heavy, 20'000.0, 0.0));
+}
+
+TEST(SpawnProjectileAimTest, LaunchRayPassesThroughAnAimPointTwentyMetersAheadAndFiveMetersBelow) {
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<LightSuit>(
+        aimAheadAndBelowEye(SuitType::k_light, 20'000.0, 5'000.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<MediumSuit>(
+        aimAheadAndBelowEye(SuitType::k_medium, 20'000.0, 5'000.0));
+    expectRayPassesThroughAimTargetForHandShoulderAndThrow<HeavySuit>(
+        aimAheadAndBelowEye(SuitType::k_heavy, 20'000.0, 5'000.0));
+}
+
+// The shotgun's centre pellet (pellet_index 0, k_shotgun_pattern's unrotated {0,0} row) has the
+// exact same ray-through-aim_target property pinned above for every other weapon; the off-centre
+// pellets are then a small rotation AWAY from that SAME corrected direction (spawnFiredProjectile's
+// own doc comment: "rotates the corrected launch direction"), not the old, pre-fix
+// capsule-center-relative one. Uses a deliberately CLOSE aim point: at 20m the two directions
+// nearly coincide (the muzzle offset is negligible next to the distance), so only a close target
+// makes "which direction do the pellets actually rotate about" decisive.
+TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsRotateAboutIt) {
+    LightSuit const suit;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 0 * mm};
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const aim_target = asVec3Length(input.aim_target);
+    Vec3<double> const naive_dir = normalized(aim_target - capsule_center);
+
+    ProjectileState const centre =
+        spawnFiredProjectile(state, input, suit, MovementConstraint{}, /*pellet_index=*/0);
+    Vec3<double> const corrected_dir = launchDirectionOf(centre);
+
+    double const naive_vs_corrected_degrees =
+        std::acos(std::clamp(dot(naive_dir, corrected_dir), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+    ASSERT_GT(naive_vs_corrected_degrees, 10.0)
+        << "test setup: corrected and naive directions must genuinely diverge for this aim point";
+
+    EXPECT_LE(distanceFromRayToPoint(asVec3Length(centre.position), corrected_dir, aim_target),
+              1.0 * mm);
+
+    for (std::size_t pellet_index = 1; pellet_index < weaponSpec(WeaponType::k_shotgun).pellets;
+         ++pellet_index) {
+        ProjectileState const pellet =
+            spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
+        Vec3<double> const pellet_dir = launchDirectionOf(pellet);
+        double const angle_from_corrected_degrees =
+            std::acos(std::clamp(dot(pellet_dir, corrected_dir), -1.0, 1.0)) * 180.0 /
+            std::numbers::pi;
+        double const angle_from_naive_degrees =
+            std::acos(std::clamp(dot(pellet_dir, naive_dir), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+        EXPECT_LT(angle_from_corrected_degrees, 10.0)
+            << "pellet " << pellet_index
+            << " strayed more than 10 degrees from the corrected centre";
+        EXPECT_LT(angle_from_corrected_degrees, angle_from_naive_degrees)
+            << "pellet " << pellet_index
+            << " sits closer to the naive (pre-fix) direction than to the corrected one -- "
+               "rotating about the wrong axis";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// spawnFiredProjectile/spawnThrownProjectile: the documented degenerate-aim fallback -- "it falls
+// back to aim_direction only when aim_target is degenerate relative to the spawn position (behind
+// the muzzle, or within a few mm of it)". Exercises the "behind" half, which the header names as
+// its own condition independent of any magnitude epsilon: deterministic by construction (an
+// aim_target on the capsule-center-height line always yields aim_direction == world +x regardless
+// of how far along it sits, so placing it only 100mm ahead of the capsule center -- well short of
+// any hand/shoulder muzzle or the throw origin, all of which sit several hundred mm further
+// forward still -- reliably lands it behind the actual spawn point), verified by a sanity ASSERT.
+// The "within a few mm" half needs an exact epsilon the header doesn't state, so it is left out of
+// this test's contract -- see the report.
+// ---------------------------------------------------------------------------
+
+template <SuitEntityType Suit>
+void expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle(WeaponType weapon, InventorySlot slot) {
+    Suit const suit;
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(slot)] = weapon;
+    state.current_slot = static_cast<std::uint8_t>(slot);
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{
+        100 * mm, 0 * mm,
+        static_cast<Millimeters>(std::llround(capsule_center.z.numerical_value_in(mm))) * mm};
+
+    Vec3<double> const aim_direction{1.0, 0.0, 0.0};
+    Vec3<Length> const spawn_position = muzzlePoint(state, aim_direction);
+    ASSERT_LT(dot(aim_direction, asVec3Length(input.aim_target) - spawn_position), 0.0 * mm)
+        << "test setup: aim_target must genuinely be behind the muzzle";
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    Vec3<double> const launch_dir = launchDirectionOf(fired);
+
+    EXPECT_NEAR(launch_dir.x, aim_direction.x, 1e-6);
+    EXPECT_NEAR(launch_dir.y, aim_direction.y, 1e-6);
+    EXPECT_NEAR(launch_dir.z, aim_direction.z, 1e-6);
+}
+
+template <SuitEntityType Suit>
+void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
+    Suit const suit;
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{
+        100 * mm, 0 * mm,
+        static_cast<Millimeters>(std::llround(capsule_center.z.numerical_value_in(mm))) * mm};
+
+    Vec3<double> const aim_direction{1.0, 0.0, 0.0};
+    Vec3<Length> const spawn_position = throwOrigin(state, aim_direction);
+    ASSERT_LT(dot(aim_direction, asVec3Length(input.aim_target) - spawn_position), 0.0 * mm)
+        << "test setup: aim_target must genuinely be behind the throw origin";
+
+    ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
+    Vec3<double> const launch_dir = launchDirectionOf(thrown);
+
+    EXPECT_NEAR(launch_dir.x, aim_direction.x, 1e-6);
+    EXPECT_NEAR(launch_dir.y, aim_direction.y, 1e-6);
+    EXPECT_NEAR(launch_dir.z, aim_direction.z, 1e-6);
+}
+
+TEST(SpawnFiredProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheMuzzle) {
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<LightSuit>(WeaponType::k_pistol,
+                                                                  InventorySlot::k_sidearm);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<MediumSuit>(WeaponType::k_pistol,
+                                                                   InventorySlot::k_sidearm);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(WeaponType::k_pistol,
+                                                                  InventorySlot::k_sidearm);
+    expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(WeaponType::k_mortar,
+                                                                  InventorySlot::k_large);
+}
+
+TEST(SpawnThrownProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheThrowOrigin) {
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<LightSuit>();
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<MediumSuit>();
+    expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin<HeavySuit>();
 }
 
 TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
