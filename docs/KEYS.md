@@ -37,7 +37,10 @@ Two mechanisms exist:
 | Weapon slot 1-4 (n-th *occupied* non-melee slot of the current loadout, inventory order sidearm, small, medium, large, empties skipped) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
 | Equip arm (reserved; no equip state yet, no-op) | `bind_weapon_slot_arm` | unbound |
-| Weapon next / prev (one change per notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | Mouse Wheel Down / Mouse Wheel Up |
+| Weapon next / prev (one change per notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | unbound (were Mouse Wheel Down / Up until PLAN-add-fov) |
+| FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | Mouse Middle / Left Alt |
+| FOV step in / out by `fov_step_deg` | `bind_fov_step_in` / `bind_fov_step_out` | unbound |
+| FOV set to min / max / reset to `fov_deg` | `bind_fov_min` / `bind_fov_max` / `bind_fov_reset` | unbound |
 | Weapon last | `bind_weapon_last` | Q |
 | Open config menu | `bind_open_menu` | Escape |
 | Suicide + open the map/spawn screen | `bind_respawn` | K |
@@ -47,6 +50,10 @@ Two mechanisms exist:
 | Screenshot | `bind_screenshot` | PrintScreen |
 
 ## Hard-coded (`app/main.cpp`)
+
+Mouse wheel with its direction unbound: 2D pixel zoom; 3D dolly in side and
+third person; **FOV step in first person** (`fov_step_deg`, wheel up = zoom
+in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its action.
 
 | Action | Key | Context |
 |---|---|---|
