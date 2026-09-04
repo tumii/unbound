@@ -777,7 +777,8 @@ file fails to load.
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
 first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
 Developer 2026-09-04 (2nd round): still terraced — the pack decode was wrong;
-fixed and regenerated in `bf3385e` (rolling hills in the viewer). Re-run 181–187.
+fixed and regenerated in `bf3385e`; developer 2026-09-04: "smoothness seems
+restored" — the terrain half of 182 is confirmed; orientation/flags still to check.
 Developer 2026-09-04: skies and faceting fixed since (`7a7d950`, `2fc561f`,
 `af5cfd0` — generated skies, per-square diagonal, ×2 Catmull-Rom upsampling to
 4 m cells). Re-run 181–187; note the spawn/flag strips sit 4 m off-centre
@@ -852,6 +853,7 @@ default seeds).
 
 ## AL. Playtest-batch fixes (merged 2026-09-04 `7a7d950`, not yet playtested)
 
+Developer 2026-09-04: 204 CONFIRMED ("debug view position is fixed").
 204. **Debug widget below the minimap.** 3D, F3 on: the force widget sits
     below the minimap (the `debug_vectors` line's `offset=-16,212`), never
     over it, with your personal `.hud.cfg` too (a hint appears in the HUD tab
