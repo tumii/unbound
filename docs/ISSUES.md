@@ -621,15 +621,17 @@ follow-ups below remain.
   that shots really aim through the crosshair. Two `game_server_test` duel
   fixtures were retargeted from z = 1000 to 1500 mm to stay out of it. Fix:
   sweep agents up to the ground-crossing point before despawning.
-- **Fired projectiles no longer hit the crosshair** (developer playtest
-  2026-09-04, HIGH, verbatim: "the shift of the weapon spawn position altered
-  the aiming target! while the starting position may change, the target MUST
-  stay in the middle of the crosshair, this is a serious defect"). Since
-  models v2 the round starts at the per-suit muzzle offset but flies parallel
-  to the view direction, so it never passes through the point under the
-  crosshair. Fix: `spawnFiredProjectile`/`spawnThrownProjectile` aim from the
-  muzzle at `PlayerInputState::aim_target` (the crosshair's world point), not
-  along `aim_direction`. Coder live 2026-09-04.
+- **Fired projectiles no longer hit the crosshair — CLOSED 2026-09-04
+  (`031ab81`, HIGH)**: `spawnFiredProjectile`/`spawnThrownProjectile` launch
+  along `normalize(aim_target − spawn_position)` (muzzle/throw origin) with a
+  documented fallback to the capsule-centre `aim_direction` when the aim
+  point is behind the spawn or within `k_degenerate_aim_from_spawn_mm`
+  (5 mm, public in `projectile.hpp`); pellet spread rotates about the
+  corrected direction; pinned for every suit, hand/shoulder/throw, level and
+  downward aims. Leftover: the 5 mm "too close" sub-condition is unreachable
+  with today's mount offsets (the "behind" clause always fires first; tester
+  proved it by grid search) — a defensive backstop, note it in the constant's
+  Doxygen when next touched. PLAYTEST §AM 209.
 - **Tribes 2 terrain is faceted — flat surfaces and sheer straight corners**
   (developer playtest 2026-09-04: "the points in the heightmaps need to be
   taken as points to interpolate between"). The 256×256 samples at 8 m are

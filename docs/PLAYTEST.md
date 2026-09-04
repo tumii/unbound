@@ -863,3 +863,13 @@ default seeds).
     own stars, no photo; Raindance: uniform rainy grey. Rebake first.
 208. **Browser shots.** Play tab watch view: shot dots and blast rings in the
     projectile's colour.
+
+## AM. Crosshair aim (merged 2026-09-04 `031ab81`, HIGH fix, not yet playtested)
+
+209. **Shots hit the crosshair.** Every suit, first person: aim at a distinct
+    spot on a wall or the ground at 5 m, 20 m and 60 m with pistol, chaingun,
+    disc, mortar (lob aside) and a grenade throw: the round passes through
+    the crosshair point (mortar/grenade: the launch line does, gravity
+    aside). Heavy is the worst case (largest muzzle offset). Wrong: the
+    impact offset to the muzzle's side; a shot that veers when aiming very
+    close to your own body (fallback).
