@@ -1969,9 +1969,18 @@ int main(int argc, char** argv) {
                 }
                 return own_team;  // not yet known (e.g. just joined): assume our own team
             };
+            // Ages on the session's own steady_clock epoch (session.cpp's
+            // nowNs(), the convention `received_at_ns` is stamped in), never
+            // `now_ns` -- that one is relative to this loop's own start_time,
+            // a different clock that made age_s come out large-negative and
+            // left a line to fall off the ring instead of fading. Same
+            // convention the hit marker and match banner compare against.
+            std::int64_t const chat_now_ns =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
             auto const line_alpha = [&](unbound::ChatLineTag const& line) {
                 if (chat_input_open) return 1.0f;
-                double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
+                double const age_s = static_cast<double>(chat_now_ns - line.received_at_ns) / 1e9;
                 if (age_s <= unbound::render::k_chat_line_hold_s) return 1.0f;
                 double const fade = 1.0 - (age_s - unbound::render::k_chat_line_hold_s) /
                                               unbound::render::k_chat_line_fade_s;
