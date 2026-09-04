@@ -233,6 +233,10 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
     return curvature_pull - k_gravity * to_normal.z;  // dot(gravity, to_normal)
 }
 
+// physics/attach_grip.hpp's attachGripLoaded hand-reduces
+// gripNormalLoad(requiredAttachPull(velocity, n, n)) > 0 (n == attach_normal) to
+// `required_pull > -k_attach_grip_taper`, so it can stay physics:types-only -- a change to either
+// function's formula below must be re-derived there too.
 Acceleration gripNormalLoad(Acceleration required_pull) {
     if (required_pull >= 0.0 * (m / (s * s))) return k_attach_grip_preload + required_pull;
     double const taper_fraction = std::max(

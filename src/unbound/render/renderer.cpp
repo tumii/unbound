@@ -593,13 +593,34 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
+Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
+                                        Vec3d const& aim_world_point) {
+    Capsule const capsule = capsuleForSuitType(state.suit_type);
+    double const half_height_mm = 0.5 * capsule.heightMm().numerical_value_in(mm);
+    Vec3d const capsule_center{
+        static_cast<double>(state.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.position.z.numerical_value_in(mm)) + half_height_mm};
+    Vec3d const to_aim = aim_world_point - capsule_center;
+    Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
+    return Vec3<double>{dir.x, dir.y, dir.z};
+}
+
+Vec3<double> weaponAimDirFromVelocity(PlayerState const& state, Slice const& slice) {
+    Vec3d const horizontal_velocity{
+        static_cast<double>(state.velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(state.velocity.y.numerical_value_in(mm / s)), 0.0};
+    Vec3d const dir = dot(horizontal_velocity, horizontal_velocity) >= 1.0
+                          ? normalized(horizontal_velocity)
+                          : slice.direction;
+    return Vec3<double>{dir.x, dir.y, dir.z};
+}
+
 // Every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D counterpart of
-// entity_effects.cpp's addWeaponBoxes. `slice.direction` stands in for the aim (no mouselook in
-// this view; "the heading IS the slice direction" is the same fallback physics_world.cpp's
-// clamped mode itself uses), for the ego and every other agent alike.
+// entity_effects.cpp's addWeaponBoxes. `aim_dir` is the caller's choice (weaponAimDirFromWorldPoint
+// for the ego, weaponAimDirFromVelocity for everyone else -- see drawPlayer's doc comment).
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     PlayerState const& state) {
-    Vec3<double> const aim_dir{slice.direction.x, slice.direction.y, slice.direction.z};
+                     PlayerState const& state, Vec3<double> const& aim_dir) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -627,8 +648,8 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state, SDL_FColor const& color, char const* name,
-                SDL_FColor const& effect_color) {
+                PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
+                char const* name, SDL_FColor const& effect_color) {
     Capsule const capsule = capsuleForSuitType(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -656,7 +677,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
         drawBottomCapGlow(renderer, camera, s, base_z, radius_mm, effect_color);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
-    drawWeaponBoxes(renderer, camera, slice, state);
+    drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 

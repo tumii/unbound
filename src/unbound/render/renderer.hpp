@@ -81,14 +81,39 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 ///   curtain.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                          Slice const& slice);
+/// \brief The 2D backend's weapon-aim direction toward a world-space aim point, for the ego (whose
+///   mouse gives one every frame).
+/// \detail Mirrors physics/projectile.cpp's spawnProjectileFromWeapon fire-direction rule: the
+///   direction from `state`'s capsule center (position lifted by half the suit's height) to
+///   `aim_world_point`, normalized; falls back to `slice.direction` when that point is
+///   (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
+///   from. Feeds `physics/weapon_pose.hpp`'s `weaponBoxPoses`, so the held weapon box follows it,
+///   and so does the melee slot's idle pose while no swing is in progress -- a swing in progress
+///   draws from `meleeBladePose` instead (state alone, no `aim_dir`). Pure.
+[[nodiscard]] Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
+                                                      Vec3d const& aim_world_point);
+
+/// \brief The 2D backend's weapon-aim direction for an agent with no local mouse to read (a remote
+///   or bot), from its own horizontal velocity.
+/// \detail Normalizes `(state.velocity.x, state.velocity.y)`; falls back to `slice.direction` when
+///   the horizontal speed is under 1 mm/s (near stationary) rather than an arbitrary world axis,
+///   since the 2D view always has the slice's own line to fall back on. Matches the shape of the 3D
+///   backend's own velocity proxy (`aimDirFromVelocity`, renderer3d_impl.cpp) so a joined agent's
+///   held weapon reads the same way in either view. Pure.
+[[nodiscard]] Vec3<double> weaponAimDirFromVelocity(PlayerState const& state, Slice const& slice);
+
 /// \brief Draws `state`'s capsule on the slice.
+/// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
+///   requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
-///   (`PlayerState::skiing`).
+///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
+///   `weaponAimDirFromWorldPoint`/`weaponAimDirFromVelocity`); the melee-swing trail
+///   (`drawMeleeSwing`) does not use it, since `meleeBladePose` is a function of `state` alone.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                PlayerState const& state,
+                PlayerState const& state, Vec3<double> const& aim_dir,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
                 char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
