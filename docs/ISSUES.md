@@ -746,6 +746,22 @@ follow-ups below remain.
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
 - **Katabatic and Raindance skies replaced by flat/gradient generated skies** — CLOSED 2026-09-04 (`7a7d950`): `maps/tools/gen_sky.py` (stdlib, deterministic) writes 256×128 gradient equirects — Raindance rainy grey, Katabatic blue-black night (no sprinkle; the engine's stars draw over it); viewer-checked. PLAYTEST §AL 207.
+- **T:A maps are not smooth** (developer screenshot 2026-09-04: one side a
+  single enormous planar facet, the other a spiky per-cell wireframe). The
+  five `_ta` maps were baked from `.r16` without `--upsample` at a guessed
+  4 m cell; the noise may be source dither or our decode. Coder live
+  2026-09-04.
+- **Status bars: labels invisible, drawn behind the fill** (developer
+  2026-09-04: "the health bars have no visible text, numbers anymore (they
+  are faintly visible if the bars are empty) → same default sizes as the
+  weapon bars and the text above, numbers drawn in front of the bar").
+  `drawBarElement` + the default `panel`/`bar` lines. Coder live 2026-09-04.
+- **Weapon keys must sit left of the bar and include melee/grenade** (developer
+  2026-09-04: "Weapon keys shall not be part of the name text but rather LEFT
+  of the bar … melee and grenade keys are not drawn (they are not slots to
+  switch to, but still they can be activated)"). Key column left of the bar;
+  melee/arm labels from the direct-use `bind_melee`/`bind_throw`. Coder live
+  2026-09-04.
 - **Classic-maps-t1-ta leftovers** (reviewer 2026-09-04, `f891fed`): the converter's
   module docstring still lists only the `--mis/--ter` and `--heightmap-png`
   routes (C/D undocumented at the top); no test for a 257² heightmap whose
