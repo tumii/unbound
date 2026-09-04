@@ -535,6 +535,16 @@ int main(int argc, char** argv) {
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
     unbound::SnapshotBuffer<std::vector<unbound::PlayerTag>> roster_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::PlayerScore>> stats_buffer;
+    // Bot suit memory, client-local and scoreboard-only: a bot has no roster
+    // entry (PlayerTag), so its display name is derived from `suit_type` on
+    // its live `bots` row -- which disappears the moment the bot is pruned
+    // (killed and not yet respawned), leaving name_for's scoreboard lookup
+    // nothing to read and falling back to "agent <id>". Remembered here
+    // instead: every frame's live bots upsert this map (below), and the
+    // scoreboard falls back to it before "agent <id>". Never erased, so a
+    // bot keeps its bot_<suit> name for the rest of the session, the same
+    // way a human keeps theirs via the roster.
+    std::map<std::uint64_t, unbound::SuitType> bot_suit_memory;
     // Spawn markers (join-metadata, never sim state): the main thread announces
     // the local player's confirmed spawn here; the session thread broadcasts it
     // and republishes every OTHER player's spawn back for the map-select
@@ -1682,6 +1692,9 @@ int main(int argc, char** argv) {
         auto const explosions_shared = explosion_buffer.readShared();
         auto const roster_shared = roster_buffer.readShared();
         std::vector<unbound::PlayerState> const& bots = *bots_shared;
+        // Refreshed every frame from the live snapshot -- see bot_suit_memory's
+        // declaration for why this outlives a bot's death.
+        for (unbound::PlayerState const& b : bots) bot_suit_memory[b.agent_id] = b.suit_type;
         std::vector<unbound::ProjectileState> const& projectiles = *projectiles_shared;
         std::vector<unbound::Explosion> const& explosions = *explosions_shared;
         std::vector<unbound::PlayerTag> const& roster = *roster_shared;
@@ -2443,6 +2456,12 @@ int main(int argc, char** argv) {
                     return tag->name;
                 for (unbound::PlayerState const& b : bots) {
                     if (b.agent_id == id) return unbound::render::botName(b.suit_type);
+                }
+                // Not currently alive: a pruned dead bot has no row in `bots`
+                // this frame, so fall back to its remembered suit rather than
+                // the anonymous "agent <id>" -- see bot_suit_memory.
+                if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
+                    return unbound::render::botName(it->second);
                 }
                 return "agent " + std::to_string(id);
             };
