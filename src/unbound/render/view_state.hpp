@@ -105,6 +105,12 @@ struct HudState {
     ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element
     ///   types in drawHudLayout. Implies `gameplay_hud` (a strict subset of its gate).
     bool aim_hud = false;
+    /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`), drawn
+    ///   unconditionally by both backends' `drawFrame` otherwise. Defaults to true so the game's
+    ///   own always-on debug window is unaffected; `tools/scene_viewer` is the one caller that
+    ///   sets this false by default (true only under `--debug-panel`), since a scripted screenshot
+    ///   has no interactive dev watching it.
+    bool show_debug_panel = true;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

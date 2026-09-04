@@ -23,6 +23,12 @@ namespace unbound::tools {
 ///   own mouselook cameras, driven by the scripted `look` actions instead.
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
 
+/// \brief Where the scripted agent starts, vertically.
+/// \detail `k_ground` places it standing on the surface under the origin (world::
+///   `spawnSurfaceHeight`), so ground-gated effects and near-ground shots are live at `t = 0`;
+///   `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling from there.
+enum class SceneSpawn { k_ground, k_air };
+
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`move`/`thrust_z` kinds
 ///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash` -- ignores it: see
@@ -84,6 +90,10 @@ struct SceneScript {
     double distance_mm = 4000.0;
     int width = 1280;
     int height = 720;
+    SceneSpawn spawn = SceneSpawn::k_ground;
+    /// `--debug-panel`: shows the ImGui "Player Debug" window (off by default -- a scripted
+    /// screenshot has no interactive dev watching it).
+    bool debug_panel = false;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
