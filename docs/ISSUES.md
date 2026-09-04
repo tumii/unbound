@@ -611,6 +611,21 @@ follow-ups below remain.
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
 - **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
+- **Explosion drawn off-centre from where the disc was heading** (developer
+  playtest 2026-09-04 with screenshots: the disc flies at the crosshair into
+  a slope, the blast sphere sits ~40 px up-left of it). Same root as the
+  tunnelling entry below: the ground hit keeps the end-of-tick x/y and only
+  clamps z, so on a slope the impact point is not the swept path's true
+  crossing. Coder live 2026-09-04 (back-project to the crossing, sweep
+  agents up to it).
+- **Heightmap pack decode was wrong — the T2 maps are terraced** (developer
+  screenshots 2026-09-04: staircase hills, ~8 m risers, after upsampling).
+  Orchestrator inspected `Katabatic.png` row 128: G rises smoothly with
+  height and never wraps, R = B ≈ round(G·20/255); so `height = (R·256+G)/32`
+  injected an 8 m riser at every R step. The height is the 8-bit G channel;
+  absolute scale unknown (pack normalised) — seed `k ≈ 0.6567 m/unit` keeps
+  the previous range. Coder live 2026-09-04 (decode fix + regenerate ×2,
+  and the 4 m off-centre fix on the way).
 - **Fast projectiles can tunnel past an agent above a ground hit** (coder
   observation 2026-09-04, pre-existing): `stepProjectile`'s ground clamp only
   clips the end-of-tick `z` to `ground + radius` and does not back-project

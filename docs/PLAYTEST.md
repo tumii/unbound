@@ -776,6 +776,8 @@ file fails to load.
 
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
 first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
+Developer 2026-09-04 (2nd round): still terraced — the pack decode was wrong
+(ISSUES "Heightmap pack decode was wrong"), regeneration in flight.
 Developer 2026-09-04: skies and faceting fixed since (`7a7d950`, `2fc561f`,
 `af5cfd0` — generated skies, per-square diagonal, ×2 Catmull-Rom upsampling to
 4 m cells). Re-run 181–187; note the spawn/flag strips sit 4 m off-centre
@@ -868,6 +870,9 @@ default seeds).
 
 ## AM. Crosshair aim (merged 2026-09-04 `031ab81`, HIGH fix, not yet playtested)
 
+Developer 2026-09-04: "crosshair offset seems fixed" — 209 CONFIRMED for the
+trajectory; the off-centre explosion on slopes is ISSUES "Explosion drawn
+off-centre", fix in flight (re-check as 210 when it lands).
 209. **Shots hit the crosshair.** Every suit, first person: aim at a distinct
     spot on a wall or the ground at 5 m, 20 m and 60 m with pistol, chaingun,
     disc, mortar (lob aside) and a grenade throw: the round passes through
