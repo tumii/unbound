@@ -388,3 +388,70 @@ commands as above); `bazel build //maps:all`, `bazel test //...` and
 `scripts/dependency-graph.sh --check` stay green. See the coder's final
 report for the new per-map height ranges and `scene_viewer` commands to
 confirm the terraces are gone.
+
+## Status (2026-09-05, fourth coder run -- PLAN-classic-maps-t1-ta.md)
+
+All eleven maps now build from real or third-party source data instead of
+the superseded heightmap-only pack: `katabatic_t2`, `dangerous_crossing_t2`,
+`raindance_t2` regenerated from their real `.mis`/`.ter`, `riverdance_t2`
+(T2's own Raindance remake) added the same way; `raindance_t1`,
+`dangerous_crossing_t1` added from the T1 pack + the T2 port's `.mis`;
+`katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`, `arx_novena_ta`,
+`drydock_ta` added from the T:A `.r16` pack. `bazel build //maps:all`,
+`bazel test //...` (118 targets) and `scripts/dependency-graph.sh --check`
+are all green; `classic_maps_test.cc` is parameterised over all eleven names.
+
+**Provenance summary** (all gitignored under `maps/classic_import/`):
+
+| source | how obtained | verified against the plan's table |
+|---|---|---|
+| 4 T2 `.mis`/`.ter` | `curl` from `raw.githubusercontent.com/exogen/t2-mapper` (MIT-licensed viewer hosting the extracted freeware base game + Classic mod `.vl2` contents) | byte sizes match exactly |
+| 2 T1 `.png` | `curl` from `raw.githubusercontent.com/levizoesch/tribes.mapping` | 257x257 16-bit, wrap row/col verified |
+| T:A `outs.zip` | Mega, unreachable from the sandbox; the planner fetched and decrypted it, the developer placed a copy at `maps/classic_import/ta/outs.zip` (a byte-identical duplicate literally named `~` sits beside it in the shared checkout -- an artifact of however the file was placed there, not used) | `.r16` byte sizes match exactly (513x513 x4, 585x529 for KATA) |
+
+**Decision-rule outcomes** (PLAN-classic-maps-t1-ta.md "Decision rules the
+coder applies... when a conversion exits 2"):
+- Rule 1 (route A, retry `--ter-header-bytes`) **did not apply to any of the
+  four T2 maps**: `--ter-header-bytes` 0-40 was scanned and never found a
+  header length both flags of a mission agreed on, while the default
+  (1 byte) already decodes each `.ter`'s own u16 min/max to exactly the
+  plan's independently-measured table. The real cause (confirmed by
+  cross-checking Katabatic's own ground-level `svpad.dif`/`smisc3.dif`
+  interior positions, both within 1.5 m of the decoded terrain) is that a
+  real T2 flag sits atop an elevated base structure, 10-30 m above bare
+  terrain -- correct game data, not a decode bug. Each of the four T2 maps
+  used its own measured `--flag-tolerance-m` instead (20/35/30/25 m).
+- Rule 2 (route C, retry `--flip-rows`) **applied to both T1 maps**:
+  un-flipped self-checks failed with opposite-sign errors per flag (a
+  mirrored heightmap); `--flip-rows` fixed the orientation (Dangerous
+  Crossing's team-1 flag then lands within 2 m) and both maps ship with it.
+  Neither needed the stub-mission fallback.
+
+**T2 structure counts** (2 pedestals + classified base-block interiors;
+`classify_interior` skips rocks/spires/bridges): katabatic_t2 12 (2x`sbunk2`
+building, 2x`svpad` pad, 2x`smisc3` building, 2x`stowr6` tower, 2x`stowr4`
+tower -- exactly PLAN-classic-maps-t1-ta.md's Design-table prediction),
+riverdance_t2 9, dangerous_crossing_t2 8, raindance_t2 17. `raindance_t1`
+and `dangerous_crossing_t1` inherit their T2 port's own counts (17/8) since
+they share its `.mis`. All five T:A maps and neither has independent
+mission data, so each carries exactly 2 structures (the flag pedestals).
+
+**Bug fixed while generalising for non-square grids** (`crop_grid`, needed
+for `katabatic_ta`'s 585x529 `.r16`): the column clamp used the SOURCE ROW
+count instead of its own column count, so a rectangular (non-square) source
+grid's columns silently clamped short of the source's real width. Fixed to
+clamp each axis to its own extent.
+
+Checked-in asset bytes (`du -sh`, source dirs only, PNG + JSON, no
+`.fpsmap`s -- those are gitignored build products): katabatic_t2_source
+248K, dangerous_crossing_t2_source 240K, raindance_t2_source 168K,
+riverdance_t2_source 136K, raindance_t1_source 104K,
+dangerous_crossing_t1_source 128K, katabatic_ta_source 180K,
+raindance_ta_source 152K, dangerous_crossing_ta_source 156K,
+arx_novena_ta_source 160K, drydock_ta_source 156K -- 2.5M total for all
+eleven `*_source/` directories combined.
+
+Not done, not verifiable without the viewer or a human playtest (see the
+coder's final report for the exact `scene_viewer` commands): PLAYTEST steps
+1-7 (base-block placement/orientation, T1/T:A terrain orientation, relief
+scale, travel time, skies, 2D mode).
