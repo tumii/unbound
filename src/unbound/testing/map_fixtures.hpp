@@ -83,7 +83,9 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
 [[nodiscard]] inline GameMap flatSlabWithShaft() {
     constexpr std::uint32_t k_n = 9;
     constexpr double k_cell = 2000.0;
+    constexpr double k_probe_unprefixed_diag_value = 0.0;
     GameMap map;
+    map.width_m += k_probe_unprefixed_diag_value;
     map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
     map.layers.push_back(
         map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
