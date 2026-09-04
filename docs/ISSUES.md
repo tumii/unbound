@@ -746,11 +746,7 @@ follow-ups below remain.
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
 - **Katabatic and Raindance skies replaced by flat/gradient generated skies** — CLOSED 2026-09-04 (`7a7d950`): `maps/tools/gen_sky.py` (stdlib, deterministic) writes 256×128 gradient equirects — Raindance rainy grey, Katabatic blue-black night (no sprinkle; the engine's stars draw over it); viewer-checked. PLAYTEST §AL 207.
-- **T:A maps are not smooth** (developer screenshot 2026-09-04: one side a
-  single enormous planar facet, the other a spiky per-cell wireframe). The
-  five `_ta` maps were baked from `.r16` without `--upsample` at a guessed
-  4 m cell; the noise may be source dither or our decode. Coder live
-  2026-09-04.
+- **T:A maps are not smooth** — CLOSED 2026-09-04 (`aefdef9`): the `.r16` route had no `--upsample`; the five `_ta` sources are regenerated at ×2 (2 m cells). The raw data is smooth (run lengths 10–18 samples), so no extra smoothing; the giant flat facet is real source data — Katabatic's north edge is 82 % one value (a plateau/skirt inside the spawn strips), Drydock has flat edge bands. Merged on the coder's viewer-checked regeneration without a separate review (data + one test expectation). PLAYTEST §AO 217 note.
 - **Status bars: labels invisible, drawn behind the fill** (developer
   2026-09-04: "the health bars have no visible text, numbers anymore (they
   are faintly visible if the bars are empty) → same default sizes as the

@@ -912,8 +912,9 @@ first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`);
 `map_path = maps/<name>.fpsmap`. Viewer 2026-09-04: all eleven load and
 render with their skies; `katabatic_ta` needed its `.r16` axes swapped (done).
 
-Developer 2026-09-04: a T:A map is not smooth (planar facet + spiky cells) —
-ISSUES "T:A maps are not smooth", fix in flight; 217 waits for it.
+Developer 2026-09-04: a T:A map was not smooth — fixed `aefdef9` (×2 upsampling;
+viewer shows rolling hills). Katabatic's north-edge plateau and Drydock's flat
+edge bands are genuine source data: say in 217 whether they read as features.
 214. **T2 with real bases.** `katabatic_t2`, team 1: you spawn in the strip at
     your edge; the flag pedestal and a bunker/pad/tower cluster are visible at
     the base; remote towers on the mid hills. Ski base to base: smooth hills,
