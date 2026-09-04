@@ -55,7 +55,7 @@ struct FieldDescriptor {
     FieldSpec spec;
 };
 
-// One row per GameConfig field, in the order the config file groups them.
+/// \brief One row per `GameConfig` field, in the order the config file groups them.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
 /// \brief Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the
