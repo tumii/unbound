@@ -138,8 +138,6 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
-        "//src/unbound/world:game_mode",
-        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
