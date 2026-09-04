@@ -18,6 +18,7 @@
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/hud.hpp"
@@ -242,6 +243,18 @@ class Renderer3d final : public Renderer {
                                             s.spawn_preview_heading, 0.0, 0.0, m_third_distance,
                                             *m_map);
         }
+
+        // FOV: one glide, applied to every perspective camera this frame (the
+        // map-select camera stays orthographic and is never touched here).
+        double const fov_deg =
+            render::advanceFovTransition(&m_fov, s.fov_target_deg, s.fov_transition_ms, s.now_ns);
+        double const vertical_fov =
+            render::verticalFovRad(fov_deg, static_cast<double>(m_width) / m_height);
+        m_chase.vertical_fov = vertical_fov;
+        m_third.vertical_fov = vertical_fov;
+        m_first.vertical_fov = vertical_fov;
+        m_fly.vertical_fov = vertical_fov;
+        m_spawn_preview.vertical_fov = vertical_fov;
 
         bool const spawn_preview = s.spawn_preview;
         bool const map_select = !playing;
@@ -688,6 +701,7 @@ class Renderer3d final : public Renderer {
     Camera3D m_fly;
     Camera3D m_spawn_preview;
     Camera3D const m_map_camera;
+    render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
     double m_third_distance = render::k_third_distance_default_mm;
     Vec3d m_last_aim;
