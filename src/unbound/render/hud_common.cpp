@@ -342,3 +342,5 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor
 }
 
 }  // namespace unbound::render
+
+// clang-tidy k_k_ doubling repro probe (temporary, reverted after diagnosis).
