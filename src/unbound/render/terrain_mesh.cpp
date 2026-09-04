@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound::render3d {
@@ -52,6 +53,34 @@ void growBounds(TerrainVertex const& v, float* min_x, float* max_x, float* min_y
 
 std::uint32_t numChunks(std::uint32_t total_cells, std::uint32_t cells_per_chunk) {
     return (total_cells + cells_per_chunk - 1) / cells_per_chunk;
+}
+
+// Pushes the two triangles for one whole (unclipped) cell whose four corner
+// vertex indices are `idx` (bl, br, tr, tl order, matching corners[]'s own
+// convention throughout this file) and whose corner heights are `z_mm` in
+// the same order, splitting on the least-deviation diagonal
+// (world/terrain_square.hpp; docs/ISSUES.md "Tribes 2 terrain is faceted")
+// instead of a fixed bl-tr diagonal. Both diagonals keep the file's CCW-
+// from-+z winding convention.
+void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
+                               std::array<double, 4> const& z_mm,
+                               std::vector<std::uint32_t>* indices) {
+    bool const split45 = terrainSquareSplit45(z_mm[0], z_mm[1], z_mm[3], z_mm[2]);
+    if (split45) {
+        indices->push_back(idx[0]);
+        indices->push_back(idx[1]);
+        indices->push_back(idx[2]);
+        indices->push_back(idx[0]);
+        indices->push_back(idx[2]);
+        indices->push_back(idx[3]);
+    } else {
+        indices->push_back(idx[0]);
+        indices->push_back(idx[1]);
+        indices->push_back(idx[3]);
+        indices->push_back(idx[1]);
+        indices->push_back(idx[2]);
+        indices->push_back(idx[3]);
+    }
 }
 
 // --- Region surface clipping -------------------------------------------------
@@ -458,12 +487,12 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             growBounds(v, min_x, max_x, min_y, max_y);
             chunk->vertices.push_back(v);
         }
-        chunk->indices.push_back(base + 0);
-        chunk->indices.push_back(base + 1);
-        chunk->indices.push_back(base + 2);
-        chunk->indices.push_back(base + 0);
-        chunk->indices.push_back(base + 2);
-        chunk->indices.push_back(base + 3);
+        pushCellDiagonalTriangles({base + 0, base + 1, base + 2, base + 3},
+                                  {static_cast<double>(corners[0].position[2]),
+                                   static_cast<double>(corners[1].position[2]),
+                                   static_cast<double>(corners[2].position[2]),
+                                   static_cast<double>(corners[3].position[2])},
+                                  &chunk->indices);
     };
 
     if (straddling_count == 0) {
@@ -680,12 +709,13 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             }
                         }
                         if (!any_touch) {
-                            chunk.indices.push_back(i00);
-                            chunk.indices.push_back(i10);
-                            chunk.indices.push_back(i11);
-                            chunk.indices.push_back(i00);
-                            chunk.indices.push_back(i11);
-                            chunk.indices.push_back(i01);
+                            pushCellDiagonalTriangles(
+                                {i00, i10, i11, i01},
+                                {static_cast<double>(lattice[c00].position[2]),
+                                 static_cast<double>(lattice[c00 + 1].position[2]),
+                                 static_cast<double>(lattice[c00 + verts_x + 1].position[2]),
+                                 static_cast<double>(lattice[c00 + verts_x].position[2])},
+                                &chunk.indices);
                             continue;
                         }
 
