@@ -611,6 +611,16 @@ follow-ups below remain.
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
 - **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
+- **Fast projectiles can tunnel past an agent above a ground hit** (coder
+  observation 2026-09-04, pre-existing): `stepProjectile`'s ground clamp only
+  clips the end-of-tick `z` to `ground + radius` and does not back-project
+  x/y to the true crossing point, and `resolveProjectileCollisions` skips
+  the agent sweep once `should_despawn` is set by the ground hit — so a
+  chaingun round (~8.3 m per tick) fired steeply down from a raised muzzle can
+  pass an agent between spawn and the ground crossing. Easier to trigger now
+  that shots really aim through the crosshair. Two `game_server_test` duel
+  fixtures were retargeted from z = 1000 to 1500 mm to stay out of it. Fix:
+  sweep agents up to the ground-crossing point before despawning.
 - **Fired projectiles no longer hit the crosshair** (developer playtest
   2026-09-04, HIGH, verbatim: "the shift of the weapon spawn position altered
   the aiming target! while the starting position may change, the target MUST
