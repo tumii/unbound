@@ -49,15 +49,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
 
-// Below this distance from the spawn point -- or behind it, projected onto the capsule-center
-// aim direction -- the aim target is treated as degenerate relative to the ACTUAL spawn position
-// (a suit's muzzle/throw origin, offset from the capsule center): normalize(aim_target -
-// spawn_position) would either divide by a near-zero displacement or point backward through the
-// wielder, so spawnProjectileFromWeapon falls back to the capsule-center-relative aim_direction
-// instead. A few mm, well under any weapon's own muzzle offset, so it only ever triggers in
-// genuinely degenerate cases (e.g. a target coincident with the muzzle), never in ordinary play.
-constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
-
 // Direct-hit damage is proportional to the impact's kinetic energy
 // (½·m·v_rel²), calibrated so a chaingun round at its ~833 m/s muzzle speed
 // deals ~5: KE = ½·0.25kg·(833.33 m/s)² ≈ 86,806 J, and 86,806 · k ≈ 5. So a

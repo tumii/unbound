@@ -502,6 +502,18 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false);
 
+/// \brief Below this 3D distance (magnitude, not a per-axis measure) from the spawn point --
+///   `magnitude(aim_target - spawn_position)` -- ANDed with a non-positive forward component
+///   (`dot(aim_target - spawn_position, aim_direction) <= 0`, i.e. the aim point projects behind
+///   the muzzle along the capsule-center-relative direction) -- `spawnFiredProjectile`/
+///   `spawnThrownProjectile` treat `aim_target` as degenerate relative to the spawn position and
+///   fall back to `aim_direction` (the capsule-center-relative direction) for the launch
+///   direction instead of `normalize(aim_target - spawn_position)`. Either condition alone is
+///   sufficient (the two are ORed together, i.e. the fallback fires if TOO CLOSE OR BEHIND): a
+///   near-zero displacement would blow up `normalize`, and a backward-pointing one would fire
+///   back through the wielder.
+inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
+
 /// \brief Builds the ProjectileState a just-fired shot becomes.
 /// \detail `state` (the *post*-step PlayerState, already carrying the resolved `current_slot`/
 ///   `weapons` and this tick's timestamp/position/velocity) plus `input.aim_target` (the
@@ -518,8 +530,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 ///   spawn_position)` -- NOT `aim_direction` itself -- so the shot's trajectory actually passes
 ///   through the crosshair target despite leaving from the offset muzzle rather than the eye
 ///   line; it falls back to `aim_direction` only when `aim_target` is degenerate relative to the
-///   spawn position (behind the muzzle, or within a few mm of it). Launch velocity along that
-///   direction is added on top of the ego's own. Sets the returned state's damage_percent from
+///   spawn position -- see `k_degenerate_aim_from_spawn_mm`'s own doc comment for the exact
+///   epsilon and its measure. Launch velocity along that direction is added on top of the ego's
+///   own. Sets the returned state's damage_percent from
 ///   weaponSpec(currentWeapon(state)).damage_percent; for `pellet_index > 0`, rotates the
 ///   corrected launch direction by weapon_table.hpp's k_shotgun_pattern[pellet_index] (a
 ///   trig-free right/up mix) before deriving the launch velocity ONLY -- the spawn position
