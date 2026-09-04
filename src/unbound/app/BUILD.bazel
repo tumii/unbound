@@ -25,6 +25,7 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
+        "//src/unbound/server:spawn_select",
         "//src/unbound/sync",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
