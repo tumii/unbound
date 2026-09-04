@@ -63,6 +63,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "minimap_layout_test",
+    srcs = ["minimap_layout_test.cc"],
+    deps = [
+        ":hud_layout",
+        ":minimap_layout",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
 # ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
 # hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is
@@ -153,6 +165,8 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -59,6 +59,18 @@ cc_library(
 )
 
 cc_test(
+    name = "overview_terrain_test",
+    srcs = ["overview_terrain_test.cc"],
+    deps = [
+        ":overview_terrain",
+        ":world",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
     deps = [
@@ -123,6 +135,17 @@ cc_library(
     hdrs = ["team_palette.hpp"],
     visibility = ["//visibility:public"],
     deps = [":game_mode"],
+)
+
+cc_test(
+    name = "team_palette_test",
+    srcs = ["team_palette_test.cc"],
+    deps = [
+        ":game_mode",
+        ":team_palette",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

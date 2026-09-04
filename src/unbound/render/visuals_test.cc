@@ -2,6 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/team_palette.hpp"
+
 namespace unbound {
 namespace {
 
@@ -31,6 +37,29 @@ TEST(WeaponColorTest, EveryProjectileWeaponMatchesItsOwnProjectileColor) {
 TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
     EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_arm_throw),
                           colorForProjectileKind(ProjectileKind::k_grenade)));
+}
+
+// teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the
+// same team ids, with the same channels, opaque.
+TEST(TeamColorTest, MatchesTeamHueForEveryTeamIdAcrossTheRangeIncludingSpectator) {
+    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2},
+                                    std::uint8_t{3}, std::uint8_t{4}, k_spectator_team}) {
+        std::optional<TeamHue> const hue = teamHue(team);
+        std::optional<SDL_FColor> const color = teamColor(team);
+        ASSERT_EQ(hue.has_value(), color.has_value()) << "team " << static_cast<int>(team);
+        if (!hue) continue;
+        EXPECT_EQ(color->r, hue->r) << "team " << static_cast<int>(team);
+        EXPECT_EQ(color->g, hue->g) << "team " << static_cast<int>(team);
+        EXPECT_EQ(color->b, hue->b) << "team " << static_cast<int>(team);
+        EXPECT_EQ(color->a, 1.0f) << "team " << static_cast<int>(team);
+    }
+}
+
+TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
+    EXPECT_EQ(k_spawn_zone_unbound_color.r, k_no_team_hue.r);
+    EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
+    EXPECT_EQ(k_spawn_zone_unbound_color.b, k_no_team_hue.b);
+    EXPECT_EQ(k_spawn_zone_unbound_color.a, 1.0f);
 }
 
 }  // namespace
