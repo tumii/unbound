@@ -331,7 +331,7 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
     state.weapons = loadout.weapons;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.current_slot = defaultSpawnSlot(loadout.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
     state.grenade = loadout.grenade;
     state.grenades_ready = grenadeCountForSuit(loadout.suit);
