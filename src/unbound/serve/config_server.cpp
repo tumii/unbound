@@ -1243,14 +1243,14 @@ std::string overviewProjectileRgbJs() {
 // The served page: k_page with its `overviewProjectileRgb` marker filled in from the leaf above.
 // Computed once (the palette is compile-time data), not per-request.
 std::string const& pageHtml() {
-    static std::string const k_page = [] {
+    static std::string const k_page_html = [] {
         std::string text = k_page;
         std::string const marker = "/*__OVERVIEW_PROJECTILE_RGB__*/";
         std::size_t const pos = text.find(marker);
         if (pos != std::string::npos) text.replace(pos, marker.size(), overviewProjectileRgbJs());
         return text;
     }();
-    return k_page;
+    return k_page_html;
 }
 
 // `{"ok":true,"tick_ns":N,"map_w_mm":N,"map_d_mm":N,"agents":[...],"shots":[...],"blasts":[...]}`
