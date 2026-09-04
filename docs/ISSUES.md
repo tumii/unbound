@@ -692,7 +692,14 @@ follow-ups below remain.
   writable. (d) The developer's heightmap pack (256×256 RGB PNGs, height =
   R·256+G in 1/32 m, B mirrors R) needs a `--heightmap-png` input route plus
   hand-authored mission metadata (origin, spawn strips) since it has no
-  `.mis`; Pillow only on that route.
+  `.mis`; Pillow only on that route. **(c), (d) CLOSED 2026-09-04 (`93f84c7`)**:
+  the guard is relaxed (coder may write `maps/<name>_source/`) and the
+  `--heightmap-png` route landed. New: (e) the session's Edit/Write guard is
+  not hot-reloaded — a coder started before the `coder.md` change still had
+  the old deny pattern and wrote via Bash instead; start coders fresh after
+  a guard change. (f) inside Bazel's py_test sandbox Pillow is not on
+  `sys.path`, so the two Pillow cases in `ter_to_source_test.py` skip there
+  (`OK (skipped=2)`); they run under plain `python3 -m unittest`.
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add

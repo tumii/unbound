@@ -206,8 +206,18 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
   `z_zero_mm`/`z_step_mm` accept fractional JSON numbers (T2's 31.25 mm).
 - `maps/tools/ter_to_source.py` converts a Tribes 2 `.mis`/`.ter` pair to a
   map source (heights/32 m, `TerrainBlock.position`, spawn strips, PNG16);
-  12 unit tests; `maps/tools/README.md` has both fetch routes. The three
-  classic maps themselves are not in yet (PLAN-classic-maps, remaining path).
+  plus a `--heightmap-png` route for the community heightmap pack (256×256
+  RGB, height = R·256+G in 1/32 m; Pillow only there); `maps/tools/README.md`
+  has the fetch routes and provenance.
+- **Three classic maps** (`93f84c7`, PLAN-classic-maps done): `maps/katabatic_t2`,
+  `maps/dangerous_crossing_t2`, `maps/raindance_t2` (`<name>_source/` =
+  PNG16 + manifest + Poly Haven sky, CC0, ~1.2 MB total) bake with the four
+  existing maps; `rolling_hills` has a sky too. No `.mis` was available, so
+  the terrain origin (−1024, −1024, 0), team-1 edge and flag/spawn strips are
+  a documented heuristic (`stub_mission_from_heightmap`), unverified against
+  the real missions — PLAYTEST §AI. `world/classic_maps_test.cc` pins the
+  geometry contract. Viewer-checked 2026-09-04: all three render with their
+  skies.
 - `scene_viewer --map` also accepts a path to any `.fpsmap`.
 
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
