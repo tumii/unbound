@@ -138,5 +138,3 @@ TEST(ScoreboardLayoutTest, SinglePlayerTotalEqualsThatPlayersRow) {
 
 }  // namespace
 }  // namespace unbound::ui
-
-// clang-tidy k_k_ doubling repro probe (temporary, reverted after diagnosis).

@@ -18,8 +18,6 @@
 // set of widths), framing only each block's own row span.
 namespace unbound::ui {
 
-inline constexpr int probe_unprefixed_diag_global = 0;
-
 /// \brief A block row's role, in the fixed per-block order: the team name
 ///   (spanning the row -- omitted entirely for the single teamless block), a
 ///   category header, one row per player, then the derived total.
