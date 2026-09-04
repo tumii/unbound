@@ -434,6 +434,28 @@ struct ChassisProperties {
 ///   tick, across every body at once -- see resolveProjectileCollisions (also where a grenade's
 ///   proximity-to-ego detonation and the despawn-on-ego-contact decision for the other kinds live,
 ///   since only that function has the ego available).
+/// \detail A ground/ceiling hit (the terrain/layer face classifyVolumeContact reports, as opposed
+///   to a map-edge wall, a region boundary or a free-standing structure -- each of those already
+///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
+///   tick's end-of-tick z to `height +/- radius`: since the face's height varies with (x, y) on a
+///   slope, that alone would leave the tick's END x/y at the clamped z -- not where the sphere's
+///   surface actually first crossed the face along its path. `out.position` is instead the actual
+///   crossing point, found by bisecting the tick's segment (already resolved against every other
+///   this-tick clamp) to `k_ground_crossing_bisection_iterations` (20) bounded
+///   classifyVolumeContact calls -- halving the remaining segment each time, so the result is
+///   within segment_length / 2^20 of the true crossing (sub-micrometre even for the chaingun
+///   round's ~8.3 m/tick, the fastest kind) -- see findGroundCrossing (projectile.cpp, file-local).
+///   This is what lets resolveProjectileCollisions's own swept agent sweep, run against
+///   `prev_position` -> this corrected `position`, catch an agent standing between the tick's start
+///   and the true ground crossing instead of silently skipping past it (see ISSUES.md "Fast
+///   projectiles can tunnel past an agent above a ground hit"). A body already within
+///   `k_ground_epsilon_mm` of its bearing ground/ceiling at the START of this tick (a
+///   resting/sliding ball, re-clamped onto the same surface every tick) skips the bisection
+///   entirely and keeps the plain single-point z clamp instead: from a near-zero starting gap,
+///   gravity's one-tick nudge alone already reads as "penetrating" almost immediately, which would
+///   make the search report a crossing at essentially the tick's START rather than its end,
+///   freezing a sliding/rolling body's horizontal motion in place tick after tick instead of
+///   letting it advance.
 /// \detail For `kind == k_grenade`, `prev.chassis` (not `prev.kind`) picks the impact behaviour via
 ///   `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` follows the same
 ///   bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing chassis instead
@@ -450,8 +472,15 @@ struct ChassisProperties {
 ///   `chassisProperties(...).lifetime`; proximity/contact-triggered mine detonation is
 ///   `resolveProjectileCollisions`'s job (it alone has the agents). Mortar (`k_mortar`) is
 ///   unaffected -- its own bounce-window-then-despawn rule via `fuseProperties` is unchanged.
+/// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
+///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
+///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
+///   its own explicit session constraint rather than relying on this default anyway -- so the
+///   default only ever matters to a caller (a test) that omits the argument, and clamping it there
+///   would silently flatten any y-off-axis setup's `position`/`velocity` onto the x-slice via
+///   `projectOntoSlice`, undoing this function's own ground/ceiling crossing search along the way.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               MovementConstraint const& constraint = MovementConstraint{});
+                               MovementConstraint const& constraint = freeHeading());
 
 /// \brief Whether the projectile has outlived its kind's lifetime() -- the pure lifetime-based
 ///   backstop.
@@ -497,6 +526,17 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   hitpoints removed} for attribution stats. `friendly_fire` is the session rule
 ///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
 ///   deals no damage (see damageLands); the firer's team is read off `agents` by owner id.
+/// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
+///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
+///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
+///   crossing point for a ground/ceiling hit, see its own doc comment) -- only the proximity
+///   detonation soft-check above is skipped for it (moot once already despawning; it would only
+///   ever set the same flag again). Before this, any already-despawning projectile skipped the
+///   sweep entirely, so an agent standing between the tick's start and wherever the terrain/fuse
+///   contact stopped it took neither damage nor knockback and the later explosion's own position
+///   (world_step.cpp reads this function's own `position` output) was wherever the pre-fix
+///   end-of-tick clamp had left it, not the true crossing (ISSUES.md "Fast projectiles can tunnel
+///   past an agent above a ground hit").
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
