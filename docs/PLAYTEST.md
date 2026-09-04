@@ -888,3 +888,17 @@ off-centre", fix in flight (re-check as 210 when it lands).
     the ground, on the crosshair line, not displaced up-slope; a mortar shell
     lobbed onto a ridge likewise. Wrong: the sphere hanging off the impact
     point or inside the hill.
+
+## AN. Bot spawns, weapon-key labels, spawn weapon (merged 2026-09-04 `cfd4908`, not yet playtested)
+
+211. **Bots in their zones.** Host a `tdm` with bots on Katabatic or
+    rolling_hills: every bot appears inside its team's spawn strip, none on
+    top of another or on you after a respawn. Wrong: a bot off-zone or
+    overlapping.
+212. **Weapon-key labels.** HUD line `weapons keys=1`: each row is prefixed
+    with the actual bound key (`1`…`4` for the occupied non-melee slots in
+    order, E for melee if bound, nothing when unbound); rebind a slot key in
+    the menu — the label follows; `keys=0`: no numbers at all. Wrong: "1
+    Melee".
+213. **Spawn weapon.** Spawn as Heavy: the mortar is in hand; Medium: the
+    disc launcher (medium slot); Light: the disc (small). Wrong: the sidearm.
