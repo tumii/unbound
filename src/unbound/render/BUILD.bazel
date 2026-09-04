@@ -597,6 +597,7 @@ cc_library(
         ":hud_common",
         ":hud_overlay_tuning",
         ":hud_overlays_3d",
+        ":minimap_layout",
         ":skybox_renderer",
         ":spawn_zone_renderer",
         ":star_renderer",

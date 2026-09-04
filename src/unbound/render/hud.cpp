@@ -560,26 +560,16 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       OverviewAgent const& agent, float scale) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
-    ImVec2 const c(center.x, center.y);
     float const radius = render::overviewSuitRadiusPx(agent.suit, scale);
-    float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(agent.suit)];
-    int const grey = static_cast<int>(luma * 255.0f + 0.5f);
-    draw_list->AddCircleFilled(c, radius, IM_COL32(grey, grey, grey, 255));
-    TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
-    draw_list->AddCircle(
-        c, radius, colorU32FromSDL(SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f}, 1.0f), 0,
-        render::k_overview_team_ring_px * scale);
-    if (agent.is_viewer) {
-        draw_list->AddCircle(c, radius + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
-                             render::k_overview_viewer_ring_px * scale);
-        if (agent.heading_milli_x != 0 || agent.heading_milli_y != 0) {
-            float const dx = static_cast<float>(agent.heading_milli_x) / 1000.0f;
-            float const dy = static_cast<float>(agent.heading_milli_y) / 1000.0f;
-            float const len = render::k_overview_heading_tick_factor * radius;
-            draw_list->AddLine(c, ImVec2(c.x + dx * len, c.y + dy * len),
-                               IM_COL32(255, 255, 255, 255), 1.5f * scale);
-        }
+    float heading_dx = 0.0f;
+    float heading_dy = 0.0f;
+    if (agent.is_viewer && (agent.heading_milli_x != 0 || agent.heading_milli_y != 0)) {
+        float const len = render::k_overview_heading_tick_factor * radius;
+        heading_dx = static_cast<float>(agent.heading_milli_x) / 1000.0f * len;
+        heading_dy = static_cast<float>(agent.heading_milli_y) / 1000.0f * len;
     }
+    drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
+                            agent.team_id, agent.is_viewer, heading_dx, heading_dy);
 }
 
 void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
@@ -627,16 +617,14 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
             float const radius_px =
                 std::max(static_cast<float>(blast.radius_mm * view.pixels_per_mm),
                          render::k_overview_blast_min_radius_px * scale);
-            draw_list->AddCircle(ImVec2(p.x, p.y), radius_px,
-                                 colorU32FromSDL(colorForProjectileKind(blast.kind), alpha));
+            drawOverviewBlastSymbol(draw_list, ImVec2(p.x, p.y), radius_px, blast.kind, alpha);
         }
 
         for (OverviewShot const& shot : frame.shots) {
-            SDL_FColor const color = colorForProjectileKind(shot.kind);
             render::OverviewScreenPoint const p =
                 render::overviewToScreen(view, shot.x_mm, shot.y_mm);
-            draw_list->AddCircleFilled(ImVec2(p.x, p.y), render::k_overview_shot_radius_px * scale,
-                                       colorU32FromSDL(color, color.a));
+            drawOverviewShotSymbol(draw_list, ImVec2(p.x, p.y),
+                                   render::k_overview_shot_radius_px * scale, shot.kind);
         }
     }
 
@@ -677,6 +665,38 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType typ
 }
 
 }  // namespace
+
+void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
+                             SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
+                             float heading_dy) {
+    float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(suit)];
+    int const grey = static_cast<int>(luma * 255.0f + 0.5f);
+    draw_list->AddCircleFilled(center, radius_px, IM_COL32(grey, grey, grey, 255));
+    TeamHue const ring_hue = teamHue(team_id).value_or(k_no_team_hue);
+    draw_list->AddCircle(
+        center, radius_px,
+        colorU32FromSDL(SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f}, 1.0f), 0,
+        render::k_overview_team_ring_px * scale);
+    if (is_viewer) {
+        draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
+                             render::k_overview_viewer_ring_px * scale);
+        if (heading_dx != 0.0f || heading_dy != 0.0f) {
+            draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
+                               IM_COL32(255, 255, 255, 255), 1.5f * scale);
+        }
+    }
+}
+
+void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
+                            ProjectileKind kind) {
+    SDL_FColor const color = colorForProjectileKind(kind);
+    draw_list->AddCircleFilled(center, radius_px, colorU32FromSDL(color, color.a));
+}
+
+void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
+                             ProjectileKind kind, float alpha) {
+    draw_list->AddCircle(center, radius_px, colorU32FromSDL(colorForProjectileKind(kind), alpha));
+}
 
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
     if (hud_state.layout == nullptr) return;
