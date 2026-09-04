@@ -278,6 +278,7 @@ cc_test(
         "//maps:dangerous_crossing_t2_fpsmap",
         "//maps:katabatic_t2_fpsmap",
         "//maps:raindance_t2_fpsmap",
+        "//maps:riverdance_t2_fpsmap",
     ],
     deps = [
         ":world",
