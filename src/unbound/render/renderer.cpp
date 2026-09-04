@@ -16,6 +16,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
+#include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 
@@ -659,11 +660,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     double const base_z = static_cast<double>(state.position.z.numerical_value_in(mm));
 
     // Blue shield border: solid while a shield remains, blinking while it's
-    // regenerating (no-damage gate open and not yet full). Drawn as a slightly
-    // larger capsule behind the body so it reads as an outline ring.
-    bool const gate_open = !state.last_damage.has_value() ||
-                           (state.timestamp - *state.last_damage) >= k_shield_regen_delay;
-    bool const regenerating = gate_open && state.shield < k_shield_max_hitpoints;
+    // regenerating (render::shieldRegenerating). Drawn as a slightly larger
+    // capsule behind the body so it reads as an outline ring.
+    bool const regenerating = render::shieldRegenerating(state);
     bool const blink_on = (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
     bool const draw_border = regenerating ? blink_on : (state.shield > 0);
     if (draw_border) {
