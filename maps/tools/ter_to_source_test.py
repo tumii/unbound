@@ -41,6 +41,23 @@ class ReadTerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.read_ter(self._buffer({})[:100])
 
+    def test_header_bytes_shifts_the_decoded_origin_sample(self):
+        # header_bytes=0: (0, 0) reads what the default (header_bytes=1)
+        # layout stores at offset 0, i.e. the low byte of the file version
+        # plus the high byte of (0, 0)'s own value under the default header
+        # -- simplest to check directly against a purpose-built buffer whose
+        # header length varies.
+        for header_bytes in (0, 3):
+            buf = bytearray(header_bytes + 256 * 256 * 2)
+            struct.pack_into("<H", buf, header_bytes, 96)
+            heights = m.read_ter(bytes(buf), header_bytes=header_bytes)
+            self.assertEqual(heights[0][0], 96 / 32.0)
+
+    def test_header_bytes_too_short_raises(self):
+        buf = self._buffer({})[:100]
+        with self.assertRaises(ValueError):
+            m.read_ter(buf, header_bytes=3)
+
 
 class ReadHeightmapPngTest(unittest.TestCase):
 
@@ -223,6 +240,100 @@ class ParseMisTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.parse_mis(self._mission_text(square_size="4"))
 
+    def _real_mission_header(self):
+        return (
+            'new SimGroup(MissionGroup) {\n'
+            '    new TerrainBlock(Terrain) {\n'
+            '        position = "-1024 -1024 0";\n'
+            '        squareSize = "8";\n'
+            '        terrainFile = "~/data/terrains/foo.ter";\n'
+            '    };\n'
+            '    new MissionArea(MissionArea) {\n'
+            '        area = "-512 -512 1024 1024";\n'
+            '    };\n')
+
+    def test_team_from_enclosing_group_and_case_insensitive_datablock(self):
+        text = (
+            self._real_mission_header() +
+            '    new SimGroup(Team1) {\n'
+            '        new SimGroup(MainBase1) {\n'
+            '            new SimGroup(MainBase1Misc) {\n'
+            '                new Item() {\n'
+            '                    dataBlock = "FLAG";\n'
+            '                    position = "-800 0 12.5";\n'
+            '                };\n'
+            '            };\n'
+            '        };\n'
+            '    };\n'
+            '    new SimGroup(team2) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            position = "800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        mission = m.parse_mis(text)
+        self.assertEqual(sorted(mission.flags), [(1, -800.0, 0.0, 12.5), (2, 800.0, 0.0, 12.5)])
+
+    def test_flag_outside_any_team_group_without_team_field_is_ignored(self):
+        text = (
+            self._real_mission_header() +
+            '    new Item() {\n'
+            '        dataBlock = "Flag";\n'
+            '        position = "0 0 12.5";\n'
+            '    };\n'
+            '    new SimGroup(Team1) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            position = "-800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        with self.assertRaises(ValueError):
+            m.parse_mis(text)
+
+    def test_explicit_team_field_wins_over_enclosing_group(self):
+        text = (
+            self._real_mission_header() +
+            '    new SimGroup(Team1) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            team = "2";\n'
+            '            position = "-800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '    new SimGroup(Team2) {\n'
+            '        new Item() {\n'
+            '            dataBlock = "Flag";\n'
+            '            team = "1";\n'
+            '            position = "800 0 12.5";\n'
+            '        };\n'
+            '    };\n'
+            '};\n')
+        mission = m.parse_mis(text)
+        self.assertEqual(sorted(mission.flags), [(1, 800.0, 0.0, 12.5), (2, -800.0, 0.0, 12.5)])
+
+
+class ClassifyInteriorTest(unittest.TestCase):
+
+    def test_classifications(self):
+        self.assertEqual(m.classify_interior("sbunk2.dif"), "building")
+        self.assertEqual(m.classify_interior("~/data/interiors/stowr6.dif"), "tower")
+        self.assertEqual(m.classify_interior("svpad.dif"), "pad")
+        self.assertIsNone(m.classify_interior("srock8.dif"))
+        self.assertIsNone(m.classify_interior("sspir4.dif"))
+        self.assertIsNone(m.classify_interior("dbrdg3a.dif"))
+        self.assertIsNone(m.classify_interior("dmisc_nefrdbridge1.dif"))
+        self.assertIsNone(m.classify_interior("ROCKTOWER.DIF"))
+
+    def test_interior_half_mm(self):
+        self.assertEqual(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
+        self.assertIsNot(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
+        self.assertEqual(m.interior_half_mm("pad"), m.PAD_HALF_MM)
+        self.assertEqual(m.interior_half_mm("building"), m.INTERIOR_HALF_MM)
+        with self.assertRaises(KeyError):
+            m.interior_half_mm("rock")
+
 
 class UpsampleGridTest(unittest.TestCase):
 
@@ -350,6 +461,7 @@ class BuildManifestTest(unittest.TestCase):
         mission.interiors = [
             (-190.0, 0.0, 10.0, 90.0, "near.dif"),
             (5000.0, 5000.0, 0.0, 0.0, "far.dif"),
+            (10.0, 10.0, 0.0, 0.0, "arock1.dif"),
         ]
         heights = [[10.0 for _c in range(256)] for _r in range(256)]
         grid, origin = m.crop_grid(heights, mission)
@@ -362,8 +474,9 @@ class BuildManifestTest(unittest.TestCase):
         self.assertEqual(manifest["layers"][0]["z_zero_mm"], 0.0)
         self.assertEqual(len(manifest["objectives"]), 2)
         self.assertEqual({o["team"] for o in manifest["objectives"]}, {1, 2})
-        # 2 pedestals + 1 interior within 100 m of a flag (the second, far.dif, is not)
-        self.assertEqual(len(manifest["structures"]), 3)
+        # 2 pedestals + 2 buildings (near.dif and far.dif -- no radius filter
+        # any more); arock1.dif classifies to None and is skipped.
+        self.assertEqual(len(manifest["structures"]), 4)
         self.assertEqual({z["team"] for z in manifest["spawn_zones"]}, {1, 2})
         self.assertEqual(manifest["skybox"], {
             "equirect": "skybox/snowy_park_01.jpg",
@@ -385,6 +498,24 @@ class BuildManifestTest(unittest.TestCase):
         self.assertEqual(manifest["cell_size_mm"], 4000)
         flag1 = next(o for o in manifest["objectives"] if o["team"] == 1)
         self.assertEqual(flag1["position_mm"][2], 11000.0)
+
+    def test_distant_tower_becomes_a_box_a_distant_rock_does_not(self):
+        mission = FakeMission((-256.0, -256.0, 512.0, 512.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        mission.flags = [(1, -200.0, 0.0, 10.0), (2, 200.0, 0.0, 10.0)]
+        mission.interiors = [
+            (500.0, 500.0, 0.0, 0.0, "stowr6.dif"),
+            (-500.0, -500.0, 0.0, 0.0, "srock8.dif"),
+        ]
+        heights = [[10.0 for _c in range(256)] for _r in range(256)]
+        grid, origin = m.crop_grid(heights, mission)
+        manifest = m.build_manifest("katabatic_t2", mission, grid, origin,
+                                    "skybox/snowy_park_01.jpg")
+        # 2 pedestals + the tower; the rock is skipped.
+        self.assertEqual(len(manifest["structures"]), 3)
+        towers = [s for s in manifest["structures"] if s["half_mm"] == m.TOWER_HALF_MM]
+        self.assertEqual(len(towers), 1)
+        self.assertEqual(towers[0]["center_mm"][2], m.TOWER_HALF_MM[2])
+        self.assertTrue(towers[0]["ground_relative"])
 
     def test_manifest_is_json_serializable(self):
         # The checked-in C++ fixture (src/unbound/world/testdata/

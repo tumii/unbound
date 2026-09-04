@@ -40,7 +40,6 @@ from dataclasses import dataclass, field
 TER_HEADER_BYTES = 1
 TER_GRID_SIZE = 256
 TER_HEIGHT_BYTES = TER_GRID_SIZE * TER_GRID_SIZE * 2
-TER_MIN_BYTES = TER_HEADER_BYTES + TER_HEIGHT_BYTES
 TER_HEIGHT_UNITS_PER_METER = 32.0
 
 CELL_M = 8.0
@@ -51,9 +50,12 @@ Z_ZERO_MM = 0.0
 
 PEDESTAL_HALF_MM = [4000.0, 4000.0, 500.0]
 PEDESTAL_Z_OFFSET_MM = 500.0
+# Base-block half-extents (docs/plans/PLAN-classic-maps-t1-ta.md's Design,
+# "just blocks for orientation"): a generic building, a tall thin tower and a
+# flat landing pad, keyed by classify_interior's own three non-None kinds.
 INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
-INTERIOR_Z_OFFSET_MM = 5000.0
-INTERIOR_RADIUS_M = 100.0
+TOWER_HALF_MM = [5000.0, 5000.0, 12000.0]
+PAD_HALF_MM = [10000.0, 10000.0, 1500.0]
 FLAG_Z_OFFSET_MM = 1000.0
 SPAWN_STRIP_FRACTION = 0.10
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
@@ -95,20 +97,21 @@ class ConverterError(ValueError):
 # --- .ter -------------------------------------------------------------------
 
 
-def read_ter(data):
+def read_ter(data, header_bytes=TER_HEADER_BYTES):
     """Decodes a Tribes 2 .ter heightfield.
 
-    \\pre `data` is the raw file bytes.
-    \\detail Byte 0 is the file version (ignored); bytes 1..131072 are 256x256
+    \\pre `data` is the raw file bytes; `header_bytes >= 0`.
+    \\detail Bytes `header_bytes .. header_bytes + 131072` are 256x256
     little-endian u16 samples, row-major, height in metres = value / 32.
     Returns a 256-row list of 256-float lists, `heights[row][col]`.
-    \\throws ValueError if `data` is shorter than 131073 bytes.
+    \\throws ValueError if `data` is shorter than `header_bytes + 131072`.
     """
-    if len(data) < TER_MIN_BYTES:
+    min_bytes = header_bytes + TER_HEIGHT_BYTES
+    if len(data) < min_bytes:
         raise ValueError(
-            "ter file too short: {} bytes, need >= {}".format(len(data), TER_MIN_BYTES))
+            "ter file too short: {} bytes, need >= {}".format(len(data), min_bytes))
     heights = [[0.0] * TER_GRID_SIZE for _ in range(TER_GRID_SIZE)]
-    offset = TER_HEADER_BYTES
+    offset = header_bytes
     for row in range(TER_GRID_SIZE):
         for col in range(TER_GRID_SIZE):
             value = struct.unpack_from("<H", data, offset)[0]
@@ -267,12 +270,20 @@ def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
 
 _BLOCK_OPEN_RE = re.compile(r"new\s+(\w+)\s*\(([^)]*)\)\s*\{")
 _FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
+_TEAM_GROUP_RE = re.compile(r"^team([12])$", re.IGNORECASE)
 
 
 def _iter_blocks(text):
-    """Yields (class_name, object_name, body) for every `new Class(name) { ... }`
-    block in `text`, at any nesting depth, tracking brace depth from the
-    block's own opening brace to find its matching close."""
+    """Yields (class_name, object_name, start, end, body) for every
+    `new Class(name) { ... }` block in `text`, at any nesting depth, tracking
+    brace depth from the block's own opening brace to find its matching
+    close.
+
+    \\detail `start`/`end` are the block's own character offsets in `text`
+    (`start` at "new", `end` just past the matching closing "}"), so a
+    caller can recover nesting (an ancestor's span contains a descendant's)
+    without building an explicit tree.
+    """
     for m in _BLOCK_OPEN_RE.finditer(text):
         class_name = m.group(1)
         object_name = m.group(2).strip()
@@ -287,11 +298,39 @@ def _iter_blocks(text):
                 depth -= 1
             i += 1
         body = text[m.end():i - 1]
-        yield class_name, object_name, body
+        yield class_name, object_name, m.start(), i, body
 
 
 def _fields_of(body):
     return dict(_FIELD_RE.findall(body))
+
+
+def _enclosing_team(blocks, start, end):
+    """Finds the team a nested block belongs to by its enclosing SimGroups.
+
+    \\pre `blocks` is the full `list(_iter_blocks(text))` of the same
+    mission; `start`/`end` are one block's own span within it (as yielded by
+    `_iter_blocks`).
+    \\detail Among every `SimGroup` block whose span contains `[start, end)`,
+    picks the one with the smallest span (the innermost) whose object name
+    matches `^team([12])$` case-insensitively (`SimGroup(Team1)`,
+    `SimGroup(team2)`); a `SimGroup` ancestor that does not match this
+    pattern (e.g. a base's own sub-group) is skipped in favour of a matching
+    one further out. Returns `1` or `2`, or `None` if no enclosing `SimGroup`
+    matches.
+    """
+    candidates = []
+    for class_name, object_name, bstart, bend, _body in blocks:
+        if class_name != "SimGroup":
+            continue
+        if bstart <= start and bend >= end:
+            m = _TEAM_GROUP_RE.match(object_name)
+            if m:
+                candidates.append((bend - bstart, int(m.group(1))))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda c: c[0])
+    return candidates[0][1]
 
 
 @dataclass
@@ -306,29 +345,27 @@ class Mission:
 def parse_mis(text):
     """Parses a Tribes 2 .mis TorqueScript mission file.
 
-    \\detail Scans for `new <Class>(<name>) { key = "value"; ... }` blocks at
-    any nesting depth (brace-depth tracked from each block's own opener).
-    `TerrainBlock.position` ("x y z", the block's SW corner) and
-    `squareSize` set `terrain_origin_m`/`square_size_m`; `MissionArea.area`
-    ("x y w h") sets `area_m`; an `Item` block with `dataBlock` "FlagStand"
-    (or, failing that, "Flag") carrying `team` ("1"/"2") and `position`
-    becomes a `flags` entry; an `InteriorInstance` block's `position`,
-    `rotation` ("ax ay az deg") and `interiorFile` becomes an `interiors`
-    entry, with `yaw_deg` taken from `deg` when the rotation axis is exactly
-    (0, 0, 1) (negated for (0, 0, -1)) and 0 otherwise.
-    \\throws ValueError if `MissionArea` is missing, if `TerrainBlock` (with
-    `position`/`squareSize`) is missing, if `squareSize` is not 8, or if the
-    mission does not have exactly one `FlagStand`/`Flag` for team 1 and one
-    for team 2.
+    \\detail As before for TerrainBlock/MissionArea/InteriorInstance. A flag
+    is an `Item` whose `dataBlock` lower-cases to "flag" or "flagstand"; its
+    team is the item's own `team` field when present, else the innermost
+    enclosing `SimGroup` whose object name matches `^team([12])$` ignoring
+    case (`SimGroup(Team1)`, `SimGroup(team2)`); an item with neither is
+    ignored. Nested groups are tracked by brace depth, so a flag inside
+    `Team1 > MainBase1 > MainBase1Misc` is team 1. Item object names are
+    irrelevant (`new Item()` is fine).
+    \\throws ValueError (ConverterError) if MissionArea or TerrainBlock is
+    missing, squareSize != 8, or the flags are not exactly one per team 1 and
+    2.
     """
+    blocks = list(_iter_blocks(text))
+
     terrain_origin_m = None
     square_size_m = None
     area_m = None
-    flagstand_flags = []
-    fallback_flags = []
+    flags = []
     interiors = []
 
-    for class_name, _object_name, body in _iter_blocks(text):
+    for class_name, _object_name, start, end, body in blocks:
         fields = _fields_of(body)
         if class_name == "TerrainBlock":
             position = fields.get("position")
@@ -342,14 +379,20 @@ def parse_mis(text):
             if area is not None:
                 area_m = tuple(float(v) for v in area.split())
         elif class_name == "Item":
-            data_block = fields.get("dataBlock")
-            if data_block in ("FlagStand", "Flag"):
-                team = fields.get("team")
+            data_block = fields.get("dataBlock", "")
+            if data_block.lower() in ("flag", "flagstand"):
                 position = fields.get("position")
-                if team is not None and position is not None:
-                    x, y, z = (float(v) for v in position.split())
-                    entry = (int(float(team)), x, y, z)
-                    (flagstand_flags if data_block == "FlagStand" else fallback_flags).append(entry)
+                if position is None:
+                    continue
+                team_field = fields.get("team")
+                if team_field is not None:
+                    team = int(float(team_field))
+                else:
+                    team = _enclosing_team(blocks, start, end)
+                if team is None:
+                    continue
+                x, y, z = (float(v) for v in position.split())
+                flags.append((team, x, y, z))
         elif class_name == "InteriorInstance":
             position = fields.get("position")
             rotation = fields.get("rotation")
@@ -372,7 +415,6 @@ def parse_mis(text):
     if square_size_m != 8.0:
         raise ConverterError(
             "TerrainBlock.squareSize is {}, expected 8".format(square_size_m))
-    flags = flagstand_flags if flagstand_flags else fallback_flags
     teams = sorted(f[0] for f in flags)
     if len(flags) != 2 or teams != [1, 2]:
         raise ConverterError(
@@ -597,6 +639,39 @@ def spawn_strips(area, flags):
 # --- Manifest ------------------------------------------------------------------
 
 
+def classify_interior(interior_file):
+    """Maps an InteriorInstance's file name to a block class.
+
+    \\detail Lower-cased basename (path and extension stripped): containing
+    "rock" or "spir" -> None; "brdg" or "bridge" -> None; "towr" or "tower"
+    -> "tower"; "vpad" -> "pad"; anything else -> "building". Checked in that
+    order (a "rocktower" is None).
+    """
+    stem = os.path.splitext(os.path.basename(interior_file))[0].lower()
+    if "rock" in stem or "spir" in stem:
+        return None
+    if "brdg" in stem or "bridge" in stem:
+        return None
+    if "towr" in stem or "tower" in stem:
+        return "tower"
+    if "vpad" in stem:
+        return "pad"
+    return "building"
+
+
+def interior_half_mm(kind):
+    """`"tower"` -> TOWER_HALF_MM, `"pad"` -> PAD_HALF_MM, `"building"` ->
+    INTERIOR_HALF_MM; copies, never the module list. \\throws KeyError
+    otherwise."""
+    if kind == "tower":
+        return list(TOWER_HALF_MM)
+    if kind == "pad":
+        return list(PAD_HALF_MM)
+    if kind == "building":
+        return list(INTERIOR_HALF_MM)
+    raise KeyError(kind)
+
+
 def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     """Builds the JSON-ready manifest dict for a converted map.
 
@@ -607,17 +682,20 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     written verbatim as `skybox.equirect`. One `flag_stand` objective and one
     ground-relative pedestal box (PEDESTAL_HALF_MM) per team, positioned at
     the flag's (grid-local) x/y and, for the objective, terrain height (from
-    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box (INTERIOR_HALF_MM,
-    yawed per `mission.interiors`'s resolved `yaw_deg`) per interior within
-    INTERIOR_RADIUS_M of either flag; the two spawn_strips zones, computed
-    over the grid's own vertex-to-vertex extent (`(cols - 1) * cell_m` by
-    `(rows - 1) * cell_m` -- matching map_compile_lib's `width_m`/`depth_m`,
-    an (N - 1)-cells-per-N-samples heightfield, not an N-cells one) so every
-    zone vertex stays inside the baked map; `mirror` "none"; a single
-    heightmap layer named `"<name>_layer0.png"` decoded at `z_zero_mm 0`,
-    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step); `cell_size_mm`
-    `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm` is a JSON
-    integer millimetre pitch).
+    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box per interior
+    anywhere on the map whose `classify_interior` is not None (rocks,
+    spires and bridges are skipped; no radius filter), `half_mm` from
+    `interior_half_mm`, `center_mm` z the half-extent's own z (so the box
+    sits on the ground when `ground_relative`), yawed per
+    `mission.interiors`'s resolved `yaw_deg`; the two spawn_strips zones,
+    computed over the grid's own vertex-to-vertex extent (`(cols - 1) *
+    cell_m` by `(rows - 1) * cell_m` -- matching map_compile_lib's
+    `width_m`/`depth_m`, an (N - 1)-cells-per-N-samples heightfield, not an
+    N-cells one) so every zone vertex stays inside the baked map; `mirror`
+    "none"; a single heightmap layer named `"<name>_layer0.png"` decoded at
+    `z_zero_mm 0`, `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step);
+    `cell_size_mm` `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm`
+    is a JSON integer millimetre pitch).
     """
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
@@ -643,15 +721,16 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
             "ground_relative": True,
         })
 
-    flag_xy = [(x, y) for _team, x, y, _z in mission.flags]
-    for ix, iy, _iz, yaw_deg, _ifile in mission.interiors:
-        if not any(math.hypot(ix - fx, iy - fy) <= INTERIOR_RADIUS_M for fx, fy in flag_xy):
+    for ix, iy, _iz, yaw_deg, ifile in mission.interiors:
+        kind = classify_interior(ifile)
+        if kind is None:
             continue
+        half_mm = interior_half_mm(kind)
         lx_mm, ly_mm = local_mm(ix, iy)
         structure = {
             "kind": "box",
-            "center_mm": [lx_mm, ly_mm, INTERIOR_Z_OFFSET_MM],
-            "half_mm": list(INTERIOR_HALF_MM),
+            "center_mm": [lx_mm, ly_mm, half_mm[2]],
+            "half_mm": half_mm,
             "ground_relative": True,
         }
         if yaw_deg != 0.0:
@@ -720,14 +799,15 @@ def write_png16(path, grid):
 # --- CLI -----------------------------------------------------------------------
 
 
-def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M):
+def _self_check_flags(mission, grid, origin_m, cell_m=CELL_M,
+                       tolerance_m=FLAG_SELF_CHECK_TOLERANCE_M):
     for team, fx, fy, fz in mission.flags:
         ground_m = sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m)
-        if abs(ground_m - fz) > FLAG_SELF_CHECK_TOLERANCE_M:
+        if abs(ground_m - fz) > tolerance_m:
             print(
                 "ter_to_source: self-check failed for team {} flag: terrain height {:.2f} m, "
                 "flag z {:.2f} m (mission position), more than {} m apart".format(
-                    team, ground_m, fz, FLAG_SELF_CHECK_TOLERANCE_M),
+                    team, ground_m, fz, tolerance_m),
                 file=sys.stderr)
             return False
     return True
@@ -751,6 +831,15 @@ def main(argv=None):
                              "behaviour): the source 256x256 grid at 8 m is resampled by Catmull-Rom "
                              "to (256 - 1) * factor + 1 samples at 8 / factor m before cropping -- "
                              "see upsample_grid's docstring")
+    parser.add_argument("--ter-header-bytes", dest="ter_header_bytes", type=int,
+                        default=TER_HEADER_BYTES,
+                        help="byte offset of the .ter's height samples (route A only, default {}) "
+                             "-- see read_ter's docstring".format(TER_HEADER_BYTES))
+    parser.add_argument("--flag-tolerance-m", dest="flag_tolerance_m", type=float,
+                        default=FLAG_SELF_CHECK_TOLERANCE_M,
+                        help="max metres between a flag's authored z and the cropped terrain's own "
+                             "height under it before the self-check fails (default {})".format(
+                                 FLAG_SELF_CHECK_TOLERANCE_M))
     args = parser.parse_args(argv)
 
     have_mis_ter = args.mis is not None and args.ter is not None
@@ -779,7 +868,7 @@ def main(argv=None):
             with open(args.ter, "rb") as f:
                 ter_data = f.read()
             mission = parse_mis(mis_text)
-            heights = read_ter(ter_data)
+            heights = read_ter(ter_data, header_bytes=args.ter_header_bytes)
     except ValueError as e:
         print("ter_to_source: {}".format(e), file=sys.stderr)
         return 2
@@ -803,7 +892,8 @@ def main(argv=None):
         mission.flags = [
             (team, fx, fy, sample_grid_height_m(grid, origin_m, fx, fy, cell_m=cell_m))
             for team, fx, fy, _fz in mission.flags]
-    if not _self_check_flags(mission, grid, origin_m, cell_m=cell_m):
+    if not _self_check_flags(mission, grid, origin_m, cell_m=cell_m,
+                             tolerance_m=args.flag_tolerance_m):
         return 2
 
     manifest = build_manifest(args.name, mission, grid, origin_m, args.skybox, cell_m=cell_m)
