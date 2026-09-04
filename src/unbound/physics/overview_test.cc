@@ -45,11 +45,13 @@ ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
     return p;
 }
 
-Explosion makeBlast(std::int64_t x_mm, std::int64_t y_mm, double radius_mm, TickPoint spawn) {
+Explosion makeBlast(std::int64_t x_mm, std::int64_t y_mm, double radius_mm, TickPoint spawn,
+                    ProjectileKind kind = ProjectileKind::k_test_ball) {
     Explosion e;
     e.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
     e.radius_mm = radius_mm * mm;
     e.spawn_timestamp = spawn;
+    e.source_projectile_kind = kind;
     return e;
 }
 
@@ -199,6 +201,18 @@ TEST(BuildOverviewFrameTest, BlastCopiesPositionAndRoundsRadius) {
     EXPECT_EQ(frame.blasts[0].y_mm, -200);
     EXPECT_EQ(frame.blasts[0].radius_mm, 1234);
     EXPECT_EQ(frame.blasts[1].radius_mm, 1235);
+}
+
+TEST(BuildOverviewFrameTest, BlastCopiesItsExplodingProjectilesOwnKind) {
+    GameMap const map = makeFlatMap();
+    TickPoint const now = tickFromNanos(1'000'000'000);
+    std::vector<Explosion> const blasts = {makeBlast(0, 0, 10.0, now, ProjectileKind::k_mortar)};
+    OverviewSource source;
+    source.now = now;
+    source.explosions = blasts;
+    OverviewFrame const frame = buildOverviewFrame(source, map);
+    ASSERT_EQ(frame.blasts.size(), 1u);
+    EXPECT_EQ(frame.blasts[0].kind, ProjectileKind::k_mortar);
 }
 
 TEST(BuildOverviewFrameTest, BlastAgeIsNowMinusSpawnAndMayBeNegative) {

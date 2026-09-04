@@ -572,12 +572,13 @@ OverviewShot makeOverviewShot(std::int32_t x_mm, ProjectileKind kind) {
     s.kind = kind;
     return s;
 }
-OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns) {
+OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns, ProjectileKind kind) {
     OverviewBlast b;
     b.x_mm = x_mm;
     b.y_mm = 30;
     b.radius_mm = 1500;
     b.age_ns = age_ns;
+    b.kind = kind;
     return b;
 }
 
@@ -608,7 +609,8 @@ TEST(MessagesTest, OverviewRoundTripsAgentsShotsAndBlastsWithIsViewerAndNegative
     frame.shots = {makeOverviewShot(10, ProjectileKind::k_chaingun_round),
                    makeOverviewShot(20, ProjectileKind::k_mortar),
                    makeOverviewShot(30, ProjectileKind::k_disc)};
-    frame.blasts = {makeOverviewBlast(40, -250'000'000)};  // negative age preserved
+    // Negative age preserved; a non-default kind proves OverviewBlast::kind round-trips too.
+    frame.blasts = {makeOverviewBlast(40, -250'000'000, ProjectileKind::k_mortar)};
 
     std::vector<std::byte> const dg = encodeOverview(frame);
     EXPECT_EQ(messageType(dg), MessageType::k_overview);
@@ -627,7 +629,7 @@ TEST(MessagesTest, OverviewRoundTripsAtEveryCap) {
         frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap); ++i) {
-        frame.blasts.push_back(makeOverviewBlast(i, i));
+        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_grenade));
     }
     EXPECT_EQ(decodeOverview(encodeOverview(frame)), frame);
 }
@@ -644,7 +646,7 @@ TEST(MessagesTest, OverviewEncodeTruncatesOverCapKeepingTheFirstEntries) {
         frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap) + 3; ++i) {
-        frame.blasts.push_back(makeOverviewBlast(i, i));
+        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_test_ball));
     }
 
     OverviewFrame const decoded = decodeOverview(encodeOverview(frame));
@@ -706,13 +708,27 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeTeamIdByte) {
     EXPECT_THROW(decodeOverview(bad_team), std::runtime_error);
 }
 
-TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeProjectileKindByte) {
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeShotKindByte) {
     std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
     bad_kind.push_back(std::byte{1});                                     // shot_count = 1
     appendI32LE(bad_kind, 0);                                             // x_mm
     appendI32LE(bad_kind, 0);                                             // y_mm
     bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
     bad_kind.push_back(std::byte{0});                                     // blast_count
+    EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
+}
+
+// The same range check applies to a blast's own trailing kind byte, a separate decode path from
+// a shot's (checked above) -- both must be rejected independently.
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeBlastKindByte) {
+    std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
+    bad_kind.push_back(std::byte{0});                                     // shot_count = 0
+    bad_kind.push_back(std::byte{1});                                     // blast_count = 1
+    appendI32LE(bad_kind, 0);                                             // x_mm
+    appendI32LE(bad_kind, 0);                                             // y_mm
+    appendI32LE(bad_kind, 1000);                                          // radius_mm
+    appendI64LE(bad_kind, 0);                                             // age_ns
+    bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
     EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
 }
 
