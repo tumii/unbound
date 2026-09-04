@@ -120,6 +120,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "fov_input_test",
+    srcs = ["fov_input_test.cc"],
+    deps = [
+        ":fov_input",
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:fov",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: pure
 # data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
 # hoc condition list. Renderer-free, unit-tested.

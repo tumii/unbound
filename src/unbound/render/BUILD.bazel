@@ -783,6 +783,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "fov_test",
+    srcs = ["fov_test.cc"],
+    deps = [
+        ":fov",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Per-frame 3D camera placement + map-select terrain pick.
 cc_library(
     name = "view_cameras",

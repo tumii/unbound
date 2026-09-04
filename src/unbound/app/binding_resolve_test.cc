@@ -60,6 +60,23 @@ TEST(ResolveActionTest, AMouseButtonPlusAWheelUpNameSetsBothTheMouseMaskAndTheWh
     EXPECT_EQ(out.wheel_mask, k_wheel_up_bit);
 }
 
+// PLAN-add-fov: the two shipped FOV defaults (bind_fov_hold_in = "Mouse
+// Middle", bind_fov_hold_out = "Left Alt") resolve to real SDL names.
+// resolveAction's own \brief promises only that each name "becomes ... a
+// scancode" -- not which of the two key slots it lands in (resolveAction
+// packs resolved scancodes into the first free slot rather than mirroring
+// primary/secondary position 1:1, and matchesBinding's own \brief says
+// exactly that: it "matches EITHER slot" -- so this checks presence via
+// matchesBinding, the same query the real key-down handler makes, rather
+// than pinning an exact keys[] index the header never promises).
+TEST(ResolveActionTest, TheShippedFovHoldDefaultsResolveToRealSdlNames) {
+    GameConfig::Binding const binding{"Mouse Middle", "Left Alt"};
+    InputBindings::Action out;
+    resolveAction(binding, &out);
+    EXPECT_EQ(out.mouse_mask, SDL_BUTTON_MMASK);
+    EXPECT_TRUE(matchesBinding(SDL_SCANCODE_LALT, out.keys));
+}
+
 // -- Smoke: config override -> resolved binding -> wheel notch -> mapper ----
 // The same path main.cpp takes: a personal config that still binds
 // bind_weapon_next to the wheel (PLAN-add-fov: next/prev default unbound so
