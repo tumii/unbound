@@ -871,7 +871,8 @@ async function queryServer() {
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
 // Mirrors render/visuals.hpp's colorForProjectileKind, indexed by the raw ProjectileKind byte
 // (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
-// the browser's own SDL-free read of the same palette the HUD minimap draws its blast rings in.
+// the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
+// blast rings in.
 const overviewProjectileRgb = [
   [217, 38, 38], [255, 230, 51], [51, 102, 255], [255, 140, 26], [64, 204, 89],
 ];
@@ -931,8 +932,8 @@ function drawWatchFrame(overview) {
     ctx.arc(sx, sy, Math.max(b.r * scale, 3), 0, 2 * Math.PI);
     ctx.stroke();
   }
-  ctx.fillStyle = 'white';
   for (const s of overview.shots) {
+    ctx.fillStyle = overviewProjectileColor(s.kind, 1);
     const [sx, sy] = toScreen(s.x, s.y);
     ctx.beginPath();
     ctx.arc(sx, sy, 1.5, 0, 2 * Math.PI);

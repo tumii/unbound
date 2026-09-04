@@ -1411,7 +1411,13 @@ int main(int argc, char** argv) {
             // nothing to preserve, exactly like K. Pressed again there with a
             // remembered spawn, it commits the (unchanged or re-picked)
             // selection and returns to play -- "M, M" re-broadcasts your
-            // marker without respawning.
+            // marker without respawning. A deliberate watcher (F8, JoinFunnel::
+            // watching) has no body and no spawn to remember, so neither of the
+            // above ever fires for them -- without this third arm, M would open
+            // the map screen and never close again except by picking a team
+            // (the right-click cancel is the only other way back). Mirrors that
+            // cancel: same app_mode/apply_mouse_mode tail, no map_edit_mode to
+            // clear (it was never set).
             if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
@@ -1420,6 +1426,10 @@ int main(int argc, char** argv) {
                            app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
                            remembered_spawn) {
                     confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else if (join_funnel.watching &&
+                           app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
+                    app_mode = unbound::AppMode::k_playing;
+                    apply_mouse_mode();
                 }
             }
             // F5 toggles the debug fly camera (3D backend only); relative mouse

@@ -106,7 +106,7 @@
     }
   ],
   "skybox": {
-    "equirect": "skybox/goegap.jpg",
+    "equirect": "skybox/raindance_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0
   }

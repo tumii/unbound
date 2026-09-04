@@ -16,9 +16,11 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
 
@@ -95,6 +97,113 @@ void appendArcFan(std::vector<SDL_Vertex>* vertices, std::vector<int>* indices,
         indices->push_back(base_index + i);
         indices->push_back(base_index + i + 1);
     }
+}
+
+// Screen-space (already-projected pixel) filled circle -- the SDL_Renderer equivalent of
+// ImDrawList::AddCircleFilled, for symbols placed by render/minimap_layout.hpp math rather than
+// the world Camera above.
+void appendScreenCircleFan(std::vector<SDL_Vertex>* vertices, std::vector<int>* indices,
+                           SDL_FPoint center, float radius_px, SDL_FColor const& color) {
+    int const base_index = static_cast<int>(vertices->size());
+    vertices->push_back(SDL_Vertex{center, color, SDL_FPoint{0.0f, 0.0f}});
+    for (int i = 0; i <= k_arc_segments; ++i) {
+        double const angle = 2.0 * k_pi * static_cast<double>(i) / k_arc_segments;
+        SDL_FPoint const p{center.x + radius_px * static_cast<float>(std::cos(angle)),
+                           center.y + radius_px * static_cast<float>(std::sin(angle))};
+        vertices->push_back(SDL_Vertex{p, color, SDL_FPoint{0.0f, 0.0f}});
+    }
+    for (int i = 1; i <= k_arc_segments; ++i) {
+        indices->push_back(base_index);
+        indices->push_back(base_index + i);
+        indices->push_back(base_index + i + 1);
+    }
+}
+
+void drawScreenFilledCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius_px,
+                            SDL_FColor const& color) {
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    appendScreenCircleFan(&vertices, &indices, center, radius_px, color);
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
+// Screen-space unfilled ring -- the SDL_Renderer equivalent of ImDrawList::AddCircle, for the
+// team/viewer rings and the fading blast ring.
+void drawScreenCircleOutline(SDL_Renderer* renderer, SDL_FPoint center, float radius_px,
+                             SDL_FColor const& color) {
+    std::array<SDL_FPoint, static_cast<std::size_t>(k_arc_segments) + 1> points{};
+    for (int i = 0; i <= k_arc_segments; ++i) {
+        double const angle = 2.0 * k_pi * static_cast<double>(i) / k_arc_segments;
+        points[static_cast<std::size_t>(i)] =
+            SDL_FPoint{center.x + radius_px * static_cast<float>(std::cos(angle)),
+                       center.y + radius_px * static_cast<float>(std::sin(angle))};
+    }
+    SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+    SDL_RenderLines(renderer, points.data(), static_cast<int>(points.size()));
+}
+
+// The bird's-eye counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop: same
+// render/minimap_layout.hpp symbol math (position, suit radius, fill luma, team hue), so the
+// spawn/map screen shows the same overview symbols the in-game minimap does, scaled by `view`'s
+// own footprint (overviewSymbolScale) instead of a small HUD box.
+void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
+                                 OverviewFrame const& frame) {
+    float const scale = render::overviewSymbolScale(view);
+
+    for (OverviewBlast const& blast : frame.blasts) {
+        std::int64_t const age_ns = std::max<std::int64_t>(blast.age_ns, 0);
+        if (age_ns >= k_explosion_visual_lifetime_ns) continue;
+        float const alpha =
+            1.0f - static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
+        render::OverviewScreenPoint const p =
+            render::overviewToScreen(view, blast.x_mm, blast.y_mm);
+        float const radius_px = std::max(static_cast<float>(blast.radius_mm * view.pixels_per_mm),
+                                         render::k_overview_blast_min_radius_px * scale);
+        SDL_FColor color = colorForProjectileKind(blast.kind);
+        color.a = alpha;
+        drawScreenCircleOutline(renderer, SDL_FPoint{p.x, p.y}, radius_px, color);
+    }
+
+    for (OverviewShot const& shot : frame.shots) {
+        render::OverviewScreenPoint const p = render::overviewToScreen(view, shot.x_mm, shot.y_mm);
+        drawScreenFilledCircle(renderer, SDL_FPoint{p.x, p.y},
+                               render::k_overview_shot_radius_px * scale,
+                               colorForProjectileKind(shot.kind));
+    }
+
+    auto const draw_agent = [&](OverviewAgent const& agent) {
+        render::OverviewScreenPoint const c =
+            render::overviewToScreen(view, agent.x_mm, agent.y_mm);
+        SDL_FPoint const center{c.x, c.y};
+        float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
+        float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(agent.suit)];
+        drawScreenFilledCircle(renderer, center, radius_px, SDL_FColor{luma, luma, luma, 1.0f});
+        TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
+        drawScreenCircleOutline(renderer, center, radius_px,
+                                SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f});
+        if (agent.is_viewer) {
+            drawScreenCircleOutline(renderer, center, radius_px + 1.5f * scale,
+                                    SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+            if (agent.heading_milli_x != 0 || agent.heading_milli_y != 0) {
+                float const dx = static_cast<float>(agent.heading_milli_x) / 1000.0f;
+                float const dy = static_cast<float>(agent.heading_milli_y) / 1000.0f;
+                float const len = render::k_overview_heading_tick_factor * radius_px;
+                SDL_SetRenderDrawColorFloat(renderer, 1.0f, 1.0f, 1.0f, 1.0f);
+                SDL_RenderLine(renderer, center.x, center.y, center.x + dx * len,
+                               center.y + dy * len);
+            }
+        }
+    };
+    OverviewAgent const* viewer = nullptr;
+    for (OverviewAgent const& agent : frame.agents) {
+        if (agent.is_viewer) {
+            viewer = &agent;
+            continue;
+        }
+        draw_agent(agent);
+    }
+    if (viewer != nullptr) draw_agent(*viewer);
 }
 
 // Draws a labeled arrow from `from` to `to` on an ImGui draw list.
@@ -889,7 +998,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
-                      std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team) {
+                      std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
+                      OverviewFrame const* overview) {
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
     double const cell_w = (2.0 * half_width_mm) / terrain.cols;
@@ -931,6 +1041,18 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 
     // Zones sit on the terrain, under every pick/marker overlay.
     if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, camera, *zones, viewer_team);
+
+    if (overview != nullptr) {
+        render::OverviewView view;
+        view.left =
+            static_cast<float>(camera.origin_screen_x - half_width_mm * camera.pixels_per_mm);
+        view.top =
+            static_cast<float>(camera.origin_screen_y - half_depth_mm * camera.pixels_per_mm);
+        view.width = static_cast<float>(2.0 * half_width_mm * camera.pixels_per_mm);
+        view.height = static_cast<float>(2.0 * half_depth_mm * camera.pixels_per_mm);
+        view.pixels_per_mm = camera.pixels_per_mm;
+        drawOverviewSymbolsBirdsEye(renderer, view, *overview);
+    }
 
     if (spawn_point != nullptr) {
         float const px =

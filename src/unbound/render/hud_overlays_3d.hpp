@@ -5,6 +5,7 @@
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
@@ -34,9 +35,19 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
                            int viewport_h, unbound::PlayerState const& state,
                            unbound::GameMap const& map);
 
-/// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay).
+/// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay), at the
+///   `debug_vectors` HUD element's resolved rect.
+/// \detail F3 (the caller's own gate, not read here) is a deliberate runtime toggle, so it always
+///   draws when called -- the `debug_vectors` element's own `enabled` gates only the PASSIVE copy
+///   `drawHudLayout` draws every frame (render/hud.cpp's drawDebugVectorsElement), never this F3
+///   call site. When `layout` carries a `debug_vectors` element, this draws at that element's
+///   resolved rect regardless of `enabled`. When it does not (`layout` is null, or has no such
+///   element -- e.g. a personal `.hud.cfg` that predates this element), this falls back to the
+///   element's own default rect (`anchor=top-right offset=-16,212`, below the minimap, matching
+///   render/hud_layout.hpp's defaultHudLines) rather than the pre-fix `-16,16` that used to
+///   collide with it.
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                        unbound::PlayerState const& state);
+                        unbound::PlayerState const& state, HudLayout const* layout);
 
 }  // namespace unbound::render
 
