@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -82,6 +83,75 @@ KilogramF64 massForSuitType(SuitType suit_type) {
             return HeavySuit::mass();
     }
     return LightSuit::mass();
+}
+
+// Bounded-iteration bisection search for where a projectile's swept segment first crosses a
+// ground/ceiling face -- the fix for "Fast projectiles can tunnel past an agent above a ground
+// hit" (ISSUES.md): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
+// clamp (still what a caller falls back to via GroundCrossing's value_or below) leaves the wrong
+// x/y at the clamped z -- whatever the tick's END x/y happened to be, not where the sphere's
+// surface actually first touched the slope -- visibly off-target for an exploding kind's blast,
+// and skips any agent between the tick's start and the true crossing in
+// resolveProjectileCollisions's swept capsule test, since that test reads exactly this function's
+// (or the old clamp's) x/y. `seg_start`/`seg_end` are the tick's segment already resolved against
+// every OTHER this-tick clamp (walls, regions, pinch), so only the vertical face is left; every
+// candidate column is queried at the fixed `seg_start.z` height with the same `prev_face`
+// classifyVolumeContact was already given for `seg_end`'s own contact, so the search stays on the
+// one bearing face throughout -- exactly the convention the single-point clamp it replaces already
+// used (see stepProjectile's own "classified at the START-of-tick z" comment). `is_ceiling` selects
+// VolumeContact::ceiling over ::ground and flips the penetration test's sign.
+/// \brief One vertical-face crossing point found by findGroundCrossing: the swept segment's
+///   position there and the ground/ceiling plane (height + normal) it crossed.
+struct GroundCrossing {
+    Vec3<Length> position;
+    VolumePlane plane;
+};
+
+// Halves the remaining segment each iteration, so after N iterations the reported point is within
+// segment_length / 2^N of the true crossing; 20 keeps even the chaingun round's ~8.3 m/tick (the
+// fastest kind) well under a micrometre of it -- far inside the millimetre stepProjectile's own
+// fixed-point rounding keeps anyway -- for 20 bounded classifyVolumeContact calls per crossing
+// search (plus the one to test seg_end up front), independent of map complexity.
+constexpr int k_ground_crossing_bisection_iterations = 20;
+
+/// \brief Bisects `seg_start` -> `seg_end` for where it first penetrates the ground (`is_ceiling ==
+///   false`) or ceiling (`true`) face classifyVolumeContact reports at `seg_start.z`/`prev_face`,
+///   to `k_ground_crossing_bisection_iterations` bounded iterations.
+/// \pre `seg_end`'s own column is expected to already penetrate that face (every call site has just
+///   established this from its own classifyVolumeContact query); returns std::nullopt if it turns
+///   out not to (defensive only) so the caller can fall back to the plain end-of-segment clamp.
+std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length> const& seg_start,
+                                                 Vec3<Length> const& seg_end,
+                                                 std::optional<FaceId> prev_face, Length radius,
+                                                 bool is_ceiling) {
+    auto const plane_at = [&](Vec3<Length> const& p) -> std::optional<VolumePlane> {
+        VolumeContact const c =
+            classifyVolumeContact(map, FootprintDisc{p.x, p.y, 0.0 * mm}, seg_start.z, prev_face);
+        return is_ceiling ? c.ceiling : c.ground;
+    };
+    auto const penetration_of = [&](Vec3<Length> const& p, VolumePlane const& plane) -> Length {
+        return is_ceiling ? p.z - (plane.height_mm - radius) : (plane.height_mm + radius) - p.z;
+    };
+
+    std::optional<VolumePlane> const end_plane = plane_at(seg_end);
+    if (!end_plane.has_value() || penetration_of(seg_end, *end_plane) <= 0.0 * mm) {
+        return std::nullopt;
+    }
+
+    Vec3<Length> lo = seg_start;
+    Vec3<Length> hi = seg_end;
+    VolumePlane hi_plane = *end_plane;
+    for (int i = 0; i < k_ground_crossing_bisection_iterations; ++i) {
+        Vec3<Length> const mid = lo + (hi - lo) * 0.5;
+        std::optional<VolumePlane> const mid_plane = plane_at(mid);
+        if (mid_plane.has_value() && penetration_of(mid, *mid_plane) > 0.0 * mm) {
+            hi = mid;
+            hi_plane = *mid_plane;
+        } else {
+            lo = mid;
+        }
+    }
+    return GroundCrossing{hi, hi_plane};
 }
 
 }  // namespace
@@ -260,18 +330,48 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // ground is not read as being under the slab above it.
     VolumeContact const contact = classifyVolumeContact(
         map, FootprintDisc{new_pos.x, new_pos.y, 0.0 * mm}, prev_pos.z, start_contact.face);
+    // A body already resting against the face at the START of this tick (a settled/sliding ball,
+    // re-clamped onto the same surface every tick) skips the crossing search entirely and keeps
+    // the plain single-point clamp below: the search's own linear z-vs-height crossing test would
+    // otherwise find "penetrating" at essentially t=0 for a body that started with zero clearance
+    // (gravity's one-tick nudge alone is already a "crossing"), collapsing new_pos back onto
+    // prev_pos and freezing a sliding/rolling body in place instead of letting it advance -- see
+    // ARoundIsPinchedByItsOwnExtentNotTheCapsules (volume_contact_test.cc). The search is only
+    // needed, and only correct, for a body that was genuinely airborne this tick (the crossing it
+    // then finds is between two columns whose ground/ceiling heights can legitimately differ).
+    bool const was_grounded_at_start =
+        start_contact.ground.has_value() &&
+        prev_pos.z <= start_contact.ground->height_mm + radius + k_ground_epsilon_mm * mm;
+    bool const was_at_ceiling_at_start =
+        start_contact.ceiling.has_value() &&
+        prev_pos.z >= start_contact.ceiling->height_mm - radius - k_ground_epsilon_mm * mm;
     if (contact.ceiling && new_pos.z > contact.ceiling->height_mm - radius) {
-        new_pos.z = contact.ceiling->height_mm - radius;
+        // Bisect the true crossing point rather than clamping z alone: a slope's height varies
+        // with (x, y), so the tick's END x/y is generally NOT where the sphere's surface actually
+        // first touched the face -- see findGroundCrossing's own doc comment.
+        GroundCrossing const crossing =
+            was_at_ceiling_at_start
+                ? GroundCrossing{new_pos, *contact.ceiling}
+                : findGroundCrossing(map, prev_pos, new_pos, start_contact.face, radius, true)
+                      .value_or(GroundCrossing{new_pos, *contact.ceiling});
+        new_pos = crossing.position;
+        new_pos.z = crossing.plane.height_mm - radius;
         hit_something = true;
         if (should_bounce) {
-            new_v = resolveImpactVelocity(new_v, contact.ceiling->normal, physics.restitution);
+            new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
     }
     if (contact.ground && new_pos.z < contact.ground->height_mm + radius) {
-        new_pos.z = contact.ground->height_mm + radius;
+        GroundCrossing const crossing =
+            was_grounded_at_start
+                ? GroundCrossing{new_pos, *contact.ground}
+                : findGroundCrossing(map, prev_pos, new_pos, start_contact.face, radius, false)
+                      .value_or(GroundCrossing{new_pos, *contact.ground});
+        new_pos = crossing.position;
+        new_pos.z = crossing.plane.height_mm + radius;
         hit_something = true;
         if (should_bounce) {
-            new_v = resolveImpactVelocity(new_v, contact.ground->normal, physics.restitution);
+            new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
     }
 
@@ -471,7 +571,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        if (should_despawn[i]) continue;
         ProjectileKind const kind = (*projectiles)[i].kind;
         NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
 
@@ -486,42 +585,49 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // to its own placer" grace, expressed as a state rather than a timer. Impact and sticky
         // grenades have no proximity check at all: impact explodes via the generic non-bouncing
         // contact despawn above, and sticky explodes via its own armed_remaining_ns countdown
-        // (or an agent's direct contact before it sticks, also the generic path below).
-        MilliMeterF64 proximity_radius_mm = 0.0 * mm;
-        bool proximity_active = false;
-        if (kind == ProjectileKind::k_mortar) {
-            FuseProperties const fuse = fuseProperties(kind);
-            if (age >= fuse.bounce_window) {
-                proximity_active = true;
-                proximity_radius_mm = fuse.proximity_radius_mm;
+        // (or an agent's direct contact before it sticks, also the generic path below). Skipped
+        // entirely once should_despawn[i] is already true (stepProjectile's own ground/structure/
+        // fuse contact this tick) -- it is a soft "got close enough" check for a projectile that is
+        // still deciding whether this tick detonates it, moot for one that already has; the direct
+        // hit sweep just below still runs for it regardless, unlike before this fix (see ISSUES.md
+        // "Fast projectiles can tunnel past an agent above a ground hit").
+        if (!should_despawn[i]) {
+            MilliMeterF64 proximity_radius_mm = 0.0 * mm;
+            bool proximity_active = false;
+            if (kind == ProjectileKind::k_mortar) {
+                FuseProperties const fuse = fuseProperties(kind);
+                if (age >= fuse.bounce_window) {
+                    proximity_active = true;
+                    proximity_radius_mm = fuse.proximity_radius_mm;
+                }
+            } else if (kind == ProjectileKind::k_grenade) {
+                GrenadeChassis const chassis = (*projectiles)[i].chassis;
+                ChassisProperties const chassis_props = chassisProperties(chassis);
+                if (chassis == GrenadeChassis::k_bouncy && age >= chassis_props.bounce_window) {
+                    proximity_active = true;
+                    proximity_radius_mm = chassis_props.proximity_radius_mm;
+                } else if (chassis == GrenadeChassis::k_mine &&
+                           (*projectiles)[i].motion == ProjectileMotion::k_hover) {
+                    proximity_active = true;
+                    proximity_radius_mm = chassis_props.proximity_radius_mm;
+                }
             }
-        } else if (kind == ProjectileKind::k_grenade) {
-            GrenadeChassis const chassis = (*projectiles)[i].chassis;
-            ChassisProperties const chassis_props = chassisProperties(chassis);
-            if (chassis == GrenadeChassis::k_bouncy && age >= chassis_props.bounce_window) {
-                proximity_active = true;
-                proximity_radius_mm = chassis_props.proximity_radius_mm;
-            } else if (chassis == GrenadeChassis::k_mine &&
-                       (*projectiles)[i].motion == ProjectileMotion::k_hover) {
-                proximity_active = true;
-                proximity_radius_mm = chassis_props.proximity_radius_mm;
-            }
-        }
-        if (proximity_active) {
-            bool detonated = false;
-            for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
-                Vec3<double> proximity_normal{};
-                Length proximity_penetration{};
-                double proximity_hit_t = 0.0;
-                detonated = sweptSphereCapsuleOverlap(
-                    prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev[a],
-                    capsule_bottom_now[a], capsule_top_prev[a], capsule_top_now[a],
-                    agent_radii[a] + proximity_radius_mm, &proximity_hit_t, &proximity_normal,
-                    &proximity_penetration);
-            }
-            if (detonated) {
-                should_despawn[i] = true;
-                continue;
+            if (proximity_active) {
+                bool detonated = false;
+                for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
+                    Vec3<double> proximity_normal{};
+                    Length proximity_penetration{};
+                    double proximity_hit_t = 0.0;
+                    detonated = sweptSphereCapsuleOverlap(
+                        prev_positions[i], positions[i], 0.0 * mm, capsule_bottom_prev[a],
+                        capsule_bottom_now[a], capsule_top_prev[a], capsule_top_now[a],
+                        agent_radii[a] + proximity_radius_mm, &proximity_hit_t, &proximity_normal,
+                        &proximity_penetration);
+                }
+                if (detonated) {
+                    should_despawn[i] = true;
+                    continue;
+                }
             }
         }
 
