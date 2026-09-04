@@ -72,6 +72,7 @@ render:backend_3d -> render:hud
 render:backend_3d -> render:hud_common
 render:backend_3d -> render:hud_overlay_tuning
 render:backend_3d -> render:hud_overlays_3d
+render:backend_3d -> render:minimap_layout
 render:backend_3d -> render:skybox_renderer
 render:backend_3d -> render:spawn_zone_renderer
 render:backend_3d -> render:star_renderer

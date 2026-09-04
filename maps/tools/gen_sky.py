@@ -2,28 +2,28 @@
 """Generates the two small procedural sky equirectangulars that replaced the classic maps'
 mismatched stock-photo skyboxes (2026-09-04 playtest finding: "skyboxes of katabatic and raindance
 are not fit as sky boxes"): Raindance gets a uniform rainy grey with a slightly darker zenith,
-Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon band, a
-faint star sprinkle). Pure stdlib (struct/zlib), like maps/*_source/gen_*.py -- no Pillow.
+Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon band).
+Gradient only -- no star sprinkle: render/star_renderer.hpp already draws sharp per-pixel stars
+over the baked sky, and a sprinkle baked into this small a texture upscales into large blurry
+blobs instead of points once it is stretched across the sky dome. Pure stdlib (struct/zlib), like
+maps/*_source/gen_*.py -- no Pillow.
 
 Row 0 is the image top, which world/map_compile_lib.cpp's loadSkyboxImage reads as the zenith
 (straight up) with no vertical flip -- unlike the *_layer*.png heightmaps, whose gen_*.py scripts
 flip on write to match loadHeightmapPng's own flip-on-load.
 
-Deterministic (a fixed RNG seed for the star sprinkle); each PNG is WIDTHxHEIGHT, well under the
+Deterministic (a pure function of (u, v), no RNG); each PNG is WIDTHxHEIGHT, well under the
 512x256 cap this replaced the multi-hundred-KB JPGs with. The two manifests' skybox.equirect
 fields point at the generated file names already; this script only (re)writes the PNGs.
 
 Run from anywhere:  python3 maps/tools/gen_sky.py
 """
 import os
-import random
 import struct
 import zlib
 
 WIDTH = 256
 HEIGHT = 128
-STAR_SEED = 20260904
-STAR_COUNT = 220
 
 
 def lerp(a, b, t):
@@ -56,29 +56,11 @@ def katabatic_pixel(u, v):
     return tuple(int(round(lerp(zenith[i], horizon[i], ease))) for i in range(3))
 
 
-def add_stars(pixels, width, height, rng, count):
-    """Sprinkles `count` faint-to-bright single-pixel stars into the sky's upper half (above the
-    horizon band, v < 0.45) -- a night-sky-only touch, so raindance's daytime overcast never calls
-    this."""
-    for _ in range(count):
-        x = rng.randrange(width)
-        y = rng.randrange(int(height * 0.45))
-        boost = rng.randint(60, 170)
-        r, g, b = pixels[y][x]
-        pixels[y][x] = (min(255, r + boost), min(255, g + boost), min(255, b + boost))
-
-
-def render(width, height, pixel_fn, stars):
+def render(width, height, pixel_fn):
     """Evaluates `pixel_fn(u, v)` over a width x height grid (u, v in [0, 1], row 0 = v = 0 = the
-    image top), optionally sprinkling stars (see add_stars) afterwards."""
-    pixels = []
-    for y in range(height):
-        v = y / (height - 1)
-        row = [pixel_fn(x / (width - 1), v) for x in range(width)]
-        pixels.append(row)
-    if stars:
-        add_stars(pixels, width, height, random.Random(STAR_SEED), STAR_COUNT)
-    return pixels
+    image top)."""
+    return [[pixel_fn(x / (width - 1), y / (height - 1)) for x in range(width)]
+            for y in range(height)]
 
 
 def write_png_rgb8(path, pixels):
@@ -110,13 +92,13 @@ def main():
 
     targets = [
         (os.path.join(maps_dir, "raindance_t2_source", "skybox", "raindance_sky.png"),
-         raindance_pixel, False),
+         raindance_pixel),
         (os.path.join(maps_dir, "katabatic_t2_source", "skybox", "katabatic_sky.png"),
-         katabatic_pixel, True),
+         katabatic_pixel),
     ]
-    for path, pixel_fn, stars in targets:
+    for path, pixel_fn in targets:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        write_png_rgb8(path, render(WIDTH, HEIGHT, pixel_fn, stars))
+        write_png_rgb8(path, render(WIDTH, HEIGHT, pixel_fn))
         print(f"wrote {path} ({WIDTH}x{HEIGHT})")
 
 
