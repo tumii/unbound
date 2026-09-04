@@ -4,8 +4,10 @@ into this engine's authorable map source: a 16-bit grayscale PNG heightmap
 layer plus a JSON manifest (flag-stand objectives, pedestal/base-block
 structures, per-team spawn-zone strips, a skybox reference).
 
-Pure stdlib, like maps/*_source/gen_*.py. See maps/tools/README.md for where
-to obtain the .mis/.ter pair and the full fetch-to-bake pipeline.
+Pure stdlib, like maps/*_source/gen_*.py, for the --mis/--ter route. The
+--heightmap-png route (a .mis-less heightmap-only pack) needs Pillow, imported
+lazily so it stays the only route that does. See maps/tools/README.md for
+where to obtain either input and the full fetch-to-bake pipeline.
 
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
@@ -54,6 +56,9 @@ SKYBOX_FACE_SIZE = 512
 # shrunk by CROP_MARGIN_M on every side, so crop_grid's own margin restores
 # exactly the full terrain with no clamping. See maps/tools/README.md.
 HEIGHTMAP_PNG_TERRAIN_ORIGIN_M = (-1024.0, -1024.0, 0.0)
+# Engineering seed, no design source: how far in from the map edge the stub
+# flag sits, as a fraction of the grid. Picked to clear the crop margin with
+# room to spare; not tuned against any real T2 base placement.
 HEIGHTMAP_PNG_FLAG_BAND_FRACTION = 0.15
 
 
