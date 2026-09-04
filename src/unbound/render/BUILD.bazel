@@ -908,6 +908,18 @@ cc_library(
     ],
 )
 
+# buildFaceUploadBuffer only -- pure, no GPU device involved, so it's exercised
+# directly by gtest (SkyboxRenderer itself needs a live SDL_GPUDevice: playtest).
+cc_test(
+    name = "skybox_renderer_test",
+    srcs = ["skybox_renderer_test.cc"],
+    deps = [
+        ":skybox_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Shader-toolchain proof (docs/PLAN-3d-render.md, item 0a): a trivial
 # vertex/fragment pair compiled to SPIR-V and embedded as C++ headers.
 
