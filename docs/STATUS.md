@@ -300,6 +300,26 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- **Map overview + minimap** (landed 2026-09-04, `5ff0f5b`; design in git history of
+  `docs/plans/PLAN-add-minimap.md`; PLAYTEST §AK). One SDL-free data model
+  feeds three consumers: `world/overview_terrain.hpp` `buildOverviewTerrain`
+  (a ≤128² grey height-shade grid per map, built once) and
+  `physics/overview.hpp` `buildOverviewFrame` (pure: agents with suit/team/
+  heading/`is_viewer`, shots and blasts with their `ProjectileKind`, capped).
+  (a) HUD element `type=minimap size= [range=<m>] [terrain=0|1] [shots=0|1]`
+  drawn by `drawMinimapElement` (`render/minimap_layout.hpp`: `fitOverviewView`
+  whole-map or range-centred, `overviewSymbolScale` clamped around
+  `k_overview_reference_px` = 180); default line 15, top-right 180 px; viewer
+  drawn last with a white ring + heading tick, team rings from
+  `world/team_palette.hpp` (`teamColor` now derives from it), blast rings in
+  the projectile's colour fading over `k_explosion_visual_lifetime_ns`; gated
+  on `HudState::world_hud` (never over the spawn screen). (b) the spawn
+  screen's `drawBirdsEyeView` shades from the same `OverviewTerrain`. (c) the
+  browser Play tab's "watch" canvas polls `POST /overview` /
+  `/overview_terrain` (500 ms), served through two new UDP query messages
+  (`k_overview_request`/`k_overview`, `k_overview_terrain_request`/
+  `k_overview_terrain`; `UdpChannel::setQueryResponder` is keyed per type,
+  strangers get read-only answers). No sim, snapshot or config-key change.
 - **Editor v2** (`1bf5071`, design in git history of `docs/plans/PLAN-hud-editor.md`):
   every element may carry `name=` (label) and `group=` (moves together);
   the old `status_bars` block is gone (a file still using it gets a parse

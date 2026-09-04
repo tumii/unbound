@@ -827,3 +827,39 @@ orchestrator (default viewer frame is 90° horizontal, no first-frame glide).
     follow: the wheel dollies.
 194. **Fly camera.** F5 in play: the fly camera shows the same FOV; Mouse
     Middle still zooms it; Left Shift boost keeps working.
+
+## AK. Minimap and map overview (PLAN-add-minimap, merged 2026-09-04 `5ff0f5b`, not yet playtested; game-only — the viewer draws no HUD)
+
+Settings: `./play` (local), map `rolling_hills_1600x1600`, default `hud`
+config (fresh checkout or delete the personal hud file so the 15-line
+default seeds).
+
+195. **Default minimap.** Spawn in 3D: a 180 px square top-right, translucent
+    dark background, whole map letterboxed with grey height shading, white
+    1 px border; your symbol (small light-grey disc, neutral ring, white outer
+    ring, a short heading line) moves as you ski; bots as discs without the
+    white ring. Wrong: missing, wrong corner, terrain outside the border.
+196. **Shots and blasts.** Fire a mortar at a bot: a green dot travels across
+    the minimap; on impact a green ring expands and fades within ~⅓ s.
+    Chaingun rounds: tiny yellow dots. Wrong: dots that never disappear;
+    rings that stay; a white ring (the kind must colour it).
+197. **Scale.** HUD tab, line 15 `size=360,360`: symbols roughly double, the
+    map fills the box; `size=90,90`: symbols shrink to their floor and stay
+    legible. Over-corrected: symbols bigger than the box.
+198. **Range.** `range=200` on the line: 200 m across, centred on you; ski to
+    the map edge — the world scrolls under you, outside shows as background,
+    no jump. `range=0`: whole map again.
+199. **Both backends.** X (2D): same minimap, same symbols, top-right.
+200. **Spectator.** F8 while alive → watching: the minimap stays, your white
+    ring vanishes; follow a bot: it gets the white ring and the view centres
+    on it when `range>0`. Wrong: minimap gone when you have no body.
+201. **Spawn screen.** M: the map screen's shading looks like before
+    (slightly coarser cells acceptable), zones/markers unchanged; the HUD
+    minimap is NOT drawn over it. K, respawn: minimap returns.
+202. **Browser watch.** `./play --configure` in one terminal, `./play --serve`
+    in another: Play tab → address `127.0.0.1` → query shows online → tick
+    "watch": within a second the canvas shows the shaded map and a disc per
+    player (team hue ring/fill; grey for team 0); blasts as coloured rings,
+    shots as white dots; untick: polling stops.
+203. **Team colours.** Host a `tdm`: rings on the HUD minimap and discs in the
+    browser use the same red/blue as capsules and zones.
