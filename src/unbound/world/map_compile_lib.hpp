@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,14 @@ struct ZonePlacement {
     bool mirror = false;
 };
 
+/// \brief The equirectangular source image + bake parameters for a map's
+/// static skybox.
+struct SkyboxSource {
+    std::string equirect_path;  // resolved relative to the manifest's directory
+    std::uint32_t face_size = 512;
+    double yaw_deg = 0.0;
+};
+
 /// \brief A parsed manifest: geometry and per-layer decode parameters, no
 /// pixel data.
 struct ManifestSpec {
@@ -91,6 +100,7 @@ struct ManifestSpec {
     std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
     std::vector<MapObjective> objectives;        // no logic reads these yet; every map's is empty
     std::vector<RegionPoint> region_points;      // shared pool, polygon footprints index into it
+    std::optional<SkyboxSource> skybox;          // absent = no skybox
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with
@@ -102,7 +112,11 @@ struct LayerImage {
 };
 
 /// \brief Parses a manifest JSON document.
-/// \detail Pure -- no file I/O, no PNG loading.
+/// \detail Pure -- no file I/O, no PNG loading. A top-level "skybox" object
+/// (optional; absent leaves `spec.skybox` empty) is read as
+/// `{ "equirect": <path>, "face_size": <int, default 512>,
+/// "yaw_deg": <number, default 0> }`; a missing "equirect", a "face_size"
+/// that is not a power of two in [64, 2048], or an unknown key fails.
 /// \throws std::runtime_error with a descriptive message on any schema
 /// error.
 ManifestSpec parseManifest(std::string const& json_text);
@@ -118,6 +132,52 @@ LayerImage loadHeightmapPng(std::string const& path);
 std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t width,
                                           std::uint32_t height);
 
+/// \brief One decoded equirectangular sky image: 8-bit RGBA, row 0 at the
+/// image's top (its native row order -- unlike LayerImage, no south-edge
+/// flip: an equirectangular map's top row is the zenith by convention).
+struct SkyboxImage {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::vector<std::uint8_t> rgba;  // width * height * 4 bytes
+};
+
+/// \brief Loads an 8-bit JPG/PNG as RGBA8 (stb_image), any source channel
+/// count widened to RGBA.
+/// \throws std::runtime_error on any read error.
+SkyboxImage loadSkyboxImage(std::string const& path);
+
+/// \brief Resamples an equirectangular image into six cube faces (Skybox
+/// face order +X,-X,+Y,-Y,+Z,-Z, z-up world).
+/// \pre `image.width * image.height > 0`; `face_size` is a power of two in
+/// [64, 2048].
+/// \detail Each face has its own (normal, right, up) unit basis: +X
+/// {(1,0,0),(0,1,0),(0,0,1)}, -X {(-1,0,0),(0,-1,0),(0,0,1)}, +Y
+/// {(0,1,0),(-1,0,0),(0,0,1)}, -Y {(0,-1,0),(1,0,0),(0,0,1)}, +Z
+/// {(0,0,1),(1,0,0),(0,1,0)}, -Z {(0,0,-1),(1,0,0),(0,-1,0)} -- the four
+/// side faces (+-X, +-Y) share world +Z as their "up", the two pole faces
+/// (+-Z) use world +Y ("north") as theirs. For texel (row, col) of a
+/// face_size square face let sc = 2*(col + 0.5)/face_size - 1 and
+/// tc = 1 - 2*(row + 0.5)/face_size (row 0/top -> tc = +1); the outward
+/// direction is d = normalize(normal + sc*right + tc*up). That direction
+/// maps to the equirect source as lon = atan2(d.y, d.x) - yaw_deg (in
+/// radians), lat = asin(clamp(d.z, -1, 1)); u = 0.5 - lon/(2*pi) wraps to
+/// [0, 1), v = 0.5 - lat/pi clamps to [0, 1] (v = 0 is the image's top row,
+/// matching SkyboxImage's row-0-is-zenith convention); bilinear sample,
+/// wrapping u and clamping v at the image edge. Pure. A single-colour image
+/// yields six single-colour faces; an image whose top half (row <
+/// image.height/2) is white and bottom half black yields a +Z face that is
+/// entirely white and a -Z face that is entirely black (every direction on
+/// those two faces keeps |d.z| >= 1/sqrt(3), so it never crosses the
+/// equator), and each of the four side faces is white for texel rows <
+/// face_size/2 (tc > 0) and black for rows >= face_size/2 (tc <= 0, the
+/// exact equator row aside) since d.z's sign there follows tc's sign
+/// exactly. Rotating yaw_deg by +90 shifts every face's sampled longitude
+/// by -90 degrees, so the +X face (whose un-rotated centre direction has
+/// lon = 0) samples what the +Y face originally sampled (lon = 90 degrees)
+/// and vice versa -- a left/right-split image swaps which of those two
+/// faces reads which half.
+[[nodiscard]] Skybox bakeSkybox(SkyboxImage const& image, std::uint32_t face_size, double yaw_deg);
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (a kind-mask hole becomes a NaN height;
 /// heights are otherwise total on every layer), bakes normals by central
@@ -128,13 +188,19 @@ std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t
 /// face is a region's boundary now (world/region.hpp), never baked from
 /// the mask. Places spec.regions (mirrored per the active seams, like
 /// structures) onto the map, validates them, and builds the region index
-/// against the final (mirrored) extent. Pure -- no file I/O.
+/// against the final (mirrored) extent. `skybox_image`, when set, pairs
+/// with `spec.skybox` (both present or both absent -- a mismatch fails
+/// loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent
+/// leaves `GameMap::skybox` at its default (`face_size 0`). Pure -- no
+/// file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
-                std::vector<std::vector<std::uint8_t>> const& kind_masks = {});
+                std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
+                std::optional<SkyboxImage> const& skybox_image = std::nullopt);
 
 /// \brief Full pipeline: read the manifest file, parse it, load each
-/// layer's PNG (resolved relative to the manifest's directory), and bake.
+/// layer's PNG (resolved relative to the manifest's directory), load the
+/// skybox's equirect image when the manifest names one, and bake.
 /// \throws std::runtime_error on any failure.
 GameMap compileMap(std::string const& manifest_path);
 

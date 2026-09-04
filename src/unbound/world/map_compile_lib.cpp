@@ -218,6 +218,36 @@ MapObjective parseObjective(json const& o) {
     return out;
 }
 
+bool isPowerOfTwoInRange(std::int64_t value, std::int64_t lo, std::int64_t hi) {
+    return value >= lo && value <= hi && (value & (value - 1)) == 0;
+}
+
+// The "skybox" object (optional, top level): equirect path + bake params.
+// Rejects an unknown field so a typo in the manifest fails loudly rather than
+// being silently ignored.
+std::optional<SkyboxSource> parseSkybox(json const& doc) {
+    if (!doc.contains("skybox")) return std::nullopt;
+    json const& s = doc.at("skybox");
+    if (!s.is_object()) fail("manifest.skybox must be an object");
+    for (auto const& [key, value] : s.items()) {
+        if (key != "equirect" && key != "face_size" && key != "yaw_deg") {
+            fail("manifest.skybox: unknown field \"" + key + "\"");
+        }
+    }
+
+    SkyboxSource out;
+    out.equirect_path =
+        readString(requireMember(s, "equirect", "manifest.skybox"), "manifest.skybox.equirect");
+    std::int64_t const face_size =
+        s.contains("face_size") ? readInteger(s.at("face_size"), "manifest.skybox.face_size") : 512;
+    if (!isPowerOfTwoInRange(face_size, 64, 2048)) {
+        fail("manifest.skybox.face_size must be a power of two in [64, 2048]");
+    }
+    out.face_size = static_cast<std::uint32_t>(face_size);
+    out.yaw_deg = optNumber(s, "yaw_deg", 0.0, "manifest.skybox.yaw_deg");
+    return out;
+}
+
 StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) {
     std::string const kind = readString(requireMember(s, "kind", "structure"), "structure.kind");
 
@@ -976,6 +1006,8 @@ ManifestSpec parseManifest(std::string const& json_text) {
         for (json const& o : objectives) spec.objectives.push_back(parseObjective(o));
     }
 
+    spec.skybox = parseSkybox(doc);
+
     return spec;
 }
 
@@ -1028,10 +1060,128 @@ std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t
     return kinds;
 }
 
+SkyboxImage loadSkyboxImage(std::string const& path) {
+    if (!std::filesystem::exists(path)) fail("skybox image \"" + path + "\" does not exist");
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    // Native row order (row 0 = image top = zenith, SkyboxImage's own
+    // convention) -- unlike loadHeightmapPng, no vertical flip here.
+    stbi_set_flip_vertically_on_load(0);
+    stbi_uc* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    if (data == nullptr) {
+        fail("failed to load skybox image \"" + path + "\": " + stbi_failure_reason());
+    }
+
+    SkyboxImage image;
+    image.width = static_cast<std::uint32_t>(width);
+    image.height = static_cast<std::uint32_t>(height);
+    image.rgba.assign(data, data + static_cast<std::size_t>(width) * height * 4);
+    stbi_image_free(data);
+    return image;
+}
+
+namespace {
+
+// One face's outward-facing local basis (unit normal, right, up); see
+// bakeSkybox's \detail for the exact table and why the four side faces
+// share +Z as "up" while the two pole faces use +Y.
+struct SkyboxFaceBasis {
+    double normal[3];
+    double right[3];
+    double up[3];
+};
+
+constexpr std::array<SkyboxFaceBasis, 6> const k_skybox_face_basis = {{
+    {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}},
+    {{-1, 0, 0}, {0, -1, 0}, {0, 0, 1}},
+    {{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}},
+    {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}},
+    {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},
+    {{0, 0, -1}, {1, 0, 0}, {0, -1, 0}},
+}};
+
+// Bilinear sample of the equirect image at (u, v) in [0, 1]^2 -- u wraps
+// around the seam, v clamps at the poles (no data beyond the top/bottom row).
+void sampleEquirectBilinear(SkyboxImage const& image, double u, double v, std::uint8_t out[4]) {
+    double const fx = u * static_cast<double>(image.width) - 0.5;
+    double const fy = std::clamp(v, 0.0, 1.0) * static_cast<double>(image.height) - 0.5;
+
+    auto const wrap_x = [&](std::int64_t x) {
+        std::int64_t const w = static_cast<std::int64_t>(image.width);
+        return static_cast<std::uint32_t>(((x % w) + w) % w);
+    };
+    auto const clamp_y = [&](std::int64_t y) {
+        return static_cast<std::uint32_t>(
+            std::clamp<std::int64_t>(y, 0, static_cast<std::int64_t>(image.height) - 1));
+    };
+
+    std::int64_t const x0 = static_cast<std::int64_t>(std::floor(fx));
+    std::int64_t const y0 = static_cast<std::int64_t>(std::floor(fy));
+    double const tx = fx - static_cast<double>(x0);
+    double const ty = fy - static_cast<double>(y0);
+
+    std::uint32_t const ix0 = wrap_x(x0);
+    std::uint32_t const ix1 = wrap_x(x0 + 1);
+    std::uint32_t const iy0 = clamp_y(y0);
+    std::uint32_t const iy1 = clamp_y(y0 + 1);
+
+    auto const at = [&](std::uint32_t x, std::uint32_t y, int c) {
+        std::size_t const idx = (static_cast<std::size_t>(y) * image.width + x) * 4 + c;
+        return static_cast<double>(image.rgba[idx]);
+    };
+    for (int c = 0; c < 4; ++c) {
+        double const top = at(ix0, iy0, c) + (at(ix1, iy0, c) - at(ix0, iy0, c)) * tx;
+        double const bottom = at(ix0, iy1, c) + (at(ix1, iy1, c) - at(ix0, iy1, c)) * tx;
+        double const value = top + (bottom - top) * ty;
+        out[c] = static_cast<std::uint8_t>(std::clamp(std::lround(value), 0L, 255L));
+    }
+}
+
+}  // namespace
+
+Skybox bakeSkybox(SkyboxImage const& image, std::uint32_t face_size, double yaw_deg) {
+    Skybox out;
+    out.face_size = face_size;
+    out.rgba.resize(6 * static_cast<std::size_t>(face_size) * face_size * 4);
+    double const yaw_rad = yaw_deg * k_deg_to_rad;
+
+    for (std::size_t face = 0; face < 6; ++face) {
+        SkyboxFaceBasis const& basis = k_skybox_face_basis[face];
+        for (std::uint32_t row = 0; row < face_size; ++row) {
+            double const tc = 1.0 - 2.0 * (static_cast<double>(row) + 0.5) / face_size;
+            for (std::uint32_t col = 0; col < face_size; ++col) {
+                double const sc = 2.0 * (static_cast<double>(col) + 0.5) / face_size - 1.0;
+
+                double dir[3];
+                for (int c = 0; c < 3; ++c) {
+                    dir[c] = basis.normal[c] + sc * basis.right[c] + tc * basis.up[c];
+                }
+                double const len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+                for (int c = 0; c < 3; ++c) dir[c] /= len;
+
+                double const lon = std::atan2(dir[1], dir[0]) - yaw_rad;
+                double const lat = std::asin(std::clamp(dir[2], -1.0, 1.0));
+                double u = 0.5 - lon / (2.0 * k_pi);
+                u -= std::floor(u);
+                double const v = std::clamp(0.5 - lat / k_pi, 0.0, 1.0);
+
+                std::size_t const idx = ((face * face_size + row) * face_size + col) * 4;
+                sampleEquirectBilinear(image, u, v, &out.rgba[idx]);
+            }
+        }
+    }
+    return out;
+}
+
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
-                std::vector<std::vector<std::uint8_t>> const& kind_masks) {
+                std::vector<std::vector<std::uint8_t>> const& kind_masks,
+                std::optional<SkyboxImage> const& skybox_image) {
     if (images.size() != spec.layers.size()) fail("bake: image count does not match layer count");
     if (images.empty()) fail("bake: no layers");
+    if (spec.skybox.has_value() != skybox_image.has_value()) {
+        fail("bake: manifest skybox and skybox image must both be present or both absent");
+    }
 
     // One placement per structure/region, in lockstep -- the parse and export
     // paths both fill these together; a mismatch means a hand-built spec
@@ -1204,6 +1354,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validateSpawnZones(map);
     buildRegionIndex(&map);  // must run last: the mirrored grid is the final extent
 
+    if (spec.skybox.has_value()) {
+        map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, spec.skybox->yaw_deg);
+    }
+
     return map;
 }
 
@@ -1230,7 +1384,15 @@ GameMap compileMap(std::string const& manifest_path) {
             kind_masks[li] = loadKindMaskPng(mpath.string(), images[li].width, images[li].height);
         }
     }
-    return bakeMap(spec, images, kind_masks);
+
+    std::optional<SkyboxImage> skybox_image;
+    if (spec.skybox.has_value()) {
+        std::filesystem::path spath = spec.skybox->equirect_path;
+        if (spath.is_relative()) spath = base / spath;
+        skybox_image = loadSkyboxImage(spath.string());
+    }
+
+    return bakeMap(spec, images, kind_masks, skybox_image);
 }
 
 void writeHeightmapPng(std::string const& path, LayerImage const& image) {
@@ -1357,6 +1519,14 @@ std::string serializeManifest(ManifestSpec const& spec) {
         json objectives = json::array();
         for (MapObjective const& o : spec.objectives) objectives.push_back(objectiveToJson(o));
         doc["objectives"] = objectives;
+    }
+
+    if (spec.skybox.has_value()) {
+        json sb;
+        sb["equirect"] = spec.skybox->equirect_path;
+        sb["face_size"] = static_cast<std::int64_t>(spec.skybox->face_size);
+        if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
+        doc["skybox"] = sb;
     }
     return doc.dump(2);
 }
