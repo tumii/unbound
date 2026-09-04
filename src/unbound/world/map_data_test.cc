@@ -121,6 +121,34 @@ TEST(MapDataTest, RoundTripWithNoStructures) {
     EXPECT_EQ(loaded.layers[0].grid_width, 3u);
 }
 
+// A map with no skybox (the default Skybox{}, as every pre-existing map has)
+// loads back with face_size 0 and an empty rgba buffer.
+TEST(MapDataTest, RoundTripWithoutSkyboxHasFaceSizeZero) {
+    GameMap const map = makeMap();  // default-constructed Skybox: face_size 0
+    std::string const path = tempPath("no_skybox.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    EXPECT_EQ(loaded.skybox.face_size, 0u);
+    EXPECT_TRUE(loaded.skybox.rgba.empty());
+}
+
+TEST(MapDataTest, RoundTripPreservesSkyboxBytes) {
+    GameMap map = makeMap();
+    map.skybox.face_size = 64;
+    map.skybox.rgba.resize(6u * 64u * 64u * 4u);
+    for (std::size_t i = 0; i < map.skybox.rgba.size(); ++i) {
+        map.skybox.rgba[i] = static_cast<std::uint8_t>((i * 37 + 11) % 256);
+    }
+
+    std::string const path = tempPath("skybox.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    EXPECT_EQ(loaded.skybox.face_size, 64u);
+    ASSERT_EQ(loaded.skybox.rgba.size(), map.skybox.rgba.size());
+    EXPECT_EQ(loaded.skybox.rgba, map.skybox.rgba);  // byte-for-byte
+}
+
 // makeMap()'s heightfield at the sampled points below is ~0..5 m; structure
 // tops sit far above it, so "structure wins" is unambiguous.
 

@@ -66,6 +66,100 @@ std::string tempDir() {
     return std::string(d != nullptr ? d : ".");
 }
 
+// --- a hand-rolled 8-bit RGB/RGBA PNG encoder, for loadSkyboxImage's fixtures --
+//
+// loadHeightmapPng's own writer (writeHeightmapPng) only emits 16-bit
+// grayscale, so it can't produce loadSkyboxImage's 8-bit RGB/RGBA input. This
+// is a from-scratch, minimal-but-spec-correct PNG encoder (CRC32 + a
+// single-block uncompressed/"stored" zlib stream, same technique
+// maps/*_source/gen_*.py use via Python's zlib, just without an existing
+// compressor to call) -- test-only, not a production writer.
+
+std::uint32_t pngCrc32(std::vector<std::uint8_t> const& data) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (std::uint8_t byte : data) {
+        crc ^= byte;
+        for (int i = 0; i < 8; ++i) {
+            std::uint32_t const mask = crc & 1u ? 0xFFFFFFFFu : 0u;
+            crc = (crc >> 1) ^ (0xEDB88320u & mask);
+        }
+    }
+    return ~crc;
+}
+
+void appendBigEndian32(std::vector<std::uint8_t>* out, std::uint32_t v) {
+    out->push_back(static_cast<std::uint8_t>(v >> 24));
+    out->push_back(static_cast<std::uint8_t>(v >> 16));
+    out->push_back(static_cast<std::uint8_t>(v >> 8));
+    out->push_back(static_cast<std::uint8_t>(v));
+}
+
+void appendPngChunk(std::vector<std::uint8_t>* out, char const* tag,
+                    std::vector<std::uint8_t> const& data) {
+    appendBigEndian32(out, static_cast<std::uint32_t>(data.size()));
+    std::vector<std::uint8_t> body(tag, tag + 4);
+    body.insert(body.end(), data.begin(), data.end());
+    out->insert(out->end(), body.begin(), body.end());
+    appendBigEndian32(out, pngCrc32(body));
+}
+
+// Wraps `raw` in a one-block "stored" (uncompressed) zlib stream: a valid
+// deflate/zlib payload, just with no actual compression -- plenty for a tiny
+// test fixture, and `raw` here is always far under the 65535-byte stored-
+// block limit.
+std::vector<std::uint8_t> zlibStoreUncompressed(std::vector<std::uint8_t> const& raw) {
+    std::vector<std::uint8_t> out = {0x78, 0x9C};  // zlib header (CMF/FLG), mod-31 valid
+    std::uint16_t const len = static_cast<std::uint16_t>(raw.size());
+    out.push_back(0x01);  // BFINAL=1, BTYPE=00 (stored), rest of the byte is padding
+    out.push_back(static_cast<std::uint8_t>(len & 0xFF));
+    out.push_back(static_cast<std::uint8_t>(len >> 8));
+    std::uint16_t const nlen = static_cast<std::uint16_t>(~len);
+    out.push_back(static_cast<std::uint8_t>(nlen & 0xFF));
+    out.push_back(static_cast<std::uint8_t>(nlen >> 8));
+    out.insert(out.end(), raw.begin(), raw.end());
+    std::uint32_t a = 1, b = 0;
+    for (std::uint8_t byte : raw) {
+        a = (a + byte) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    appendBigEndian32(&out, (b << 16) | a);
+    return out;
+}
+
+// Writes an 8-bit PNG (channels 3 = RGB, 4 = RGBA) from `pixels`
+// (width*height*channels, row-major, row 0 first -- matching PNG's own
+// native top-first scanline order and thus SkyboxImage's documented
+// convention).
+void writeRgbaTestPng(std::string const& path, std::uint32_t w, std::uint32_t h, int channels,
+                      std::vector<std::uint8_t> const& pixels) {
+    std::vector<std::uint8_t> raw;
+    raw.reserve(static_cast<std::size_t>(h) * (1 + static_cast<std::size_t>(w) * channels));
+    for (std::uint32_t row = 0; row < h; ++row) {
+        raw.push_back(0);  // filter type 0 (none)
+        std::size_t const off = static_cast<std::size_t>(row) * w * channels;
+        raw.insert(raw.end(), pixels.begin() + static_cast<std::ptrdiff_t>(off),
+                   pixels.begin() +
+                       static_cast<std::ptrdiff_t>(off + static_cast<std::size_t>(w) * channels));
+    }
+    std::vector<std::uint8_t> ihdr;
+    appendBigEndian32(&ihdr, w);
+    appendBigEndian32(&ihdr, h);
+    ihdr.push_back(8);                      // bit depth
+    ihdr.push_back(channels == 4 ? 6 : 2);  // color type: 6 = RGBA, 2 = RGB
+    ihdr.push_back(0);
+    ihdr.push_back(0);
+    ihdr.push_back(0);
+
+    std::vector<std::uint8_t> file = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    appendPngChunk(&file, "IHDR", ihdr);
+    appendPngChunk(&file, "IDAT", zlibStoreUncompressed(raw));
+    appendPngChunk(&file, "IEND", {});
+
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<char const*>(file.data()),
+              static_cast<std::streamsize>(file.size()));
+}
+
 // --- bake: height decode -----------------------------------------------------
 
 TEST(MapCompileBake, HeightDecodeIsExactAffine) {
@@ -399,6 +493,96 @@ TEST(MapCompileParse, RejectsFractionalScale) {
     EXPECT_THROW(parseManifest(k_text), std::runtime_error);
 }
 
+// --- parse: fractional layer decode parameters -------------------------------
+
+// PLAN-classic-maps: T2 heights decode at z_step_mm 31.25 (U16/32 m), a
+// non-integer millimetre step; whole-mm manifests (every pre-existing map)
+// must keep parsing to the exact same doubles they always did.
+TEST(MapCompileParse, AcceptsFractionalZStepAndZeroAlongsideWholeMm) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 8000,
+      "layers": [
+        { "heightmap": "a.png", "z_zero_mm": 0, "z_step_mm": 31.25 },
+        { "heightmap": "b.png", "z_zero_mm": -20000, "z_step_mm": 2 }
+      ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.layers.size(), 2u);
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_step_mm, 31.25);
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_zero_mm, 0.0);
+    EXPECT_DOUBLE_EQ(spec.layers[1].z_step_mm, 2.0);
+    EXPECT_DOUBLE_EQ(spec.layers[1].z_zero_mm, -20000.0);
+}
+
+// --- parse: skybox -------------------------------------------------------------
+
+TEST(MapCompileParse, SkyboxAbsentByDefault) {
+    ManifestSpec const spec = parseManifest(k_manifest);  // k_manifest has no "skybox" key
+    EXPECT_FALSE(spec.skybox.has_value());
+}
+
+TEST(MapCompileParse, ParsesSkyboxEquirectAndDefaults) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg" } })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_EQ(spec.skybox->equirect_path, "sky/foo.jpg");
+    EXPECT_EQ(spec.skybox->face_size, 512u);
+    EXPECT_DOUBLE_EQ(spec.skybox->yaw_deg, 0.0);
+}
+
+TEST(MapCompileParse, ParsesSkyboxExplicitFaceSizeAndYaw) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg", "face_size": 256, "yaw_deg": 33.5 } })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_EQ(spec.skybox->face_size, 256u);
+    EXPECT_DOUBLE_EQ(spec.skybox->yaw_deg, 33.5);
+}
+
+TEST(MapCompileParse, RejectsSkyboxMissingEquirect) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "face_size": 512 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsSkyboxUnknownKey) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg", "bogus": 1 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsSkyboxFaceSizeNotPowerOfTwo) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg", "face_size": 100 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsSkyboxFaceSizeZero) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg", "face_size": 0 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsSkyboxFaceSizeAboveMax) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "skybox": { "equirect": "sky/foo.jpg", "face_size": 4096 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
 // --- parse: regions ----------------------------------------------------------
 
 constexpr char const* k_regions_manifest = R"json(
@@ -635,6 +819,182 @@ TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
     EXPECT_EQ(err.find("redundant"), std::string::npos);
 }
 
+// --- bake: skybox --------------------------------------------------------------
+
+SkyboxImage makeSkyImage(std::uint32_t w, std::uint32_t h, std::vector<std::uint8_t> rgba) {
+    SkyboxImage img;
+    img.width = w;
+    img.height = h;
+    img.rgba = std::move(rgba);
+    return img;
+}
+
+std::uint8_t skyFacePixel(Skybox const& sky, int face_index, std::uint32_t row, std::uint32_t col,
+                          int channel) {
+    std::size_t const face_bytes = static_cast<std::size_t>(sky.face_size) * sky.face_size * 4;
+    std::size_t const offset = static_cast<std::size_t>(face_index) * face_bytes +
+                               (static_cast<std::size_t>(row) * sky.face_size + col) * 4 +
+                               static_cast<std::size_t>(channel);
+    return sky.rgba.at(offset);
+}
+
+TEST(MapCompileSkyboxBake, SingleColourYieldsSixSingleColourFaces) {
+    std::uint32_t const w = 8, h = 4;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
+    for (std::size_t p = 0; p < static_cast<std::size_t>(w) * h; ++p) {
+        rgba[p * 4 + 0] = 200;
+        rgba[p * 4 + 1] = 100;
+        rgba[p * 4 + 2] = 50;
+        rgba[p * 4 + 3] = 255;
+    }
+    Skybox const sky = bakeSkybox(makeSkyImage(w, h, rgba), 64, 0.0);
+
+    EXPECT_EQ(sky.face_size, 64u);
+    ASSERT_EQ(sky.rgba.size(), 6u * 64u * 64u * 4u);
+    for (int f = 0; f < 6; ++f) {
+        for (std::uint32_t row = 0; row < 64; ++row) {
+            for (std::uint32_t col = 0; col < 64; ++col) {
+                EXPECT_EQ(skyFacePixel(sky, f, row, col, 0), 200);
+                EXPECT_EQ(skyFacePixel(sky, f, row, col, 1), 100);
+                EXPECT_EQ(skyFacePixel(sky, f, row, col, 2), 50);
+                EXPECT_EQ(skyFacePixel(sky, f, row, col, 3), 255);
+            }
+        }
+    }
+}
+
+// Top-half-white/bottom-half-black equirect: +Z (zenith) reads all white,
+// -Z (nadir) all black, and every side face splits white above/black below
+// its own mid-row -- the header's own worked example (bakeSkybox's
+// \detail). Source resolution is high (256 rows) so the transition is a
+// sharp edge in v, and rows immediately adjacent to a face's own equator
+// (where a side face's sampled latitude genuinely nears 0, so bilinear
+// legitimately blends white and black) are excluded, matching the
+// \detail's own "exact equator row aside" carve-out -- widened by a few
+// rows since that blend band has nonzero width, not just the single
+// mathematical row.
+TEST(MapCompileSkyboxBake, TopWhiteBottomBlackMatchesZenithNadirAndSideSplit) {
+    std::uint32_t const w = 4, h = 256;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
+    for (std::uint32_t row = 0; row < h; ++row) {
+        std::uint8_t const v = row < h / 2 ? 255 : 0;
+        for (std::uint32_t col = 0; col < w; ++col) {
+            std::size_t const p = (static_cast<std::size_t>(row) * w + col) * 4;
+            rgba[p + 0] = v;
+            rgba[p + 1] = v;
+            rgba[p + 2] = v;
+            rgba[p + 3] = 255;
+        }
+    }
+    std::uint32_t const face_size = 64;
+    std::uint32_t const equator_margin = 8;  // excludes rows [24, 40) around row 32
+    Skybox const sky = bakeSkybox(makeSkyImage(w, h, rgba), face_size, 0.0);
+
+    for (std::uint32_t row = 0; row < face_size; ++row) {
+        for (std::uint32_t col = 0; col < face_size; ++col) {
+            EXPECT_EQ(skyFacePixel(sky, 4, row, col, 0), 255);  // +Z: all white
+            EXPECT_EQ(skyFacePixel(sky, 5, row, col, 0), 0);    // -Z: all black
+        }
+    }
+    for (int f = 0; f < 4; ++f) {  // +X,-X,+Y,-Y
+        for (std::uint32_t row = 0; row < face_size; ++row) {
+            if (row + equator_margin >= face_size / 2 && row < face_size / 2 + equator_margin) {
+                continue;
+            }
+            std::uint8_t const expected = row < face_size / 2 ? 255 : 0;
+            for (std::uint32_t col = 0; col < face_size; ++col) {
+                EXPECT_EQ(skyFacePixel(sky, f, row, col, 0), expected)
+                    << "face " << f << " row " << row;
+            }
+        }
+    }
+}
+
+// A narrow band centred on longitude 0 (the +X face's whole un-rotated range,
+// clear of +Y's) painted red on a blue field: at yaw 0 that band is exactly
+// +X's dominant colour and +Y reads pure blue; rotating yaw by +90 degrees
+// swaps them, per bakeSkybox's \detail.
+TEST(MapCompileSkyboxBake, YawNinetySwapsPlusXPlusYDominantColour) {
+    std::uint32_t const w = 2048, h = 8;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
+    for (std::uint32_t col = 0; col < w; ++col) {
+        double const u = (static_cast<double>(col) + 0.5) / static_cast<double>(w);
+        double const lon_deg = (0.5 - u) * 360.0;
+        bool const red = std::abs(lon_deg) <= 45.0;
+        for (std::uint32_t row = 0; row < h; ++row) {
+            std::size_t const p = (static_cast<std::size_t>(row) * w + col) * 4;
+            rgba[p + 0] = red ? 255 : 0;
+            rgba[p + 1] = 0;
+            rgba[p + 2] = red ? 0 : 255;
+            rgba[p + 3] = 255;
+        }
+    }
+    SkyboxImage const img = makeSkyImage(w, h, rgba);
+    std::uint32_t const face_size = 64;
+    Skybox const sky0 = bakeSkybox(img, face_size, 0.0);
+    Skybox const sky90 = bakeSkybox(img, face_size, 90.0);
+
+    auto const is_all_colour = [&](Skybox const& sky, int face, bool red) {
+        for (std::uint32_t row = 0; row < face_size; ++row) {
+            for (std::uint32_t col = 0; col < face_size; ++col) {
+                std::uint8_t const r = skyFacePixel(sky, face, row, col, 0);
+                std::uint8_t const b = skyFacePixel(sky, face, row, col, 2);
+                bool const matches = red ? (r == 255 && b == 0) : (r == 0 && b == 255);
+                if (!matches) return false;
+            }
+        }
+        return true;
+    };
+
+    EXPECT_TRUE(is_all_colour(sky0, 0, true));    // +X red at yaw 0
+    EXPECT_TRUE(is_all_colour(sky0, 2, false));   // +Y blue at yaw 0
+    EXPECT_TRUE(is_all_colour(sky90, 0, false));  // +X blue at yaw 90 -- swapped
+    EXPECT_TRUE(is_all_colour(sky90, 2, true));   // +Y red at yaw 90 -- swapped
+}
+
+// --- bake: skybox wiring (bakeMap) ----------------------------------------------
+
+TEST(MapCompileBake, BakesSkyboxWhenSpecAndImageBothPresent) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    src.face_size = 64;
+    spec.skybox = src;
+
+    SkyboxImage sky_img;
+    sky_img.width = 4;
+    sky_img.height = 2;
+    sky_img.rgba.assign(4 * 2 * 4, 128);
+
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+    EXPECT_EQ(map.skybox.face_size, 64u);
+    EXPECT_EQ(map.skybox.rgba.size(), 6u * 64u * 64u * 4u);
+}
+
+TEST(MapCompileBake, LeavesSkyboxDefaultWhenSpecHasNone) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    EXPECT_EQ(map.skybox.face_size, 0u);
+    EXPECT_TRUE(map.skybox.rgba.empty());
+}
+
+TEST(MapCompileBake, RejectsSkyboxSpecWithoutImage) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    spec.skybox = src;
+    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}), std::runtime_error);
+}
+
+TEST(MapCompileBake, RejectsSkyboxImageWithoutSpec) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxImage sky_img;
+    sky_img.width = 2;
+    sky_img.height = 2;
+    sky_img.rgba.assign(2 * 2 * 4, 0);
+    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img), std::runtime_error);
+}
+
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {
     constexpr char const* k_text = R"json(
     { "cell_size_mm": 1000, "mirror": "ne",
@@ -856,6 +1216,56 @@ TEST(MapCompileExport, SerializeRoundTripsRegionMirrorOptOut) {
     EXPECT_FALSE(p.region_placements[0].mirror);
 }
 
+// --- decode: skybox equirect image (loadSkyboxImage) --------------------------
+
+TEST(MapCompileSkyboxImage, LoadsAnRgbPngWidenedToRgba) {
+    std::uint32_t const w = 2, h = 2;
+    std::vector<std::uint8_t> const pixels = {
+        10, 20, 30, 40,  50,  60,   // row 0: (10,20,30) (40,50,60)
+        70, 80, 90, 100, 110, 120,  // row 1
+    };
+    std::string const path = tempDir() + "/sky_rgb.png";
+    writeRgbaTestPng(path, w, h, 3, pixels);
+
+    SkyboxImage const img = loadSkyboxImage(path);
+    EXPECT_EQ(img.width, w);
+    EXPECT_EQ(img.height, h);
+    ASSERT_EQ(img.rgba.size(), static_cast<std::size_t>(w) * h * 4);
+    EXPECT_EQ(img.rgba[0], 10);
+    EXPECT_EQ(img.rgba[1], 20);
+    EXPECT_EQ(img.rgba[2], 30);
+    EXPECT_EQ(img.rgba[3], 255);  // widened: opaque alpha (stb_image's fill value)
+    EXPECT_EQ(img.rgba[4], 40);
+    EXPECT_EQ(img.rgba[5], 50);
+    EXPECT_EQ(img.rgba[6], 60);
+    EXPECT_EQ(img.rgba[7], 255);
+}
+
+TEST(MapCompileSkyboxImage, LoadsAnRgbaPngUnchanged) {
+    std::uint32_t const w = 2, h = 1;
+    std::vector<std::uint8_t> const pixels = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::string const path = tempDir() + "/sky_rgba.png";
+    writeRgbaTestPng(path, w, h, 4, pixels);
+
+    SkyboxImage const img = loadSkyboxImage(path);
+    EXPECT_EQ(img.width, w);
+    EXPECT_EQ(img.height, h);
+    ASSERT_EQ(img.rgba.size(), pixels.size());
+    EXPECT_EQ(img.rgba, pixels);
+}
+
+TEST(MapCompileSkyboxImage, ThrowsOnMissingFile) {
+    EXPECT_THROW(loadSkyboxImage(tempDir() + "/does_not_exist.png"), std::runtime_error);
+}
+
+TEST(MapCompileSkyboxImage, ThrowsOnInvalidImageBytes) {
+    std::string const path = tempDir() + "/garbage.png";
+    std::ofstream out(path, std::ios::binary);
+    out << "not a real image";
+    out.close();
+    EXPECT_THROW(loadSkyboxImage(path), std::runtime_error);
+}
+
 // --- export: PNG / manifest / round-trip ------------------------------------
 
 TEST(MapCompileExport, PngRoundTripsSamples) {
@@ -1041,6 +1451,31 @@ TEST(MapCompileExport, ExportCompileRoundTripsMap) {
     EXPECT_NEAR(re.structures[0].center_x_mm, 2000.0, 1e-6);
     EXPECT_NEAR(re.structures[0].center_y_mm, -1000.0, 1e-6);
     EXPECT_NEAR(re.structures[0].yaw_rad, 0.4, 1e-9);
+}
+
+// The full disk pipeline (compileMap): a manifest naming a skybox loads that
+// equirect image (resolved relative to the manifest's directory) and bakes
+// it, exactly as it loads a heightmap layer.
+TEST(MapCompileExport, CompileMapLoadsAndBakesASkyboxFromDisk) {
+    std::string const dir = tempDir() + "/compile_sky";
+    std::filesystem::create_directories(dir);
+
+    LayerImage const heightmap = makeImage(2, 2, {0, 0, 0, 0});
+    writeHeightmapPng(dir + "/ground.png", heightmap);
+    writeRgbaTestPng(dir + "/sky.png", 4, 2, 4, std::vector<std::uint8_t>(4 * 2 * 4, 77));
+
+    std::ofstream manifest(dir + "/m.json");
+    manifest << R"json({
+        "cell_size_mm": 4000,
+        "layers": [ { "heightmap": "ground.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+        "skybox": { "equirect": "sky.png", "face_size": 64 }
+    })json";
+    manifest.close();
+
+    GameMap const map = compileMap(dir + "/m.json");
+    EXPECT_EQ(map.skybox.face_size, 64u);
+    ASSERT_EQ(map.skybox.rgba.size(), 6u * 64u * 64u * 4u);
+    for (std::uint8_t byte : map.skybox.rgba) EXPECT_EQ(byte, 77);  // uniform source colour
 }
 
 // Map-side mode data ---------------------------------------------------------
