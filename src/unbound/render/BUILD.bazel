@@ -233,6 +233,24 @@ cc_test(
     ],
 )
 
+# Moved from net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
+# should not depend on render/, and the original test's server/client/link plumbing would have
+# pulled physics:sim into a render/ test -- something no render/ target may reach even test-only
+# (scripts/check_structural_deps.sh's assertion 5). Depends only on physics:types (weaponBoxPoses'
+# own package) and sync:serialization (the wire codec under test), no net/server/client/:sim.
+cc_test(
+    name = "weapon_presentation_snapshot_test",
+    srcs = ["weapon_presentation_snapshot_test.cc"],
+    deps = [
+        ":melee_trail",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure shield-regen gate (shieldRegenerating): the single no-damage-gate +
 # below-max check every shield-regen indicator (HUD bar pulse, world-space
 # border blink) keys off, physics:types-only so both renderer backends and
