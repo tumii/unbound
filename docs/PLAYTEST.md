@@ -727,6 +727,10 @@ pinned by tests instead).
     swing blade + fading trail draw at the same places as in 3D, projected on
     the slice. Known: the 2D boxes still aim along the slice heading, not the
     mouse (ISSUES "Weapon model does not track the aim").
+173a. **Heavy in third person.** Your held box sits about a metre in front of
+    the body (by design of the first-person calibration; ISSUES "A Heavy's
+    held weapon floats"). Say whether that is acceptable or wants a separate
+    third-person pose.
 174. **Trail lifetime.** Swing once and watch: the trail is gone about 0.7 s
     after the swing started, before the next swing is allowed. Wrong: a
     residue that never fades; no trail at all.

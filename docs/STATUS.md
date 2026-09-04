@@ -203,6 +203,8 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   it (`dangerouslyDisableSandbox`) with `--out /tmp/unbound_sv/<name>`;
   `magick x.bmp x.png` and `magick montage -label '%d/%f' -tile 4x4 -geometry
   640x360+4+4 ... sheet.png` give one viewable contact sheet per batch.
+- Default map: `testing::flatFloor()`, a plain 16 m × 16 m floor (since
+  `d5d9907`; before that `flatSlabWithShaft`, whose shaft sat at the origin).
 - `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit
   light|medium|heavy] [--loadout 1..9|default] [--camera
   front|side|back|top|first|third] [--distance <mm>] [--size WxH] [--at
