@@ -11,8 +11,11 @@
 // never spawns anything.
 namespace unbound::app {
 
-// Turns a panel start action into a child process. Returns a one-line status
-// for the browser.
+/// \brief Turns a panel start action into a child process (`self_path` re-spawned with the
+///   flags that match `action.mode`: none for k_local, `--host`, `--serve`, or `--connect
+///   <ip> [--port <port>]` split from `action.address` at its last colon for k_connect).
+/// \detail Returns a one-line status for the browser: "launch failed" if the spawn itself
+///   fails, else "launched <flags...> (pid <pid>)".
 [[nodiscard]] std::string launchGameProcess(std::string const& self_path,
                                             unbound::StartAction const& action);
 
