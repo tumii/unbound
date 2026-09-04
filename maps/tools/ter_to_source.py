@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Converts a freeware Tribes 2 mission (.mis TorqueScript + .ter heightfield)
+into this engine's authorable map source: a 16-bit grayscale PNG heightmap
+layer plus a JSON manifest (flag-stand objectives, pedestal/base-block
+structures, per-team spawn-zone strips, a skybox reference).
+
+Pure stdlib, like maps/*_source/gen_*.py. See maps/tools/README.md for where
+to obtain the .mis/.ter pair and the full fetch-to-bake pipeline.
+
+Usage:
+    python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
+        --name katabatic_t2 --skybox skybox/snowy_park_01.jpg --out maps/katabatic_t2_source
+"""
+import argparse
+import math
+import os
+import re
+import struct
+import sys
+import zlib
+from dataclasses import dataclass, field
+
+# --- Constants (docs/plans/PLAN-classic-maps.md "Numbers") -----------------
+
+TER_HEADER_BYTES = 1
+TER_GRID_SIZE = 256
+TER_HEIGHT_BYTES = TER_GRID_SIZE * TER_GRID_SIZE * 2
+TER_MIN_BYTES = TER_HEADER_BYTES + TER_HEIGHT_BYTES
+TER_HEIGHT_UNITS_PER_METER = 32.0
+
+CELL_M = 8.0
+CROP_MARGIN_M = 64.0
+
+Z_STEP_MM = 1000.0 / TER_HEIGHT_UNITS_PER_METER  # 31.25: exact u16/32 m step
+Z_ZERO_MM = 0.0
+
+PEDESTAL_HALF_MM = [4000.0, 4000.0, 500.0]
+PEDESTAL_Z_OFFSET_MM = 500.0
+INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
+INTERIOR_Z_OFFSET_MM = 5000.0
+INTERIOR_RADIUS_M = 100.0
+FLAG_Z_OFFSET_MM = 1000.0
+SPAWN_STRIP_FRACTION = 0.10
+FLAG_SELF_CHECK_TOLERANCE_M = 2.0
+SKYBOX_FACE_SIZE = 512
+
+
+class ConverterError(ValueError):
+    """A mission/terrain file failed validation (bad squareSize, wrong flag
+    count, missing block, ...). main() reports this and exits 2."""
+
+
+# --- .ter -------------------------------------------------------------------
+
+
+def read_ter(data):
+    """Decodes a Tribes 2 .ter heightfield.
+
+    \\pre `data` is the raw file bytes.
+    \\detail Byte 0 is the file version (ignored); bytes 1..131072 are 256x256
+    little-endian u16 samples, row-major, height in metres = value / 32.
+    Returns a 256-row list of 256-float lists, `heights[row][col]`.
+    \\throws ValueError if `data` is shorter than 131073 bytes.
+    """
+    if len(data) < TER_MIN_BYTES:
+        raise ValueError(
+            "ter file too short: {} bytes, need >= {}".format(len(data), TER_MIN_BYTES))
+    heights = [[0.0] * TER_GRID_SIZE for _ in range(TER_GRID_SIZE)]
+    offset = TER_HEADER_BYTES
+    for row in range(TER_GRID_SIZE):
+        for col in range(TER_GRID_SIZE):
+            value = struct.unpack_from("<H", data, offset)[0]
+            heights[row][col] = value / TER_HEIGHT_UNITS_PER_METER
+            offset += 2
+    return heights
+
+
+# --- .mis --------------------------------------------------------------------
+
+_BLOCK_OPEN_RE = re.compile(r"new\s+(\w+)\s*\(([^)]*)\)\s*\{")
+_FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
+
+
+def _iter_blocks(text):
+    """Yields (class_name, object_name, body) for every `new Class(name) { ... }`
+    block in `text`, at any nesting depth, tracking brace depth from the
+    block's own opening brace to find its matching close."""
+    for m in _BLOCK_OPEN_RE.finditer(text):
+        class_name = m.group(1)
+        object_name = m.group(2).strip()
+        depth = 1
+        i = m.end()
+        n = len(text)
+        while depth > 0 and i < n:
+            c = text[i]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            i += 1
+        body = text[m.end():i - 1]
+        yield class_name, object_name, body
+
+
+def _fields_of(body):
+    return dict(_FIELD_RE.findall(body))
+
+
+@dataclass
+class Mission:
+    terrain_origin_m: tuple
+    square_size_m: float
+    area_m: tuple
+    flags: list = field(default_factory=list)  # (team, x, y, z)
+    interiors: list = field(default_factory=list)  # (x, y, z, yaw_deg, file)
+
+
+def parse_mis(text):
+    """Parses a Tribes 2 .mis TorqueScript mission file.
+
+    \\detail Scans for `new <Class>(<name>) { key = "value"; ... }` blocks at
+    any nesting depth (brace-depth tracked from each block's own opener).
+    `TerrainBlock.position` ("x y z", the block's SW corner) and
+    `squareSize` set `terrain_origin_m`/`square_size_m`; `MissionArea.area`
+    ("x y w h") sets `area_m`; an `Item` block with `dataBlock` "FlagStand"
+    (or, failing that, "Flag") carrying `team` ("1"/"2") and `position`
+    becomes a `flags` entry; an `InteriorInstance` block's `position`,
+    `rotation` ("ax ay az deg") and `interiorFile` becomes an `interiors`
+    entry, with `yaw_deg` taken from `deg` when the rotation axis is exactly
+    (0, 0, 1) (negated for (0, 0, -1)) and 0 otherwise.
+    \\throws ValueError if `MissionArea` is missing, if `TerrainBlock` (with
+    `position`/`squareSize`) is missing, if `squareSize` is not 8, or if the
+    mission does not have exactly one `FlagStand`/`Flag` for team 1 and one
+    for team 2.
+    """
+    terrain_origin_m = None
+    square_size_m = None
+    area_m = None
+    flagstand_flags = []
+    fallback_flags = []
+    interiors = []
+
+    for class_name, _object_name, body in _iter_blocks(text):
+        fields = _fields_of(body)
+        if class_name == "TerrainBlock":
+            position = fields.get("position")
+            if position is not None:
+                terrain_origin_m = tuple(float(v) for v in position.split())
+            square_size = fields.get("squareSize")
+            if square_size is not None:
+                square_size_m = float(square_size)
+        elif class_name == "MissionArea":
+            area = fields.get("area")
+            if area is not None:
+                area_m = tuple(float(v) for v in area.split())
+        elif class_name == "Item":
+            data_block = fields.get("dataBlock")
+            if data_block in ("FlagStand", "Flag"):
+                team = fields.get("team")
+                position = fields.get("position")
+                if team is not None and position is not None:
+                    x, y, z = (float(v) for v in position.split())
+                    entry = (int(float(team)), x, y, z)
+                    (flagstand_flags if data_block == "FlagStand" else fallback_flags).append(entry)
+        elif class_name == "InteriorInstance":
+            position = fields.get("position")
+            rotation = fields.get("rotation")
+            interior_file = fields.get("interiorFile", "")
+            if position is not None and rotation is not None:
+                x, y, z = (float(v) for v in position.split())
+                ax, ay, az, deg = (float(v) for v in rotation.split())
+                if (ax, ay, az) == (0.0, 0.0, 1.0):
+                    yaw_deg = deg
+                elif (ax, ay, az) == (0.0, 0.0, -1.0):
+                    yaw_deg = -deg
+                else:
+                    yaw_deg = 0.0
+                interiors.append((x, y, z, yaw_deg, interior_file))
+
+    if area_m is None:
+        raise ConverterError("mission has no MissionArea block")
+    if terrain_origin_m is None or square_size_m is None:
+        raise ConverterError("mission has no TerrainBlock block")
+    if square_size_m != 8.0:
+        raise ConverterError(
+            "TerrainBlock.squareSize is {}, expected 8".format(square_size_m))
+    flags = flagstand_flags if flagstand_flags else fallback_flags
+    teams = sorted(f[0] for f in flags)
+    if len(flags) != 2 or teams != [1, 2]:
+        raise ConverterError(
+            "mission must have exactly two flag stands, on teams 1 and 2; found {}".format(
+                [f[0] for f in flags]))
+
+    return Mission(terrain_origin_m=terrain_origin_m, square_size_m=square_size_m,
+                   area_m=area_m, flags=flags, interiors=interiors)
+
+
+# --- Crop ---------------------------------------------------------------------
+
+
+def crop_grid(heights, mission):
+    """Crops `heights` (a 256x256 read_ter grid) to the mission's playable
+    area, expanded by CROP_MARGIN_M on every side and snapped to CELL_M cells.
+
+    \\detail World origin (returned as `origin_m`) is the MissionArea's own
+    centre `(area.x + area.w / 2, area.y + area.h / 2)`; grid cell (row, col)
+    samples the terrain at world `(cx + (col - (cols - 1) / 2) * CELL_M,
+    cy + (row - (rows - 1) / 2) * CELL_M)` -- row 0 is the south (min-y) edge,
+    col 0 the west (min-x) edge -- rounded to the nearest source cell and
+    clamped to [0, 255] on each axis (a crop point outside the 256x256
+    terrain block reads that edge's value, never an error). Returns
+    `(grid_u16, origin_m)`; `grid_u16[row][col]` is a u16 in [0, 65535].
+    """
+    ax, ay, aw, ah = mission.area_m
+    ox, oy, _oz = mission.terrain_origin_m
+    cell = mission.square_size_m
+
+    span_x = aw + 2.0 * CROP_MARGIN_M
+    span_y = ah + 2.0 * CROP_MARGIN_M
+    cols = int(round(span_x / CELL_M))
+    rows = int(round(span_y / CELL_M))
+
+    cx = ax + aw / 2.0
+    cy = ay + ah / 2.0
+
+    terrain_size = len(heights)
+    grid = [[0] * cols for _ in range(rows)]
+    for row in range(rows):
+        world_y = cy + (row - (rows - 1) / 2.0) * CELL_M
+        src_row = int(round((world_y - oy) / cell))
+        src_row = max(0, min(terrain_size - 1, src_row))
+        for col in range(cols):
+            world_x = cx + (col - (cols - 1) / 2.0) * CELL_M
+            src_col = int(round((world_x - ox) / cell))
+            src_col = max(0, min(terrain_size - 1, src_col))
+            height_m = heights[src_row][src_col]
+            level = int(round(height_m * TER_HEIGHT_UNITS_PER_METER))
+            grid[row][col] = max(0, min(65535, level))
+
+    return grid, (cx, cy)
+
+
+def sample_grid_height_m(grid, origin_m, x_m, y_m):
+    """Bilinear-free nearest-cell height (metres) at world `(x_m, y_m)`,
+    sampling the same `grid`/`origin_m` crop_grid produced (row 0 = south,
+    col 0 = west, centred on `origin_m`). Clamps to the grid edge."""
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    ox, oy = origin_m
+    col = (x_m - ox) / CELL_M + (cols - 1) / 2.0
+    row = (y_m - oy) / CELL_M + (rows - 1) / 2.0
+    col_i = max(0, min(cols - 1, int(round(col))))
+    row_i = max(0, min(rows - 1, int(round(row))))
+    return grid[row_i][col_i] / TER_HEIGHT_UNITS_PER_METER
+
+
+# --- Spawn strips --------------------------------------------------------------
+
+
+def spawn_strips(area, flags):
+    """Ten-percent base-to-base spawn strips for a two-flag map.
+
+    \\pre `area` is `(x, y, w, h)` in metres (the cropped map's own extent,
+    world/local -- same units flags use); `flags` has exactly one entry per
+    team 1 and team 2, `(team, x, y, z)`.
+    \\detail `d`, the direction from team 1's flag to team 2's flag, snaps to
+    whichever world axis (x or y) has the larger magnitude; team 2's strip is
+    the SPAWN_STRIP_FRACTION slice of `area` at the `+d` edge (full width
+    across the other axis), team 1's the mirrored slice at the `-d` edge.
+    Returns `{1: polygon, 2: polygon}`, each polygon a 4-point
+    `[(x, y), ...]` rectangle in the same units as `area`.
+    """
+    ax, ay, aw, ah = area
+    by_team = {team: (x, y) for team, x, y, _z in flags}
+    x1, y1 = by_team[1]
+    x2, y2 = by_team[2]
+    dx, dy = x2 - x1, y2 - y1
+
+    def rect_poly(x0, y0, x1_, y1_):
+        return [(x0, y0), (x1_, y0), (x1_, y1_), (x0, y1_)]
+
+    if abs(dx) >= abs(dy):
+        strip_w = aw * SPAWN_STRIP_FRACTION
+        if dx >= 0:
+            team2 = rect_poly(ax + aw - strip_w, ay, ax + aw, ay + ah)
+            team1 = rect_poly(ax, ay, ax + strip_w, ay + ah)
+        else:
+            team2 = rect_poly(ax, ay, ax + strip_w, ay + ah)
+            team1 = rect_poly(ax + aw - strip_w, ay, ax + aw, ay + ah)
+    else:
+        strip_h = ah * SPAWN_STRIP_FRACTION
+        if dy >= 0:
+            team2 = rect_poly(ax, ay + ah - strip_h, ax + aw, ay + ah)
+            team1 = rect_poly(ax, ay, ax + aw, ay + strip_h)
+        else:
+            team2 = rect_poly(ax, ay, ax + aw, ay + strip_h)
+            team1 = rect_poly(ax, ay + ah - strip_h, ax + aw, ay + ah)
+
+    return {1: team1, 2: team2}
+
+
+# --- Manifest ------------------------------------------------------------------
+
+
+def build_manifest(name, mission, grid, origin_m, skybox_path):
+    """Builds the JSON-ready manifest dict for a converted map.
+
+    \\detail `grid`/`origin_m` are crop_grid's output; `skybox_path` is
+    written verbatim as `skybox.equirect`. One `flag_stand` objective and one
+    ground-relative pedestal box (PEDESTAL_HALF_MM) per team, positioned at
+    the flag's (grid-local) x/y and, for the objective, terrain height (from
+    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box (INTERIOR_HALF_MM,
+    yawed per `mission.interiors`'s resolved `yaw_deg`) per interior within
+    INTERIOR_RADIUS_M of either flag; the two spawn_strips zones; `mirror`
+    "none"; a single heightmap layer named `"<name>_layer0.png"` decoded at
+    `z_zero_mm 0`, `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step).
+    """
+    rows = len(grid)
+    cols = len(grid[0]) if rows else 0
+    ox, oy = origin_m
+
+    def local_mm(x_m, y_m):
+        return (x_m - ox) * 1000.0, (y_m - oy) * 1000.0
+
+    objectives = []
+    structures = []
+    for team, fx, fy, _fz in sorted(mission.flags, key=lambda f: f[0]):
+        lx_mm, ly_mm = local_mm(fx, fy)
+        ground_m = sample_grid_height_m(grid, origin_m, fx, fy)
+        objectives.append({
+            "kind": "flag_stand",
+            "team": team,
+            "position_mm": [lx_mm, ly_mm, ground_m * 1000.0 + FLAG_Z_OFFSET_MM],
+        })
+        structures.append({
+            "kind": "box",
+            "center_mm": [lx_mm, ly_mm, PEDESTAL_Z_OFFSET_MM],
+            "half_mm": list(PEDESTAL_HALF_MM),
+            "ground_relative": True,
+        })
+
+    flag_xy = [(x, y) for _team, x, y, _z in mission.flags]
+    for ix, iy, _iz, yaw_deg, _ifile in mission.interiors:
+        if not any(math.hypot(ix - fx, iy - fy) <= INTERIOR_RADIUS_M for fx, fy in flag_xy):
+            continue
+        lx_mm, ly_mm = local_mm(ix, iy)
+        structure = {
+            "kind": "box",
+            "center_mm": [lx_mm, ly_mm, INTERIOR_Z_OFFSET_MM],
+            "half_mm": list(INTERIOR_HALF_MM),
+            "ground_relative": True,
+        }
+        if yaw_deg != 0.0:
+            structure["yaw_deg"] = yaw_deg
+        structures.append(structure)
+
+    crop_area = (ox - cols * CELL_M / 2.0, oy - rows * CELL_M / 2.0, cols * CELL_M, rows * CELL_M)
+    strips = spawn_strips(crop_area, mission.flags)
+    spawn_zones = []
+    for team in (1, 2):
+        points_mm = []
+        for px, py in strips[team]:
+            lx_mm, ly_mm = local_mm(px, py)
+            points_mm.append([lx_mm, ly_mm])
+        spawn_zones.append({"shape": "polygon", "points_mm": points_mm, "team": team})
+
+    manifest = {
+        "name": name,
+        "cell_size_mm": int(CELL_M * 1000.0),
+        "mirror": "none",
+        "layers": [{
+            "heightmap": "{}_layer0.png".format(name),
+            "z_zero_mm": Z_ZERO_MM,
+            "z_step_mm": Z_STEP_MM,
+        }],
+        "structures": structures,
+        "spawn_zones": spawn_zones,
+        "objectives": objectives,
+        "skybox": {
+            "equirect": skybox_path,
+            "face_size": SKYBOX_FACE_SIZE,
+            "yaw_deg": 0.0,
+        },
+    }
+    return manifest
+
+
+# --- PNG I/O (stdlib-only, matches maps/*_source/gen_*.py's writer) -----------
+
+
+def write_png16(path, grid):
+    """Writes `grid` (row 0 = south, u16 samples) as a 16-bit grayscale PNG,
+    rows written north-to-south (grid row 0 written LAST) so
+    map_compile_lib's flip-on-load reproduces `grid`'s row order exactly."""
+    height = len(grid)
+    width = len(grid[0]) if height else 0
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 16, 0, 0, 0, 0)
+    raw = b"".join(
+        b"\x00" + b"".join(struct.pack(">H", grid[height - 1 - row][col]) for col in range(width))
+        for row in range(height)
+    )
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", ihdr))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+# --- CLI -----------------------------------------------------------------------
+
+
+def _self_check_flags(mission, grid, origin_m):
+    for team, fx, fy, fz in mission.flags:
+        ground_m = sample_grid_height_m(grid, origin_m, fx, fy)
+        if abs(ground_m - fz) > FLAG_SELF_CHECK_TOLERANCE_M:
+            print(
+                "ter_to_source: self-check failed for team {} flag: terrain height {:.2f} m, "
+                "flag z {:.2f} m (mission position), more than {} m apart".format(
+                    team, ground_m, fz, FLAG_SELF_CHECK_TOLERANCE_M),
+                file=sys.stderr)
+            return False
+    return True
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mis", required=True, help="path to the .mis mission file")
+    parser.add_argument("--ter", required=True, help="path to the .ter heightfield file")
+    parser.add_argument("--name", required=True, help="the map's short name, e.g. katabatic_t2")
+    parser.add_argument("--skybox", required=True,
+                        help="skybox equirect path, relative to --out (e.g. skybox/snowy_park_01.jpg)")
+    parser.add_argument("--out", required=True, help="output directory (<name>_source)")
+    args = parser.parse_args(argv)
+
+    with open(args.mis, "r", encoding="utf-8", errors="replace") as f:
+        mis_text = f.read()
+    with open(args.ter, "rb") as f:
+        ter_data = f.read()
+
+    try:
+        mission = parse_mis(mis_text)
+        heights = read_ter(ter_data)
+    except ValueError as e:
+        print("ter_to_source: {}".format(e), file=sys.stderr)
+        return 2
+
+    grid, origin_m = crop_grid(heights, mission)
+    if not _self_check_flags(mission, grid, origin_m):
+        return 2
+
+    manifest = build_manifest(args.name, mission, grid, origin_m, args.skybox)
+
+    os.makedirs(args.out, exist_ok=True)
+    write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
+    import json
+    with open(os.path.join(args.out, "{}.json".format(args.name)), "w") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+    print("wrote {}.json + {}_layer0.png ({}x{}) to {}".format(
+        args.name, args.name, len(grid[0]), len(grid), args.out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

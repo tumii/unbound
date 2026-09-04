@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -1226,6 +1228,36 @@ TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary)
     ASSERT_EQ(re.objectives.size(), 1u);
     EXPECT_EQ(re.objectives[0].team_id, 1);
     EXPECT_DOUBLE_EQ(re.objectives[0].z_mm, 100.0);
+}
+
+// maps/tools/ter_to_source.py's own build_manifest, run against a small
+// synthetic Tribes 2 mission and checked into world/testdata/ -- PLAN-
+// classic-maps.md's Test contract ("build_manifest ... JSON round-trips
+// through parseManifest"). This is the one place the converter's manifest
+// shape is checked against the real C++ schema; ter_to_source_test.py checks
+// build_manifest's own field values.
+TEST(MapCompileParse, AcceptsAConverterProducedManifest) {
+    std::ifstream in("src/unbound/world/testdata/converted_t2_manifest.json");
+    ASSERT_TRUE(in.good());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+
+    ManifestSpec const spec = parseManifest(buffer.str());
+    EXPECT_EQ(spec.name, "katabatic_t2");
+    EXPECT_DOUBLE_EQ(spec.cell_size_mm, 8000.0);
+    ASSERT_EQ(spec.layers.size(), 1u);
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_step_mm, 31.25);
+    EXPECT_DOUBLE_EQ(spec.layers[0].z_zero_mm, 0.0);
+    ASSERT_EQ(spec.structures.size(), 3u);
+    ASSERT_EQ(spec.objectives.size(), 2u);
+    EXPECT_EQ(spec.objectives[0].team_id, 1);
+    EXPECT_EQ(spec.objectives[1].team_id, 2);
+    ASSERT_EQ(spec.spawn_zones.size(), 2u);
+    EXPECT_EQ(spec.spawn_zones[0].team_id, 1);
+    EXPECT_EQ(spec.spawn_zones[1].team_id, 2);
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_EQ(spec.skybox->equirect_path, "skybox/snowy_park_01.jpg");
+    EXPECT_EQ(spec.skybox->face_size, 512u);
 }
 
 }  // namespace

@@ -6,6 +6,10 @@ module(
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
+# py_test only, for maps/tools/ter_to_source_test.py (PLAN-classic-maps.md) --
+# uses the system python3 found on PATH, no hermetic interpreter fetched.
+bazel_dep(name = "rules_python", version = "2.3.2")
+
 # The OS constraints //src/unbound/platform select()s its per-OS implementations
 # on. Present transitively already; named here so the main module can see it.
 bazel_dep(name = "platforms", version = "1.0.0")
