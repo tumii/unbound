@@ -14,6 +14,7 @@
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 namespace unbound {
 
@@ -171,15 +172,19 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
 /// \brief Inverse of the birds-eye camera transform: screen pixel -> world `(x, y)`.
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
-/// \brief Draws a coarse height-shaded grid of the whole map from above (darker = lower, lighter =
-///   higher), plus the live in-progress spawn pick (if any) as a yellow crosshair with a preview
-///   line out to the current mouse position.
+/// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
+///   from above, one filled cell per grid entry in the shared grey ramp, plus the live in-progress
+///   spawn pick (if any) as a yellow crosshair with a preview line out to the current mouse
+///   position.
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
-///   crosshair -- see drawSpawnZonesBirdsEye.
-void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera, GameMap const& map,
-                      Vec3d const* spawn_point, float mouse_x, float mouse_y,
+///   crosshair -- see drawSpawnZonesBirdsEye. No ground sampling happens here any more -- the
+///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
+///   browser watch view draw).
+void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+                      OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
+                      float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0);
 
