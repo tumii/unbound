@@ -276,20 +276,24 @@ class CropGridTest(unittest.TestCase):
         expected = max(0, min(65535, int(round(heights[255][255] * 32.0))))
         self.assertEqual(grid[-1][-1], expected)
 
-    def test_source_and_output_cell_m_double_the_crop_resolution(self):
+    def test_factor_matches_upsample_grids_own_sample_count_rule(self):
         # An upsample_grid(factor=2)-refined 511x511/4 m grid, cropped at
-        # the same 4 m pitch, yields twice as many crop cells across the
-        # same MissionArea as the un-upsampled 8 m crop.
+        # the same 4 m pitch and factor=2, yields exactly (base - 1) * 2 + 1
+        # crop cells per axis over the same MissionArea as the un-upsampled
+        # 8 m crop's own (base) cells -- not base * 2 (crop_grid's docstring:
+        # re-deriving the sample count from span / output_cell_m alone would
+        # silently pad one extra clamped-edge row/column here).
         size = 256
         heights = [[float(r * size + c) for c in range(size)] for r in range(size)]
         mission = FakeMission((-512.0, -512.0, 1024.0, 1024.0))
         base_grid, base_origin = m.crop_grid(heights, mission)
+        base = len(base_grid)
 
         up_heights = m.upsample_grid(heights, 2)
         fine_grid, fine_origin = m.crop_grid(up_heights, mission, source_cell_m=4.0,
-                                             output_cell_m=4.0)
-        self.assertEqual(len(fine_grid), 2 * len(base_grid))
-        self.assertEqual(len(fine_grid[0]), 2 * len(base_grid[0]))
+                                             output_cell_m=4.0, factor=2)
+        self.assertEqual(len(fine_grid), (base - 1) * 2 + 1)
+        self.assertEqual(len(fine_grid[0]), (base - 1) * 2 + 1)
         self.assertEqual(fine_origin, base_origin)
 
 
@@ -351,7 +355,7 @@ class BuildManifestTest(unittest.TestCase):
         mission.flags = [(1, -200.0, 0.0, 10.0), (2, 200.0, 0.0, 10.0)]
         mission.interiors = []
         heights = [[10.0 for _c in range(511)] for _r in range(511)]
-        grid, origin = m.crop_grid(heights, mission, source_cell_m=4.0, output_cell_m=4.0)
+        grid, origin = m.crop_grid(heights, mission, source_cell_m=4.0, output_cell_m=4.0, factor=2)
         manifest = m.build_manifest("katabatic_t2", mission, grid, origin,
                                     "skybox/snowy_park_01.jpg", cell_m=4.0)
         self.assertEqual(manifest["cell_size_mm"], 4000)
