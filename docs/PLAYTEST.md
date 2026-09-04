@@ -895,6 +895,8 @@ off-centre", fix in flight (re-check as 210 when it lands).
     rolling_hills: every bot appears inside its team's spawn strip, none on
     top of another or on you after a respawn. Wrong: a bot off-zone or
     overlapping.
+Developer 2026-09-04 on 212: keys must be LEFT of the bar, not in the name,
+and melee/grenade keys must show too — ISSUES, fix in flight; re-check after.
 212. **Weapon-key labels.** HUD line `weapons keys=1`: each row is prefixed
     with the actual bound key (`1`…`4` for the occupied non-melee slots in
     order, E for melee if bound, nothing when unbound); rebind a slot key in
@@ -910,6 +912,8 @@ first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`);
 `map_path = maps/<name>.fpsmap`. Viewer 2026-09-04: all eleven load and
 render with their skies; `katabatic_ta` needed its `.r16` axes swapped (done).
 
+Developer 2026-09-04: a T:A map is not smooth (planar facet + spiky cells) —
+ISSUES "T:A maps are not smooth", fix in flight; 217 waits for it.
 214. **T2 with real bases.** `katabatic_t2`, team 1: you spawn in the strip at
     your edge; the flag pedestal and a bunker/pad/tower cluster are visible at
     the base; remote towers on the mid hills. Ski base to base: smooth hills,
