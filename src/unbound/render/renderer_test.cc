@@ -10,6 +10,9 @@
 #include "src/unbound/world/game_mode.hpp"
 
 namespace unbound {
+
+using namespace mp_units::si::unit_symbols;
+
 namespace {
 
 GameMap makeSquareTestMap() {
@@ -323,6 +326,133 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     BirdsEyeCamera const baseline =
         makeBirdsEyeCamera(map, window_width + static_cast<int>(reserved_px), window_height);
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
+}
+
+// --- weaponAimDirFromWorldPoint / weaponAimDirFromVelocity -----------------
+
+TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint) {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.suit_type = SuitType::k_light;
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
+    double const half_height_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    Vec3d const aim{1000.0, 0.0, half_height_mm};  // level with the capsule center, straight +x
+
+    Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, aim);
+
+    EXPECT_NEAR(dir.x, 1.0, 1e-9);
+    EXPECT_NEAR(dir.y, 0.0, 1e-9);
+    EXPECT_NEAR(dir.z, 0.0, 1e-9);
+}
+
+TEST(WeaponAimDirFromWorldPointTest, DirectionIsNormalizedForAnyDistance) {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.suit_type = SuitType::k_light;
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
+    double const half_height_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    Vec3d const aim{3000.0, 4000.0, half_height_mm};  // a 3-4-5 triangle in the horizontal plane
+
+    Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, aim);
+
+    EXPECT_NEAR(dir.x, 0.6, 1e-9);
+    EXPECT_NEAR(dir.y, 0.8, 1e-9);
+    EXPECT_NEAR(dir.z, 0.0, 1e-9);
+}
+
+TEST(WeaponAimDirFromWorldPointTest, FallsBackToSliceDirectionWhenAimPointIsTheCapsuleCenter) {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{5000 * mm, -2000 * mm, 0 * mm};
+    state.suit_type = SuitType::k_heavy;
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
+    double const half_height_mm = suitHeightMm(SuitType::k_heavy).numerical_value_in(mm) / 2.0;
+    Vec3d const capsule_center{5000.0, -2000.0, half_height_mm};
+
+    Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, capsule_center);
+
+    EXPECT_NEAR(dir.x, slice.direction.x, 1e-9);
+    EXPECT_NEAR(dir.y, slice.direction.y, 1e-9);
+    EXPECT_NEAR(dir.z, slice.direction.z, 1e-9);
+}
+
+// The capsule center is the position lifted by HALF THE SUIT'S OWN height, so a taller suit's
+// center sits higher above the same stored position -- an aim point level with a light suit's
+// center reads as level, but as slightly downward for a heavy suit at the same position.
+TEST(WeaponAimDirFromWorldPointTest, SuitHeightSetsHowFarTheCapsuleCenterSitsAboveThePosition) {
+    Vec3Point<ExactLength> const position{0 * mm, 0 * mm, 0 * mm};
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
+    double const light_half_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    Vec3d const aim{1000.0, 0.0, light_half_mm};  // level with the LIGHT suit's capsule center only
+
+    PlayerState light_state;
+    light_state.position = position;
+    light_state.suit_type = SuitType::k_light;
+    Vec3<double> const light_dir = weaponAimDirFromWorldPoint(light_state, slice, aim);
+    EXPECT_NEAR(light_dir.z, 0.0, 1e-9);
+
+    PlayerState heavy_state;
+    heavy_state.position = position;
+    heavy_state.suit_type = SuitType::k_heavy;
+    Vec3<double> const heavy_dir = weaponAimDirFromWorldPoint(heavy_state, slice, aim);
+    EXPECT_LT(heavy_dir.z, 0.0) << "the heavy suit's taller capsule center should aim below level "
+                                   "at the light suit's own level aim point";
+}
+
+TEST(WeaponAimDirFromVelocityTest, NormalizesHorizontalVelocityIgnoringVerticalComponent) {
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
+    PlayerState state;
+    state.velocity = Vec3<ExactSpeed>{3000 * mm / s, 4000 * mm / s, 7777 * mm / s};
+
+    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
+    EXPECT_NEAR(dir.x, 0.6, 1e-9);
+    EXPECT_NEAR(dir.y, 0.8, 1e-9);
+    EXPECT_NEAR(dir.z, 0.0, 1e-9);
+
+    // A wildly different vertical speed at the same horizontal velocity must read identically.
+    state.velocity.z = -50000 * mm / s;
+    Vec3<double> const dir_different_vertical = weaponAimDirFromVelocity(state, slice);
+    EXPECT_NEAR(dir_different_vertical.x, dir.x, 1e-9);
+    EXPECT_NEAR(dir_different_vertical.y, dir.y, 1e-9);
+    EXPECT_NEAR(dir_different_vertical.z, 0.0, 1e-9);
+}
+
+TEST(WeaponAimDirFromVelocityTest, StationaryVelocityFallsBackToSliceDirection) {
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
+    PlayerState state;  // velocity defaults to zero
+
+    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
+
+    EXPECT_NEAR(dir.x, slice.direction.x, 1e-9);
+    EXPECT_NEAR(dir.y, slice.direction.y, 1e-9);
+    EXPECT_NEAR(dir.z, slice.direction.z, 1e-9);
+}
+
+// Horizontal-only: a pure vertical velocity (e.g. rising straight up on the jets) has zero
+// horizontal speed, so it must fall back exactly like a fully stationary agent.
+TEST(WeaponAimDirFromVelocityTest, PureVerticalVelocityIsAlsoTreatedAsStationary) {
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
+    PlayerState state;
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 50000 * mm / s};
+
+    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
+
+    EXPECT_NEAR(dir.x, slice.direction.x, 1e-9);
+    EXPECT_NEAR(dir.y, slice.direction.y, 1e-9);
+    EXPECT_NEAR(dir.z, slice.direction.z, 1e-9);
+}
+
+// The documented threshold is horizontal speed strictly UNDER 1 mm/s; with the wire's integer
+// mm/s velocity, 1 mm/s exactly is the smallest speed that must NOT fall back.
+TEST(WeaponAimDirFromVelocityTest, OneMillimeterPerSecondHorizontalSpeedIsNotStationary) {
+    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};  // distinct from the velocity-derived result
+    PlayerState state;
+    state.velocity = Vec3<ExactSpeed>{1 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
+
+    EXPECT_NEAR(dir.x, 1.0, 1e-9);
+    EXPECT_NEAR(dir.y, 0.0, 1e-9);
+    EXPECT_NEAR(dir.z, 0.0, 1e-9);
 }
 
 }  // namespace unbound
