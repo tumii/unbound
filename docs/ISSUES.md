@@ -680,6 +680,19 @@ follow-ups below remain.
   ground clearance (backfire sphere, ground-effect gain) needs the agent to
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
+- **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
+  `stbi_set_flip_vertically_on_load` is global state set differently by
+  `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
+  because `compileMap` calls them in sequence; fragile. (b) `write_png16` in
+  `maps/tools/ter_to_source.py` has no direct test (exercised only by a real
+  bake); the two spawn-strip axis tests check one team's axis only — `.py`
+  is outside the tester's path guard. (c) The coder role is path-guarded from
+  `maps/<name>_source/` (`.claude/agents/coder.md`), which blocked the three
+  classic maps; decide per plan whether generated map sources are agent-
+  writable. (d) The developer's heightmap pack (256×256 RGB PNGs, height =
+  R·256+G in 1/32 m, B mirrors R) needs a `--heightmap-png` input route plus
+  hand-authored mission metadata (origin, spawn strips) since it has no
+  `.mis`; Pillow only on that route.
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
   (a) screenshots are `.bmp` — there is no PNG encoder in the graph
   (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add

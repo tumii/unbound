@@ -189,6 +189,27 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
   thruster_*.sh` scenes on the developer's display: idle, jet up/left/down,
   dash and the backfire sphere all as the plan's table says.
 
+**Skybox** (`world::Skybox` on `GameMap`, `map_compile_lib` `SkyboxSource`/
+`loadSkyboxImage`/`bakeSkybox`, `render::SkyboxRenderer`; landed 2026-09-04
+`f2c4c84`, PLAN-classic-maps engine half; design in the plan)
+- A manifest `skybox` object (`equirect`, `face_size` 64..2048 power of two,
+  `yaw_deg`) bakes an equirectangular PNG/JPG into six RGBA faces stored in
+  the `.fpsmap` (trailer `face_size` + faces; 0 = none — every `.fpsmap` grew
+  by that field, **rebake after pulling**: `bazel build //maps:all && cp -f
+  bazel-bin/maps/*.fpsmap maps/`). `SkyboxRenderer` uploads a cubemap once
+  and draws a 36-vertex cube pushed to the far plane (`clip.z = w·0.9999`)
+  as the background of every 3D frame; `buildFaceUploadBuffer`'s per-face
+  permutation was derived from the Vulkan face table and **confirmed on the
+  developer's GPU 2026-09-04** with `//src/unbound/testing:gen_skybox_probe`
+  (labelled equirect: +X red, +Y green, −X blue, −Y yellow, zenith white) —
+  right-handed, unmirrored, zenith up. stb is now built with PNG + JPEG.
+  `z_zero_mm`/`z_step_mm` accept fractional JSON numbers (T2's 31.25 mm).
+- `maps/tools/ter_to_source.py` converts a Tribes 2 `.mis`/`.ter` pair to a
+  map source (heights/32 m, `TerrainBlock.position`, spawn strips, PNG16);
+  12 unit tests; `maps/tools/README.md` has both fetch routes. The three
+  classic maps themselves are not in yet (PLAN-classic-maps, remaining path).
+- `scene_viewer --map` also accepts a path to any `.fpsmap`.
+
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
 landed 2026-09-03, PLAN-weapon-models Phase A; first pictures 2026-09-03 after
 the hidden-window fix `0736d71` — PLAYTEST §X)

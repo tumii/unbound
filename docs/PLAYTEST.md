@@ -761,3 +761,13 @@ pinned by tests instead).
     way while aiming another: the box follows the mouse, not the heading. A
     bot's box still follows its own movement. Wrong: the box fixed along the
     slice heading.
+
+## AH. Skybox (PLAN-classic-maps engine half, merged 2026-09-04 `f2c4c84`)
+
+Orientation confirmed by the orchestrator on the GPU with the labelled probe
+(`bazel run //src/unbound/testing:gen_skybox_probe -- <dir>`, then
+`map_compile`, then `scene_viewer --map <dir>/probe.fpsmap`). Nothing to
+confirm in game until a map carries a `skybox` (the classic maps). One thing
+to do after pulling: **rebake the shipped maps** — `bazel build //maps:all &&
+cp -f bazel-bin/maps/*.fpsmap maps/` — the `.fpsmap` trailer grew and an old
+file fails to load.
