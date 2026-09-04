@@ -228,23 +228,23 @@ unzip -o maps/classic_import/ta/outs.zip -d maps/classic_import/ta
 
 I=maps/classic_import
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 529 585 \
-    --cell-m 4 --height-range-m 50 275 --name katabatic_ta \
+    --cell-m 4 --height-range-m 50 275 --name katabatic_ta --upsample 2 \
     --skybox skybox/katabatic_ta_sky.png --out maps/katabatic_ta_source
 
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/rain.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 48.4 144.5 --name raindance_ta \
+    --height-range-m 48.4 144.5 --name raindance_ta --upsample 2 \
     --skybox skybox/raindance_ta_sky.png --out maps/raindance_ta_source
 
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/DX.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 2.8 247.2 --name dangerous_crossing_ta \
+    --height-range-m 2.8 247.2 --name dangerous_crossing_ta --upsample 2 \
     --skybox skybox/dangerous_crossing_ta_sky.png --out maps/dangerous_crossing_ta_source
 
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/arx.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 160 --name arx_novena_ta \
+    --height-range-m 40 160 --name arx_novena_ta --upsample 2 \
     --skybox skybox/arx_novena_ta_sky.png --out maps/arx_novena_ta_source
 
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/drydock.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 200 --name drydock_ta \
+    --height-range-m 40 200 --name drydock_ta --upsample 2 \
     --skybox skybox/drydock_ta_sky.png --out maps/drydock_ta_source
 
 python3 maps/tools/gen_sky.py katabatic_ta raindance_ta dangerous_crossing_ta arx_novena_ta drydock_ta
@@ -292,6 +292,52 @@ katabatic_ta's post-fix figure and is Dangerous Crossing's own intended
 chasm terrain (PLAYTEST step 4 already anticipates "DX's chasm becomes a
 cliff you cannot jet out of" as an over-correction risk, not a bug); neither
 needed a command change.
+
+**2026-09-06 fix: route D never applied `--upsample`, unlike every T2/T1
+conversion.** A developer screenshot of a `_ta` map showed one side as a
+single enormous flat facet and the other as a spiky, jittery wireframe --
+nothing like the T2 maps' smooth hills. All five `_ta` conversions above
+were missing `--upsample` (every T2/T1 command uses `--upsample 2`), so
+their terrain baked straight off the native 4 m `.r16` grid via
+`crop_grid`'s nearest-cell sampling, with no Catmull-Rom smoothing pass at
+all -- exactly `upsample_grid`'s own docstring/`docs/ISSUES.md` "Tribes 2
+terrain is faceted" issue, just never applied to this route.
+Investigation (row/column step statistics on all five raw `.r16` files,
+before any of this converter's own processing) ruled out per-sample dither
+needing a smoothing pass: every file's mean run length between sign
+reversals along a row/column is 10-18 samples (real, gently undulating
+terrain -- true single-sample dither/noise would reverse on nearly every
+step, a run length near 1-2), so the "spiky" look was this converter's own
+unsmoothed 4 m mesh, not noise in the source data; no `--smooth` flag was
+added. The "single enormous planar facet" is also present at the raw `.r16`
+level, not introduced by `crop_grid`/`stub_mission_from_heightmap`'s margin
+math (which reproduces the source grid losslessly, never clamping within
+the mission area -- verified by re-deriving `cols`/`rows` by hand): 82% of
+`KATA_height585_529.r16`'s last two rows share one exact value, a real flat
+plateau at the map's own north edge, inside both teams' full-height spawn
+strip (so a spawn near it looks straight at a giant flat plane);
+`drydock.r16` similarly has a flat band (its own file-wide minimum value)
+along 14-35% of each outer row/column. Neither is a wrong `cell_size_mm`
+(unchanged by this fix except for the intended halving below) nor an
+out-of-range value this converter clamps -- both are genuine terrain the
+`.r16` file itself encodes, most likely the original map's own out-of-bounds
+border skirt or an authored flat feature (an ice shelf, on a snow/ice map);
+regenerating with `--upsample 2` smooths the transition into it but cannot
+and should not remove the plateau itself, since it is what the source says.
+All five `_ta` conversions above now pass `--upsample 2`, halving their
+final cell pitch from 4 m to 2 m (`cell_m = mission.square_size_m /
+upsample`); flag-to-flag distances are unchanged (upsampling never touches
+mission-metre geometry, only the heightfield's own cell pitch) --
+`classic_maps_test.cc`'s `HasAFourMetreCellPitchAndAReasonableExtent` (now
+`HasTheExpectedCellPitchAndAReasonableExtent`) updated to expect 2.0 m for a
+`_ta` map and 4.0 m for every other classic map, keeping the same intent
+(the baked cell pitch matches what the converter actually produced).
+Post-fix height ranges (measured off each regenerated PNG16, metres):
+katabatic_ta [49.88, 275.06], raindance_ta [48.38, 144.50],
+dangerous_crossing_ta [2.78, 247.19], arx_novena_ta [39.91, 160.09],
+drydock_ta [39.94, 200.00] -- all within rounding of each command's own
+`--height-range-m`. `bazel build //maps:all`, `bazel test //...` (119) and
+`scripts/dependency-graph.sh --check` are green.
 
 `--height-range-m` per map (T1/T2-homonym maps reuse
 that map's own `.ter`-measured min/max from the table in
@@ -503,3 +549,29 @@ was needed. `katabatic_ta` regenerated with the corrected `--r16-size`;
 `scripts/dependency-graph.sh --check` stay green; its flag-to-flag distance
 (1804 m) and structure count (2) are unchanged (the fix is a pure
 orientation correction, not a rescale).
+
+## Status (2026-09-06, sixth coder run -- fix round 2: T:A terrain faceting/noise)
+
+Developer screenshot of a `_ta` map: one side a single enormous flat facet,
+the other a spiky, jittery wireframe. Root cause and fix: see "Obtaining the
+Tribes: Ascend classic maps' source files" above's "2026-09-06 fix"
+paragraph -- route D never applied `--upsample`, unlike every T2/T1
+conversion; all five now bake with `--upsample 2` (final cell pitch 4 m ->
+2 m). Confirmed by row/column step statistics on the raw `.r16` files (not
+just the converted output) that there is no per-sample dither in the source
+data needing a smoothing pass, and that the flat facet is a genuine plateau
+already present in the raw file (`KATA_height585_529.r16`'s own north edge,
+inside the spawn strip), not a `crop_grid`/`cell_size_mm` bug -- see that
+paragraph for the exact measurements. `classic_maps_test.cc`'s cell-pitch
+test (renamed `HasTheExpectedCellPitchAndAReasonableExtent`) updated to
+expect a `_ta` map's new 2.0 m pitch; every other assertion (flag-to-flag
+distance, structure/pedestal placement, spawn zones over terrain) is
+unaffected, since upsampling never changes mission-metre geometry. `bazel
+build //maps:all`, `bazel test //...` (119) and
+`scripts/dependency-graph.sh --check` are green.
+
+Not done, not verifiable without the viewer: whether the now-smoothed `_ta`
+terrain reads convincingly in game, and whether the genuine flat plateau
+edges (Katabatic's north edge, Drydock's outer rows/columns) look like
+intended map features or still read as visually odd close up -- see the
+coder's final report for the exact `scene_viewer` commands.

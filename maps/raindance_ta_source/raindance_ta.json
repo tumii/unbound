@@ -1,6 +1,6 @@
 {
   "name": "raindance_ta",
-  "cell_size_mm": 4000,
+  "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
