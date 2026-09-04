@@ -22,6 +22,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 // The 2D (SDL_Renderer) backend behind the render:api Renderer seam: the slice
 // side view + birds-eye map-select, owning the SDL_Renderer, the ImGui
@@ -58,6 +59,10 @@ class Renderer2d final : public Renderer {
         // Zones are static map data: tessellated once, here (the same build the
         // 3D path drapes over the ground).
         m_spawn_zone_fills = render3d::buildSpawnZoneFills(map);
+        // The bird's-eye's terrain shading -- built once here (never re-sampled per frame), the
+        // same grid the HUD minimap and the browser watch view draw.
+        m_overview_terrain =
+            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
     }
 
     ~Renderer2d() override {
@@ -182,7 +187,8 @@ class Renderer2d final : public Renderer {
             drawExplosions(m_renderer, m_camera, s.slice, s.explosions, s.snapshot_ns);
         } else {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
-            drawBirdsEyeView(m_renderer, m_birds_eye, *m_map, live_pick, s.mouse_x, s.mouse_y,
+            drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
+                             s.mouse_x, s.mouse_y,
                              s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team);
         }
 
@@ -298,6 +304,7 @@ class Renderer2d final : public Renderer {
     BirdsEyeCamera m_birds_eye;
     double m_min_ppm = 0.0;
     std::vector<render3d::SpawnZoneFill> m_spawn_zone_fills;
+    OverviewTerrain m_overview_terrain;
 
     std::deque<TrailEntry> m_trail;
     std::int64_t m_last_trail_tick_ns = -1;
