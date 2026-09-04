@@ -937,3 +937,14 @@ edge bands are genuine source data: say in 217 whether they read as features.
     overcast alpine, warm dusk, dry clear); `dangerous_crossing_t2` keeps its
     photo; no parallax when you translate.
 220. **2D.** `render_mode = 2d`: every new map loads and plays.
+
+## AP. HUD bars and key column (merged 2026-09-04 `fbb4422`, not yet playtested)
+
+221. **Bar labels.** Fresh `default.hud.cfg` (or delete your personal one):
+    shield/health/energy are weapon-bar-sized rows with `Shield 500/500`
+    etc. drawn above each bar and readable at any fill. Wrong: text behind
+    the fill; bars the old 34 px height.
+222. **Key column.** `weapons keys=1`: the key sits in its own column left
+    of each bar (E for melee, F for the grenade row, 1–4 for the slots), the
+    name no longer starts with a number; `keys=0`: no column. Wrong: keys
+    inside the name; melee/grenade rows without a key.
