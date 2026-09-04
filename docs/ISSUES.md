@@ -611,6 +611,40 @@ follow-ups below remain.
   socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
   not installed); the orchestrator runs it outside the sandbox.
 - **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
+- **Fired projectiles no longer hit the crosshair** (developer playtest
+  2026-09-04, HIGH, verbatim: "the shift of the weapon spawn position altered
+  the aiming target! while the starting position may change, the target MUST
+  stay in the middle of the crosshair, this is a serious defect"). Since
+  models v2 the round starts at the per-suit muzzle offset but flies parallel
+  to the view direction, so it never passes through the point under the
+  crosshair. Fix: `spawnFiredProjectile`/`spawnThrownProjectile` aim from the
+  muzzle at `PlayerInputState::aim_target` (the crosshair's world point), not
+  along `aim_direction`. Coder live 2026-09-04.
+- **Tribes 2 terrain is faceted — flat surfaces and sheer straight corners**
+  (developer playtest 2026-09-04: "the points in the heightmaps need to be
+  taken as points to interpolate between"). The 256×256 samples at 8 m are
+  baked as if each were a flat cell; they are vertex heights of a
+  continuous heightfield. Torque's terrain (T2's engine) renders each 8 m
+  square as two triangles with a per-square diagonal and the physics
+  interpolates on that mesh; our bake/render should treat samples as
+  vertices and interpolate (bilinear or triangle) between them, in both the
+  render mesh and the collision heightfield. Research note: see the
+  orchestrator's web-search summary below this entry once added.
+- **Debug view renders over the minimap** (developer playtest 2026-09-04,
+  verbatim: "the debug view renders over it, regardless of whether it is in
+  the settings or not (default should have moved it down below the map, but
+  it is not affected)"). Suspects: the `debug_vectors` HUD element not
+  honouring `enabled`/`offset`, the "Player Debug" ImGui panel
+  (`show_debug_panel` default true, ImGui-positioned), or a personal 14-line
+  `.hud.cfg` overriding the 15-line default. Coder live 2026-09-04.
+- **Spawn-screen map shows no overview symbols** (developer 2026-09-04:
+  "shall have the same behavior as the in-game minimap"). The bird's-eye
+  spawn screen shades from `OverviewTerrain` but draws no agents/shots/blasts
+  from `HudState::overview`. Coder live 2026-09-04 (share the symbol drawer).
+- **M while spectating cannot return to spectating** (developer 2026-09-04:
+  "if you are spectating (F8) and press M for the map overview, you cannot
+  go back to spectating by M again, but you have to switch to a team and
+  then back"). `app/main.cpp` `bind_map` toggle. Coder live 2026-09-04.
 - **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
   (`d5ae478`)**: every eye-frame offset scales by `suitOffsetScale(suit)`, pinned
   by `MuzzleDirectionFromEyeIsSuitInvariantForTheSameWeaponAndAim`.
@@ -680,6 +714,11 @@ follow-ups below remain.
   ground clearance (backfire sphere, ground-effect gain) needs the agent to
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
+- **Katabatic and Raindance skies replaced by flat/gradient generated skies**
+  (developer 2026-09-04: "not fit as sky boxes, remove them completely";
+  Raindance rainy grey, Katabatic cold blue-black icy winter night). Coder
+  live 2026-09-04 (`maps/tools/gen_sky.py`). Dangerous Crossing and
+  rolling_hills keep their photos.
 - **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
   `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
