@@ -621,19 +621,22 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
-- **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) the melee
-  blade is submitted twice per frame during a swing — `addMeleeSwing` and
-  `addWeaponBoxes`' `weaponBoxPoses` both draw it, opaque, same pose (3D and
-  2D, not first person); drop one. (b) `physics/constants.hpp`
-  `k_projectile_spawn_clearance_mm` is unused since the arm spawns at
-  `throwOrigin`; delete or use. (c) `serve/config_server.cpp` ~208: the JS
-  preview's `k_hud_bar_colors.arm = '#FF8C19'` comment names the deleted
-  `weaponHudColor` and is 1 LSB off `imColorForWeapon(weaponColor(k_arm_throw))`
-  (`#FF8C1A`). (d) `net_session_test` depends on `render:melee_trail` — the
-  first `net/` test reaching into `render/`; the pure target makes it
-  harmless but the graph check ignores test edges. (e)
-  `weapon_pose_test.cc` reaches into `detail::aimBasis`; `visuals_test.cc`
-  pins melee's RGB (documented as white).
+- **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
+  blade draw, (b) unused `k_projectile_spawn_clearance_mm`, (c) `serve` arm
+  colour comment/hex — **CLOSED 2026-09-04 (`d5d9907`)**: the blade is drawn only
+  by `weaponBoxPoses` (`addMeleeSwing`/`drawMeleeSwing` draw the trail only),
+  the constant is gone, the JS hex is `#FF8C1A`. Still open: (d)
+  `net_session_test` depends on `render:melee_trail` (first `net/` test
+  reaching into `render/`; harmless, the graph check ignores test edges);
+  (e) `weapon_pose_test.cc` reaches into `detail::aimBasis`;
+  `visuals_test.cc` pins melee's RGB (documented as white).
+- **A Heavy's held weapon floats ~1 m in front of its body in third person**
+  (orchestrator, viewer, 2026-09-04; developer to judge). By design: the hand
+  mount is `k_hand_muzzle_forward_mm` (800 mm) × `suitOffsetScale` (7/3 for a
+  Heavy) from the eye so the muzzle sits at the same screen place in first
+  person on every suit; seen from the side or behind, the box is ~1.1 m past
+  the capsule surface. If unwanted, either scale the hand mount's forward
+  term less than the lateral ones or use a separate third-person pose.
 - **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03):
   (a) a remote agent's held box aims along its horizontal velocity
   (`renderer3d_impl.cpp` `aimDirFromVelocity`) because `PlayerState` carries
@@ -714,7 +717,11 @@ follow-ups below remain.
   shaft; (o) `SceneSpawn::k_ground`'s Doxygen names `spawnSurfaceHeight`
   where the code uses `classifyVolumeContact`; (p) seen from the side/back,
   a Heavy's idle sidearm box floats ~1 m in front of the body — check the
-  right-arm idle mount offset in `physics/weapon_shape.hpp`.
+  right-arm idle mount offset in `physics/weapon_shape.hpp` — resolved
+  2026-09-04: it was the *held* sidearm at the hand mount, see "A Heavy's held
+  weapon floats" under Weapons / gunplay. (n), (o) CLOSED `d5d9907`: the
+  viewer's default map is `testing::flatFloor()` (no shaft), the `k_ground`
+  Doxygen names `classifyVolumeContact`.
 - **scene_viewer: what the first pictures showed** (orchestrator, 2026-09-03,
   contact sheet sent to the developer; every frame is `light`/`heavy` on
   `flat`, 1280×720): (g) an ImGui "Player Debug / spectating: free fly" panel
