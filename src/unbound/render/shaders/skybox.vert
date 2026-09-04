@@ -20,5 +20,20 @@ layout(location = 0) out vec3 out_direction;
 
 void main() {
     out_direction = in_position;
-    gl_Position = u.projection * u.view_rotation * vec4(in_position, 1.0);
+    vec4 clip_pos = u.projection * u.view_rotation * vec4(in_position, 1.0);
+    // The cube's own radius (~1 mm, skybox_renderer.cpp's unit-cube corners)
+    // sits well inside any camera's near plane (100 mm, camera3d.hpp), so
+    // the raw projected z would fail the near-plane clip test on every
+    // vertex and the skybox would never rasterize at all. Only rotation
+    // ever reaches this vertex (translation is stripped from view_rotation),
+    // so the direction out_direction carries is exact regardless of the
+    // cube's radius -- overriding just z (never x/y/w) re-places the
+    // surviving, correctly-clipped geometry at the far plane (depth [0, 1],
+    // far -> 1, camera3d.hpp) instead of at its true tiny distance: an
+    // "infinite" background cube, the standard trick. Depth test AND write
+    // are both off (skybox_renderer.cpp), so nothing here has to win a
+    // depth compare -- but sitting at the far plane means it would if they
+    // were ever turned on.
+    clip_pos.z = clip_pos.w * 0.9999;
+    gl_Position = clip_pos;
 }
