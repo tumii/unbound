@@ -147,10 +147,11 @@ PLAN-weapon-models-2, viewer-reviewed — PLAYTEST §Z and §AE)
   projectile colour (white for melee) — boxes, bars and bullets agree; the
   hud palette is gone. Melee: `render/melee_trail.hpp` `buildMeleeTrail`
   gives the fading slab trail behind the swinging blade (`k_melee_trail_*`,
-  gone 650 ms after the commit), `addMeleeSwing`/`drawMeleeSwing` replace the
-  sphere-fan wedge in 3D/2D. Known: the blade is drawn twice during a swing
-  (`addMeleeSwing` and `weaponBoxPoses`, same pose, harmless); 2D still aims
-  the boxes along `slice.direction`.
+  gone 650 ms after the commit), `addMeleeSwing`/`drawMeleeSwing` draw the
+  trail in 3D/2D (the blade itself comes from `weaponBoxPoses`, once) and
+  replace the sphere-fan wedge. Known: 2D still aims the boxes along
+  `slice.direction`; a Heavy's held box sits ~1 m in front of the body in
+  third person (ISSUES).
 
 **Jet ground effect** (`physics/jet_ground_effect.hpp`, `world/jet_clearance`,
 `world/structure_contains`; landed 2026-09-03, PLAN-jetpack-blast Phase A,
