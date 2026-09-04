@@ -1,0 +1,113 @@
+{
+  "name": "katabatic_t2",
+  "cell_size_mm": 8000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "katabatic_t2_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -872000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        872000.0,
+        0.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -1020000.0,
+          -1020000.0
+        ],
+        [
+          -816000.0,
+          -1020000.0
+        ],
+        [
+          -816000.0,
+          1020000.0
+        ],
+        [
+          -1020000.0,
+          1020000.0
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          816000.0,
+          -1020000.0
+        ],
+        [
+          1020000.0,
+          -1020000.0
+        ],
+        [
+          1020000.0,
+          1020000.0
+        ],
+        [
+          816000.0,
+          1020000.0
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -872000.0,
+        0.0,
+        76406.25
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        872000.0,
+        0.0,
+        118781.25
+      ]
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/snowy_park_01.jpg",
+    "face_size": 512,
+    "yaw_deg": 0.0
+  }
+}
