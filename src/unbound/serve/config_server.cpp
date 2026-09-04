@@ -869,6 +869,16 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (physics/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
+// Mirrors render/visuals.hpp's colorForProjectileKind, indexed by the raw ProjectileKind byte
+// (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
+// the browser's own SDL-free read of the same palette the HUD minimap draws its blast rings in.
+const overviewProjectileRgb = [
+  [217, 38, 38], [255, 230, 51], [51, 102, 255], [255, 140, 26], [64, 204, 89],
+];
+function overviewProjectileColor(kind, alpha) {
+  const rgb = overviewProjectileRgb[kind] || overviewProjectileRgb[0];
+  return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + alpha + ')';
+}
 let watchTimer = null;
 let watchTerrain = null;
 let watchFailures = 0;
@@ -915,7 +925,7 @@ function drawWatchFrame(overview) {
   for (const b of overview.blasts) {
     const alpha = 1 - b.age_ns / 350e6;
     if (alpha < 0) continue;
-    ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')';
+    ctx.strokeStyle = overviewProjectileColor(b.kind, alpha);
     const [sx, sy] = toScreen(b.x, b.y);
     ctx.beginPath();
     ctx.arc(sx, sy, Math.max(b.r * scale, 3), 0, 2 * Math.PI);
@@ -1232,7 +1242,8 @@ std::string overviewJson(OverviewFrame const& frame) {
         if (i != 0) out << ",";
         OverviewBlast const& blast = frame.blasts[i];
         out << "{\"x\":" << blast.x_mm << ",\"y\":" << blast.y_mm << ",\"r\":" << blast.radius_mm
-            << ",\"age_ns\":" << blast.age_ns << "}";
+            << ",\"age_ns\":" << blast.age_ns << ",\"kind\":" << static_cast<int>(blast.kind)
+            << "}";
     }
     out << "]}";
     return out.str();

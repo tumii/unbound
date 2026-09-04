@@ -58,6 +58,9 @@ struct OverviewBlast {
     std::int32_t y_mm = 0;
     std::int32_t radius_mm = 0;
     std::int64_t age_ns = 0;
+    /// The exploding projectile's own kind (Explosion::source_projectile_kind), so the ring draws
+    /// in that projectile's colour -- the same colorForProjectileKind lookup a shot's dot uses.
+    ProjectileKind kind = ProjectileKind::k_test_ball;
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
 
@@ -94,7 +97,8 @@ struct OverviewSource {
 ///   and `suit_type` copied, `is_viewer = (agent_id == *viewer_agent_id)`. One `OverviewShot` per
 ///   projectile in order (position, kind). One `OverviewBlast` per explosion in order (position,
 ///   `radius_mm` rounded, `age_ns = toNanos(now - spawn_timestamp)`, which may be negative for an
-///   explosion stamped after `now` -- kept as is, the drawer treats it as age 0). Each vector is
+///   explosion stamped after `now` -- kept as is, the drawer treats it as age 0; `kind` copied
+///   from that explosion's own `source_projectile_kind`). Each vector is
 ///   truncated to its cap (`k_overview_*_cap`) keeping the FIRST entries. Dead or spectating
 ///   players have no PlayerState in any agents vector, so they never appear -- the caller does not
 ///   filter.

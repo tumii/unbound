@@ -59,6 +59,7 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         out.y_mm = static_cast<std::int32_t>(toMillimeters(blast.position.y));
         out.radius_mm = static_cast<std::int32_t>(std::lround(toMillimetersF64(blast.radius_mm)));
         out.age_ns = toNanos(source.now - blast.spawn_timestamp);
+        out.kind = blast.source_projectile_kind;
         frame.blasts.push_back(out);
         if (frame.blasts.size() >= k_overview_blast_cap) break;
     }
