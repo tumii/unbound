@@ -651,5 +651,26 @@ TEST(KeyMapperMeleeTest, MeleeAttackHeldThreeFramesPressesOnlyOnTheFirst) {
     EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).melee_pressed);
 }
 
+// --------------------------------------------------------------------------
+// PLAN-add-fov: the k_fov_* actions are VIEW commands (consumed by
+// app/fov_input.hpp), never read by KeyMapper::map -- the enum's own \detail.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperFovActionsTest, EveryFovLevelHeldProducesTheIdenticalOutputAsNoneHeld) {
+    ActionLevels const all_fov_levels =
+        with({InputAction::k_fov_hold_in, InputAction::k_fov_hold_out, InputAction::k_fov_step_in,
+              InputAction::k_fov_step_out, InputAction::k_fov_set_min, InputAction::k_fov_set_max,
+              InputAction::k_fov_reset});
+
+    KeyMapper mapper_with_fov;
+    KeyMapper mapper_without_fov;
+    PlayerInputState const with_fov =
+        mapAt(mapper_with_fov, all_fov_levels, defaultEgo(), KeymapSettings{}, 0);
+    PlayerInputState const without_fov =
+        mapAt(mapper_without_fov, ActionLevels{}, defaultEgo(), KeymapSettings{}, 0);
+
+    EXPECT_TRUE(commandsEqual(with_fov, without_fov));
+}
+
 }  // namespace
 }  // namespace unbound

@@ -262,6 +262,89 @@ TEST(GameConfigTest, WeaponSlotBindingsParseOverrides) {
     EXPECT_EQ(config.bind_weapon_next.primary, "Mouse Wheel Up");
 }
 
+// -- Field of view (PLAN-add-fov) ----------------------------------------
+
+TEST(GameConfigTest, FovDefaultsMatchTheHeaderConstantsAndBindings) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.fov_min_deg, 45);
+    EXPECT_EQ(defaults.fov_deg, 90);
+    EXPECT_EQ(defaults.fov_max_deg, 110);
+    EXPECT_EQ(defaults.fov_step_deg, 5);
+    EXPECT_EQ(defaults.fov_transition_ms, 100);
+    EXPECT_EQ(defaults.bind_fov_hold_in.primary, "Mouse Middle");
+    EXPECT_TRUE(defaults.bind_fov_hold_in.secondary.empty());
+    EXPECT_EQ(defaults.bind_fov_hold_out.primary, "Left Alt");
+    EXPECT_TRUE(defaults.bind_fov_hold_out.secondary.empty());
+    EXPECT_TRUE(defaults.bind_fov_step_in.primary.empty());
+    EXPECT_TRUE(defaults.bind_fov_step_out.primary.empty());
+    EXPECT_TRUE(defaults.bind_fov_min.primary.empty());
+    EXPECT_TRUE(defaults.bind_fov_max.primary.empty());
+    EXPECT_TRUE(defaults.bind_fov_reset.primary.empty());
+}
+
+TEST(GameConfigTest, FovDegParsesAtTheHardBoundsAndWarnsJustOutsideThem) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("fov_deg = 20\n", &warnings).fov_deg, 20);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parseGameConfig("fov_deg = 120\n", &warnings).fov_deg, 120);
+    EXPECT_TRUE(warnings.empty());
+
+    GameConfig const too_low = parseGameConfig("fov_deg = 19\n", &warnings);
+    EXPECT_EQ(too_low.fov_deg, 90);  // default kept
+    ASSERT_EQ(warnings.size(), 1u);
+    warnings.clear();
+
+    GameConfig const too_high = parseGameConfig("fov_deg = 121\n", &warnings);
+    EXPECT_EQ(too_high.fov_deg, 90);
+    EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, FovTransitionMsZeroParsesAsInstant) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("fov_transition_ms = 0\n", &warnings).fov_transition_ms, 0);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, FovStepDegZeroWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("fov_step_deg = 0\n", &warnings);
+    EXPECT_EQ(config.fov_step_deg, 5);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("fov_step_deg"), std::string::npos);
+}
+
+TEST(GameConfigTest, FovFieldsRoundTripThroughSerializeGameConfig) {
+    GameConfig custom;
+    custom.fov_min_deg = 50;
+    custom.fov_deg = 80;
+    custom.fov_max_deg = 100;
+    custom.fov_step_deg = 10;
+    custom.fov_transition_ms = 250;
+    custom.bind_fov_hold_in = {"T", ""};
+    custom.bind_fov_hold_out = {"Y", ""};
+    custom.bind_fov_step_in = {"Mouse Wheel Up", ""};
+    custom.bind_fov_step_out = {"Mouse Wheel Down", ""};
+    custom.bind_fov_min = {"V", ""};
+    custom.bind_fov_max = {"B", ""};
+    custom.bind_fov_reset = {"G", ""};
+
+    std::vector<std::string> warnings;
+    GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+    EXPECT_EQ(round.fov_min_deg, 50);
+    EXPECT_EQ(round.fov_deg, 80);
+    EXPECT_EQ(round.fov_max_deg, 100);
+    EXPECT_EQ(round.fov_step_deg, 10);
+    EXPECT_EQ(round.fov_transition_ms, 250);
+    EXPECT_EQ(round.bind_fov_hold_in.primary, "T");
+    EXPECT_EQ(round.bind_fov_hold_out.primary, "Y");
+    EXPECT_EQ(round.bind_fov_step_in.primary, "Mouse Wheel Up");
+    EXPECT_EQ(round.bind_fov_step_out.primary, "Mouse Wheel Down");
+    EXPECT_EQ(round.bind_fov_min.primary, "V");
+    EXPECT_EQ(round.bind_fov_max.primary, "B");
+    EXPECT_EQ(round.bind_fov_reset.primary, "G");
+}
+
 // Acceptance criteria: fieldDescriptors() has rows bind_weapon_slot_1..4,
 // bind_weapon_slot_melee, bind_weapon_slot_arm and no bind_weapon_1..5.
 TEST(GameConfigTest, DescriptorTableHasRenamedWeaponSlotKeysNotTheOldOnes) {
