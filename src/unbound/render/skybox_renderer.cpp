@@ -105,6 +105,17 @@ std::vector<SkyboxVertex> buildCubeVertices() {
 
 }  // namespace
 
+// Derivation (matches skybox_renderer.hpp's documented table): for face f, a
+// source texel (row, col) carries the direction
+// D = normalize(basis.normal + sc*basis.right + tc*basis.up), sc = 2*(col +
+// 0.5)/N - 1, tc = 1 - 2*(row + 0.5)/N (bakeSkybox's own formula,
+// map_compile_lib.cpp). Feeding D straight to a real cube sampler, the
+// hardware picks face/uv from the Vulkan/SDL_GPU cube face-selection table
+// (major axis by largest |component|; e.g. +X: hw_sc = -D.z/D.x,
+// hw_tc = -D.y/D.x; texel row 0 = top, i.e. hw_t = 0 there). Substituting
+// each face's basis and solving hw_s/hw_t back to a texel index gives the
+// six permutations below; e.g. for +X, hw_sc = -tc and hw_tc = -sc resolve
+// to hardware row = N-1-col, hardware col = row.
 std::vector<std::uint8_t> buildFaceUploadBuffer(std::vector<std::uint8_t> const& src,
                                                 std::uint32_t face_size, int face_index) {
     std::uint32_t const n = face_size;
@@ -114,29 +125,29 @@ std::vector<std::uint8_t> buildFaceUploadBuffer(std::vector<std::uint8_t> const&
             std::uint32_t row_hw = row;
             std::uint32_t col_hw = col;
             switch (face_index) {
-                case 0:  // +X: transpose
-                    row_hw = col;
+                case 0:  // +X: (row, col) -> (N-1-col, row)
+                    row_hw = n - 1 - col;
                     col_hw = row;
                     break;
-                case 1:  // -X: anti-transpose
-                    row_hw = n - 1 - col;
+                case 1:  // -X: (row, col) -> (col, N-1-row)
+                    row_hw = col;
                     col_hw = n - 1 - row;
                     break;
-                case 2:  // +Y: horizontal mirror
-                    row_hw = row;
+                case 2:  // +Y: 180-degree rotation
+                    row_hw = n - 1 - row;
                     col_hw = n - 1 - col;
                     break;
-                case 3:  // -Y: vertical mirror
-                    row_hw = n - 1 - row;
-                    col_hw = col;
-                    break;
-                case 4:  // +Z: vertical mirror
-                    row_hw = n - 1 - row;
-                    col_hw = col;
-                    break;
-                case 5:  // -Z: horizontal mirror
-                default:
+                case 3:  // -Y: identity
                     row_hw = row;
+                    col_hw = col;
+                    break;
+                case 4:  // +Z: identity
+                    row_hw = row;
+                    col_hw = col;
+                    break;
+                case 5:  // -Z: 180-degree rotation
+                default:
+                    row_hw = n - 1 - row;
                     col_hw = n - 1 - col;
                     break;
             }
