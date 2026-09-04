@@ -402,7 +402,11 @@ TEST(HeadingMovementTest, UnclampedProjectileIsNotProjectedOntoAPlane) {
     start.prev_position = start.position;
     start.velocity = Vec3<ExactSpeed>{0 * (mm / s), 2'000 * (mm / s), 0 * (mm / s)};
 
-    ProjectileState const clamped = stepProjectile(start, map, tickFromNanos(0));  // default clamp
+    // stepProjectile's own OMITTED-argument default is freeHeading() (a bare projectile is a free
+    // 3D body; the one production call site, world_step.cpp, always forwards its own explicit
+    // session constraint), so the clamped arm here must ask for it explicitly.
+    ProjectileState const clamped =
+        stepProjectile(start, map, tickFromNanos(0), clampedTo(Slice{}));
     ProjectileState const free = stepProjectile(start, map, tickFromNanos(0), freeHeading());
 
     // Clamped: projected back onto y=0.
