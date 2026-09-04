@@ -59,14 +59,27 @@ SPAWN_STRIP_FRACTION = 0.10
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
 SKYBOX_FACE_SIZE = 512
 
+# Height decode for the --heightmap-png route (ISSUES "Tribes 2 terrain is
+# faceted", 2026-09-04): the pack's green channel alone, at an UNMEASURED
+# metres-per-unit scale -- the pack normalises height per map, and there is
+# no .mis/.ter for this route to read a true scale from (see
+# read_heightmap_png's docstring for how the earlier, wrong decode was
+# found). Chosen so the overall height range matches what that earlier
+# (R * 256 + G) / 32 decode produced -- a seed, not a measurement.
+HEIGHTMAP_PNG_METRES_PER_UNIT = (20.0 * 256.0 / 255.0 + 1.0) / TER_HEIGHT_UNITS_PER_METER
+
 # --heightmap-png route (a .mis-less heightmap-only pack; ISSUES "Classic-maps
 # engine-half leftovers" (d)): a stand-in for the real mission's own SW-corner
 # origin and MissionArea, since neither exists for this input. The origin
 # matches the T2 convention this same map's true TerrainBlock.position would
 # most likely have used (Katabatic's own, per PLAN-classic-maps.md's Design,
-# is "typically -1024 -1024 0"); the mission area is the full 256x256 grid
-# shrunk by CROP_MARGIN_M on every side, so crop_grid's own margin restores
-# exactly the full terrain with no clamping. See maps/tools/README.md.
+# is "typically -1024 -1024 0"); the mission area is the full grid's own
+# (256 - 1) * CELL_M vertex-to-vertex extent shrunk by CROP_MARGIN_M on every
+# side, so crop_grid's own margin restores that same extent -- crop_grid's
+# own sample-count convention then reads back 255 samples per axis, not the
+# source 256, since a span of (256 - 1) * CELL_M literally spans 255 cells;
+# the one far-edge row/column this drops falls inside CROP_MARGIN_M either
+# way, never clamped. See maps/tools/README.md.
 HEIGHTMAP_PNG_TERRAIN_ORIGIN_M = (-1024.0, -1024.0, 0.0)
 # Engineering seed, no design source: how far in from the map edge the stub
 # flag sits, as a fraction of the grid. Picked to clear the crop margin with
@@ -109,22 +122,40 @@ def read_ter(data):
 
 def read_heightmap_png(path):
     """Decodes a heightmap-only Tribes 2 pack image: a 256x256 8-bit RGB PNG
-    whose red channel holds the height's top bits (0..20) and green channel
-    the low 8 bits -- the same fixed-point value read_ter reads as a little-
-    endian u16 from a raw .ter, just repacked one byte per channel (verified
-    against the three classic maps' own PNGs 2026-09-04: blue equals red on
-    every pixel and is ignored here). Height in metres = (R * 256 + G) / 32,
-    row-major, `heights[row][col]` -- same row/column convention as read_ter
-    (row 0 is whichever edge the .ter's own row 0 is; PLAN-classic-maps.md's
-    Design fixes that to south, and this route does not reorder rows, so a
-    transposed/mirrored read shows up at the playtest's "check the flag on
-    YOUR side" step, per maps/tools/README.md).
+    whose green channel alone is the height. Height in metres = G *
+    HEIGHTMAP_PNG_METRES_PER_UNIT, row-major, `heights[row][col]` -- same
+    row/column convention as read_ter (row 0 is whichever edge the .ter's own
+    row 0 is; PLAN-classic-maps.md's Design fixes that to south, and this
+    route does not reorder rows, so a transposed/mirrored read shows up at
+    the playtest's "check the flag on YOUR side" step, per
+    maps/tools/README.md).
+
+    \\detail 2026-09-04: an earlier decode read height = (R * 256 + G) / 32,
+    treating R as the height's high byte the way read_ter's little-endian u16
+    does. That was wrong -- inspecting a real pack row showed G rising
+    smoothly with height while R never wraps the way a genuine high byte
+    would; R is instead a coarse copy of G, roughly `round(G * 20 / 255)`,
+    so every R step the (R * 256 + G) formula injected a spurious 256-unit
+    (8 m) riser into an otherwise smooth slope -- exactly the terraced-
+    staircase symptom this decode fixes. The true encoding is the 8-bit G
+    channel alone; this pack normalises height per map (a Tribes 2 modding
+    convention, so different maps' packs are not on a shared absolute
+    scale), and there is no `.mis`/`.ter` for this route to read a true
+    scale from, so HEIGHTMAP_PNG_METRES_PER_UNIT is a SEED with no ground
+    truth -- chosen only so the overall height range matches what the
+    earlier (wrong) decode happened to produce (a plausible Tribes 2
+    elevation range), not a measured pack scale. Getting the real scale
+    would need the `.mis`/`.ter` route instead (see maps/tools/README.md).
+    Blue mirrors red on every pixel of the three classic maps' own PNGs
+    (verified 2026-09-04); this is checked here as a pack-format sanity
+    check only -- red and blue play no part in the height decode.
 
     \\pre Pillow is installed (`pip install pillow`) -- only this input route
     needs it; the rest of this script, including the --mis/--ter route, stays
     pure stdlib.
-    \\throws ValueError if Pillow is not importable, or the image does not
-    decode to exactly TER_GRID_SIZE x TER_GRID_SIZE.
+    \\throws ValueError if Pillow is not importable, if the image does not
+    decode to exactly TER_GRID_SIZE x TER_GRID_SIZE, or if any pixel's blue
+    channel does not equal its red (the pack-format sanity check above).
     """
     try:
         from PIL import Image
@@ -141,8 +172,14 @@ def read_heightmap_png(path):
     heights = [[0.0] * TER_GRID_SIZE for _ in range(TER_GRID_SIZE)]
     for row in range(TER_GRID_SIZE):
         for col in range(TER_GRID_SIZE):
-            r, g, _b = pixels[col, row]
-            heights[row][col] = (r * 256 + g) / TER_HEIGHT_UNITS_PER_METER
+            r, g, b = pixels[col, row]
+            if b != r:
+                raise ValueError(
+                    "heightmap PNG {} pixel (col {}, row {}) has blue {} != red {}; this route "
+                    "assumes the pack's blue channel mirrors its red (a pack-format sanity "
+                    "check, not part of the height decode -- see read_heightmap_png's "
+                    "docstring)".format(path, col, row, b, r))
+            heights[row][col] = g * HEIGHTMAP_PNG_METRES_PER_UNIT
     return heights
 
 
@@ -177,9 +214,12 @@ def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
 
     \\pre `heights` is square (TER_GRID_SIZE x TER_GRID_SIZE), metres,
     `heights[row][col]`, `origin_m` the block's SW corner (x, y, z) metres.
-    \\detail `area_m` is the full grid (TER_GRID_SIZE * CELL_M per side)
-    shrunk by CROP_MARGIN_M on every edge, so crop_grid's own margin restores
-    exactly the full terrain, lossless and never clamped. One flag per team
+    \\detail `area_m` is the full grid's own vertex-to-vertex extent
+    ((TER_GRID_SIZE - 1) * CELL_M per side -- TER_GRID_SIZE - 1 cells span
+    TER_GRID_SIZE samples, the same convention crop_grid/build_manifest use
+    for a cropped grid's own extent) shrunk by CROP_MARGIN_M on every edge,
+    so crop_grid's own margin restores exactly the full terrain, lossless
+    and never clamped. One flag per team
     is placed on the map's south/west edge (team 1) and north/east edge
     (team 2), HEIGHTMAP_PNG_FLAG_BAND_FRACTION of the grid in from that edge,
     on whichever world axis choose_base_axis(heights) picks; the cross-axis
@@ -193,7 +233,7 @@ def stub_mission_from_heightmap(heights, origin_m=HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
     size = len(heights)
     band = max(1, int(round(size * HEIGHTMAP_PNG_FLAG_BAND_FRACTION)))
     ox, oy, _oz = origin_m
-    full_extent_m = size * CELL_M
+    full_extent_m = (size - 1) * CELL_M
     area_m = (ox + CROP_MARGIN_M, oy + CROP_MARGIN_M, full_extent_m - 2.0 * CROP_MARGIN_M,
               full_extent_m - 2.0 * CROP_MARGIN_M)
 

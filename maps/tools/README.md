@@ -65,22 +65,50 @@ here, only converted to derived PNG/JSON source, per this plan's Scope.
 
 `maps/classic_import/t2/*.png` (gitignored, one file per Tribes 2 map, no
 `.mis`) are 256x256 8-bit RGB PNGs. Verified against `Katabatic.png`,
-`DangerousCrossing.png` and `Raindance.png` 2026-09-04: the red channel is
+`DangerousCrossing.png` and `Raindance.png` 2026-09-03/04: the red channel is
 0-20, the green channel the full 0-255 range, and blue equals red on every
-pixel of all three files -- i.e. height (metres) = `(R * 256 + G) / 32`, the
-same fixed-point encoding `read_ter` reads from a raw `.ter`'s little-endian
-u16, just repacked one byte per channel (see `read_heightmap_png`'s
-docstring). There is no `.mis`, so `--heightmap-png` builds a stand-in
+pixel of all three files. **2026-09-04 correction**: an earlier reading of
+this treated R as the height's high byte the way `read_ter` reads a raw
+`.ter`'s little-endian u16 -- height (metres) = `(R * 256 + G) / 32` -- but
+that was wrong and is exactly why the three T2 maps rendered as a terraced
+staircase (flat treads, ~8 m risers) even after Catmull-Rom upsampling: R
+does not wrap the way a genuine high byte would, it rises smoothly with G
+(it is a coarse copy, `R ~= round(G * 20 / 255)`), so every R step the old
+formula injected a spurious 256-unit (8 m) riser. The true encoding is the
+8-bit G channel alone; height (metres) = `G * HEIGHTMAP_PNG_METRES_PER_UNIT`
+(see `read_heightmap_png`'s docstring). This pack normalises height per map,
+so its absolute metres-per-unit scale is unknown outside the `.mis`/`.ter`
+route (not present for this heightmap-only pack) --
+`HEIGHTMAP_PNG_METRES_PER_UNIT` is a SEED with no ground truth, chosen only
+so the overall height range matches what the earlier (wrong) decode happened
+to produce (Katabatic's max around 151-167 m, a plausible Tribes 2 range),
+not a measured pack scale; getting the real scale needs the `.mis`/`.ter`
+route's own `TerrainBlock`/`.ter` instead. Blue mirroring red is a
+pack-format sanity check only (`read_heightmap_png` raises if it does not
+hold on some future pack) -- neither red nor blue plays any part in the
+height decode. There is no `.mis`, so `--heightmap-png` builds a stand-in
 Mission instead of parsing one (`stub_mission_from_heightmap`): the terrain
 origin is the T2 convention `(-1024, -1024, 0)` (a real map's own
 `TerrainBlock.position` may differ; unverifiable without the `.mis`), the
-mission area is the full grid shrunk by `CROP_MARGIN_M` on every edge (so
-`crop_grid`'s own margin restores exactly the full terrain, lossless), and
-the two flags are placed on the map's south/west and north/east edges --
+mission area is the full grid's own vertex-to-vertex extent (`(256 - 1) *
+CELL_M` per side, not `256 * CELL_M` -- a 2026-09-04 fix, see
+`stub_mission_from_heightmap`'s docstring; the earlier `256 * CELL_M` sizing
+put the crop's centre 4 m off the grid's true centre) shrunk by
+`CROP_MARGIN_M` on every edge (so `crop_grid`'s own margin restores that same
+extent -- `crop_grid`'s own sample-count convention then reads back 255
+samples per axis, one fewer than the source 256, since a span of `(256 - 1) *
+CELL_M` literally spans 255 cells, not the 256 the earlier, off-centre sizing
+coincidentally round-tripped exactly), and the two flags are placed on the
+map's south/west and north/east edges --
 `HEIGHTMAP_PNG_FLAG_BAND_FRACTION` of the grid in from that edge, on
 whichever axis has the larger elevation contrast between its outer bands (a
 proxy "base axis" absent real flag data), centred on the cross-axis so the
-two are exactly equidistant from the map centre. This is a heuristic, not
+two are exactly equidistant from the map centre -- the raw grid's own centre
+(world `origin + (grid size // 2) * CELL_M`, from the flags' shared
+cross-axis index alone), which is 4 m off the manifest's own local origin
+(`crop_grid`'s centred-on-`(size - 1) * CELL_M` extent, per the centring fix
+above), so in the baked map's local millimetres the two flags sit at
+cross-axis 4000 mm, not 0. This is a heuristic, not
 reconstructed mission data -- **playtest step 2 (ISSUES/PLAYTEST) is the real
 check**: ski the map and confirm the terrain reads like the original and
 team 1's flag is on team 1's actual side. Two assumptions this coder could
@@ -262,3 +290,23 @@ hosts do not, and no `mega`-capable CLI/library is installed, so a from-
 scratch Route B fetch was not exercised here (this run worked from the
 already-extracted copy the developer provided); Route A (the freeware
 installer) was not fetched either -- the heightmap-only pack was sufficient.
+
+## Status (2026-09-04, third coder run -- heightmap-png decode fix)
+
+Defect fix, no plan file: developer screenshots showed the three T2 maps
+still terraced (flat treads, ~8 m risers) after `--upsample 2`. Traced to
+`read_heightmap_png`'s decode itself, not the upsampling -- see "The
+heightmap-only pack" above for the corrected `G * HEIGHTMAP_PNG_METRES_PER_UNIT`
+formula and why the earlier `(R * 256 + G) / 32` reading was wrong. Also
+fixed while regenerating anyway: `stub_mission_from_heightmap`'s `area_m`
+now uses the grid's own `(256 - 1) * CELL_M` vertex-to-vertex extent, not
+`256 * CELL_M` (ISSUES "Tribes 2 terrain is faceted" leftover (a), a 4 m
+off-centre of the crop -- `crop_grid`'s own margin no longer round-trips
+the full 256 samples exactly, reading back 255 per axis instead, since a
+span of `(256 - 1) * CELL_M` literally spans 255 cells; the missing far-edge
+row/column falls inside `CROP_MARGIN_M` (64 m) either way). The three T2
+sources were regenerated from the pack with this fix and `--upsample 2` (same
+commands as above); `bazel build //maps:all`, `bazel test //...` and
+`scripts/dependency-graph.sh --check` stay green. See the coder's final
+report for the new per-map height ranges and `scene_viewer` commands to
+confirm the terraces are gone.
