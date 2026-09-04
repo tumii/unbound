@@ -118,7 +118,7 @@ class Renderer3d final : public Renderer {
             toMillimetersF64(sampleGround(map, milliMetersF64(0.0), milliMetersF64(0.0)).height_mm);
         Vec3 const seed_pos{0.0, 0.0, seed_ground_mm};
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
-        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance, map);
+        render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance, map);
         render::updateFirstPersonCamera(
             &m_first, seed_pos, render::firstPersonEyeHeightMm(SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
@@ -223,15 +223,18 @@ class Renderer3d final : public Renderer {
         SuitType const anchor_suit =
             s.follow_active ? s.follow_state.suit_type : snapshot.suit_type;
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
-        render::updateThirdPersonCamera(&m_third, anchor_pos, s.look_heading_yaw, s.look_view_pitch,
-                                        m_third_distance, *m_map);
+        double const third_person_yaw = s.third_person_camera_yaw.value_or(s.look_heading_yaw);
+        double const third_person_position_pitch = s.third_person_camera_pitch.value_or(0.0);
+        render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
+                                        third_person_position_pitch, m_third_distance, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos,
                                         render::firstPersonEyeHeightMm(anchor_suit),
                                         s.look_heading_yaw, s.look_view_pitch);
         integrateFly(s);
         if (s.spawn_preview) {
             render::updateThirdPersonCamera(&m_spawn_preview, toRenderVec3d(s.spawn_preview_point),
-                                            s.spawn_preview_heading, 0.0, m_third_distance, *m_map);
+                                            s.spawn_preview_heading, 0.0, 0.0, m_third_distance,
+                                            *m_map);
         }
 
         bool const spawn_preview = s.spawn_preview;
@@ -249,7 +252,7 @@ class Renderer3d final : public Renderer {
         updateTrails(s);
 
         // --- ImGui HUD overlays (composited over the world below) ---
-        drawPlayerDebugPanel(hud);
+        if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The two scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud): the same
         // conditions status bars/weapons/the speed bar and the crosshair used to draw under
         // individually, before they became layout elements. aim_hud is the crosshair's own gate
