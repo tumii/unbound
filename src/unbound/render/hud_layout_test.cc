@@ -494,19 +494,19 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
     EXPECT_EQ(center_lines, 4);
 }
 
-TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlyFifteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 14; ++i) {
+    for (std::size_t i = 0; i < 15; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 14; i < 64; ++i) {
+    for (std::size_t i = 15; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 14u);
+    ASSERT_EQ(layout.elements.size(), 15u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }

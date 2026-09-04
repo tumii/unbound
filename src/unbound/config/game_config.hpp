@@ -275,11 +275,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..14 default to
+    // reported and the last good layout is kept. hud_element_1..15 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_15..64 are empty (no element) until the user (or the browser panel) adds more.
+    // hud_element_16..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=12,34";
     std::string hud_element_3 =
@@ -312,9 +312,11 @@ struct GameConfig {
         "type=line name=crosshair_bottom group=crosshair anchor=center offset=0,0 "
         "color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
     std::string hud_element_14 =
-        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,16 "
+        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,212 "
         "size=160,160";
-    std::string hud_element_15;
+    std::string hud_element_15 =
+        "type=minimap name=minimap anchor=top-right offset=-16,16 size=180,180 bg=#00000080 "
+        "border=1";
     std::string hud_element_16;
     std::string hud_element_17;
     std::string hud_element_18;

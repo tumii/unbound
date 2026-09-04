@@ -48,6 +48,7 @@ enum class HudElementType : std::uint8_t {
     k_line,
     k_circle,
     k_keymap,
+    k_minimap,  ///< top-down overview of the live world (render/hud.cpp's drawMinimapElement)
 };
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -98,6 +99,13 @@ struct HudElement {
     bool label = true;
     bool box = true;
     bool keys = true;
+    /// \brief `minimap` only: metres of world shown across the element's WIDTH, centred on the
+    ///   viewer; 0 (default) = the whole map letterboxed into the element.
+    float range_m = 0.0f;
+    /// \brief `minimap` only: draw the height-shaded terrain under the symbols (default true).
+    bool terrain = true;
+    /// \brief `minimap` only: draw projectiles and explosions (default true).
+    bool shots = true;
     std::string text;
     /// `bar`'s reading; meaningless for every other type (left at k_health).
     HudBarStat stat = HudBarStat::k_health;
@@ -125,12 +133,17 @@ struct HudParseError {
 ///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
 ///   every type; their value must be non-empty and consist of letters, digits, `_` or `-` only
 ///   (error "name must be letters, digits, _ or -" / same for group). `size=` is additionally
-///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `debug_vectors` and
-///   `keymap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires `from=`,
-///   `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its five
-///   words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is the
-///   error "stat must be health, shield, energy, speed or arm". `type=status_bars` is an "unknown
-///   type" error (the type was removed; a `panel` plus three `bar`s replaces it). A colour token
+///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `debug_vectors`,
+///   `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires
+///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
+///   five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is
+///   the error "stat must be health, shield, energy, speed or arm". `minimap` additionally
+///   accepts `range=<number >= 0>` (error "range must be a number >= 0" otherwise, default 0),
+///   `terrain=0|1` and `shots=0|1` (the same 0/1 rule as `enabled`, defaulting to true); any of
+///   these three keys given to a line whose (possibly later-overridden) `type` is not `minimap`
+///   is the same "unknown key" error as any other unrecognised key. `type=status_bars` is an
+///   "unknown type" error (the type was removed; a `panel` plus three `bar`s replaces it). A
+///   colour token
 ///   is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong
 ///   digit count, no `#`, an `offset`/`size` that isn't exactly two comma-separated numbers, an
 ///   unknown `anchor`/`pivot` reference, an unknown `type`, an unknown key, a missing required key
@@ -146,8 +159,9 @@ struct HudParseError {
 ///   (each only if different from its default), then every type-specific token in the order
 ///   HudElement declares them, each omitted when it still equals its HudElement default (so a
 ///   value parseHudElement would already reconstruct without the token is never spelled out);
-///   `stat=` is emitted only for `bar`. Round-trip identity holds:
-///   parseHudElement(serializeHudElement(e))
+///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
+///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
+///   neither). Round-trip identity holds: parseHudElement(serializeHudElement(e))
 ///   == e for any `e` a real parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 
@@ -186,10 +200,11 @@ struct HudRect {
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: 14 elements (ping, fps, a `status` group of
+/// \brief The 64 lines `default.hud.cfg` seeds from: 15 elements (ping, fps, a `status` group of
 ///   one panel and shield/health/energy bars bottom-left, a vertical speed bar right, weapons
 ///   bottom-right, chat top-left, a `crosshair` group of four center lines, a disabled
-///   debug_vectors top-right), every one carrying a `name=`; lines 15..64 empty. Parses with zero
+///   debug_vectors top-right at `offset=-16,212`, and an enabled 180x180 `minimap` top-right at
+///   `offset=-16,16` above it), every one carrying a `name=`; lines 16..64 empty. Parses with zero
 ///   errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
