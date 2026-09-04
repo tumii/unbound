@@ -819,6 +819,7 @@ std::vector<std::byte> encodeOverview(OverviewFrame const& frame) {
         putU32le(payload, static_cast<std::uint32_t>(blast.y_mm));
         putU32le(payload, static_cast<std::uint32_t>(blast.radius_mm));
         putU64le(payload, static_cast<std::uint64_t>(blast.age_ns));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(blast.kind)));
     }
 
     return withType(MessageType::k_overview, std::move(payload));
@@ -882,6 +883,11 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
         blast.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
         blast.radius_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
         blast.age_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        std::uint8_t const blast_kind_byte = getU8(datagram, &pos);
+        if (blast_kind_byte >= k_projectile_kind_count) {
+            throw std::runtime_error("net message: overview bad kind");
+        }
+        blast.kind = static_cast<ProjectileKind>(blast_kind_byte);
         frame.blasts.push_back(blast);
     }
 

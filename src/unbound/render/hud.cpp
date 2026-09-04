@@ -628,7 +628,7 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
                 std::max(static_cast<float>(blast.radius_mm * view.pixels_per_mm),
                          render::k_overview_blast_min_radius_px * scale);
             draw_list->AddCircle(ImVec2(p.x, p.y), radius_px,
-                                 IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.0f + 0.5f)));
+                                 colorU32FromSDL(colorForProjectileKind(blast.kind), alpha));
         }
 
         for (OverviewShot const& shot : frame.shots) {
