@@ -11,6 +11,8 @@
 
 namespace unbound {
 
+inline constexpr int k_probe_unprefixed_diag_global = 0;
+
 /// \brief Every weapon the game can put in an inventory slot, plus the two sentinels
 ///   (`k_arm_throw`, never in a slot; `k_none`, an empty slot). Declaration order is the wire
 ///   index (`sync/serialization.cpp`'s range check is `< k_weapon_type_count`) and the row order
