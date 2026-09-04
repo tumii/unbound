@@ -73,6 +73,29 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_EQ(scene.follow_first_person, input.follow_first_person);
     EXPECT_FLOAT_EQ(scene.mouse_x, input.mouse_x);
     EXPECT_FLOAT_EQ(scene.mouse_y, input.mouse_y);
+
+    // input never set third_person_camera_yaw/pitch above -- nullopt stays
+    // nullopt, the ordinary-game-behaviour case every existing caller relies
+    // on (FrameSceneInput's own doc: "nullopt keeps the third-person camera
+    // following look_heading_yaw").
+    EXPECT_FALSE(scene.third_person_camera_yaw.has_value());
+    EXPECT_FALSE(scene.third_person_camera_pitch.has_value());
+}
+
+// A set third_person_camera_yaw/pitch passes through unchanged -- the
+// scene_viewer --camera side/back/top case that orbits the camera at a yaw
+// independent of the ego's own aim direction.
+TEST(BuildFrameSceneTest, ThirdPersonCameraYawAndPitchPassThroughWhenSet) {
+    FrameSceneInput input;
+    input.third_person_camera_yaw = 1.75;
+    input.third_person_camera_pitch = -0.6;
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_TRUE(scene.third_person_camera_yaw.has_value());
+    EXPECT_DOUBLE_EQ(*scene.third_person_camera_yaw, 1.75);
+    ASSERT_TRUE(scene.third_person_camera_pitch.has_value());
+    EXPECT_DOUBLE_EQ(*scene.third_person_camera_pitch, -0.6);
 }
 
 // The ego's position is sub-tick blended by agent_frac via the same

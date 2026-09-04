@@ -32,4 +32,12 @@ TEST(SceneShowsWorldStateTest, HidesTheWorldOutsideGameplay) {
     EXPECT_FALSE(unbound::sceneShowsWorldState(scene));
 }
 
+// HudState::show_debug_panel defaults to true (view_state.hpp's own doc:
+// "the game's own always-on debug window is unaffected") -- tools/scene_viewer
+// is the one caller that flips it false by default.
+TEST(HudStateTest, ShowDebugPanelDefaultsToTrue) {
+    unbound::HudState const hud;
+    EXPECT_TRUE(hud.show_debug_panel);
+}
+
 }  // namespace
