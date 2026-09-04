@@ -5,6 +5,7 @@
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
@@ -34,9 +35,14 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
                            int viewport_h, unbound::PlayerState const& state,
                            unbound::GameMap const& map);
 
-/// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay).
+/// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay), at the
+///   `debug_vectors` HUD element's resolved rect.
+/// \detail A no-op when `layout` is null or carries no `debug_vectors` element, or when that
+///   element's `enabled` is false -- the F3 key toggles this call site, not this gate, so the
+///   overlay only ever appears where the HUD layout says `debug_vectors` may draw (`enabled=0` by
+///   default, `anchor=top-right offset=-16,212`, below the minimap).
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                        unbound::PlayerState const& state);
+                        unbound::PlayerState const& state, HudLayout const* layout);
 
 }  // namespace unbound::render
 

@@ -302,7 +302,7 @@ class Renderer3d final : public Renderer {
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
-            render::drawDebugVectors3d(cam, m_width, m_height, snapshot);
+            render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
         }
         if (playing) {
             for (RenderAgent const& agent : s.agents) {

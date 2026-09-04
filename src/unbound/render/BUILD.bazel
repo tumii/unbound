@@ -914,6 +914,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":hud_common",
+        ":hud_layout",
         ":hud_overlay_tuning",
         ":suit_render",
         ":visuals",
