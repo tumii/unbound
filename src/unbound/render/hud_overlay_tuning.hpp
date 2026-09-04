@@ -41,10 +41,12 @@ constexpr double k_nameplate_reference_depth_mm = 5'000.0;  // 5 m
 constexpr float k_nameplate_bar_width_min_px = 24.0f;
 constexpr float k_nameplate_bar_width_max_px = 140.0f;
 
-// Corner force widget: a fixed square in the top-right corner of the viewport,
-// not a world-space object, so it never moves or scales with the camera.
-constexpr float k_widget_size_px = 160.0f;         // background box side length
-constexpr float k_widget_margin_px = 16.0f;        // gap from the top/right screen edges
+// Corner force widget: drawn at the `debug_vectors` HUD element's resolved rect (never a
+// world-space object, so it never moves or scales with the camera), sized/positioned by that
+// element's `size=`/`offset=` in configs/default.hud.cfg. k_widget_size_px stays the reference
+// square the arrow-scale math below assumes -- it matches the element's default 160x160 size but
+// does not itself place the box.
+constexpr float k_widget_size_px = 160.0f;         // arrow-scale reference side length
 constexpr float k_widget_corner_radius_px = 8.0f;  // background rounding
 constexpr ImU32 k_widget_bg_color =
     IM_COL32(15, 15, 20, 160);  // semi-transparent dark, unobtrusive

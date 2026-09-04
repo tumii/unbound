@@ -172,16 +172,18 @@ void drawScreenArrow(ImDrawList* draw_list, ImVec2 const& from_px, ImVec2 const&
 // look). Arrows radiate from the widget's center; direction is the world
 // vector rotated into the current view (screen_dx = dot(camera_right, v),
 // screen_dy = -dot(camera_up, v) -- screen y grows downward, so "up" in view
-// space is negative screen y).
-void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+// space is negative screen y). `rect` is the `debug_vectors` HUD element's
+// resolved screen rect (render/hud_layout.hpp's resolveHudRect), so the
+// widget always sits where the HUD layout puts it rather than a position
+// baked into this file.
+void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect const& rect,
                             unbound::PlayerState const& state) {
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
 
-    ImVec2 const box_min(static_cast<float>(viewport_w) - k_widget_margin_px - k_widget_size_px,
-                         k_widget_margin_px);
-    ImVec2 const box_max(box_min.x + k_widget_size_px, box_min.y + k_widget_size_px);
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     draw_list->AddRectFilled(box_min, box_max, k_widget_bg_color, k_widget_corner_radius_px);
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
 
@@ -294,8 +296,20 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 }
 
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                        unbound::PlayerState const& state) {
-    drawDebugForceWidget3d(camera, viewport_w, state);
+                        unbound::PlayerState const& state, HudLayout const* layout) {
+    HudElement const* debug_vectors_element = nullptr;
+    if (layout != nullptr) {
+        for (HudElement const& element : layout->elements) {
+            if (element.type == HudElementType::k_debug_vectors) {
+                debug_vectors_element = &element;
+                break;
+            }
+        }
+    }
+    if (debug_vectors_element == nullptr || !debug_vectors_element->enabled) return;
+    HudRect const rect = resolveHudRect(*debug_vectors_element, static_cast<float>(viewport_w),
+                                        static_cast<float>(viewport_h), 0.0f, 0.0f);
+    drawDebugForceWidget3d(camera, rect, state);
 
     // Ground-normal line: true world-scale (not force-scaled), from the
     // sampled ground point through the capsule's height plus 1m -- mirrors
