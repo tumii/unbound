@@ -1,6 +1,10 @@
 # Prerequisites
 *.d
 
+# Python bytecode cache
+__pycache__/
+*.pyc
+
 # Compiled Object files
 *.slo
 *.lo
@@ -91,6 +95,10 @@ configs/*.cfg
 
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
 /maps/*.fpsmap
+
+# Drop folder for extracted freeware Tribes 2 mission/terrain files
+# (maps/tools/README.md); never redistributed, so never committed.
+/maps/classic_import/
 
 # Agent milestone journals (see docs/ORCHESTRATION.md)
 /.handover/

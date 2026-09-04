@@ -11,6 +11,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -53,10 +54,20 @@ constexpr double k_aim_distance_mm = 10'000.0;
 
 // The map to render: the flat test-fixture plane (a single solid floor at
 // z = 0, no slab or shaft, so ground shots and the default spawn point never
-// land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), or a
-// real shipped map resolved the way the game resolves `config.map_path`.
+// land in a pit -- see ISSUES.md "scene_viewer usability batch" (n)), a real
+// shipped map resolved the way the game resolves `config.map_path`, or --
+// when `--map` names a ".fpsmap" file directly -- that exact path, loaded
+// as-is (no maps/ prefix, no resolveRuntimePath): a scratch bake outside
+// maps/ entirely, e.g. from testing:gen_skybox_probe + map_compile, never
+// needs to sit under the checked-in maps/ tree just to be viewable.
 [[nodiscard]] unbound::GameMap resolveMap(SceneScript const& script) {
     if (script.map_name.empty()) return unbound::flatFloor();
+    constexpr std::string_view k_fpsmap_suffix = ".fpsmap";
+    if (script.map_name.size() >= k_fpsmap_suffix.size() &&
+        script.map_name.compare(script.map_name.size() - k_fpsmap_suffix.size(),
+                                k_fpsmap_suffix.size(), k_fpsmap_suffix) == 0) {
+        return unbound::loadMap(script.map_name);
+    }
     std::string const path =
         unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
     return unbound::loadMap(path);
