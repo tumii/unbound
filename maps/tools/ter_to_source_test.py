@@ -200,6 +200,57 @@ class ParseMisTest(unittest.TestCase):
             m.parse_mis(self._mission_text(square_size="4"))
 
 
+class UpsampleGridTest(unittest.TestCase):
+
+    def test_passes_through_the_originals_exactly(self):
+        size = 6
+        heights = [[float((row * 7 + col * 3) % 11) for col in range(size)] for row in range(size)]
+        for factor in (1, 2, 3, 5):
+            up = m.upsample_grid(heights, factor)
+            self.assertEqual(len(up), (size - 1) * factor + 1)
+            self.assertEqual(len(up[0]), (size - 1) * factor + 1)
+            for row in range(size):
+                for col in range(size):
+                    self.assertAlmostEqual(up[row * factor][col * factor], heights[row][col],
+                                           places=9)
+
+    def test_factor_one_is_an_unchanged_copy(self):
+        heights = [[1.0, 2.0], [3.0, 4.0]]
+        up = m.upsample_grid(heights, 1)
+        self.assertEqual(up, heights)
+        self.assertIsNot(up, heights)
+
+    def test_linear_ramp_stays_linear_away_from_the_grid_edges(self):
+        # The two outer cells clamp their off-grid Catmull-Rom neighbour
+        # rather than extrapolating the line (see _catmull_rom_1d's
+        # docstring), so only the interior segments are checked here.
+        size = 8
+        factor = 4
+        heights = [[10.0 * col for col in range(size)] for _row in range(size)]
+        up = m.upsample_grid(heights, factor)
+        for row in range(size):
+            for j in range(factor, (size - 2) * factor + 1):
+                self.assertAlmostEqual(up[row * factor][j], 10.0 * j / factor, places=6)
+
+    def test_single_spike_spreads_with_the_catmull_rom_half_step_weights(self):
+        size = 6
+        heights = [[0.0] * size for _ in range(size)]
+        heights[3][3] = 100.0
+        up = m.upsample_grid(heights, 2)
+        # Exact original sample (row 3, col 3) at (6, 6).
+        self.assertAlmostEqual(up[6][6], 100.0, places=9)
+        # One half-step away on a single axis: weight 0.5625.
+        self.assertAlmostEqual(up[6][5], 0.5625 * 100.0, places=9)
+        self.assertAlmostEqual(up[5][6], 0.5625 * 100.0, places=9)
+        self.assertAlmostEqual(up[6][7], 0.5625 * 100.0, places=9)
+        self.assertAlmostEqual(up[7][6], 0.5625 * 100.0, places=9)
+        # Two half-steps away on a single axis (the outer tap): weight -0.0625.
+        self.assertAlmostEqual(up[6][3], -0.0625 * 100.0, places=9)
+        self.assertAlmostEqual(up[3][6], -0.0625 * 100.0, places=9)
+        # Half-step away on BOTH axes: the two 1D weights multiply.
+        self.assertAlmostEqual(up[5][5], 0.5625 * 0.5625 * 100.0, places=9)
+
+
 class FakeMission:
 
     def __init__(self, area_m, terrain_origin_m=(0.0, 0.0, 0.0), square_size_m=8.0):
@@ -224,6 +275,26 @@ class CropGridTest(unittest.TestCase):
         grid, _origin = m.crop_grid(heights, mission)
         expected = max(0, min(65535, int(round(heights[255][255] * 32.0))))
         self.assertEqual(grid[-1][-1], expected)
+
+    def test_factor_matches_upsample_grids_own_sample_count_rule(self):
+        # An upsample_grid(factor=2)-refined 511x511/4 m grid, cropped at
+        # the same 4 m pitch and factor=2, yields exactly (base - 1) * 2 + 1
+        # crop cells per axis over the same MissionArea as the un-upsampled
+        # 8 m crop's own (base) cells -- not base * 2 (crop_grid's docstring:
+        # re-deriving the sample count from span / output_cell_m alone would
+        # silently pad one extra clamped-edge row/column here).
+        size = 256
+        heights = [[float(r * size + c) for c in range(size)] for r in range(size)]
+        mission = FakeMission((-512.0, -512.0, 1024.0, 1024.0))
+        base_grid, base_origin = m.crop_grid(heights, mission)
+        base = len(base_grid)
+
+        up_heights = m.upsample_grid(heights, 2)
+        fine_grid, fine_origin = m.crop_grid(up_heights, mission, source_cell_m=4.0,
+                                             output_cell_m=4.0, factor=2)
+        self.assertEqual(len(fine_grid), (base - 1) * 2 + 1)
+        self.assertEqual(len(fine_grid[0]), (base - 1) * 2 + 1)
+        self.assertEqual(fine_origin, base_origin)
 
 
 class SpawnStripsTest(unittest.TestCase):
@@ -276,6 +347,18 @@ class BuildManifestTest(unittest.TestCase):
             "yaw_deg": 0.0,
         })
         # Flag z = terrain height (10 m) + FLAG_Z_OFFSET_MM (1000 mm).
+        flag1 = next(o for o in manifest["objectives"] if o["team"] == 1)
+        self.assertEqual(flag1["position_mm"][2], 11000.0)
+
+    def test_cell_m_sets_cell_size_mm_and_the_crop_extent(self):
+        mission = FakeMission((-256.0, -256.0, 512.0, 512.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        mission.flags = [(1, -200.0, 0.0, 10.0), (2, 200.0, 0.0, 10.0)]
+        mission.interiors = []
+        heights = [[10.0 for _c in range(511)] for _r in range(511)]
+        grid, origin = m.crop_grid(heights, mission, source_cell_m=4.0, output_cell_m=4.0, factor=2)
+        manifest = m.build_manifest("katabatic_t2", mission, grid, origin,
+                                    "skybox/snowy_park_01.jpg", cell_m=4.0)
+        self.assertEqual(manifest["cell_size_mm"], 4000)
         flag1 = next(o for o in manifest["objectives"] if o["team"] == 1)
         self.assertEqual(flag1["position_mm"][2], 11000.0)
 
