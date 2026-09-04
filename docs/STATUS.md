@@ -1920,6 +1920,21 @@ history of `docs/plans/PLAN-keymapping.md`)
   start action spawns an independent game/server child (`posix_spawn` of this
   binary with flags) and keeps serving, so one window can run a server and join
   it repeatedly.
+- **Field of view** (landed 2026-09-04, `0f4f888`; design in git history of
+  `docs/plans/PLAN-add-fov.md`; PLAYTEST §AJ). `graphics` gains `fov_min_deg`
+  45 / `fov_deg` 90 / `fov_max_deg` 110 (20–120, horizontal degrees),
+  `fov_step_deg` 5, `fov_transition_ms` 100 — all live in the menu. Pure
+  `render/fov.hpp`: `normalizeFovRange` (clamp then order), `applyFovCommands`
+  (reset > set_min > set_max, then steps, holds override the return without
+  touching the stored base), `advanceFovTransition` (snap on first call,
+  linear glide, retarget from the current value), `verticalFovRad(h, aspect)`
+  = 2·atan(tan(h/2)/aspect); `app/fov_input.hpp` turns the seven `k_fov_*`
+  action levels into commands (edges for steps/sets, levels for holds). The
+  3D backend drives `Camera3D::vertical_fov` from `FrameScene::fov_target_deg`
+  /`fov_transition_ms` (defaults 90/0, so `scene_viewer` renders the target
+  exactly). An unbound wheel notch in first person steps the FOV; elsewhere
+  it keeps its old meaning; `bind_weapon_next`/`prev` therefore default to
+  unbound now. No sim or wire change.
 - **In-game config menu** (`app/config_menu.*`, `bind_open_menu`, default
   Escape): a **schema-driven ImGui** modal — the native counterpart of the
   browser panel, walking the same `fieldDescriptors()` table in-process (int/
