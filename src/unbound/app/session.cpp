@@ -26,6 +26,7 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -34,6 +35,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 
 namespace unbound {
 
@@ -276,6 +278,18 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
+    // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
+    // shading never changes mid-map, so it is built and pre-encoded ONCE here, never per query;
+    // the overview itself reads the host's live authoritative world on every query.
+    OverviewTerrain const overview_terrain =
+        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
+    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
+    link.setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
+            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
+        });
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
 
     std::vector<std::uint64_t> served_ids;
     auto next_tick = std::chrono::steady_clock::now();
@@ -1136,6 +1150,18 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                              serve_settings.max_players, /*local_player_is_playing=*/true);
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
+    // The minimap watch queries, same standing as server info above: the terrain shading is
+    // built and pre-encoded ONCE here (never per query); the overview reads the host's live
+    // authoritative world on every query.
+    OverviewTerrain const overview_terrain =
+        buildOverviewTerrain(*map, k_overview_terrain_cells, k_overview_terrain_cells);
+    std::vector<std::byte> const overview_terrain_bytes = encodeOverviewTerrain(overview_terrain);
+    link.setQueryResponder(
+        static_cast<std::uint8_t>(MessageType::k_overview_request), [&host, map] {
+            return encodeOverview(buildOverviewFrame(host.state(), *map, std::nullopt));
+        });
+    link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_overview_terrain_request),
+                           [&overview_terrain_bytes] { return overview_terrain_bytes; });
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_constraint_request_id = 0;
     std::uint64_t last_identity_request_id = 0;

@@ -1,0 +1,112 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The renderer-free, wire-friendly top-down read of a world: what a HUD
+// minimap, a future spawn map or a browser watch view draws. No SDL, no
+// ImGui, no drawing -- a read of the world, the same standing as
+// weapon_pose.hpp/loadout.hpp. Positions are compact int32 millimetres (the
+// render/wire boundary rounding), never mp-units types past this header.
+
+namespace unbound {
+
+inline constexpr std::size_t k_overview_agent_cap = 64;
+inline constexpr std::size_t k_overview_shot_cap = 128;
+inline constexpr std::size_t k_overview_blast_cap = 32;
+/// \brief Horizontal speed below which an agent's overview heading is reported as (0, 0).
+inline constexpr double k_overview_heading_min_speed_mm_s = 100.0;
+
+/// \brief One agent with a body, as the overview shows it.
+struct OverviewAgent {
+    std::uint64_t agent_id = 0;
+    std::int32_t x_mm = 0;
+    std::int32_t y_mm = 0;
+    /// Unit horizontal velocity direction * 1000, or (0, 0) when the horizontal speed is below
+    /// `k_overview_heading_min_speed_mm_s`.
+    std::int16_t heading_milli_x = 0;
+    std::int16_t heading_milli_y = 0;
+    std::uint8_t team_id = 0;
+    SuitType suit = SuitType::k_light;
+    /// True for exactly the agent whose id equals the source's `viewer_agent_id` (at most one).
+    bool is_viewer = false;
+    friend bool operator==(OverviewAgent const&, OverviewAgent const&) = default;
+};
+
+/// \brief One in-flight projectile.
+struct OverviewShot {
+    std::int32_t x_mm = 0;
+    std::int32_t y_mm = 0;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    friend bool operator==(OverviewShot const&, OverviewShot const&) = default;
+};
+
+/// \brief One explosion still in the world, with its age at the source's `now`.
+struct OverviewBlast {
+    std::int32_t x_mm = 0;
+    std::int32_t y_mm = 0;
+    std::int32_t radius_mm = 0;
+    std::int64_t age_ns = 0;
+    /// The exploding projectile's own kind (Explosion::source_projectile_kind), so the ring draws
+    /// in that projectile's colour -- the same colorForProjectileKind lookup a shot's dot uses.
+    ProjectileKind kind = ProjectileKind::k_test_ball;
+    friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
+};
+
+/// \brief The renderer-free top-down read of a world at one instant: what a minimap, a spawn map
+///   or a browser watch view draws. Positions are the map's own frame (centre (0, 0), +x right,
+///   +y down on every overview drawer -- the bird's-eye convention).
+struct OverviewFrame {
+    std::int64_t tick_ns = 0;
+    std::int32_t map_width_mm = 0;
+    std::int32_t map_depth_mm = 0;
+    std::vector<OverviewAgent> agents;
+    std::vector<OverviewShot> shots;
+    std::vector<OverviewBlast> blasts;
+    friend bool operator==(OverviewFrame const&, OverviewFrame const&) = default;
+};
+
+/// \brief What `buildOverviewFrame` reads: the split vectors the render loop holds (or the three
+///   members of one WorldState), the instant blasts are aged against, and who is looking.
+struct OverviewSource {
+    std::span<PlayerState const> agents;
+    std::span<ProjectileState const> projectiles;
+    std::span<Explosion const> explosions;
+    TickPoint now = tickFromNanos(0);
+    /// The agent whose row gets `is_viewer` (the ego, or a spectator's follow target); nullopt =
+    /// nobody (the browser view).
+    std::optional<std::uint64_t> viewer_agent_id;
+};
+
+/// \brief Builds the overview of `source` for `map`. Pure.
+/// \detail `tick_ns = toNanos(source.now)`; `map_width_mm`/`map_depth_mm` from `map.width_m` /
+///   `depth_m` (llround of metres * 1000). One `OverviewAgent` per `source.agents` entry in order,
+///   position = that state's `position` x/y in whole millimetres (int32 -- every map is far
+///   smaller than 2^31 mm), heading from `velocity` x/y as documented on OverviewAgent, `team_id`
+///   and `suit_type` copied, `is_viewer = (agent_id == *viewer_agent_id)`. One `OverviewShot` per
+///   projectile in order (position, kind). One `OverviewBlast` per explosion in order (position,
+///   `radius_mm` rounded, `age_ns = toNanos(now - spawn_timestamp)`, which may be negative for an
+///   explosion stamped after `now` -- kept as is, the drawer treats it as age 0; `kind` copied
+///   from that explosion's own `source_projectile_kind`). Each vector is
+///   truncated to its cap (`k_overview_*_cap`) keeping the FIRST entries. Dead or spectating
+///   players have no PlayerState in any agents vector, so they never appear -- the caller does not
+///   filter.
+[[nodiscard]] OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& map);
+
+/// \brief Convenience over a whole authoritative world: `agents`/`projectiles`/`explosions` from
+///   `world`, `now = world.tick`, the given viewer. Same result as the span form.
+[[nodiscard]] OverviewFrame buildOverviewFrame(WorldState const& world, GameMap const& map,
+                                               std::optional<std::uint64_t> viewer_agent_id);
+
+}  // namespace unbound

@@ -1,0 +1,81 @@
+#include "src/unbound/physics/overview.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace unbound {
+
+namespace {
+
+/// \brief Heading per OverviewAgent's documented rule: unit velocity direction * 1000, or (0, 0)
+///   below the horizontal speed floor.
+std::pair<std::int16_t, std::int16_t> overviewHeading(Vec3<ExactSpeed> const& velocity) {
+    double const vx = static_cast<double>(velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(velocity.y.numerical_value_in(mm / s));
+    double const speed = std::sqrt(vx * vx + vy * vy);
+    if (speed < k_overview_heading_min_speed_mm_s) return {0, 0};
+    return {static_cast<std::int16_t>(std::lround(vx / speed * 1000.0)),
+            static_cast<std::int16_t>(std::lround(vy / speed * 1000.0))};
+}
+
+}  // namespace
+
+OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& map) {
+    OverviewFrame frame;
+    frame.tick_ns = toNanos(source.now);
+    frame.map_width_mm = static_cast<std::int32_t>(std::llround(map.width_m * 1000.0));
+    frame.map_depth_mm = static_cast<std::int32_t>(std::llround(map.depth_m * 1000.0));
+
+    frame.agents.reserve(std::min(source.agents.size(), k_overview_agent_cap));
+    for (PlayerState const& agent : source.agents) {
+        OverviewAgent out;
+        out.agent_id = agent.agent_id;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.position.y));
+        std::tie(out.heading_milli_x, out.heading_milli_y) = overviewHeading(agent.velocity);
+        out.team_id = agent.team_id;
+        out.suit = agent.suit_type;
+        out.is_viewer =
+            source.viewer_agent_id.has_value() && agent.agent_id == *source.viewer_agent_id;
+        frame.agents.push_back(out);
+        if (frame.agents.size() >= k_overview_agent_cap) break;
+    }
+
+    frame.shots.reserve(std::min(source.projectiles.size(), k_overview_shot_cap));
+    for (ProjectileState const& shot : source.projectiles) {
+        OverviewShot out;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(shot.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(shot.position.y));
+        out.kind = shot.kind;
+        frame.shots.push_back(out);
+        if (frame.shots.size() >= k_overview_shot_cap) break;
+    }
+
+    frame.blasts.reserve(std::min(source.explosions.size(), k_overview_blast_cap));
+    for (Explosion const& blast : source.explosions) {
+        OverviewBlast out;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(blast.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(blast.position.y));
+        out.radius_mm = static_cast<std::int32_t>(std::lround(toMillimetersF64(blast.radius_mm)));
+        out.age_ns = toNanos(source.now - blast.spawn_timestamp);
+        out.kind = blast.source_projectile_kind;
+        frame.blasts.push_back(out);
+        if (frame.blasts.size() >= k_overview_blast_cap) break;
+    }
+
+    return frame;
+}
+
+OverviewFrame buildOverviewFrame(WorldState const& world, GameMap const& map,
+                                 std::optional<std::uint64_t> viewer_agent_id) {
+    OverviewSource source;
+    source.agents = world.agents;
+    source.projectiles = world.projectiles;
+    source.explosions = world.explosions;
+    source.now = world.tick;
+    source.viewer_agent_id = viewer_agent_id;
+    return buildOverviewFrame(source, map);
+}
+
+}  // namespace unbound

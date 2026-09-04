@@ -45,6 +45,31 @@ cc_library(
     ],
 )
 
+# The one terrain grid every top-down overview draws from (HUD minimap, 2D
+# bird's-eye, browser watch view) -- built once per map, never per frame.
+cc_library(
+    name = "overview_terrain",
+    srcs = ["overview_terrain.cpp"],
+    hdrs = ["overview_terrain.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//src/unbound/core",
+    ],
+)
+
+cc_test(
+    name = "overview_terrain_test",
+    srcs = ["overview_terrain_test.cc"],
+    deps = [
+        ":overview_terrain",
+        ":world",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
@@ -100,6 +125,27 @@ cc_library(
     srcs = ["chat.cpp"],
     hdrs = ["chat.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The one team palette, SDL-free -- render/visuals.hpp derives teamColor /
+# k_spawn_zone_unbound_color from this, and the dedicated server / browser
+# panel (neither links SDL) can name the same hues the renderers draw.
+cc_library(
+    name = "team_palette",
+    hdrs = ["team_palette.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":game_mode"],
+)
+
+cc_test(
+    name = "team_palette_test",
+    srcs = ["team_palette_test.cc"],
+    deps = [
+        ":game_mode",
+        ":team_palette",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

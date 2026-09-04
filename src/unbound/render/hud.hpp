@@ -28,16 +28,20 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   interactive ImGui window, not a foreground overlay) using the first enabled `k_chat`
 ///   element's own resolved rect. `hud_state.layout == nullptr` draws nothing. Dispatches by
 ///   HudElement::type to an internal drawer per type
-///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap); `bar` reads
+///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap); `bar` reads
 ///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarLabel`) to pick and
 ///   render which of health/shield/energy/speed/arm it shows, `panel` fills `bg` and outlines in
-///   `color` when `border` > 0, `keymap` reads `hud_state.keys`. Every drawer is
-///   ImGui-foreground-draw-list based (no ImGui::Begin window), so elements never fight over
-///   window IDs no matter how many of the same type appear. Beyond `enabled`, `fps`/`ping` always
-///   draw; `panel`/`bar`/`weapons`/`debug_vectors` additionally require `hud_state.gameplay_hud`;
-///   `text`/`line`/`circle`/`keymap` additionally require `hud_state.aim_hud` (a strict subset of
-///   `gameplay_hud`) -- the caller (each backend's drawFrame) fills both from its FrameScene,
-///   reproducing the old per-panel/crosshair scene-state gates HudState alone cannot express.
+///   `color` when `border` > 0, `keymap` reads `hud_state.keys`. `minimap` draws
+///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
+///   is set) per render/minimap_layout.hpp's fit, gated on `hud_state.world_hud &&
+///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. Every
+///   drawer is ImGui-foreground-draw-list based (no ImGui::Begin window), so elements never fight
+///   over window IDs no matter how many of the same type appear. Beyond `enabled`, `fps`/`ping`
+///   always draw; `minimap` requires `hud_state.world_hud`; `panel`/`bar`/`weapons`/
+///   `debug_vectors` additionally require `hud_state.gameplay_hud`; `text`/`line`/`circle`/
+///   `keymap` additionally require `hud_state.aim_hud` (a strict subset of `gameplay_hud`) -- the
+///   caller (each backend's drawFrame) fills all three from its FrameScene, reproducing the old
+///   per-panel/crosshair scene-state gates HudState alone cannot express.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
