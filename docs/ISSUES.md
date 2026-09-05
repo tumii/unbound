@@ -873,6 +873,7 @@ follow-ups below remain.
 
 ## Map & world / structures
 
+- **Classic-map placement research needs three developer calls** (art-critic 2026-09-06, files under `screenshots/reference/<map>/PLACEMENT.md` in the improve-maps-again worktree, gitignored — copied to `docs/audits/2026-09-06-placement.md` if the worktree is gone): (a) `katabatic_ta`'s flags sit on the bowl's rim wall; the only base-like features are two hills 351 m apart, below `classic_maps_test.cc`'s 400 m floor — either the assumed 4 m cell of `KATA_height585_529.r16` is too small (map should be bigger) or the floor moves for this map; left unchanged until decided. (b) `raindance_ta`'s heightmap is featureless rolling hills correlating ≤ 0.13 with raindance_t2 under every transform — PLAYTEST "reads like the original" cannot pass; a better source is needed. (c) `katabatic_ta` has a dead-flat 132.41 m plane over 7 % of the grid along the north edge (in the `.r16`; only a crop removes it). Also found: the T1 heightmaps are NOT the T2 terrain (raindance correlation 0.015, dangerous_crossing 0.297), so T1 got the T2 bases but no bridges; the original Arx Novena aqueduct is a viaduct on arches 15–20 m up — ours is a hanging trough (pillars out of scope).
 - **Layer-0-only helpers (multi-layer maps) — deferred, documented, not
   currently blocking.** The core movement/projectile ground contact
   (`physics_world.cpp`'s `step()`, `projectile.cpp`'s ground block) already
