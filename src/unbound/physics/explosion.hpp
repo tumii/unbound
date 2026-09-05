@@ -64,8 +64,16 @@ struct Explosion {
 ///   `explosionDamageAtDistance(explosion, scaled_peak_damage, that point)` through
 ///   `applyDeployableDamage`; NO impulse is applied. `damageLands` with the deployable's `team_id`
 ///   decides, exactly as for agents. `deployables == nullptr` skips the pass.
+/// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team` (stamped
+/// at
+///   spawn), NOT looked up from `source_owner` against `agents` -- the previous live lookup fell
+///   back to team 0 (FFA, always lands) once the firer had been pruned from `agents`, so a dead
+///   firer's splash damaged its own teammates (ISSUES.md "A dead firer's splash ignores friendly
+///   fire"). The caller passes it straight through; `agents` is consulted only for each target's
+///   own `team_id`.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
-                         std::uint64_t source_owner, std::vector<PlayerState>* agents,
+                         std::uint64_t source_owner, std::uint8_t source_team,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
                          std::vector<DeployableState>* deployables = nullptr,

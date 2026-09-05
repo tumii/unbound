@@ -500,6 +500,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // it): a dropped owner silently reads as the ego's id 0 and only shows up
     // once a server assigns real ids from 1.
     out.owner = prev.owner;
+    out.owner_team = prev.owner_team;
     out.spawn_timestamp = prev.spawn_timestamp;
     out.kind = prev.kind;
     out.prev_position = prev.position;

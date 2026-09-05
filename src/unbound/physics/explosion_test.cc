@@ -25,10 +25,10 @@ void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impul
                               double peak_damage, PlayerState& ego,
                               std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
-    // source_owner 0 / no damage_out: these tests assert on the ego's own
+    // source_owner/source_team 0, no damage_out: these tests assert on the ego's own
     // velocity+health, not attribution (covered in game_server_test).
-    applyExplosionForce(explosion, peak_impulse, peak_damage, /*source_owner=*/0, &agents,
-                        &projectiles);
+    applyExplosionForce(explosion, peak_impulse, peak_damage, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles);
     ego = agents[0];
 }
 
@@ -296,8 +296,8 @@ BlastResult blastBetween(std::uint8_t firer_team, std::uint8_t other_team, bool 
     other.team_id = other_team;
     std::vector<PlayerState> agents = {firer, other};
     std::vector<ProjectileState> projectiles;
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1, &agents,
-                        &projectiles, /*damage_out=*/nullptr, friendly_fire);
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1, firer_team,
+                        &agents, &projectiles, /*damage_out=*/nullptr, friendly_fire);
     return BlastResult{agents[0].shield, agents[1].shield};
 }
 
@@ -373,9 +373,9 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<DeployableDamageEvent> deployable_damage;
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_peak_damage, /*source_owner=*/0, &agents,
-                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false, &deployables,
-                        &deployable_damage);
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_peak_damage, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
+                        /*friendly_fire=*/false, &deployables, &deployable_damage);
 
     ASSERT_EQ(deployable_damage.size(), 1u);
     EXPECT_EQ(deployable_damage.front().deployable_id, 1u);
@@ -396,8 +396,8 @@ TEST(ApplyExplosionForceTest, NullDeployablesPointerSkipsThePass) {
     std::vector<ProjectileState> projectiles;
     // Passing neither deployables nor deployable_damage_out (both default to
     // nullptr) must not touch anything or crash.
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
-                        &projectiles);
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles);
     SUCCEED();
 }
 
@@ -414,9 +414,9 @@ TEST(ApplyExplosionForceTest, DeployablesNeverMoveEvenAtPointBlankRange) {
     DeployableState const before = deployables[0];
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
-    applyExplosionForce(explosion, 5'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
-                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false,
-                        &deployables);
+    applyExplosionForce(explosion, 5'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
+                        /*friendly_fire=*/false, &deployables);
 
     EXPECT_EQ(toMillimeters(deployables[0].center.x), toMillimeters(before.center.x));
     EXPECT_EQ(toMillimeters(deployables[0].center.y), toMillimeters(before.center.y));
@@ -438,9 +438,9 @@ TEST(ApplyExplosionForceTest, DeployableBeyondTheBlastRadiusTakesNoDamage) {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<DeployableDamageEvent> deployable_damage;
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
-                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false, &deployables,
-                        &deployable_damage);
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0,
+                        /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
+                        /*friendly_fire=*/false, &deployables, &deployable_damage);
 
     EXPECT_TRUE(deployable_damage.empty());
     EXPECT_EQ(deployables[0].hitpoints, 100);
@@ -450,7 +450,7 @@ TEST(ApplyExplosionForceTest, DeployableBeyondTheBlastRadiusTakesNoDamage) {
 // target's team.
 TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn) {
     auto const hitpoints_after = [](std::uint8_t source_team, std::uint8_t deployable_team,
-                                   bool friendly_fire) {
+                                    bool friendly_fire) {
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.radius_mm = 4000.0 * mm;
@@ -466,8 +466,9 @@ TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn
             Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
         std::vector<PlayerState> agents = {source};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/1, &agents,
-                            &projectiles, /*damage_out=*/nullptr, friendly_fire, &deployables);
+        applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/1, source_team,
+                            &agents, &projectiles, /*damage_out=*/nullptr, friendly_fire,
+                            &deployables);
         return deployables[0].hitpoints;
     };
 

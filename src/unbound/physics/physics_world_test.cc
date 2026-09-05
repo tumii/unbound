@@ -3214,7 +3214,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
     std::vector<ProjectileState> held_projectiles;
     std::vector<DamageEvent> held_damage;
     applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
-                        &held_agents, &held_projectiles, &held_damage);
+                        /*source_team=*/0, &held_agents, &held_projectiles, &held_damage);
     EXPECT_EQ(held_agents[0].armor, 500);
     EXPECT_EQ(held_agents[0].shield, k_shield_max_hitpoints);
     EXPECT_TRUE(held_damage.empty());
@@ -3228,7 +3228,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
     std::vector<ProjectileState> live_projectiles;
     std::vector<DamageEvent> live_damage;
     applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
-                        &live_agents, &live_projectiles, &live_damage);
+                        /*source_team=*/0, &live_agents, &live_projectiles, &live_damage);
     EXPECT_LT(live_agents[0].armor + live_agents[0].shield, 500 + k_shield_max_hitpoints);
     EXPECT_FALSE(live_damage.empty());
 
