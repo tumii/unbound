@@ -1,0 +1,34 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The renderer-free, wire-friendly top-down read of a world -- what a HUD
+# minimap, a future spawn map or a browser watch view draws. A read of
+# WorldState, not an algorithm that advances it, so it depends only on
+# physics:types and world (never physics:sim) -- net/serve/render can all
+# reach it without pulling in the simulation kernel. Its own package, apart
+# from physics, on the forward path to a standalone map-editor deliverable
+# that needs the map/minimap model without the simulation (docs/ISSUES.md
+# "Refactor / architecture").
+cc_library(
+    name = "overview",
+    srcs = ["overview.cpp"],
+    hdrs = ["overview.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+    ],
+)
+
+cc_test(
+    name = "overview_test",
+    srcs = ["overview_test.cc"],
+    deps = [
+        ":overview",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -5,7 +5,7 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/physics/overview.hpp"
+#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -165,7 +165,7 @@ struct HudState {
     ///   sets this false by default (true only under `--debug-panel`), since a scripted screenshot
     ///   has no interactive dev watching it.
     bool show_debug_panel = true;
-    /// \brief This frame's overview (physics/overview.hpp), built by the render loop from the same
+    /// \brief This frame's overview (overview/overview.hpp), built by the render loop from the same
     ///   snapshot the rest of the HUD reads; nullptr = no minimap this frame. Non-owning, like
     ///   `layout`.
     OverviewFrame const* overview = nullptr;
@@ -178,7 +178,7 @@ struct HudState {
     bool world_hud = false;
     /// \brief The local viewer's own facing this frame, radians in the sim's yaw convention (0 =>
     ///   world +x, increasing toward world +y -- render/camera3d.hpp's convention, the same one
-    ///   `PlayerInputState::view_yaw` and `physics/overview.hpp`'s `OverviewAgent::
+    ///   `PlayerInputState::view_yaw` and `overview/overview.hpp`'s `OverviewAgent::
     ///   heading_milli_x/y` use), for the minimap's heading tick on the viewer's own row
     ///   (`OverviewAgent::is_viewer`). `nullopt` leaves that tick on the overview's own
     ///   velocity-derived heading -- always true for a spectator following another agent, since no

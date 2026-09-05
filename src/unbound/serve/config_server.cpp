@@ -18,7 +18,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
-#include "src/unbound/physics/overview.hpp"
+#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
@@ -890,7 +890,7 @@ async function queryServer() {
   info.textContent = await r.text();
 }
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
-// panel process -- the browser-side form of the HUD minimap (physics/overview.hpp), same terrain
+// panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
 // world/projectile_palette.hpp's projectileHue, indexed by the raw ProjectileKind byte
 // (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
