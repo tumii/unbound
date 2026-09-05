@@ -55,6 +55,49 @@
         500.0
       ],
       "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        0.0,
+        -872000.0,
+        5000.0
+      ],
+      "half_mm": [
+        12000.0,
+        12000.0,
+        5000.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        0.0,
+        876000.0,
+        5000.0
+      ],
+      "half_mm": [
+        12000.0,
+        12000.0,
+        5000.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        0.0,
+        0.0,
+        49187.5
+      ],
+      "yaw_deg": -90.0,
+      "radius_mm": 3000.0,
+      "length_mm": 200000.0,
+      "sweep_deg": 180.0,
+      "sweep_start_deg": -90.0,
+      "concave": true,
+      "ground_relative": false
     }
   ],
   "spawn_zones": [

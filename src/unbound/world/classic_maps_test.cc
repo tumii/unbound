@@ -225,14 +225,23 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     EXPECT_GT(map.depth_m, 600.0);
 }
 
-class ClassicT2MapsTest : public ::testing::TestWithParam<std::string> {};
-
-TEST_P(ClassicT2MapsTest, HasMoreStructuresThanJustThePedestals) {
+TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     // The four real Tribes 2 missions keep base-block interiors beyond the
-    // two flag pedestals (towers, pads, buildings); the T1/T:A stub-mission
-    // maps carry no interiors at all.
+    // two flag pedestals (towers, pads, buildings); the T1 maps reuse their
+    // T2 twin's own interiors; the T:A stub-mission maps get a fallback
+    // building per base (PLAN-improve-maps-again step 7's "PLACEMENT.md
+    // missing or empty" rule) plus, on arx_novena_ta, the aqueduct arc.
     GameMap const map = loadMap(mapPath(GetParam()));
     EXPECT_GT(map.structures.size(), 2u);
+}
+
+TEST_P(ClassicMapsTest, ArxNovenaHasOneAqueductArc) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    std::size_t arc_count = 0;
+    for (StructurePrimitive const& structure : map.structures) {
+        if (structure.kind == StructureKind::k_arc) ++arc_count;
+    }
+    EXPECT_EQ(arc_count, GetParam() == "arx_novena_ta" ? 1u : 0u);
 }
 
 INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
@@ -240,13 +249,6 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                                            "riverdance_t2", "raindance_t1", "dangerous_crossing_t1",
                                            "katabatic_ta", "raindance_ta", "dangerous_crossing_ta",
                                            "arx_novena_ta", "drydock_ta"),
-                         [](::testing::TestParamInfo<std::string> const& info) {
-                             return info.param;
-                         });
-
-INSTANTIATE_TEST_SUITE_P(ClassicT2Maps, ClassicT2MapsTest,
-                         ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
-                                           "riverdance_t2"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });
