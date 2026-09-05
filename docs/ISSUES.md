@@ -539,6 +539,12 @@ follow-ups below remain.
 
 ## Refactor / architecture
 
+- **`app/tutorial_channels.hpp` `TutorialDirectorInterface` is a second
+  virtual-interface exception** (reviewer 2026-09-05): it breaks the
+  `app:session` ⇄ `app:tutorial` target cycle (the director needs
+  `makeSpawnState`). Accepted with its documented justification; the
+  non-virtual alternative is extracting `makeSpawnState` into its own
+  target — do that if a third exception ever appears.
 - **The overview (minimap) model should be its own package, not part of
   `physics`** (developer 2026-09-04: "the minimap part is part of physics
   now, should be a package on its own — this is on the forward path to having
