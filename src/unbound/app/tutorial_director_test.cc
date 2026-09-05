@@ -135,6 +135,16 @@ TEST(TutorialDirectorTest, InitialViewHasSixteenTasksOnlyTheFirstActiveNoneDone)
     EXPECT_FALSE(view.completed);
 }
 
+// tutorial_course.hpp's armVisibleForPhase is false for every phase (no phase ever grants a
+// throwable) -- the director's view() must reflect that from the very first afterTick, so the
+// shell's weapons widget hides the arm/grenade row even though PlayerState::arm_item defaults to
+// a live grenade regardless of phase.
+TEST(TutorialDirectorTest, InitialViewHidesTheArmRow) {
+    Harness h;
+    h.tick();
+    EXPECT_TRUE(h.director.view().hide_arm);
+}
+
 // -- Death mid-course respawns at the section spawn after respawn_delay_s * 100 ticks ----------
 
 TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay) {
