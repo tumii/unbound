@@ -261,17 +261,20 @@ TEST(ThrowOriginTest, MatchesTheFormulaAndIsTheMirrorOfTheShoulderMuzzle) {
     EXPECT_QUANTITY_NEAR(eye.z + k_throw_origin_up_mm, origin.z, k_tol);
 
     // Mirror of the shoulder muzzle across the aim's vertical plane: same forward/up components,
-    // the right component negated.
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
-    Vec3<Length> const shoulder_muzzle = eye + basis.forward * k_shoulder_muzzle_forward_mm -
-                                         basis.right * k_shoulder_muzzle_left_mm +
-                                         basis.up * k_shoulder_muzzle_up_mm;
-    Length const shoulder_forward_component = dot(shoulder_muzzle - eye, basis.forward);
-    Length const shoulder_right_component = dot(shoulder_muzzle - eye, basis.right);
-    Length const shoulder_up_component = dot(shoulder_muzzle - eye, basis.up);
-    Length const origin_forward_component = dot(origin - eye, basis.forward);
-    Length const origin_right_component = dot(origin - eye, basis.right);
-    Length const origin_up_component = dot(origin - eye, basis.up);
+    // the right component negated. `weaponPose`'s own shoulder-mount muzzle (public API) is
+    // `pose.center + pose.forward * pose.half_extents.z`, exactly regardless of `slot`'s half
+    // extents (the `k_medium` slot is empty in `makeState`'s default loadout here, so
+    // `half_extents.z == 0` and `pose.center` already IS the muzzle).
+    WeaponBoxPose const shoulder_pose =
+        weaponPose(state, aim_dir, InventorySlot::k_medium, WeaponMount::k_shoulder);
+    Vec3<Length> const shoulder_muzzle =
+        shoulder_pose.center + shoulder_pose.forward * shoulder_pose.half_extents.z;
+    Length const shoulder_forward_component = dot(shoulder_muzzle - eye, shoulder_pose.forward);
+    Length const shoulder_right_component = dot(shoulder_muzzle - eye, shoulder_pose.right);
+    Length const shoulder_up_component = dot(shoulder_muzzle - eye, shoulder_pose.up);
+    Length const origin_forward_component = dot(origin - eye, shoulder_pose.forward);
+    Length const origin_right_component = dot(origin - eye, shoulder_pose.right);
+    Length const origin_up_component = dot(origin - eye, shoulder_pose.up);
     EXPECT_QUANTITY_NEAR(shoulder_forward_component, origin_forward_component, k_tol);
     EXPECT_QUANTITY_NEAR(-shoulder_right_component, origin_right_component, k_tol);
     EXPECT_QUANTITY_NEAR(shoulder_up_component, origin_up_component, k_tol);

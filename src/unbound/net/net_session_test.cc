@@ -11,9 +11,7 @@
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -560,100 +558,12 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
         << "the joiner's stats must attribute exactly the damage the swing dealt";
 }
 
-// PLAN-weapon-models-2's designated smoke test: the joiner switches slots twice
-// (melee -> sidearm, settle, then sidearm -> small) and swings melee on the tick of the second
-// switch, so previous_slot/slot_switch_ticks/melee_cooldown_remaining are simultaneously live --
-// the whole swap+swing presentation path (step() bookkeeping -> the wire -> weaponBoxPoses/
-// buildMeleeTrail) exercised end to end through the same client/server split every other test in
-// this file uses. Both fields must survive the snapshot, and the two pure pose functions must
-// compute the IDENTICAL result whether fed the server's own state or the client's just-applied
-// snapshot -- the whole point of both being pure functions of PlayerState alone (weapon_pose.hpp,
-// render/melee_trail.hpp), so a joined client renders a remote (or its own) swap/swing exactly as
-// the host does with no extra event.
-TEST(NetSessionTest, JoinerSlotSwitchAndMeleeSwingSurviveASnapshotWithMatchingPoses) {
-    GameMap const map = makeFlatMap();
-    GameServer server(map, Slice{}, 512);
-    server.addAgent(makeAgent(2000.0, 5000.0));  // host ego, otherwise unused
-    PlayerState joiner_state = makeAgent(0.0, 5000.0);
-    joiner_state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    std::uint64_t const joiner = server.addAgent(joiner_state);
-    GameClient client(map, joiner, server.state(), 512);
-    LoopbackLink link;  // lossless, zero latency -- the swap/swing path is the point, not transport
-
-    std::uint8_t const sidearm_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
-    std::uint8_t const small_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
-    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
-
-    std::int64_t last_applied = -1;
-    bool checked_while_both_fields_live = false;
-    for (int t = 1; t <= 80 && !checked_while_both_fields_live; ++t) {
-        link.advance();
-        for (auto const& [from, dg] : link.client().receive()) {
-            WorldState const snap = deserializeWorldState(dg);
-            if (toNanos(snap.tick) <= last_applied) continue;
-            last_applied = toNanos(snap.tick);
-            client.applySnapshot(snap);
-
-            PlayerState const* server_side = nullptr;
-            for (PlayerState const& a : snap.agents) {
-                if (a.agent_id == joiner) server_side = &a;
-            }
-            PlayerState const* client_side = nullptr;
-            for (PlayerState const& a : client.state().agents) {
-                if (a.agent_id == joiner) client_side = &a;
-            }
-            ASSERT_NE(server_side, nullptr);
-            ASSERT_NE(client_side, nullptr);
-            if (server_side->slot_switch_ticks == 0 ||
-                toNanos(server_side->melee_cooldown_remaining) == 0) {
-                continue;  // haven't reached the tick where both are simultaneously live yet
-            }
-            checked_while_both_fields_live = true;
-
-            EXPECT_EQ(server_side->current_slot, small_slot);
-            EXPECT_EQ(server_side->previous_slot, sidearm_slot);
-            EXPECT_EQ(client_side->previous_slot, server_side->previous_slot);
-            EXPECT_EQ(client_side->slot_switch_ticks, server_side->slot_switch_ticks);
-            EXPECT_EQ(client_side->melee_cooldown_remaining, server_side->melee_cooldown_remaining);
-
-            auto const server_poses = weaponBoxPoses(*server_side, aim_dir);
-            auto const client_poses = weaponBoxPoses(*client_side, aim_dir);
-            for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-                ASSERT_EQ(server_poses[i].has_value(), client_poses[i].has_value());
-                if (!server_poses[i].has_value()) continue;
-                EXPECT_EQ(server_poses[i]->center.x, client_poses[i]->center.x);
-                EXPECT_EQ(server_poses[i]->center.y, client_poses[i]->center.y);
-                EXPECT_EQ(server_poses[i]->center.z, client_poses[i]->center.z);
-            }
-
-            auto const server_trail = render::buildMeleeTrail(*server_side);
-            auto const client_trail = render::buildMeleeTrail(*client_side);
-            ASSERT_EQ(server_trail.size(), client_trail.size());
-            for (std::size_t i = 0; i < server_trail.size(); ++i) {
-                EXPECT_EQ(server_trail[i].alpha, client_trail[i].alpha);
-                EXPECT_EQ(server_trail[i].pose.center.x, client_trail[i].pose.center.x);
-            }
-        }
-
-        PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        if (t < 20) {
-            in.desired_slot = sidearm_slot;  // first switch: melee(0) -> sidearm(1); let it settle
-        } else {
-            in.desired_slot = small_slot;  // second switch: sidearm(1) -> small(2)
-            in.melee_pressed = (t == 20);  // swing on the very tick of the second switch
-        }
-        PlayerInputState const stamped = client.predict(in);
-        link.client().send(serializePlayerInput(stamped));
-        for (auto const& [from, dg] : link.server().receive()) {
-            server.setInput(joiner, deserializePlayerInput(dg));
-        }
-        server.tick();
-        link.server().send(server.snapshot());
-    }
-    EXPECT_TRUE(checked_while_both_fields_live)
-        << "the session never reached a tick with both fields simultaneously live";
-}
+// The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
+// render:weapon_presentation_snapshot_test (ISSUES.md "Weapon-models-2 leftovers" (d)): it needs
+// render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
+// wire-preservation property (current_slot/previous_slot/slot_switch_ticks/
+// melee_cooldown_remaining) directly against a serializeWorldState/deserializeWorldState round
+// trip, without needing a live client/server/link session for it.
 
 // The entire networked session -- deterministic sim + seeded link -- reproduces
 // exactly. Same conditions run twice yield an identical client end state and

@@ -302,7 +302,8 @@ int main(int argc, char** argv) {
 
     CameraPlan const camera_plan = cameraPlanFor(script.camera);
 
-    auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in) {
+    auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
+                                 bool want_screenshot) {
         double const look_yaw = camera_plan.scripted_look ? unbound::yawFromQuantum(in.view_yaw)
                                                           : camera_plan.fixed_yaw;
         double const look_pitch = camera_plan.scripted_look
@@ -338,9 +339,10 @@ int main(int argc, char** argv) {
         hud.app_mode = unbound::AppMode::k_playing;
         hud.show_debug_panel = script.debug_panel;
 
-        renderer->requestScreenshot();
+        if (want_screenshot) renderer->requestScreenshot();
         renderer->beginFrame();
         renderer->drawFrame(scene, hud);
+        if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
             std::string const path =
                 script.out_dir + "/" + std::to_string(tick * k_tick_ms) + ".bmp";
@@ -349,6 +351,16 @@ int main(int argc, char** argv) {
             }
         }
     };
+
+    // Dear ImGui hides a plain `ImGui::Begin` window (as opposed to the other HUD elements, which
+    // draw straight to the foreground draw list) for its own first-ever frame, to let it settle an
+    // auto-fit size before anything shows -- see imgui.cpp's Begin(), `window_just_created &&
+    // HiddenFramesCannotSkipItems = 1`. `--debug-panel`'s "Player Debug" window is exactly that
+    // kind of window, and a script whose first scripted screenshot is also the first tick ever
+    // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
+    // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
+    // before the real tick loop's first render_tick call, so it always draws from that call on.
+    if (script.debug_panel) render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false);
 
     // Tick 0 is a tick like any other: its own scripted edges (`fire@0`,
     // `jump@0`, ...) are stepped into the sim before the tick-0 screenshot,
@@ -364,7 +376,7 @@ int main(int argc, char** argv) {
         world = unbound::stepWorld(world, world_input, map);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
-            render_tick(tick, input);
+            render_tick(tick, input, /*want_screenshot=*/true);
         }
     }
 

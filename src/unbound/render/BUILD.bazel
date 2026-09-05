@@ -155,6 +155,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
     ],
@@ -227,6 +228,24 @@ cc_test(
         ":melee_trail",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Moved from net/net_session_test.cc (ISSUES.md "Weapon-models-2 leftovers" (d)): net/ tests
+# should not depend on render/, and the original test's server/client/link plumbing would have
+# pulled physics:sim into a render/ test -- something no render/ target may reach even test-only
+# (scripts/check_structural_deps.sh's assertion 5). Depends only on physics:types (weaponBoxPoses'
+# own package) and sync:serialization (the wire codec under test), no net/server/client/:sim.
+cc_test(
+    name = "weapon_presentation_snapshot_test",
+    srcs = ["weapon_presentation_snapshot_test.cc"],
+    deps = [
+        ":melee_trail",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
