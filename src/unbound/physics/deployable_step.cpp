@@ -32,13 +32,24 @@ std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t dam
 
 DeployableState stepDeployableShield(DeployableState const& deployable, TickPoint now) {
     if (deployable.shield_max == 0) return deployable;
-    NanosecondI64 const time_since_damage =
-        deployable.last_damage ? now - *deployable.last_damage : k_shield_regen_delay;
-    if (time_since_damage < k_shield_regen_delay) return deployable;
 
-    double const seconds_since_gate_opened =
-        mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
-            .numerical_value_in(s);
+    double seconds_since_gate_opened;
+    if (deployable.last_damage.has_value()) {
+        NanosecondI64 const time_since_damage = now - *deployable.last_damage;
+        if (time_since_damage < k_shield_regen_delay) return deployable;
+        seconds_since_gate_opened =
+            mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
+                .numerical_value_in(s);
+    } else {
+        // Never damaged: the gate has been open since tick 0, so the ramp grows with `now`
+        // itself. Pinning this at a constant (e.g. treating "never damaged" as "damaged exactly
+        // k_shield_regen_delay ago, forever") freezes seconds_since_gate_opened at 0 on every
+        // call -- shieldRegenRateHpPerSecond(0) is a small but nonzero rate whose one-tick delta
+        // truncates to 0 under the int32 narrowing below, so the shield would never leave 0.
+        seconds_since_gate_opened =
+            mp_units::value_cast<double>(now - tickFromNanos(0)).numerical_value_in(s);
+    }
+
     double new_shield_hp = static_cast<double>(deployable.shield) +
                            shieldRegenRateHpPerSecond(seconds_since_gate_opened) *
                                k_physics_tick.numerical_value_in(s);
