@@ -57,6 +57,9 @@ cc_library(
     srcs = ["hud_layout.cpp"],
     hdrs = ["hud_layout.hpp"],
     visibility = ["//visibility:public"],
+    deps = [
+        ":hud_row_geometry",
+    ],
 )
 
 cc_test(
@@ -64,9 +67,20 @@ cc_test(
     srcs = ["hud_layout_test.cc"],
     deps = [
         ":hud_layout",
+        ":hud_row_geometry",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+# The one row shape every HUD bar draws with (PLAN-hud-polish): plain data, no algorithm, so both
+# render/hud.cpp's drawers and render/hud_layout.cpp's defaultHudLines() can depend on it without
+# an include cycle (hud_bar_values depends on hud_layout, so hud_layout itself cannot depend on
+# hud_bar_values -- this leaf sits below both instead).
+cc_library(
+    name = "hud_row_geometry",
+    hdrs = ["hud_row_geometry.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Pure fit/projection/symbol-size math for the `minimap` HUD element -- no
@@ -103,10 +117,7 @@ cc_test(
 cc_library(
     name = "hud_bar_values",
     srcs = ["hud_bar_values.cpp"],
-    hdrs = [
-        "hud_bar_values.hpp",
-        "hud_row_geometry.hpp",
-    ],
+    hdrs = ["hud_bar_values.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":hud_layout",
@@ -553,6 +564,7 @@ cc_library(
         ":api",
         ":hud_bar_values",
         ":hud_layout",
+        ":hud_row_geometry",
         ":keycaps",
         ":minimap_layout",
         ":shield_regen",
