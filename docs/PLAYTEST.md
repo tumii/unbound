@@ -1028,3 +1028,16 @@ First delete or regenerate your personal `.hud.cfg` (it is 16 lines now; the sta
 242. **One row family.** Spawn as Heavy (six weapon rows). Correct: shield/health/energy bars are the same width, height and spacing as the weapon rows, caption above, number inside bottom-right and readable on a full bar; all six weapon rows sit at the same pitch inside a translucent backdrop that covers the top row. Wrong: squeezed rows, a row outside the backdrop, numbers smeared into the fill. Over-corrected: the backdrop taller than the rows by more than the 8 px margin.
 243. **Corners.** Minimap top-left, chat under it, ping/fps top-right, nothing under ping/fps at launch. Press F3: the force widget appears under ping/fps and does not cover the minimap. Open the Player Debug window: it sits below the chat, not on the minimap.
 244. **Speed unit.** Config menu → player → `speed_unit`: switch `kmh` → `ms` → `mph` while moving. Correct: the number inside the speed bar and the caption below change at once, no restart. Wrong: caption stays `km/h`, or the value needs a reconnect.
+
+## AT. Spawn funnel: one-click pick, reservations, spawn-in-the-orb (PLAN-spawn-funnel, merged 2026-09-05 `2fb12bc`; not yet playtested)
+
+Settings: `render_mode = 3d`, `view_mode = first`, `respawn_delay_s = 3`, `spawn_reservation_distance_m = 5`, map `testbed`, mode `tdm`, `bots = 2`. Run `./play --host` and a second instance `./play --connect 127.0.0.1` (same team as the host).
+
+245. Die (K). On the map screen press and release without moving: you appear at that point within a frame, in FIRST person, facing the map centre, inside the shell; "Spawning in 3.0 s" counts down; mouse look works; LMB fires nothing; 1–9 switch the weapon in hand (HUD shows it); after 3 s the shell pops, you drop the 10 m to the ground and can fire. Wrong: a third-person preview camera, the map staying on screen, the view switching to third person, movement during the hold. Over-corrected: mouse look frozen or slot keys dead.
+246. Die again, press, drag 100 px to the right, release: you face the drag direction. Drag 3 px: you face the map centre.
+247. Second client (same team): open its map screen while the first is held; the first's marker shows a 5 m ring. Click inside the ring: refused, prompt "TOO CLOSE TO A TEAMMATE'S SPAWN"; click just outside: accepted. Switch the second client to the other team (F2): the ring disappears and a click on the first's point is accepted.
+248. During the hold have the host stand at the spawn and hit the held body with the mortar and the chaingun: no damage, no knockback, no hit marker on the host; K during the hold kills you and reopens the map screen.
+249. M while alive, pick a new point, release: no death, no countdown; the map screen of the other client shows the new ring position.
+250. `render_mode = 2d`: repeat 1 — the countdown and a translucent circle around your capsule are visible on the slice view; you stay in the 2D view (no map screen) during the hold.
+251. Bots: with `bots = 2`, at match start both bots sit in shells for 3 s and then move.
+250. **Duel promotion after a re-pick.** Mode `duel`, host alive: press M, pick a new point, release; then die and get promoted from the queue: you spawn at the NEW point (host and joiner alike). Wrong: the old point.
