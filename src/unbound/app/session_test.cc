@@ -121,8 +121,10 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
 TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {
     std::vector<PlayerState> agents(3);
     agents[0].agent_id = 5;
+    agents[0].current_slot = 2;
     agents[1].agent_id = 0;  // the ego, deliberately not at index 0
     agents[2].agent_id = 9;
+    agents[2].current_slot = 4;
 
     PlayerInputState ego_input;
     ego_input.fire_held = true;
@@ -136,12 +138,14 @@ TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition)
     EXPECT_EQ(result.agent_inputs[1].desired_slot, 3);
     EXPECT_EQ(result.agent_inputs[1].view_yaw, 1234);
 
-    // Every other agent gets a default (no-op) input.
-    for (std::size_t i : {std::size_t{0}, std::size_t{2}}) {
-        EXPECT_FALSE(result.agent_inputs[i].fire_held) << "index " << i;
-        EXPECT_EQ(result.agent_inputs[i].desired_slot, 0) << "index " << i;
-        EXPECT_EQ(result.agent_inputs[i].view_yaw, 0) << "index " << i;
-    }
+    // Every other agent gets an otherwise no-op input, except desired_slot: seeded from that
+    // agent's own current_slot (never 0 outright), so it never reads as a switch-to-slot-0.
+    EXPECT_FALSE(result.agent_inputs[0].fire_held);
+    EXPECT_EQ(result.agent_inputs[0].desired_slot, 2);
+    EXPECT_EQ(result.agent_inputs[0].view_yaw, 0);
+    EXPECT_FALSE(result.agent_inputs[2].fire_held);
+    EXPECT_EQ(result.agent_inputs[2].desired_slot, 4);
+    EXPECT_EQ(result.agent_inputs[2].view_yaw, 0);
 }
 
 TEST(HeldInputForEgoTest, ResultSizeAlwaysEqualsTheAgentSpanSize) {
