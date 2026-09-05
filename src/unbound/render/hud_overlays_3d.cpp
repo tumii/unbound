@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
@@ -140,12 +141,13 @@ void drawAttachArrowhead(ImDrawList* draw_list, float cx, float cy, double angle
     draw_list->AddTriangleFilled(tip, left, right, color);
 }
 
-// Screen-space line + arrowhead + optional label -- same arrowhead geometry
-// as renderer.cpp's drawArrow (shared via render/visuals.hpp), factored out
-// here since the widget draws several of these from a single shared origin
-// (the widget center) instead of one from a world-projected point.
-void drawScreenArrow(ImDrawList* draw_list, ImVec2 const& from_px, ImVec2 const& to_px, ImU32 color,
-                     char const* label) {
+// Screen-space line + arrowhead, no label -- same arrowhead geometry as renderer.cpp's drawArrow
+// (shared via render/visuals.hpp), factored out here since the widget draws several of these from
+// a single shared origin (the widget center) instead of one from a world-projected point. Label
+// placement is a separate step (placeForceLabel below): a force's arrow endpoint is not always
+// where its own label ends up drawn.
+void drawScreenArrow(ImDrawList* draw_list, ImVec2 const& from_px, ImVec2 const& to_px,
+                     ImU32 color) {
     draw_list->AddLine(from_px, to_px, color, 2.0f);
     ImVec2 const delta{to_px.x - from_px.x, to_px.y - from_px.y};
     float const len = std::sqrt(delta.x * delta.x + delta.y * delta.y);
@@ -160,9 +162,31 @@ void drawScreenArrow(ImDrawList* draw_list, ImVec2 const& from_px, ImVec2 const&
                            base.y - perp.y * unbound::k_debug_arrow_head_width_px};
         draw_list->AddTriangleFilled(to_px, left, right, color);
     }
-    if (label != nullptr) {
-        draw_list->AddText(ImVec2(to_px.x + 4.0f, to_px.y + 4.0f), color, label);
+}
+
+/// \brief Nudges `*anchor` straight down by `k_force_label_min_separation_px` (in `hud_overlay_
+///   tuning.hpp`), repeatedly, until it is at least that far (Euclidean) from every point already
+///   in `*placed`, then appends the final position to `*placed`.
+/// \detail Two force arrows drawn from the same widget center coincide whenever their underlying
+///   accelerations are equal (net force with nothing else pushing sits exactly on gravity's own
+///   arrow, for instance) -- their labels would otherwise overprint into an unreadable smear.
+///   Called once per labeled arrow, in draw order, so an earlier force's label never moves for a
+///   later one; deterministic given the same call order. `placed` accumulates across one widget's
+///   whole draw (one vector per `drawDebugForceWidget3d` call).
+void placeForceLabel(std::vector<ImVec2>* placed, ImVec2* anchor) {
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (ImVec2 const& p : *placed) {
+            float const dx = anchor->x - p.x;
+            float const dy = anchor->y - p.y;
+            if (dx * dx + dy * dy <
+                k_force_label_min_separation_px * k_force_label_min_separation_px) {
+                anchor->y += k_force_label_min_separation_px;
+                moved = true;
+            }
+        }
     }
+    placed->push_back(*anchor);
 }
 
 // Same vector set, colors, and labels as renderer.cpp's drawDebugVectors
@@ -187,6 +211,10 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
     draw_list->AddRectFilled(box_min, box_max, k_widget_bg_color, k_widget_corner_radius_px);
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
 
+    // Labels are placed only after every arrow this widget draws is known (placeForceLabel needs
+    // the full set to push a later force's label clear of an earlier one it lands on).
+    std::vector<ImVec2> placed_labels;
+
     // accel is state.debug.*_accel in mm/s^2 (physics' native scale, see
     // physics/state.hpp); /1000 converts to m/s^2 to match
     // k_widget_px_per_m_per_s2 before rotating into the view and scaling.
@@ -196,7 +224,13 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
         double const screen_dy = -unbound::render3d::dot(basis.up, accel_mm) / 1000.0;
         ImVec2 const to_px(center.x + static_cast<float>(screen_dx * k_widget_px_per_m_per_s2),
                            center.y + static_cast<float>(screen_dy * k_widget_px_per_m_per_s2));
-        drawScreenArrow(draw_list, center, to_px, im_color(style.color), style.label);
+        ImU32 const color = im_color(style.color);
+        drawScreenArrow(draw_list, center, to_px, color);
+        if (style.label != nullptr) {
+            ImVec2 label_pos(to_px.x + 4.0f, to_px.y + 4.0f);
+            placeForceLabel(&placed_labels, &label_pos);
+            draw_list->AddText(label_pos, color, style.label);
+        }
     };
 
     arrow_for(state.debug.gravity_accel, unbound::k_debug_gravity_style);
@@ -221,8 +255,8 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
     double const normal_dy = -unbound::render3d::dot(basis.up, normal);
     ImVec2 const normal_to_px(center.x + static_cast<float>(normal_dx * k_widget_normal_length_px),
                               center.y + static_cast<float>(normal_dy * k_widget_normal_length_px));
-    drawScreenArrow(draw_list, center, normal_to_px, im_color(unbound::k_debug_ground_normal_color),
-                    nullptr);
+    drawScreenArrow(draw_list, center, normal_to_px,
+                    im_color(unbound::k_debug_ground_normal_color));
 }
 
 // The `debug_vectors` element's own shipped default (render/hud_layout.hpp's defaultHudLines),
@@ -237,7 +271,7 @@ HudElement const& defaultDebugVectorsElement() {
     }
     static HudElement const k_fallback{};
     return k_fallback;  // unreachable: defaultHudLines() always carries one, pinned by
-                      // hud_layout_test's DefaultHudLinesTest suite.
+                        // hud_layout_test's DefaultHudLinesTest suite.
 }
 
 }  // namespace
