@@ -394,8 +394,10 @@ class ParseMisTest(unittest.TestCase):
         self.assertEqual(mission.square_size_m, 8.0)
         self.assertEqual(mission.area_m, (-512.0, -512.0, 1024.0, 1024.0))
         self.assertEqual(sorted(mission.flags), [(1, -800.0, 0.0, 12.5), (2, 800.0, 0.0, 12.5)])
+        # rotation "0 0 1 90" -> yaw -90.0: parse_mis negates the raw mission angle (2026-09-06
+        # yaw-sign finding, see its own docstring).
         self.assertEqual(mission.interiors,
-                         [(-750.0, 0.0, 12.5, 90.0, "~/data/interiors/bunker.dif")])
+                         [(-750.0, 0.0, 12.5, -90.0, "~/data/interiors/bunker.dif")])
 
     def test_missing_mission_area_raises(self):
         text = self._mission_text().replace(
