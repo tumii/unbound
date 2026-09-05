@@ -639,26 +639,117 @@ zone now team 2, south now team 1) rather than moving geometry; `cave`'s two
 spawn triangles moved from NW/SE to south/north (`gen_cave.py`), apex toward
 the centre, still clearing both solid-wall regions by construction.
 
-### Placement provenance
+### Placement provenance (superseded by fix round 1 below)
 
-The orchestrator's art-critic research step (PLAN-improve-maps-again's
-"Art-critic research brief") did not run in this coder session -- no
-`screenshots/reference/<map>/PLACEMENT.md` existed for any of the eleven
-maps. Per the plan's own fallback rule (step 7), every classic map missing a
-`PLACEMENT.md` got one 24 x 24 x 10 m building block per base, centred on
-that base's own pedestal, yaw 0 -- this covers `katabatic_ta`,
-`raindance_ta`, `dangerous_crossing_ta`, `arx_novena_ta` and `drydock_ta`
-(the four T2 maps and the two T1 maps already carry real base interiors
-classified from their own `.mis`, so they needed no fallback). No source
-beyond the fallback rule itself was used for these five maps' extra
-buildings.
+The paragraph that stood here (art-critic research not yet run, every
+`_ta` map getting a generic 24 x 24 x 10 m fallback block, `arx_novena_ta`'s
+aqueduct a guessed placeholder) described the state before the art-critic's
+research landed. See "Status (2026-09-06, fix round 1)" below for what
+replaced it: real per-map `PLACEMENT.md` dimensions and positions for every
+classic map, moved bases on four of the five `_ta` maps, and two real
+aqueduct arcs on `arx_novena_ta`.
 
-`arx_novena_ta`'s aqueduct arc (a firm acceptance criterion independent of
-PLACEMENT.md) is likewise a placeholder, not sourced from reference art: it
-runs east-west across the map's own low-lying midpoint (terrain ~46 m there
-vs ~93 m at the bases, sampled directly from the baked heightmap), 200 m
-span, 6 m channel width, floor height read off that same sample so the pipe
-sits on the ground rather than floating or burying. A future run with real
-`PLACEMENT.md` reference art should replace this placeholder wholesale
-(endpoints, width, and floor height all guessed) rather than adjust it in
-place.
+## Status (2026-09-06, fix round 1 -- PLAN-improve-maps-again, real PLACEMENT.md data)
+
+The art-critic research brief ran and produced
+`screenshots/reference/<map>/PLACEMENT.md` for all eleven maps (gitignored;
+read them there, or `maps/classic_import/` if that copy is gone). This round
+replaces every placeholder from the previous run with that data.
+
+**Yaw sign fix (`parse_mis`, affects every T2/T1 interior)**: `katabatic_t2`'s
+and `dangerous_crossing_t2`'s `PLACEMENT.md` both flag that a `.mis`
+`InteriorInstance`'s `rotation "0 0 1 <deg>"` angle is the NEGATIVE of this
+converter's own world CCW yaw -- confirmed by `dangerous_crossing_t2`'s
+bridge pieces, whose raw angle reads `32.29` while their own run direction
+(atan2 between consecutive piece positions) is `-32.3`. `parse_mis` now
+negates the raw angle for both listed rotation axes (see its own docstring).
+This changed every base-block's `yaw_deg` on all four T2 maps (and, via the
+verbatim copy, `dangerous_crossing_t1`); the four T2 sources were
+regenerated from the still-present `maps/classic_import/t2mis/*` files with
+the corrected converter, then every downstream step below re-applied.
+
+**Per-object dimensions**: every classic manifest's base-block structures
+(previously the converter's generic `INTERIOR_HALF_MM`/`TOWER_HALF_MM`/
+`PAD_HALF_MM`/24x24x10 guesses) now carry each `PLACEMENT.md` row's own
+`length_m`/`width_m`/`height_m`, matched to the regenerated structure by
+nearest position (T2/T1) or authored directly at the `PLACEMENT.md` position
+(the four moved-base `_ta` maps, see below). Position and yaw otherwise
+still come from the `.mis` (T2/T1) or the `PLACEMENT.md` row itself (`_ta`).
+
+**Bridges**:
+- `dangerous_crossing_t2`: the twelve auto-generated 60x12m per-piece boxes
+  (one per `dbrdg3`/`dbrdg3a` interior) are replaced by two hand-built decks
+  (`d1`/`d2`, 10 m wide, endpoints/deck-top from `PLACEMENT.md`) -- the
+  original is two spans over two separate ravines with a saddle between
+  them, not one continuous bridge.
+- `riverdance_t2`: the eight auto-generated boxes are replaced by one deck
+  at the `PLACEMENT.md`-recommended midpoint height (119 m) -- the original
+  span is sloped (109.6 -> 128.6 m) and a flat box cannot express that; a
+  ~10 m step remains at each end (PLAYTEST step 8 judges it).
+- `raindance_t2`/`raindance_t1`: the mission's one bridge interior is
+  DROPPED entirely (`PLACEMENT.md` finding: the terrain under it is smooth
+  rolling hills 48-115 m with no ravine anywhere nearby, so the encoded
+  60x12m slab would float 33 m over open ground -- the only floating object
+  on any classic map, and a clear defect rather than a judgement call).
+- `dangerous_crossing_t1`: the T2 twin's two decks are NOT copied (their
+  absolute z, 76.0/77.6 m, is 15-19 m below `dangerous_crossing_t1`'s own
+  T1-pack terrain along the same run -- a buried deck, not a crossing). No
+  bridge on this map. The general T2-to-T1 copy rule (`copy_arrays_no_bridges`
+  in the coder's own scratch tooling, not checked in) now excludes every
+  `ground_relative: false` structure for exactly this reason -- a T1
+  heightmap is different terrain from its T2 twin, so an absolute-z deck
+  from one cannot be trusted on the other.
+
+**Bases moved** (stub flags replaced by the `PLACEMENT.md`-found real base
+sites, `--rezone`d, `rotate_quarter_turns` re-derived from the new flag
+vector -- the plan's Numbers table was computed from the old stub flags and
+is stale for all four):
+- `dangerous_crossing_ta`: (-616, -305) / (+616, -305), base-to-base 1232 m
+  (was 1748 m via the stub), `rotate_quarter_turns: 1` (was 0). Plus a
+  bridge deck (`d1`, 14 m wide) on the base axis.
+- `drydock_ta`: (-142, -455) / (-142, +455), base-to-base 910 m (was
+  1748 m), `rotate_quarter_turns: 0` (was 1). One base building (b5/b10,
+  "capital ship in drydock") is absolute-z (58 m dock floor), the map's one
+  `ground_relative: false` building.
+- `raindance_ta`: (+176, -417) / (-177, +415), base-to-base 904 m (was
+  1748 m), `rotate_quarter_turns: 0` (was 1). No bridge (`PLACEMENT.md`:
+  unbroken rolling ground between the bases, the same floating-slab defect
+  as `raindance_t2`).
+- `arx_novena_ta`: (+90, -353) / (-90, +353), base-to-base 728 m (was
+  1748 m), `rotate_quarter_turns: 0` (unchanged -- the stub flags' axis was
+  already right "by luck"). Plus one bridge deck (`d1`) and TWO aqueduct
+  arcs (`a1`/`a2`, exact 180-degree partners) replacing the previous run's
+  single guessed arc; `classic_maps_test.cc`'s `ArxNovenaHasOneAqueductArc`
+  is now `ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair` (at least
+  one arc, every arc has an opposite-centre/opposite-yaw/matching-dimensions
+  partner) per the developer's decision -- one lone aqueduct on a
+  point-symmetric map would read as visibly unfair.
+
+**`katabatic_ta`: bases and `rotate_quarter_turns` left UNCHANGED this
+round, needs the developer.** Its own `PLACEMENT.md` found two real
+flat-topped hills (the only base-like features in an otherwise featureless
+walled bowl) at (-72, -233) and (+162, +29), but base-to-base at those sites
+is 351 m -- BELOW `classic_maps_test.cc`'s 400 m floor, about a third of a
+normal Tribes CTF separation. The developer needs to pick one of: (a) the
+4 m/cell assumed for `KATA_height585_529.r16` is wrong (the file carries no
+scale; 6 m/cell would put the sites 527 m apart and the map at 3.2 km wide);
+(b) the test's lower bound moves for this one map; (c) accept the stub
+flags as final. No third pair of base-like features exists on this map's
+terrain to try instead. `katabatic_ta` is otherwise untouched (still the
+generic 24x24x10 m fallback buildings from the previous run, still
+`rotate_quarter_turns: 1`).
+
+**Orientation still unconfirmed for `raindance_t1`/`dangerous_crossing_t1`**:
+both maps' `PLACEMENT.md` measured near-zero correlation between their own
+T1-pack heightmap and their T2 twin's terrain under every flip/rotation
+(`raindance_t1`: 0.015-0.034 in all four orientations, effectively random;
+`dangerous_crossing_t1`: 0.297 best case, still far too low for the same
+terrain). `--flip-rows`' correctness cannot be confirmed from the data
+available, and no fix is applied here -- report to the developer before
+trusting either map's terrain orientation. Their base-block positions and
+dimensions are still copied from the T2 twin (the `.mis` is shared and
+those coordinates are independently correct regardless of the heightmap
+question); only the ground the terrain shows under them is suspect.
+
+`bazel build //maps:all`, `bazel test //...` and
+`scripts/dependency-graph.sh --check` are green after every change above.
