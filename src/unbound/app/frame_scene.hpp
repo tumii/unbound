@@ -71,6 +71,7 @@ struct FrameSceneInput {
 
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
+    std::vector<DeployableState> deployables;
 
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
