@@ -52,7 +52,9 @@ class GameServer {
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
     ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
-    /// \detail Future addAgent ids continue past the highest id already present.
+    /// \detail Future addAgent ids continue past the highest id already present; likewise future
+    ///   addDeployable ids continue past the highest DeployableState::id already in
+    ///   `initial.deployables`.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
