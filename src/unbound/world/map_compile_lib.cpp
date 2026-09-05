@@ -77,6 +77,51 @@ std::string optString(json const& obj, char const* key, std::string const& dflt,
     return obj.contains(key) ? readString(obj.at(key), ctx) : dflt;
 }
 
+// A layer colour key: an array of exactly four numbers, each in [0, 1].
+LayerRgba parseLayerRgba(json const& value, std::string const& ctx) {
+    if (!value.is_array() || value.size() != 4) {
+        fail(ctx + ": expected [r, g, b, a] in [0, 1]");
+    }
+    float components[4];
+    for (int i = 0; i < 4; ++i) {
+        if (!value[i].is_number()) fail(ctx + ": expected [r, g, b, a] in [0, 1]");
+        double const v = value[i].get<double>();
+        if (v < 0.0 || v > 1.0) fail(ctx + ": expected [r, g, b, a] in [0, 1]");
+        components[i] = static_cast<float>(v);
+    }
+    return LayerRgba{components[0], components[1], components[2], components[3]};
+}
+
+// A layer's optional fill_color/grid_color/height_line_color keys; a missing key keeps
+// LayerStyle's own default.
+LayerStyle parseLayerStyle(json const& layer) {
+    LayerStyle style;
+    if (layer.contains("fill_color")) {
+        style.fill_color = parseLayerRgba(layer.at("fill_color"), "layer.fill_color");
+    }
+    if (layer.contains("grid_color")) {
+        style.grid_color = parseLayerRgba(layer.at("grid_color"), "layer.grid_color");
+    }
+    if (layer.contains("height_line_color")) {
+        style.height_line_color =
+            parseLayerRgba(layer.at("height_line_color"), "layer.height_line_color");
+    }
+    return style;
+}
+
+// manifest.rotate_quarter_turns: an integer in [0, 3], default 0.
+int parseRotateQuarterTurns(json const& doc) {
+    if (!doc.contains("rotate_quarter_turns")) return 0;
+    json const& value = doc.at("rotate_quarter_turns");
+    if (!value.is_number_integer()) {
+        fail("manifest.rotate_quarter_turns: expected an integer in [0, 3]");
+    }
+    std::int64_t const turns = value.get<std::int64_t>();
+    if (turns < 0 || turns > 3)
+        fail("manifest.rotate_quarter_turns: expected an integer in [0, 3]");
+    return static_cast<int>(turns);
+}
+
 MirrorMode parseMirror(std::string const& text) {
     if (text == "none") return MirrorMode::k_none;
     if (text == "n") return MirrorMode::k_n;
@@ -909,6 +954,22 @@ json objectiveToJson(MapObjective const& o) {
     return j;
 }
 
+json layerRgbaToJson(LayerRgba const& c) { return json::array({c.r, c.g, c.b, c.a}); }
+
+// Emits a layer's colour keys only where they differ from LayerStyle's own default.
+void layerStyleToJson(LayerStyle const& style, json* j) {
+    LayerStyle const default_style;
+    if (!(style.fill_color == default_style.fill_color)) {
+        (*j)["fill_color"] = layerRgbaToJson(style.fill_color);
+    }
+    if (!(style.grid_color == default_style.grid_color)) {
+        (*j)["grid_color"] = layerRgbaToJson(style.grid_color);
+    }
+    if (!(style.height_line_color == default_style.height_line_color)) {
+        (*j)["height_line_color"] = layerRgbaToJson(style.height_line_color);
+    }
+}
+
 json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
                   RegionPlacement const& placement) {
     json j;
@@ -963,6 +1024,7 @@ ManifestSpec parseManifest(std::string const& json_text) {
         src.z_zero_mm = readNumber(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm");
         src.z_step_mm = readNumber(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm");
         if (src.z_step_mm <= 0.0) fail("layer.z_step_mm must be > 0");
+        src.style = parseLayerStyle(l);
         spec.layers.push_back(std::move(src));
     }
 
@@ -1005,6 +1067,8 @@ ManifestSpec parseManifest(std::string const& json_text) {
     }
 
     spec.skybox = parseSkybox(doc);
+    spec.flip_x = optBool(doc, "flip_x", false, "manifest.flip_x");
+    spec.rotate_quarter_turns = parseRotateQuarterTurns(doc);
 
     return spec;
 }
@@ -1172,6 +1236,175 @@ Skybox bakeSkybox(SkyboxImage const& image, std::uint32_t face_size, double yaw_
     return out;
 }
 
+RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns) {
+    if (quarter_turns < 0 || quarter_turns > 3) {
+        throw std::invalid_argument("rotatePointQuarterTurns: quarter_turns must be in [0, 3]");
+    }
+    for (int i = 0; i < quarter_turns; ++i) {
+        double const x = p.x_mm;
+        double const y = p.y_mm;
+        p.x_mm = -y;
+        p.y_mm = x;
+    }
+    return p;
+}
+
+namespace {
+
+// One layer reflected east<->west: columns reversed, nx negated.
+MapLayer flipLayerX(MapLayer const& layer) {
+    MapLayer out = layer;
+    std::uint32_t const w = layer.grid_width;
+    std::uint32_t const h = layer.grid_height;
+    for (std::uint32_t iy = 0; iy < h; ++iy) {
+        for (std::uint32_t ix = 0; ix < w; ++ix) {
+            std::size_t const src = static_cast<std::size_t>(iy) * w + (w - 1 - ix);
+            std::size_t const dst = static_cast<std::size_t>(iy) * w + ix;
+            out.heights_m[dst] = layer.heights_m[src];
+            out.normals_xyz_m[dst * 3 + 0] = -layer.normals_xyz_m[src * 3 + 0];
+            out.normals_xyz_m[dst * 3 + 1] = layer.normals_xyz_m[src * 3 + 1];
+            out.normals_xyz_m[dst * 3 + 2] = layer.normals_xyz_m[src * 3 + 2];
+            if (!layer.kinds.empty()) out.kinds[dst] = layer.kinds[src];
+        }
+    }
+    return out;
+}
+
+// One layer turned a single CCW quarter turn: w x h becomes h x w, following
+// transformMapOrientation's own \detail (new[iy'][ix'] = old[h-1-ix'][iy'],
+// normal (nx, ny) -> (-ny, nx)).
+MapLayer turnLayerOnce(MapLayer const& layer) {
+    std::uint32_t const w = layer.grid_width;
+    std::uint32_t const h = layer.grid_height;
+    MapLayer out;
+    out.grid_width = h;
+    out.grid_height = w;
+    out.style = layer.style;
+    out.heights_m.resize(layer.heights_m.size());
+    out.normals_xyz_m.resize(layer.normals_xyz_m.size());
+    if (!layer.kinds.empty()) out.kinds.resize(layer.kinds.size());
+    for (std::uint32_t new_iy = 0; new_iy < out.grid_height; ++new_iy) {
+        for (std::uint32_t new_ix = 0; new_ix < out.grid_width; ++new_ix) {
+            std::uint32_t const old_iy = h - 1 - new_ix;
+            std::uint32_t const old_ix = new_iy;
+            std::size_t const src = static_cast<std::size_t>(old_iy) * w + old_ix;
+            std::size_t const dst = static_cast<std::size_t>(new_iy) * out.grid_width + new_ix;
+            out.heights_m[dst] = layer.heights_m[src];
+            float const nx = layer.normals_xyz_m[src * 3 + 0];
+            float const ny = layer.normals_xyz_m[src * 3 + 1];
+            out.normals_xyz_m[dst * 3 + 0] = -ny;
+            out.normals_xyz_m[dst * 3 + 1] = nx;
+            out.normals_xyz_m[dst * 3 + 2] = layer.normals_xyz_m[src * 3 + 2];
+            if (!layer.kinds.empty()) out.kinds[dst] = layer.kinds[src];
+        }
+    }
+    return out;
+}
+
+// Structure centre + yaw, one CCW quarter turn (matches rotatePointQuarterTurns on the centre).
+StructurePrimitive rotateStructureOnce(StructurePrimitive s) {
+    double const x = s.center_x_mm;
+    double const y = s.center_y_mm;
+    s.center_x_mm = -y;
+    s.center_y_mm = x;
+    s.yaw_rad += k_pi / 2.0;
+    return s;
+}
+
+// A footprint's own points transformed IN PLACE (no appends): flip negates x and reverses the
+// shape's own vertex order (polygon only -- winding stays consistent), then quarter_turns
+// rotates every point. Radius/half_width/z fields are rigid-motion invariants, untouched.
+void transformPlanShapeInPlace(PlanShape* shape, std::vector<RegionPoint>* points, bool flip_x,
+                               int quarter_turns) {
+    switch (shape->shape) {
+        case RegionShape::k_circle: {
+            RegionPoint p{shape->center_x_mm, shape->center_y_mm};
+            if (flip_x) p.x_mm = -p.x_mm;
+            p = rotatePointQuarterTurns(p, quarter_turns);
+            shape->center_x_mm = p.x_mm;
+            shape->center_y_mm = p.y_mm;
+            break;
+        }
+        case RegionShape::k_wall: {
+            RegionPoint a{shape->ax_mm, shape->ay_mm};
+            RegionPoint b{shape->bx_mm, shape->by_mm};
+            if (flip_x) {
+                a.x_mm = -a.x_mm;
+                b.x_mm = -b.x_mm;
+            }
+            a = rotatePointQuarterTurns(a, quarter_turns);
+            b = rotatePointQuarterTurns(b, quarter_turns);
+            shape->ax_mm = a.x_mm;
+            shape->ay_mm = a.y_mm;
+            shape->bx_mm = b.x_mm;
+            shape->by_mm = b.y_mm;
+            break;
+        }
+        case RegionShape::k_polygon: {
+            for (std::uint32_t i = 0; i < shape->point_count; ++i) {
+                RegionPoint& p = points->at(shape->first_point + i);
+                if (flip_x) p.x_mm = -p.x_mm;
+                p = rotatePointQuarterTurns(p, quarter_turns);
+            }
+            if (flip_x) {
+                std::reverse(points->begin() + shape->first_point,
+                             points->begin() + shape->first_point + shape->point_count);
+            }
+            break;
+        }
+    }
+}
+
+}  // namespace
+
+GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
+    if (quarter_turns < 0 || quarter_turns > 3) {
+        throw std::invalid_argument("transformMapOrientation: quarter_turns must be in [0, 3]");
+    }
+    if (map.layers.empty()) {
+        throw std::invalid_argument("transformMapOrientation: map has no layers");
+    }
+    std::uint32_t const w0 = map.layers[0].grid_width;
+    std::uint32_t const h0 = map.layers[0].grid_height;
+    for (MapLayer const& layer : map.layers) {
+        if (layer.grid_width != w0 || layer.grid_height != h0) {
+            throw std::invalid_argument(
+                "transformMapOrientation: every layer's grid must match layer 0's dimensions");
+        }
+    }
+
+    for (MapLayer& layer : map.layers) {
+        if (flip_x) layer = flipLayerX(layer);
+        for (int i = 0; i < quarter_turns; ++i) layer = turnLayerOnce(layer);
+    }
+    if (quarter_turns % 2 == 1) std::swap(map.width_m, map.depth_m);
+
+    for (StructurePrimitive& s : map.structures) {
+        if (flip_x) s = reflectX(s);
+        for (int i = 0; i < quarter_turns; ++i) s = rotateStructureOnce(s);
+        if (flip_x || quarter_turns != 0) s.yaw_rad = std::remainder(s.yaw_rad, 2.0 * k_pi);
+    }
+
+    for (Region& r : map.regions) {
+        PlanShape shape = planShapeOf(r);
+        transformPlanShapeInPlace(&shape, &map.region_points, flip_x, quarter_turns);
+        setPlanShape(&r, shape);
+    }
+    for (SpawnZone& z : map.spawn_zones) {
+        transformPlanShapeInPlace(&z.footprint, &map.region_points, flip_x, quarter_turns);
+    }
+    for (MapObjective& o : map.objectives) {
+        RegionPoint p{o.x_mm, o.y_mm};
+        if (flip_x) p.x_mm = -p.x_mm;
+        p = rotatePointQuarterTurns(p, quarter_turns);
+        o.x_mm = p.x_mm;
+        o.y_mm = p.y_mm;
+    }
+
+    buildRegionIndex(&map);
+    return map;
+}
+
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks,
                 std::optional<SkyboxImage> const& skybox_image) {
@@ -1309,6 +1542,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         layer.heights_m.resize(heights_mm.size());
         layer.normals_xyz_m.resize(heights_mm.size() * 3);
         layer.kinds = final_kinds;
+        layer.style = src.style;
         for (std::uint32_t fy = 0; fy < fh; ++fy) {
             for (std::uint32_t fx = 0; fx < fw; ++fx) {
                 std::size_t const idx = static_cast<std::size_t>(fy) * fw + fx;
@@ -1350,10 +1584,11 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
     validateSpawnZones(map);
-    buildRegionIndex(&map);  // must run last: the mirrored grid is the final extent
+    map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
 
     if (spec.skybox.has_value()) {
-        map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, spec.skybox->yaw_deg);
+        double const yaw_deg = spec.skybox->yaw_deg + 90.0 * spec.rotate_quarter_turns;
+        map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, yaw_deg);
     }
 
     return map;
@@ -1481,6 +1716,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
         if (!l.kind_mask_path.empty()) lj["kind_mask"] = l.kind_mask_path;
         lj["z_zero_mm"] = static_cast<std::int64_t>(std::llround(l.z_zero_mm));
         lj["z_step_mm"] = static_cast<std::int64_t>(std::llround(l.z_step_mm));
+        layerStyleToJson(l.style, &lj);
         layers.push_back(lj);
     }
     doc["layers"] = layers;
@@ -1526,6 +1762,8 @@ std::string serializeManifest(ManifestSpec const& spec) {
         if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
         doc["skybox"] = sb;
     }
+    if (spec.flip_x) doc["flip_x"] = true;
+    if (spec.rotate_quarter_turns != 0) doc["rotate_quarter_turns"] = spec.rotate_quarter_turns;
     return doc.dump(2);
 }
 
@@ -1544,6 +1782,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.heightmap_path = png;
         src.z_zero_mm = q.z_zero_mm;
         src.z_step_mm = q.z_step_mm;
+        src.style = layer.style;
 
         // A hole round-trips via its own kind-mask PNG -- heights are total
         // now, so there is no sentinel value left to carry it.
