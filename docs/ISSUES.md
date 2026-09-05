@@ -59,6 +59,15 @@ nice-to-haves and backlog last) — not by the date an item was added.
   `addDeployable` guards `shield_max < 0` only indirectly; (d)
   `applyDeployableDamage` lacks `[[nodiscard]]`. No placement path exists
   yet — the tutorial map is the first producer.
+- **Jet energy gate is boolean, so an empty tank still sustains thrust**
+  (tutorial coder 2026-09-05): `physics_world.cpp`'s jetting gate is
+  `input.jet_held && prev.energy > 0`; once energy first hits 0 it oscillates
+  0 → small → 0, giving full thrust at a partial duty cycle for as long as
+  the key is held — a held jet climbs or hovers indefinitely instead of the
+  intended ~1 s tank. Bites the tutorial's "jetting from the valley floor
+  never lifts above 14 m" criterion for an unbounded hold. Fix: gate on the
+  energy actually drained this tick (proportional), or a hysteresis (no jet
+  until energy ≥ some fraction after hitting 0). Sim change → replay.
 - **Agent shield regen has the same latent bug the deployable fix removed**
   (reviewer 2026-09-05): `physics_world.cpp` ~1222 pins `time_since_damage`
   to `k_shield_regen_delay` for a never-damaged agent, so
