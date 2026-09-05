@@ -8,13 +8,26 @@
 
 namespace unbound {
 
+/// \brief The format-version byte every buffer this module writes carries, immediately after its
+///   4-byte magic (byte offset 4: `u32 magic, u8 version, ...`) -- the same offset and value for
+///   `serializeWorldState`/`serializeWorldInput`/`serializePlayerInput`/`serializePlayerInputs`/
+///   `serializeMovementConstraint` alike, each with its own distinct magic.
+/// \detail Every `deserialize*` function reads this byte right after its own magic check and
+///   throws `std::runtime_error` on anything other than this exact value -- there is no
+///   backward-compat reader (dev formats are unversioned across commits, see GUIDELINES.md).
+///   Exposed here (not a `serialization.cpp`-local anonymous-namespace constant) so a caller --
+///   e.g. a test forging a stale/future buffer -- can name the current value without duplicating
+///   it or reaching into the .cpp.
+inline constexpr std::uint8_t k_snapshot_format_version = 11;
+
 /// Section bitmask controlling which optional bodies a snapshot carries.
-/// Agents are ALWAYS present; projectiles and explosions are toggled by bits.
+/// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
-    k_projectiles = 0b01,
-    k_explosions = 0b10,
-    k_full = 0b11,
+    k_projectiles = 0b001,
+    k_explosions = 0b010,
+    k_deployables = 0b100,
+    k_full = 0b111,
 };
 
 /// Bitwise union of two section masks.

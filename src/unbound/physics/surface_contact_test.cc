@@ -93,6 +93,29 @@ TEST(QueryStructureContactsTest, ContactsFollowMapOrder) {
     EXPECT_NEAR(contacts[1].normal.x, -1.0, 1e-9);
 }
 
+// SurfaceContact::solid_index is the element's index in the `solids` span the
+// query was given -- distinct from structure order (map order), which
+// ContactsFollowMapOrder above already pins.
+TEST(QueryStructureContactsTest, SolidIndexNamesTheTouchedElementWhenOnlyOneOverlaps) {
+    // Two boxes in the span; the body only overlaps the SECOND one.
+    std::vector<StructurePrimitive> const solids = {box(-100000, 0, 0, 1000, 1000, 1000),
+                                                    box(0, 0, 0, 1000, 1000, 1000)};
+    Vec3<Length> const c = pos(1200, 0, 0);  // clear of solids[0], overlapping solids[1]
+    std::vector<SurfaceContact> const contacts = queryStructureContacts(solids, c, c, 300.0 * mm);
+    ASSERT_EQ(contacts.size(), 1u);
+    EXPECT_EQ(contacts[0].solid_index, 1u);
+}
+
+TEST(QueryStructureContactsTest, SolidIndexIsAscendingWhenBothOverlap) {
+    std::vector<StructurePrimitive> const solids = {box(-1100, 0, 0, 1000, 1000, 1000),
+                                                    box(1100, 0, 0, 1000, 1000, 1000)};
+    Vec3<Length> const c = pos(0, 0, 0);  // between the boxes, overlapping both
+    std::vector<SurfaceContact> const contacts = queryStructureContacts(solids, c, c, 300.0 * mm);
+    ASSERT_EQ(contacts.size(), 2u);
+    EXPECT_EQ(contacts[0].solid_index, 0u);
+    EXPECT_EQ(contacts[1].solid_index, 1u);
+}
+
 TEST(SweptStructureContactsTest, CatchesAWallTheEndPositionOvershot) {
     // A sphere sweeping from x=0 to x=4000 past a thin wall at x=2000: an
     // end-position-only test at x=4000 would miss it; the sweep must not.
@@ -122,6 +145,49 @@ TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     // Never penetrated the near face (a 300mm capsule stops ~300mm short).
     EXPECT_LT(asMm(agent.position.x), 4000.0);
     EXPECT_GT(asMm(agent.position.x), 3000.0);  // did move up against it
+}
+
+// The trailing-`solids` overload of step() resolves push-out/support against
+// `solids` instead of `map.structures` -- a solid that exists only in
+// `solids` (never added to the map) must still block exactly like a map
+// structure would.
+TEST(StepSolidsOverloadTest, BlocksOnASolidThatIsNotInMapStructures) {
+    GameMap const map = flatMap();  // deliberately no map.structures entries
+    std::vector<StructurePrimitive> const solids = {
+        box(5000, 0, 1000, 1000, 1000, 1000)};  // near (-x) face at x=4000
+
+    PlayerState agent = lightAgentAt(0.0, 0.0);
+    agent.energy = 1000;
+    PlayerInputState input;
+    input.move_right = true;
+    for (int t = 0; t < 300; ++t) {
+        input.timestamp = agent.timestamp;
+        agent = step(agent, input, map, LightSuit{}, MovementConstraint{}, solids);
+    }
+    EXPECT_LT(asMm(agent.position.x), 4000.0);
+    EXPECT_GT(asMm(agent.position.x), 3000.0);
+}
+
+// \detail: "The five-argument form forwards to this one with
+// `map.structures`, so a solids-empty session is byte-identical to before
+// deployables existed." -- stepping the SAME map/box through both forms must
+// give identical trajectories tick for tick.
+TEST(StepSolidsOverloadTest, FiveArgFormMatchesSixArgFormForwardingMapStructures) {
+    GameMap map = flatMap();
+    map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
+
+    PlayerState five_arg = lightAgentAt(0.0, 0.0);
+    five_arg.energy = 1000;
+    PlayerState six_arg = five_arg;
+    PlayerInputState input;
+    input.move_right = true;
+    for (int t = 0; t < 200; ++t) {
+        input.timestamp = five_arg.timestamp;
+        five_arg = step(five_arg, input, map, LightSuit{});
+        six_arg = step(six_arg, input, map, LightSuit{}, MovementConstraint{}, map.structures);
+        ASSERT_EQ(asMm(five_arg.position.x), asMm(six_arg.position.x)) << "tick " << t;
+        ASSERT_EQ(asMm(five_arg.position.z), asMm(six_arg.position.z)) << "tick " << t;
+    }
 }
 
 TEST(StepStructureTest, SkiSpeedDoesNotTunnelAThinWall) {

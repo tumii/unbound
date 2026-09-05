@@ -1085,5 +1085,195 @@ TEST(GameServerTest, SuicideEliminatesTheDuelistFromTheRound) {
     EXPECT_EQ(server.stats().at(a).kills, 0) << "nobody is credited with a suicide";
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-deployables: GameServer::addDeployable/removeDeployable, and tick()'s
+// own deployable pruning/events/stats-exclusion.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+DeployableState validDeployable() {
+    DeployableState d;
+    d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    d.shield = 0;
+    d.shield_max = 0;
+    d.team_id = 0;
+    return d;
+}
+
+}  // namespace
+
+TEST(GameServerTest, AddDeployableMintsSequentialIdsStartingAtOne) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    EXPECT_EQ(server.addDeployable(validDeployable()), 1u);
+    EXPECT_EQ(server.addDeployable(validDeployable()), 2u);
+    EXPECT_EQ(server.addDeployable(validDeployable()), 3u);
+    EXPECT_EQ(server.state().deployables.size(), 3u);
+}
+
+// A pre-composed world with ids {5, 9} already present mints 10 next --
+// future ids continue past the highest one already there, same convention
+// as m_next_agent_id.
+TEST(GameServerTest, PreComposedWorldDeployableIdsContinuePastTheHighestExisting) {
+    WorldState initial;
+    initial.slice = Slice{};
+    DeployableState a = validDeployable();
+    a.id = 5;
+    DeployableState b = validDeployable();
+    b.id = 9;
+    initial.deployables = {a, b};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    EXPECT_EQ(server.addDeployable(validDeployable()), 10u);
+}
+
+// A nonzero id is kept as given, and replaces an existing deployable with
+// that id IN PLACE (same vector position) rather than appending a duplicate.
+TEST(GameServerTest, NonzeroIdReplacesAnExistingDeployableInPlace) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    ASSERT_EQ(server.addDeployable(validDeployable()), 1u);
+    DeployableState const second = validDeployable();
+    ASSERT_EQ(server.addDeployable(second), 2u);
+
+    DeployableState replacement = validDeployable();
+    replacement.id = 2;
+    replacement.hitpoints = 42;
+    EXPECT_EQ(server.addDeployable(replacement), 2u);
+
+    ASSERT_EQ(server.state().deployables.size(), 2u);
+    EXPECT_EQ(server.state().deployables[1].id, 2u);
+    EXPECT_EQ(server.state().deployables[1].hitpoints, 42);
+}
+
+// Every documented precondition violation returns 0 and adds nothing --
+// one violated field per case, everything else left valid.
+TEST(GameServerTest, AddDeployablePreconditionViolationsReturnZeroAndAddNothing) {
+    auto const expect_rejected = [](DeployableState const& d) {
+        GameServer server(makeFlatMap(), Slice{}, 64);
+        EXPECT_EQ(server.addDeployable(d), 0u);
+        EXPECT_TRUE(server.state().deployables.empty());
+    };
+
+    DeployableState zero_half_x = validDeployable();
+    zero_half_x.half_extents.x = 0 * mm;
+    expect_rejected(zero_half_x);
+
+    DeployableState zero_half_y = validDeployable();
+    zero_half_y.half_extents.y = 0 * mm;
+    expect_rejected(zero_half_y);
+
+    DeployableState zero_half_z = validDeployable();
+    zero_half_z.half_extents.z = 0 * mm;
+    expect_rejected(zero_half_z);
+
+    DeployableState zero_hitpoints = validDeployable();
+    zero_hitpoints.hitpoints = 0;
+    expect_rejected(zero_hitpoints);
+
+    DeployableState negative_shield = validDeployable();
+    negative_shield.shield = -1;
+    expect_rejected(negative_shield);
+
+    DeployableState shield_over_max = validDeployable();
+    shield_over_max.shield_max = 50;
+    shield_over_max.shield = 51;
+    expect_rejected(shield_over_max);
+
+    DeployableState hitpoints_over_max = validDeployable();
+    hitpoints_over_max.hitpoints_max = 50;
+    hitpoints_over_max.hitpoints = 51;
+    expect_rejected(hitpoints_over_max);
+
+    DeployableState spectator_team = validDeployable();
+    spectator_team.team_id = k_spectator_team;
+    expect_rejected(spectator_team);
+
+    DeployableState team_past_max = validDeployable();
+    team_past_max.team_id = static_cast<std::uint8_t>(k_max_teams + 1);
+    expect_rejected(team_past_max);
+}
+
+TEST(GameServerTest, RemoveDeployableReturnsFalseForAnUnknownIdAndTrueOnRemoval) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addDeployable(validDeployable());
+
+    EXPECT_FALSE(server.removeDeployable(id + 100));
+    EXPECT_TRUE(server.removeDeployable(id));
+    EXPECT_TRUE(server.state().deployables.empty());
+    EXPECT_FALSE(server.removeDeployable(id)) << "already removed";
+}
+
+// tick() prunes a deployable that reached 0 hitpoints and names it in
+// events().deployable_destroyed -- the same event stream deaths/damage use.
+TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
+    WorldState initial;
+    initial.slice = Slice{};
+    DeployableState d = validDeployable();
+    d.id = 5;
+    d.hitpoints = 1;
+    d.hitpoints_max = 1;
+    d.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
+    d.half_extents = Vec3<ExactLength>{500 * mm, 2000 * mm, 2000 * mm};
+    initial.deployables = {d};
+
+    ProjectileState round;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.weapon = WeaponType::k_chaingun_s;
+    round.owner = 99;
+    round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    server.tick();
+
+    EXPECT_TRUE(server.state().deployables.empty());
+    ASSERT_EQ(server.events().deployable_destroyed.size(), 1u);
+    EXPECT_EQ(server.events().deployable_destroyed.front().deployable_id, 5u);
+    ASSERT_EQ(server.events().deployable_damage.size(), 1u);
+    EXPECT_EQ(server.events().deployable_damage.front().deployable_id, 5u);
+}
+
+// A deployable is not a player: damaging/destroying one must never touch any
+// agent's stats row (damage_dealt is player-only, per WorldStepEvents' own
+// doc comment on this plan's two new event types).
+TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState shooter = makeAgent(50'000.0, 0.0);  // far away, uninvolved otherwise
+    shooter.agent_id = 7;
+    initial.agents = {shooter};
+
+    DeployableState d = validDeployable();
+    d.id = 5;
+    d.hitpoints = 1;
+    d.hitpoints_max = 1;
+    d.center = Vec3Point<ExactLength>{2900 * mm, 0 * mm, 1000 * mm};
+    d.half_extents = Vec3<ExactLength>{500 * mm, 2000 * mm, 2000 * mm};
+    initial.deployables = {d};
+
+    ProjectileState round;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.weapon = WeaponType::k_chaingun_s;
+    round.owner = shooter.agent_id;
+    round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    server.tick();
+    ASSERT_TRUE(server.state().deployables.empty()) << "test setup: the deployable must be hit";
+
+    auto const& stats = server.stats();
+    if (stats.count(7) != 0) {
+        EXPECT_EQ(stats.at(7).damage_dealt, 0);
+        EXPECT_EQ(stats.at(7).kills, 0);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

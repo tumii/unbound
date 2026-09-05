@@ -200,6 +200,34 @@ inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
 inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
+// --- Structure slice cross-section (2D) -------------------------------
+// The 2D view is a vertical cut through the world along the slice line; a
+// structure/deployable solid shows where it crosses that plane. Steel-gray,
+// semi-transparent so ground/agents read through, with a brighter outline.
+inline constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
+inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
+
+// --- Deployable visuals ------------------------------------------------
+// Engineering choices: a grey block turning red as it dies; the shield
+// shell's inflate/alpha match the agent capsule's own shell look.
+inline constexpr SDL_FColor k_deployable_full_color{0.55f, 0.58f, 0.62f, 1.0f};
+inline constexpr SDL_FColor k_deployable_empty_color{0.85f, 0.20f, 0.15f, 1.0f};
+inline constexpr float k_deployable_shield_shell_alpha = 0.35f;
+inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
+
+/// \brief A deployable's body colour by hitpoint fraction: linear from k_deployable_full_color
+///   (fraction 1) to k_deployable_empty_color (fraction 0); `fraction` clamped to [0, 1]. Pure.
+[[nodiscard]] constexpr SDL_FColor deployableColor(double hitpoint_fraction) {
+    double const clamped =
+        hitpoint_fraction < 0.0 ? 0.0 : (hitpoint_fraction > 1.0 ? 1.0 : hitpoint_fraction);
+    auto const lerp = [&](float full, float empty) {
+        return static_cast<float>(empty + (full - empty) * clamped);
+    };
+    return SDL_FColor{lerp(k_deployable_full_color.r, k_deployable_empty_color.r),
+                      lerp(k_deployable_full_color.g, k_deployable_empty_color.g),
+                      lerp(k_deployable_full_color.b, k_deployable_empty_color.b), 1.0f};
+}
+
 // --- HUD overlay panel background ------------------------------------------
 // Every fixed ImGui overlay panel (status bars, weapon HUD, chat) shares this
 // one translucency so the world stays readable behind all of them alike --

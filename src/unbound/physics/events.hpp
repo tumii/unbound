@@ -87,6 +87,21 @@ struct MeleeSwingEvent {
     std::uint16_t yaw = 0;
 };
 
+/// \brief `source_owner` (attacker agent id) removed `amount` hitpoints (shield + hitpoints)
+///   from deployable `deployable_id`.
+struct DeployableDamageEvent {
+    std::uint64_t source_owner = 0;
+    std::uint64_t deployable_id = 0;
+    std::int32_t amount = 0;
+};
+
+/// \brief Deployable `deployable_id` reached 0 hitpoints this tick and was pruned; `killer` is the
+///   owner of the last damage it took this tick (0 when unknown).
+struct DeployableDestroyedEvent {
+    std::uint64_t killer = 0;
+    std::uint64_t deployable_id = 0;
+};
+
 /// \brief Every event stepWorld() produced this tick, one vector per kind.
 struct WorldStepEvents {
     std::vector<DamageEvent> damage;
@@ -95,6 +110,8 @@ struct WorldStepEvents {
     std::vector<ExplosionEvent> explosions;
     std::vector<DespawnEvent> despawns;
     std::vector<MeleeSwingEvent> melee_swings;
+    std::vector<DeployableDamageEvent> deployable_damage;
+    std::vector<DeployableDestroyedEvent> deployable_destroyed;
 };
 
 }  // namespace unbound

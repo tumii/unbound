@@ -57,5 +57,41 @@ TEST(ShieldRegeneratingTest, ElapsedExactlyEqualToTheDelayRegens) {
     EXPECT_TRUE(shieldRegenerating(state));
 }
 
+// The primitive overload (shield, shield_max, last_damage, now): the
+// PlayerState overload above forwards to it with
+// (state.shield, k_shield_max_hitpoints, state.last_damage, state.timestamp)
+// -- shared by a deployable's own shield indicator too. Mirrors every case
+// above at the primitive level, plus the shield_max <= 0 (no shield at all)
+// case a deployable can reach that a player never does.
+
+TEST(ShieldRegeneratingPrimitiveTest, NoDamageYetWithShieldBelowMaxRegens) {
+    EXPECT_TRUE(shieldRegenerating(499, 500, std::nullopt, tickFromNanos(0)));
+}
+
+TEST(ShieldRegeneratingPrimitiveTest, DamageWithinTheRegenDelayBlocksRegen) {
+    TickPoint const now = tickFromNanos(k_delay_ns * 2);
+    EXPECT_FALSE(shieldRegenerating(499, 500, tickFromNanos(toNanos(now) - (k_delay_ns - 1)), now));
+}
+
+TEST(ShieldRegeneratingPrimitiveTest, DamagePastTheDelayWithShieldBelowMaxRegens) {
+    TickPoint const now = tickFromNanos(k_delay_ns * 2);
+    EXPECT_TRUE(shieldRegenerating(499, 500, tickFromNanos(toNanos(now) - (k_delay_ns + 1)), now));
+}
+
+TEST(ShieldRegeneratingPrimitiveTest, ElapsedExactlyEqualToTheDelayRegens) {
+    TickPoint const now = tickFromNanos(k_delay_ns * 2);
+    EXPECT_TRUE(shieldRegenerating(499, 500, tickFromNanos(toNanos(now) - k_delay_ns), now));
+}
+
+TEST(ShieldRegeneratingPrimitiveTest, ShieldAtMaxDoesNotRegenerateEvenWithTheGateFullyOpen) {
+    EXPECT_FALSE(shieldRegenerating(500, 500, std::nullopt, tickFromNanos(0)));
+}
+
+// shield_max <= 0 (no shield at all -- a deployable's own reachable case, per
+// the primitive's own doc comment) is always false, however open the gate.
+TEST(ShieldRegeneratingPrimitiveTest, ZeroShieldMaxIsNeverRegenerating) {
+    EXPECT_FALSE(shieldRegenerating(0, 0, std::nullopt, tickFromNanos(0)));
+}
+
 }  // namespace
 }  // namespace unbound::render

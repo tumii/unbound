@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <optional>
+
+#include "src/unbound/render/visuals.hpp"
 
 // Pure geometry derivation for the spawn ghost shell (ISSUES.md "Spawn sphere
 // must ENCLOSE the capsule, not sit next to it"): the radius/center must come
@@ -72,6 +75,55 @@ TEST(SuitRenderTest, LargerSuitsGetLargerShells) {
     double const heavy = spawnGhostShellRadiusMm(unbound::SuitType::k_heavy, 1.35);
     EXPECT_LT(light, medium);
     EXPECT_LT(medium, heavy);
+}
+
+// shieldDrawBorder (primitive overload), per its own doc comment: "solid
+// while a shield remains; while shieldRegenerating ... it blinks keyed on
+// now instead". `shield_max <= 0` (no shield at all) is always false.
+
+// Not regenerating (the gate freshly closed by damage this very tick) is the
+// unambiguous SOLID case: true whenever any shield remains, false once it is
+// fully depleted.
+TEST(ShieldDrawBorderPrimitiveTest, SolidWheneverAnyShieldRemainsAndNotRegenerating) {
+    unbound::TickPoint const now = unbound::tickFromNanos(0);
+    EXPECT_TRUE(shieldDrawBorder(1, 500, now, now));
+    EXPECT_TRUE(shieldDrawBorder(500, 500, now, now));
+    EXPECT_FALSE(shieldDrawBorder(0, 500, now, now));
+}
+
+TEST(ShieldDrawBorderPrimitiveTest, ZeroShieldMaxIsAlwaysFalseEvenWithNonzeroShield) {
+    // shield_max <= 0 means "no shield at all"; a stray nonzero shield value
+    // (should never occur, but the contract is unconditional) still reads
+    // false.
+    EXPECT_FALSE(shieldDrawBorder(0, 0, std::nullopt, unbound::tickFromNanos(0)));
+}
+
+// While regenerating (gate open, below max), the result is keyed on `now`
+// and actually blinks: two samples half a blink period apart must disagree.
+TEST(ShieldDrawBorderPrimitiveTest, RegeneratingBlinksAcrossHalfAPeriod) {
+    unbound::TickPoint const t0 = unbound::tickFromNanos(0);
+    unbound::TickPoint const t1 = unbound::tickFromNanos(k_shield_blink_half_period_ns);
+    // shield=1, shield_max=500, never damaged: below max with an open gate,
+    // i.e. genuinely regenerating (see shieldRegenerating's own contract).
+    EXPECT_NE(shieldDrawBorder(1, 500, std::nullopt, t0),
+              shieldDrawBorder(1, 500, std::nullopt, t1));
+}
+
+// Forwards to the primitive with (state.shield, k_shield_max_hitpoints,
+// state.last_damage, state.timestamp) -- the PlayerState overload matches
+// the primitive called with those exact fields.
+TEST(ShieldDrawBorderTest, PlayerOverloadMatchesThePrimitiveWithTheStatesOwnFields) {
+    unbound::PlayerState state;
+    state.timestamp = unbound::tickFromNanos(5'000'000'000);
+    state.shield = 1;
+    EXPECT_EQ(shieldDrawBorder(state),
+              shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
+                               state.timestamp));
+
+    state.shield = 0;
+    EXPECT_EQ(shieldDrawBorder(state),
+              shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
+                               state.timestamp));
 }
 
 }  // namespace

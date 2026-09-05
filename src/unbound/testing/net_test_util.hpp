@@ -99,10 +99,12 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// order) `agent_id`, `position.x`/`position.z` in mm, `velocity.x`/
 /// `velocity.z` in mm/s, `armor`, `shield`; then the projectile count, then
 /// per projectile (in `w.projectiles` order) `id`, `position.x`/
-/// `position.z` in mm.
+/// `position.z` in mm; then the deployable count, then per deployable (in
+/// `w.deployables` order) `id`, `center.x`/`center.y`/`center.z` in mm,
+/// `hitpoints`, `shield`.
 /// \detail Equal signatures mean "the same world" at the netcode's fidelity
-/// (ids, kinematics, health, projectiles) -- built for bit-equality
-/// assertions between a predicted and an authoritative world.
+/// (ids, kinematics, health, projectiles, deployables) -- built for
+/// bit-equality assertions between a predicted and an authoritative world.
 [[nodiscard]] inline std::vector<std::int64_t> worldSignature(WorldState const& w) {
     std::vector<std::int64_t> sig;
     sig.push_back(toNanos(w.tick));
@@ -121,6 +123,15 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
         sig.push_back(static_cast<std::int64_t>(p.id));
         sig.push_back(toMillimeters(p.position.x));
         sig.push_back(toMillimeters(p.position.z));
+    }
+    sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
+    for (DeployableState const& d : w.deployables) {
+        sig.push_back(static_cast<std::int64_t>(d.id));
+        sig.push_back(toMillimeters(d.center.x));
+        sig.push_back(toMillimeters(d.center.y));
+        sig.push_back(toMillimeters(d.center.z));
+        sig.push_back(d.hitpoints);
+        sig.push_back(d.shield);
     }
     return sig;
 }

@@ -2,14 +2,17 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -26,16 +29,17 @@ constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 // convention -- the same call-site switch other physics TUs keep their own
 // copies of (collisionVolumeForSuitType, etc.).
 PlayerState stepAnySuit(PlayerState const& state, PlayerInputState const& input, GameMap const& map,
-                        MovementConstraint const& constraint) {
+                        MovementConstraint const& constraint,
+                        std::span<StructurePrimitive const> solids) {
     switch (state.suit_type) {
         case SuitType::k_light:
-            return step(state, input, map, LightSuit{}, constraint);
+            return step(state, input, map, LightSuit{}, constraint, solids);
         case SuitType::k_medium:
-            return step(state, input, map, MediumSuit{}, constraint);
+            return step(state, input, map, MediumSuit{}, constraint, solids);
         case SuitType::k_heavy:
-            return step(state, input, map, HeavySuit{}, constraint);
+            return step(state, input, map, HeavySuit{}, constraint, solids);
     }
-    return step(state, input, map, LightSuit{}, constraint);
+    return step(state, input, map, LightSuit{}, constraint, solids);
 }
 
 ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState const& input,
@@ -101,6 +105,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // reject all later snapshots as stale.
     next.tick = prev.tick + k_physics_tick_ns * ns;
 
+    // Deployables carry forward unchanged before this tick's damage/regen/prune passes below --
+    // every alive one is a solid the kernel treats exactly like a map structure this tick (see
+    // worldSolids's own doc: map structures first, then one entry per deployable, in order).
+    next.deployables = prev.deployables;
+    std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
+
     // Step every agent by its own input (missing input => default/no-keys, the
     // uncontrolled bots).
     auto const agents_start = std::chrono::steady_clock::now();
@@ -108,7 +118,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, constraint);
+        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, constraint, solids);
         // Agent clocks are slaved to the world clock: a freshly (re)spawned
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
@@ -186,7 +196,30 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(thrown);
     }
     for (ProjectileState& projectile : next.projectiles) {
-        projectile = stepProjectile(projectile, map, next.tick, constraint);
+        Vec3<ExactSpeed> const v0 = projectile.velocity;
+        projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
+        // A structure impact this tick that lands on a deployable (index past the map's own
+        // structures in the shared solids span) deals the same direct-hit damage an agent hit
+        // would, using the round's PRE-step velocity -- stepProjectile's own bounce/wall
+        // resolution has already redirected/dulled the post-step velocity by the time we get
+        // here, which would understate the true impact.
+        if (projectile.impact_solid >= 0 &&
+            static_cast<std::size_t>(projectile.impact_solid) >= map.structures.size()) {
+            std::size_t const deployable_index =
+                static_cast<std::size_t>(projectile.impact_solid) - map.structures.size();
+            if (deployable_index < next.deployables.size()) {
+                DeployableState& deployable = next.deployables[deployable_index];
+                std::uint8_t const owner_team = teamOfAgent(next.agents, projectile.owner);
+                if (damageLands(owner_team, deployable.team_id, next.friendly_fire)) {
+                    std::int32_t const removed = applyDeployableDamage(
+                        deployable, projectileImpactDamage(projectile, Vec3<Speed>{v0}), next.tick);
+                    if (events_out != nullptr && removed > 0) {
+                        events_out->deployable_damage.push_back(
+                            DeployableDamageEvent{projectile.owner, deployable.id, removed});
+                    }
+                }
+            }
+        }
     }
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
@@ -230,14 +263,45 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             events_out->explosions.push_back(
                 ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
         }
+        std::vector<DeployableDamageEvent>* deployable_damage_out =
+            events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_peak_damage, p.owner, &next.agents,
-                            &next.projectiles, damage_out, next.friendly_fire);
+                            &next.projectiles, damage_out, next.friendly_fire, &next.deployables,
+                            deployable_damage_out);
         next.explosions.push_back(explosion);
     }
     std::erase_if(next.explosions, [&](Explosion const& e) {
         return toNanos(next.tick - e.spawn_timestamp) >= k_explosion_visual_lifetime_ns;
     });
+
+    // Shield regen runs after this tick's damage, so a hit this tick closes the gate this tick --
+    // the same order as an agent's own step().
+    for (DeployableState& deployable : next.deployables) {
+        deployable = stepDeployableShield(deployable, next.tick);
+    }
+
+    // A deployable drained to 0 hitpoints is pruned; the killer is the source of the LAST
+    // DeployableDamageEvent this tick naming it, or 0 if none landed this tick (e.g. it was
+    // already at 0 from an earlier tick's rounding, though applyDeployableDamage floors at 0 so
+    // that cannot actually happen today -- kept for symmetry with the agent death attribution
+    // above).
+    if (events_out != nullptr) {
+        for (DeployableState const& deployable : next.deployables) {
+            if (deployable.hitpoints > 0) continue;
+            std::uint64_t killer = 0;
+            for (auto it = events_out->deployable_damage.rbegin();
+                 it != events_out->deployable_damage.rend(); ++it) {
+                if (it->deployable_id == deployable.id) {
+                    killer = it->source_owner;
+                    break;
+                }
+            }
+            events_out->deployable_destroyed.push_back(
+                DeployableDestroyedEvent{killer, deployable.id});
+        }
+    }
+    std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
     // INCLUDED: "I have no body" is the app's death signal (the published

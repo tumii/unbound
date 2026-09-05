@@ -1130,6 +1130,33 @@ TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
     EXPECT_FALSE(state.last_damage.has_value());  // a no-op must not open the gate
 }
 
+// --- damageLands (3-arg, deployable target): team-only, no self-exemption ---
+// \detail: "a deployable has no 'attacker == target' identity the way an
+// agent's own id gives the four-argument overload above, so the owner that
+// placed a deployable takes full damage from its own team-1 shot exactly
+// like anyone else on that team." -- unlike the 4-arg overload, there is no
+// bypass for a shooter/target relationship at all; only team ids and the
+// friendly_fire flag are ever consulted.
+
+TEST(DamageLandsDeployableOverloadTest, SameNumberedTeamSuppressedWithoutFriendlyFire) {
+    EXPECT_FALSE(damageLands(/*source_team=*/1, /*target_team=*/1, /*friendly_fire=*/false));
+}
+
+TEST(DamageLandsDeployableOverloadTest, SameNumberedTeamLandsWithFriendlyFireOn) {
+    EXPECT_TRUE(damageLands(/*source_team=*/1, /*target_team=*/1, /*friendly_fire=*/true));
+}
+
+TEST(DamageLandsDeployableOverloadTest, DifferentNumberedTeamsAlwaysLand) {
+    EXPECT_TRUE(damageLands(/*source_team=*/1, /*target_team=*/2, /*friendly_fire=*/false));
+    EXPECT_TRUE(damageLands(/*source_team=*/1, /*target_team=*/2, /*friendly_fire=*/true));
+}
+
+TEST(DamageLandsDeployableOverloadTest, TeamZeroOnEitherSideAlwaysLands) {
+    EXPECT_TRUE(damageLands(/*source_team=*/0, /*target_team=*/0, /*friendly_fire=*/false));
+    EXPECT_TRUE(damageLands(/*source_team=*/0, /*target_team=*/3, /*friendly_fire=*/false));
+    EXPECT_TRUE(damageLands(/*source_team=*/3, /*target_team=*/0, /*friendly_fire=*/false));
+}
+
 // --- resolveAgentCollisions ---
 
 namespace {
@@ -3426,6 +3453,198 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     ASSERT_EQ(events.deaths.size(), 1u);
     EXPECT_EQ(events.deaths.front().killer, 1u);
     EXPECT_EQ(events.deaths.front().victim, 2u);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-deployables: stepWorld's own deployable integration -- solids (block/
+// stand), direct-hit damage/destroy events, shield regen, and the
+// friendly-fire rule (with no owner self-exemption).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+DeployableState makeTestDeployable(std::uint64_t id, double cx, double cy, double cz, double hx,
+                                   double hy, double hz) {
+    DeployableState d;
+    d.id = id;
+    d.center =
+        Vec3Point<ExactLength>{static_cast<Millimeters>(cx) * mm, static_cast<Millimeters>(cy) * mm,
+                               static_cast<Millimeters>(cz) * mm};
+    d.half_extents =
+        Vec3<ExactLength>{static_cast<Millimeters>(hx) * mm, static_cast<Millimeters>(hy) * mm,
+                          static_cast<Millimeters>(hz) * mm};
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    return d;
+}
+
+// A chaingun round, spawned right at the edge of the given deployable's near
+// (-x) face, guaranteed to cross into it in one tick.
+ProjectileState makeChainguRoundInto(DeployableState const& target, std::uint64_t owner) {
+    double const near_face_mm =
+        toMillimeters(target.center.x) - toMillimeters(target.half_extents.x);
+    ProjectileState round;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.weapon = WeaponType::k_chaingun_s;
+    round.owner = owner;
+    round.position = Vec3Point<ExactLength>{static_cast<Millimeters>(near_face_mm - 100.0) * mm,
+                                            target.center.y, target.center.z};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    return round;
+}
+
+}  // namespace
+
+TEST(StepWorldDeployablesTest, WalkingAgentIsStoppedByADeployableBox) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.deployables = {makeTestDeployable(1, 5000, 0, 1000, 1000, 1000, 1000)};  // -x face x=4000
+    world.agents = {PlayerState{}};
+
+    PlayerInputState move_right;
+    move_right.move_right = true;
+    WorldInput input_msg;
+    input_msg.agent_inputs = {move_right};
+    for (int t = 0; t < 300; ++t) world = stepWorld(world, input_msg, map);
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_LT(toMillimeters(world.agents[0].position.x), 4000);
+    EXPECT_GT(toMillimeters(world.agents[0].position.x), 3000);  // did move up against it
+}
+
+TEST(StepWorldDeployablesTest, AnAgentFallingOntoADeployableStandsOnItsTop) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.deployables = {makeTestDeployable(1, 0, 0, 500, 1000, 1000, 500)};  // top at z=1000
+    PlayerState agent;
+    agent.position.z = 1400 * mm;  // a hair above the top
+    agent.prev_position = agent.position;
+    world.agents = {agent};
+
+    WorldInput const idle;  // no input: just falls onto it and settles
+    for (int t = 0; t < 150; ++t) world = stepWorld(world, idle, map);
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_TRUE(world.agents[0].grounded);
+    EXPECT_NEAR(toMillimeters(world.agents[0].position.z), 1000, 50);
+}
+
+TEST(StepWorldDeployablesTest, ChaingunRoundDestroysAOneHpZeroShieldDeployableInOneTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    DeployableState d = makeTestDeployable(5, 3000, 0, 1000, 500, 2000, 2000);
+    d.hitpoints = 1;
+    d.hitpoints_max = 1;
+    world.deployables = {d};
+    world.projectiles = {makeChainguRoundInto(d, /*owner=*/99)};
+
+    WorldStepEvents events;
+    WorldState next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(events.deployable_damage.size(), 1u);
+    EXPECT_EQ(events.deployable_damage.front().deployable_id, 5u);
+    EXPECT_GT(events.deployable_damage.front().amount, 0);
+    ASSERT_EQ(events.deployable_destroyed.size(), 1u);
+    EXPECT_EQ(events.deployable_destroyed.front().deployable_id, 5u);
+    EXPECT_TRUE(next.deployables.empty());
+
+    // The round is flagged should_despawn the instant it hits -- exactly the
+    // same signal a plain structure hit sets -- but stepWorld only prunes an
+    // already-should_despawn projectile from the vector on the FOLLOWING
+    // tick (true for a plain map structure too, not a deployables-specific
+    // lag).
+    ASSERT_EQ(next.projectiles.size(), 1u);
+    EXPECT_TRUE(next.projectiles.front().should_despawn)
+        << "the round should despawn just like on a structure";
+    next = stepWorld(next, WorldInput{}, map);
+    EXPECT_TRUE(next.projectiles.empty()) << "a should_despawn round is pruned by the next tick";
+}
+
+TEST(StepWorldDeployablesTest, UndamagedShieldRegeneratesToMaxThenStops) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    DeployableState d = makeTestDeployable(1, 50'000, 0, 1000, 500, 500, 500);  // far, untouched
+    d.shield = 0;
+    d.shield_max = 500;
+    world.deployables = {d};
+
+    for (int t = 0; t < 2000; ++t) world = stepWorld(world, WorldInput{}, map);
+
+    ASSERT_EQ(world.deployables.size(), 1u);
+    EXPECT_EQ(world.deployables[0].shield, 500);
+}
+
+TEST(StepWorldDeployablesTest, ZeroShieldMaxNeverGainsAShield) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    DeployableState d = makeTestDeployable(1, 50'000, 0, 1000, 500, 500, 500);
+    d.shield = 0;
+    d.shield_max = 0;
+    world.deployables = {d};
+
+    for (int t = 0; t < 500; ++t) world = stepWorld(world, WorldInput{}, map);
+
+    ASSERT_EQ(world.deployables.size(), 1u);
+    EXPECT_EQ(world.deployables[0].shield, 0);
+}
+
+TEST(StepWorldDeployablesTest, DamageClosesTheShieldRegenGateForTheFullDelay) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    DeployableState d = makeTestDeployable(5, 3000, 0, 1000, 500, 2000, 2000);
+    d.hitpoints = 1000;
+    d.hitpoints_max = 1000;
+    d.shield = 500;
+    d.shield_max = 500;
+    world.deployables = {d};
+    world.projectiles = {makeChainguRoundInto(d, /*owner=*/99)};
+
+    world = stepWorld(world, WorldInput{}, map);  // the hit tick
+    ASSERT_EQ(world.deployables.size(), 1u);
+    std::int32_t const shield_right_after_hit = world.deployables[0].shield;
+    ASSERT_LT(shield_right_after_hit, 500) << "test setup: the round must have actually hit";
+
+    std::int64_t const gate_ticks = toNanos(k_shield_regen_delay) / k_physics_tick_ns;
+    WorldInput const idle;
+    for (std::int64_t t = 0; t < gate_ticks - 1; ++t) world = stepWorld(world, idle, map);
+    EXPECT_EQ(world.deployables[0].shield, shield_right_after_hit)
+        << "shield moved before the regen gate elapsed";
+}
+
+// The friendly-fire rule, and the deployable-target overload's explicit LACK
+// of a self-exemption: a same-team hit is suppressed with friendly fire off
+// EVEN WHEN the shooter is the deployable's own owner (contrast the
+// agent-target rule, where self-damage always lands regardless of team/FF).
+TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) {
+    GameMap const map = makeFlatTestMap();
+    auto const hitpoints_after_one_shot = [&](std::uint8_t owner_team, std::uint8_t deployable_team,
+                                           bool friendly_fire) {
+        WorldState world;
+        world.friendly_fire = friendly_fire;
+        PlayerState owner;
+        owner.agent_id = 1;
+        owner.team_id = owner_team;
+        owner.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
+        owner.prev_position = owner.position;
+        world.agents = {owner};
+
+        DeployableState d = makeTestDeployable(5, 3000, 0, 1000, 500, 2000, 2000);
+        d.owner = owner.agent_id;
+        d.team_id = deployable_team;
+        world.deployables = {d};
+        // The shot is the OWNER's own.
+        world.projectiles = {makeChainguRoundInto(d, /*owner=*/owner.agent_id)};
+
+        WorldState const next = stepWorld(world, WorldInput{}, map);
+        return next.deployables.empty() ? 0 : next.deployables.front().hitpoints;
+    };
+
+    EXPECT_EQ(hitpoints_after_one_shot(1, 1, /*friendly_fire=*/false), 100)
+        << "same team, FF off: suppressed even for the owner's own placed deployable";
+    EXPECT_LT(hitpoints_after_one_shot(1, 1, /*friendly_fire=*/true), 100);
+    EXPECT_LT(hitpoints_after_one_shot(1, 0, /*friendly_fire=*/false), 100);  // team 0: always lands
+    EXPECT_LT(hitpoints_after_one_shot(1, 2, /*friendly_fire=*/false), 100);  // different teams
 }
 
 // ---------------------------------------------------------------------------

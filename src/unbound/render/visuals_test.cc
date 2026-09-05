@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
@@ -53,6 +54,39 @@ TEST(TeamColorTest, MatchesTeamHueForEveryTeamIdAcrossTheRangeIncludingSpectator
         EXPECT_EQ(color->b, hue->b) << "team " << static_cast<int>(team);
         EXPECT_EQ(color->a, 1.0f) << "team " << static_cast<int>(team);
     }
+}
+
+// deployableColor: linear from k_deployable_full_color (fraction 1) to
+// k_deployable_empty_color (fraction 0), clamped to [0, 1]. Exact colours are
+// engineering choices (do not pin), but the endpoints/clamping/monotonicity
+// ARE the documented contract.
+TEST(DeployableColorTest, FractionOneIsTheFullColorFractionZeroIsTheEmptyColor) {
+    EXPECT_TRUE(sameColor(deployableColor(1.0), k_deployable_full_color));
+    EXPECT_TRUE(sameColor(deployableColor(0.0), k_deployable_empty_color));
+}
+
+TEST(DeployableColorTest, OutOfRangeFractionsClampToTheSameEndpoints) {
+    EXPECT_TRUE(sameColor(deployableColor(1.5), k_deployable_full_color));
+    EXPECT_TRUE(sameColor(deployableColor(-0.5), k_deployable_empty_color));
+}
+
+TEST(DeployableColorTest, IsAlwaysFullyOpaque) {
+    EXPECT_EQ(deployableColor(0.0).a, 1.0f);
+    EXPECT_EQ(deployableColor(0.5).a, 1.0f);
+    EXPECT_EQ(deployableColor(1.0).a, 1.0f);
+}
+
+// A midpoint fraction lies strictly between the two endpoints on every
+// channel that actually differs between them -- the interpolation is real,
+// not a step function.
+TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
+    SDL_FColor const half = deployableColor(0.5);
+    auto const between = [](float v, float a, float b) {
+        return (v > std::min(a, b)) && (v < std::max(a, b));
+    };
+    EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_full_color.r));
+    EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_full_color.g));
+    EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
 }
 
 TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {

@@ -455,6 +455,13 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint) {
+    return step(prev, input, map, suit, constraint, map.structures);
+}
+
+template <SuitEntityType Suit>
+PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+                 Suit const& suit, MovementConstraint const& constraint,
+                 std::span<StructurePrimitive const> solids) {
     // Unwrapped once here, used throughout: velocity/position/energy
     // aren't quantity-typed yet, so the rest of this function stays in
     // plain double space.
@@ -496,7 +503,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     FaceSupport const face0 =
         classifyFaceSupport(map, toLengthVec(prev.position), volume, input.attach_held,
                             FaceAttachState{prev.structure_supported, prev.wall_supported},
-                            /*allow_region=*/!grounded, prev_v);
+                            /*allow_region=*/!grounded, prev_v, solids);
     bool structure_support_active = false;
     bool wall_support_active = false;
     Length attach_gap{};
@@ -955,15 +962,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         }
     }
 
-    // Solid structures (boxes/wedges/pipes the heightfield can't express) are
-    // push-out obstacles: sweep the capsule from its pre-step feet to new_pos,
-    // stop at the first structure it touches, and resolve out of each contacted
-    // face (map order, deterministic). Swept, not a single end-of-tick overlap,
-    // so a ski-speed body can't tunnel a thin wall. This is also where a ski GRAB
-    // is decided -- at ski speed the real contact happens mid-tick, so a
-    // start-of-tick band test would miss almost every approach. No structures =>
-    // the sweep never runs and terrain behavior is unchanged.
-    if (!map.structures.empty()) {
+    // Solid structures/deployables (boxes/wedges/pipes the heightfield can't express, plus any
+    // placed deployable box) are push-out obstacles: sweep the capsule from its pre-step feet to
+    // new_pos, stop at the first one it touches, and resolve out of each contacted face (solids
+    // order, deterministic). Swept, not a single end-of-tick overlap, so a ski-speed body can't
+    // tunnel a thin wall. This is also where a ski GRAB is decided -- at ski speed the real
+    // contact happens mid-tick, so a start-of-tick band test would miss almost every approach. No
+    // solids => the sweep never runs and terrain behavior is unchanged.
+    if (!solids.empty()) {
         Vec3<Length> bottom_start{};
         Vec3<Length> top_start{};
         Vec3<Length> bottom_end{};
@@ -973,7 +979,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
         double hit_t = 0.0;
         std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-            map.structures, bottom_start, top_start, bottom_end, top_end, cap_radius, &hit_t);
+            solids, bottom_start, top_start, bottom_end, top_end, cap_radius, &hit_t);
         if (!contacts.empty() && hit_t > 0.0) {
             // Genuine mid-sweep hit: the body was clear at tick start and ran
             // into a face. Stop at first contact (no tunnelling), push out of
@@ -994,7 +1000,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             Vec3<Length> top_now{};
             capsuleAxisEndpoints(new_pos + center_offset, volume, bottom_now, top_now);
             for (SurfaceContact const& c :
-                 queryStructureContacts(map.structures, bottom_now, top_now, cap_radius)) {
+                 queryStructureContacts(solids, bottom_now, top_now, cap_radius)) {
                 new_pos = new_pos + c.normal * c.penetration;
                 resolve_against_face(c.normal);
             }
@@ -1116,7 +1122,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
             map, new_pos, volume, input.attach_held,
             FaceAttachState{structure_support_active || grab_committed || prev.structure_supported,
                             wall_support_active || grab_committed || prev.wall_supported},
-            /*allow_region=*/!on_ground_out, new_v);
+            /*allow_region=*/!on_ground_out, new_v, solids);
         if (face1.supported) {
             bool const was_active = face1.kind == SupportedFaceKind::k_structure
                                         ? structure_support_active
@@ -1410,5 +1416,15 @@ template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const
                                       MediumSuit const&, MovementConstraint const&);
 template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                      HeavySuit const&, MovementConstraint const&);
+
+template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                     LightSuit const&, MovementConstraint const&,
+                                     std::span<StructurePrimitive const>);
+template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                      MediumSuit const&, MovementConstraint const&,
+                                      std::span<StructurePrimitive const>);
+template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
+                                     HeavySuit const&, MovementConstraint const&,
+                                     std::span<StructurePrimitive const>);
 
 }  // namespace unbound

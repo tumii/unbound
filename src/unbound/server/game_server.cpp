@@ -49,7 +49,38 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
         m_next_agent_id = std::max(m_next_agent_id, agent.agent_id + 1);
         if (agent.team_id != 0) m_teams[agent.agent_id] = agent.team_id;
     }
+    for (DeployableState const& deployable : m_world.deployables) {
+        m_next_deployable_id = std::max(m_next_deployable_id, deployable.id + 1);
+    }
     m_history.record(m_world, WorldInput{});
+}
+
+std::uint64_t GameServer::addDeployable(DeployableState state) {
+    if (state.half_extents.x <= 0 * mm || state.half_extents.y <= 0 * mm ||
+        state.half_extents.z <= 0 * mm) {
+        return 0;
+    }
+    if (state.hitpoints < 1 || state.hitpoints > state.hitpoints_max) return 0;
+    if (state.shield < 0 || state.shield > state.shield_max) return 0;
+    if (state.team_id != 0 && state.team_id > k_max_teams) return 0;
+
+    std::uint64_t const id = state.id != 0 ? state.id : m_next_deployable_id;
+    state.id = id;
+    m_next_deployable_id = std::max(m_next_deployable_id, id + 1);
+
+    for (DeployableState& existing : m_world.deployables) {
+        if (existing.id == id) {
+            existing = state;
+            return id;
+        }
+    }
+    m_world.deployables.push_back(state);
+    return id;
+}
+
+bool GameServer::removeDeployable(std::uint64_t id) {
+    return std::erase_if(m_world.deployables,
+                         [id](DeployableState const& d) { return d.id == id; }) > 0;
 }
 
 std::uint64_t GameServer::addAgent(PlayerState initial, std::uint64_t uid) {

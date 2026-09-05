@@ -4,8 +4,10 @@
 
 #include <cstdint>
 #include <deque>
+#include <span>
 #include <vector>
 
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -16,6 +18,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -75,14 +78,33 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
 
-/// \brief Draws each map structure's intersection with the vertical slice plane as a filled,
+/// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a
-///   structure).
+///   structure), in `fill_color`/`outline_color` at `outline_thickness_px`.
 /// \detail Box cuts are exact rectangles, wedges exact trapezoids; arcs are approximated by their
-///   bounding cross-section. Call after drawGround so the silhouettes sit over the terrain
-///   curtain.
-void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
-                         Slice const& slice);
+///   bounding cross-section. `outline_thickness_px <= 1.0` draws a plain 1px loop; a larger value
+///   grows the loop outward from its own centroid in ~0.5px steps. Call after drawGround so the
+///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
+///   single deployable's own solid, so its box cross-section is drawn identically to a map
+///   structure's.
+void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
+                         std::span<StructurePrimitive const> structures, Slice const& slice,
+                         SDL_FColor fill_color, SDL_FColor outline_color,
+                         float outline_thickness_px = 1.0f);
+
+/// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
+///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.
+/// \detail Fill colour is `deployableColor(hitpoints / hitpoints_max)`. Outline is
+///   `k_shield_border_color` while a shield remains and isn't mid-blink-off (the same
+///   regenerating/blink rule `drawPlayer` uses for the agent capsule border, via the
+///   `render::shieldRegenerating` overload that takes the raw shield fields), else
+///   `k_structure_slice_outline`. The bar reuses drawCapsuleStatusBars' own frame/backing/fill
+///   look (border, height, colors) with a shield overlay only when `shield_max > 0`. A deployable
+///   whose footprint the slice line misses is skipped entirely (structure and bar alike), same as
+///   a map structure. Call after drawStructureSlices, before agents.
+void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
+                          std::vector<DeployableState> const& deployables, Slice const& slice,
+                          TickPoint now);
 /// \brief The 2D backend's weapon-aim direction toward a world-space aim point, for the ego (whose
 ///   mouse gives one every frame).
 /// \detail Mirrors physics/projectile.cpp's spawnProjectileFromWeapon fire-direction rule: the
