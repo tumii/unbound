@@ -301,8 +301,8 @@ class Renderer3d final : public Renderer {
                                                          : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
 
-        if (s.view_mode != ViewMode::k_side && playing && s.ego_has_body && !s.fly_active &&
-            !spawn_preview) {
+        if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
+            !s.fly_active && !spawn_preview) {
             render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
         }
         if (s.show_hit_marker) {
