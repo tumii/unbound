@@ -181,6 +181,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          ColorField{&GameConfig::effect_color_r, &GameConfig::effect_color_g,
                     &GameConfig::effect_color_b}},
         {"player_uid", ConfigSection::k_player, StringField{&GameConfig::player_uid}},
+        {"tutorial_completed", ConfigSection::k_player,
+         IntField{&GameConfig::tutorial_completed, 0, 1}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},

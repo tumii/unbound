@@ -116,9 +116,11 @@ round); elements sharing `group=` move together; drag a box to move it (rewrites
 <pre id="play-info" class="dim">enter an address and query it.</pre>
 <div class="row"><label></label><label><input type="checkbox" id="play-watch" onchange="toggleWatch()"> watch</label></div>
 <canvas id="play-map" width="360" height="360" style="display:none"></canvas>
-<button class="action" onclick="start('local')">Play local</button>
-<button class="action" onclick="start('host')">Host &amp; play</button>
-<button class="action" onclick="startConnect()">Connect</button>
+<button class="action" onclick="start('tutorial')">Start tutorial</button>
+<button class="action" id="btn-play-local" onclick="start('local')">Play local</button>
+<button class="action" id="btn-play-host" onclick="start('host')">Host &amp; play</button>
+<button class="action" id="btn-play-connect" onclick="startConnect()">Connect</button>
+<p class="dim" id="play-locked-note" style="display:none">finish the tutorial to unlock (player tab: tutorial_completed)</p>
 </div>
 <div class="tab" id="tab-serve">
 <div class="cfgbar" id="cfg-server"></div>
@@ -797,6 +799,26 @@ function renderDomainForm(domain) {
     renderHudPreview();
     setupHudPreviewDrag();
   }
+  if (domain === 'player') {
+    const tutorialField = document.getElementById('k_tutorial_completed');
+    if (tutorialField) tutorialField.addEventListener('input', refreshPlayButtons);
+    refreshPlayButtons();
+  }
+}
+
+// The three ordinary Play buttons grey out until the player's own
+// tutorial_completed field reads 1 -- csvs/unbound - progression.csv's core
+// tutorials are "kind-of obligatory". Re-run after the player form renders
+// and on every edit of that one field.
+function refreshPlayButtons() {
+  const field = document.getElementById('k_tutorial_completed');
+  const locked = !field || field.value !== '1';
+  for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
+    const button = document.getElementById(id);
+    if (button) button.disabled = locked;
+  }
+  const note = document.getElementById('play-locked-note');
+  if (note) note.style.display = locked ? '' : 'none';
 }
 
 async function loadDomainConfig(domain, name) {
@@ -1363,6 +1385,7 @@ std::optional<StartAction> parseStartAction(std::string const& body) {
     if (text == "local") return StartAction{StartAction::Mode::k_local, {}};
     if (text == "host") return StartAction{StartAction::Mode::k_host, {}};
     if (text == "serve") return StartAction{StartAction::Mode::k_serve, {}};
+    if (text == "tutorial") return StartAction{StartAction::Mode::k_tutorial, {}};
     if (text.rfind("connect ", 0) == 0) {
         std::string const address = trimmed(text.substr(std::strlen("connect ")));
         if (address.empty()) return std::nullopt;

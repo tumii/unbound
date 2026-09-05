@@ -18,6 +18,9 @@ std::string launchGameProcess(std::string const& self_path, unbound::StartAction
         case unbound::StartAction::Mode::k_serve:
             args.push_back("--serve");
             break;
+        case unbound::StartAction::Mode::k_tutorial:
+            args.push_back("--tutorial");
+            break;
         case unbound::StartAction::Mode::k_connect: {
             std::string const& address = action.address;
             std::size_t const colon = address.rfind(':');
