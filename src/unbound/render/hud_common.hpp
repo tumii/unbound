@@ -64,8 +64,10 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor
 /// \detail Fixed at the right edge: width 360 px, x = window_width - 376, y = 212 (below the
 ///   default 180 px minimap), background #000000A0, title 20 px, rows 16 px on a 22 px pitch,
 ///   prompt 16 px wrapped to the width, caps 40 px with a 4 px gap, 12 px padding. Every
-///   placeholder in the texts is already substituted by the caller. `view.active == false`
-///   draws nothing. Takes no input (a NoInputs foreground draw), like drawJoinPrompt.
+///   `{placeholder}` in `view.message`/`view.hint` is substituted here (`ui::substituteKeyNames`
+///   against `names`) before drawing -- the caller passes the raw, un-substituted text. `caps`'
+///   own key names come from `names` via `ui::capKeyName`. `view.active == false` draws nothing.
+///   Takes no input (a NoInputs foreground draw), like drawJoinPrompt.
 void drawTutorialPanel(ui::TutorialView const& view, std::span<bool const> caps_lit,
                        ui::TutorialKeyNames const& names, int window_width, int window_height);
 
