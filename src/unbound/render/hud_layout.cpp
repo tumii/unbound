@@ -7,6 +7,8 @@
 #include <optional>
 #include <sstream>
 
+#include "src/unbound/render/hud_row_geometry.hpp"
+
 namespace unbound::render {
 
 namespace {
@@ -662,8 +664,8 @@ std::array<std::string, 64> defaultHudLines() {
     shield_bar.pivot = HudAnchor::k_bottom_left;
     shield_bar.offset_x = 24.0f;
     shield_bar.offset_y = -88.0f;
-    shield_bar.width = 170.0f;
-    shield_bar.height = 12.0f;
+    shield_bar.width = k_hud_row_bar_w_px;
+    shield_bar.height = k_hud_row_bar_h_px;
     lines[next++] = serializeHudElement(shield_bar);
 
     HudElement health_bar = shield_bar;

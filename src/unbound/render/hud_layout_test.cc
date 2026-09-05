@@ -9,6 +9,8 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/render/hud_row_geometry.hpp"
+
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
 // layout parse's error collection, resolveHudRect's anchor+pivot+offset -> screen-rect algebra,
 // and defaultHudLines' own contract (parses clean, reproduces today's fixed HUD elements).
@@ -696,8 +698,8 @@ TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080)
         }
         HudRect const rect = resolveHudRect(e, 1920.0f, 1080.0f, 0.0f, 0.0f);
         EXPECT_FLOAT_EQ(rect.x, 24.0f) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.w, 170.0f) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.h, 12.0f) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.w, k_hud_row_bar_w_px) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.h, k_hud_row_bar_h_px) << "stat=" << static_cast<int>(e.stat);
         switch (e.stat) {
             case HudBarStat::k_shield:
                 EXPECT_FLOAT_EQ(rect.y + rect.h, 992.0f);

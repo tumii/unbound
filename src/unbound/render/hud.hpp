@@ -38,8 +38,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `hudBarUnitCaption`, the latter two through `hud_state.speed_unit`) to pick and render which
 ///   of health/shield/energy/speed/arm it shows -- name above (left-aligned), number inside
 ///   (bottom-right), and for speed only, the unit caption below -- `panel` fills `bg` and outlines
-///   in
-///   `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
+///   in `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp). `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
