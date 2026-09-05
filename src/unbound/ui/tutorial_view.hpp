@@ -60,6 +60,9 @@ struct TutorialKeyNames {
 ///   are all true then. `hide_melee` is true while the course has not yet reached its 3D view
 ///   phases (physics/tutorial_course.hpp's `meleeVisibleForPhase`) -- melee is not taught as a
 ///   2D course mechanic, so the shell's weapons widget should skip its row until this clears.
+///   `hide_arm` is true while no phase has granted a throwable (physics/tutorial_course.hpp's
+///   `armVisibleForPhase`, false for every phase today) -- the arm/grenade row should stay hidden
+///   even though `PlayerState::arm_item` defaults to a live grenade regardless of phase.
 struct TutorialView {
     bool active = false;
     std::vector<TutorialTask> tasks;
@@ -69,6 +72,7 @@ struct TutorialView {
     TutorialGates gates;
     bool completed = false;
     bool hide_melee = true;
+    bool hide_arm = true;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name
