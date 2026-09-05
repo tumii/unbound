@@ -74,12 +74,17 @@ first solid sample, terrain + regions + structures; read by `physics:sim`),
 stb/json deps never enter the game graph. Tests include the baked integration
 fixtures `testbed_map_test`, `cave_map_test`.
 
+### overview
+The minimap/map-overview model, its own package since `52110bf` (map-editor forward
+path): `overview.hpp` (`buildOverviewFrame` — `OverviewAgent/Shot/Blast/Frame`
+for the HUD minimap, the map screens and the browser watch view). Depends on
+`core`, `physics:types`, `world`; used by `render:hud`/`:minimap_layout`/
+`:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
+
 ### physics
 `deployable.hpp` (`:types`, `DeployableState` data leaf + `deployableSolid`),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`,
 `stepDeployableShield`; implementation in `:sim`);
-`overview.hpp` (`:overview`, pure: `buildOverviewFrame` — agents/shots/blasts
-for the minimap and the browser watch view);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,

@@ -538,19 +538,7 @@ follow-ups below remain.
   `makeSpawnState`). Accepted with its documented justification; the
   non-virtual alternative is extracting `makeSpawnState` into its own
   target — do that if a third exception ever appears.
-- **The overview (minimap) model should be its own package, not part of
-  `physics`** (developer 2026-09-04: "the minimap part is part of physics
-  now, should be a package on its own — this is on the forward path to having
-  map and minimap separated, we will need them for the map-editor standalone
-  deliverable", roadmap after v0). Today `physics:overview`
-  (`buildOverviewFrame`, `OverviewAgent/Shot/Blast/Frame`) sits in `physics/`
-  next to `world:overview_terrain` and `render:minimap_layout`. Move the
-  frame model + builder to a new `src/unbound/overview/` package (depends on
-  `physics:types` and `world`; used by `render:hud`, `render:backend_*`,
-  `app`, `serve`, `net` codecs), update MAP.md, `scripts/dependency_rules.txt`
-  and `check_structural_deps.sh`. Mechanical, a hygiene-agent task once the
-  night plans are through.
-
+- **The overview (minimap) model should be its own package** — CLOSED 2026-09-05 (`52110bf`): `src/unbound/overview/` (`//src/unbound/overview`), consumers repointed, rules updated; behaviour byte-identical.
 - **Housekeep re-cut leftovers** (PLAN-housekeep-architecture, 2026-09-03):
   (a) `render/camera3d.hpp` bundles the untyped `Vec3`/`Vec4` math types with
   the camera code, so `ui:projectile_tracer` (and hence `ui`) depends on
