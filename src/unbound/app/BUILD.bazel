@@ -347,6 +347,27 @@ cc_library(
     ],
 )
 
+# The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
+# own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
+# confirm button (PLAN-scene-viewer-hud-menus). Moved verbatim out of main.cpp so
+# tools/scene_viewer submits the same windows the game does.
+cc_library(
+    name = "shell_panels",
+    srcs = ["shell_panels.cpp"],
+    hdrs = ["shell_panels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":loadout_config",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:join_prompt",
+        "@imgui",
+    ],
+)
+
 # The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
 # the seam that lets the `weapons` HUD element show actual key names without render depending on
 # config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
