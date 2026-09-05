@@ -331,6 +331,22 @@ cc_test(
     ],
 )
 
+# The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
+# main.cpp's render loop so tools/scene_viewer builds the same HudState the game does from plain
+# values (PLAN-scene-viewer-hud-menus).
+cc_library(
+    name = "hud_state",
+    srcs = ["hud_state.cpp"],
+    hdrs = ["hud_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+    ],
+)
+
 # The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
 # the seam that lets the `weapons` HUD element show actual key names without render depending on
 # config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.

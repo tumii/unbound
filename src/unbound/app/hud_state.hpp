@@ -1,0 +1,75 @@
+#pragma once
+
+#include <array>
+#include <string>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/view_state.hpp"
+
+// The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
+// main.cpp's render loop next to app/frame_scene.hpp so tools/scene_viewer builds the same
+// HudState the game does from plain values. GUIDELINES "the main loop shall be only minimal
+// orchestration."
+namespace unbound::app {
+
+/// \brief The `hud` domain's 64 lines, off `config` in order (`hud_element_1` at index 0 ..
+///   `hud_element_64` at index 63) -- what `render::parseHudLayout` takes. Pure.
+[[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config);
+
+/// \brief This frame's `HudKeyLevels` off the sampled `ActionLevels`, for the `keymap` HUD
+///   element -- render:api may not depend on `input`, so this is the one place the two
+///   vocabularies cross.
+/// \detail Field by field: `move_left/right/forward/back`, `jump`, `ski`, `jet`, `attach` read
+///   `InputAction::k_move_left/k_move_right/k_move_forward/k_move_back/k_jump/k_ski/k_jet/
+///   k_attach`. Every other action is ignored. Pure.
+[[nodiscard]] HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels);
+
+/// \brief `HudKeyLevels` off a `PlayerInputState`, for a caller that drives the sim without the
+///   key mapper (tools/scene_viewer's scripted input).
+/// \detail `move_left/right/forward/back` copy the same-named fields; `jump = jump_pressed`,
+///   `ski = ski_held`, `jet = jet_held`, `attach = attach_held`. `thrust_z`, `dash_pressed`, fire/
+///   throw/switch edges and the view angles have no key cap and are ignored. A default-constructed
+///   input yields all-false levels. Pure.
+[[nodiscard]] HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input);
+
+/// \brief Everything `buildHudState` needs. Pointer members are non-owning and may be null; the
+///   caller keeps what they point at alive through the frame's `drawFrame`, exactly as
+///   `HudState`'s own non-owning members require.
+struct HudStateInput {
+    /// The ego's own authoritative snapshot (stale or bodiless is fine; see `spectating`).
+    PlayerState snapshot;
+    /// True while the local player is a spectator (no body of its own, by choice or funnel).
+    bool spectating = false;
+    /// The agent a spectator follows this frame, or null (free-flying or not spectating).
+    PlayerState const* followed = nullptr;
+    AppMode app_mode = AppMode::k_playing;
+    SuitType pending_suit_type = SuitType::k_light;
+    double fps = 0.0;
+    double max_fps = 240.0;
+    PhysicsTickTiming timing;
+    int projectile_count = 0;
+    NetworkPing ping;
+    render::HudLayout const* layout = nullptr;
+    HudKeyLevels keys;
+    HudWeaponKeyLabels weapon_keys;
+    HudKeyLabels key_labels;
+    bool hide_melee_slot = false;
+    bool show_debug_panel = true;
+    OverviewFrame const* overview = nullptr;
+    OverviewTerrain const* overview_terrain = nullptr;
+};
+
+/// \brief Builds a frame's `HudState` from `input`.
+/// \detail The one rule beyond field copies is whose state the per-player panels show:
+///   `has_player_state = !input.spectating || input.followed != nullptr` and `snapshot =
+///   input.followed ? *input.followed : input.snapshot` (a bodiless spectator never shows the
+///   ego's stale bars: the followed agent's own state, or nothing while free-flying). Every other
+///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
+///   `gameplay_hud`, `aim_hud`, `world_hud` and `viewer_heading_yaw_override` are left at their
+///   defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not the caller.
+///   Pure.
+[[nodiscard]] HudState buildHudState(HudStateInput const& input);
+
+}  // namespace unbound::app
