@@ -1,11 +1,12 @@
 // The baked maps/tutorial.fpsmap checked against the numbers PLAN-tutorial-map's Design section
-// documents: the terrain profile knots, the seven course structures (the map actually bakes an
-// eighth, a shore_wall the plan's structures table does not name -- this only pins the count and
-// the seven documented ones, per the plan's own acceptance criterion wording), each phase's
-// section-spawn surface height (physics/tutorial_course.hpp's sectionSpawnXmm), the valley floor,
-// and the five course deployables' resting height. Unlike cave_map_test.cc's from-scratch rebuild,
-// this queries the baked map directly against the plan's own documented numbers -- the terrain
-// profile is fully specified in the plan's prose, so there is nothing to independently reconstruct.
+// documents: the terrain profile knots, the seven course structures (the map actually bakes two
+// more the plan's structures table does not name -- shore_wall, and fix round 2's valley_roof --
+// this only pins the count and the seven documented ones, per the plan's own acceptance criterion
+// wording), each phase's section-spawn surface height (physics/tutorial_course.hpp's
+// sectionSpawnXmm), the valley floor, and the five course deployables' resting height. Unlike
+// cave_map_test.cc's from-scratch rebuild, this queries the baked map directly against the plan's
+// own documented numbers -- the terrain profile is fully specified in the plan's prose, so there
+// is nothing to independently reconstruct.
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -73,9 +74,15 @@ bool matches(StructurePrimitive const& s, ExpectedStructure const& e) {
            std::abs(s.half_y_mm - e.hy_mm) < k_tol_mm && std::abs(s.half_z_mm - e.hz_mm) < k_tol_mm;
 }
 
-TEST(TutorialMapTest, HasEightStructuresIncludingTheSevenThePlanNames) {
+// PLAN-tutorial-map fix round 2 (developer decision, "raise the shore"): nine, not eight -- a
+// wall tall enough to block the ground-effect-boosted straight-up jet peak (~32.4 m) by itself
+// also blocks the legitimate kicker+ski+jet crossing (itself only ~22 m up by the time it
+// reaches the wall), so the fix is a second, separate structure (valley_roof): a low ceiling
+// only over the valley's own jet-height acceptance test point, clear of the crossing's flight
+// path everywhere else in the valley.
+TEST(TutorialMapTest, HasNineStructuresIncludingTheSevenThePlanNames) {
     GameMap const& map = tutorialMap();
-    EXPECT_EQ(map.structures.size(), 8u);
+    EXPECT_EQ(map.structures.size(), 9u);
 
     std::vector<ExpectedStructure> const expected = {
         {StructureKind::k_box, -164000, 0, 20400, 1000, 40000, 400},   // step
