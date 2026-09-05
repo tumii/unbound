@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "src/unbound/physics/overview.hpp"
@@ -148,6 +149,17 @@ struct HudState {
     ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
     ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
     bool world_hud = false;
+    /// \brief The local viewer's own facing this frame, radians in the sim's yaw convention (0 =>
+    ///   world +x, increasing toward world +y -- render/camera3d.hpp's convention, the same one
+    ///   `PlayerInputState::view_yaw` and `physics/overview.hpp`'s `OverviewAgent::
+    ///   heading_milli_x/y` use), for the minimap's heading tick on the viewer's own row
+    ///   (`OverviewAgent::is_viewer`). `nullopt` leaves that tick on the overview's own
+    ///   velocity-derived heading -- always true for a spectator following another agent, since no
+    ///   view yaw for a remote rides the wire. Filled by each backend's `drawFrame` only while the
+    ///   local ego itself is the viewer (has a body and is not following another agent): the 3D
+    ///   backend's mouselook yaw (`FrameScene::look_heading_yaw`), the 2D backend's mouse-aim
+    ///   direction (the same `weaponAimDirFromWorldPoint` the ego's held weapon already aims by).
+    std::optional<double> viewer_heading_yaw_override;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
