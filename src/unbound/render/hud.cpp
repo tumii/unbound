@@ -610,20 +610,6 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     }
 }
 
-/// \brief The viewer's minimap heading tick direction (unit world x/y): `viewer_heading_yaw`
-///   (`cos`, `sin`) when set, else the overview's own velocity-derived heading. Pure.
-/// \detail `viewer_heading_yaw` is only ever meaningful for the agent whose row IS the local ego
-///   (see HudState::viewer_heading_yaw_override); the caller passes `nullopt` for every other
-///   agent, including a followed remote, which keeps this identical to the velocity proxy.
-std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
-                                                  std::optional<double> viewer_heading_yaw) {
-    if (viewer_heading_yaw.has_value()) {
-        return {std::cos(*viewer_heading_yaw), std::sin(*viewer_heading_yaw)};
-    }
-    return {static_cast<double>(agent.heading_milli_x) / 1000.0,
-            static_cast<double>(agent.heading_milli_y) / 1000.0};
-}
-
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw) {
@@ -633,7 +619,8 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
     float heading_dx = 0.0f;
     float heading_dy = 0.0f;
     if (agent.is_viewer) {
-        auto const [heading_x, heading_y] = minimapHeadingDirection(agent, viewer_heading_yaw);
+        auto const [heading_x, heading_y] =
+            render::minimapHeadingDirection(agent, viewer_heading_yaw);
         if (heading_x != 0.0 || heading_y != 0.0) {
             float const len = render::k_overview_heading_tick_factor * radius;
             heading_dx = static_cast<float>(heading_x * len);
