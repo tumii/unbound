@@ -18,6 +18,7 @@
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
+#include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -844,6 +845,25 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
         sliceCoordinate(slice, static_cast<double>(state.position.x.numerical_value_in(mm)),
                         static_cast<double>(state.position.y.numerical_value_in(mm)));
     double const base_z = static_cast<double>(state.position.z.numerical_value_in(mm));
+
+    // Materialising: a filled translucent circle in the effect colour behind the capsule sprite,
+    // centered/sized exactly like the 3D backend's ghost shell (render/suit_render.hpp) -- the
+    // spawn orb read straight off the state, no separate preview/marker path any more
+    // (PLAN-spawn-funnel).
+    if (toNanos(state.spawn_hold_remaining_ns) > 0) {
+        double const shell_center_z = base_z + render::capsuleCenterUpMm(state.suit_type);
+        double const shell_radius_mm = render::spawnGhostShellRadiusMm(
+            state.suit_type, render::k_spawn_ghost_shell_margin_scale);
+        SDL_FColor ghost_color = effect_color;
+        ghost_color.a = render::k_spawn_ghost_sphere_alpha;
+        std::vector<SDL_Vertex> ghost_vertices;
+        std::vector<int> ghost_indices;
+        appendArcFan(&ghost_vertices, &ghost_indices, camera, s, shell_center_z, shell_radius_mm,
+                     0.0, 2.0 * k_pi, ghost_color);
+        SDL_RenderGeometry(renderer, nullptr, ghost_vertices.data(),
+                           static_cast<int>(ghost_vertices.size()), ghost_indices.data(),
+                           static_cast<int>(ghost_indices.size()));
+    }
 
     // Blue shield border: solid while a shield remains, blinking while it's
     // regenerating (render::shieldRegenerating). Drawn as a slightly larger

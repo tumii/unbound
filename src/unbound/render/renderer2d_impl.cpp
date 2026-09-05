@@ -308,6 +308,7 @@ class Renderer2d final : public Renderer {
 
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is top-down: world (x, y) maps straight to screen.
+        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         for (SpawnMarker const& m : s.spawn_markers) {
             float const cx = static_cast<float>(m_birds_eye.origin_screen_x +
                                                 m.origin.x * m_birds_eye.pixels_per_mm);
@@ -318,6 +319,17 @@ class Renderer2d final : public Renderer {
                 static_cast<float>(render::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
                 toColorU8(m.fill), toColorU8(m.ring), m.name.c_str(),
                 static_cast<float>(m.direction.x), static_cast<float>(m.direction.y));
+            // Exclusion ring: a thin unfilled circle of the reservation's world radius, so a
+            // same-side reservation nearby is never a surprise.
+            if (m.exclusion_radius_mm > 0.0) {
+                float const radius_px =
+                    static_cast<float>(m.exclusion_radius_mm * m_birds_eye.pixels_per_mm);
+                SDL_Color const ring = toColorU8(m.ring);
+                ImU32 const ring_col =
+                    IM_COL32(ring.r, ring.g, ring.b,
+                             static_cast<int>(render::k_spawn_ghost_sphere_alpha * 255.0f));
+                draw_list->AddCircle(ImVec2(cx, cy), radius_px, ring_col);
+            }
         }
     }
 
