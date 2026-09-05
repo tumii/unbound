@@ -15,6 +15,7 @@ cc_library(
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
+        "deployable_step.hpp",
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
@@ -59,6 +60,7 @@ cc_library(
     name = "sim",
     srcs = [
         "collision.cpp",
+        "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
         "movement.cpp",

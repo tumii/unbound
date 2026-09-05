@@ -218,6 +218,19 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
     return source_team != target.team_id;
 }
 
+/// \brief The friendly-fire rule for a target that is not an agent (a deployable): team-only, with
+///   NO self-exemption -- a deployable has no "attacker == target" identity the way an agent's own
+///   id gives the four-argument overload above, so the owner that placed a deployable takes full
+///   damage from its own team-1 shot exactly like anyone else on that team.
+/// \detail Damage between two matching NUMBERED teams is suppressed unless the session enables
+///   friendly fire; team 0 on either side (no team / world-owned) always lands.
+[[nodiscard]] constexpr bool damageLands(std::uint8_t source_team, std::uint8_t target_team,
+                                         bool friendly_fire) {
+    if (friendly_fire) return true;
+    if (source_team == 0 || target_team == 0) return true;
+    return source_team != target_team;
+}
+
 /// \brief The team of `agent_id` among `agents`, or 0 (no team) when no such agent is on the
 ///   field -- a departed firer's shot still in flight hurts everyone.
 [[nodiscard]] inline std::uint8_t teamOfAgent(std::vector<PlayerState> const& agents,

@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 
@@ -56,10 +58,17 @@ struct Explosion {
 ///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
 ///   damage (see damageLands) -- the owner's own team is read off `agents`, so a boost from a
 ///   teammate's blast still works while the damage does not.
+/// \detail For every deployable, the damage point is the nearest point of its solid to the blast
+///   centre (`nearestStructureSurface` over the one-element span `{deployableSolid(d)}` with
+///   `max_distance = explosion.radius_mm`; no point within the radius = no damage); damage =
+///   `explosionDamageAtDistance(explosion, scaled_peak_damage, that point)` through
+///   `applyDeployableDamage`; NO impulse is applied. `damageLands` with the deployable's `team_id`
+///   decides, exactly as for agents. `deployables == nullptr` skips the pass.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
-                         std::vector<DamageEvent>* damage_out = nullptr,
-                         bool friendly_fire = false);
+                         std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
+                         std::vector<DeployableState>* deployables = nullptr,
+                         std::vector<DeployableDamageEvent>* deployable_damage_out = nullptr);
 
 }  // namespace unbound
