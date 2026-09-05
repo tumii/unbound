@@ -250,5 +250,29 @@ TEST(BuildHudStateTest, FieldsNotInHudStateInputAreLeftAtTheirHudStateDefaults) 
     EXPECT_EQ(state.viewer_heading_yaw_override, std::nullopt);
 }
 
+// -- buildHudState: modal_open ------------------------------------------------------------------
+
+// modal_open is copied straight from HudStateInput (buildHudState's own \detail) and, unlike
+// gameplay_hud/aim_hud/world_hud, is the caller's own decision rather than something buildHudState
+// derives -- those three stay at their defaults regardless of modal_open here; it is each backend's
+// own drawFrame that ANDs modal_open into them before drawing (HudState::modal_open's own \detail).
+TEST(BuildHudStateTest, ModalOpenCopiesThroughWithoutDerivingTheGates) {
+    HudStateInput input;
+    input.modal_open = true;
+
+    HudState const state = buildHudState(input);
+
+    EXPECT_TRUE(state.modal_open);
+    EXPECT_FALSE(state.gameplay_hud);
+    EXPECT_FALSE(state.aim_hud);
+    EXPECT_FALSE(state.world_hud);
+}
+
+TEST(BuildHudStateTest, ModalOpenFalseStaysFalse) {
+    HudStateInput input;
+    input.modal_open = false;
+    EXPECT_FALSE(buildHudState(input).modal_open);
+}
+
 }  // namespace
 }  // namespace unbound::app

@@ -120,6 +120,78 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     EXPECT_EQ(server.state().projectiles.size(), 1u);
 }
 
+// Finds the agent with `id` in `world.agents`, or nullptr.
+PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& a : world.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+// tick()'s "no input on record" seeding: a fresh agent's very first tick, with no setInput/
+// queueInput ever made for it, must seed the coasted input's desired_slot from the agent's OWN
+// current_slot -- never the struct's own default of 0, which would read as an unwanted switch to
+// melee the instant the spawned slot is anything else.
+TEST(GameServerTest, FreshAgentWithNoBufferedInputKeepsItsSpawnedSlotOnItsFirstTick) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState spawned = makeAgent(0.0, 1000.0);
+    spawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // not melee
+    std::uint64_t const id = server.addAgent(spawned);
+
+    server.tick();  // no input ever queued for this id
+
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+        << "a fresh agent's first tick must not force it back to melee";
+}
+
+// resetAgent's own contract: the tick right after it erases the OLD life's buffered input. A
+// respawn granted a non-melee slot (e.g. a weapon grant) must not be switched away by a stale
+// input still on record from the previous life.
+TEST(GameServerTest, ResetAgentErasesTheOldInputSoTheRespawnedSlotSurvivesTheNextTick) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));  // spawns on melee (slot 0)
+
+    // The old life's buffered input explicitly asks for melee, and one tick puts it "on record".
+    PlayerInputState melee_input;
+    melee_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    server.setInput(id, melee_input);
+    server.tick();
+
+    // Respawn with a fresh body already equipped with a non-melee slot; no input is queued for
+    // this new life.
+    PlayerState respawned = makeAgent(0.0, 1000.0, id);
+    respawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    server.resetAgent(id, respawned);
+    server.tick();
+
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+        << "resetAgent must erase the old life's input, not coast it into the new one";
+}
+
+// setInput's latest-wins coasting: once a real input has requested a non-melee slot, every
+// subsequent tick that never calls setInput again reapplies that SAME buffered input (see
+// setInput's own doc) -- the switch it requested must survive coasting, not revert.
+TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequestedSlot) {
+    GameServer server(makeFlatMap(), Slice{}, 32);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));  // spawns on melee
+
+    PlayerInputState switch_input;
+    switch_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    server.setInput(id, switch_input);
+    server.tick();  // one real input requesting the switch
+
+    // Coast: no further setInput calls, so the server keeps reapplying switch_input.
+    for (int t = 0; t < 10; ++t) server.tick();
+
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
+}
+
 // Regression for "the host's dead ego lingers as a corpse": stepWorld used to
 // retain the k_ego_agent_id agent through death (the app once detected death
 // via the retained body's armor). Death is signaled by absence now, so the ego
