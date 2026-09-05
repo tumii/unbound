@@ -235,6 +235,12 @@ struct PlayerState {
     /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
     bool melee_requested_this_tick = false;
 
+    /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
+    /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
+    /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
+    /// live body. Rides the wire (a predicting client must agree on when the hold ends).
+    NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
+
     PlayerDebugInfo debug;
 };
 

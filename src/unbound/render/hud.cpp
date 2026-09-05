@@ -118,9 +118,9 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                             current_weapon_name.data());
             }
             if (hud_state.app_mode == AppMode::k_birds_eye_select_spawn) {
-                ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click a spawn point on the map.");
-            } else if (hud_state.app_mode == AppMode::k_birds_eye_select_direction) {
-                ImGui::TextColored(ImVec4(1, 1, 0, 1), "Click to set the slice direction.");
+                ImGui::TextColored(
+                    ImVec4(1, 1, 0, 1),
+                    "Click a spawn point on the map (drag to face, release to spawn).");
             }
             if (hud_state.app_mode != AppMode::k_playing &&
                 hud_state.app_mode != AppMode::k_connecting) {

@@ -29,11 +29,13 @@ cc_test(
 )
 
 # Pure screen-space ring geometry for the spawn-selection marker (min pixel
-# width so it never thins out); renderer-free, unit-tested.
+# width so it never thins out) plus the click/drag-to-face pick geometry
+# (PLAN-spawn-funnel); renderer-free, unit-tested.
 cc_library(
     name = "spawn_marker",
     visibility = ["//visibility:public"],
     hdrs = ["spawn_marker.hpp"],
+    deps = ["//src/unbound/core"],
 )
 
 cc_test(
@@ -41,6 +43,7 @@ cc_test(
     srcs = ["spawn_marker_test.cc"],
     deps = [
         ":spawn_marker",
+        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -145,7 +148,10 @@ cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":join_flow"],
+    deps = [
+        ":join_flow",
+        "//src/unbound/world",
+    ],
 )
 
 cc_test(
@@ -153,6 +159,7 @@ cc_test(
     srcs = ["join_prompt_test.cc"],
     deps = [
         ":join_prompt",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

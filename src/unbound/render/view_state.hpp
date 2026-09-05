@@ -27,8 +27,10 @@ namespace unbound {
 enum class AppMode {
     k_connecting,  // joiner waiting for the server's session announcement
     k_playing,
-    k_birds_eye_select_spawn,      // bird's-eye view shown, waiting for the first click
-    k_birds_eye_select_direction,  // spawn point chosen, waiting for the second click
+    // Bird's-eye view shown: mouse-down places the point, drag sets the heading, mouse-up
+    // confirms (a plain click faces the map centre) -- one gesture, so there is no separate
+    // "point chosen, waiting for the direction" mode any more (PLAN-spawn-funnel).
+    k_birds_eye_select_spawn,
 };
 
 // Per-tick wall-clock cost of each phase of the physics tick, published by

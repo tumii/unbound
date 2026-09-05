@@ -46,7 +46,8 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 bool fieldAppliesLive(FieldDescriptor const& field) {
     return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
            field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
-           field.key == "respawn_delay_s" || field.key.starts_with("fov_");
+           field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m" ||
+           field.key.starts_with("fov_");
 }
 
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,

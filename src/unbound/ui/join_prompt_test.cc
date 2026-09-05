@@ -122,10 +122,23 @@ TEST(JoinPromptTest, TheMappingIsConstexpr) {
 // its next spawn must be told why nothing happened).
 TEST(JoinPromptTest, RefusedPickShowsTheOutOfZonePrompt) {
     for (JoinStage stage : {JoinStage::k_pick_spawn, JoinStage::k_playing}) {
-        JoinPrompt const refused = spawnPickPromptFor(stage, true, /*pick_refused=*/true);
+        JoinPrompt const refused =
+            spawnPickPromptFor(stage, true, SpawnPickRefusal::k_outside_zone);
         EXPECT_TRUE(refused.show);
         EXPECT_STREQ(refused.action, k_spawn_zone_refusal_text);
         EXPECT_EQ(refused.step, k_join_prompt_step_count);  // still the spawn step
+        EXPECT_EQ(refused.tone, JoinPromptTone::k_step);
+    }
+}
+
+// The too-close-to-a-teammate refusal is a distinct prompt from the out-of-zone one.
+TEST(JoinPromptTest, RefusedPickShowsTheReservedNearbyPrompt) {
+    for (JoinStage stage : {JoinStage::k_pick_spawn, JoinStage::k_playing}) {
+        JoinPrompt const refused =
+            spawnPickPromptFor(stage, true, SpawnPickRefusal::k_reserved_nearby);
+        EXPECT_TRUE(refused.show);
+        EXPECT_STREQ(refused.action, k_spawn_reserved_refusal_text);
+        EXPECT_EQ(refused.step, k_join_prompt_step_count);
         EXPECT_EQ(refused.tone, JoinPromptTone::k_step);
     }
 }
@@ -135,7 +148,8 @@ TEST(JoinPromptTest, AcceptedPickLeavesTheFunnelPromptAlone) {
     for (JoinStage stage : {JoinStage::k_pick_team, JoinStage::k_pick_loadout,
                             JoinStage::k_pick_spawn, JoinStage::k_watching, JoinStage::k_playing}) {
         for (bool has_teams : {false, true}) {
-            JoinPrompt const prompt = spawnPickPromptFor(stage, has_teams, false);
+            JoinPrompt const prompt =
+                spawnPickPromptFor(stage, has_teams, SpawnPickRefusal::k_none);
             JoinPrompt const plain = joinPromptFor(stage, has_teams);
             EXPECT_EQ(prompt.show, plain.show);
             EXPECT_STREQ(prompt.title, plain.title);

@@ -61,7 +61,6 @@ using render3d::Vec3;
 [[nodiscard]] Vec3i toTrailVec3i(Vec3Point<ExactLength> const& p) {
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
-[[nodiscard]] Vec3 toRenderVec3d(Vec3d const& v) { return Vec3{v.x, v.y, v.z}; }
 
 // The ego's own weapon-box aim direction: the same (yaw, pitch) -> forward formula as
 // camera3d.hpp's cameraBasis, applied to the shared mouselook state (FrameScene::
@@ -241,11 +240,6 @@ class Renderer3d final : public Renderer {
                                         render::firstPersonEyeHeightMm(anchor_suit),
                                         s.look_heading_yaw, s.look_view_pitch);
         integrateFly(s);
-        if (s.spawn_preview) {
-            render::updateThirdPersonCamera(&m_spawn_preview, toRenderVec3d(s.spawn_preview_point),
-                                            s.spawn_preview_heading, 0.0, 0.0, m_third_distance,
-                                            *m_map);
-        }
 
         // FOV: one glide, applied to every perspective camera this frame (the
         // map-select camera stays orthographic and is never touched here).
@@ -257,14 +251,12 @@ class Renderer3d final : public Renderer {
         m_third.vertical_fov = vertical_fov;
         m_first.vertical_fov = vertical_fov;
         m_fly.vertical_fov = vertical_fov;
-        m_spawn_preview.vertical_fov = vertical_fov;
 
-        bool const spawn_preview = s.spawn_preview;
         bool const map_select = !playing;
-        // A follow camera outranks the view mode: a spectator's own view_mode
-        // has no body to frame.
-        Camera3D const& cam = spawn_preview     ? m_spawn_preview
-                              : map_select      ? m_map_camera
+        // A follow camera outranks the view mode: a spectator's own view_mode has no body to
+        // frame. There is no separate spawn-preview camera any more: confirming a pick spawns
+        // immediately in the player's own last view, held body and all (PLAN-spawn-funnel).
+        Camera3D const& cam = map_select        ? m_map_camera
                               : s.follow_active ? (s.follow_first_person ? m_first : m_third)
                               : s.fly_active    ? m_fly
                               : s.view_mode == ViewMode::k_first ? m_first
@@ -290,7 +282,7 @@ class Renderer3d final : public Renderer {
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
-                                 s.view_mode != ViewMode::k_side && !s.fly_active && !spawn_preview;
+                                 s.view_mode != ViewMode::k_side && !s.fly_active;
         hud_for_layout.world_hud = !hud.modal_open && playing;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
         // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
@@ -302,7 +294,7 @@ class Renderer3d final : public Renderer {
         drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
-            !s.fly_active && !spawn_preview) {
+            !s.fly_active) {
             render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, *m_map);
         }
         if (s.show_hit_marker) {
@@ -320,7 +312,7 @@ class Renderer3d final : public Renderer {
         // an opaque modal (settings/loadout/connecting) drawn earlier this frame would otherwise
         // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
         // conditions (HudState::modal_open's own doc).
-        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
+        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
             render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
         }
         if (!hud.modal_open && playing) {
@@ -328,7 +320,7 @@ class Renderer3d final : public Renderer {
                 if (insideFollowCamera(s, agent.state)) continue;
                 render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
             }
-            if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
+            if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
             }
         }
@@ -339,8 +331,7 @@ class Renderer3d final : public Renderer {
         ImGui::Render();
 
         // --- World submission + GPU pass ---
-        drawWorld(s, cam, playing, spawn_preview, map_select, ego_pos, player_color,
-                  player_effect_color);
+        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_effect_color);
     }
 
    private:
@@ -457,7 +448,35 @@ class Renderer3d final : public Renderer {
                                       Vec3{m.direction.x, m.direction.y, m.direction.z},
                                       render::k_map_marker_radius_mm, toColorU8(m.fill),
                                       toColorU8(m.ring), m.name.c_str());
+            if (m.exclusion_radius_mm > 0.0) drawSpawnExclusionRing(m, cam);
         }
+    }
+
+    // A thin unfilled circle of `m.exclusion_radius_mm` world radius around `m.origin`, so a
+    // same-side reservation nearby (server/spawn_select.hpp's sameSide) is never a surprise.
+    // Assumes `cam` is the fixed orthographic top-down map camera (m_map_camera): the single
+    // world-right offset measured below gives the true on-screen radius only because that view
+    // has no perspective foreshortening -- a tilted/perspective camera would need the ellipse a
+    // ground-plane circle actually projects to, not one radius.
+    void drawSpawnExclusionRing(SpawnMarker const& m, Camera3D const& cam) {
+        Vec3 const origin = groundLift(m.origin);
+        render3d::ScreenPoint const origin_sp = render3d::worldToScreen(
+            cam, static_cast<double>(m_width), static_cast<double>(m_height), origin);
+        if (origin_sp.behind) return;
+        render3d::CameraBasis const basis = render3d::cameraBasis(cam);
+        Vec3 const edge = origin + basis.right * m.exclusion_radius_mm;
+        render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
+            cam, static_cast<double>(m_width), static_cast<double>(m_height), edge);
+        if (edge_sp.behind) return;
+        double const dx = edge_sp.x - origin_sp.x;
+        double const dy = edge_sp.y - origin_sp.y;
+        float const radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
+        SDL_Color const ring = toColorU8(m.ring);
+        ImU32 const ring_col = IM_COL32(
+            ring.r, ring.g, ring.b, static_cast<int>(render::k_spawn_ghost_sphere_alpha * 255.0f));
+        ImGui::GetForegroundDrawList()->AddCircle(
+            ImVec2(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y)), radius_px,
+            ring_col);
     }
 
     // Live spawn-pick preview during the two-click birds-eye direction choice:
@@ -596,9 +615,27 @@ class Renderer3d final : public Renderer {
         if (viewer != nullptr) draw_agent(*viewer);
     }
 
-    void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool spawn_preview,
-                   bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
-                   SDL_FColor player_effect_color) {
+    // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
+    // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
+    // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
+    // are the agent's own body/effect colors, alpha already the caller's to set.
+    void addSpawnHoldShell(SuitType suit, Vec3 const& feet, SDL_FColor capsule_color,
+                           SDL_FColor shell_color, bool draw_capsule) {
+        if (draw_capsule) {
+            int const suit_index = render::suitMeshIndex(suit);
+            capsule_color.a = render::k_spawn_preview_capsule_alpha;
+            m_entity->addTranslucentCapsule(suit_index, feet, /*inflate_scale=*/1.0, capsule_color);
+        }
+        shell_color.a = render::k_spawn_ghost_sphere_alpha;
+        Vec3 center = feet;
+        center.z += render::capsuleCenterUpMm(suit);
+        double const radius =
+            render::spawnGhostShellRadiusMm(suit, render::k_spawn_ghost_shell_margin_scale);
+        m_entity->addGhostShell(center, radius, shell_color);
+    }
+
+    void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
+                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
         render3d::Mat4 const view = render3d::viewMatrix(cam);
         render3d::Mat4 const proj = render3d::projectionMatrix(cam, aspect);
@@ -667,9 +704,17 @@ class Renderer3d final : public Renderer {
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
                                        weaponColor);
+                // Materialising peer: the shell + translucent capsule overlay draw regardless of
+                // view mode (a peer's own first-person view is irrelevant here).
+                if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(agent.state.suit_type, toRenderVec3(agent.state.position),
+                                      color, effect, /*draw_capsule=*/true);
+                }
             }
-            // A spectator (or a dead/unspawned ego) has no capsule to draw.
-            if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
+            // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
+            // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
+            // confirm) -- it draws exactly like any other, plus the materialising overlay below.
+            if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
                 if (render::shieldDrawBorder(s.ego)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
@@ -680,53 +725,26 @@ class Renderer3d final : public Renderer {
                 render::addThrusters(*m_entity, *m_map, s.ego, s.look_heading_yaw, player_color,
                                      player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
+                if (toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
+                                      /*draw_capsule=*/true);
+                }
             }
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
-            if (s.ego_has_body && !spawn_preview) {
+            if (s.ego_has_body) {
                 render::addWeaponBoxes(*m_entity, s.ego,
                                        aimDirFromLook(s.look_heading_yaw, s.look_view_pitch),
                                        weaponColor);
-            }
-
-            // Countdown ghost shells: the ego's own during its countdown, plus
-            // every peer mid-countdown (their broadcast spawning flag). Each
-            // encloses a translucent preview capsule -- there is no live body
-            // in the world yet -- sized/centered from that agent's OWN suit
-            // (render/suit_render.hpp), never a fixed guess (ISSUES.md "Spawn
-            // sphere must ENCLOSE the capsule, not sit next to it").
-            if (spawn_preview) {
-                int const suit_index = render::suitMeshIndex(s.ego.suit_type);
-                SDL_FColor capsule_color = player_color;
-                capsule_color.a = render::k_spawn_preview_capsule_alpha;
-                m_entity->addTranslucentCapsule(suit_index, toRenderVec3d(s.spawn_preview_point),
-                                                /*inflate_scale=*/1.0, capsule_color);
-
-                SDL_FColor ghost = player_effect_color;
-                ghost.a = render::k_spawn_ghost_sphere_alpha;
-                Vec3 center = toRenderVec3d(s.spawn_preview_point);
-                center.z += render::capsuleCenterUpMm(s.ego.suit_type);
-                double const radius = render::spawnGhostShellRadiusMm(
-                    s.ego.suit_type, render::k_spawn_ghost_shell_margin_scale);
-                m_entity->addGhostShell(center, radius, ghost);
-            }
-            for (SpawnMarker const& m : s.spawn_markers) {
-                if (!m.spawning) continue;
-                int const suit_index = render::suitMeshIndex(m.suit_type);
-                SDL_FColor capsule_color = toFColor(m.fill);
-                capsule_color.a = render::k_spawn_preview_capsule_alpha;
-                Vec3 const feet_pos = toRenderVec3d(m.ghost_feet_mm);
-                m_entity->addTranslucentCapsule(suit_index, feet_pos, /*inflate_scale=*/1.0,
-                                                capsule_color);
-
-                SDL_FColor ghost = toFColor(m.ring);
-                ghost.a = render::k_spawn_ghost_sphere_alpha;
-                Vec3 ghost_pos = feet_pos;
-                ghost_pos.z += render::capsuleCenterUpMm(m.suit_type);
-                double const radius = render::spawnGhostShellRadiusMm(
-                    m.suit_type, render::k_spawn_ghost_shell_margin_scale);
-                m_entity->addGhostShell(ghost_pos, radius, ghost);
+                // In first person the own capsule (and its translucent overlay) stays hidden as
+                // today, but the shell still draws -- the cull-none pipeline handles the eye
+                // sitting inside it.
+                if (s.view_mode == ViewMode::k_first &&
+                    toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
+                    addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
+                                      /*draw_capsule=*/false);
+                }
             }
 
             drawProjectiles(s);
@@ -830,7 +848,6 @@ class Renderer3d final : public Renderer {
     Camera3D m_third;
     Camera3D m_first;
     Camera3D m_fly;
-    Camera3D m_spawn_preview;
     Camera3D const m_map_camera;
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
