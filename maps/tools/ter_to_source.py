@@ -487,6 +487,14 @@ def parse_mis(text):
     \\throws ValueError (ConverterError) if MissionArea or TerrainBlock is
     missing, squareSize != 8, or the flags are not exactly one per team 1 and
     2.
+
+    \\detail Yaw sign (2026-09-06 finding, PLAN-improve-maps-again fix round 1): a `.mis`
+    InteriorInstance's `rotation "0 0 1 <deg>"` angle is NOT the same sign as this converter's own
+    world CCW yaw. Evidence: on `DangerousCrossing_nef.mis` the bridge deck pieces run along a
+    measured direction of atan2(dy, dx) = -32.3 deg between their own positions, while their
+    `rotation` field reads `"0 0 1 32.29"` -- the raw angle is the NEGATIVE of the true yaw. This
+    parser returns the already-negated (world CCW) yaw for every InteriorInstance, for both listed
+    rotation axes.
     """
     blocks = list(_iter_blocks(text))
 
@@ -531,10 +539,11 @@ def parse_mis(text):
             if position is not None and rotation is not None:
                 x, y, z = (float(v) for v in position.split())
                 ax, ay, az, deg = (float(v) for v in rotation.split())
+                # Negated relative to the raw mission angle: see parse_mis's own \\detail above.
                 if (ax, ay, az) == (0.0, 0.0, 1.0):
-                    yaw_deg = deg
-                elif (ax, ay, az) == (0.0, 0.0, -1.0):
                     yaw_deg = -deg
+                elif (ax, ay, az) == (0.0, 0.0, -1.0):
+                    yaw_deg = deg
                 else:
                     yaw_deg = 0.0
                 interiors.append((x, y, z, yaw_deg, interior_file))
