@@ -28,4 +28,4 @@ Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`); do not 
 
 ## The agent loop
 
-Five roles, defined in `.claude/agents/`: `planner` (with the developer, drafts to plans), `orchestrator` (runs the loop as the main session, owns the docs), `coder` (implements a plan in its own worktree), `tester` (tests from public headers only), `reviewer` (findings only, never edits). Start a session with `claude --agent orchestrator` or `claude --agent planner`. Details in `docs/ORCHESTRATION.md`.
+Seven roles, defined in `.claude/agents/`: `planner` (with the developer, drafts to plans), `orchestrator` (runs the loop as the main session, owns the docs), `coder` (implements a plan in its own worktree), `tester` (tests from public headers only), `reviewer` (code findings only, never edits), `art-critic` (judges screenshots after the reviewer), `debt-critic` (periodic audit of overdue work, implicit decisions and findings that should become a backlog item). Start a session with `claude --agent orchestrator` or `claude --agent planner`. Details in `docs/ORCHESTRATION.md`.

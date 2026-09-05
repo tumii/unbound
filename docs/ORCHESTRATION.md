@@ -9,10 +9,12 @@ human-facing description and the place to change the setup deliberately.
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
 | planner | Fable 5.1, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Fable 5.1, low | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` | instruction + merge gate |
+| orchestrator | Fable 5.1, low | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
 | coder | Sonnet 5, high | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Sonnet 5, xhigh | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 4.6, high | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
+| art-critic | Opus 5, high | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
+| debt-critic | Opus 4.6, high | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
 Human-owned, never written by any agent: `docs/TARGET.md`, `docs/backlog/`,
 `csvs/`. Nobody pushes; `git push` is denied in `.claude/settings.json`.
@@ -32,12 +34,18 @@ doing the wrong thing and tell the agent why; they are not a security boundary.
 3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the
    coder into a fresh worktree (`.claude/worktrees/<name>`, branch
    `worktree-<name>`, branched from your current local `main`), then enters that
-   worktree to run the tester and the reviewer. Must-fix findings go back to the
-   same coder, at most two rounds, then it escalates to you.
-4. Merge gate: the orchestrator shows a five-line summary and asks for your go.
-   It will not merge while `main` has uncommitted changes of yours. On go it
-   merges with `--no-ff`, runs `bazel test //...` on `main`, writes the docs
-   back, removes the worktree and branch, and tells you what to playtest.
+   worktree to run the tester, the reviewer and, when the plan changes what a
+   player sees, the art critic on a screenshot batch. Must-fix findings go back
+   to the same coder, at most two rounds, then it escalates to you.
+4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as
+   the tests are green and the review verdict is mergeable, and fixes the rest
+   on the way (open should-fix items go to `ISSUES.md` or the next coder round
+   on `main`). That is the throughput rule: merge early, minimise interaction.
+   It will not merge while `main` has uncommitted changes of yours. It merges
+   with `--no-ff`, runs `bazel test //...` on `main`, writes the docs back,
+   removes the worktree and branch, and reports what landed and what to
+   playtest. It never rewrites history: no rebase, amend, reset or force
+   anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s
    working tree except for that merge. Report findings to the orchestrator in
    chat, by `PLAYTEST.md` step number where one exists. It files defects into
@@ -46,6 +54,54 @@ doing the wrong thing and tell the agent why; they are not a security boundary.
 
 Two coders can run in parallel on plans with disjoint file sets; the
 orchestrator says so in each brief. More than two is not worth the Bazel cost.
+
+## The two critics
+
+Added 2026-09-05. Both read only and report to you through the orchestrator.
+
+**Art critic** (`art-critic`, Opus 5). The code reviewer no longer judges
+pictures: too much questionable rendering was greenlit on the strength of
+clean code. The art critic looks at screenshots only, after the reviewer, and
+judges four things: clarity (nothing clutters, text legible, every asset
+identifiable at a glance), rendering artifacts (gaps, clipping, z-fighting,
+seams, popping), fidelity to the Tribes lineage and the unbound vision
+(rolling hills, clean futuristic structures, faction colour roles and
+silhouettes, and whether a visual survives both the coming cinematic mode and
+the competitive mode with player-chosen outlines and grid lines), and, for
+maps ported from Tribes 1/2/Ascend, scale, orientation and base placement
+against the originals. Its knowledge base is `csvs/` (the artwork prompt
+draft, fluff, hud, menus), the colour-handling backlog draft and `TARGET.md`;
+the cinematic/competitive vision is carried in the agent file as an interim
+until you write it into `csvs/` or `TARGET.md`, then the agent file should
+point there instead.
+
+Pictures come from the orchestrator: it builds `//tools/scene_viewer` in the
+worktree, runs it outside the sandbox (no display inside) and hands over one
+directory of PNGs with the scene scripts; the script switches the HUD or a
+menu on when the plan touches them. Your own in-game screenshots (PrintScreen
+writes `screenshots/`) join the batch when you have some. The critic may
+request one extra batch. (PNG output and HUD/menus in the viewer are the
+backlog items `add-png-screenshots` and `add-hud-and-menus-to-scene-viewer`,
+first in the queue as of 2026-09-05; until they land the orchestrator converts
+BMPs with `magick` and asks you for HUD and menu screenshots.) For ported maps it searches the
+web for screenshots and overviews of the original and keeps what it used
+under `screenshots/reference/<map>/` with a `SOURCES.txt`; that directory is
+gitignored and never redistributed. Its blockers are must-fix findings on par
+with the reviewer's; taste-level findings reach you in the merge summary.
+
+**Debt critic** (`debt-critic`, Opus 4.6). A bookkeeping audit the
+orchestrator spawns on your request, and offers at the start of a session when
+the last run recorded in `ISSUES.md` is older than two weeks. It reads
+`ISSUES.md`, `PLAYTEST.md`, the plans and backlog, the git log since the last
+run, and answers three questions, at most five items each: what is overdue
+(unconfirmed playtest steps, deferred decisions with no follow-up, stalled
+plans), what was decided without a decision (numbers or behaviours nothing in
+`csvs/` or the docs backs, deferrals that later plans built on), and which
+related findings should become one backlog item (a draft title, the entries
+it absorbs, the decision you have to take first). Backlog remains yours to
+write; the orchestrator only re-dates playtest steps, cross-references issues,
+and records the run and your accept/dismiss under "Debt critic" in
+`ISSUES.md`.
 
 ## Running it
 
@@ -58,10 +114,10 @@ folder as a second workspace. Sessions are shared between the two, so
   root. The agent file sets model and effort; `/model` and `/effort` still work
   for the session.
 - Permissions: `.claude/settings.json` pre-approves `bazel`, read-only `git`,
-  `git add/commit`, and the read tools, and denies `git push`, `git rebase` and
-  `git reset --hard`. `git merge` is deliberately not pre-approved so the merge
-  prompt is a second gate. Coder and tester run in `acceptEdits`; your own
-  session runs in whatever mode you start it in.
+  `git add/commit`, `git merge --no-ff` and the read tools, and denies
+  `git push`, `git rebase`, `git reset --hard` and `git commit --amend`: the
+  orchestrator may merge, never rewrite. Coder and tester run in
+  `acceptEdits`; your own session runs in whatever mode you start it in.
 - Bazel in worktrees: each worktree has its own output base, so the first build
   there is a full build. `.bazelrc` sets `--disk_cache` to a shared directory
   under `~/.cache/bazel`, so later worktrees reuse compiled objects. Baked maps
@@ -99,8 +155,10 @@ carries them:
 Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`. The bodies
 are written to Anthropic's prompting guidance for the model named there (Opus
 4.6: plain instructions, no emphatic "MUST"; Sonnet 5: literal instruction
-following, state scope explicitly; Fable 5.1: state the goal and boundaries,
-ground progress claims, lead with the outcome). When you move a role to a
+following, state scope explicitly; Opus 5: state scope, no self-check or
+verification instructions, ask for every finding with severity and
+confidence; Fable 5.1: state the goal and boundaries, ground progress claims,
+lead with the outcome). When you move a role to a
 different model, re-read that model's "behavioral shifts" notes in the
 `claude-api` skill's `shared/model-migration.md` and adjust the body; the
 reviewer prompt in particular asks for full coverage with confidence and
