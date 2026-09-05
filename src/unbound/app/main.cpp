@@ -31,6 +31,7 @@
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_scene.hpp"
+#include "src/unbound/app/hud_state.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
@@ -40,6 +41,7 @@
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
@@ -149,29 +151,6 @@ constexpr bool k_can_hot_swap = false;
     return nullptr;
 }
 
-// The `hud` domain's 64 lines, off the loaded config -- what unbound::parseHudLayout parses into
-// the active HudLayout (both at startup and on every live re-read of the active hud file).
-[[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(unbound::GameConfig const& config) {
-    return {
-        config.hud_element_1,  config.hud_element_2,  config.hud_element_3,  config.hud_element_4,
-        config.hud_element_5,  config.hud_element_6,  config.hud_element_7,  config.hud_element_8,
-        config.hud_element_9,  config.hud_element_10, config.hud_element_11, config.hud_element_12,
-        config.hud_element_13, config.hud_element_14, config.hud_element_15, config.hud_element_16,
-        config.hud_element_17, config.hud_element_18, config.hud_element_19, config.hud_element_20,
-        config.hud_element_21, config.hud_element_22, config.hud_element_23, config.hud_element_24,
-        config.hud_element_25, config.hud_element_26, config.hud_element_27, config.hud_element_28,
-        config.hud_element_29, config.hud_element_30, config.hud_element_31, config.hud_element_32,
-        config.hud_element_33, config.hud_element_34, config.hud_element_35, config.hud_element_36,
-        config.hud_element_37, config.hud_element_38, config.hud_element_39, config.hud_element_40,
-        config.hud_element_41, config.hud_element_42, config.hud_element_43, config.hud_element_44,
-        config.hud_element_45, config.hud_element_46, config.hud_element_47, config.hud_element_48,
-        config.hud_element_49, config.hud_element_50, config.hud_element_51, config.hud_element_52,
-        config.hud_element_53, config.hud_element_54, config.hud_element_55, config.hud_element_56,
-        config.hud_element_57, config.hud_element_58, config.hud_element_59, config.hud_element_60,
-        config.hud_element_61, config.hud_element_62, config.hud_element_63, config.hud_element_64,
-    };
-}
-
 // Prints one line per HudParseError to the log (main.cpp's usual [config]-style note) -- a broken
 // hud_element_N line never blanks the HUD (the caller keeps the last good HudLayout), it just
 // stays reported here.
@@ -192,26 +171,6 @@ void copyHudDomainFields(unbound::GameConfig const& src, unbound::GameConfig* ds
             dst->*string_field->member = src.*string_field->member;
         }
     }
-}
-
-// This frame's HudKeyLevels (render/view_state.hpp) off the sampled ActionLevels, for the
-// `keymap` HUD element -- render:api may not depend on `input`, so this is the one place the two
-// vocabularies cross.
-[[nodiscard]] unbound::HudKeyLevels hudKeyLevelsFromActionLevels(
-    unbound::ActionLevels const& levels) {
-    auto const at = [&](unbound::InputAction action) {
-        return levels[static_cast<std::size_t>(action)];
-    };
-    unbound::HudKeyLevels keys;
-    keys.move_left = at(unbound::InputAction::k_move_left);
-    keys.move_right = at(unbound::InputAction::k_move_right);
-    keys.move_forward = at(unbound::InputAction::k_move_forward);
-    keys.move_back = at(unbound::InputAction::k_move_back);
-    keys.jump = at(unbound::InputAction::k_jump);
-    keys.ski = at(unbound::InputAction::k_ski);
-    keys.jet = at(unbound::InputAction::k_jet);
-    keys.attach = at(unbound::InputAction::k_attach);
-    return keys;
 }
 
 }  // namespace
@@ -2543,23 +2502,22 @@ int main(int argc, char** argv) {
             spectating ? unbound::ui::followedAgent(bots, spectate) : nullptr;
 
         // --- HUD snapshot for the backend's overlays ---
-        unbound::HudState hud_state;
-        // A bodiless spectator never shows the ego's stale bars: it shows the
-        // followed agent's own state, or nothing at all while free-flying.
-        hud_state.has_player_state = !spectating || followed != nullptr;
-        hud_state.snapshot = followed != nullptr ? *followed : snapshot;
-        hud_state.app_mode = app_mode;
-        hud_state.pending_suit_type = pending_loadout.suit;
-        hud_state.fps = fps;
-        hud_state.max_fps = config.max_render_fps;
-        hud_state.timing = timing;
-        hud_state.projectile_count = static_cast<int>(projectiles.size());
-        hud_state.ping = ping_buffer.read();
-        hud_state.layout = &hud_layout;
-        hud_state.keys = hudKeyLevelsFromActionLevels(levels);
-        hud_state.weapon_keys = weapon_key_labels;
-        hud_state.key_labels = key_labels;
-        hud_state.hide_melee_slot = tutorial_active && tutorial_view.hide_melee;
+        unbound::app::HudStateInput hud_input;
+        hud_input.snapshot = snapshot;
+        hud_input.spectating = spectating;
+        hud_input.followed = followed;
+        hud_input.app_mode = app_mode;
+        hud_input.pending_suit_type = pending_loadout.suit;
+        hud_input.fps = fps;
+        hud_input.max_fps = config.max_render_fps;
+        hud_input.timing = timing;
+        hud_input.projectile_count = static_cast<int>(projectiles.size());
+        hud_input.ping = ping_buffer.read();
+        hud_input.layout = &hud_layout;
+        hud_input.keys = hudKeyLevelsFromActionLevels(levels);
+        hud_input.weapon_keys = weapon_key_labels;
+        hud_input.key_labels = key_labels;
+        hud_input.hide_melee_slot = tutorial_active && tutorial_view.hide_melee;
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
@@ -2577,8 +2535,9 @@ int main(int argc, char** argv) {
             unbound::OverviewSource{overview_agents, projectiles, explosions,
                                     unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
             map);
-        hud_state.overview = &overview_frame;
-        hud_state.overview_terrain = &overview_terrain;
+        hud_input.overview = &overview_frame;
+        hud_input.overview_terrain = &overview_terrain;
+        unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
         // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via
