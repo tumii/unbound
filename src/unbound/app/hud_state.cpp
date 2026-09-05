@@ -1,0 +1,75 @@
+#include "src/unbound/app/hud_state.hpp"
+
+namespace unbound::app {
+
+std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config) {
+    return {
+        config.hud_element_1,  config.hud_element_2,  config.hud_element_3,  config.hud_element_4,
+        config.hud_element_5,  config.hud_element_6,  config.hud_element_7,  config.hud_element_8,
+        config.hud_element_9,  config.hud_element_10, config.hud_element_11, config.hud_element_12,
+        config.hud_element_13, config.hud_element_14, config.hud_element_15, config.hud_element_16,
+        config.hud_element_17, config.hud_element_18, config.hud_element_19, config.hud_element_20,
+        config.hud_element_21, config.hud_element_22, config.hud_element_23, config.hud_element_24,
+        config.hud_element_25, config.hud_element_26, config.hud_element_27, config.hud_element_28,
+        config.hud_element_29, config.hud_element_30, config.hud_element_31, config.hud_element_32,
+        config.hud_element_33, config.hud_element_34, config.hud_element_35, config.hud_element_36,
+        config.hud_element_37, config.hud_element_38, config.hud_element_39, config.hud_element_40,
+        config.hud_element_41, config.hud_element_42, config.hud_element_43, config.hud_element_44,
+        config.hud_element_45, config.hud_element_46, config.hud_element_47, config.hud_element_48,
+        config.hud_element_49, config.hud_element_50, config.hud_element_51, config.hud_element_52,
+        config.hud_element_53, config.hud_element_54, config.hud_element_55, config.hud_element_56,
+        config.hud_element_57, config.hud_element_58, config.hud_element_59, config.hud_element_60,
+        config.hud_element_61, config.hud_element_62, config.hud_element_63, config.hud_element_64,
+    };
+}
+
+HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
+    auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
+    HudKeyLevels keys;
+    keys.move_left = at(InputAction::k_move_left);
+    keys.move_right = at(InputAction::k_move_right);
+    keys.move_forward = at(InputAction::k_move_forward);
+    keys.move_back = at(InputAction::k_move_back);
+    keys.jump = at(InputAction::k_jump);
+    keys.ski = at(InputAction::k_ski);
+    keys.jet = at(InputAction::k_jet);
+    keys.attach = at(InputAction::k_attach);
+    return keys;
+}
+
+HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
+    HudKeyLevels keys;
+    keys.move_left = input.move_left;
+    keys.move_right = input.move_right;
+    keys.move_forward = input.move_forward;
+    keys.move_back = input.move_back;
+    keys.jump = input.jump_pressed;
+    keys.ski = input.ski_held;
+    keys.jet = input.jet_held;
+    keys.attach = input.attach_held;
+    return keys;
+}
+
+HudState buildHudState(HudStateInput const& input) {
+    HudState hud_state;
+    hud_state.has_player_state = !input.spectating || input.followed != nullptr;
+    hud_state.snapshot = input.followed != nullptr ? *input.followed : input.snapshot;
+    hud_state.app_mode = input.app_mode;
+    hud_state.pending_suit_type = input.pending_suit_type;
+    hud_state.fps = input.fps;
+    hud_state.max_fps = input.max_fps;
+    hud_state.timing = input.timing;
+    hud_state.projectile_count = input.projectile_count;
+    hud_state.ping = input.ping;
+    hud_state.layout = input.layout;
+    hud_state.keys = input.keys;
+    hud_state.weapon_keys = input.weapon_keys;
+    hud_state.key_labels = input.key_labels;
+    hud_state.hide_melee_slot = input.hide_melee_slot;
+    hud_state.show_debug_panel = input.show_debug_panel;
+    hud_state.overview = input.overview;
+    hud_state.overview_terrain = input.overview_terrain;
+    return hud_state;
+}
+
+}  // namespace unbound::app

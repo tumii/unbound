@@ -23,6 +23,15 @@ namespace unbound::tools {
 ///   own mouselook cameras, driven by the scripted `look` actions instead.
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
 
+/// \brief Which of the game's screens `--menu` puts on top of the scene.
+/// \detail `k_config`: the settings menu (app/config_menu) over a dim backdrop; `k_loadout`: the
+///   loadout screen (app/loadout_screen) over a dim backdrop; `k_map_select`: the game's join
+///   screen -- bird's-eye camera (`AppMode::k_birds_eye_select_spawn`), spawn zones, the funnel
+///   "Loadout" panel at its first stage (no team picked), the join prompt and the disabled spawn
+///   confirm button; `k_connecting`: `AppMode::k_connecting` with the "Connecting to ..." box.
+///   Menus receive no input: nothing is hovered or clicked.
+enum class SceneMenu { k_none, k_config, k_loadout, k_map_select, k_connecting };
+
 /// \brief Where the scripted agent starts, vertically.
 /// \detail `k_ground` places it standing on the surface under the origin (`classifyVolumeContact`,
 ///   falling back to `world::spawnSurfaceHeight` only for the vanishingly-unlikely
@@ -95,6 +104,14 @@ struct SceneScript {
     /// `--debug-panel`: shows the ImGui "Player Debug" window (off by default -- a scripted
     /// screenshot has no interactive dev watching it).
     bool debug_panel = false;
+    /// `--hud default|<file>`: empty = no HUD layout (only fps/ping-free bare frame, as before);
+    /// "default" = the compiled-in default layout (`GameConfig{}`'s hud lines); otherwise a path
+    /// to a `hud` domain config file (the `default.hud.cfg` format), stored as-is, read by
+    /// scene_viewer.cpp, never here.
+    std::string hud_source;
+    /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
+    /// scene this run. See `SceneMenu`.
+    SceneMenu menu = SceneMenu::k_none;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.

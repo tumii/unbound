@@ -7,30 +7,44 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_scene.hpp"
+#include "src/unbound/app/hud_state.hpp"
+#include "src/unbound/app/hud_weapon_keys.hpp"
 #include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/funnel_dialog_layout.hpp"
+#include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
@@ -43,6 +57,7 @@ namespace {
 
 using unbound::tools::SceneAction;
 using unbound::tools::SceneCamera;
+using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
 
@@ -51,6 +66,11 @@ constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // (from the ego's own capsule center) matters to the sim, so any point this
 // far out on the scripted look ray is equivalent to any other.
 constexpr double k_aim_distance_mm = 10'000.0;
+// The HUD's fps/ping readout has no measured frame time or network round
+// trip in a scripted run -- these are an engineering choice (readable,
+// non-alarm numbers) rather than a real sample. PLAN-scene-viewer-hud-menus.
+constexpr double k_scripted_fps = 120.0;
+constexpr double k_scripted_ping_ms = 25.0;
 
 // The map to render: the flat test-fixture plane (a single solid floor at
 // z = 0, no slab or shaft, so ground shots and the default spawn point never
@@ -73,24 +93,64 @@ constexpr double k_aim_distance_mm = 10'000.0;
     return unbound::loadMap(path);
 }
 
-// The loadout to spawn with: `defaultLoadout(script.suit)` for `--loadout
-// default` (0), or the matching SAVED config loadout (its own suit field,
-// `--suit` is then advisory only) for `--loadout 1..9`. The numeric path
-// reads `configs/` (or `UNBOUND_CONFIG_DIR`) exactly as the game does,
-// including its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a
-// scratch directory to avoid touching a real one.
-[[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script) {
-    if (script.loadout_index == 0) return unbound::defaultLoadout(script.suit);
-    unbound::app::installLoadoutChoices();
-    std::string config_dir;
+// The config directory both the numeric `--loadout` load and every menu's own file listing
+// (config_menu's load/save-as combos, loadout_screen's saved file) read: `UNBOUND_CONFIG_DIR`
+// when set and non-empty, else the game's own runtime `configs/` -- the same rule
+// `resolveLoadout` used inline before this plan hoisted it so both uses share one directory.
+[[nodiscard]] std::string resolveConfigDir() {
     if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
         env_dir != nullptr && env_dir[0] != '\0') {
-        config_dir = env_dir;
-    } else {
-        config_dir = unbound::platform::resolveRuntimePath("configs");
+        return env_dir;
     }
-    unbound::GameConfig const config = unbound::loadGameConfigFromDomains(config_dir);
+    return unbound::platform::resolveRuntimePath("configs");
+}
+
+// The loadout to spawn with: `defaultLoadout(script.suit)` for `--loadout
+// default` (0), or the matching SAVED loadout off `config` (its own suit field,
+// `--suit` is then advisory only) for `--loadout 1..9`. `config` is the one
+// GameConfig `main` resolves (see its own comment): `loadGameConfigFromDomains`
+// off `resolveConfigDir()` exactly when `--loadout 1..9` is given, including
+// its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a scratch
+// directory to avoid touching a real one.
+[[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script,
+                                              unbound::GameConfig const& config) {
+    if (script.loadout_index == 0) return unbound::defaultLoadout(script.suit);
     return unbound::app::loadoutFromConfig(config, script.loadout_index);
+}
+
+// The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
+// before this option existed).
+struct HudLayoutResolution {
+    unbound::render::HudLayout layout;
+    bool present = false;
+};
+
+// Resolves `script.hud_source` into a `HudLayoutResolution`, or an error string naming an
+// unreadable file's path (checked before SDL init, so a typo'd `--hud` path never opens a
+// window). `"default"` parses `GameConfig{}`'s own hud lines; a path is read as a `hud` domain
+// config file and parsed the same way the game's live hud file is (`unbound::ConfigSection::
+// k_hud`); an individual line's parse errors are NOT fatal here (the caller prints them and
+// keeps the rest of the layout, exactly as the game does).
+[[nodiscard]] std::variant<HudLayoutResolution, std::string> resolveHudLayout(
+    SceneScript const& script) {
+    HudLayoutResolution resolution;
+    if (script.hud_source.empty()) return resolution;
+    unbound::GameConfig hud_config;
+    if (script.hud_source == "default") {
+        hud_config = unbound::GameConfig{};
+    } else {
+        std::ifstream file(script.hud_source);
+        if (!file) return "cannot read hud file '" + script.hud_source + "'";
+        std::ostringstream text;
+        text << file.rdbuf();
+        unbound::DomainParseResult const result = unbound::parseGameConfigDomain(
+            unbound::ConfigSection::k_hud, text.str(), unbound::GameConfig{});
+        hud_config = result.config;
+    }
+    resolution.present = true;
+    resolution.layout =
+        unbound::render::parseHudLayout(unbound::app::hudLinesFromConfig(hud_config));
+    return resolution;
 }
 
 // `--spawn`'s own height override, applied on top of `makeSpawnState`'s result (never touching
@@ -210,6 +270,24 @@ struct CameraPlan {
     return CameraPlan{};
 }
 
+// How `--menu` maps onto `AppMode`: `k_map_select` is the game's own bird's-eye join screen
+// (drives the 3D backend's static map-select camera, render/view_cameras.hpp), `k_connecting`
+// mirrors the game's own connecting screen, and every other menu (or none) leaves the ordinary
+// playing camera and gameplay HUD gates untouched.
+[[nodiscard]] unbound::AppMode appModeForMenu(SceneMenu menu) {
+    switch (menu) {
+        case SceneMenu::k_map_select:
+            return unbound::AppMode::k_birds_eye_select_spawn;
+        case SceneMenu::k_connecting:
+            return unbound::AppMode::k_connecting;
+        case SceneMenu::k_none:
+        case SceneMenu::k_config:
+        case SceneMenu::k_loadout:
+            return unbound::AppMode::k_playing;
+    }
+    return unbound::AppMode::k_playing;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -232,7 +310,23 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    unbound::Loadout const loadout = resolveLoadout(script);
+    std::string const config_dir = resolveConfigDir();
+    unbound::app::installLoadoutChoices();
+    unbound::GameConfig config = script.loadout_index != 0
+                                     ? unbound::loadGameConfigFromDomains(config_dir)
+                                     : unbound::GameConfig{};
+
+    std::variant<HudLayoutResolution, std::string> hud_resolved = resolveHudLayout(script);
+    if (std::holds_alternative<std::string>(hud_resolved)) {
+        std::fprintf(stderr, "scene_viewer: %s\n", std::get<std::string>(hud_resolved).c_str());
+        return 2;
+    }
+    HudLayoutResolution const hud = std::get<HudLayoutResolution>(hud_resolved);
+    for (unbound::render::HudParseError const& error : hud.layout.errors) {
+        std::printf("[hud] line %zu: %s\n", error.line_index + 1, error.message.c_str());
+    }
+
+    unbound::Loadout const loadout = resolveLoadout(script, config);
     unbound::PlayerState const initial_state =
         placeSpawnHeight(map, script, unbound::makeSpawnState(map, 0.0, 0.0, loadout));
 
@@ -240,6 +334,21 @@ int main(int argc, char** argv) {
     world.tick = unbound::tickFromNanos(0);
     world.constraint = unbound::freeHeading();
     world.agents.push_back(initial_state);
+
+    unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
+        map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+    unbound::HudWeaponKeyLabels const weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
+    unbound::HudKeyLabels const key_labels = unbound::app::hudKeyLabels(config);
+
+    unbound::app::ConfigMenuState config_menu;
+    if (script.menu == SceneMenu::k_config) {
+        unbound::app::openConfigMenu(&config_menu, config_dir);
+    }
+    unbound::app::LoadoutScreen loadout_screen;
+    if (script.menu == SceneMenu::k_loadout) {
+        unbound::app::openLoadoutScreen(&loadout_screen, config);
+    }
+    unbound::ui::JoinFunnel const join_funnel{};
 
     std::int64_t last_ms = script.shots_ms.empty() ? 0 : script.shots_ms.back();
     for (SceneAction const& action : script.actions) {
@@ -309,12 +418,13 @@ int main(int argc, char** argv) {
         double const look_pitch = camera_plan.scripted_look
                                       ? unbound::pitchFromQuantum(in.view_pitch)
                                       : camera_plan.fixed_pitch;
+        unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
         unbound::app::FrameSceneInput scene_input;
         scene_input.now_ns = tick * unbound::k_physics_tick_ns;
         scene_input.snapshot_ns = scene_input.now_ns;
         scene_input.slice = world.slice;
-        scene_input.app_mode = unbound::AppMode::k_playing;
+        scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
@@ -332,16 +442,81 @@ int main(int argc, char** argv) {
         scene_input.explosions = world.explosions;
         scene_input.agent_frac = 1.0;
 
-        unbound::FrameScene const scene = unbound::app::buildFrameScene(scene_input);
+        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        if (script.menu == SceneMenu::k_map_select) {
+            scene.show_spawn_zones = !map.spawn_zones.empty();
+            scene.spawn_zone_team = 0;
+        }
 
-        unbound::HudState hud;
-        hud.has_player_state = false;
-        hud.app_mode = unbound::AppMode::k_playing;
-        hud.show_debug_panel = script.debug_panel;
+        unbound::OverviewFrame overview_frame;
+        unbound::app::HudStateInput hud_input;
+        hud_input.snapshot = world.agents.empty() ? unbound::PlayerState{} : world.agents.front();
+        hud_input.spectating = false;
+        hud_input.followed = nullptr;
+        hud_input.app_mode = app_mode;
+        hud_input.pending_suit_type = script.suit;
+        hud_input.fps = k_scripted_fps;
+        hud_input.max_fps = config.max_render_fps;
+        hud_input.projectile_count = static_cast<int>(world.projectiles.size());
+        hud_input.ping = unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms};
+        hud_input.keys = unbound::app::hudKeyLevelsFromInput(in);
+        hud_input.weapon_keys = weapon_key_labels;
+        hud_input.key_labels = key_labels;
+        hud_input.hide_melee_slot = false;
+        hud_input.show_debug_panel = script.debug_panel;
+        if (hud.present) {
+            if (!world.agents.empty()) {
+                overview_frame =
+                    unbound::buildOverviewFrame(world, map, world.agents.front().agent_id);
+            }
+            hud_input.layout = &hud.layout;
+            hud_input.overview = &overview_frame;
+        }
+        hud_input.overview_terrain = &overview_terrain;
+        unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         if (want_screenshot) renderer->requestScreenshot();
         renderer->beginFrame();
-        renderer->drawFrame(scene, hud);
+        switch (script.menu) {
+            case SceneMenu::k_connecting:
+                unbound::app::drawConnectingBox("scene_viewer", 0, script.width, script.height);
+                break;
+            case SceneMenu::k_config: {
+                unbound::app::drawModalDim();
+                bool open_hud_browser = false;
+                unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors,
+                                             &open_hud_browser);
+                break;
+            }
+            case SceneMenu::k_loadout: {
+                unbound::app::drawModalDim();
+                unbound::app::drawLoadoutScreen(&loadout_screen, &config, config_dir,
+                                                [](int, unbound::Loadout const&) {});
+                break;
+            }
+            case SceneMenu::k_map_select: {
+                unbound::app::FunnelPanelActions const no_op_actions;
+                float const panel_h = unbound::app::drawFunnelPanel(
+                    join_funnel, config, unbound::defaultLoadout(script.suit), script.width,
+                    no_op_actions);
+                float const anchor_y = unbound::ui::joinPromptAnchorY(
+                    /*loadout_panel_shown=*/true, panel_h,
+                    unbound::render::k_loadout_panel_margin_px,
+                    unbound::render::k_loadout_panel_margin_px);
+                unbound::render::drawJoinPrompt(
+                    unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel), false,
+                                                    /*pick_refused=*/false),
+                    script.width, anchor_y);
+                unbound::app::drawSpawnConfirmButton(std::nullopt,
+                                                     unbound::ui::canRequestSpawn(join_funnel),
+                                                     /*map_edit_mode=*/false, script.width,
+                                                     script.height, [](unbound::Slice const&) {});
+                break;
+            }
+            case SceneMenu::k_none:
+                break;
+        }
+        renderer->drawFrame(scene, hud_state);
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
             std::string const path =
@@ -360,7 +535,9 @@ int main(int argc, char** argv) {
     // rendered (every single-shot script) would otherwise create it and hide it in the same frame.
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
-    if (script.debug_panel) render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false);
+    if (script.debug_panel || script.menu != SceneMenu::k_none) {
+        render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false);
+    }
 
     // Tick 0 is a tick like any other: its own scripted edges (`fire@0`,
     // `jump@0`, ...) are stepped into the sim before the tick-0 screenshot,
