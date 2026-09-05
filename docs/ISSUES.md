@@ -52,6 +52,13 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
+- **Deployables leftovers** (reviewer 2026-09-05, `78f14a6`): (a) `deployable_step.hpp`
+  sits in `physics:types`' hdrs though the plan said `:sim` (impl is in
+  `:sim`; harmless); (b) the 3D renderer draws deployables after agents, the
+  plan said between structures and agents (depth-tested, benign); (c)
+  `addDeployable` guards `shield_max < 0` only indirectly; (d)
+  `applyDeployableDamage` lacks `[[nodiscard]]`. No placement path exists
+  yet — the tutorial map is the first producer.
 - **Agent shield regen has the same latent bug the deployable fix removed**
   (reviewer 2026-09-05): `physics_world.cpp` ~1222 pins `time_since_damage`
   to `k_shield_regen_delay` for a never-damaged agent, so

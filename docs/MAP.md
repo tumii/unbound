@@ -75,6 +75,9 @@ stb/json deps never enter the game graph. Tests include the baked integration
 fixtures `testbed_map_test`, `cave_map_test`.
 
 ### physics
+`deployable.hpp` (`:types`, `DeployableState` data leaf + `deployableSolid`),
+`deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`,
+`stepDeployableShield`; implementation in `:sim`);
 `overview.hpp` (`:overview`, pure: `buildOverviewFrame` — agents/shots/blasts
 for the minimap and the browser watch view);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
