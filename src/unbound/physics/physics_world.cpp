@@ -482,7 +482,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double const ground0_height_mm =
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
-    bool const jetting = input.jet_held && prev.energy > 0 && !prev.jet_tank_empty;
+    // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
+    // burn already running (prev.jetting) only needs a nonempty pool to continue, but a FRESH
+    // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
+    // suit's own energyDrainPerSecond(), never a shared literal, so the spin-up feels the same
+    // length across armors.
+    double const jet_initiate_threshold =
+        suit.energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0);
+    bool const jetting = input.jet_held && (prev.jetting ? prev.energy > 0
+                                                         : static_cast<double>(prev.energy) >=
+                                                               jet_initiate_threshold);
     // Grounded is "at the top of the bearing interval", within the tolerance the
     // classification itself rests on.
     bool grounded = contact0.ground.has_value() &&
@@ -1178,7 +1187,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         // Milli-energy remainder, same reasoning as edge_hold_drain_millis: a naive
         // static_cast<int32_t>(energyDrainPerSecond() * dt_seconds) truncates toward zero every
         // tick, so whenever that product is not exactly whole the pool can stall short of exactly
-        // 0 -- and jet_tank_empty (below) needs a real, reachable zero to latch on.
+        // 0 -- and the initiate/continue split above needs a real, reachable zero to end a burn on.
         new_jet_drain_millis += static_cast<std::int32_t>(
             std::llround(suit.energyDrainPerSecond() * dt_seconds * 1000.0));
         std::int32_t const flat_drained = new_jet_drain_millis / 1000;
@@ -1219,16 +1228,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
         new_energy -= drained;
     }
     new_energy = std::clamp(new_energy, 0, suit.energyMax());
-    // Jet hysteresis latch (state.hpp's jet_tank_empty): once the pool actually reaches 0 this
-    // sets, and it takes a full recharge back to energyMax() -- not just any regen tick above 0
-    // -- to clear, so a held jet over an empty tank produces no thrust for the whole recharge,
-    // not a re-engage-on-the-next-tick flicker.
-    bool new_jet_tank_empty = prev.jet_tank_empty;
-    if (new_energy <= 0) {
-        new_jet_tank_empty = true;
-    } else if (new_energy >= suit.energyMax()) {
-        new_jet_tank_empty = false;
-    }
 
     // Shield regen: gated by a hard no-damage window, then an exponential
     // hp/s rate -- see shieldRegenRateHpPerSecond's comment. Clamp in
@@ -1393,7 +1392,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.attach_normal = attach_normal_out;
     out.edge_hold_drain_millis = new_edge_hold_millis;
     out.jet_drain_millis = new_jet_drain_millis;
-    out.jet_tank_empty = new_jet_tank_empty;
     out.jetting = jetting;
     out.skiing = effective_skiing;
     out.dash_flash_ticks =
