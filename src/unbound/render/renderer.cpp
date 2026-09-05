@@ -582,7 +582,8 @@ void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<doub
                                 outline_color.a);
     SDL_FPoint const centroid{(p[0].x + p[1].x + p[2].x + p[3].x) * 0.25f,
                               (p[0].y + p[1].y + p[2].y + p[3].y) * 0.25f};
-    int const steps = std::max(1, static_cast<int>(std::lround(outline_thickness_px * 2.0f)));
+    int const steps =
+        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
     for (int step = 0; step < steps; ++step) {
         float const grow = static_cast<float>(step) * 0.5f;
         SDL_FPoint loop[5];
