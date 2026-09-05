@@ -4,10 +4,17 @@
 
 namespace unbound::render {
 
+bool shieldRegenerating(std::int32_t shield, std::int32_t shield_max,
+                        std::optional<unbound::TickPoint> last_damage, unbound::TickPoint now) {
+    if (shield_max <= 0) return false;
+    bool const gate_open =
+        !last_damage.has_value() || (now - *last_damage) >= unbound::k_shield_regen_delay;
+    return gate_open && shield < shield_max;
+}
+
 bool shieldRegenerating(unbound::PlayerState const& state) {
-    bool const gate_open = !state.last_damage.has_value() ||
-                           (state.timestamp - *state.last_damage) >= unbound::k_shield_regen_delay;
-    return gate_open && state.shield < unbound::k_shield_max_hitpoints;
+    return shieldRegenerating(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
+                              state.timestamp);
 }
 
 }  // namespace unbound::render
