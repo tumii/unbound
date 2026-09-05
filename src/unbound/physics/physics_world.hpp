@@ -30,12 +30,17 @@ namespace unbound {
 ///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
 ///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
 ///   (free heading) instead drives movement from the input's quantized view_yaw and skips the
-///   slice projection -- see step()'s body. Jetting ("jetting" = `input.jet_held && energy > 0
-///   && !prev.jet_tank_empty`) is a hard on/off gate, not a proportional one: every jetting branch
-///   gets full thrust or none. `jet_tank_empty` (state.hpp) is what keeps that boolean gate from
-///   flapping once the pool actually reaches 0 -- see its own doc for why a naive `energy > 0`
-///   alone lets a held jet re-engage at full thrust the instant one tick of regen ticks the pool
-///   back above 0, and why the fix requires a full recharge rather than a small band.
+///   slice projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional
+///   one: every jetting branch gets full thrust or none. The gate itself is an INITIATE/CONTINUE
+///   split, not a bare `energy > 0`: a burn already running (`prev.jetting`, state.hpp) only
+///   needs `energy > 0` to continue, down to exactly 0; a fresh press (`!prev.jetting`) instead
+///   needs at least `suit.energyDrainPerSecond() * (k_jet_initiate_ms / 1000)` banked -- enough
+///   for `k_jet_initiate_ms` (constants.hpp) of full-rate drain at THIS suit's own rate, so the
+///   spin-up feels the same length across armors. Without the split, a held jet at an empty pool
+///   would re-fire at full thrust the instant one regen tick nudged the pool back above 0,
+///   delivering full thrust at a partial duty cycle indefinitely instead of the intended one
+///   tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this replaces
+///   describes the original bug in full).
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
