@@ -29,4 +29,34 @@ HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config) {
     return labels;
 }
 
+HudKeyLabels hudKeyLabels(GameConfig const& config) {
+    HudKeyLabels labels;
+    labels.move_left = keyLabel(config.bind_move_left);
+    labels.move_right = keyLabel(config.bind_move_right);
+    labels.move_forward = keyLabel(config.bind_move_forward);
+    labels.move_back = keyLabel(config.bind_move_back);
+    labels.jump = keyLabelWithFallback(config.bind_up_jump, config.bind_jump);
+    labels.ski = keyLabelWithFallback(config.bind_ski_down, config.bind_ski);
+    labels.jet = keyLabel(config.bind_jet);
+    labels.attach = keyLabel(config.bind_attach);
+    labels.fire = keyLabel(config.bind_fire);
+    return labels;
+}
+
+ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
+    ui::TutorialKeyNames names;
+    names.left = keyLabel(config.bind_move_left);
+    names.right = keyLabel(config.bind_move_right);
+    names.up = keyLabelWithFallback(config.bind_up_jump, config.bind_jump);
+    names.down = keyLabelWithFallback(config.bind_ski_down, config.bind_ski);
+    names.jet = keyLabel(config.bind_jet);
+    names.fire = keyLabel(config.bind_fire);
+    names.slot2 = keyLabel(config.bind_weapon_slot_2);
+    names.slot3 = keyLabel(config.bind_weapon_slot_3);
+    names.respawn = keyLabel(config.bind_respawn);
+    names.side_view = keyLabel(config.bind_toggle_slice_view);
+    names.toggle_view = keyLabel(config.bind_toggle_view);
+    return names;
+}
+
 }  // namespace unbound::app
