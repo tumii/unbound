@@ -145,7 +145,10 @@ cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":join_flow"],
+    deps = [
+        ":join_flow",
+        "//src/unbound/world",
+    ],
 )
 
 cc_test(
@@ -153,6 +156,7 @@ cc_test(
     srcs = ["join_prompt_test.cc"],
     deps = [
         ":join_prompt",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
