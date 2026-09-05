@@ -28,9 +28,12 @@ struct BossScript {
     std::int32_t wait_ticks = 0;
 };
 
-inline constexpr std::int32_t k_boss_launch_ticks = 300;     // 3 s of jet: a heavy climbs ~6 m
-inline constexpr std::int32_t k_boss_settle_ticks = 20;      // after landing, before the first shot
-inline constexpr std::int32_t k_boss_volley_gap_ticks = 30;  // added to each weapon's own cooldown
+/// \brief Ticks the launch stage jets for. 3 s of jet: a heavy climbs ~6 m.
+inline constexpr std::int32_t k_boss_launch_ticks = 300;
+/// \brief Ticks after landing before the first shot.
+inline constexpr std::int32_t k_boss_settle_ticks = 20;
+/// \brief Ticks added to each weapon's own cooldown between volley shots.
+inline constexpr std::int32_t k_boss_volley_gap_ticks = 30;
 /// \brief InventorySlot indices fired in order: large (mortar), medium (disc M), small (grenade
 ///   S), sidearm (shotgun) -- the draft's "mortar, medium disc, light grenade, shotgun repeat".
 inline constexpr std::array<std::uint8_t, 4> k_boss_volley_slots = {4, 3, 2, 1};
