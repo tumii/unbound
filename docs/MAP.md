@@ -56,7 +56,8 @@ Dependency-free value types and helpers. `types.hpp` (Vec2/3 doubles),
 
 ### world
 `team_palette.hpp` (`:team_palette`, the team hue table — one source for
-capsules, zones, minimap, browser); `overview_terrain.hpp`
+capsules, zones, minimap, browser); `projectile_palette.hpp` (`:projectile_palette`, the
+projectile hue table — `render/visuals.hpp` and the browser JS derive from it); `overview_terrain.hpp`
 (`:overview_terrain`, the map's grey height-shade grid for minimap and spawn
 screen);
 The map and everything derived from it, physics-free. `map_data.hpp`

@@ -584,11 +584,7 @@ follow-ups below remain.
   blade draw, (b) unused `k_projectile_spawn_clearance_mm`, (c) `serve` arm
   colour comment/hex — **CLOSED 2026-09-04 (`d5d9907`)**: the blade is drawn only
   by `weaponBoxPoses` (`addMeleeSwing`/`drawMeleeSwing` draw the trail only),
-  the constant is gone, the JS hex is `#FF8C1A`. Still open: (d)
-  `net_session_test` depends on `render:melee_trail` (first `net/` test
-  reaching into `render/`; harmless, the graph check ignores test edges);
-  (e) `weapon_pose_test.cc` reaches into `detail::aimBasis`;
-  `visuals_test.cc` pins melee's RGB (documented as white).
+  the constant is gone, the JS hex is `#FF8C1A`. (d), (e) CLOSED `cc7d326`: the pose/trail round-trip lives in `render/weapon_presentation_snapshot_test.cc` via `sync/serialization`; `weapon_pose_test` uses the public `weaponPose`; melee-white is a documented contract.
 - **A Heavy's held weapon floats ~1 m in front of its body in third person**
   (orchestrator, viewer, 2026-09-04; developer to judge). By design: the hand
   mount is `k_hand_muzzle_forward_mm` (800 mm) × `suitOffsetScale` (7/3 for a
@@ -666,9 +662,7 @@ follow-ups below remain.
   source back into the converter (the coder reconstructed the 256² input by
   hand); a `--from-png16` route would make regeneration reproducible.
   (c) No CLI-level test for `--upsample`.
-  Leftovers: `terrain_mesh_test.cc`'s `expectedSurfaceOnlyChunks` hardcodes
-  the 45° diagonal (fixture happens to fit); `overview_terrain_test.cc` says
-  "bilinear".
+  Leftovers closed `cc7d326` (fixture via `terrainSquareSplit45`; test comment reworded).
   **Research (orchestrator, 2026-09-04, Torque3D source — the same terrain
   code lineage as T2's TGE):** `TerrainBlock::getHeight(pos)` finds the
   square, takes the fractional `(xp, yp)` inside it and interpolates on one
@@ -717,9 +711,7 @@ follow-ups below remain.
   `position_pitch_rad`), `--spawn ground|air` (default ground, resting height
   via `classifyVolumeContact`), `--camera top` really overhead, debug panel
   off unless `--debug-panel`. Verified on the developer's display.
-  **Leftovers**: (m) `--debug-panel` draws nothing — the code path is
-  unbroken (reviewer traced it to `ImGui::Render` in the same pass), so it
-  is a hidden-window/first-frame ImGui effect to debug empirically; (n) the
+  **Leftovers**: (m) `--debug-panel` — CLOSED `cc7d326`: ImGui hides a just-created window for its first frame; the viewer spends one throwaway frame when the flag is set (confirmed on the display); (n) the
   default map is `flatSlabWithShaft` — a 3 m shaft at the origin, so the
   agent stands on the shaft floor and the slab reads as a ceiling in every
   ground shot; give the viewer a plain-slab default or spawn beside the
@@ -762,18 +754,8 @@ follow-ups below remain.
 - **T:A maps are not smooth** — CLOSED 2026-09-04 (`aefdef9`): the `.r16` route had no `--upsample`; the five `_ta` sources are regenerated at ×2 (2 m cells). The raw data is smooth (run lengths 10–18 samples), so no extra smoothing; the giant flat facet is real source data — Katabatic's north edge is 82 % one value (a plateau/skirt inside the spawn strips), Drydock has flat edge bands. Merged on the coder's viewer-checked regeneration without a separate review (data + one test expectation). PLAYTEST §AO 217 note.
 - **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
 - **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
-- **Minimap heading arrow is wrong** (developer 2026-09-04: "the arrow does
-  not show where ego looks"). `OverviewAgent::heading` is the velocity
-  direction (no yaw rides the wire), so a standing player's tick never turns
-  with the view; the world→minimap mapping may also be mirrored/rotated
-  against the terrain. Coder live 2026-09-04: view yaw for the ego via
-  `HudState`, velocity proxy for remotes, mapping pinned by a pure test.
-- **Classic-maps-t1-ta leftovers** (reviewer 2026-09-04, `f891fed`): the converter's
-  module docstring still lists only the `--mis/--ter` and `--heightmap-png`
-  routes (C/D undocumented at the top); no test for a 257² heightmap whose
-  last *column* fails the wrap check; the plan's 2 m flag self-check does
-  not hold for real T2 missions (flags on bunker roofs) — per-map tolerances
-  are the recorded rule.
+- **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
+- **Classic-maps-t1-ta leftovers** — CLOSED 2026-09-05 (`cc7d326`): module docstring lists all four routes; last-column wrap-check test added; the per-map flag tolerances are the recorded rule.
 - **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
   `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
@@ -1039,19 +1021,7 @@ follow-ups below remain.
   spawn-screen overview — zones + markers layers on the shared
   `OverviewTerrain`, replacing `drawBirdsEyeView`/2D `drawSpawnMarkers`, and
   respawn-location setting from it.
-- **Minimap leftovers** (reviewer 2026-09-04, `5ff0f5b`): (a) `overviewViewContains`
-  (`render/minimap_layout.hpp`) is declared and tested but never called —
-  the ImGui clip rect does the culling; delete or use it. (b) the browser
-  watch view's `overviewProjectileRgb` duplicates `colorForProjectileKind`'s
-  five rows as JS literals (`serve` cannot depend on `render`); an SDL-free
-  projectile palette leaf in `world/` (like `team_palette`) would give both a
-  single source — GUIDELINES "values shown in tools read from the game's
-  tables". (c) terrain cells are all submitted and left to the clip rect
-  instead of skipped by index range in range mode (2304 quads at 48²).
-  (d) JS: ticking "watch" with an empty address leaves one dangling 500 ms
-  interval tick (self-healing). (e) `renderer.cpp` ~903 carries an inherited
-  inline comment. (f) browser shot dots are white by plan; blasts are
-  coloured — shots coloured too since `7a7d950` (developer: "yes, color rings").
+- **Minimap leftovers** — CLOSED 2026-09-05 (`cc7d326`): (a) `overviewViewContains` deleted; (b) `world/projectile_palette.hpp` is the single projectile colour source for `render/visuals.hpp` and the browser JS table; (c) terrain cells culled by index range; (d) the watch interval guard; (e) the inline comment. Shot dots coloured since `7a7d950`.
 - **Server status tab in `--configure`** (user, 2026-08-04; **unblocked 2026-09-04** — the map-overview "watch" view, its live-view half, landed in `5ff0f5b`). `serve/ConfigServer` is a *launcher*: each start action `posix_spawn`s
   an independent child and keeps serving, but **nothing tracks or stops the
   children**. So a started server cannot be stopped from the panel, and
@@ -1158,7 +1128,11 @@ follow-ups below remain.
   `kN` into `k_n` and then prepends the required `k_` prefix. Not a rule
   bug to fix in `.clang-tidy`; the guidance is: write `k_snake_case` names
   directly and never `kCamelCase`. Add that line to GUIDELINES when next
-  edited (developer-owned wording).
+  edited (developer-owned wording). Second hook hazard 2026-09-05: the fix-it
+  renamed a lambda-local `static const page` to `k_page`, shadowing the
+  file-scope `k_page` it was initialised from (UB, caught by the coder in
+  883fc50) — any nested constant promoted to `k_<name>` can shadow a
+  file-scope one; `-Wshadow` is not in the tidy set.
 - **clang-tidy never lints imgui-touching translation units** — CLOSED 2026-09-04 (`273831a`): not an include-rewrite bug — Bazel only symlinks an external repo into the execroot once an action using it has run, so `bazel aquery` alone leaves fetched-but-unbuilt repos (imgui in a fresh worktree) unresolvable; `tools/gen_compile_commands.py` now rewrites top-level `external/<repo>` flags to absolute `output_base` paths (`bazel-out/...` flags untouched).
 - **`docs/STATUS.md` is 1600 lines and grows with every landed item.** Every
   agent that opens it whole pays for all of it. Condense it per section into
