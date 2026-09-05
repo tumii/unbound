@@ -57,7 +57,9 @@ struct TutorialKeyNames {
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot2}` `{slot3}` `{respawn}` `{side_view}` `{toggle_view}` placeholders for
 ///   substituteKeyNames. `completed` is true from the tick the last phase completed on; `gates`
-///   are all true then.
+///   are all true then. `hide_melee` is true while the course has not yet reached its 3D view
+///   phases (physics/tutorial_course.hpp's `meleeVisibleForPhase`) -- melee is not taught as a
+///   2D course mechanic, so the shell's weapons widget should skip its row until this clears.
 struct TutorialView {
     bool active = false;
     std::vector<TutorialTask> tasks;
@@ -66,6 +68,7 @@ struct TutorialView {
     std::vector<TutorialCap> caps;
     TutorialGates gates;
     bool completed = false;
+    bool hide_melee = true;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name

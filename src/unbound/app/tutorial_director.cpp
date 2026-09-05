@@ -361,6 +361,7 @@ void TutorialDirector::rebuildView() {
         m_view.hint.clear();
     }
     m_view.gates = gatesForPhase(m_phase, m_completed);
+    m_view.hide_melee = !tutorial::meleeVisibleForPhase(m_phase);
 }
 
 }  // namespace unbound::app

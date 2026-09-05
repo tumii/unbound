@@ -142,6 +142,11 @@ struct HudState {
     /// \brief The bound-name labels the `keymap` element's caps show (see `HudKeyLabels`).
     ///   Default-constructed (every field empty) draws no key names, same as `keys=0`.
     HudKeyLabels key_labels;
+    /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not yet reached its 3D
+    ///   view phases -- melee is not part of the 2D course (introduced only once the course hands
+    ///   off to 3D), so the `weapons` element's melee row is skipped while this is set. False
+    ///   (the default) outside the tutorial, where melee always shows.
+    bool hide_melee_slot = false;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
     ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except

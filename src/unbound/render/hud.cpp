@@ -305,6 +305,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     std::array<std::uint8_t, k_inventory_slot_count> occupied_slots{};
     std::size_t occupied_count = 0;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (hud_state.hide_melee_slot && i == static_cast<std::size_t>(InventorySlot::k_melee)) {
+            continue;
+        }
         if (snap.weapons[i] != WeaponType::k_none) {
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
