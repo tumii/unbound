@@ -288,13 +288,13 @@ struct GameConfig {
     std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=12,34";
     std::string hud_element_3 =
-        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,60 "
+        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,126 "
         "bg=#00000070";
     std::string hud_element_4 =
-        "type=bar name=shield group=status anchor=bottom-left offset=24,-56 size=200,12 "
+        "type=bar name=shield group=status anchor=bottom-left offset=24,-104 size=200,12 "
         "stat=shield";
     std::string hud_element_5 =
-        "type=bar name=health group=status anchor=bottom-left offset=24,-40 size=200,12 "
+        "type=bar name=health group=status anchor=bottom-left offset=24,-64 size=200,12 "
         "stat=health";
     std::string hud_element_6 =
         "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=200,12 "

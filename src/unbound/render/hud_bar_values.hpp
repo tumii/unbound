@@ -21,9 +21,21 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   negative or over-maximum reading never leaves the bar. Pure.
 [[nodiscard]] float hudBarFraction(HudBarStat stat, PlayerState const& snap);
 
-/// \brief The label a `bar` element draws for `stat`: "Health <armor>/<max>",
-///   "Shield <shield>/<max>", "Energy <energy>/<max>" (integers, the suit's maxima), "Speed <kph>
-///   km/h" (rounded to an integer), "Arm". Pure.
+/// \brief The word a `bar` element's row-name caption draws above its bar for `stat`: "Health",
+///   "Shield", "Energy", "Speed", "Arm" -- the same "row name above its bar" shape
+///   `drawWeaponsElement` draws for a weapon row. Pure.
+[[nodiscard]] std::string hudBarStatName(HudBarStat stat);
+
+/// \brief The numeric reading a `bar` element draws inside its own bar (bottom-right, in front of
+///   the fill) for `stat`: "<armor>/<max>" (health), "<shield>/<max>" (shield), "<energy>/<max>"
+///   (energy, all three integers, the suit's maxima), "<kph> km/h" (speed, rounded to an integer),
+///   or empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so
+///   only its `hudBarStatName` caption draws). Pure.
+[[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap);
+
+/// \brief `hudBarStatName(stat)` and `hudBarValueText(stat, snap)` joined by a space, or just the
+///   name when the value is empty (arm): "Health <armor>/<max>", "Shield <shield>/<max>", "Energy
+///   <energy>/<max>", "Speed <kph> km/h", "Arm". Pure.
 [[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap);
 
 /// \brief The arm slot's bar fill in [0, 1].
