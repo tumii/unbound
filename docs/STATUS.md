@@ -727,45 +727,27 @@ history of `docs/plans/PLAN-keymapping.md`)
   so the host's ego answers to the same rule. Never in the sim: selection
   happens between ticks and only the resolved column reaches `SpawnFactory`
   (which resolves surface height and rounds to fixed point).
-- **Spawn clearance is two rules, not one.** `k_min_body_overlap_mm` (2 m) is
-  physical-overlap avoidance and applies to every pair of bodies; a **separate**
-  `minEnemyClearanceMm()` applies only against bodies on a *different* team (and
-  against everyone in a teamless mode, where nobody is a teammate). The enemy
-  figure is **derived at runtime from the weapon table** — the largest
-  `explosion_radius_mm` across every `ProjectileKind`, today the mortar's 6 m —
-  so retuning a weapon moves it automatically, pinned by a test that reads the
-  same table. One combined constant was tried first and rejected: separation
-  smaller than a splash radius is no protection at all (a stationary player
-  one-shots each respawn without aiming, which is what produced the observed
-  duel respawn loop), while charging teammates the full blast distance strains
-  every map's zones for no benefit. The outward search steps at the **overlap**
-  distance, deliberately: an enemy-sized step was tried and reverted, because in
-  a zone smaller than one blast radius it placed *zero* ring points inside the
-  zone at all — leaving the fallback below nothing to choose from. The fine step
-  reaches byte-identical points on the success path, just in more (cheap)
-  iterations.
-  **Exhaustion degrades to the best point, not the worst.** When no visited
-  point satisfies the clearance, `selectSpawn` returns the legal point that
-  **maximises distance to the nearest enemy** rather than the crowded candidate
-  the caller asked for — otherwise the one situation the rule exists for (a
-  camper holding your zone) ends with you spawning in his lap. The header states
-  plainly that this is mitigation, not a
-  guarantee: a camper who walks to where you appear beats any fixed distance,
-  and the durable answers (spawn protection, enemy-aware selection) are tracked
-  in ISSUES. The
-  candidate point above is checked against `occupied` — every live agent's
-  plan-view position, which `GameHost` gathers per request (minus the
-  respawning agent's own, about to be vacated). Because each spawn request adds
-  its body before the next is handled, a batch separates against itself with no
-  notion of "batch" inside `selectSpawn`. A crowded candidate falls back to a
-  deterministic outward walk of concentric square rings, taking the FIRST point
-  that is both far enough and still legal (inside the same zone, or the map
-  extent when no zone applied) — not the closest such point, and no RNG. A zone
-  too small for its team's headcount exhausts the search and keeps the original
-  candidate: an authoring problem the code will not invent room for. The
-  parameter has **no default** — every caller states its occupancy.
-  `spawnPickAllowed` (the picker's refusal) has no occupancy to consult, so
-  crowding is the one case where a legal pick is still relocated server-side.
+- **Spawn positions are reservations, not body clearance** (`2fb12bc`, PLAN-spawn-funnel,
+  design in git history of `docs/plans/PLAN-spawn-funnel.md`). `selectSpawn`
+  clamps to extent/zone and then keeps the point at least
+  `spawn_reservation_distance_m` (config, live) from every other reservation on
+  the SAME side (`sameSide`, `reservationBlocks`); enemies are ignored — a
+  held body is invulnerable, so enemy clearance no longer buys anything.
+  `k_min_body_overlap_mm`/`minEnemyClearanceMm()` are gone; bots keep
+  `k_bot_spawn_separation_mm` (2 m, `app/session.hpp`) among themselves.
+  `GameHost` owns the reservation table (`spawnMarkers()` broadcasts marker +
+  `agent_id` per holder, incl. `reserve_only` re-picks from M while alive).
+- **Spawn-in-the-orb**: `PlayerState::spawn_hold_remaining_ns` (wire format 15)
+  is set by `makeSpawnState`/`spawnHoldFromDelay` from `respawn_delay_s`; while
+  it is > 0 `step()` runs with `heldInput` (only slot switching, aim and view
+  pass), position/velocity/support are pinned, and `applyDamage`/
+  `applyArmorDamage`/explosions are no-ops. The client shows the held body in
+  the player's usual view with mouse look; `simInputLive` no longer knows a
+  countdown. The map gesture: mouse-down places, drag >= `k_spawn_drag_threshold_px`
+  (6 px) sets the heading, release confirms (`RespawnRequest` with slice and
+  direction publishes at once); a plain click faces the map centre
+  (`ui/spawn_marker.hpp`). `AppMode::k_birds_eye_select_direction`,
+  `FrameScene::spawn_preview*`, `ui::respawnFireNs` are deleted.
 - **Every shipped map authors zones**: `testbed` carries five, sized per side
   rather than uniformly — **three 10.5 m circles west** (team 1) and **two
   7.3 m circles east** (team 2), because the solid wall at x = +15 m leaves the
@@ -1439,7 +1421,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`physics/` is the sim), and `region_wall_mesh`/`spawn_zone_mesh` already
   depend on it from render3d. `camera_arm` deps are `camera3d` + `world` only,
   and it carries a local solid test rather than linking `physics/volume_contact`.
-- **The spawn shell encloses a preview capsule, sized from the suit.** The
+- **The spawn shell encloses the held body, sized from the suit** (was a preview capsule until `2fb12bc`). The
   materialization bubble was a fixed 2 m ball a metre above the spawn point —
   a marble beside the body rather than around it. Radius now derives from the
   suit's own capsule through `app/suit_render.hpp`'s existing

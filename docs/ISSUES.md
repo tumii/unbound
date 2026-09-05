@@ -17,32 +17,8 @@ nice-to-haves and backlog last) — not by the date an item was added.
   does; add a sentence when `physics/loadout.hpp`'s sweep or the next physics
   touch happens.
 
-- **The spawn countdown/preview races the view switch** (playtest 2026-08-10).
-  The spawn capsule and its shell work most of the time, but pressing **K
-  twice** (rather than re-picking a point and a direction) simply spawns you,
-  and the map→3D view switch lags noticeably behind. So the preview may well be
-  drawing correctly while the app is still showing the map screen. Suspect an
-  ordering/latch race between the confirm, `respawn_fire_at_ns`, the
-  authoritative snapshot's `has_body`, and the `app_mode` flip — the second K
-  reusing a remembered spawn is the path that skips the two-click sequence and
-  therefore the frame or two it used to buy. Related surface: `app/main.cpp`'s
-  reopen path now cancels a ticking countdown on K/M, so a K-K sequence
-  arms and cancels in quick succession.
-
-- **Spawn separation is mitigation, not a cure — spawn protection or
-  enemy-aware selection is the real answer** (2026-08-10, backlog). The
-  respawn-loop root cause was that the minimum spawn separation (2 m) was
-  smaller than *every* splash weapon's blast radius (3 / 4 / 6 m, see
-  `physics/projectile.hpp`), so a stationary camper could one-shot a respawn at
-  the full, correctly-enforced gap without aiming. Clearance is being widened
-  and split from body-overlap separation, but a camper who simply walks to
-  wherever you appear beats any fixed distance. The durable answers, neither
-  built: **spawn protection** (a brief invulnerability or no-damage window
-  after materialising — note the spawn shell already gives it a visual
-  vocabulary) or **enemy-aware spawn selection** (prefer the legal point
-  furthest from live enemies rather than the nearest legal one). Decide with
-  the first mode where camping actually costs a match.
-
+- **The spawn countdown/preview races the view switch** — CLOSED 2026-09-05 (`2fb12bc`, PLAN-spawn-funnel): the client-side preview/countdown state is gone; the body exists in the sim from confirm on, held by `spawn_hold_remaining_ns`.
+- **Spawn separation is mitigation, not a cure** — CLOSED 2026-09-05 (`2fb12bc`): spawn protection is the held, invulnerable body; enemy-aware selection was dropped in favour of same-side reservations (enemies cannot hurt a held body, and the held player looks around before the shell pops). Revisit only if a camper waiting at the shell proves a problem in a real match.
 - **Simulated-ping local mode lacks the reliable event channel.**
   `runPhysicsThread` with `k_simulated_ping_ms > 0` doesn't carry `k_events`
   (`LoopbackLink` needs a `ReliableEventSender` on the in-process host side),
@@ -405,15 +381,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 ## Config & front end
 
 - **K on the map screen does not respawn at the last selected spawn** — CLOSED 2026-09-04 (`091e211`): K while dead at the spawn-pick stage with a remembered spawn and no countdown re-issues the spawn request (`app/main.cpp` `bind_respawn`); alive or mid-countdown unchanged. PLAYTEST §AF 175.
-- **Simplify spawn selection** (user 2026-09-03, feature). "A simple click
-  suffices to place the ego; click-drag-release sets the heading. Players
-  shall be able to free-look while in the spawn capsule, to get an overview
-  and slightly re-align." Today the picker needs a click plus confirm and the
-  countdown capsule is fixed-view. Touches `app/main.cpp`'s spawn-screen
-  input, the spawn confirm message (heading in `SpawnRequestData` if it is
-  not there yet — wire), and the countdown camera. Developer drafts the
-  backlog note; plan after PLAN-loadout-screen (same screen).
-
+- **Simplify spawn selection** — CLOSED 2026-09-05 (`2fb12bc`): click places, drag sets the heading, release confirms; free look inside the shell. PLAYTEST §AT.
 - **Key mapper leftovers** (PLAN-keymapping, merged 2026-09-02). (a) The
   mapper sets `thrust_z` from up/down alone; the plan's test contract had
   said "only with jet held". Harmless — `step()` reads `thrust_z` only while
@@ -551,8 +519,8 @@ follow-ups below remain.
   `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
 - **`//src/unbound/physics` back-compat alias** — CLOSED 2026-09-04: the alias no longer exists and nothing names the bare target (checked by a coder 2026-09-04).
 - **`physics_world.hpp` still includes `constants.hpp`** — CLOSED 2026-09-04: already split into 2-/3-arg overloads with the default sourced in `physics_world.cpp`; the header excludes `constants.hpp` and says so (checked 2026-09-04).
-- **`spawn_select`'s ring search banks clearance off the slice a CLAMPED
-  session throws away** (found by the weapons-balance coder 2026-09-03). The
+- **`spawn_select`'s ring search banks distance off the slice a CLAMPED
+  session throws away** (reworded 2026-09-05: the search now keeps *reservations* apart and `minEnemyClearanceMm()` is gone, but the 2D walk vs. clamped +x slice mismatch stands) (found by the weapons-balance coder 2026-09-03). The
   search (`server/spawn_select.cpp`) is a full-2D ring walk; the server's
   default `MovementConstraint` is CLAMPED to the +x slice
   (`world_state.hpp`), so a corner pick at (−8000, −8000) mm keeps only its
@@ -1103,6 +1071,7 @@ follow-ups below remain.
 
 ## Hygiene
 
+- **Spawn-funnel leftovers** (reviewer/tester 2026-09-05, `2fb12bc`): `world/testbed_map_test.cc` has two stale comments naming the deleted `minEnemyClearanceMm()`; `sync/serialization.hpp` decode doc does not name the negative-hold rejection; `SpawnPickRefusal` lives in `world/spawn_zone.hpp` (dependency direction, plan said server); `k_bot_spawn_separation_mm` (2 m) is an addition the plan's Numbers table lacked; `drawSpawnExclusionRing` assumes the orthographic map camera (documented).
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/`,
   `platform/`, `audio/`, `server/`, `client/`, `net/`, `ui/`, `world/`, `physics/`, `render/` and `testing/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read

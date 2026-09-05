@@ -72,7 +72,8 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Play (the "no team" team) | F1 | teamless modes only; map/spawn screen **or while watching** |
 | Auto-join (server picks the team that needs a player) | F5 | modes WITH teams; map/spawn screen **or while watching** |
 | Spectate | F8 | map/spawn screen **or while watching** |
-| Confirm spawn | Enter | map/spawn screen |
+| Confirm spawn at the remembered point | Enter | map/spawn screen |
+| Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
 | Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87` |
 | Spectator: follow ↔ free-fly | F6 | spectating, in-game only |
