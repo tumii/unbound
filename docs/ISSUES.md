@@ -67,7 +67,11 @@ nice-to-haves and backlog last) — not by the date an item was added.
   intended ~1 s tank. Tester 2026-09-05 pinned the finer cause: the drain
   stalls at exactly 5 energy units and never reaches 0 (a fixed-point
   remainder the plain jet drain lacks — `edge_hold_drain_millis` has one),
-  so the gate never closes at all. Coder on it in the tutorial fix round. Bites the tutorial's "jetting from the valley floor
+  so the gate never closes at all. **Developer rule 2026-09-05**: the tank
+  must drain to 0 (remainder accounting), and thrusters may *initiate* only
+  when the tank can fire for `k_jet_initiate_ms = 200` ms at the suit's own
+  drain rate (uniform feel across armours) — NOT a full-recharge lockout
+  (rejected). Implemented in the tutorial branch's fix round 2. Bites the tutorial's "jetting from the valley floor
   never lifts above 14 m" criterion for an unbounded hold. Fix: gate on the
   energy actually drained this tick (proportional), or a hysteresis (no jet
   until energy ≥ some fraction after hitting 0). Sim change → replay.

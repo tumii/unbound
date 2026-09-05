@@ -538,3 +538,4 @@ Steps 1–5 and 7–8 touch disjoint files and may run in parallel; 6 needs 2, 4
 - The shore knots were retuned during implementation: the baked map rises `48:0, 50:14` (not the Design table's `50:0, 54:14`); `tutorial_course.hpp`'s `k_valley_x_max_mm = 50000` is the source of truth.
 - Acceptance line "106000: 14 m via `spawnSurfaceHeight`" is wrong by `spawnSurfaceHeight`'s own contract (the arena roof's top wins); the arena floor is tested via layer 0.
 - The map has 8 structures: the plan's 7 plus `shore_wall` (terrain ramps are walkable at any slope, so the far-shore climb needed a real wall).
+- Developer 2026-09-05: raise the far shore so the ground-effect-boosted straight-up jet peak (~18.6 m) stays below it; jet initiation rule = enough energy for 200 ms of thrust; melee hidden from all 2D phases.
