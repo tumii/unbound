@@ -75,8 +75,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// Decodes a WorldState. If `sections_out` is non-null, writes the sections
 /// bitmask that was present in the serialized data.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, or any read past the end of `bytes` -- the decode path assumes
-/// hostile/corrupt input and never trusts a wire-supplied count or length.
+/// count, a negative decoded `PlayerState::spawn_hold_remaining_ns`, or any
+/// read past the end of `bytes` -- the decode path assumes hostile/corrupt
+/// input and never trusts a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
