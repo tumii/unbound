@@ -49,6 +49,14 @@ Two mechanisms exist:
 | Chat (team) | `bind_chat_team` | U |
 | Screenshot | `bind_screenshot` | PrintScreen |
 
+## Tutorial (`./play --tutorial`, or the first launch while `tutorial_completed = 0`)
+
+The course reads your ordinary bindings and gates them per phase: K =
+suicide + respawn at the section spawn; F1–F9, N and M are inert; X and Z are
+unlocked by the view phases at the end; the weapon keys are taught in order
+(LMB fire, then slots 2 and 3). No new bindings. `--tutorial` restarts the
+course; `tutorial_completed` (player domain) records completion.
+
 ## Hard-coded (`app/main.cpp`)
 
 Mouse wheel with its direction unbound: 2D pixel zoom; 3D dolly in side and
