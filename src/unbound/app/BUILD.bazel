@@ -427,6 +427,7 @@ cc_library(
     name = "loadout_screen",
     srcs = ["loadout_screen.cpp"],
     hdrs = ["loadout_screen.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         ":loadout_config",
         ":loadout_stats",
@@ -509,6 +510,7 @@ cc_library(
     name = "config_menu",
     srcs = ["config_menu.cpp"],
     hdrs = ["config_menu.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
