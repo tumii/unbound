@@ -204,6 +204,7 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
     input.projectile_count = 3;
     input.ping = NetworkPing{.available = true, .rtt_ms = 25.0};
     input.hide_melee_slot = true;
+    input.hide_arm_slot = true;
     input.show_debug_panel = false;
     input.keys.jet = true;
     input.weapon_keys.melee = "E";
@@ -223,6 +224,7 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
     EXPECT_EQ(state.ping.available, input.ping.available);
     EXPECT_EQ(state.ping.rtt_ms, input.ping.rtt_ms);
     EXPECT_EQ(state.hide_melee_slot, input.hide_melee_slot);
+    EXPECT_EQ(state.hide_arm_slot, input.hide_arm_slot);
     EXPECT_EQ(state.show_debug_panel, input.show_debug_panel);
     EXPECT_TRUE(sameKeyLevels(state.keys, input.keys));
     EXPECT_EQ(state.weapon_keys.melee, input.weapon_keys.melee);

@@ -368,12 +368,14 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
 }
 
 // Every weapons row the current snapshot occupies (weapon slots not `k_none`, minus the melee
-// slot while `hide_melee_slot` hides it), plus the fixed arm row -- the single source of truth
-// drawWeaponsElement's own row stack and growWeaponsBackdropRect's panel-height math both read,
-// so they always agree on how many rows are on screen. `has_player_state == false` reads as 1 (no
-// weapon rows, just the never-drawn arm row) rather than crashing on a stale snapshot.
+// slot while `hide_melee_slot` hides it), plus the fixed arm row (skipped while `hide_arm_slot`
+// hides it) -- the single source of truth drawWeaponsElement's own row stack and
+// growWeaponsBackdropRect's panel-height math both read, so they always agree on how many rows
+// are on screen. `has_player_state == false` reads as 1 (or 0 with `hide_arm_slot`) rather than
+// crashing on a stale snapshot.
 std::size_t weaponsRowCount(HudState const& hud_state) {
-    if (!hud_state.has_player_state) return 1;
+    std::size_t const arm_row = hud_state.hide_arm_slot ? 0 : 1;
+    if (!hud_state.has_player_state) return arm_row;
     PlayerState const& snap = hud_state.snapshot;
     std::size_t occupied_count = 0;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -382,7 +384,7 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
         }
         if (snap.weapons[i] != WeaponType::k_none) ++occupied_count;
     }
-    return occupied_count + 1;
+    return occupied_count + arm_row;
 }
 
 void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
@@ -401,11 +403,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
-    // Every occupied slot, plus the fixed arm row -- weaponsRowCount(hud_state) recomputes the
-    // identical count; asserting the two never drift is cheap insurance since the two loops must
-    // stay in lockstep by hand.
+    // Every occupied slot, plus the fixed arm row (skipped while `hide_arm_slot` hides it) --
+    // weaponsRowCount(hud_state) recomputes the identical count; asserting the two never drift is
+    // cheap insurance since the two loops must stay in lockstep by hand.
     std::size_t const row_count = weaponsRowCount(hud_state);
-    assert(row_count == occupied_count + 1);
+    assert(row_count == occupied_count + (hud_state.hide_arm_slot ? 0 : 1));
     // Fixed pitch (render/hud_row_geometry.hpp), never squeezed to fit `rect.h`: a heavy suit's
     // extra slots grow the stack upward past the box's configured top instead of shrinking every
     // row's height (which used to cram the caption into the previous row's outline once row_count
@@ -535,6 +537,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
                  imColorForWeapon(weapon_type), key_label);
     }
+    if (hud_state.hide_arm_slot) return;
     if (snap.arm_item == ArmItem::k_grenade) {
         draw_grenade_row(occupied_count);
     } else {

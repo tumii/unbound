@@ -1434,5 +1434,91 @@ TEST(SetAgentWeaponsTest, SpectatorHasNoBodySoItReturnsFalse) {
     EXPECT_FALSE(server.setAgentWeapons(id, k_valid_light_loadout, 1));
 }
 
+// -- setAgentWeapons' one-tick override (its own \detail) -----------------------------------
+// The grant must survive the very next tick's buffered input even when that input still mirrors
+// the slot current_slot held BEFORE the grant -- a real client's keymap cannot know about the
+// grant until it observes the result -- and, being spent after that one tick, the SAME unchanged
+// (coasted) input reads as an ordinary explicit switch on the tick after that.
+TEST(SetAgentWeaponsTest, GrantSurvivesOneStaleTickThenTheSpentOverrideLetsAnExplicitSwitchWin) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.weapons = k_valid_light_loadout;  // melee(0) / ball_launcher(1) / chaingun_s(2)
+    initial.current_slot = 0;
+    std::uint64_t const id = server.addAgent(initial);
+
+    // Buffered before the grant, mirroring the OLD current_slot (0).
+    PlayerInputState stale_input;
+    stale_input.desired_slot = 0;
+    server.setInput(id, stale_input);
+
+    ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
+
+    server.tick();  // the one-tick override forces desired_slot=1 despite the stale input
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, 1)
+        << "the granted slot must survive a tick whose buffered input still mirrors the old slot";
+
+    // The override is spent; the same stale input (still on record -- latest-wins coasting) now
+    // reads as an ordinary explicit switch back to the occupied melee slot.
+    server.tick();
+    agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, 0) << "the one-tick override must be spent after its own tick";
+}
+
+// setAgentWeapons' pending override must not outlive the agent it was armed for: a resetAgent
+// between the grant and its consuming tick must not let the stale target slot leak into the
+// fresh spawn's own slot.
+TEST(SetAgentWeaponsTest, AResetBeforeTheGrantsTickDoesNotLeakTheStaleSlotIntoTheRespawn) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.weapons = k_valid_light_loadout;
+    initial.current_slot = 0;
+    std::uint64_t const id = server.addAgent(initial);
+
+    ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
+    // No tick() here: the grant is armed but never consumed before the respawn below.
+
+    PlayerState respawned = makeAgent(0.0, 0.0, id);
+    respawned.weapons = k_valid_light_loadout;
+    respawned.current_slot = 0;  // the fresh spawn's own slot, not the stale grant's target
+    server.resetAgent(id, respawned);
+
+    server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
+
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, 0)
+        << "a pending grant from before resetAgent must not force the fresh spawn off its own slot";
+}
+
+// Same guarantee across an actual death: a grant armed just before killAgent must not survive as
+// an orphaned override that resurfaces on the agent's later respawn under the same id.
+TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDeath) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.weapons = k_valid_light_loadout;
+    initial.current_slot = 0;
+    std::uint64_t const id = server.addAgent(initial);
+
+    ASSERT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
+    ASSERT_TRUE(server.killAgent(id));
+    server.tick();  // drained armor kills it; any pending grant must not linger past this
+    ASSERT_FALSE(hasAgent(server.state(), id)) << "test setup: the agent must actually be dead";
+
+    PlayerState respawned = makeAgent(0.0, 0.0, id);
+    respawned.weapons = k_valid_light_loadout;
+    respawned.current_slot = 0;
+    server.resetAgent(id, respawned);
+
+    server.tick();  // no input on record for the new life -> desired_slot seeds from current_slot
+
+    PlayerState const* agent = findAgent(server.state(), id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->current_slot, 0) << "an orphaned grant from the agent's earlier death must "
+                                         "not force the respawn off its own slot";
+}
+
 }  // namespace
 }  // namespace unbound

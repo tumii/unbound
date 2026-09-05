@@ -313,6 +313,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
+    m_pending_slot_grant.erase(agent_id);
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
@@ -326,6 +327,7 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     // would make it shoot by itself until the next real input arrives).
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
+    m_pending_slot_grant.erase(agent_id);
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id == agent_id) {
             agent = std::move(state);
@@ -346,6 +348,7 @@ bool GameServer::setAgentWeapons(std::uint64_t agent_id,
         agent.weapons = weapons;
         agent.current_slot = current_slot;
         agent.slot_cooldown_remaining.fill(0 * ns);
+        m_pending_slot_grant[agent_id] = current_slot;
         return true;
     }
     return false;
@@ -416,7 +419,17 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         // the agent's own current slot keeps the fallback a true no-op instead.
         PlayerInputState fallback_input;
         fallback_input.desired_slot = agent.current_slot;
-        input.agent_inputs.push_back(it != m_inputs.end() ? it->second : fallback_input);
+        PlayerInputState agent_input = it != m_inputs.end() ? it->second : fallback_input;
+        // A grant this very tick's beforeTick made (setAgentWeapons) predates whatever input is on
+        // record for this tick -- the caller could not have known about it yet -- so it overrides
+        // that input's desired_slot once, spending the pending grant, rather than letting
+        // stepWorld's ordinary switch rule read the stale slot as an explicit request and undo it.
+        auto const grant_it = m_pending_slot_grant.find(agent.agent_id);
+        if (grant_it != m_pending_slot_grant.end()) {
+            agent_input.desired_slot = grant_it->second;
+            m_pending_slot_grant.erase(grant_it);
+        }
+        input.agent_inputs.push_back(agent_input);
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
@@ -443,8 +456,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         stats.top_speed_mm_s = std::max(stats.top_speed_mm_s, speed);
     }
     // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
-    // their buffered inputs whenever the roster shrank -- otherwise the maps
-    // grow one dead entry per kill. resetAgent re-clears on respawn anyway.
+    // their buffered inputs and any still-pending slot grant whenever the
+    // roster shrank -- otherwise the maps grow one dead entry per kill.
+    // resetAgent re-clears on respawn anyway.
     if (m_world.agents.size() < agents_before) {
         auto const is_present = [&](std::uint64_t id) {
             for (PlayerState const& agent : m_world.agents) {
@@ -454,6 +468,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         };
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_pending_slot_grant,
+                      [&](auto const& entry) { return !is_present(entry.first); });
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
