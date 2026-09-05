@@ -271,8 +271,11 @@ tools/scene_viewer -> physics
 tools/scene_viewer -> platform
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
+tools/scene_viewer -> render:hud_common
+tools/scene_viewer -> render:hud_layout
 tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> testing
+tools/scene_viewer -> ui
 tools/scene_viewer -> world
 
 # ui -> audio is a known deviation from the plan's target picture (ui should
