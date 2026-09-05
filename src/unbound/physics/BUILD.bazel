@@ -107,6 +107,27 @@ cc_test(
 )
 
 cc_test(
+    name = "deployable_test",
+    srcs = ["deployable_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "deployable_step_test",
+    srcs = ["deployable_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "attach_grip_test",
     srcs = ["attach_grip_test.cc"],
     deps = [

@@ -149,6 +149,15 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.should_despawn ? 1 : 0);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
+    sig.push_back(static_cast<std::int64_t>(w.deployables.size()));
+    for (DeployableState const& d : w.deployables) {
+        sig.push_back(static_cast<std::int64_t>(d.id));
+        sig.push_back(toMillimeters(d.center.x));
+        sig.push_back(toMillimeters(d.center.y));
+        sig.push_back(toMillimeters(d.center.z));
+        sig.push_back(d.hitpoints);
+        sig.push_back(d.shield);
+    }
     return sig;
 }
 
@@ -329,6 +338,46 @@ TEST(ReplayTest, StructuresWorldReSimulatesIdentically) {
         b = stepWorld(b, inputs[t], map);
         ASSERT_EQ(signature(b), trajectory_a[t]) << "structured replay diverged at tick " << t;
     }
+}
+
+// A deployable sitting where the falling grenade's own splash (and the
+// forward bot's own path) reaches it: replaying deployable damage/destruction
+// (this plan's own new state, folded into signature() above via
+// id/center/hitpoints/shield) must be exactly as deterministic as everything
+// else stepWorld touches.
+TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState initial = makeInitialWorld();
+    DeployableState deployable;
+    deployable.id = 77;
+    deployable.center = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 4000 * mm};
+    deployable.half_extents = Vec3<ExactLength>{1000 * mm, 1000 * mm, 2000 * mm};
+    deployable.hitpoints = 500;
+    deployable.hitpoints_max = 500;
+    initial.deployables = {deployable};
+
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    bool deployable_ever_damaged = false;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        if (a.deployables.empty() || a.deployables.front().hitpoints < 500) {
+            deployable_ever_damaged = true;
+        }
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "deployables replay diverged at tick " << t;
+    }
+
+    EXPECT_TRUE(deployable_ever_damaged) << "test setup: the deployable was never actually hit";
 }
 
 // Terrain-only behavior is preserved byte-for-byte: a structure the agents and

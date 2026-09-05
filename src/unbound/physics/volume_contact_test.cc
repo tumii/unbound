@@ -955,5 +955,55 @@ TEST(VolumeContactProperty, SupportIsContinuousUpToTheRimThenACleanFall) {
     EXPECT_TRUE(fell) << "the footprint never actually cleared the rim";
 }
 
+// --- classifyFaceSupport's `solids`-taking overload (deployables) -----------
+// \detail: "classifies structure support against `solids` ... instead of
+// `map.structures` directly, so a deployable in `solids` past
+// `map.structures.size()` can be stood/skied on exactly like a map
+// structure." -- pinned with a box that exists ONLY in the `solids` span,
+// never added to the map, standing in for a deployable.
+
+namespace {
+StructurePrimitive solidBox(double cx, double cy, double cz, double hx, double hy, double hz) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = hx;
+    s.half_y_mm = hy;
+    s.half_z_mm = hz;
+    return s;
+}
+}  // namespace
+
+TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMapStructures) {
+    GameMap const map = flatSlabWithShaft();  // deliberately no map.structures entries
+    constexpr double k_box_top_mm = 1000.0;
+    std::vector<StructurePrimitive> const solids = {
+        solidBox(0.0, 0.0, 500.0, 1000.0, 1000.0, 500.0)};  // top at z=1000
+
+    // `feet` is the capsule's own lowest point: 1mm into the box top, the
+    // same true-contact margin classifyStructureSupport's own
+    // RoofSupportsOnlyInTrueContact test uses (the capsule radius cancels
+    // out between `feet` and the capsule-axis endpoint that check is framed
+    // in terms of).
+    Vec3<Length> const feet{0.0 * mm, 0.0 * mm, (k_box_top_mm - 1.0) * mm};
+    FaceSupport const rest =
+        classifyFaceSupport(map, feet, LightSuit::collisionVolume(), /*ski_held=*/false,
+                            FaceAttachState{}, /*allow_region=*/false, Vec3<Speed>{}, solids);
+    EXPECT_TRUE(rest.supported);
+    EXPECT_EQ(rest.kind, SupportedFaceKind::k_structure);
+    EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
+    EXPECT_NEAR(rest.height_mm, 1000.0, 1e-6);
+
+    // The very same query with an EMPTY solids span (and no map structure
+    // either) finds nothing to stand on: the support came from `solids`, not
+    // from terrain or from map.structures.
+    FaceSupport const without_solid = classifyFaceSupport(
+        map, feet, LightSuit::collisionVolume(), /*ski_held=*/false, FaceAttachState{},
+        /*allow_region=*/false, Vec3<Speed>{}, std::vector<StructurePrimitive>{});
+    EXPECT_FALSE(without_solid.supported);
+}
+
 }  // namespace
 }  // namespace unbound
