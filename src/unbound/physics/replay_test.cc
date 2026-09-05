@@ -128,6 +128,7 @@ void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
     sig.push_back(a.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
     sig.push_back(a.wall_supported ? 1 : 0);
+    sig.push_back(toNanos(a.spawn_hold_remaining_ns));
 }
 
 std::vector<std::int64_t> signature(WorldState const& w) {
@@ -184,6 +185,41 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
     // Guard against a vacuously-true test: the sim must actually have advanced
     // (the ego fell under gravity from its 5m spawn).
     EXPECT_LT(toMillimeters(a.agents.front().position.z), 5000);
+}
+
+// PLAN-spawn-funnel: a held agent (spawn_hold_remaining_ns > 0) replays bit-for-bit exactly like
+// any other -- the freeze itself is deterministic sim state (folded into signature() above via
+// appendAgent), not an out-of-band special case. Spans the hold's own boundary and runs on well
+// past it, so both the held and the live halves of the trajectory are covered.
+TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    ego.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
+    initial.agents.push_back(ego);
+
+    int const ticks = 60;  // spans the hold boundary and runs on well past it
+    std::vector<WorldInput> const inputs = makeInputScript(ticks, initial.agents.size());
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(signature(b), trajectory_a[t]) << "held-agent replay diverged at tick " << t;
+    }
+
+    ASSERT_FALSE(a.agents.empty());
+    EXPECT_EQ(toNanos(a.agents.front().spawn_hold_remaining_ns), 0)
+        << "test setup: the hold must have run out well before the end of this trajectory";
 }
 
 // stepWorld surfaces its fire/explosion events (the authoritative, typed source
