@@ -60,10 +60,9 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 ///   GPU device -- see terrain_renderer_test.cc.
 [[nodiscard]] constexpr bool needsDepthBiasPipeline(std::size_t layer) { return layer > 0; }
 
-/// \brief The terrain fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz +
-/// the
-///   overview flag in w, height range min/max in xy, then the layer's fill, grid and height-line
-///   colours as straight RGBA.
+/// \brief The terrain fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz
+///   plus the overview flag in w, height range min/max in xy, then the layer's fill, grid and
+///   height-line colours as straight RGBA.
 struct TerrainFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];

@@ -195,8 +195,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 
 /// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
 ///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals and kinds,
-///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped to
-///   (-pi, pi]), regions and spawn zones (footprints; polygon points rewritten in place, a flip
+///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
+///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions and spawn zones (footprints; polygon
+///   points rewritten in place, a flip
 ///   reversing each polygon's own vertex order), objectives (x, y). Skybox, cell_size_m and every
 ///   z/height field are untouched; the region index is rebuilt.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
