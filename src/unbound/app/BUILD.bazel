@@ -331,6 +331,58 @@ cc_test(
     ],
 )
 
+# The HUD half of a frame's render input (render/view_state.hpp's HudState), factored out of
+# main.cpp's render loop so tools/scene_viewer builds the same HudState the game does from plain
+# values (PLAN-scene-viewer-hud-menus).
+cc_library(
+    name = "hud_state",
+    srcs = ["hud_state.cpp"],
+    hdrs = ["hud_state.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+    ],
+)
+
+cc_test(
+    name = "hud_state_test",
+    srcs = ["hud_state_test.cc"],
+    deps = [
+        ":hud_state",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
+# own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
+# confirm button (PLAN-scene-viewer-hud-menus). Moved verbatim out of main.cpp so
+# tools/scene_viewer submits the same windows the game does.
+cc_library(
+    name = "shell_panels",
+    srcs = ["shell_panels.cpp"],
+    hdrs = ["shell_panels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":loadout_config",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:view_tuning",
+        "//src/unbound/ui:join_flow",
+        "//src/unbound/ui:join_prompt",
+        "@imgui",
+    ],
+)
+
 # The `input` config domain's weapon-slot bindings -> HudWeaponKeyLabels (render/view_state.hpp),
 # the seam that lets the `weapons` HUD element show actual key names without render depending on
 # config (MAP.md). Recomputed by app/main.cpp's apply_bindings whenever a binding changes.
@@ -390,6 +442,7 @@ cc_library(
     name = "loadout_screen",
     srcs = ["loadout_screen.cpp"],
     hdrs = ["loadout_screen.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         ":loadout_config",
         ":loadout_stats",
@@ -472,6 +525,7 @@ cc_library(
     name = "config_menu",
     srcs = ["config_menu.cpp"],
     hdrs = ["config_menu.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
@@ -564,6 +618,7 @@ cc_binary(
         ":ego_context",
         ":fov_input",
         ":frame_scene",
+        ":hud_state",
         ":hud_weapon_keys",
         ":loadout_config",
         ":loadout_screen",
@@ -574,6 +629,7 @@ cc_binary(
         ":mouselook_pitch",
         ":screenshot_writer",
         ":session",
+        ":shell_panels",
         ":sim_input_gate",
         ":tutorial",
         ":tutorial_channels",

@@ -1,0 +1,134 @@
+#include "src/unbound/app/shell_panels.hpp"
+
+#include <imgui.h>
+
+#include <string>
+
+#include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/ui/join_prompt.hpp"
+
+namespace unbound::app {
+
+void drawModalDim() {
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+    ImGui::Begin("##modal_dim", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize,
+                                              IM_COL32(0, 0, 0, 120));
+    ImGui::End();
+}
+
+void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
+                       int window_height) {
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::Begin("Connecting", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::Text("Connecting to %s:%u ...", host.c_str(), port);
+    ImGui::End();
+}
+
+float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
+                      Loadout const& pending_loadout, int window_width,
+                      FunnelPanelActions const& actions) {
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) - render::k_loadout_panel_margin_px,
+               render::k_loadout_panel_margin_px),
+        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(render::k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
+    ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_NoResize);
+    ui::JoinPrompt const panel_prompt =
+        ui::joinPromptFor(ui::joinStage(funnel), funnel.team_count > 0);
+    ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
+    std::string const team_heading =
+        std::string("Team (") +
+        (funnel.team_count > 0 ? ui::k_team_keys_hint : ui::k_play_key_hint) + " / " +
+        ui::k_spectate_key_hint + "):";
+    ImGui::TextUnformatted(team_heading.c_str());
+    for (std::uint8_t team = funnel.team_count > 0 ? 1 : 0; team <= funnel.team_count; ++team) {
+        bool const selected = !funnel.watching && funnel.team == team;
+        if (selected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+        }
+        std::string const label =
+            team == 0 ? std::string("F1: play")
+                      : "F" + std::to_string(team) + ": team " + std::to_string(team);
+        ImGui::PushID(0x100 + team);
+        if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
+            actions.request_team(team);
+        }
+        ImGui::PopID();
+        if (selected) ImGui::PopStyleColor();
+    }
+    if (funnel.team_count > 0) {
+        bool const auto_selected = funnel.auto_pending;
+        if (auto_selected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+        }
+        if (ImGui::Button("Auto (F5)", ImVec2(120.0f, 0.0f)) && actions.request_auto_team) {
+            actions.request_auto_team();
+        }
+        if (auto_selected) ImGui::PopStyleColor();
+    }
+    bool const spectate_selected = funnel.watching;
+    if (spectate_selected) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+    }
+    std::string const spectate_label = std::string(ui::k_spectate_key_hint) + ": spectate";
+    if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_spectate) {
+        actions.request_spectate();
+    }
+    if (spectate_selected) ImGui::PopStyleColor();
+    ImGui::Separator();
+    std::string const loadout_heading = std::string("Loadout (") + ui::k_loadout_keys_hint + ", " +
+                                        ui::k_loadout_screen_key_hint + " to edit):";
+    ImGui::TextUnformatted(loadout_heading.c_str());
+    for (int i = 1; i <= 9; ++i) {
+        Loadout const loadout = loadoutFromConfig(config, i);
+        bool const selected = funnel.loadout_confirmed && pending_loadout.suit == loadout.suit &&
+                              pending_loadout.weapons == loadout.weapons;
+        if (selected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+        }
+        std::string const label = std::to_string(i) + ": " + loadoutName(config, i) + " (" +
+                                  std::string(suitDisplayName(loadout.suit)) + ")";
+        ImGui::PushID(i);
+        ImGui::BeginDisabled(!funnel.team.has_value() ||
+                             !ui::suitAllowedForTeam(loadout.suit, funnel.team.value_or(0)));
+        if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f)) && actions.choose_loadout) {
+            actions.choose_loadout(loadout);
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        if (selected) ImGui::PopStyleColor();
+    }
+    float const height = ImGui::GetWindowHeight();
+    ImGui::End();
+    return height;
+}
+
+void drawSpawnConfirmButton(std::optional<Slice> const& selection, bool can_request_spawn,
+                            bool map_edit_mode, int window_width, int window_height,
+                            std::function<void(Slice const&)> const& confirm) {
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f,
+               static_cast<float>(window_height) - render::k_loadout_panel_margin_px),
+        ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::Begin("Respawn", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
+    char const* confirm_label = map_edit_mode ? "Set Spawn" : "Spawn Here";
+    ImGui::BeginDisabled(!selection.has_value() || !can_request_spawn);
+    if (ImGui::Button(confirm_label, ImVec2(160.0f, 0.0f)) && selection && confirm) {
+        confirm(*selection);
+    }
+    ImGui::EndDisabled();
+    ImGui::End();
+}
+
+}  // namespace unbound::app
