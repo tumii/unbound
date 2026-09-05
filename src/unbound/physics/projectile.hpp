@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
@@ -17,6 +18,7 @@
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -132,6 +134,15 @@ struct ProjectileState {
     // state), and reaching 0 while stuck detonates it. Unused (stays 0) for every other
     // kind/chassis/motion.
     NanosecondI64 armed_remaining_ns = 0 * ns;
+    // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
+    // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
+    // (physics/deployable_step.hpp's worldSolids -- map structures first, then one entry per
+    // WorldState::deployables element, in order), of the structure/deployable this round
+    // impacted this tick, or -1 on a tick with no structure/deployable impact at all. An index
+    // `>= map.structures.size()` names deployables[index - map.structures.size()] -- how
+    // stepWorld (world_step.cpp) attributes a round's direct-hit damage to a deployable without
+    // stepProjectile itself needing to know about DeployableState.
+    std::int32_t impact_solid = -1;
 };
 
 /// \brief A thrown/fired test ball.
@@ -479,8 +490,24 @@ struct ChassisProperties {
 ///   default only ever matters to a caller (a test) that omits the argument, and clamping it there
 ///   would silently flatten any y-off-axis setup's `position`/`velocity` onto the x-slice via
 ///   `projectOntoSlice`, undoing this function's own ground/ceiling crossing search along the way.
+/// \detail This four-argument form forwards to the five-argument (`solids`) overload below with
+///   `map.structures` -- byte-identical to before deployables existed, since that overload's own
+///   `impact_solid` then never exceeds `map.structures.size()`.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint = freeHeading());
+
+/// \brief Same as the four-argument stepProjectile, but resolves structure/deployable contact
+///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
+///   directly, and sets the returned state's `impact_solid` to the `solid_index` of whichever
+///   element of `solids` this tick's structure contact hit (the earliest swept contact on a
+///   genuine mid-sweep hit, or the first contact on the already-overlapping-at-tick-start path;
+///   see stepProjectile's own structure-contact block in projectile.cpp) -- -1 when this tick had
+///   no structure/deployable contact at all. `solids` is not defaulted: `stepWorld` always builds
+///   and forwards it (worldSolids(map, next.deployables)) so a solids-empty session is
+///   byte-identical to `map.structures` alone.
+ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
+                               MovementConstraint const& constraint,
+                               std::span<StructurePrimitive const> solids);
 
 /// \brief Whether the projectile has outlived its kind's lifetime() -- the pure lifetime-based
 ///   backstop.
@@ -541,6 +568,17 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
                                  bool friendly_fire = false);
+
+/// \brief Hitpoints a direct hit by `projectile` deals at relative impact velocity
+///   `relative_velocity`: `max(1, llround((k_damage_per_joule * 0.5 * mass * |v|^2 +
+///   weaponSpec(projectile.weapon).flat_hit_damage) * projectile.damage_percent / 100))`, with
+///   `mass` from physicsPropertiesForProjectile(projectile.kind).
+/// \pre None.
+/// \detail Exactly the expression resolveProjectileCollisions applied inline before this plan
+///   -- pinned by a test comparing both paths on the same inputs. A zero relative velocity still
+///   deals `max(1, flat_hit_damage * damage_percent / 100)`. Pure.
+[[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
+                                                  Vec3<Speed> const& relative_velocity);
 
 /// \brief Below this 3D distance (magnitude, not a per-axis measure) from the spawn point --
 ///   `magnitude(aim_target - spawn_position)` -- ANDed with a non-positive forward component
