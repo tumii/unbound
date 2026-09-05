@@ -998,3 +998,13 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
 237. **3D check of the course.** `render_mode = 3d` with `--tutorial`: blocks
     are boxes with a translucent blue shell while shielded; roof/barrier/
     arena boxes as the table says.
+
+## AR. Scene viewer HUD/menus refactor — game side (PLAN-scene-viewer-hud-menus, merged 2026-09-05 `b40da4f`; viewer steps 3–4 done by the orchestrator)
+
+238. **The game is unchanged.** `./play` on `testbed`: the join screen (panel
+    top-right, "CHOOSE YOUR TEAM", "F1: play", spectate, nine greyed loadouts,
+    prompt, greyed "Spawn Here"), then the Esc menu and N loadout screen look
+    exactly as before (they now come from `app/shell_panels`/`app/hud_state`).
+239. **Buttons still act.** Click "F1: play", a loadout, "Spawn Here"; `./play
+    --connect 127.0.0.1` with nothing listening shows the centred
+    "Connecting to …" box.
