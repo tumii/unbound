@@ -28,27 +28,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
-- **Tutorial: stuck on melee at the fire phase, grenade bar shown** (developer
-  2026-09-06, blocks the whole tutorial). (a) The grenade/arm bar is drawn
-  although the course never grants grenades — `hud_weapon_keys`/`buildHudState`
-  draw the arm row from the loadout/binding, not from a tutorial gate; hide it
-  until a phase grants a throwable (there is none; `hide_melee_slot` is the
-  precedent). (b) At k_fire the player is told to fire the ball launcher but
-  still holds melee and cannot switch: `tutorial_course.hpp`
-  `spawnSlotForPhase` says slot 1 from k_fire on, but the grant at the phase
-  change apparently never moves `current_slot`, and `tutorial_input.hpp` masks
-  every `k_weapon_slot_*` while `gates.weapon_select` is off (before k_switch),
-  so the player has no way out. Note the "spawn weapon is melee" bug `513bbd0`
-  fixed was `GameServer::tick()`'s no-input fallback seeding `desired_slot = 0`
-  — the tutorial director's grant path (`tutorial_director.cpp`, the
-  weaponsForPhase/spawnSlotForPhase application on phase change) is a separate
-  site that likely still writes the loadout without the slot, or is undone by
-  the client prediction seeding `desired_slot` from the stale `current_slot`.
-  Fix at the grant: set `current_slot`/`desired_slot` to `spawnSlotForPhase`
-  on every grant, and let `fire`-phase input keep the sidearm selected. Pin
-  with a director test: after the k_fire grant the ego's `current_slot == 1`.
-  More tutorial improvements come in a separate plan once the developer can
-  run it through unblocked.
+- **Tutorial: stuck on melee at the fire phase, grenade bar shown** — CLOSED 2026-09-06 (`7dcaef6`): root cause was not the spawn fallback but the grant itself — `setAgentWeapons` wrote `current_slot`, and the client's next input still mirrored the old slot, which `stepWorld` read as an explicit switch back; `GameServer` now arms a one-tick slot-grant override that `tick()` spends (recorded in the replayed input, per agent, swept with dead agents). The arm/grenade row is hidden in the tutorial via `armVisibleForPhase`/`hide_arm_slot` (no phase grants a throwable). Pinned in tutorial_director_test, game_server_test, tutorial_course_test. PLAYTEST 262.
 - **Tutorial leftovers** (2026-09-05, `89c9345`): the developer asked to raise the
   far shore against the ground-effect-boosted jet peak; the coder found no
   wall height blocks the cheese without also blocking the legitimate

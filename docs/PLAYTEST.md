@@ -1060,3 +1060,7 @@ Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first 
 260. **Sky follows the turn.** On `dangerous_crossing_t2` (photo sky, rotated 1 turn) the sun/bright side of the sky is where it was relative to the terrain before this plan (compare with an old screenshot) — the sky turned with the world.
 261. **cave.** The two triangles are south and north, walkable floor throughout, the solid wall at y = −70 m is not inside team 1's triangle.
 262. **2D.** `render_mode = 2d`: every map loads; the ground colours are unchanged (2D is out of scope).
+
+## AV. Tutorial unblocked (`7dcaef6`, not yet playtested)
+
+262. **Fire phase holds the ball launcher.** `./play --tutorial` fresh (`tutorial_completed = false`): at the fire step the weapons widget shows the ball launcher highlighted with no melee and no grenade row; LMB fires a ball without touching a slot key; at the switch step the pistol replaces it. Wrong: melee still highlighted, a swing on LMB, a grenade row. Then run the whole course and report where you get stuck, if anywhere.
