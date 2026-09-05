@@ -665,10 +665,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     Vec3<Acceleration> accel = gravity_accel_for_mode;
 
     // Central mode dispatch: pick exactly one of jetting/ski/ground/
-    // airborne, then delegate that mode's acceleration to its own
-    // contained, independently-tested function (movement.hpp). Jump and
-    // dash are layered on afterward, as impulses additive to whichever
-    // mode produced the base velocity -- see step()'s own doc comment.
+    // airborne. Ski and ground delegate their acceleration to their own
+    // contained, independently-tested functions (movement.hpp); jetting is
+    // computed inline below. Jump and dash are layered on afterward, as
+    // impulses additive to whichever mode produced the base velocity -- see
+    // step()'s own doc comment.
     bool effective_skiing = false;
     // Unclamped carve: set when skiing with a movement key held, so the
     // speed-preserving steering term is applied after integration below.

@@ -33,7 +33,7 @@ struct FrameSceneInput {
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     bool fly_active = false;
-    bool debug_overlay = true;
+    bool debug_overlay = false;
     bool allow_camera_input = true;
     double look_heading_yaw = 0.0;
     double look_view_pitch = 0.0;

@@ -685,41 +685,54 @@ TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
 // k_hud_row_bar_w_px/k_hud_row_bar_h_px: 170, 12 -- a weapons row's own bar width, its 200px
 // default minus its 30px key column), spaced by a 32px pitch (k_hud_row_pitch_px) -- the stat's
 // name draws above the bar (drawBarElement), the same "name line + gap + bar" shape a weapons
-// row's own pitch reserves: each resolves at 1920x1080 to x=24, w=170, h=12, with the
-// shield/health/energy rows bottoming out at y+h = 992/1024/1056 respectively.
+// row's own pitch reserves: shield sits above health sits above energy, each consecutive pair's
+// bottom edge exactly k_hud_row_pitch_px apart, with energy (the bottom row) sitting
+// k_hud_row_backdrop_margin_px above the status panel's own bottom edge.
 TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    bool saw_shield = false, saw_health = false, saw_energy = false;
+    HudElement const* panel = nullptr;
+    HudElement const* shield = nullptr;
+    HudElement const* health = nullptr;
+    HudElement const* energy = nullptr;
     for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_panel && e.group == "status") panel = &e;
         if (e.type != HudElementType::k_bar) continue;
-        if (e.stat != HudBarStat::k_health && e.stat != HudBarStat::k_shield &&
-            e.stat != HudBarStat::k_energy) {
-            continue;
-        }
-        HudRect const rect = resolveHudRect(e, 1920.0f, 1080.0f, 0.0f, 0.0f);
-        EXPECT_FLOAT_EQ(rect.x, 24.0f) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.w, k_hud_row_bar_w_px) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.h, k_hud_row_bar_h_px) << "stat=" << static_cast<int>(e.stat);
         switch (e.stat) {
             case HudBarStat::k_shield:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 992.0f);
-                saw_shield = true;
+                shield = &e;
                 break;
             case HudBarStat::k_health:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 1024.0f);
-                saw_health = true;
+                health = &e;
                 break;
             case HudBarStat::k_energy:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 1056.0f);
-                saw_energy = true;
+                energy = &e;
                 break;
             default:
                 break;
         }
     }
-    EXPECT_TRUE(saw_shield);
-    EXPECT_TRUE(saw_health);
-    EXPECT_TRUE(saw_energy);
+    ASSERT_NE(panel, nullptr);
+    ASSERT_NE(shield, nullptr);
+    ASSERT_NE(health, nullptr);
+    ASSERT_NE(energy, nullptr);
+
+    HudRect const panel_rect = resolveHudRect(*panel, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const shield_rect = resolveHudRect(*shield, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const health_rect = resolveHudRect(*health, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const energy_rect = resolveHudRect(*energy, 1920.0f, 1080.0f, 0.0f, 0.0f);
+
+    for (HudRect const& rect : {shield_rect, health_rect, energy_rect}) {
+        EXPECT_FLOAT_EQ(rect.x, 24.0f);
+        EXPECT_FLOAT_EQ(rect.w, k_hud_row_bar_w_px);
+        EXPECT_FLOAT_EQ(rect.h, k_hud_row_bar_h_px);
+    }
+
+    EXPECT_FLOAT_EQ((health_rect.y + health_rect.h) - (shield_rect.y + shield_rect.h),
+                    k_hud_row_pitch_px);
+    EXPECT_FLOAT_EQ((energy_rect.y + energy_rect.h) - (health_rect.y + health_rect.h),
+                    k_hud_row_pitch_px);
+    EXPECT_FLOAT_EQ((panel_rect.y + panel_rect.h) - (energy_rect.y + energy_rect.h),
+                    k_hud_row_backdrop_margin_px);
 }
 
 // The status panel is a backdrop for the three status bars (the `weapons` group's own backdrop
