@@ -138,6 +138,30 @@ cc_test(
     ],
 )
 
+# The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
+# script) -- launch/fall/volley state machine, header-only.
+cc_library(
+    name = "tutorial_boss",
+    hdrs = ["tutorial_boss.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+# Tutorial action gating (PLAN-tutorial-map): masks ActionLevels down to what the active phase
+# allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
+cc_library(
+    name = "tutorial_input",
+    hdrs = ["tutorial_input.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: pure
 # data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
 # hoc condition list. Renderer-free, unit-tested.

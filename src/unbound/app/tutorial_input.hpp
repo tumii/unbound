@@ -1,0 +1,53 @@
+#pragma once
+
+#include "src/unbound/input/keymap.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+
+// Pure action gating for the tutorial course (PLAN-tutorial-map): the tutorial runs on the
+// player's own active bindings, so a locked phase does not remap a key -- it masks the action
+// the mapper would otherwise see, exactly as if the key were unbound.
+namespace unbound::app {
+
+/// \brief `levels` with every action the gates do not allow set to false.
+/// \detail move gates k_move_left/right/forward/back; jump gates k_up, k_jump, k_up_jump,
+///   k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jump_jet
+///   needs BOTH jump and jet); fire gates k_fire; weapon_select gates k_weapon_slot_1..4,
+///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last. k_throw, k_melee_attack
+///   and k_attach are always false while `!completed`. The k_fov_* levels pass through
+///   untouched. `completed == true` returns `levels` unchanged. Pure.
+[[nodiscard]] inline ActionLevels applyTutorialGates(ActionLevels levels,
+                                                     ui::TutorialGates const& gates,
+                                                     bool completed) {
+    if (completed) return levels;
+    auto const mask = [&](InputAction action, bool allowed) {
+        if (!allowed) levels[static_cast<std::size_t>(action)] = false;
+    };
+    mask(InputAction::k_move_left, gates.move);
+    mask(InputAction::k_move_right, gates.move);
+    mask(InputAction::k_move_forward, gates.move);
+    mask(InputAction::k_move_back, gates.move);
+    mask(InputAction::k_up, gates.jump);
+    mask(InputAction::k_jump, gates.jump);
+    mask(InputAction::k_up_jump, gates.jump);
+    mask(InputAction::k_up_jump_jet, gates.jump && gates.jet);
+    mask(InputAction::k_down, gates.ski);
+    mask(InputAction::k_ski, gates.ski);
+    mask(InputAction::k_ski_down, gates.ski);
+    mask(InputAction::k_jet, gates.jet);
+    mask(InputAction::k_fire, gates.fire);
+    mask(InputAction::k_weapon_slot_1, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_2, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_3, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_4, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_melee, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_arm, gates.weapon_select);
+    mask(InputAction::k_weapon_next, gates.weapon_select);
+    mask(InputAction::k_weapon_prev, gates.weapon_select);
+    mask(InputAction::k_weapon_last, gates.weapon_select);
+    levels[static_cast<std::size_t>(InputAction::k_throw)] = false;
+    levels[static_cast<std::size_t>(InputAction::k_melee_attack)] = false;
+    levels[static_cast<std::size_t>(InputAction::k_attach)] = false;
+    return levels;
+}
+
+}  // namespace unbound::app
