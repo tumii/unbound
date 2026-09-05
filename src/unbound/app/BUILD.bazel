@@ -159,6 +159,24 @@ cc_library(
     ],
 )
 
+# TutorialDirector driven against the real baked maps/tutorial.fpsmap: spawn/deployables, the
+# checklist view shape, death-respawn timing, and the full phase progression through the boss and
+# view phases to completion (also the plan's smoke test -- the course is playable by the numbers).
+cc_test(
+    name = "tutorial_director_test",
+    srcs = ["tutorial_director_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":tutorial",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of the director so
 # app:session can name them without an app:session <-> app:tutorial target cycle (the director
 # depends on app:session for makeSpawnState).
@@ -186,6 +204,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "tutorial_boss_test",
+    srcs = ["tutorial_boss_test.cc"],
+    deps = [
+        ":tutorial_boss",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Tutorial action gating (PLAN-tutorial-map): masks ActionLevels down to what the active phase
 # allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
 cc_library(
@@ -195,6 +225,18 @@ cc_library(
     deps = [
         "//src/unbound/input:keymap",
         "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+cc_test(
+    name = "tutorial_input_test",
+    srcs = ["tutorial_input_test.cc"],
+    deps = [
+        ":tutorial_input",
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -311,6 +353,7 @@ cc_test(
         ":hud_weapon_keys",
         "//src/unbound/config",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -380,6 +423,17 @@ cc_library(
     deps = [
         "//src/unbound/platform:process",
         "//src/unbound/serve",
+    ],
+)
+
+cc_test(
+    name = "launch_test",
+    srcs = ["launch_test.cc"],
+    deps = [
+        ":launch",
+        "//src/unbound/serve",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

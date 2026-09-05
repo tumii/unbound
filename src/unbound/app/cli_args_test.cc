@@ -69,4 +69,30 @@ TEST(CliArgsTest, TheLastModeFlagWins) {
     EXPECT_EQ(parse({"--host", "--serve"}).mode, unbound::app::NetMode::k_serve);
 }
 
+// -- --tutorial (PLAN-tutorial-map): parsed unconditionally, even alongside an incompatible
+// mode flag -- main.cpp, not the parser, is what restricts it to local play. --------------
+
+TEST(CliArgsTest, TutorialFlagAloneIsParsedTrue) {
+    unbound::app::NetConfig const config = parse({"--tutorial"});
+    EXPECT_TRUE(config.tutorial);
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_local);
+}
+
+TEST(CliArgsTest, AbsentTutorialFlagDefaultsFalse) { EXPECT_FALSE(parse({}).tutorial); }
+
+TEST(CliArgsTest, TutorialFlagStillParsesTrueAlongsideHost) {
+    unbound::app::NetConfig const config = parse({"--tutorial", "--host"});
+    EXPECT_TRUE(config.tutorial);
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_host);
+}
+
+// Unrelated flags are untouched by --tutorial's presence.
+TEST(CliArgsTest, TutorialFlagDoesNotDisturbUnrelatedFlags) {
+    unbound::app::NetConfig const config =
+        parse({"--tutorial", "--connect", "10.0.0.4", "--port", "7000"});
+    EXPECT_TRUE(config.tutorial);
+    EXPECT_EQ(config.host_address, "10.0.0.4");
+    EXPECT_EQ(config.port, 7000);
+}
+
 }  // namespace

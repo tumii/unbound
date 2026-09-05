@@ -105,6 +105,18 @@ cc_library(
 )
 
 cc_test(
+    name = "keycaps_test",
+    srcs = ["keycaps_test.cc"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        ":keycaps",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "hud_bar_values_test",
     srcs = ["hud_bar_values_test.cc"],
     deps = [

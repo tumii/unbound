@@ -204,6 +204,16 @@ cc_library(
 )
 
 cc_test(
+    name = "tutorial_view_test",
+    srcs = ["tutorial_view_test.cc"],
+    deps = [
+        ":tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "join_flow_test",
     srcs = ["join_flow_test.cc"],
     deps = [
