@@ -52,6 +52,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
+- **Agent shield regen has the same latent bug the deployable fix removed**
+  (reviewer 2026-09-05): `physics_world.cpp` ~1222 pins `time_since_damage`
+  to `k_shield_regen_delay` for a never-damaged agent, so
+  `seconds_since_gate_opened` is 0 every tick and the per-tick delta
+  (`e·0.01`) truncates to 0 under the int32 narrowing — a never-damaged
+  agent below max shield would never regenerate. Unreachable today (agents
+  spawn at full shield); reachable the moment a partial-shield spawn or suit
+  exists. Fix like `stepDeployableShield` (9a5321d): grow the gate-open time
+  with `now`.
+
 - **Jet blast knockback on others** (developer decision 2026-09-03, deferred
   by PLAN-jetpack-blast): the exhaust that now has a clearance cast
   (`world/jet_clearance`) could push other players/objects it hits. Needs its
