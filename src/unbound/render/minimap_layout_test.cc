@@ -2,6 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 
@@ -68,6 +74,35 @@ TEST(OverviewToScreenTest, CentreMapsToTheRectCentreAndYIsFlipped) {
     EXPECT_FLOAT_EQ(dy.y, 90.0f);  // 100 - (700-(-300))*0.01 = 100 - 10
 }
 
+// The north-up convention pinned directly: each of the four world cardinal directions maps to the
+// screen direction a north-up map reader expects -- world +x (east) right, world -x (west) left,
+// world +y (north) up (a SMALLER screen y), world -y (south) down (a LARGER screen y).
+TEST(OverviewToScreenTest, FourCardinalWorldDirectionsMapToTheirNorthUpScreenDirections) {
+    OverviewView view;
+    view.left = 0.0f;
+    view.top = 0.0f;
+    view.width = 200.0f;
+    view.height = 200.0f;
+    view.pixels_per_mm = 1.0;
+    view.center_x_mm = 0.0;
+    view.center_y_mm = 0.0;
+
+    OverviewScreenPoint const centre = overviewToScreen(view, 0.0, 0.0);
+    OverviewScreenPoint const east = overviewToScreen(view, 100.0, 0.0);
+    OverviewScreenPoint const west = overviewToScreen(view, -100.0, 0.0);
+    OverviewScreenPoint const north = overviewToScreen(view, 0.0, 100.0);
+    OverviewScreenPoint const south = overviewToScreen(view, 0.0, -100.0);
+
+    EXPECT_GT(east.x, centre.x);
+    EXPECT_FLOAT_EQ(east.y, centre.y);
+    EXPECT_LT(west.x, centre.x);
+    EXPECT_FLOAT_EQ(west.y, centre.y);
+    EXPECT_FLOAT_EQ(north.x, centre.x);
+    EXPECT_LT(north.y, centre.y);  // north is UP: a smaller screen y
+    EXPECT_FLOAT_EQ(south.x, centre.x);
+    EXPECT_GT(south.y, centre.y);  // south is DOWN: a larger screen y
+}
+
 // -- overviewSymbolScale ----------------------------------------------------------
 
 TEST(OverviewSymbolScaleTest, ReferenceSizeGivesScaleOneBelowAndAboveClampToTheDocumentedBounds) {
@@ -102,6 +137,96 @@ TEST(OverviewSuitRadiusPxTest, IsLinearInScaleForEverySuit) {
         float const at_one = overviewSuitRadiusPx(suit, 1.0f);
         float const at_two = overviewSuitRadiusPx(suit, 2.0f);
         EXPECT_FLOAT_EQ(at_two, at_one * 2.0f) << "suit " << static_cast<int>(suit);
+    }
+}
+
+// -- minimapHeadingDirection --------------------------------------------------------
+
+namespace {
+OverviewAgent makeOverviewAgent(std::int16_t heading_milli_x = 0,
+                                std::int16_t heading_milli_y = 0) {
+    OverviewAgent agent;
+    agent.heading_milli_x = heading_milli_x;
+    agent.heading_milli_y = heading_milli_y;
+    return agent;
+}
+}  // namespace
+
+TEST(MinimapHeadingDirectionTest, YawOverrideReturnsWorldSpaceCosSinOfTheYaw) {
+    OverviewAgent const agent = makeOverviewAgent();  // velocity irrelevant when yaw is set
+    double const yaw = 1.0;                           // an arbitrary yaw, radians, in (0, pi/2)
+
+    std::pair<double, double> const direction = minimapHeadingDirection(agent, yaw);
+
+    EXPECT_NEAR(direction.first, std::cos(yaw), 1e-9);
+    EXPECT_NEAR(direction.second, std::sin(yaw), 1e-9);
+}
+
+TEST(MinimapHeadingDirectionTest, YawZeroPointsAlongWorldPlusX) {
+    OverviewAgent const agent = makeOverviewAgent();
+    std::pair<double, double> const direction = minimapHeadingDirection(agent, 0.0);
+    EXPECT_NEAR(direction.first, 1.0, 1e-9);
+    EXPECT_NEAR(direction.second, 0.0, 1e-9);
+}
+
+TEST(MinimapHeadingDirectionTest, VelocityPathPassesHeadingMilliUnitsThroughUnreflected) {
+    // 707/-707 milli-units approximates a unit vector at -45 degrees; the doc's "unreflected"
+    // promise means neither component's sign is flipped on the way out.
+    OverviewAgent const agent =
+        makeOverviewAgent(/*heading_milli_x=*/707, /*heading_milli_y=*/-707);
+
+    std::pair<double, double> const direction = minimapHeadingDirection(agent, std::nullopt);
+
+    EXPECT_NEAR(direction.first, 0.707, 1e-9);
+    EXPECT_NEAR(direction.second, -0.707, 1e-9);
+}
+
+TEST(MinimapHeadingDirectionTest, YawPathAndVelocityPathAgreeForTheSameWorldDirection) {
+    double const yaw = 0.3;  // radians
+    std::int16_t const heading_milli_x =
+        static_cast<std::int16_t>(std::lround(1000.0 * std::cos(yaw)));
+    std::int16_t const heading_milli_y =
+        static_cast<std::int16_t>(std::lround(1000.0 * std::sin(yaw)));
+    OverviewAgent const agent = makeOverviewAgent(heading_milli_x, heading_milli_y);
+
+    std::pair<double, double> const from_yaw = minimapHeadingDirection(agent, yaw);
+    std::pair<double, double> const from_velocity = minimapHeadingDirection(agent, std::nullopt);
+
+    // Milli-quantization can round each component by up to 0.5/1000; a loose tolerance that still
+    // catches a wrong axis or a flipped sign.
+    EXPECT_NEAR(from_yaw.first, from_velocity.first, 0.002);
+    EXPECT_NEAR(from_yaw.second, from_velocity.second, 0.002);
+}
+
+// A left turn (yaw increasing from world +x toward world +y) must sweep the heading tick
+// COUNTER-CLOCKWISE as drawn, once its world-space direction is carried through the same
+// overviewToScreen mapping the viewer's other symbols use (see minimapHeadingDirection's own
+// \detail). Checked as the "visual" angle atan2(-(dy_screen), dx_screen) -- positive means
+// counter-clockwise from due right, the ordinary way a human reads a turn on screen -- strictly
+// increasing across a swept quarter turn.
+TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScreen) {
+    OverviewView view;
+    view.left = 0.0f;
+    view.top = 0.0f;
+    view.width = 200.0f;
+    view.height = 200.0f;
+    view.pixels_per_mm = 1.0;
+    view.center_x_mm = 0.0;
+    view.center_y_mm = 0.0;
+    OverviewScreenPoint const centre = overviewToScreen(view, 0.0, 0.0);
+
+    OverviewAgent const agent = makeOverviewAgent();
+    std::vector<double> const yaws = {0.0, 0.4, 0.9,
+                                      1.4};  // a swept left turn, all within (0, pi/2)
+    double last_visual_angle = -1e9;
+    for (double const yaw : yaws) {
+        std::pair<double, double> const dir = minimapHeadingDirection(agent, yaw);
+        // Scaled to an explicit world offset so overviewToScreen has a real distance to map.
+        OverviewScreenPoint const p = overviewToScreen(view, dir.first * 100.0, dir.second * 100.0);
+        double const visual_angle =
+            std::atan2(-(static_cast<double>(p.y) - centre.y), static_cast<double>(p.x) - centre.x);
+        EXPECT_GT(visual_angle, last_visual_angle) << "yaw=" << yaw;
+        last_visual_angle = visual_angle;
     }
 }
 
