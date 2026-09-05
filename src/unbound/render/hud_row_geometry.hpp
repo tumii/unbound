@@ -1,0 +1,36 @@
+#pragma once
+
+// The one row shape every HUD bar draws with (PLAN-hud-polish): a status `bar` element and each
+// row of a `weapons` element share this exact caption/bar/value geometry, so a status bar and a
+// weapon row read as the same family. Plain data, no algorithm -- render/hud.cpp's drawBarElement
+// and drawWeaponsElement both read these constants instead of carrying their own local literals;
+// render/hud_layout.hpp's defaultHudLines() sizes the default status bars and the panel behind
+// them from the same numbers.
+namespace unbound::render {
+
+/// \brief Height of a single bar's fill rect, in px.
+inline constexpr float k_hud_row_bar_h_px = 12.0f;
+
+/// \brief Width of a default status bar, in px -- matches a weapon row's own bar width (a
+///   weapons element's default 200px width minus its 30px key column).
+inline constexpr float k_hud_row_bar_w_px = 170.0f;
+
+/// \brief Font size of the caption a row draws above (and, for the speed bar, the unit caption
+///   below) its bar, in px.
+inline constexpr float k_hud_row_caption_font_px = 13.0f;
+
+/// \brief Vertical gap between a row's bar and its caption (above) or unit caption (below), in
+///   px.
+inline constexpr float k_hud_row_caption_gap_px = 2.0f;
+
+/// \brief Font size of the numeric reading drawn inside a bar, in px.
+inline constexpr float k_hud_row_value_font_px = 10.0f;
+
+/// \brief Inset of the inside numeric reading from the bar's own bottom-right corner, in px.
+inline constexpr float k_hud_row_value_inset_px = 3.0f;
+
+/// \brief Vertical distance from one row's bar to the next row's bar in a stack of rows (caption
+///   + gap + bar reserved per row), in px -- a default weapon row's own pitch.
+inline constexpr float k_hud_row_pitch_px = 32.0f;
+
+}  // namespace unbound::render
