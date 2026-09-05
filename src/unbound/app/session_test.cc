@@ -199,7 +199,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(SuitType::k_heavy);
 
-    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout);
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
     EXPECT_EQ(spawn.weapons, loadout.weapons);
@@ -218,7 +218,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
 
-    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout);
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     EXPECT_EQ(spawn.grenade.chassis, GrenadeChassis::k_mine);
     EXPECT_EQ(spawn.grenade.payload, GrenadePayload::k_kinetic);
@@ -231,7 +231,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloa
 TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     GameMap const map = makeFlatMap();
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit));
+        PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit), 0 * ns);
         EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(suit))
             << "suit " << static_cast<int>(suit);
     }
@@ -241,10 +241,12 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
 TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
     Slice const slice;
-    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+    PlayerState const ego =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/0, /*bot_team=*/0);
+    WorldState const world =
+        makeWorld(ego, slice, map, rng, /*bot_count=*/0, /*bot_team=*/0, 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].agent_id, k_ego_agent_id);
@@ -253,10 +255,12 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
 TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     GameMap const map = makeFlatMap();
     Slice const slice;
-    PlayerState const ego = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+    PlayerState const ego =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     std::mt19937 rng(0xB0715EEDu);
 
-    WorldState const world = makeWorld(ego, slice, map, rng, /*bot_count=*/3, /*bot_team=*/0);
+    WorldState const world =
+        makeWorld(ego, slice, map, rng, /*bot_count=*/3, /*bot_team=*/0, 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 bots
     EXPECT_EQ(world.agents[0].team_id, 0);
@@ -270,7 +274,8 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/5, /*team_id=*/0);
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/5, /*team_id=*/0, 0 * ns);
 
     ASSERT_EQ(bots.size(), 5u);
     std::vector<SuitType> const expected = {SuitType::k_light, SuitType::k_medium,
@@ -287,7 +292,8 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/2);
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/2, 0 * ns);
 
     for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
 }
@@ -314,7 +320,8 @@ TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/1);
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/1, 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -339,7 +346,8 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
 
-    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/0);
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/0, 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -352,17 +360,20 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
     }
 }
 
-// spawnBots' own doc contract's last clause: "clears every earlier bot in this same call by
-// k_min_body_overlap_mm" -- every pair placed in one batch stays at least that far apart in plan
-// view. A non-zero, non-teamless team id (as AllBotsTakeTheGivenTeamId above also uses) so
-// selectSpawn's occupied-point rule reads every earlier bot as a TEAMMATE (k_min_body_overlap_mm),
-// not the larger enemy clearance a teamless (team 0) batch would owe each other instead.
+// spawnBots' own doc contract's last clause: every pair placed in one batch stays at least
+// k_bot_spawn_separation_mm apart in plan view (session.cpp's own private tuning constant, mirrored
+// here as a literal since it is not exported -- only its existence and rough size are load-bearing
+// for this test, not its exact value). A non-zero, non-teamless team id (as
+// AllBotsTakeTheGivenTeamId above also uses) so sameSide reads every earlier bot as a TEAMMATE, the
+// case this separation applies to.
 TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
+    constexpr double k_bot_spawn_separation_mm = 2000.0;
 
-    std::vector<PlayerState> const bots = spawnBots(map, slice, rng, /*count=*/6, /*team_id=*/1);
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/6, /*team_id=*/1, 0 * ns);
 
     ASSERT_EQ(bots.size(), 6u);
     for (std::size_t i = 0; i < bots.size(); ++i) {
@@ -371,7 +382,8 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
                                                      toMillimeters(bots[j].position.x));
             double const dy_mm = static_cast<double>(toMillimeters(bots[i].position.y) -
                                                      toMillimeters(bots[j].position.y));
-            EXPECT_GE(dx_mm * dx_mm + dy_mm * dy_mm, k_min_body_overlap_mm * k_min_body_overlap_mm)
+            EXPECT_GE(dx_mm * dx_mm + dy_mm * dy_mm,
+                      k_bot_spawn_separation_mm * k_bot_spawn_separation_mm)
                 << "bots " << i << " and " << j << " are too close";
         }
     }
@@ -388,7 +400,7 @@ TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) 
     Loadout loadout = defaultLoadout(SuitType::k_medium);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
 
-    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout);
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     EXPECT_EQ(spawn.current_slot, defaultSpawnSlot(loadout.weapons));
 }
@@ -419,7 +431,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     WorldState world;
     world.tick = tickFromNanos(0);
     world.slice = Slice{};
-    PlayerState other = makeSpawnState(map, 100.0, 0.0, defaultLoadout(SuitType::k_light));
+    PlayerState other = makeSpawnState(map, 100.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     other.agent_id = 7;
     world.agents.push_back(other);
 
@@ -451,7 +463,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     // (world_step.cpp: stepped.timestamp = next.tick) without calling it --
     // so the no-op check below isn't 0 == 0 by accident.
     world.tick = tickFromNanos(5'000'000'000);
-    PlayerState live = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+    PlayerState live = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     live.timestamp = world.tick;
     world.agents.push_back(live);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
@@ -508,7 +520,7 @@ constexpr int k_regression_net_wait_ms = 300;  // ~30 ticks at 100Hz: warmup nev
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -541,13 +553,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         // behavior actually compiled in today (see the report accompanying
         // this test for why "local, zero latency" is not separately
         // reachable).
-        std::jthread physics(runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                             &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                             &projectile_buffer, &explosion_buffer, &deployable_buffer,
-                             &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-                             &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                             identity, duel, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(
+            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
+            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
+            &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice, identity, duel,
+            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -563,7 +575,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
 TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDuelMode) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -591,13 +603,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     PlayerIdentity const identity;
 
     {
-        std::jthread physics(runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                             &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                             &projectile_buffer, &explosion_buffer, &deployable_buffer,
-                             &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-                             &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                             identity, duel, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(
+            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
+            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
+            &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice, identity, duel,
+            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
@@ -613,7 +625,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =
-        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light));
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     Slice const slice;
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
@@ -634,7 +646,6 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<SpawnMarkerRequest> spawn_marker_buffer;
     SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
     SoundQueue sound_queue;
@@ -648,11 +659,12 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
                           &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                           &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
-                          &roster_buffer, &stats_buffer, &spawn_marker_buffer,
-                          &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
-                          initial_state, slice, identity, ServeSettings{"test", "test", 8},
+                          &roster_buffer, &stats_buffer, &spawn_markers_buffer, &hit_buffer,
+                          &sound_queue, &loop_queue, &map, initial_state, slice, identity,
+                          ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
-                          /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0);
+                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+                          /*bot_team=*/0);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
