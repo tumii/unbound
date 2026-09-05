@@ -196,7 +196,8 @@ TEST(GameHostTest, HostRespawnKeepsTheWorldClockMonotonic) {
     std::int64_t const before_ns = toNanos(host.state().tick);
     ASSERT_EQ(before_ns, 50LL * 10'000'000);
 
-    host.respawnLocal(makeAgent(1000.0, 5000.0, k_ego_agent_id));  // timestamp = 0 state
+    host.respawnLocal(makeAgent(1000.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                      /*reserve_only=*/false);  // timestamp = 0 state
     host.tick();
 
     EXPECT_EQ(toNanos(host.state().tick), before_ns + 10'000'000)
@@ -357,8 +358,9 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
     EXPECT_TRUE(roster_seen) << "no roster with both identities arrived";
 }
 
-// Spawn markers mirror the roster: the host persists its own chosen spawn and
-// the joiner's (announced via k_spawn_marker), then broadcasts the set as
+// Spawn markers mirror the roster: the host persists its own reservation
+// (respawnLocal) and the joiner's (its own k_spawn_request IS the
+// reservation announcement, PLAN-spawn-funnel), then broadcasts the set as
 // k_spawn_markers keyed by agent id -- what draws everyone's spawn marker.
 TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     GameMap const map = makeFlatMap();
@@ -368,11 +370,20 @@ TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.setLocalSpawnMarker(SpawnMarkerData{111, 222, 1000, 0, SuitType::k_heavy});
+    // Zero separation: this test is about the broadcast shape, not the reservation search --
+    // a teamless host and joiner (both team 0) would otherwise be "same side" and the joiner's
+    // pick would be relocated away from the host's.
+    host.setSpawnReservationDistance(0.0);
+    PlayerState host_spawn = makeAgent(111.0, 5000.0, k_ego_agent_id, SuitType::k_heavy);
+    host_spawn.position.y = exactLengthFromMm(222);
+    host.respawnLocal(host_spawn, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
 
     std::uint64_t const my_id = handshake(host, link);
     ASSERT_NE(my_id, k_unspawned_agent_id);
-    link.client().send(encodeSpawnMarker(SpawnMarkerData{-333, 444, 0, -1000, SuitType::k_medium}));
+    SpawnRequestData joiner_request{defaultLoadout(SuitType::k_medium), -333, 444};
+    joiner_request.dir_x_milli = 0;
+    joiner_request.dir_y_milli = -1000;
+    link.client().send(encodeSpawnRequest(joiner_request));
 
     bool markers_seen = false;
     for (int t = 0; t < 250 && !markers_seen; ++t) {
@@ -484,6 +495,32 @@ TEST(GameHostTest, AnnouncesTheRespawnDelayToJoiners) {
     }
     ASSERT_TRUE(announced.has_value()) << "host never announced session info";
     EXPECT_DOUBLE_EQ(*announced, 3.5);
+}
+
+TEST(GameHostTest, AnnouncesTheSpawnReservationDistanceToJoiners) {
+    GameMap const map = makeFlatMap();
+    auto const spawn = [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); };
+
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(map, initial, &link.server(), spawn, 256, 5);
+    host.setSpawnReservationDistance(7.5);
+    link.client().send(encodeHello());
+
+    std::optional<double> announced;
+    for (int t = 0; t < 20 && !announced; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) == MessageType::k_session_info) {
+                announced = decodeSessionInfo(dg).spawn_reservation_distance_m;
+            }
+        }
+    }
+    ASSERT_TRUE(announced.has_value()) << "host never announced session info";
+    EXPECT_DOUBLE_EQ(*announced, 7.5);
 }
 
 TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
@@ -2058,93 +2095,14 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     PlayerState const* const loser_after = find_agent(id_b);
     ASSERT_NE(survivor_after, nullptr);
     ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
-    double const dx =
-        toMillimeters(loser_after->position.x) - toMillimeters(survivor_after->position.x);
-    double const dy =
-        toMillimeters(loser_after->position.y) - toMillimeters(survivor_after->position.y);
-    EXPECT_GE(dx * dx + dy * dy, minEnemyClearanceMm() * minEnemyClearanceMm())
-        << "the loser respawned too close to the survivor";
 }
 
-// The crowded case the playtest actually hit: B requests the loser's respawn
-// AT the survivor's own exact standing spot -- e.g. a stale/remembered click,
-// or the survivor camping the last kill -- through the full GameHost wire
-// path (not selectSpawn called directly), to prove the occupancy list handed
-// to it genuinely contains the survivor's live position at request time.
-TEST(GameHostTest, DuelLoserRequestingTheSurvivorsExactSpotStillLandsClear) {
-    GameMap const map = makeFlatMap();  // no spawn zones: nothing but occupancy limits the pick
-    WorldState initial;
-    LoopbackLink link;
-    Channel& second_link = link.addClient();
-    GameHost host = makeHost(map, initial, link);
-    host.setModeRules(rulesFor(ModeKind::k_duel));
-
-    ReliableStream stream_a;
-    ReliableStream stream_b;
-    std::uint64_t const id_a = handshakeWithTeamPick(host, link, link.client(), stream_a, 1);
-    ASSERT_NE(id_a, k_unspawned_agent_id);
-    std::uint64_t const id_b = handshakeWithTeamPick(host, link, second_link, stream_b, 2);
-    ASSERT_NE(id_b, k_unspawned_agent_id);
-    for (int t = 0; t < 1200; ++t) {
-        link.client().send(encodeInputs({PlayerInputState{}}));
-        second_link.send(encodeInputs({PlayerInputState{}}));
-        link.advance();
-        host.poll();
-        host.tick();
-    }
-    ASSERT_EQ(host.state().phase, MatchPhase::k_live) << "test setup drifted: never went live";
-
-    auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
-        for (PlayerState const& a : host.state().agents) {
-            if (a.agent_id == id) return &a;
-        }
-        return nullptr;
-    };
-    PlayerState const* const survivor = find_agent(id_a);
-    ASSERT_NE(survivor, nullptr);
-    double const survivor_x_mm = static_cast<double>(toMillimeters(survivor->position.x));
-    double const survivor_y_mm = static_cast<double>(toMillimeters(survivor->position.y));
-
-    stream_b.send(encodeSuicideRequest());
-    for (std::vector<std::byte>& dg : stream_b.drainOutgoing(10'000))
-        second_link.send(std::move(dg));
-    link.advance();
-    host.poll();
-    host.tick();
-    ASSERT_EQ(host.state().phase, MatchPhase::k_intermission) << "test setup drifted";
-
-    for (int t = 0; t < 1200; ++t) {
-        link.client().send(encodeInputs({PlayerInputState{}}));
-        second_link.send(encodeInputs({PlayerInputState{}}));
-        if (find_agent(id_b) == nullptr) {
-            // The exact same spot the survivor (A, never eliminated, never
-            // moves in this test) is still standing on.
-            second_link.send(encodeSpawnRequest(SpawnRequestData{
-                defaultLoadout(SuitType::k_light), static_cast<std::int64_t>(survivor_x_mm),
-                static_cast<std::int64_t>(survivor_y_mm)}));
-        }
-        link.advance();
-        host.poll();
-        host.tick();
-    }
-
-    PlayerState const* const loser_after = find_agent(id_b);
-    ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
-    double const dx = toMillimeters(loser_after->position.x) - survivor_x_mm;
-    double const dy = toMillimeters(loser_after->position.y) - survivor_y_mm;
-    // selectSpawn picks the ring-4 CORNER here (dx = dy = -4 * k_min_body_overlap_mm), whose full
-    // 2D Euclidean distance does clear minEnemyClearanceMm() -- but this test's WorldState uses
-    // the server's CLAMPED-by-default MovementConstraint (world_state.hpp's own doc comment: "The
-    // default is CLAMPED to the origin/+x slice"), which projects every agent's position onto
-    // that line on its very next step() -- collapsing the y offset to 0 and leaving only the x
-    // offset (4 * k_min_body_overlap_mm = 8000mm) actually persisted. This is a real gap between
-    // spawn_select.cpp's plane-agnostic 2D search and a clamped session (not something
-    // PLAN-weapons-balance's blast-radius increase is scoped to fix, just what it exposed by
-    // pushing minEnemyClearanceMm() past what the clamp lets this fixture's corner pick keep) --
-    // pinning the CURRENT clamped-surviving separation rather than the unreachable full 2D one.
-    EXPECT_GE(dx * dx + dy * dy, 4.0 * k_min_body_overlap_mm * (4.0 * k_min_body_overlap_mm))
-        << "GameHost placed the loser closer than even the clamped-session-achievable separation";
-}
+// PLAN-spawn-funnel superseded selectSpawn's enemy-clearance search (ISSUES.md "Spawn separation
+// is mitigation, not a cure") with the spawn orb (PlayerState::spawn_hold_remaining_ns): an enemy
+// reservation no longer moves a pick at all, so the "requesting the survivor's exact spot still
+// lands clear" regression this file used to pin here no longer applies -- the orb is what protects
+// the fresh spawn instead. The round-machinery regression above (DuelLoserRespawnsOnceAndTheRound
+// DoesNotLoop) still covers the spawn/despawn loop itself.
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body
 // (and nobody else's) through the server's ordinary death path, counting a

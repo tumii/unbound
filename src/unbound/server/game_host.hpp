@@ -18,6 +18,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -53,9 +54,15 @@ class GameHost {
     /// The host's own ego input for the next tick (routed to k_ego_agent_id).
     void setLocalInput(PlayerInputState input);
 
-    /// Respawn the host's own ego in place (server-authoritative), keeping the world (bots,
-    ///   joiners) intact -- so the host dying doesn't disturb anyone.
-    void respawnLocal(PlayerState spawn);
+    /// \brief Server-authoritative (re)spawn or reservation of the host's own ego: places
+    ///   `spawn`'s column through selectSpawn against every OTHER player's reservation, records the
+    ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
+    ///   the ego's body to the (possibly relocated) spawn state.
+    /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
+    ///   relocated point is rebuilt through that factory. Reservation and last-spawn-request are
+    ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
+    ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
+    void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
     ///   the same authoritative death path (false = no living body to kill).
@@ -74,6 +81,11 @@ class GameHost {
     /// The announced respawn countdown (GameConfig::respawn_delay_s), captured once like
     ///   setModeRules -- a match rule, not something a live edit re-broadcasts mid-session.
     void setRespawnDelay(double respawn_delay_s) { m_respawn_delay_s = respawn_delay_s; }
+
+    /// \brief The session's reservation distance (GameConfig::spawn_reservation_distance_m,
+    ///   metres), captured once at host start like setRespawnDelay and announced in
+    ///   k_session_info.
+    void setSpawnReservationDistance(double metres) { m_reservation_mm = metres * 1000.0; }
 
     /// The host's own team pick -- the local counterpart of a joiner's k_team_request, validated
     ///   by the same GameServer rule (false = rejected).
@@ -134,11 +146,8 @@ class GameHost {
     /// The currently known id -> identity set (host ego + spawned joiners).
     std::vector<RosterEntryData> roster() const;
 
-    /// The host's own chosen spawn (its ego marker), broadcast like the roster so every joiner's
-    ///   map-select overlay can draw it. Join-metadata, never sim state.
-    void setLocalSpawnMarker(SpawnMarkerData marker);
-    /// The known id -> chosen-spawn set (host ego + spawned joiners) -- what the k_spawn_markers
-    ///   broadcast carries.
+    /// \brief Every known reservation (host ego + joiners that ever sent a spawn request), the
+    ///   k_spawn_markers payload. Entries carry the holder's current team.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
@@ -171,6 +180,9 @@ class GameHost {
         // world in its picker before it has a body.
         std::optional<std::uint64_t> agent_id;
         std::optional<PlayerInfoData> identity;
+        // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
+        // reservation announcement, PLAN-spawn-funnel) rather than a separate marker message.
+        // Persists across death; dropped only when the joiner disconnects.
         std::optional<SpawnMarkerData> spawn_marker;
         // The team this joiner picked BEFORE it had an id: the join funnel
         // picks a team first, so the pick lands here and is applied (and used
@@ -234,6 +246,11 @@ class GameHost {
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
+    // selectSpawn's reservation table: every OTHER known reservation (host ego marker plus each
+    // joiner's own), keyed by that holder's CURRENT team (teamOf once spawned, else its pending
+    // team while still picking one) -- nullopt excludes nobody.
+    [[nodiscard]] std::vector<SpawnPoint> reservationsExcept(
+        std::optional<std::uint64_t> exclude_agent_id) const;
 
     GameServer m_server;
     Channel* m_link;
@@ -248,7 +265,7 @@ class GameHost {
     // Join metadata (see setLocalIdentity).
     PlayerInfoData m_local_identity;
     bool m_roster_dirty = false;
-    // The host's own chosen spawn (see setLocalSpawnMarker). Never sim state.
+    // The host's own reservation (see respawnLocal). Never sim state.
     std::optional<SpawnMarkerData> m_local_spawn_marker;
     bool m_spawn_markers_dirty = false;
     // The ego's own counterpart of Joiner::last_spawn_request -- what
@@ -269,6 +286,8 @@ class GameHost {
     MatchPhase m_last_broadcast_phase = MatchPhase::k_live;
     // See setRespawnDelay.
     double m_respawn_delay_s = 1.0;
+    // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
+    double m_reservation_mm = 5000.0;
 };
 
 }  // namespace unbound

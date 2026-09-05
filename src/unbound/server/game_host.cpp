@@ -26,26 +26,32 @@ constexpr int k_client_timeout_ticks = 500;
 // Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
 constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
-// selectSpawn's occupancy: every live agent's plan-view position AND team,
-// minus the one being respawned itself (its old spot is about to be vacated,
-// not a body to avoid). The team is what lets selectSpawn tell a teammate
-// (body-overlap clearance only) from an enemy (must also clear blast range)
-// apart -- taken from the same GameServer::teamOf every other team-aware call
-// site already uses, not re-derived.
-std::vector<SpawnPoint> occupiedSpawnPoints(GameServer const& server,
-                                            std::optional<std::uint64_t> exclude_agent_id) {
-    std::vector<SpawnPoint> occupied;
-    WorldState const& state = server.state();
-    occupied.reserve(state.agents.size());
-    for (PlayerState const& agent : state.agents) {
-        if (exclude_agent_id && agent.agent_id == *exclude_agent_id) continue;
-        occupied.push_back(SpawnPoint{static_cast<double>(toMillimeters(agent.position.x)),
-                                      static_cast<double>(toMillimeters(agent.position.y)),
-                                      server.teamOf(agent.agent_id)});
-    }
-    return occupied;
+// A direction's unit horizontal component, quantized to SpawnMarkerData/SpawnRequestData's
+// milli-units.
+std::int32_t dirMilli(double component) {
+    return static_cast<std::int32_t>(std::lround(component * 1000.0));
 }
 }  // namespace
+
+std::vector<SpawnPoint> GameHost::reservationsExcept(
+    std::optional<std::uint64_t> exclude_agent_id) const {
+    std::vector<SpawnPoint> reservations;
+    bool const exclude_ego = exclude_agent_id && *exclude_agent_id == k_ego_agent_id;
+    if (m_local_spawn_marker && !exclude_ego) {
+        reservations.push_back(SpawnPoint{static_cast<double>(m_local_spawn_marker->x_mm),
+                                          static_cast<double>(m_local_spawn_marker->y_mm),
+                                          m_server.teamOf(k_ego_agent_id)});
+    }
+    for (Joiner const& joiner : m_joiners) {
+        if (!joiner.spawn_marker) continue;
+        if (exclude_agent_id && joiner.agent_id && *joiner.agent_id == *exclude_agent_id) continue;
+        std::uint8_t const team =
+            joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+        reservations.push_back(SpawnPoint{static_cast<double>(joiner.spawn_marker->x_mm),
+                                          static_cast<double>(joiner.spawn_marker->y_mm), team});
+    }
+    return reservations;
+}
 
 GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
                    SpawnFactory spawn_factory, std::size_t history_capacity,
@@ -140,9 +146,18 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // SpawnRequest, resetAgent's spectator gate is open and the ordinary path
     // spawns it.
     if (!request) return;
-    SpawnPoint const point =
-        selectSpawn(m_server.map(), m_server.teamOf(agent_id), static_cast<double>(request->x_mm),
-                    static_cast<double>(request->y_mm), occupiedSpawnPoints(m_server, agent_id));
+    SpawnPoint const point = selectSpawn(
+        m_server.map(), m_server.teamOf(agent_id), static_cast<double>(request->x_mm),
+        static_cast<double>(request->y_mm), reservationsExcept(agent_id), m_reservation_mm);
+    SpawnMarkerData const marker{static_cast<std::int64_t>(point.x_mm),
+                                 static_cast<std::int64_t>(point.y_mm), request->dir_x_milli,
+                                 request->dir_y_milli, request->loadout.suit};
+    if (agent_id == k_ego_agent_id) {
+        m_local_spawn_marker = marker;
+    } else if (Joiner* const joiner = joinerForAgent(agent_id); joiner != nullptr) {
+        joiner->spawn_marker = marker;
+    }
+    m_spawn_markers_dirty = true;
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
@@ -159,20 +174,18 @@ std::vector<RosterEntryData> GameHost::roster() const {
     return entries;
 }
 
-void GameHost::setLocalSpawnMarker(SpawnMarkerData marker) {
-    m_local_spawn_marker = marker;
-    m_spawn_markers_dirty = true;
-}
-
 std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
     std::vector<SpawnMarkerEntryData> entries;
     if (m_local_spawn_marker) {
-        entries.push_back(SpawnMarkerEntryData{k_ego_agent_id, *m_local_spawn_marker});
+        entries.push_back(SpawnMarkerEntryData{k_ego_agent_id, m_server.teamOf(k_ego_agent_id),
+                                               *m_local_spawn_marker});
     }
     for (Joiner const& joiner : m_joiners) {
-        if (joiner.agent_id && joiner.spawn_marker) {
-            entries.push_back(SpawnMarkerEntryData{*joiner.agent_id, *joiner.spawn_marker});
-        }
+        if (!joiner.spawn_marker) continue;
+        std::uint8_t const team =
+            joiner.agent_id ? m_server.teamOf(*joiner.agent_id) : joiner.pending_team.value_or(0);
+        entries.push_back(
+            SpawnMarkerEntryData{joiner.agent_id.value_or(0), team, *joiner.spawn_marker});
     }
     return entries;
 }
@@ -219,20 +232,32 @@ void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
 
-void GameHost::respawnLocal(PlayerState spawn) {
+void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
     // The host's ego picks its spot in the same picker a joiner uses, so it
-    // answers to the same authoritative zone rule: re-place the requested
-    // column and rebuild the state when the map moved it.
+    // answers to the same authoritative zone/reservation rule: re-place the
+    // requested column and rebuild the state when the map moved it.
     double const x_mm = static_cast<double>(toMillimeters(spawn.position.x));
     double const y_mm = static_cast<double>(toMillimeters(spawn.position.y));
     Loadout const loadout{spawn.suit_type, spawn.weapons};
+    std::int32_t const dir_x_milli = dirMilli(direction.x);
+    std::int32_t const dir_y_milli = dirMilli(direction.y);
     // Remembered regardless of whether this request lands right now (see
     // resetAgent's spectator gate) -- a later promotion out of spectator
     // replays it via spawnPromoted.
-    m_local_last_spawn_request =
-        SpawnRequestData{loadout, static_cast<std::int64_t>(x_mm), static_cast<std::int64_t>(y_mm)};
-    SpawnPoint const point = selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm,
-                                         y_mm, occupiedSpawnPoints(m_server, k_ego_agent_id));
+    m_local_last_spawn_request = SpawnRequestData{loadout,
+                                                  static_cast<std::int64_t>(x_mm),
+                                                  static_cast<std::int64_t>(y_mm),
+                                                  dir_x_milli,
+                                                  dir_y_milli,
+                                                  reserve_only};
+    SpawnPoint const point =
+        selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), x_mm, y_mm,
+                    reservationsExcept(k_ego_agent_id), m_reservation_mm);
+    m_local_spawn_marker = SpawnMarkerData{static_cast<std::int64_t>(point.x_mm),
+                                           static_cast<std::int64_t>(point.y_mm), dir_x_milli,
+                                           dir_y_milli, spawn.suit_type};
+    m_spawn_markers_dirty = true;
+    if (reserve_only) return;
     if (point.x_mm != x_mm || point.y_mm != y_mm) {
         spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
     }
@@ -268,9 +293,9 @@ void GameHost::onHello(PeerId peer) {
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
     // Session info BEFORE the welcome: the joiner needs the map name to load
     // the correct map before building its GameClient from the welcome's world.
-    m_link->sendTo(peer,
-                   encodeSessionInfo(SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
-                                                     m_server_info_base.map_name}));
+    m_link->sendTo(peer, encodeSessionInfo(SessionInfoData{
+                             m_server.state().constraint, m_respawn_delay_s,
+                             m_reservation_mm / 1000.0, m_server_info_base.map_name}));
     // Report its id (or the unspawned sentinel) + world.
     m_link->sendTo(
         peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id), m_server.state()));
@@ -316,35 +341,46 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             joiner->last_spawn_request = request;
             // The requested spot is client-supplied intent: selectSpawn clamps
             // it to the map (so a hostile or buggy client can't spawn at absurd
-            // coordinates) and holds it to the zones this joiner's team may use.
-            // A joiner with no id yet spawns on the team it picked in the
-            // funnel (team 0 if it somehow picked none).
+            // coordinates), holds it to the zones this joiner's team may use, and
+            // relocates it only if it crowds a same-team reservation. A joiner
+            // with no id yet spawns on the team it picked in the funnel (team 0
+            // if it somehow picked none).
             std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
                                                        : joiner->pending_team.value_or(0);
-            SpawnPoint const point = selectSpawn(
-                m_server.map(), team, static_cast<double>(request.x_mm),
-                static_cast<double>(request.y_mm), occupiedSpawnPoints(m_server, joiner->agent_id));
-            PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
-            if (!joiner->agent_id) {
-                // The identity (and its uid, if any) usually arrives before the
-                // first spawn request -- see app/session.cpp's join order --
-                // but a uid learned later still attaches via k_player_info below.
-                std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
-                joiner->agent_id = m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
-                m_roster_dirty = true;  // this joiner's identity now has an id
-                // The funnel's team pick, held until there was an id to hang it
-                // on. Applied BEFORE joinQueue, so a ladder mode's own
-                // spectators-until-promoted rule still has the last word.
-                if (joiner->pending_team) {
-                    (void)m_server.assignTeam(*joiner->agent_id, *joiner->pending_team);
+            SpawnPoint const point =
+                selectSpawn(m_server.map(), team, static_cast<double>(request.x_mm),
+                            static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
+                            m_reservation_mm);
+            // This message IS the reservation announcement (PLAN-spawn-funnel): record it
+            // regardless of reserve_only, and broadcast the updated set.
+            joiner->spawn_marker = SpawnMarkerData{
+                static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
+                request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
+            m_spawn_markers_dirty = true;
+            if (!request.reserve_only) {
+                PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
+                if (!joiner->agent_id) {
+                    // The identity (and its uid, if any) usually arrives before the
+                    // first spawn request -- see app/session.cpp's join order --
+                    // but a uid learned later still attaches via k_player_info below.
+                    std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
+                    joiner->agent_id =
+                        m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
+                    m_roster_dirty = true;  // this joiner's identity now has an id
+                    // The funnel's team pick, held until there was an id to hang it
+                    // on. Applied BEFORE joinQueue, so a ladder mode's own
+                    // spectators-until-promoted rule still has the last word.
+                    if (joiner->pending_team) {
+                        (void)m_server.assignTeam(*joiner->agent_id, *joiner->pending_team);
+                    }
+                    // A joiner is a human entrant: on a ladder mode it lands in
+                    // spectators until a warmup promotes it.
+                    m_server.joinQueue(*joiner->agent_id);
+                } else {
+                    m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
                 }
-                // A joiner is a human entrant: on a ladder mode it lands in
-                // spectators until a warmup promotes it.
-                m_server.joinQueue(*joiner->agent_id);
-            } else {
-                m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
+                m_link->sendTo(peer, encodeWelcome(*joiner->agent_id, m_server.state()));
             }
-            m_link->sendTo(peer, encodeWelcome(*joiner->agent_id, m_server.state()));
             break;
         }
         case MessageType::k_inputs:
@@ -381,12 +417,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             joiner->identity = decodePlayerInfo(datagram);
             if (joiner->agent_id) m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
             m_roster_dirty = true;
-            break;
-        case MessageType::k_spawn_marker:
-            // This joiner's chosen spawn; rebroadcast via k_spawn_markers so
-            // every screen can draw it (its id attaches once spawned).
-            joiner->spawn_marker = decodeSpawnMarker(datagram);
-            m_spawn_markers_dirty = true;
             break;
         case MessageType::k_team_request: {
             // A joiner's team pick (reliable). The accepted assignment reaches
@@ -659,8 +689,9 @@ void GameHost::tick(WorldStepTiming* timing_out) {
         // Session info (clamp + respawn delay) on the same cadence: heals a
         // lost join-time announce (both are fixed for the session, so
         // re-sending is cheap).
-        m_link->broadcast(encodeSessionInfo(SessionInfoData{
-            m_server.state().constraint, m_respawn_delay_s, m_server_info_base.map_name}));
+        m_link->broadcast(encodeSessionInfo(
+            SessionInfoData{m_server.state().constraint, m_respawn_delay_s,
+                            m_reservation_mm / 1000.0, m_server_info_base.map_name}));
         // Match state + sim rules on the same cadence: convergent, so a lost
         // datagram heals itself.
         m_link->broadcast(encodeMatchState(matchState()));
