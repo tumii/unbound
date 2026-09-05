@@ -1,0 +1,116 @@
+{
+  "name": "tutorial",
+  "cell_size_mm": 2000,
+  "layers": [
+    {
+      "heightmap": "tutorial_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -164000,
+        0,
+        20400
+      ],
+      "half_mm": [
+        1000,
+        40000,
+        400
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        0,
+        21000
+      ],
+      "half_mm": [
+        10000,
+        40000,
+        3000
+      ]
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        10000,
+        0,
+        8000
+      ],
+      "half_mm": [
+        4000,
+        40000,
+        2000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        84000,
+        0,
+        17200
+      ],
+      "half_mm": [
+        16000,
+        40000,
+        1000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        99000,
+        0,
+        39100
+      ],
+      "half_mm": [
+        1000,
+        40000,
+        20900
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        140000,
+        0,
+        35000
+      ],
+      "half_mm": [
+        40000,
+        40000,
+        1000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        182000,
+        0,
+        24000
+      ],
+      "half_mm": [
+        2000,
+        40000,
+        10000
+      ]
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -190000,
+        0
+      ],
+      "radius_mm": 6000,
+      "team": 0
+    }
+  ],
+  "objectives": []
+}
