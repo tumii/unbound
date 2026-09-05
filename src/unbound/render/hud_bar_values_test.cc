@@ -205,6 +205,60 @@ TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
 }
 
+// -- hudBarStatName -------------------------------------------------------------
+
+TEST(HudBarStatNameTest, EachStatNameIsItsOwnCaptionWord) {
+    EXPECT_EQ(hudBarStatName(HudBarStat::k_health), "Health");
+    EXPECT_EQ(hudBarStatName(HudBarStat::k_shield), "Shield");
+    EXPECT_EQ(hudBarStatName(HudBarStat::k_energy), "Energy");
+    EXPECT_EQ(hudBarStatName(HudBarStat::k_speed), "Speed");
+    EXPECT_EQ(hudBarStatName(HudBarStat::k_arm), "Arm");
+}
+
+// -- hudBarValueText --------------------------------------------------------------
+
+TEST(HudBarValueTextTest, HealthReadsArmorOverSuitsArmorMax) {
+    PlayerState state;
+    state.suit_type = SuitType::k_medium;
+    state.armor = 250;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state),
+              "250/" + std::to_string(MediumSuit::armorMax()));
+}
+
+TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
+    PlayerState state;
+    state.shield = 250;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state),
+              "250/" + std::to_string(k_shield_max_hitpoints));
+}
+
+TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.energy = 500;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state),
+              "500/" + std::to_string(HeavySuit::energyMax()));
+}
+
+// 50 m/s = 180 km/h, rounded to an integer -- the same conversion hudBarFraction's speed cases use.
+TEST(HudBarValueTextTest, SpeedIsARoundedIntegerKphWithUnit) {
+    PlayerState state;
+    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state), "180 km/h");
+}
+
+// Arm's bar is a plain gauge with no discrete number -- only its hudBarStatName caption draws,
+// regardless of charging/cooldown state.
+TEST(HudBarValueTextTest, ArmIsAlwaysEmpty) {
+    PlayerState charging;
+    charging.arm_charge_ns = k_arm_spinup_ns / 2;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, charging), "");
+
+    PlayerState cooling;
+    cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, cooling), "");
+}
+
 // -- hudBarLabel ---------------------------------------------------------------
 
 TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
@@ -245,6 +299,29 @@ TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
     PlayerState cooling;
     cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, cooling), "Arm");
+}
+
+// hudBarLabel composes hudBarStatName and hudBarValueText, joined by a space, for every stat whose
+// value text is non-empty.
+TEST(HudBarLabelTest, ComposesStatNameAndValueTextWithASpace) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.armor = 111;
+    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    for (HudBarStat const stat :
+         {HudBarStat::k_health, HudBarStat::k_shield, HudBarStat::k_energy, HudBarStat::k_speed}) {
+        EXPECT_EQ(hudBarLabel(stat, state),
+                  hudBarStatName(stat) + " " + hudBarValueText(stat, state));
+    }
+}
+
+// Arm is the one stat whose value text is empty -- hudBarLabel then falls back to just the name,
+// not "Arm " with a trailing space.
+TEST(HudBarLabelTest, ArmLabelIsJustTheStatNameWhenTheValueTextIsEmpty) {
+    PlayerState const state;
+    ASSERT_TRUE(hudBarValueText(HudBarStat::k_arm, state).empty());
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, state), hudBarStatName(HudBarStat::k_arm));
 }
 
 // -- armFillFraction (standalone; mirrors the k_arm cases above through the dedicated symbol) ----
