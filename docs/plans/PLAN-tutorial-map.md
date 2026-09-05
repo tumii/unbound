@@ -1,6 +1,6 @@
 # PLAN-tutorial-map: the 2D tutorial course, first-launch routing, key-cap HUD
 
-Status: in-progress (coder done 2026-09-05, tester live; PLAN-deployables merged 78f14a6). DEVELOPER CORRECTION 2026-09-05, to apply as the coder's fix round before merge: the ball launcher is SIDEARM-sized (category sidearm, sidearm slot) and is replaced by the pistol once the player reaches the weapon-switch phase; melee is NOT part of the 2D course (introduced only in 3D) — the light ego's loadout through the course is {ball launcher (sidearm) → pistol, chaingun_s} with no melee row, and the switch/boss prompts name those.
+Status: in-progress (coder in fix round 1 2026-09-05 — developer correction + jet-drain stall + two Doxygen gaps; tester done 828be85; PLAN-deployables merged 78f14a6). DEVELOPER CORRECTION 2026-09-05, to apply as the coder's fix round before merge: the ball launcher is SIDEARM-sized (category sidearm, sidearm slot) and is replaced by the pistol once the player reaches the weapon-switch phase; melee is NOT part of the 2D course (introduced only in 3D) — the light ego's loadout through the course is {ball launcher (sidearm) → pistol, chaingun_s} with no melee row, and the switch/boss prompts name those.
 Backlog source: docs/backlog/add-tutorial-map.md
 Concept sources: csvs/unbound - progression.csv rows "tutorials / idea: since the experience in this game is radically different from a mainstream fps, people need to be guided climbing the learning cliff", "core tutorials: all core mechanics (skiing, jetting, inheritance) have dedicated core tutorials that are (kind-of) obligatory"; csvs/unbound - movement.csv rows "up, aka. jump: if jetting: jet upwards, if not: jump", "down, aka. ski: if jetting: jet downwards, if not: ski", "jet: use jet (costs energy!)", "remark: jets are powerful but not overly economic, meaning you have to use terrain for good speeds/heights"; csvs/unbound - gameplay.csv rows "respawn (k-out): there is a bind for suiciding and respawning", "regeneration / middle ground: players will have a (small amount of) regenerating ""shield"" as well as ""hitpoints"", which do not regenerate"; csvs/unbound - gunplay.csv rows "off-hand reload: weapons you are not currently holding are reloaded at half-speed", "time-to-switch-weapons: really short"; csvs/unbound - hud.csv row "modability: almost all elements can be activated/deactivated, positioned, scaled"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
@@ -531,3 +531,10 @@ Steps 1–5 and 7–8 touch disjoint files and may run in parallel; 6 needs 2, 4
 - [x] Simulation invariants hold: the director runs between ticks through `GameServer`'s existing between-tick API; `stepWorld` is untouched by this plan; the boss script is pure over sim state and `TickPoint`.
 - [x] Acceptance criteria and test contract cover every "In" scope line.
 - [x] Open questions empty.
+
+
+## Orchestrator notes 2026-09-05 (from the tester)
+
+- The shore knots were retuned during implementation: the baked map rises `48:0, 50:14` (not the Design table's `50:0, 54:14`); `tutorial_course.hpp`'s `k_valley_x_max_mm = 50000` is the source of truth.
+- Acceptance line "106000: 14 m via `spawnSurfaceHeight`" is wrong by `spawnSurfaceHeight`'s own contract (the arena roof's top wins); the arena floor is tested via layer 0.
+- The map has 8 structures: the plan's 7 plus `shore_wall` (terrain ramps are walkable at any slope, so the far-shore climb needed a real wall).
