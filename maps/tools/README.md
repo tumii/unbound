@@ -69,6 +69,41 @@ Run `python3 -m unittest maps/tools/ter_to_source_test.py` (or
 `bazel test //maps/tools:ter_to_source_test`) to check it against the
 synthetic fixtures in PLAN-classic-maps-t1-ta.md's Test contract.
 
+### Manifest keys (PLAN-improve-maps-again)
+
+Every layer object may carry `fill_color`/`grid_color`/`height_line_color`
+(`[r, g, b, a]`, each 0..1) -- the 3D terrain shader's per-layer style; a
+missing key keeps the engine's own default (today's unstyled look). The
+manifest's top level may carry `flip_x` (bool) and `rotate_quarter_turns`
+(0..3, CCW seen from +z, applied after the flip) -- bake-time orientation,
+applied to the whole baked map (grid, structures, regions, spawn zones,
+objectives, skybox yaw); never hand-edit these into an unbaked-orientation
+manifest without re-deriving `k` from the ACTUAL flag positions (the rule is
+`k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1`, so that the baked
+map has team 1 south, team 2 north, `|dy| >= |dx|`).
+
+`classify_interior` now maps a bridge stem ("brdg"/"bridge") to `"bridge"`
+instead of dropping it: `build_manifest` writes it as an absolute-z box
+(`ground_relative: false`, `BRIDGE_HALF_MM` = 60 x 12 x 1.5 m) rather than a
+ground-relative one, since a bridge spans a chasm.
+
+`spawn_boxes` replaces `spawn_strips`: a rectangle behind each team's own
+flag (0.5 L wide, from 0.25 L behind the flag to at least 50 m behind it,
+clipped to the map), not an edge-to-edge strip -- classic maps often have a
+lot of empty room past the actual play field, so a strip at the far map edge
+put spawns nowhere near the base. `--rezone <manifest.json>` recomputes just
+the two spawn zones of an EXISTING manifest from its own `objectives` +
+heightmap size, in place, without touching anything else (structures,
+colours, orientation) -- the tool this coder run used on the five stub
+`_ta` manifests instead of a full re-conversion.
+
+**Regeneration caveat**: route A's exact commands OVERWRITE a map's `.json`
++ `_layer0.png` from scratch. Any hand-authored key (colours, orientation,
+extra structures beyond what the converter itself emits) is LOST on
+regeneration and must be re-applied from git afterward -- this is why the
+2026-09-05 T2 regeneration (see the new Status entry below) happened before
+this run's colour/orientation/fallback-building edits, never after.
+
 ### Obtaining the Tribes 2 classic maps' source files (route A)
 
 **Provenance and licence**: no official redistribution of Tribes 2, Tribes 1
@@ -575,3 +610,55 @@ terrain reads convincingly in game, and whether the genuine flat plateau
 edges (Katabatic's north edge, Drydock's outer rows/columns) look like
 intended map features or still read as visually odd close up -- see the
 coder's final report for the exact `scene_viewer` commands.
+
+## Status (2026-09-05, seventh coder run -- PLAN-improve-maps-again)
+
+**T2 fetch outcome**: the README's `curl -fsSL` fetch of the four `.mis`/
+`.ter` pairs (see "Obtaining the Tribes 2 classic maps' source files" above)
+succeeded this run -- all eight files arrived at the exact byte sizes this
+README already documented (131127/64427/59981/45116 `.mis`,
+458852/458836/460306/460303 `.ter`). Per the plan's decision rule, the four
+T2 sources were regenerated with the README's own commands (now emitting
+`spawn_boxes` zones and bridge decks instead of dropping them), and
+`raindance_t1`/`dangerous_crossing_t1`'s `structures`/`spawn_zones`/
+`objectives` arrays were copied verbatim from their T2 twin (flags' x/y
+verified equal first) rather than re-run through the T1 heightmap route.
+The five `_ta` stub manifests were `--rezone`d in place instead (no
+regeneration route exists for them in this plan).
+
+**Colours and orientation**: every one of the eleven classic manifests plus
+`rolling_hills` got a `fill_color`/`grid_color`/`height_line_color` seed
+(engineering/taste, tuned by PLAYTEST 1-2) and, where its baked flag axis
+needed it, a `rotate_quarter_turns` (`k = argmax over {dy, dx, -dy, -dx}`
+applied to each map's own current flag coordinates -- confirmed by hand for
+several maps against the plan's own worked table, which agreed exactly).
+No map's source was reported mirrored (no art-critic research ran this
+session -- see "Placement provenance" below), so `flip_x` is `false`
+everywhere. `rolling_hills` swapped its two spawn zones' team ids (north
+zone now team 2, south now team 1) rather than moving geometry; `cave`'s two
+spawn triangles moved from NW/SE to south/north (`gen_cave.py`), apex toward
+the centre, still clearing both solid-wall regions by construction.
+
+### Placement provenance
+
+The orchestrator's art-critic research step (PLAN-improve-maps-again's
+"Art-critic research brief") did not run in this coder session -- no
+`screenshots/reference/<map>/PLACEMENT.md` existed for any of the eleven
+maps. Per the plan's own fallback rule (step 7), every classic map missing a
+`PLACEMENT.md` got one 24 x 24 x 10 m building block per base, centred on
+that base's own pedestal, yaw 0 -- this covers `katabatic_ta`,
+`raindance_ta`, `dangerous_crossing_ta`, `arx_novena_ta` and `drydock_ta`
+(the four T2 maps and the two T1 maps already carry real base interiors
+classified from their own `.mis`, so they needed no fallback). No source
+beyond the fallback rule itself was used for these five maps' extra
+buildings.
+
+`arx_novena_ta`'s aqueduct arc (a firm acceptance criterion independent of
+PLACEMENT.md) is likewise a placeholder, not sourced from reference art: it
+runs east-west across the map's own low-lying midpoint (terrain ~46 m there
+vs ~93 m at the bases, sampled directly from the baked heightmap), 200 m
+span, 6 m channel width, floor height read off that same sample so the pipe
+sits on the ground rather than floating or burying. A future run with real
+`PLACEMENT.md` reference art should replace this placeholder wholesale
+(endpoints, width, and floor height all guessed) rather than adjust it in
+place.
