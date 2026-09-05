@@ -296,7 +296,7 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   `throw_hold:<ms>`, `jet:<ms>`, `jump`, `ski:<ms>`, `move:<f|b|l|r>:<ms>`,
   `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`); `--spawn ground|air`
   (default ground: standing on the surface under the origin; air: the game's
-  10 m spawn height), `--debug-panel` (Player Debug ImGui window, off by
+  10 m spawn height), `--debug-panel`; `--debug-overlay` (default off) draws the F3 force widget (Player Debug ImGui window, off by
   default), and `--camera front|side|back|top` orbit the agent while its own
   aim stays put (`FrameScene::third_person_camera_yaw/pitch`, landed
   `e6bb0a0`) and writes `<dir>/<ms>.png` after each `--at` tick.

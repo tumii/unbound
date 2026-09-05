@@ -44,13 +44,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   by PLAN-jetpack-blast): the exhaust that now has a clearance cast
   (`world/jet_clearance`) could push other players/objects it hits. Needs its
   own plan (force, range, energy accounting, netcode).
-- **Hover branch ignores forward input** (coder observation 2026-09-03,
-  pre-existing): `step()`'s hover condition is `dir_x == 0 && dir_z == 0` and
-  does not check `dir_f`, so holding forward alone while jetting takes the
-  hover branch, not thrust-vectoring (`physics/physics_world.cpp`, jet
-  branch). Confirm whether intended before Phase B's thruster visuals key off
-  `thrust_accel`.
-
+- **Hover branch ignores forward input** — CLOSED 2026-09-06 (`7126c1c`): hover is now keyed on the effective `walk_direction` being zero (and no vertical key), so free-heading jet + W thrust-vectors while clamped jet + W (where W is not a direction) still hovers; pinned both ways in `jet_ground_effect_test`. PLAYTEST 263.
 - **Jetpack ground-effect boost** (user 2026-09-03, feature, small). "Boost
   the force of the jetpack when there is ground in the direction of firing
   the thrusters. Start with quadratic gain: double strength at zero metres,
@@ -554,8 +548,8 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
-- **Scene viewer: jet input never moves the agent, so the speed bar reads 0** (art-critic 2026-09-05, exact repro): `--do move:f:1500@0` alone reads 30 km/h; the moment `jet` is in the script the speed is 0 at every tick, and `--spawn air --do jet:800@0` on flat drains energy 2000→590 over 1.4 s while the agent never moves (frames differ only in the energy bar), although the force widget draws thrust > gravity. Viewer-side sim stepping does not integrate the jet's vertical motion — look at how `tools/scene_viewer` builds inputs vs `GameServer::tick` (audit item 20 was this).
-- **Scene viewer draws the debug overlay the game hides**: `FrameScene::debug_overlay` defaults to `true` (`render/renderer_api.hpp`, `app/frame_scene.hpp`) and the viewer never clears it, so every viewer shot carries the force widget and a screen-space ground-normal line drawn over suit, nameplate and weapon box without depth test. Consequence: no screenshot can evidence "F3 widget starts hidden" (PLAN-hud-polish). Add a `--debug-overlay` flag defaulting to off, or clear the flag in the viewer.
+- **Scene viewer: jet input never moves the agent** — CLOSED 2026-09-06 (`7126c1c`): it was the sim's hover dispatch (previous entry), not the viewer.
+- **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Leftover: `FrameSceneInput::debug_overlay` still defaults to `true` (game and viewer both override).
 - **Force widget: labels pile up with no arrows** — "gravity / movement / air drag / net" stack beside one grey arrow when three vectors are too short to draw; two near-coincident arrowheads (grey above green thrust). Audit item 5 only half fixed.
 - **Art-critic one-liners (2026-09-05, pre-existing, out of hud-polish scope)**: thruster hemispheres/columns when jetting in third person are near-white, tens of metres, off-palette (blocker when judged on its own); terrain far edge is a hard notched sawtooth against sky, no haze; minimap terrain is a blurred checkerboard and the white ego marker vanishes on bright patches; audit items 7, 8, 9, 19, 21 unchanged.
 - **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
