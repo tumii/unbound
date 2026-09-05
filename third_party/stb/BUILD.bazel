@@ -20,3 +20,20 @@ cc_library(
     includes = ["."],
     visibility = ["//src/unbound/world:__pkg__"],
 )
+
+# stb_image_write (single-header, public domain), vendored from
+# https://raw.githubusercontent.com/nothings/stb/f056911/stb_image_write.h -- the same
+# upstream commit as stb_image.h above.
+#
+# Unlike :stb_image this DOES enter the game binary: app/screenshot_writer encodes the
+# PrintScreen and scene_viewer screenshots as PNG through it. The encoder is pure
+# (no clock, no RNG), which is what keeps scene_viewer's byte-identical-runs property.
+# Visibility is the app package only; nothing below app may reach it.
+cc_library(
+    name = "stb_image_write",
+    srcs = ["stb_image_write_impl.cpp"],
+    hdrs = ["stb_image_write.h"],
+    copts = ["-Wno-unused-function"],
+    includes = ["."],
+    visibility = ["//src/unbound/app:__pkg__"],
+)

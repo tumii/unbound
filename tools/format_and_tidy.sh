@@ -13,6 +13,19 @@ else
     mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- '*.cpp' '*.hpp' '*.cc' '*.h')
 fi
 
+# Vendored single-header libraries under third_party/stb (stb_image.h,
+# stb_image_write.h, ...) are kept byte-identical to upstream; clang-format's
+# style disagrees with upstream's own formatting, so both the header and its
+# reformatting are excluded here rather than ever being rewritten.
+filtered=()
+for f in "${files[@]}"; do
+    case "$f" in
+        third_party/stb/stb_image*.h) continue ;;
+    esac
+    filtered+=("$f")
+done
+files=("${filtered[@]}")
+
 if [ "${#files[@]}" -eq 0 ]; then
     exit 0
 fi
