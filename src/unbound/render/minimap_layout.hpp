@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <optional>
+#include <utility>
 
+#include "src/unbound/physics/overview.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 
@@ -65,5 +68,25 @@ struct OverviewScreenPoint {
 /// \brief `k_overview_suit_radius_px[suit] * symbol_scale`.
 /// \pre `suit` is one of the three SuitType values.
 [[nodiscard]] float overviewSuitRadiusPx(SuitType suit, float symbol_scale);
+
+/// \brief The minimap heading tick direction for one agent, as a unit (x, y) already usable as a
+///   screen-space offset (i.e. directly scalable and added to a screen point, with no further call
+///   to `overviewToScreen` needed). Pure.
+/// \detail `viewer_heading_yaw` set (only ever meaningful for the row whose `OverviewAgent::
+///   is_viewer` is true -- `HudState::viewer_heading_yaw_override`, `nullopt` for every other
+///   agent): `(cos(yaw), -sin(yaw))`, where `yaw` is world yaw per render/camera3d.hpp's convention
+///   (0 => world +x, increasing yaw turns toward world +y, i.e. toward the agent's own left).
+///   `overviewToScreen` maps world (x, y) to screen (x, y) unflipped, and screen y grows downward
+///   (`OverviewFrame`'s "bird's-eye convention", physics/overview.hpp) -- a mirror of the
+///   "north-up, y-up" reading a raw (cos, sin) turning left would need to sweep counter-clockwise
+///   on screen, so the y term is negated here to keep the on-screen sweep direction matching the
+///   way the viewer actually turns (left turn -> counter-clockwise tick) rather than the literal
+///   screen location of world +y. `viewer_heading_yaw` unset: `agent.heading_milli_x/y` unreflected
+///   (as milli-units), because that value must instead point at the world offset the agent's dot is
+///   about to move to next tick -- position and this fallback both go through the same unflipped
+///   `overviewToScreen`, so reflecting one without the other would point it away from the agent's
+///   actual path.
+[[nodiscard]] std::pair<double, double> minimapHeadingDirection(
+    OverviewAgent const& agent, std::optional<double> viewer_heading_yaw);
 
 }  // namespace unbound::render
