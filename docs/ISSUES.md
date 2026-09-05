@@ -788,6 +788,30 @@ follow-ups below remain.
 - **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
 - **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
 - **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
+- **Minimap heading is mirrored** (developer 2026-09-05: "if I turn left, the
+  view turns right (and the other way around)"). After `cc7d326` the tick
+  follows the view yaw but with the wrong sign — `drawMinimapAgent`'s
+  `minimapHeadingDirection` (or the yaw→dx/dy conversion, or the screen-y
+  sign) mirrors it. Fix: derive `(cos yaw, sin yaw)` in world space and pass
+  it through the same `overviewToScreen` sign convention the terrain uses;
+  pin with a test (yaw = +90° must point where world +y sits on the map).
+- **HUD: key caps per weapon row, thinner status bars, numbers inside**
+  (developer 2026-09-05): (a) the key must be centred vertically on each
+  weapon element (bar + name), not in the name's row, and drawn inside a
+  rounded-rectangle border so it reads as a key cap (`render/keycaps.hpp`
+  from the tutorial plan may provide the cap primitive); (b) status bars are
+  still far taller than weapon bars and their text overlaps the bar above —
+  make them the weapon bars' thickness; (c) the numbers go INSIDE the bar,
+  anchored south-east, drawn after the fill (never hidden), not above it.
+  Supersedes the "above the bar" reading of the 2026-09-04 fix (`fbb4422`).
+- **Explosion sound on button-down when firing the slot-2 weapon** (developer
+  2026-09-05: "if I start firing the slot 2 weapon, I always get an explosion
+  sound first (independent whether there is a disc, chain or other weapon
+  equipped there), directly on button down"). Slot 2 = the small slot; the
+  sound event is emitted on the fire edge before any projectile exists —
+  check `audio/` event mapping for the fire edge vs `ExplosionEvent`, the
+  `synthesize()` timbre for the small-slot kinds, and whether the grenade
+  chassis/`fire_pressed` path emits an explosion event on press.
 - **Classic-maps-t1-ta leftovers** — CLOSED 2026-09-05 (`cc7d326`): module docstring lists all four routes; last-column wrap-check test added; the per-map flag tolerances are the recorded rule.
 - **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
