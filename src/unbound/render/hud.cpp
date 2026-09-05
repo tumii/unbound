@@ -271,16 +271,17 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
     }
-    // Drawn after the fill (in front of it) and above the bar's own rect, the same row-label
-    // placement drawWeaponsElement uses for its own bars -- previously this drew UNDER the fill at
-    // the bar's own top-left for a horizontal bar, so the fraction fill painted over the label
-    // whenever the bar was more than barely full.
+    // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
+    // rect, anchored to its bottom-right (south-east) corner -- previously this drew above the bar,
+    // which needed a reserved label row and made every status bar far taller than a weapons row's
+    // own bar for the same 12px thickness.
     if (e.label) {
         std::string const label = render::hudBarLabel(e.stat, snap);
-        constexpr float k_bar_label_font_px = 12.0f;
-        constexpr float k_bar_label_gap_px = 2.0f;
+        constexpr float k_bar_label_font_px = 10.0f;
+        constexpr float k_bar_label_inset_px = 3.0f;
         ImVec2 const label_size = calcTextSizeAt(label.c_str(), k_bar_label_font_px);
-        ImVec2 const label_pos(rect.x, rect.y - label_size.y - k_bar_label_gap_px);
+        ImVec2 const label_pos(rect.x + rect.w - label_size.x - k_bar_label_inset_px,
+                               rect.y + rect.h - label_size.y - k_bar_label_inset_px);
         addTextAt(draw_list, label_pos, IM_COL32(255, 255, 255, 255), label.c_str(),
                   k_bar_label_font_px);
     }
@@ -294,6 +295,32 @@ void drawPanelElement(render::HudRect const& rect, render::HudElement const& e) 
     if (e.border_px > 0.0f) {
         draw_list->AddRect(box_min, box_max, colorU32(e.color), 0.0f, 0, e.border_px);
     }
+}
+
+/// \brief Draws one weapons row's key cap: a rounded-rectangle key-cap background, inset from the
+///   reserved key column's edges and centred vertically across the row's full height (bar + name
+///   together, not just the name's own line), with `key_label` centred inside it. No-op when
+///   `key_label` is empty -- an unbound row's key column stays reserved but blank.
+/// \pre `draw_list` non-null; `row_h > 0`.
+void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w, float row_h,
+                      ImU32 text_color, std::string_view key_label) {
+    if (key_label.empty()) return;
+    constexpr float k_cap_inset_px = 4.0f;
+    constexpr float k_cap_h_px = 20.0f;
+    constexpr float k_cap_rounding_px = 4.0f;
+    constexpr float k_cap_font_px = 12.0f;
+    ImVec2 const cap_min(row_top_left.x + k_cap_inset_px,
+                         row_top_left.y + (row_h - k_cap_h_px) * 0.5f);
+    ImVec2 const cap_max(row_top_left.x + column_w - k_cap_inset_px, cap_min.y + k_cap_h_px);
+    draw_list->AddRectFilled(cap_min, cap_max, IM_COL32(40, 40, 40, 200));
+    draw_list->AddRect(cap_min, cap_max, IM_COL32(200, 200, 200, 255), k_cap_rounding_px);
+    char key_text[16];
+    std::snprintf(key_text, sizeof(key_text), "%.*s", static_cast<int>(key_label.size()),
+                  key_label.data());
+    ImVec2 const text_size = calcTextSizeAt(key_text, k_cap_font_px);
+    ImVec2 const text_pos((cap_min.x + cap_max.x - text_size.x) * 0.5f,
+                          (cap_min.y + cap_max.y - text_size.y) * 0.5f);
+    addTextAt(draw_list, text_pos, text_color, key_text, k_cap_font_px);
 }
 
 void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
@@ -326,18 +353,17 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
 
     // `key_label` is the display name of the key that selects this row (empty = no label, either
     // because the row's own binding is unbound or the caller passed none, e.g. the arm's fallback
-    // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from. Drawn as
-    // its own text left of the bar (in the reserved key column), never prefixed into `name`.
+    // row) -- see `HudWeaponKeyLabels` (render/view_state.hpp) for where it comes from. Drawn as a
+    // key cap (drawWeaponKeyCap) centred vertically across the whole row, in the reserved key
+    // column, never prefixed into `name`.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
         ImU32 const text_color =
             is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255);
-        if (e.keys && !key_label.empty()) {
-            char key_text[16];
-            std::snprintf(key_text, sizeof(key_text), "%.*s", static_cast<int>(key_label.size()),
-                          key_label.data());
-            addTextAt(draw_list, ImVec2(rect.x, row_top), text_color, key_text, 13.0f);
+        if (e.keys) {
+            drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h, text_color,
+                             key_label);
         }
         char name_text[48];
         std::snprintf(name_text, sizeof(name_text), "%.*s", static_cast<int>(name.size()),
@@ -368,9 +394,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // key label draws in the same reserved key column draw_row uses, left of the item name/bar.
     auto const draw_grenade_row = [&](std::size_t row_index) {
         float const row_top = rect.y + static_cast<float>(row_index) * row_h;
-        if (e.keys && !hud_state.weapon_keys.arm.empty()) {
-            addTextAt(draw_list, ImVec2(rect.x, row_top), IM_COL32(165, 165, 165, 255),
-                      hud_state.weapon_keys.arm.c_str(), 13.0f);
+        if (e.keys) {
+            drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h,
+                             IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
         }
         std::string const item_name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) +
                                       " " +
