@@ -14,6 +14,7 @@ cc_library(
         "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
+        "deployable.hpp",
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
