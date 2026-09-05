@@ -35,6 +35,14 @@ TEST(WeaponColorTest, EveryProjectileWeaponMatchesItsOwnProjectileColor) {
     }
 }
 
+// weaponColor's own \detail: k_ball_launcher gets its OWN colour rather than sharing
+// k_test_ball's (fallback red) colorForProjectileKind would otherwise give it -- PLAN-tutorial-map.
+TEST(WeaponColorTest, BallLauncherHasItsOwnColourDistinctFromTheTestBallProjectileColour) {
+    EXPECT_FALSE(sameColor(weaponColor(WeaponType::k_ball_launcher),
+                           colorForProjectileKind(ProjectileKind::k_test_ball)));
+    EXPECT_EQ(weaponColor(WeaponType::k_ball_launcher).a, 1.0f);
+}
+
 TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
     EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_arm_throw),
                           colorForProjectileKind(ProjectileKind::k_grenade)));

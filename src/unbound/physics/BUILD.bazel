@@ -345,3 +345,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# tutorial_course.hpp's own data contract (phase table, boss loadout, placed deployables) plus
+# the plan's acceptance-criteria physics checks (a)-(d), driven against the real baked
+# maps/tutorial.fpsmap.
+cc_test(
+    name = "tutorial_course_test",
+    srcs = ["tutorial_course_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":sim",
+        ":tutorial_course",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

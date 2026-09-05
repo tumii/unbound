@@ -12,11 +12,12 @@ using namespace mp_units::si::unit_symbols;
 // Every WeaponType except the two never-drawn sentinels has a strictly positive box on every
 // axis; k_arm_throw/k_none are exactly zero.
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
-    std::array<WeaponType, 14> const real_weapons = {
+    std::array<WeaponType, 15> const real_weapons = {
         WeaponType::k_melee,
         WeaponType::k_pistol,
         WeaponType::k_shotgun,
         WeaponType::k_thumper,
+        WeaponType::k_ball_launcher,
         WeaponType::k_chaingun_s,
         WeaponType::k_chaingun_m,
         WeaponType::k_chaingun_l,

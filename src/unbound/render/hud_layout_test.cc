@@ -46,9 +46,9 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.thickness_px == b.thickness_px && a.radius_px == b.radius_px && a.from_x == b.from_x &&
            a.from_y == b.from_y && a.to_x == b.to_x && a.to_y == b.to_y &&
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
-           a.keys == b.keys && a.range_m == b.range_m && a.terrain == b.terrain &&
-           a.shots == b.shots && a.text == b.text && a.stat == b.stat && a.name == b.name &&
-           a.group == b.group;
+           a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
+           a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
+           a.name == b.name && a.group == b.group;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -393,6 +393,55 @@ TEST(SerializeHudElementTest, NameGroupEnabledPivotSerializeInDocumentedOrder) {
     EXPECT_EQ(
         serializeHudElement(e),
         "type=fps name=hud1 group=g1 enabled=0 anchor=bottom-right pivot=top-left offset=0,0");
+}
+
+// -- keymap's set= token (PLAN-tutorial-map) ---------------------------------
+
+TEST(ParseHudElementTest, KeymapDefaultsToFreeSet) {
+    HudElement const e = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80");
+    EXPECT_EQ(e.keyset, HudKeySet::k_free);
+}
+
+TEST(ParseHudElementTest, KeymapSetSliceParses) {
+    HudElement const e = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80 set=slice");
+    EXPECT_EQ(e.keyset, HudKeySet::k_slice);
+}
+
+TEST(ParseHudElementTest, KeymapSetFreeParsesExplicitly) {
+    HudElement const e = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80 set=free");
+    EXPECT_EQ(e.keyset, HudKeySet::k_free);
+}
+
+TEST(ParseHudElementTest, SetOnANonKeymapTypeErrorsAsUnknownKeyNamingIt) {
+    HudParseError const err = parseErr(R"(type=text anchor=top-left offset=0,0 text=hi set=slice)");
+    EXPECT_NE(err.message.find("set"), std::string::npos) << err.message;
+}
+
+TEST(ParseHudElementTest, KeymapSetBadValueErrorsWithTheDocumentedMessage) {
+    HudParseError const err =
+        parseErr("type=keymap anchor=top-left offset=0,0 size=160,80 set=diag");
+    EXPECT_EQ(err.message, "set must be free or slice");
+}
+
+TEST(SerializeHudElementTest, KeymapSerializesSetOnlyWhenSlice) {
+    // " set=" (leading space) to avoid matching the "set=" substring inside "offset=".
+    HudElement const free_set = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80");
+    EXPECT_EQ(serializeHudElement(free_set).find(" set="), std::string::npos);
+
+    HudElement const slice_set =
+        parseOk("type=keymap anchor=top-left offset=0,0 size=160,80 set=slice");
+    EXPECT_NE(serializeHudElement(slice_set).find(" set=slice"), std::string::npos);
+}
+
+TEST(SerializeHudElementTest, KeymapSetSliceRoundTripsWithKeysZero) {
+    HudElement const original =
+        parseOk("type=keymap anchor=top-left offset=0,0 size=160,80 set=slice keys=0");
+    EXPECT_EQ(original.keyset, HudKeySet::k_slice);
+    EXPECT_FALSE(original.keys);
+    HudElement const round = parseOk(serializeHudElement(original));
+    EXPECT_TRUE(sameElement(original, round));
+    EXPECT_EQ(round.keyset, HudKeySet::k_slice);
+    EXPECT_FALSE(round.keys);
 }
 
 // -- parseHudLayout ------------------------------------------------------------
