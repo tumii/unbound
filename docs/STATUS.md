@@ -357,8 +357,8 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   force widget draws at the `debug_vectors` element's rect (F3 is the
   trigger, `enabled=` gates only the passive layout copy); M returns a
   spectator from the map screen to free-fly.
-- **HUD polish** (`00aca87`, PLAN-hud-polish, design in git history of
-  `docs/plans/PLAN-hud-polish.md`): one row family — every status and weapon bar
+- **HUD polish** (`00aca87`, PLAN-hud-polish; the plan file was never
+  committed, its backlog source is `docs/backlog/improve-hud.md`): one row family — every status and weapon bar
   is `k_hud_row_bar_w_px` × `k_hud_row_bar_h_px` at `k_hud_row_pitch_px`
   (`render/hud_row_geometry.hpp`, own dep-free target), caption above, number
   inside bottom-right with a 1 px shadow; weapon rows keep the pitch for any
