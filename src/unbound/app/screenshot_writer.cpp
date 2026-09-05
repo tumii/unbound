@@ -37,7 +37,9 @@ bool writePng(ScreenshotPixels const& pixels, std::string const& path) {
 }  // namespace
 
 std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& dir) {
-    std::filesystem::create_directories(dir);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec) return {};
 
     auto const now = std::chrono::system_clock::now();
     std::time_t const tt = std::chrono::system_clock::to_time_t(now);
