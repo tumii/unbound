@@ -93,6 +93,11 @@ struct GameConfig {
     // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
     // frame the tutorial reports completed; otherwise never touched by the game itself.
     int tutorial_completed = 0;
+    // The unit the speed bar's number and caption are drawn in: "kmh" | "ms" | "mph"
+    // (render/speed_unit.hpp's speedUnitFromToken words). Any other value is rejected at parse
+    // time (the EnumField path). Applies live: a config-menu edit changes the HUD's speed
+    // readout the next frame, no restart.
+    std::string speed_unit = "kmh";
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
@@ -280,50 +285,53 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..15 default to
+    // reported and the last good layout is kept. hud_element_1..16 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_16..64 are empty (no element) until the user (or the browser panel) adds more.
-    std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=12,12";
-    std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=12,34";
+    // hud_element_17..64 are empty (no element) until the user (or the browser panel) adds more.
+    std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
+    std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
-        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=256,126 "
+        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=186,112 "
         "bg=#00000070";
     std::string hud_element_4 =
-        "type=bar name=shield group=status anchor=bottom-left offset=24,-104 size=200,12 "
+        "type=bar name=shield group=status anchor=bottom-left offset=24,-88 size=170,12 "
         "stat=shield";
     std::string hud_element_5 =
-        "type=bar name=health group=status anchor=bottom-left offset=24,-64 size=200,12 "
+        "type=bar name=health group=status anchor=bottom-left offset=24,-56 size=170,12 "
         "stat=health";
     std::string hud_element_6 =
-        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=200,12 "
+        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=170,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed anchor=bottom-right offset=-240,-24 size=28,160 orientation=v "
+        "type=bar name=speed anchor=bottom-right offset=-240,-40 size=28,144 orientation=v "
         "stat=speed";
     std::string hud_element_8 =
-        "type=weapons name=weapons anchor=bottom-right offset=-24,-24 size=200,160";
-    std::string hud_element_9 = "type=chat name=chat anchor=top-left offset=12,56 size=520,240";
-    std::string hud_element_10 =
+        "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
+        "size=216,176 bg=#00000070";
+    std::string hud_element_9 =
+        "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
+        "size=200,160";
+    std::string hud_element_10 = "type=chat name=chat anchor=top-left offset=16,212 size=520,240";
+    std::string hud_element_11 =
         "type=line name=crosshair_left group=crosshair anchor=center offset=0,0 "
         "color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
-    std::string hud_element_11 =
+    std::string hud_element_12 =
         "type=line name=crosshair_right group=crosshair anchor=center offset=0,0 "
         "color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5";
-    std::string hud_element_12 =
+    std::string hud_element_13 =
         "type=line name=crosshair_top group=crosshair anchor=center offset=0,0 "
         "color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5";
-    std::string hud_element_13 =
+    std::string hud_element_14 =
         "type=line name=crosshair_bottom group=crosshair anchor=center offset=0,0 "
         "color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
-    std::string hud_element_14 =
-        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,212 "
-        "size=160,160";
     std::string hud_element_15 =
-        "type=minimap name=minimap anchor=top-right offset=-16,16 size=180,180 bg=#00000080 "
+        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,60 "
+        "size=160,160";
+    std::string hud_element_16 =
+        "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
         "border=1";
-    std::string hud_element_16;
     std::string hud_element_17;
     std::string hud_element_18;
     std::string hud_element_19;
