@@ -464,6 +464,8 @@ int main(int argc, char** argv) {
         hud_input.key_labels = key_labels;
         hud_input.hide_melee_slot = false;
         hud_input.show_debug_panel = script.debug_panel;
+        // No CLI flag for this yet -- always the default field value.
+        hud_input.speed_unit = unbound::render::SpeedUnit::k_kmh;
         // Mirrors main.cpp: the config/loadout/connecting menus are modal, so the gameplay HUD and
         // world overlays hide underneath them (HudState::modal_open's own doc). `k_map_select`
         // stays non-modal -- it is the game's own bird's-eye join screen, not a window over play.
