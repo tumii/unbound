@@ -73,6 +73,10 @@ struct TutorialView {
 [[nodiscard]] std::string substituteKeyNames(std::string_view text, TutorialKeyNames const& names);
 
 /// \brief The name `cap` resolves to in `names` (the same table substituteKeyNames uses). Pure.
+/// \detail Unlike substituteKeyNames, this returns the raw `names` field verbatim: an unbound
+///   cap (that field empty) comes back as an empty string_view, not "(unbound)" -- the caller
+///   (render/keycaps.hpp's Keycap::key_name) already treats an empty name as "draw no key name
+///   at all", so there is nothing here for a placeholder text to stand in for.
 [[nodiscard]] std::string_view capKeyName(TutorialCap cap, TutorialKeyNames const& names);
 
 }  // namespace unbound::ui

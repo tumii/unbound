@@ -122,6 +122,27 @@ struct PlayerState {
     // a predicted client that dropped it would undercharge the hold and
     // mispredict the reconcile. See serialization.cpp.
     std::int32_t edge_hold_drain_millis = 0;
+    /// Fixed-point remainder of the flat per-tick jet drain, same thousandths-of-an-energy-unit
+    /// scale as `edge_hold_drain_millis` but its own accumulator (the flat jet drain and a
+    /// `jet_hold` leveling cost can both land on the same tick, unlike edge-hold vs. jet-hold).
+    /// Without it, `energyDrainPerSecond() * dt_seconds` truncating to an integer every tick
+    /// loses a fractional remainder whenever that product is not exactly whole, so the pool can
+    /// stop short of exactly 0 -- see `jet_tank_empty` below, which needs a real, reachable zero
+    /// to latch on. Authoritative, rides the wire like `edge_hold_drain_millis`.
+    std::int32_t jet_drain_millis = 0;
+    /// Jet hysteresis latch: set the tick the pool actually reaches 0 while jetting, cleared only
+    /// once it has regenerated all the way back to `suit.energyMax()`. While set, `jetting` reads
+    /// false even with `jet_held` true and `energy > 0` -- see physics_world.hpp's `step()` for
+    /// why a bare `energy > 0` gate is not enough: once the pool touches 0, holding jet would
+    /// otherwise re-engage the instant one tick of regen ticks it back above 0, delivering full
+    /// thrust at a partial duty cycle (bites deepest in the "thrust vs. gravity" branches, where
+    /// thrust is roughly double gravity, so even a 30-40% duty cycle still climbs). Requiring a
+    /// FULL recharge instead of a small band is deliberate: the suit's own thrust/gravity ratio
+    /// means any restart threshold reachable in less than about a second of regen still lets the
+    /// next burn extend a climb already in flight (still-positive velocity) rather than only
+    /// resuming after it has genuinely finished the free-fall arc back down. Authoritative, rides
+    /// the wire.
+    bool jet_tank_empty = false;
     bool jetting = false;
     /// Ticks left of the dash flash: set to k_dash_flash_ticks (physics/jet_ground_effect.hpp)
     /// on the tick a dash impulse is applied, decremented by 1 per tick down to 0 otherwise.

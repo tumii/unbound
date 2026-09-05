@@ -97,12 +97,16 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
 
 /// \brief The ego's inventory while `phase` is active (light suit throughout the course).
 /// \detail k_move..k_gap: {melee, none, none, none, none}; k_fire..k_shielded: {melee,
-///   ball_launcher, none, none, none}; k_switch..k_done: {melee, ball_launcher, chaingun_s, none,
-///   none}. Every one satisfies validateLoadout for SuitType::k_light -- a light suit has only
-///   the melee, sidearm and small slots (physics/loadout.hpp's suitHasSlot), so it can never hold
-///   a medium-category weapon (e.g. a disc launcher M) alongside a sidearm one: the small slot
-///   carries the course's one "hits harder" weapon (chaingun_s) instead of a second launcher.
-///   Pure.
+///   ball_launcher, none, none, none} (the ball launcher is sidearm-sized -- SlotCategory
+///   sidearm, the sidearm slot); k_switch..k_done: {melee, pistol, chaingun_s, none, none} -- the
+///   ball launcher is REPLACED by the pistol once the player reaches the weapon-switch phase
+///   (developer correction 2026-09-05: melee is never taught as a course mechanic -- it stays in
+///   the loadout only because physics/loadout.hpp's validateLoadout never allows an empty melee
+///   slot -- and no phase ever teaches or shows it). Every one satisfies validateLoadout for
+///   SuitType::k_light: a light suit has only the melee, sidearm and small slots
+///   (physics/loadout.hpp's suitHasSlot), so a sidearm-category weapon (ball launcher, pistol)
+///   and a small-category one (chaingun_s) are the two non-melee slots it can ever fill; it can
+///   never also hold a medium-category weapon (e.g. a disc launcher M) alongside either. Pure.
 [[nodiscard]] constexpr std::array<WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     switch (phase) {
@@ -127,7 +131,7 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
         case Phase::k_view_third:
         case Phase::k_view_first:
         case Phase::k_done:
-            return {WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_chaingun_s,
+            return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
                     WeaponType::k_none, WeaponType::k_none};
     }
     return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,

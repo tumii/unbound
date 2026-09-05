@@ -46,11 +46,12 @@ constexpr std::array<ui::TutorialCap, 1> k_caps_toggle_view = {ui::TutorialCap::
 constexpr std::array<ui::TutorialCap, 0> k_caps_none{};
 
 /// \brief The task/prompt/caps for `phase` -- the phase table's fixed text.
-/// \detail Deviation from the plan's literal k_switch/k_boss text: the tutorial's light suit can
-///   never hold a medium-category weapon alongside a sidearm one (see
-///   physics/tutorial_course.hpp's weaponsForPhase), so this phase only grants a chaingun on
-///   slot 2 -- the disc-launcher/slot-3 mention is dropped from both this phase's and k_boss's
-///   text and caps.
+/// \detail Deviation from the plan's literal k_switch/k_boss text (developer correction
+///   2026-09-05): the tutorial's light suit can never hold a medium-category weapon alongside a
+///   sidearm one (see physics/tutorial_course.hpp's weaponsForPhase), so k_switch replaces the
+///   ball launcher with the pistol (still the sidearm slot) and grants a chaingun on the small
+///   slot (key 2) -- the disc-launcher/slot-3 mention is dropped from both this phase's and
+///   k_boss's text and caps.
 PhaseInfo phaseInfo(tutorial::Phase phase) {
     using tutorial::Phase;
     switch (phase) {
@@ -89,8 +90,8 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
                     k_caps_fire};
         case Phase::k_switch:
             return {"Switch weapons, destroy them",
-                    "Balls will not cut it. You got a chaingun on {slot2}. Switch and destroy the "
-                    "shielded blocks.",
+                    "Balls will not cut it. Your sidearm is now a pistol, and you got a chaingun "
+                    "on {slot2}. Switch and destroy the shielded blocks.",
                     k_caps_switch};
         case Phase::k_lessons:
             return {"Learn: shield and reload",
