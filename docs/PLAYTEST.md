@@ -1012,7 +1012,7 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
 223a. **Minimap north-up** — CONFIRMED 2026-09-05 ("minimap fix confirmed"). (merged 2026-09-05 `9df01d9`, supersedes 223). The minimap
     is north-up (world +y at the top); turning left sweeps your tick
     counter-clockwise; the terrain and bots sit where they are in the world.
-240. **Key caps and thin bars** — caps CONFIRMED 2026-09-05; bars still wrong (ISSUES "Status bars still taller"), re-check after. (`9df01d9`). Each weapon row shows its key in a
+240. **Key caps and thin bars** — caps CONFIRMED 2026-09-05; bars superseded by step 242. (`9df01d9`). Each weapon row shows its key in a
     rounded cap centred on the row; shield/health/energy are weapon-bar-thin
     at a tight pitch with the numbers inside, bottom-right, never hidden by
     the fill. Wrong: caps in the name row; numbers above the bar.
@@ -1020,3 +1020,11 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
     bots present and with `bots = 0`, default bindings, without having fired
     the spawn weapon first: any explosion sound on press? Say which
     combination reproduces it (ISSUES "Explosion sound … UNCONFIRMED").
+
+## AS. HUD polish (PLAN-hud-polish, merged 2026-09-05 `00aca87`; viewer-checked at 1280 and 1920, not yet played)
+
+First delete or regenerate your personal `.hud.cfg` (it is 16 lines now; the stale-file hint only fires on a missing line 15).
+
+242. **One row family.** Spawn as Heavy (six weapon rows). Correct: shield/health/energy bars are the same width, height and spacing as the weapon rows, caption above, number inside bottom-right and readable on a full bar; all six weapon rows sit at the same pitch inside a translucent backdrop that covers the top row. Wrong: squeezed rows, a row outside the backdrop, numbers smeared into the fill. Over-corrected: the backdrop taller than the rows by more than the 8 px margin.
+243. **Corners.** Minimap top-left, chat under it, ping/fps top-right, nothing under ping/fps at launch. Press F3: the force widget appears under ping/fps and does not cover the minimap. Open the Player Debug window: it sits below the chat, not on the minimap.
+244. **Speed unit.** Config menu → player → `speed_unit`: switch `kmh` → `ms` → `mph` while moving. Correct: the number inside the speed bar and the caption below change at once, no restart. Wrong: caption stays `km/h`, or the value needs a reconnect.

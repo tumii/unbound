@@ -74,7 +74,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn | Enter | map/spawn screen |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
-| Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`) |
+| Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87` |
 | Spectator: follow ↔ free-fly | F6 | spectating, in-game only |
 | Spectator: next follow target | F7 | spectating, in-game only |
 
