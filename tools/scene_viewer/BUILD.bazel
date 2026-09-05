@@ -74,7 +74,10 @@ cc_binary(
 cc_test(
     name = "scene_viewer_smoke_test",
     srcs = ["scene_viewer_smoke_test.cc"],
-    data = [":scene_viewer"],
+    data = [
+        ":scene_viewer",
+        "//maps:testbed_fpsmap",
+    ],
     deps = [
         "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest",

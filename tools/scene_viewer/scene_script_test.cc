@@ -18,6 +18,7 @@ using unbound::tools::inputForTick;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
 using unbound::tools::SceneCamera;
+using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
 
@@ -180,6 +181,94 @@ TEST(ParseSceneArgsTest, ThrustZUnknownDirectionIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--do", "thrust_z:x:800@0"});
     EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+// -- --hud ------------------------------------------------------------------------------------
+
+TEST(ParseSceneArgsTest, NoHudFlagLeavesHudSourceEmpty) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).hud_source.empty());
+}
+
+TEST(ParseSceneArgsTest, HudDefaultSetsHudSourceToTheKeyword) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--hud", "default"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).hud_source, "default");
+}
+
+TEST(ParseSceneArgsTest, HudPathIsStoredAsIs) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--hud", "/x/y.hud.cfg"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).hud_source, "/x/y.hud.cfg");
+}
+
+TEST(ParseSceneArgsTest, HudAsTheLastTokenIsAMissingValueError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--hud"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--hud"), std::string::npos);
+}
+
+// -- --menu -----------------------------------------------------------------------------------
+
+TEST(ParseSceneArgsTest, NoMenuFlagLeavesMenuAtNone) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_none);
+}
+
+TEST(ParseSceneArgsTest, MenuConfigParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "config"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_config);
+}
+
+TEST(ParseSceneArgsTest, MenuLoadoutParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "loadout"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_loadout);
+}
+
+TEST(ParseSceneArgsTest, MenuMapSelectParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "map-select"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_map_select);
+}
+
+TEST(ParseSceneArgsTest, MenuConnectingParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "connecting"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu, SceneMenu::k_connecting);
+}
+
+// "none" is not an accepted value -- absence of --menu is how a script asks for none.
+TEST(ParseSceneArgsTest, MenuNoneIsAnUnknownMenuError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "none"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --menu 'none'");
+}
+
+// The grammar's values are lowercase only -- no case-insensitive matching.
+TEST(ParseSceneArgsTest, MenuValueIsCaseSensitive) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "Config"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --menu 'Config'");
+}
+
+TEST(ParseSceneArgsTest, MenuAsTheLastTokenIsAMissingValueError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--menu"), std::string::npos);
 }
 
 // -- inputForTick ---------------------------------------------------------
