@@ -237,6 +237,36 @@ TEST(MakeSpawnStateTest, GrenadesReadyMatchesGrenadeCountForSuitForEverySuit) {
     }
 }
 
+// PLAN-spawn-funnel: makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
+// verbatim, whatever the caller passes.
+TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
+
+    PlayerState const held = makeSpawnState(map, 0.0, 0.0, loadout, 250'000'000 * ns);
+    EXPECT_EQ(held.spawn_hold_remaining_ns, 250'000'000 * ns);
+
+    PlayerState const live = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    EXPECT_EQ(live.spawn_hold_remaining_ns, 0 * ns);
+}
+
+// PLAN-spawn-funnel: spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
+// non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
+// happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this
+// function's).
+TEST(SpawnHoldFromDelayTest, ZeroAndNegativeYieldZero) {
+    EXPECT_EQ(spawnHoldFromDelay(0.0), 0 * ns);
+    EXPECT_EQ(spawnHoldFromDelay(-1.0), 0 * ns);
+}
+
+TEST(SpawnHoldFromDelayTest, OneSecondIsOneBillionNanoseconds) {
+    EXPECT_EQ(spawnHoldFromDelay(1.0), 1'000'000'000 * ns);
+}
+
+TEST(SpawnHoldFromDelayTest, SubTickDelayRoundsToTheNanosecondNotTheTick) {
+    EXPECT_EQ(spawnHoldFromDelay(0.0049), 4'900'000 * ns);
+}
+
 // GameConfig::bots (bot count), replacing the old bot_teams debug toggle.
 TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     GameMap const map = makeFlatMap();
@@ -361,16 +391,13 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
 }
 
 // spawnBots' own doc contract's last clause: every pair placed in one batch stays at least
-// k_bot_spawn_separation_mm apart in plan view (session.cpp's own private tuning constant, mirrored
-// here as a literal since it is not exported -- only its existence and rough size are load-bearing
-// for this test, not its exact value). A non-zero, non-teamless team id (as
+// k_bot_spawn_separation_mm apart in plan view. A non-zero, non-teamless team id (as
 // AllBotsTakeTheGivenTeamId above also uses) so sameSide reads every earlier bot as a TEAMMATE, the
 // case this separation applies to.
 TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     GameMap const map = makeFlatMap();
     Slice const slice;
     std::mt19937 rng(0xB0715EEDu);
-    constexpr double k_bot_spawn_separation_mm = 2000.0;
 
     std::vector<PlayerState> const bots =
         spawnBots(map, slice, rng, /*count=*/6, /*team_id=*/1, 0 * ns);
@@ -387,6 +414,20 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
                 << "bots " << i << " and " << j << " are too close";
         }
     }
+}
+
+// PLAN-spawn-funnel: every bot spawnBots places carries the hold passed in, exactly like
+// makeSpawnState's own ego-facing field.
+TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
+    GameMap const map = makeFlatMap();
+    Slice const slice;
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/0, 333'000'000 * ns);
+
+    ASSERT_EQ(bots.size(), 3u);
+    for (PlayerState const& bot : bots) EXPECT_EQ(bot.spawn_hold_remaining_ns, 333'000'000 * ns);
 }
 
 // makeSpawnState's own doc contract, checked as a relation rather than pinned to one suit's

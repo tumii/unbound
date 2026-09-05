@@ -75,12 +75,6 @@ constexpr int k_lookahead_ticks = 3;
 // point, both at startup and on every respawn.
 constexpr double k_spawn_height_above_ground_mm = 10000.0;  // 10m
 
-// Bots keep this far apart from a bot/ego sharing their own team (or from
-// anyone at all, in a teamless mode, per sameSide) -- pure visual non-overlap,
-// not the human spawn_reservation_distance_m rule (bots never contend that
-// separation search, only their own small local scatter).
-constexpr double k_bot_spawn_separation_mm = 2000.0;
-
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
 // jitter before a tick actually overruns and the physics thread falls
@@ -1272,12 +1266,14 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         RespawnRequest const respawn = respawn_buffer->read();
         if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
-            // A reserve_only request (M-while-alive) never touches the body, so it must not
-            // become what a LATER promotion replays either -- only a genuine spawn does.
-            if (!respawn.reserve_only) {
-                last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
-                last_spawn_direction = respawn.direction;
-            }
+            // Updated unconditionally, reserve_only included: a later promotion must replay the
+            // player's LATEST pick, matching GameHost::respawnLocal's own
+            // m_local_last_spawn_request (also unconditional) and a joiner's
+            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler, likewise
+            // unconditional) -- a promotion that landed the tick after an M-while-alive re-pick
+            // must not spawn the entrant at the stale pre-re-pick spot.
+            last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
+            last_spawn_direction = respawn.direction;
             // Reset the host's own ego in place (respawn.initial_state is already
             // a proper makeSpawnState); the world/bots/joiner stay put.
             // respawnLocal itself records the reservation and, unless
