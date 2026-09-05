@@ -58,7 +58,8 @@ TEST(InstallLoadoutChoicesTest, SuitChoicesAreLightMediumHeavy) {
 // sidearm, in table declaration order -- pistol, shotgun, thumper today.
 TEST(InstallLoadoutChoicesTest, SidearmChoicesAreNoneAndEveryFittingRowInTableOrder) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"none", "pistol", "shotgun", "thumper"};
+    std::vector<std::string_view> const expected = {"none", "pistol", "shotgun", "thumper",
+                                                    "ball_launcher"};
     EXPECT_EQ(choicesFor("loadout_1_sidearm"), expected);
 }
 
