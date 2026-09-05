@@ -327,8 +327,9 @@ int main(int argc, char** argv) {
     }
 
     unbound::Loadout const loadout = resolveLoadout(script, config);
-    unbound::PlayerState const initial_state =
-        placeSpawnHeight(map, script, unbound::makeSpawnState(map, 0.0, 0.0, loadout));
+    unbound::PlayerState const initial_state = placeSpawnHeight(
+        map, script,
+        unbound::makeSpawnState(map, 0.0, 0.0, loadout, unbound::spawnHoldFromDelay(0.0)));
 
     unbound::WorldState world;
     world.tick = unbound::tickFromNanos(0);
@@ -513,7 +514,7 @@ int main(int argc, char** argv) {
                     unbound::render::k_loadout_panel_margin_px);
                 unbound::render::drawJoinPrompt(
                     unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel), false,
-                                                    /*pick_refused=*/false),
+                                                    unbound::SpawnPickRefusal::k_none),
                     script.width, anchor_y);
                 unbound::app::drawSpawnConfirmButton(std::nullopt,
                                                      unbound::ui::canRequestSpawn(join_funnel),

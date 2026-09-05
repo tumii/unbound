@@ -440,8 +440,8 @@ int main(int argc, char** argv) {
     if (net.mode == NetMode::k_serve) {
         unbound::runDedicatedServer(
             &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
-            net.port, server_constraint, mode_rules, config.respawn_delay_s, config.bots,
-            config.bot_team);
+            net.port, server_constraint, mode_rules, config.respawn_delay_s,
+            config.spawn_reservation_distance_m, config.bots, config.bot_team);
         return 0;  // unreachable
     }
 
@@ -503,8 +503,11 @@ int main(int argc, char** argv) {
     }
 
     unbound::Slice active_slice;  // origin (0,0), direction +x: the original default
+    // Placeholder body: every session joins bodiless (below), so this is never actually played --
+    // 0 hold is irrelevant, never used as a real spawn.
     unbound::PlayerState const initial_state =
-        unbound::makeSpawnState(map, 0.0, 0.0, unbound::defaultLoadout(unbound::SuitType::k_light));
+        unbound::makeSpawnState(map, 0.0, 0.0, unbound::defaultLoadout(unbound::SuitType::k_light),
+                                unbound::spawnHoldFromDelay(0.0));
 
     unbound::LatchedInputBuffer input_buffer;
     unbound::SnapshotBuffer<unbound::LocalPlayerView> state_buffer;
@@ -553,11 +556,10 @@ int main(int argc, char** argv) {
     // bot keeps its bot_<suit> name for the rest of the session, the same
     // way a human keeps theirs via the roster.
     std::map<std::uint64_t, unbound::SuitType> bot_suit_memory;
-    // Spawn markers (join-metadata, never sim state): the main thread announces
-    // the local player's confirmed spawn here; the session thread broadcasts it
-    // and republishes every OTHER player's spawn back for the map-select
-    // overlay. Local play leaves the inbound buffer empty (no remote peers).
-    unbound::SnapshotBuffer<unbound::SpawnMarkerRequest> spawn_marker_buffer;
+    // Spawn markers/reservations (join-metadata, never sim state): the RespawnRequest a confirm
+    // publishes below IS the reservation announcement now (PLAN-spawn-funnel) -- the session
+    // thread broadcasts it and republishes the whole known set, own row included, for the
+    // map-select overlay. Local play leaves this at its default (no remote peers).
     unbound::SnapshotBuffer<std::vector<unbound::SpawnMarkerTag>> spawn_markers_buffer;
     // The server-announced session clamp (networked client only): the client
     // thread publishes it here, the render loop reads it to gate the view
@@ -633,8 +635,8 @@ int main(int argc, char** argv) {
                 &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                 &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
                 &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                &map, initial_state, active_slice, local_identity, mode_rules, effective_bots,
-                config.bot_team, tutorial_channels);
+                &map, initial_state, active_slice, local_identity, mode_rules,
+                config.respawn_delay_s, effective_bots, config.bot_team, tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -642,11 +644,11 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-                &spawn_marker_buffer, &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                &map, initial_state, active_slice, local_identity,
+                &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
+                active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
-                net.port, server_constraint, mode_rules, config.respawn_delay_s, config.bots,
-                config.bot_team);
+                net.port, server_constraint, mode_rules, config.respawn_delay_s,
+                config.spawn_reservation_distance_m, config.bots, config.bot_team);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -655,10 +657,9 @@ int main(int argc, char** argv) {
                 unbound::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
                 &respawn_buffer, &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &deployable_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
-                &spawn_markers_buffer, &session_info_buffer, &team_count_buffer, &ping_buffer,
-                &hit_buffer, &sound_queue, &loop_queue, &map, config.map_path, net.host_address,
-                net.port, local_identity);
+                &deployable_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
+                &session_info_buffer, &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue,
+                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -702,7 +703,13 @@ int main(int argc, char** argv) {
     unbound::ChatScope chat_scope = unbound::ChatScope::k_all;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
     std::uint64_t next_chat_request_id = 1;
+    // The mouse-down anchor of a live drag on the map screen (ui/spawn_marker.hpp's click/drag
+    // gesture); meaningful only while have_live_pick is true.
     unbound::Vec3d pending_spawn_point{0.0, 0.0, 0.0};
+    // The screen-pixel coordinates the drag started at, for spawnDirectionFromDrag's moved_px.
+    float drag_anchor_px_x = 0.0f;
+    float drag_anchor_px_y = 0.0f;
+    bool have_live_pick = false;
     // The last CONFIRMED spawn point + facing (client intent, not sim state --
     // the sim only ever sees the RespawnRequest a confirm publishes). Persists
     // across deaths/respawns for the whole session: the map screen shows it as
@@ -726,32 +733,23 @@ int main(int argc, char** argv) {
     // what picking_team falls back to for a mid-life re-pick, when the funnel
     // holds no pick of its own.
     std::uint8_t server_team = 0;
-    // Latched by a click outside this team's spawn zones: no pick is placed and
-    // the join prompt says why (ui/join_prompt.hpp). Cleared by the next
-    // accepted pick or by re-opening the picker.
-    bool spawn_pick_refused = false;
+    // Latched by a refused mouse-down (outside the team's zone, or too close to a same-team
+    // reservation): no pick is placed and the join prompt says why (ui/join_prompt.hpp). Cleared
+    // by the next accepted pick or by re-opening the picker.
+    unbound::SpawnPickRefusal spawn_pick_refused = unbound::SpawnPickRefusal::k_none;
     // Drives key_mapper.reset() on a has_body transition (spawn or death), so
     // a key held across the transition fires no stale edge.
     bool prev_ego_has_body = false;
+    // The server-assigned id of this client's OWN agent, refreshed from every embodied snapshot
+    // -- what accept_spawn_pick excludes from spawn_markers_buffer before checking
+    // reservationBlocks, so a re-pick (M) is never refused by the player's own existing
+    // reservation. Stale (from a prior life) while bodiless, which is harmless: a fresh join has
+    // no reservation of its own yet to collide with.
+    std::uint64_t local_agent_id = unbound::k_ego_agent_id;
     std::uint64_t next_respawn_request_id = 1;
     std::uint64_t next_team_request_id = 1;
     std::uint64_t next_suicide_request_id = 1;
     std::uint64_t next_identity_request_id = 1;
-    std::uint64_t next_spawn_marker_request_id = 1;
-    // Respawn countdown (session_respawn_delay_s()): a confirm remembers the
-    // spawn, announces its marker, and arms this fire time (loop-relative ns,
-    // via respawnFireNs); do_respawn commits when now_ns reaches it. This previewed
-    // instant is the client/server resync point -- the RespawnRequest (and the
-    // client's first post-spawn command) land exactly there. -1 => no countdown.
-    std::int64_t respawn_fire_at_ns = -1;
-    unbound::Vec3d pending_respawn_point{0.0, 0.0, 0.0};
-    unbound::Vec3d pending_respawn_direction{1.0, 0.0, 0.0};
-    // During the countdown (3D path) the backend frames a third-person preview
-    // camera anchored at the chosen spawn and marks the spot with a translucent
-    // ghost sphere; the shell hands it the spawn's feet position + facing here.
-    // Built by confirm_respawn, cleared when do_respawn fires.
-    unbound::Vec3d spawn_preview_point{0.0, 0.0, 0.0};
-    double spawn_preview_heading = 0.0;
     // The map-select screen was opened via bind_map (default M) while alive:
     // confirming there re-picks the NEXT spawn/loadout non-destructively (no
     // RespawnRequest, no countdown), leaving the current ego untouched. False
@@ -879,6 +877,15 @@ int main(int argc, char** argv) {
         if (net.mode == NetMode::k_client) return client_respawn_delay_s;
         return config.respawn_delay_s;
     };
+    // Same split as session_respawn_delay_s, for the spawn-reservation separation the picker
+    // refuses against: a joining client must use the server's announced value, never its own
+    // local config (a mismatched joiner would refuse/accept picks the host disagrees with).
+    double client_reservation_distance_m = config.spawn_reservation_distance_m;
+    auto const session_reservation_distance_mm = [&] {
+        double const metres = net.mode == NetMode::k_client ? client_reservation_distance_m
+                                                            : config.spawn_reservation_distance_m;
+        return metres * 1000.0;
+    };
 
     auto const publish_constraint = [&](unbound::MovementConstraint const& constraint) {
         // Local play and the listen-host own the clamp: the host re-clamps the
@@ -907,7 +914,7 @@ int main(int argc, char** argv) {
         // left running when it opened the picker to rejoin.
         bool const want_relative =
             !config_menu.open && !loadout_screen.open && !chat_input_open &&
-            respawn_fire_at_ns < 0 && app_mode == unbound::AppMode::k_playing &&
+            app_mode == unbound::AppMode::k_playing &&
             (fly_active || view_mode != unbound::ViewMode::k_side || spectate.following);
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -967,54 +974,6 @@ int main(int argc, char** argv) {
             return true;
         }
         return false;
-    };
-
-    // Announce the chosen spawn so every other client can draw its marker
-    // (name/colors ride the roster). `spawning` is true only during the
-    // countdown -- others render a ghost sphere then, cleared on commit.
-    // Join-metadata, not sim state.
-    auto const announce_spawn_marker = [&](unbound::Vec3d const& point,
-                                           unbound::Vec3d const& direction, bool spawning) {
-        spawn_marker_buffer.publish(unbound::SpawnMarkerRequest{
-            next_spawn_marker_request_id++, point, direction, pending_loadout.suit, spawning});
-    };
-
-    // Commits a respawn at `point` facing `direction`: publishes the
-    // RespawnRequest and returns to play. Split from confirm_respawn so the
-    // countdown can delay it -- do_respawn is what fires at the previewed
-    // spawn instant (immediately when respawn_delay_s is 0).
-    auto const do_respawn = [&](unbound::Vec3d const& point, unbound::Vec3d const& direction) {
-        // Local play: the slice is player-chosen. Networked: keep the shared
-        // fixed slice (the host owns the world slice; the client inherits it
-        // from snapshots).
-        if (net.mode == NetMode::k_local) {
-            active_slice = unbound::Slice{point, direction};
-        }
-        renderer->onSliceChanged(active_slice);
-
-        unbound::RespawnRequest respawn;
-        respawn.request_id = next_respawn_request_id++;
-        respawn.initial_state = unbound::makeSpawnState(map, point.x, point.y, pending_loadout);
-        respawn.slice = active_slice;
-        respawn_buffer.publish(respawn);
-        // Suppress the death re-trigger until this respawn's fresh (alive)
-        // snapshot actually arrives -- see awaiting_respawn's declaration.
-        awaiting_respawn = true;
-
-        // Clear the "spawning" ghost sphere on other clients: the player is
-        // actually spawning now.
-        announce_spawn_marker(point, direction, /*spawning=*/false);
-
-        renderer->clearTrails();
-        app_mode = unbound::AppMode::k_playing;
-        if (view_mode != unbound::ViewMode::k_side) {
-            // Fresh life in a mouselook view: re-seed the mouselook heading
-            // from the direction just confirmed so the first frames face the
-            // way the player picked/remembered.
-            look_heading_yaw = std::atan2(direction.y, direction.x);
-            look_view_pitch = 0.0;
-        }
-        apply_mouse_mode();  // playing again: mouselook may re-grab
     };
 
     // Publishes a team pick to the session (which routes it to the
@@ -1083,92 +1042,97 @@ int main(int argc, char** argv) {
     // colour on screen and the rule a click is judged by.
     auto const picking_team = [&] { return join_funnel.team.value_or(server_team); };
 
-    // The client's own half of the spawn-zone rule: a point outside every zone
-    // this team may use is REFUSED here (no pick placed, no request sent) and
-    // latches the prompt that says so. The server still relocates a stale or
-    // malformed request (selectSpawn) -- that safety net is untouched; this is
-    // only the picker declining to send a pick it knows is wrong.
+    // The client's own half of the spawn-refusal rule: a point outside every zone this team may
+    // use, or within session_reservation_distance_mm() of a same-side reservation (the local
+    // player's own excluded), is REFUSED here (no pick placed, no request sent) and latches the
+    // prompt that says why. The server still relocates a stale or malformed request (selectSpawn)
+    // -- that safety net is untouched; this is only the picker declining to send a pick it knows
+    // is wrong.
     auto const accept_spawn_pick = [&](unbound::Vec3d const& point) {
-        bool const allowed = unbound::spawnPickAllowed(map, picking_team(), point.x, point.y);
-        spawn_pick_refused = !allowed;
-        return allowed;
+        std::vector<unbound::SpawnPoint> reservations;
+        {
+            auto const spawn_markers_shared = spawn_markers_buffer.readShared();
+            reservations.reserve(spawn_markers_shared->size());
+            for (unbound::SpawnMarkerTag const& m : *spawn_markers_shared) {
+                if (m.agent_id == local_agent_id) continue;
+                reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
+            }
+        }
+        spawn_pick_refused = unbound::spawnPickRefusal(
+            map, picking_team(), point.x, point.y, reservations, session_reservation_distance_mm());
+        return spawn_pick_refused == unbound::SpawnPickRefusal::k_none;
     };
 
-    // Confirms a spawn at `point` facing `direction`: shared tail of the
-    // two-click bird's-eye flow and the no-click "reuse the remembered spawn"
-    // confirm. Remembers the spawn and announces its marker. In map-edit mode
-    // (bind_map, alive) that's ALL it does -- it returns to play without
-    // respawning. Otherwise it arms the countdown; do_respawn commits when it
-    // elapses (or right now when respawn_delay_s is 0).
+    // Confirms a spawn at `point` facing `direction`: shared tail of the click/drag bird's-eye
+    // pick and the no-click "reuse the remembered spawn" confirm. Remembers the spawn and
+    // publishes the RespawnRequest immediately -- there is no countdown to arm, the spawn hold is
+    // sim-side (PlayerState::spawn_hold_remaining_ns). In map-edit mode (bind_map, alive) the
+    // request is reserve_only: the reservation/marker updates, the body is untouched.
     auto const confirm_respawn = [&](unbound::Vec3d const& point, unbound::Vec3d const& direction) {
-        if (respawn_fire_at_ns >= 0) return;  // already committed this life
         // The join funnel gates the body: a team and a loadout come first, and
         // a watcher asked for none at all. The server refuses such a spawn
         // anyway -- this is what keeps the screen honest about why.
         if (!unbound::ui::canRequestSpawn(join_funnel)) return;
         // Also covers the no-click confirms (Enter, "Spawn Here" reusing the
-        // remembered spawn), whose point can have gone out of zone since -- a
-        // team switch is enough.
+        // remembered spawn), whose point can have gone stale since -- a team
+        // switch, or a teammate reserving nearby, is enough.
         if (!accept_spawn_pick(point)) return;
         remembered_spawn = unbound::Slice{point, direction};
 
+        unbound::RespawnRequest respawn;
+        respawn.request_id = next_respawn_request_id++;
+        respawn.direction = direction;
+        respawn.initial_state =
+            unbound::makeSpawnState(map, point.x, point.y, pending_loadout,
+                                    unbound::spawnHoldFromDelay(session_respawn_delay_s()));
+
         if (map_edit_mode) {
-            // Non-destructive: update NEXT spawn/loadout only, ego untouched
-            // (no RespawnRequest, no countdown). Re-broadcast the new marker
-            // (not spawning) so peers see the moved spot.
-            announce_spawn_marker(point, direction, /*spawning=*/false);
+            // Non-destructive: update NEXT spawn/loadout only, ego untouched.
+            respawn.reserve_only = true;
+            respawn_buffer.publish(respawn);
             map_edit_mode = false;
             app_mode = unbound::AppMode::k_playing;
             apply_mouse_mode();
             return;
         }
 
-        if (session_respawn_delay_s() <= 0.0) {
-            announce_spawn_marker(point, direction, /*spawning=*/false);
-            do_respawn(point, direction);
-            return;
+        // Local play: the slice is player-chosen. Networked: keep the shared
+        // fixed slice (the host owns the world slice; the client inherits it
+        // from snapshots).
+        if (net.mode == NetMode::k_local) {
+            active_slice = unbound::Slice{point, direction};
         }
+        renderer->onSliceChanged(active_slice);
+        respawn.slice = active_slice;
+        respawn_buffer.publish(respawn);
+        // Suppress the death re-trigger until this respawn's fresh (alive)
+        // snapshot actually arrives -- see awaiting_respawn's declaration.
+        awaiting_respawn = true;
 
-        // Arm the countdown and set up the 3D spawn preview (the backend anchors
-        // a camera at the spawn looking along the pick, plus the ghost sphere).
-        announce_spawn_marker(point, direction, /*spawning=*/true);
-        pending_respawn_point = point;
-        pending_respawn_direction = direction;
-        unbound::PlayerState const preview =
-            unbound::makeSpawnState(map, point.x, point.y, pending_loadout);
-        spawn_preview_point = feetMm(preview);
-        spawn_preview_heading = std::atan2(direction.y, direction.x);
-        if (renderer->supportsMouselook()) {
-            // Gameplay-style render owns the frame during the 3D countdown; the
-            // death check is gated off while respawn_fire_at_ns is armed.
-            app_mode = unbound::AppMode::k_playing;
-            apply_mouse_mode();
+        renderer->clearTrails();
+        app_mode = unbound::AppMode::k_playing;
+        if (view_mode != unbound::ViewMode::k_side) {
+            // Fresh life in a mouselook view: re-seed the mouselook heading
+            // from the direction just confirmed so the first frames face the
+            // way the player picked/remembered.
+            look_heading_yaw = std::atan2(direction.y, direction.x);
+            look_view_pitch = 0.0;
         }
-        std::int64_t const now_local_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                              std::chrono::steady_clock::now() - start_time)
-                                              .count();
-        respawn_fire_at_ns = unbound::ui::respawnFireNs(now_local_ns, session_respawn_delay_s());
+        apply_mouse_mode();  // playing again: mouselook may re-grab
     };
 
     // bind_respawn (K) and bind_map (M) share this tail: reopen the map/spawn
     // screen per ui/join_flow.hpp's FunnelReopen (the pure fact that
     // distinguishes the two keys -- K always discards, M preserves only a
-    // body that exists), and undo any spawn already committed and counting
-    // down -- a fresh K/M press supersedes it rather than letting it land
-    // later regardless of what the player meant by pressing the key.
-    // Unconditional on app_mode: reliable from any live state (playing,
-    // watching, mid countdown, already on the map screen) is the point.
+    // body that exists). Unconditional on app_mode: reliable from any live
+    // state (playing, watching, already on the map screen) is the point.
     auto const reopen_funnel_screen = [&](unbound::ui::FunnelReopen const& reopen) {
         if (reopen.discard_body) {
             suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
             unbound::ui::forfeitBody(&join_funnel);
             awaiting_suicide = true;
         }
-        if (respawn_fire_at_ns >= 0) {
-            announce_spawn_marker(pending_respawn_point, pending_respawn_direction,
-                                  /*spawning=*/false);
-            respawn_fire_at_ns = -1;
-        }
+        have_live_pick = false;
         map_edit_mode = reopen.preserve_body;
         app_mode = unbound::AppMode::k_birds_eye_select_spawn;
         apply_mouse_mode();  // map select is cursor-driven: release mouselook
@@ -1206,15 +1170,6 @@ int main(int argc, char** argv) {
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
         if (tutorial_active) app_mode = unbound::AppMode::k_playing;
-
-        // Respawn countdown fires at its previewed instant: commit the spawn
-        // exactly when the on-screen timer hits zero, the shared client/server
-        // resync point. Runs before the frame's app_mode-driven logic so the
-        // fresh life renders this same frame.
-        if (respawn_fire_at_ns >= 0 && now_ns >= respawn_fire_at_ns) {
-            respawn_fire_at_ns = -1;
-            do_respawn(pending_respawn_point, pending_respawn_direction);
-        }
 
         // Render-backend hot swap (requested last frame by X/Z). Runs HERE, at
         // the top of the frame before beginFrame -- destroying the old backend
@@ -1265,6 +1220,7 @@ int main(int argc, char** argv) {
             unbound::SessionInfo const announced = session_info_buffer.read();
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
+            client_reservation_distance_m = announced.spawn_reservation_distance_m;
             if (!announced.map_name.empty() && announced.map_name != current_map_name) {
                 try {
                     std::string const new_path =
@@ -1430,7 +1386,7 @@ int main(int argc, char** argv) {
             if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                if (!join_funnel.has_body && respawn_fire_at_ns < 0 &&
+                if (!join_funnel.has_body &&
                     unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
                     remembered_spawn) {
                     confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
@@ -1587,11 +1543,11 @@ int main(int argc, char** argv) {
                 }
                 if (event.key.scancode == SDL_SCANCODE_F8) request_spectate();
             }
-            // Confirm-without-clicking: reuse the remembered spawn instead of
-            // picking a new one. Only live at the very start of the picker
-            // (before this session's first click) -- once a NEW point is
-            // mid-pick (k_birds_eye_select_direction) Enter has no meaning,
-            // the second click is what commits it.
+            // Confirm-without-clicking: reuse the remembered spawn instead of picking a new one.
+            // Meaningless mid-drag (have_live_pick) -- the mouse-up is what commits that pick --
+            // but Enter is not gated on it: a stray press mid-drag would need an extra check for
+            // no behavioral difference, since releasing the (still-down) mouse button immediately
+            // after fires the drag's own confirm anyway.
             if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_RETURN &&
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
@@ -1635,53 +1591,35 @@ int main(int argc, char** argv) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode != unbound::AppMode::k_playing &&
                     app_mode != unbound::AppMode::k_connecting) {
-                    // Cancel the map selection. Map-edit (alive) cancels back to
-                    // play harmlessly; a real respawn pick simply reopens on the
+                    // Cancel the map selection (and any drag in progress). Map-edit (alive)
+                    // cancels back to play harmlessly; a real respawn pick simply reopens on the
                     // next death check if the ego is still dead.
+                    have_live_pick = false;
                     map_edit_mode = false;
                     app_mode = unbound::AppMode::k_playing;  // cancel the bird's-eye selection
                     apply_mouse_mode();  // back to playing: mouselook may re-grab
-                } else if (event.button.button == SDL_BUTTON_LEFT) {
-                    // Screen pixel -> world spawn point, routed through the
-                    // backend (3D map-camera terrain raymarch or 2D birds-eye
-                    // inverse), already clamped. Both feed the EXACT same
-                    // downstream spawn/slice variables below. A 3D pick can miss
-                    // the terrain (click past the map edge): the backend clamps
-                    // rather than rejecting, so the mode always advances.
-                    // canRequestSpawn also gates the FIRST click, not just the
-                    // eventual confirm: the two-click sequence (position, then
-                    // direction) must not even START before a team (and
-                    // loadout) is picked -- once armed, the second click is
-                    // what commits it, so an out-of-order first click could
-                    // never be undone. Refused silently: the funnel's own
+                } else if (event.button.button == SDL_BUTTON_LEFT &&
+                           app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
+                           unbound::ui::canRequestSpawn(join_funnel)) {
+                    // Mouse-down places the point (screen pixel -> world spawn point, routed
+                    // through the backend -- 3D map-camera terrain raymarch or 2D birds-eye
+                    // inverse -- already clamped; a 3D pick past the map edge clamps rather than
+                    // rejecting, so the gesture always starts). canRequestSpawn gates this the
+                    // same way it gates the eventual confirm: refused silently, the funnel's own
                     // on-screen prompt already says what step is owed.
-                    if (app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
-                        unbound::ui::canRequestSpawn(join_funnel)) {
-                        std::optional<unbound::Vec3d> const picked =
-                            pick_world(event.button.x, event.button.y);
-                        if (picked && accept_spawn_pick(*picked)) {
-                            pending_spawn_point = *picked;
-                            // A CLAMPED networked session shares ONE fixed y=0
-                            // slice, so snap the pick onto it. An unclamped
-                            // session (and local play) keeps the picked point --
-                            // the direction click becomes the initial heading.
-                            if (net.mode != NetMode::k_local && !session_free_heading()) {
-                                pending_spawn_point.y = 0.0;
-                            }
-                            app_mode = unbound::AppMode::k_birds_eye_select_direction;
+                    std::optional<unbound::Vec3d> const picked =
+                        pick_world(event.button.x, event.button.y);
+                    if (picked && accept_spawn_pick(*picked)) {
+                        pending_spawn_point = *picked;
+                        // A CLAMPED networked session shares ONE fixed y=0 slice, so snap the
+                        // pick onto it. An unclamped session (and local play) keeps the picked
+                        // point -- the drag becomes the initial heading.
+                        if (net.mode != NetMode::k_local && !session_free_heading()) {
+                            pending_spawn_point.y = 0.0;
                         }
-                    } else if (app_mode == unbound::AppMode::k_birds_eye_select_direction) {
-                        std::optional<unbound::Vec3d> const picked =
-                            pick_world(event.button.x, event.button.y);
-                        if (picked) {
-                            unbound::Vec3d const second_point = *picked;
-                            unbound::Vec3d direction = second_point - pending_spawn_point;
-                            direction.z = 0.0;
-                            double const dir_len = std::sqrt(unbound::dot(direction, direction));
-                            direction = dir_len > 1e-6 ? direction * (1.0 / dir_len)
-                                                       : unbound::Vec3d{1.0, 0.0, 0.0};
-                            confirm_respawn(pending_spawn_point, direction);
-                        }
+                        drag_anchor_px_x = static_cast<float>(event.button.x);
+                        drag_anchor_px_y = static_cast<float>(event.button.y);
+                        have_live_pick = true;
                     }
                     // Firing itself (app_mode == k_playing) needs no
                     // handling here anymore -- step() (physics thread)
@@ -1691,6 +1629,25 @@ int main(int argc, char** argv) {
                     // feels. See the key_mapper.map() call below for
                     // fire_held/fire_pressed/aim_world_position.
                 }
+            }
+            // Mouse-up confirms the drag: below the threshold (or a release the backend cannot
+            // resolve to a world point) faces the map centre, past it faces anchor->release
+            // (ui/spawn_marker.hpp's spawnDirectionFromDrag) -- one gesture, per the plan's
+            // click-or-drag-to-face design.
+            if (!config_menu.open && !loadout_screen.open &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT &&
+                have_live_pick) {
+                have_live_pick = false;
+                float const moved_px =
+                    std::sqrt((static_cast<float>(event.button.x) - drag_anchor_px_x) *
+                                  (static_cast<float>(event.button.x) - drag_anchor_px_x) +
+                              (static_cast<float>(event.button.y) - drag_anchor_px_y) *
+                                  (static_cast<float>(event.button.y) - drag_anchor_px_y));
+                std::optional<unbound::Vec3d> const released =
+                    pick_world(event.button.x, event.button.y);
+                unbound::Vec3d const direction =
+                    unbound::ui::spawnDirectionFromDrag(pending_spawn_point, released, moved_px);
+                confirm_respawn(pending_spawn_point, direction);
             }
         }
 
@@ -1754,11 +1711,10 @@ int main(int argc, char** argv) {
         unbound::PlayerState const& snapshot = local_view.state;
         if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
         prev_ego_has_body = local_view.has_body;
+        if (local_view.has_body) local_agent_id = snapshot.agent_id;
 
-        bool const input_live =
-            unbound::app::simInputLive(app_mode,
-                                       /*spawn_countdown_active=*/respawn_fire_at_ns >= 0,
-                                       config_menu.open, chat_input_open, loadout_screen.open);
+        bool const input_live = unbound::app::simInputLive(app_mode, config_menu.open,
+                                                           chat_input_open, loadout_screen.open);
         unbound::ActionLevels levels =
             input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
         wheel_notches = unbound::WheelNotches{};
@@ -1918,11 +1874,11 @@ int main(int argc, char** argv) {
                 apply_mouse_mode();
             }
         } else if (!tutorial_active && app_mode == unbound::AppMode::k_playing &&
-                   !awaiting_respawn && !join_funnel.watching && respawn_fire_at_ns < 0) {
+                   !awaiting_respawn && !join_funnel.watching) {
             // Bodiless and not watching by choice: a death, or a join funnel
-            // still owing a step -- both belong in the map overview.
-            // Not during a spawn countdown (app_mode is k_playing then, but the
-            // 3D spawn-preview owns the frame -- see respawn_fire_at_ns).
+            // still owing a step -- both belong in the map overview. A confirmed spawn is never
+            // bodiless for long: awaiting_respawn is what covers the brief window between
+            // publishing the RespawnRequest and the first snapshot showing the (held) body.
             map_edit_mode = false;
             app_mode = unbound::AppMode::k_birds_eye_select_spawn;
             apply_mouse_mode();  // died: the respawn picker needs the cursor back
@@ -1974,15 +1930,11 @@ int main(int argc, char** argv) {
             fps_window_start = now;
         }
 
-        // The 3D countdown preview owns the frame (app_mode is k_playing then,
-        // so gate on the fire timer + a mouselook-capable backend); the 2D path
-        // keeps the map-select view during its countdown instead.
-        bool const spawn_preview = respawn_fire_at_ns >= 0 && renderer->supportsMouselook();
         bool const playing = app_mode == unbound::AppMode::k_playing;
         bool const connecting = app_mode == unbound::AppMode::k_connecting;
         // The refusal belongs to one visit to the picker: back in play, it is
         // spent -- reopening the map must not greet the player with it.
-        if (playing) spawn_pick_refused = false;
+        if (playing) spawn_pick_refused = unbound::SpawnPickRefusal::k_none;
 
         // ImGui frame: the backend starts it, the shell submits its own
         // windows (settings menu / loadout / respawn), then drawFrame draws the
@@ -2213,10 +2165,10 @@ int main(int argc, char** argv) {
         // joinPromptAnchorY), naming the step the funnel is waiting on right
         // next to the dialog that owes it. Submitted here with the shell's
         // other ImGui windows, so BOTH backends draw it. A complete funnel
-        // resolves to a show-false prompt and draws nothing; a countdown
-        // already owns the screen with its own message, so the spawn step's
+        // resolves to a show-false prompt and draws nothing; playing (even
+        // held) has its own countdown text instead, so the spawn step's
         // prompt stands down once the spawn is confirmed.
-        if (!config_menu.open && !connecting && respawn_fire_at_ns < 0) {
+        if (!config_menu.open && !connecting && !playing) {
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
@@ -2287,49 +2239,41 @@ int main(int argc, char** argv) {
         }
 
         // Mouse-only "Spawn Here" confirm: the current selection is whatever
-        // a click/Enter/bind_respawn would confirm right now -- the point +
-        // cursor-hover direction if a NEW spot is mid-pick
-        // (k_birds_eye_select_direction), else the remembered spawn (same
-        // rule as Enter/bind_respawn's second press). Disabled with nothing
-        // to confirm (fresh install, never spawned yet, and nothing picked).
-        if (!config_menu.open && !playing && !connecting && respawn_fire_at_ns < 0) {
-            std::optional<unbound::Slice> current_selection;
-            if (app_mode == unbound::AppMode::k_birds_eye_select_direction) {
-                std::optional<unbound::Vec3d> const cursor_world = pick_world(mouse_x, mouse_y);
-                if (cursor_world) {
-                    unbound::Vec3d direction = *cursor_world - pending_spawn_point;
-                    direction.z = 0.0;
-                    double const dir_len = std::sqrt(unbound::dot(direction, direction));
-                    direction = dir_len > 1e-6 ? direction * (1.0 / dir_len)
-                                               : unbound::Vec3d{1.0, 0.0, 0.0};
-                    current_selection = unbound::Slice{pending_spawn_point, direction};
-                }
-            } else {
-                current_selection = remembered_spawn;
-            }
-
+        // a click/Enter/bind_respawn would confirm right now -- always the remembered spawn (a
+        // live drag confirms on its own mouse-up, so there is nothing else the button could mean
+        // mid-drag). Disabled with nothing to confirm (fresh install, never spawned yet, and
+        // nothing picked).
+        if (!config_menu.open && !playing && !connecting) {
             unbound::app::drawSpawnConfirmButton(
-                current_selection, unbound::ui::canRequestSpawn(join_funnel), map_edit_mode,
+                remembered_spawn, unbound::ui::canRequestSpawn(join_funnel), map_edit_mode,
                 window_width, window_height, [&](unbound::Slice const& selection) {
                     confirm_respawn(selection.origin, selection.direction);
                 });
         }
 
-        // Respawn countdown indicator: shown whenever the countdown is armed,
-        // regardless of backend/app_mode (the 3D preview keeps app_mode ==
-        // k_playing). Centered near the bottom, where the confirm button sat.
-        if (!config_menu.open && respawn_fire_at_ns >= 0) {
-            double const remaining_s =
-                std::max(0.0, static_cast<double>(respawn_fire_at_ns - now_ns) / 1e9);
-            ImGui::SetNextWindowPos(
-                ImVec2(static_cast<float>(window_width) * 0.5f,
-                       static_cast<float>(window_height) - k_loadout_panel_margin_px),
-                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-            ImGui::Begin("SpawnCountdown", nullptr,
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
-                             ImGuiWindowFlags_NoInputs);
-            ImGui::Text("Spawning in %.1f s", remaining_s);
-            ImGui::End();
+        // Spawn-hold countdown: the authoritative hold read straight off the snapshot (no local
+        // timer any more) while the (possibly held) body exists, or "Spawning..." for the brief
+        // window between publishing the RespawnRequest and the first snapshot showing it.
+        // Centered near the bottom, where the confirm button sat.
+        if (!config_menu.open) {
+            std::int64_t const hold_ns = unbound::toNanos(snapshot.spawn_hold_remaining_ns);
+            bool const holding = local_view.has_body && hold_ns > 0;
+            bool const in_flight = awaiting_respawn && !local_view.has_body;
+            if (holding || in_flight) {
+                ImGui::SetNextWindowPos(
+                    ImVec2(static_cast<float>(window_width) * 0.5f,
+                           static_cast<float>(window_height) - k_loadout_panel_margin_px),
+                    ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+                ImGui::Begin("SpawnCountdown", nullptr,
+                             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                                 ImGuiWindowFlags_NoInputs);
+                if (holding) {
+                    ImGui::Text("Spawning in %.1f s", static_cast<double>(hold_ns) / 1e9);
+                } else {
+                    ImGui::TextUnformatted("Spawning...");
+                }
+                ImGui::End();
+            }
         }
 
         // Live identity: a menu edit to name/color/effect_color (or a `player`
@@ -2460,12 +2404,9 @@ int main(int argc, char** argv) {
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
 
-        scene.spawn_preview = spawn_preview;
-        scene.spawn_preview_point = spawn_preview_point;
-        scene.spawn_preview_heading = spawn_preview_heading;
-        // Live in-progress pick (birds-eye select-direction): the already-chosen
-        // point the backend previews the direction line from.
-        scene.have_live_pick = app_mode == unbound::AppMode::k_birds_eye_select_direction;
+        // Live in-progress drag: the anchor the backend previews the direction line from (and, on
+        // the way to confirm, faces).
+        scene.have_live_pick = have_live_pick;
         scene.live_pick_point = pending_spawn_point;
 
         // Spawn zones, on the picker screen only: the team the funnel has
@@ -2475,11 +2416,11 @@ int main(int argc, char** argv) {
         scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
         scene.spawn_zone_team = picking_team();
 
-        // Spawn markers: every OTHER player's server-synced spawn (their ghost
-        // sphere shows while they're mid-countdown, in play OR map-select; their
-        // ring shows in map-select), plus the local player's own remembered
-        // spawn ring while on the map-select screen (own ghost is the spawn
-        // preview above, so it is never `spawning` here).
+        // Spawn markers: every known player's reservation (own included -- the map screen draws
+        // its own exclusion ring too now), each with a same-side reservation's exclusion ring
+        // (server/spawn_select.hpp's sameSide) around it. Local play never populates
+        // spawn_markers_buffer (nobody else to reserve against), so its own remembered spawn is
+        // appended by hand instead.
         {
             auto const spawn_markers_shared = spawn_markers_buffer.readShared();
             for (unbound::SpawnMarkerTag const& m : *spawn_markers_shared) {
@@ -2495,15 +2436,12 @@ int main(int argc, char** argv) {
                     marker.ring = rgbColor(230, 230, 230);
                     marker.name = "player";
                 }
-                marker.spawning = m.spawning;
-                marker.suit_type = m.suit;
-                if (m.spawning) {
-                    marker.ghost_feet_mm = feetMm(unbound::makeSpawnState(
-                        map, m.origin.x, m.origin.y, unbound::defaultLoadout(m.suit)));
+                if (unbound::sameSide(m.team_id, picking_team())) {
+                    marker.exclusion_radius_mm = session_reservation_distance_mm();
                 }
                 scene.spawn_markers.push_back(std::move(marker));
             }
-            if (!playing && remembered_spawn) {
+            if (net.mode == NetMode::k_local && !playing && remembered_spawn) {
                 unbound::SpawnMarker marker;
                 marker.origin = remembered_spawn->origin;
                 marker.direction = remembered_spawn->direction;
@@ -2512,7 +2450,6 @@ int main(int argc, char** argv) {
                 marker.ring =
                     rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
                 marker.name = config.player_name;
-                marker.spawning = false;
                 scene.spawn_markers.push_back(std::move(marker));
             }
         }
