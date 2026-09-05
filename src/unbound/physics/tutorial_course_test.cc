@@ -101,6 +101,24 @@ TEST(WeaponsForPhaseTest, PistolAndChaingunGrantedSwitchThroughDoneSelectsSidear
     }
 }
 
+// -- meleeVisibleForPhase: hidden for every 2D phase, shown once the course hands off to 3D --
+
+TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
+    for (Phase const p :
+         {Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski, Phase::k_bowl_exit,
+          Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks, Phase::k_shielded,
+          Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
+        EXPECT_FALSE(meleeVisibleForPhase(p)) << static_cast<int>(p);
+    }
+}
+
+TEST(MeleeVisibleForPhaseTest, TrueFromView3dOnceTheCourseHandsOffTo3D) {
+    for (Phase const p :
+         {Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+        EXPECT_TRUE(meleeVisibleForPhase(p)) << static_cast<int>(p);
+    }
+}
+
 // -- armVisibleForPhase: no phase in this course ever grants a throwable ---------------------
 
 TEST(ArmVisibleForPhaseTest, FalseForEveryPhase) {
