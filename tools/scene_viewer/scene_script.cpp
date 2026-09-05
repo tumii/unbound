@@ -248,6 +248,20 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 if (!ms) return "invalid --at value '" + std::string(part) + "'";
                 script.shots_ms.push_back(*ms);
             }
+        } else if (flag == "--hud") {
+            script.hud_source = std::string(value);
+        } else if (flag == "--menu") {
+            if (value == "config") {
+                script.menu = SceneMenu::k_config;
+            } else if (value == "loadout") {
+                script.menu = SceneMenu::k_loadout;
+            } else if (value == "map-select") {
+                script.menu = SceneMenu::k_map_select;
+            } else if (value == "connecting") {
+                script.menu = SceneMenu::k_connecting;
+            } else {
+                return "unknown --menu '" + std::string(value) + "'";
+            }
         } else if (flag == "--do") {
             auto parsed = parseDoValue(value);
             if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);
