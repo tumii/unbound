@@ -572,7 +572,9 @@ Developer: "tested jetpack from the gameplay aspect and it plays really well wit
 Settings: the shipped `configs/default.input.cfg`, no personal input config
 (rename yours away for steps 142–146). Any map, medium suit unless stated.
 
-142. **Wheel cycles weapons, not the camera.** In play, third person: wheel
+142. **Wheel cycles weapons, not the camera** — SUPERSEDED by §AJ 190: since
+    PLAN-add-fov the wheel is unbound from weapons by default (bind it to see
+    this). Original: In play, third person: wheel
     down cycles pistol → chaingun → disc_m and wraps; wheel up cycles back.
     Correct: exactly one weapon change per notch and the camera distance does
     not move. Wrong: two changes per notch, or the camera dollies as well.
@@ -944,7 +946,8 @@ edge bands are genuine source data: say in 217 whether they read as features.
     shield/health/energy are weapon-bar-sized rows with `Shield 500/500`
     etc. drawn above each bar and readable at any fill. Wrong: text behind
     the fill; bars the old 34 px height.
-222. **Key column.** `weapons keys=1`: the key sits in its own column left
+222. **Key column** — SUPERSEDED 2026-09-05 (developer: keys as caps centred per
+    weapon row, see ISSUES "HUD: key caps per weapon row"); original: `weapons keys=1`: the key sits in its own column left
     of each bar (E for melee, F for the grenade row, 1–4 for the slots), the
     name no longer starts with a number; `keys=0`: no column. Wrong: keys
     inside the name; melee/grenade rows without a key.
