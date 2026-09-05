@@ -43,6 +43,26 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   button is unchanged. Run it with
   `./bazel-bin/src/unbound/app/server_main [--port N] [--config <name>]`; it takes
   the same config/map resolution as the client and runs until killed.
+- **Layer style and map orientation at bake** (`d5a967b`, PLAN-improve-maps-again,
+  design in git history of `docs/plans/PLAN-improve-maps-again.md`). Every
+  `MapLayer` carries a `LayerStyle` (`world/layer_style.hpp`: fill, grid and
+  height-line RGBA; defaults reproduce the old grey look bit for bit) that
+  travels through `.fpsmap` and is pushed per layer by `TerrainRenderer`
+  (`TerrainFragUniforms`/`makeTerrainFragUniforms`, `terrain.frag`); the 2D
+  backend, minimap and structures keep their fixed greys. Manifests take
+  `fill_color`/`grid_color`/`height_line_color`, `flip_x` and
+  `rotate_quarter_turns`; `bakeMap` applies `transformMapOrientation` (grid,
+  normals, structures, zones, polygon winding, `width_m`/`depth_m` swap,
+  skybox yaw +90·k) so every classic map has team 1 south and team 2 north.
+  `maps/tools/ter_to_source.py`: `spawn_boxes` (behind the flag, ≥ 50 m,
+  a quarter of base-to-base deep, `--rezone` rewrites an existing manifest),
+  T2 bridge interiors become deck blocks, `.mis` interior yaw is negated
+  (mission angles are CW). The eleven classic maps carry per-map colours and
+  the art-critic's placements (`docs/audits/2026-09-06-placement.md`): exact
+  T2 interiors with per-object sizes, T1 copies without bridges, `_ta` bases
+  moved to their real sites (katabatic_ta pending), arx_novena_ta a
+  point-symmetric aqueduct pair; `rolling_hills` green grid/brown lines,
+  `cave` triangles south/north.
 - **Map assets are build products, not checked in.** `maps/<name>_source/` (JSON
   manifest + 16-bit PNG layers) is the source of truth; `//maps` bakes it with
   `map_compile`. Tests take the baked output as a data dep, so they always run
