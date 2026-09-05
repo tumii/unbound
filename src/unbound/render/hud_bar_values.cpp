@@ -86,28 +86,50 @@ float hudBarFraction(HudBarStat stat, PlayerState const& snap) {
     return 0.0f;
 }
 
-std::string hudBarLabel(HudBarStat stat, PlayerState const& snap) {
-    char text[48];
+std::string hudBarStatName(HudBarStat stat) {
     switch (stat) {
         case HudBarStat::k_health:
-            std::snprintf(text, sizeof(text), "Health %d/%d", snap.armor,
-                          armorMaxForSuitType(snap.suit_type));
-            return text;
+            return "Health";
         case HudBarStat::k_shield:
-            std::snprintf(text, sizeof(text), "Shield %d/%d", snap.shield, k_shield_max_hitpoints);
-            return text;
+            return "Shield";
         case HudBarStat::k_energy:
-            std::snprintf(text, sizeof(text), "Energy %d/%d", snap.energy,
-                          energyMaxForSuitType(snap.suit_type));
-            return text;
+            return "Energy";
         case HudBarStat::k_speed:
-            std::snprintf(text, sizeof(text), "Speed %d km/h",
-                          static_cast<int>(std::lround(speedKph(snap))));
-            return text;
+            return "Speed";
         case HudBarStat::k_arm:
             return "Arm";
     }
     return "";
+}
+
+std::string hudBarValueText(HudBarStat stat, PlayerState const& snap) {
+    char text[32];
+    switch (stat) {
+        case HudBarStat::k_health:
+            std::snprintf(text, sizeof(text), "%d/%d", snap.armor,
+                          armorMaxForSuitType(snap.suit_type));
+            return text;
+        case HudBarStat::k_shield:
+            std::snprintf(text, sizeof(text), "%d/%d", snap.shield, k_shield_max_hitpoints);
+            return text;
+        case HudBarStat::k_energy:
+            std::snprintf(text, sizeof(text), "%d/%d", snap.energy,
+                          energyMaxForSuitType(snap.suit_type));
+            return text;
+        case HudBarStat::k_speed:
+            std::snprintf(text, sizeof(text), "%d km/h",
+                          static_cast<int>(std::lround(speedKph(snap))));
+            return text;
+        case HudBarStat::k_arm:
+            return "";
+    }
+    return "";
+}
+
+std::string hudBarLabel(HudBarStat stat, PlayerState const& snap) {
+    std::string const value = hudBarValueText(stat, snap);
+    std::string const name = hudBarStatName(stat);
+    return value.empty() ? name : name + " " + value;
 }
 
 }  // namespace unbound::render
