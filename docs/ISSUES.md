@@ -787,17 +787,8 @@ follow-ups below remain.
 - **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
 - **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
 - **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
-- **Status bars still taller than weapon bars, name not above** (developer
-  2026-09-05 after `9df01d9`; key caps confirmed fine). Wanted: weapon-bar
-  height, the stat NAME above the bar like a weapon row, the numbers inside
-  bottom-right in front of the fill. Check whether the developer's personal
-  `.hud.cfg` still carries the old bar lines (the in-game hint) — the fix is
-  only in `defaultHudLines()`; coder live.
-- **Spawn weapon still melee, not the heaviest** (developer 2026-09-05 after
-  `cfd4908`: "is melee instead of heaviest (tie-breaker last slot)").
-  `defaultSpawnSlot` exists but the actual spawn path the developer hits
-  (funnel spawn / `resetAgent` / respawn) evidently does not use it, or the
-  HUD's highlighted row is wrong; coder live.
+- **Status bars still taller than weapon bars, name not above** — CLOSED 2026-09-05 (`513bbd0`): status bars are weapon rows — name above (`hudBarStatName`), `k_bar_h` bar, numbers inside (`hudBarValueText`); defaults regenerated. If yours still looks old, your personal `.hud.cfg` carries the old lines (the hint only fires on a missing line 15). PLAYTEST 240 re-check.
+- **Spawn weapon still melee, not the heaviest** — CLOSED 2026-09-05 (`513bbd0`): `GameServer::tick()`'s no-input fallback used `PlayerInputState{}` (`desired_slot = 0`) one tick after every spawn, switching to melee; it now seeds `desired_slot` from `current_slot`; pinned. PLAYTEST 213 re-check.
 - **Client prediction defaults `desired_slot = 0` for non-ego agents**
   (reviewer 2026-09-05, echo of the spawn bug): `GameClient::buildInput`
   (client) and `app/session.cpp` `heldInputForEgo` build `PlayerInputState{}`
@@ -805,18 +796,7 @@ follow-ups below remain.
   remotes switching to melee each tick (snapshots correct it). Seed
   `desired_slot` from each agent's `current_slot` like `GameServer::tick()`
   now does.
-- **UI rendering defects the viewer caught** (art-critic 2026-09-05, all
-  pre-existing; full list in `docs/audits/2026-09-05-ui-art.md`): (1) the HUD
-  status panel is drawn over an open settings window — hide/dim the HUD under
-  a modal (`app/shell_panels`, `buildHudState`); (2) the loadout screen's
-  right-hand combos are cut mid-word and the window runs off a 720 px screen;
-  (3) the ego's own nameplate/health bar is drawn through the menus; (4) a
-  world edge line is drawn through the opaque loadout panel; (5) the
-  speed/force cluster: the speed label clips at the right edge over its own
-  bar, the 28×200 speed bar overlaps the debug-vectors panel, "net"/"gravity"
-  overprint at low force. Items 6–21 (no backdrop under the weapons list,
-  ambiguous weapon colours, invisible crosshair, no objective layer, map
-  preview blown out, red/blue teams, …) are material for a HUD/UI plan.
+- **UI rendering defects the viewer caught** — CLOSED 2026-09-05 (`513bbd0`): `HudState::modal_open` (from `buildHudState`) gates the gameplay/aim/world HUD in both backends and the nameplates/force widget now draw to the foreground list but not under a modal; the loadout window fits the viewport with a scroll region and wrapping combos; the speed bar sits bottom-right beside the weapons and force labels keep a minimum separation. Items 6–21 of `docs/audits/2026-09-05-ui-art.md` remain plan material. Leftovers: `drawAttachIndicator3d` gates only on `playing`; the personal-`.hud.cfg` staleness hint only fires on a missing line 15.
 - **Minimap heading is mirrored** — CLOSED 2026-09-05 (`9df01d9`): root cause was the map itself: `overviewToScreen` mapped world +y to screen-down (a mirrored map), so every left turn read as a right turn; it now maps +y up (north-up) for terrain, symbols and the browser canvas alike, and `minimapHeadingDirection` (public) uses plain world-space `(cos yaw, sin yaw)` for the viewer and the velocity vector for remotes; pinned (cardinals, CCW sweep). PLAYTEST 223 re-run.
 - **HUD: key caps per weapon row, thinner status bars, numbers inside** — CLOSED 2026-09-05 (`9df01d9`): rounded key caps centred per weapon row (`drawWeaponKeyCap`), status bars 12 px at a 16 px pitch (panel 60 px), numbers inside bottom-right after the fill; defaults regenerated. PLAYTEST 240.
 - **Explosion sound on button-down when firing the slot-2 weapon — UNCONFIRMED, partial mitigation `9df01d9`**: the coder could not reproduce it; it fixed a real bug in `produceAuthoritativeSounds`' look-ahead, which applied the ego's held input positionally to `world.agents[0]` (now `heldInputForEgo` by id) — with bots present that could fire another body's explosive weapon in the look-ahead on your button press. Retest (PLAYTEST 241): with bots and without, default bindings, and note whether you fire the spawn weapon (largest, exploding) right before switching to slot 2. (developer
