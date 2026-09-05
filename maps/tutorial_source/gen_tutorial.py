@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Generates the 2D tutorial course (PLAN-tutorial-map): a single 16-bit
 grayscale PNG heightmap layer (stdlib only, the gen_testbed.py pattern) plus a
-JSON manifest naming the course's seven structures and one unbound spawn
-zone at the start.
+JSON manifest naming the course's eight structures and one unbound spawn
+zone at the start. Eight, not the plan's original seven: a terrain heightfield
+ramp is walkable at ANY slope in this engine (physics_world.cpp never caps
+terrain by angle, unlike a structure's side face), so the valley's far exit
+needed a genuine wall structure (shore_wall) instead of a graded terrain rise,
+or a light suit could simply ski straight across the gap -- see shore_wall's
+own comment below.
 
 The terrain is a 1D profile z(x) (metres, piecewise-linear between named
 knots below), extruded flat along y -- the course runs along +x at y = 0, the
@@ -39,12 +44,21 @@ RAMP_END_X_M = 6.0  # where the descent ramp ends (also the kicker's base)
 RAMP_END_Z_M = 6.0  # the kicker's base height
 KICKER_END_X_M = 16.0  # where the kicker's flat base strip ends
 VALLEY_FLOOR_Z_M = 0.0  # the valley floor (18..50)
-SHORE_X_M = 54.0  # where the far shore's climb tops out
+SHORE_WALL_X_MIN_M = 50.0  # the shore wall's near (valley-side) face
+SHORE_X_M = 54.0  # the shore wall's far face -- where the far shore begins
 SHORE_Z_M = 14.0  # the far shore / corridor / arena floor height
 KICKER_RISE_M = 4.0  # the kicker wedge's own rise (6m -> 10m), matches its half_z * 2
 
-# (x metres, z metres) knots; linear between consecutive pairs, clamped
-# outside the first/last.
+# A graded heightfield ramp is always walkable in this engine regardless of
+# slope (terrain never trips physics_world.cpp's steep-face gate, unlike a
+# structure's side face) -- so the valley's far exit is a genuine STRUCTURE
+# wall (below), not a terrain ramp, or a light suit could simply walk/ski
+# across the whole gap. The terrain steps directly from the valley floor to
+# the shore height right at the wall's near face; the step itself is hidden
+# inside the wall's solid body.
+#
+# (x metres, z metres) knots for the walkable terrain; linear between
+# consecutive pairs, clamped outside the first/last.
 PROFILE_KNOTS = [
     (-150.0, PLATEAU_Z_M),
     (-120.0, BOWL_Z_M),
@@ -56,16 +70,15 @@ PROFILE_KNOTS = [
     (RAMP_END_X_M, RAMP_END_Z_M),
     (KICKER_END_X_M, RAMP_END_Z_M),
     (18.0, VALLEY_FLOOR_Z_M),
-    (50.0, VALLEY_FLOOR_Z_M),
-    (SHORE_X_M, SHORE_Z_M),
+    (SHORE_WALL_X_MIN_M, VALLEY_FLOOR_Z_M),
 ]
 
 
 def terrain_z_m(x_m):
     if x_m <= PROFILE_KNOTS[0][0]:
         return PROFILE_KNOTS[0][1]
-    if x_m >= PROFILE_KNOTS[-1][0]:
-        return PROFILE_KNOTS[-1][1]
+    if x_m >= SHORE_WALL_X_MIN_M:
+        return SHORE_Z_M
     for (x0, z0), (x1, z1) in zip(PROFILE_KNOTS, PROFILE_KNOTS[1:]):
         if x0 <= x_m <= x1:
             t = (x_m - x0) / (x1 - x0)
@@ -118,6 +131,11 @@ def main():
         box("step", (-164000, 0, 20400), (1000, 40000, 400)),
         box("building", (-40000, 0, 21000), (10000, 40000, 3000)),
         wedge((10000, 0, 8000), (4000, 40000, 2000)),
+        # The valley's far wall: bottom at the valley floor (0m), top at the shore height
+        # (14m) -- forces jump+jet (or the kicker's launch arc) exactly like "building" does
+        # for the 18->24m rise. Not in the plan's original structure table (see the module
+        # docstring above).
+        box("shore_wall", (52000, 0, 7000), (2000, 40000, 7000)),
         box("corridor_roof", (84000, 0, 17200), (16000, 40000, 1000)),
         box("corridor_barrier", (99000, 0, 39100), (1000, 40000, 20900)),
         box("arena_roof", (140000, 0, 35000), (40000, 40000, 1000)),
