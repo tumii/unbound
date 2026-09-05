@@ -64,7 +64,10 @@ nice-to-haves and backlog last) — not by the date an item was added.
   `input.jet_held && prev.energy > 0`; once energy first hits 0 it oscillates
   0 → small → 0, giving full thrust at a partial duty cycle for as long as
   the key is held — a held jet climbs or hovers indefinitely instead of the
-  intended ~1 s tank. Bites the tutorial's "jetting from the valley floor
+  intended ~1 s tank. Tester 2026-09-05 pinned the finer cause: the drain
+  stalls at exactly 5 energy units and never reaches 0 (a fixed-point
+  remainder the plain jet drain lacks — `edge_hold_drain_millis` has one),
+  so the gate never closes at all. Coder on it in the tutorial fix round. Bites the tutorial's "jetting from the valley floor
   never lifts above 14 m" criterion for an unbounded hold. Fix: gate on the
   energy actually drained this tick (proportional), or a hysteresis (no jet
   until energy ≥ some fraction after hitting 0). Sim change → replay.
