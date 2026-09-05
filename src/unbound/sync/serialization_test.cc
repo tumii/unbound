@@ -395,6 +395,26 @@ TEST(SerializationTest, WrongMagicThrows) {
     EXPECT_THROW(deserializeWorldState(input_bytes), std::runtime_error);
 }
 
+// The format-version byte sits at buffer offset 4, right after the 4-byte
+// magic (k_snapshot_format_version's own doc comment); a stale (or future)
+// version there must be rejected outright -- no backward-compat reader.
+TEST(SerializationTest, StaleFormatVersionThrows) {
+    WorldState const world = makeVariedWorld();
+    std::vector<std::byte> bytes = serializeWorldState(world, SnapshotSections::k_full);
+    ASSERT_GT(bytes.size(), 4u);
+
+    std::vector<std::byte> stale = bytes;
+    stale[4] = std::byte{static_cast<std::uint8_t>(k_snapshot_format_version - 1)};
+    EXPECT_THROW((void)deserializeWorldState(stale), std::runtime_error);
+
+    // The untouched buffer still decodes fine -- the byte patched above really
+    // is the version, not some other field that happens to also reject.
+    SnapshotSections sections{};
+    WorldState const restored = deserializeWorldState(bytes, &sections);
+    EXPECT_EQ(sections, SnapshotSections::k_full);
+    EXPECT_EQ(toNanos(restored.tick), toNanos(world.tick));
+}
+
 // A forged element count must be rejected BEFORE reserve() -- 0xFFFFFFFF would
 // otherwise attempt a multi-GB allocation from one hostile datagram. An empty
 // world ends in exactly three u32 counts (agents, projectiles, explosions), so
