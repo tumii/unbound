@@ -26,7 +26,7 @@ namespace unbound::app {
 ///   ski ticks, valley ticks, respawn countdown), the boss script state and the deployable ids
 ///   it placed. Deterministic given the server's state and the inputs it is shown; reads no
 ///   clock, no config, no devices.
-class TutorialDirector {
+class TutorialDirector final : public TutorialDirectorInterface {
    public:
     /// \pre `map` outlives the director; `respawn_delay_s >= 0`.
     TutorialDirector(GameMap const* map, double respawn_delay_s);
@@ -37,18 +37,18 @@ class TutorialDirector {
     ///   k_boss entry, and feeds the boss its scripted input.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
-    void beforeTick(GameServer& server, TutorialAppState const& app_state);
+    void beforeTick(GameServer& server, TutorialAppState const& app_state) override;
 
     /// \brief Runs AFTER `server.tick()`: evaluates the active phase's completion rule (phase
     ///   table) against `server.state()` (this tick's and the previous tick's ego state, for
     ///   the grounded-transition rules), `events` and the `app_state` given to the preceding
     ///   beforeTick, advances at most one phase per tick, and refreshes view().
     /// \pre Exactly once per tick, after that tick's beforeTick.
-    void afterTick(GameServer const& server, WorldStepEvents const& events);
+    void afterTick(GameServer const& server, WorldStepEvents const& events) override;
 
     /// \brief The checklist/prompt/gates for the shell, as of the last afterTick (or the initial
     ///   k_move view before any tick).
-    [[nodiscard]] ui::TutorialView const& view() const { return m_view; }
+    [[nodiscard]] ui::TutorialView const& view() const override { return m_view; }
     [[nodiscard]] tutorial::Phase phase() const { return m_phase; }
     /// \brief The ids addDeployable returned, in courseDeployables() order (empty before the
     ///   first beforeTick).

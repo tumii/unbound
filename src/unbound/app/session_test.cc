@@ -485,7 +485,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
                              &projectile_buffer, &explosion_buffer, &deployable_buffer,
                              &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
                              &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                             identity, duel, /*bots=*/0, /*bot_team=*/0);
+                             identity, duel, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -535,7 +535,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
                              &projectile_buffer, &explosion_buffer, &deployable_buffer,
                              &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
                              &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                             identity, duel, /*bots=*/0, /*bot_team=*/0);
+                             identity, duel, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
