@@ -9,6 +9,7 @@
 #include <spawn.h>
 #include <sys/wait.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -71,9 +72,9 @@ int runSceneViewer(std::vector<std::string> const& args) {
 
 }  // namespace
 
-// `--at 0` writes exactly `<out>/0.bmp` with a non-zero size (screenshots are
-// BMP, the coder's documented deviation from the plan's PNG). Skipped, not
-// failed, when there is no GPU/display to open a window on (exit 3).
+// `--at 0` writes exactly `<out>/0.png` with a non-zero size and the PNG file
+// signature. Skipped, not failed, when there is no GPU/display to open a
+// window on (exit 3).
 TEST(SceneViewerSmokeTest, WritesANonEmptyScreenshotAtTheScriptedTick) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke";
     std::filesystem::remove_all(out_dir);
@@ -85,9 +86,15 @@ TEST(SceneViewerSmokeTest, WritesANonEmptyScreenshotAtTheScriptedTick) {
     }
     ASSERT_EQ(status, 0);
 
-    std::string const shot = out_dir + "/0.bmp";
+    std::string const shot = out_dir + "/0.png";
     ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
+
+    unsigned char signature[8] = {};
+    std::ifstream(shot, std::ios::binary).read(reinterpret_cast<char*>(signature), 8);
+    unsigned char const expected[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    EXPECT_TRUE(std::equal(std::begin(signature), std::end(signature), std::begin(expected)))
+        << shot << " does not start with the PNG signature";
 }
 
 // Acceptance criteria A: "two runs of the same script produce byte-identical
@@ -107,15 +114,15 @@ TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {
     ASSERT_EQ(status_a, 0);
     ASSERT_EQ(runSceneViewer({"--out", out_b, "--at", "0"}), 0);
 
-    std::uintmax_t const size_a = std::filesystem::file_size(out_a + "/0.bmp");
-    std::uintmax_t const size_b = std::filesystem::file_size(out_b + "/0.bmp");
+    std::uintmax_t const size_a = std::filesystem::file_size(out_a + "/0.png");
+    std::uintmax_t const size_b = std::filesystem::file_size(out_b + "/0.png");
     ASSERT_EQ(size_a, size_b);
 
     std::ifstream::pos_type const size = static_cast<std::ifstream::pos_type>(size_a);
     std::vector<char> bytes_a(static_cast<std::size_t>(size));
     std::vector<char> bytes_b(static_cast<std::size_t>(size));
-    std::ifstream(out_a + "/0.bmp", std::ios::binary).read(bytes_a.data(), size);
-    std::ifstream(out_b + "/0.bmp", std::ios::binary).read(bytes_b.data(), size);
+    std::ifstream(out_a + "/0.png", std::ios::binary).read(bytes_a.data(), size);
+    std::ifstream(out_b + "/0.png", std::ios::binary).read(bytes_b.data(), size);
     EXPECT_EQ(bytes_a, bytes_b);
 }
 
