@@ -547,6 +547,17 @@ class SoundDiffer {
     std::unordered_set<std::int64_t> m_seen_explosions;
 };
 
+WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t ego_agent_id,
+                           PlayerInputState const& ego_input) {
+    WorldInput input;
+    input.agent_inputs.reserve(agents.size());
+    for (PlayerState const& agent : agents) {
+        input.agent_inputs.push_back(agent.agent_id == ego_agent_id ? ego_input
+                                                                    : PlayerInputState{});
+    }
+    return input;
+}
+
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled) {
@@ -615,15 +626,16 @@ void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_a
 // The authoritative-path sound step: the look-ahead explosion lead, this tick's
 // own events, and a prune of the dedup set -- shared by the local non-networked
 // and host loops (their world is truth, sounds local-origin). `held_ego_input`
-// is coasted forward for the ego (other agents get default input) during the
-// look-ahead copy.
+// is coasted forward for the ego -- matched by k_ego_agent_id, not by position,
+// so the look-ahead copy applies it to the ego's own body even when a bot or a
+// joiner sits ahead of it in `world.agents` -- with every other agent getting
+// default input.
 void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& events,
                                 PlayerInputState const& held_ego_input, GameMap const& map,
                                 std::int64_t now_ns,
                                 std::unordered_set<std::uint64_t>* scheduled_explosions,
                                 SoundQueue* queue) {
-    WorldInput held;
-    held.agent_inputs.push_back(held_ego_input);
+    WorldInput const held = heldInputForEgo(world.agents, k_ego_agent_id, held_ego_input);
     for (PredictedExplosion const& pe :
          lookAheadExplosions(world, held, map, k_lookahead_ticks, scheduled_explosions)) {
         // A mispredicted lead (the projectile is later deflected and never

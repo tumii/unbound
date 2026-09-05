@@ -1,6 +1,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace unbound::render {
@@ -30,7 +31,7 @@ OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm, doub
     float const cy = view.top + view.height / 2.0f;
     return OverviewScreenPoint{
         cx + static_cast<float>((x_mm - view.center_x_mm) * view.pixels_per_mm),
-        cy + static_cast<float>((y_mm - view.center_y_mm) * view.pixels_per_mm),
+        cy - static_cast<float>((y_mm - view.center_y_mm) * view.pixels_per_mm),
     };
 }
 
@@ -42,6 +43,15 @@ float overviewSymbolScale(OverviewView const& view) {
 
 float overviewSuitRadiusPx(SuitType suit, float symbol_scale) {
     return k_overview_suit_radius_px[static_cast<std::size_t>(suit)] * symbol_scale;
+}
+
+std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
+                                                  std::optional<double> viewer_heading_yaw) {
+    if (viewer_heading_yaw.has_value()) {
+        return {std::cos(*viewer_heading_yaw), std::sin(*viewer_heading_yaw)};
+    }
+    return {static_cast<double>(agent.heading_milli_x) / 1000.0,
+            static_cast<double>(agent.heading_milli_y) / 1000.0};
 }
 
 }  // namespace unbound::render

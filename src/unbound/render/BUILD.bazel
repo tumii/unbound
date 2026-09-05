@@ -59,6 +59,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":hud_layout",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
     ],
 )
@@ -69,6 +70,7 @@ cc_test(
     deps = [
         ":hud_layout",
         ":minimap_layout",
+        "//src/unbound/physics:overview",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
