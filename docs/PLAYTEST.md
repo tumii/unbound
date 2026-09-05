@@ -1064,3 +1064,5 @@ Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first 
 ## AV. Tutorial unblocked (`7dcaef6`, not yet playtested)
 
 262. **Fire phase holds the ball launcher.** `./play --tutorial` fresh (`tutorial_completed = false`): at the fire step the weapons widget shows the ball launcher highlighted with no melee and no grenade row; LMB fires a ball without touching a slot key; at the switch step the pistol replaces it. Wrong: melee still highlighted, a swing on LMB, a grenade row. Then run the whole course and report where you get stuck, if anywhere.
+
+263. **Jet + forward in 3D** (`7126c1c`). `render_mode = 3d`, free heading: hold jet and W only, no strafe: you accelerate forward and up along the thrust vector (as jet + strafe already did). In the 2D clamped slice the same keys still hover. Wrong: hovering in 3D with W held; free-falling in 2D with W held. Over-corrected: say if jet + W now feels stronger than jet + A/D.
