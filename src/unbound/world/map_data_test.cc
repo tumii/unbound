@@ -7,6 +7,7 @@
 #include <string>
 
 #include "gtest/gtest.h"
+#include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 
@@ -110,6 +111,37 @@ TEST(MapDataTest, RoundTripPreservesKinds) {
     ASSERT_EQ(loaded.layers.size(), 1u);
     MapLayer const& back = loaded.layers[0];
     EXPECT_EQ(back.kinds, layer.kinds);
+}
+
+// LayerStyle's defaults ARE the contract ("an unstyled layer renders exactly as before this field
+// existed") -- unlike every other value in this plan, these numbers are the test's business.
+TEST(LayerStyleTest, DefaultsMatchTheDocumentedUnstyledLook) {
+    LayerStyle const style;
+    LayerStyle const expected{
+        LayerRgba{0.0f, 0.0f, 0.0f, 0.0f},
+        LayerRgba{0.5f, 0.5f, 0.6f, 0.2f},
+        LayerRgba{0.3f, 0.3f, 0.3f, 0.3f},
+    };
+    EXPECT_EQ(style, expected);
+}
+
+TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
+    GameMap map = makeMap();
+    map.layers[0].style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
+    map.layers[0].style.grid_color = LayerRgba{0.15f, 0.25f, 0.35f, 0.45f};
+    map.layers[0].style.height_line_color = LayerRgba{0.55f, 0.65f, 0.75f, 0.85f};
+
+    MapLayer second = map.layers[0];
+    second.style = LayerStyle{};  // layer 1 keeps the default, unstyled look
+    map.layers.push_back(second);
+
+    std::string const path = tempPath("layer_style.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.layers.size(), 2u);
+    EXPECT_EQ(loaded.layers[0].style, map.layers[0].style);
+    EXPECT_TRUE(loaded.layers[1].style == LayerStyle{});
 }
 
 TEST(MapDataTest, RoundTripWithNoStructures) {
