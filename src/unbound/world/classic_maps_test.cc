@@ -86,7 +86,7 @@ TEST_P(ClassicMapsTest, HasTwoSpawnZonesInsideTheMapAndOverTerrain) {
     EXPECT_EQ(teams_seen, 0b0110);
 }
 
-TEST_P(ClassicMapsTest, FlagsAreOnOppositeHalvesAtAPlausibleBaseToBaseDistance) {
+TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
     GameMap const map = loadMap(mapPath(GetParam()));
     ASSERT_EQ(map.objectives.size(), 2u);
     MapObjective const* team1 = nullptr;
@@ -108,11 +108,12 @@ TEST_P(ClassicMapsTest, FlagsAreOnOppositeHalvesAtAPlausibleBaseToBaseDistance) 
     EXPECT_GE(dist_mm, 400.0 * 1000.0);
     EXPECT_LE(dist_mm, 2100.0 * 1000.0);
 
-    if (std::abs(dx_mm) >= std::abs(dy_mm)) {
-        EXPECT_LT(team1->x_mm * team2->x_mm, 0.0) << "expected team 1/2 on opposite x halves";
-    } else {
-        EXPECT_LT(team1->y_mm * team2->y_mm, 0.0) << "expected team 1/2 on opposite y halves";
-    }
+    // PLAN-improve-maps-again: every two-base map is baked with team 1 south
+    // (-y) and team 2 north (+y), so the north-up minimap and the map screen
+    // agree on every map.
+    EXPECT_LT(team1->y_mm, 0.0) << "expected team 1 south of the map centre";
+    EXPECT_GT(team2->y_mm, 0.0) << "expected team 2 north of the map centre";
+    EXPECT_GE(std::abs(dy_mm), std::abs(dx_mm)) << "expected the base axis to run north-south";
 }
 
 TEST_P(ClassicMapsTest, HasAPedestalBoxUnderEachFlag) {
@@ -139,20 +140,71 @@ TEST_P(ClassicMapsTest, HasA512SkyboxFace) {
     EXPECT_EQ(map.skybox.rgba.size(), 6u * 512u * 512u * 4u);
 }
 
-TEST_P(ClassicMapsTest, EveryStructureIsAWellFormedBoxInsideTheMap) {
+TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
     GameMap const map = loadMap(mapPath(GetParam()));
     double const half_w_mm = map.width_m * 500.0;
     double const half_h_mm = map.depth_m * 500.0;
     for (StructurePrimitive const& structure : map.structures) {
-        EXPECT_EQ(structure.kind, StructureKind::k_box);
-        EXPECT_GT(structure.half_x_mm, 0.0);
-        EXPECT_GT(structure.half_y_mm, 0.0);
-        EXPECT_GT(structure.half_z_mm, 0.0);
+        switch (structure.kind) {
+            case StructureKind::k_box:
+            case StructureKind::k_wedge:
+                EXPECT_GT(structure.half_x_mm, 0.0);
+                EXPECT_GT(structure.half_y_mm, 0.0);
+                EXPECT_GT(structure.half_z_mm, 0.0);
+                break;
+            case StructureKind::k_arc:
+                EXPECT_GT(structure.radius_mm, 0.0);
+                EXPECT_GT(structure.length_mm, 0.0);
+                EXPECT_GT(structure.sweep_rad, 0.0);
+                EXPECT_LE(structure.sweep_rad, 2.0 * 3.14159265358979323846);
+                break;
+        }
         EXPECT_GE(structure.center_x_mm, -half_w_mm);
         EXPECT_LE(structure.center_x_mm, half_w_mm);
         EXPECT_GE(structure.center_y_mm, -half_h_mm);
         EXPECT_LE(structure.center_y_mm, half_h_mm);
     }
+}
+
+TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
+    // PLAN-improve-maps-again's spawn_boxes contract: every vertex of a
+    // team's zone is at least SPAWN_BOX_MIN_BEHIND_M (50 m) south of its own
+    // flag (team 1) or north of it (team 2), and within SPAWN_BOX_ACROSS_
+    // FRACTION * L (0.25 L, +1 mm slack) of the flag's cross-axis position.
+    GameMap const map = loadMap(mapPath(GetParam()));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    ASSERT_EQ(map.spawn_zones.size(), 2u);
+    MapObjective const* team1 = nullptr;
+    MapObjective const* team2 = nullptr;
+    for (MapObjective const& objective : map.objectives) {
+        if (objective.team_id == 1) team1 = &objective;
+        if (objective.team_id == 2) team2 = &objective;
+    }
+    ASSERT_NE(team1, nullptr);
+    ASSERT_NE(team2, nullptr);
+    double const dist_mm = std::hypot(team2->x_mm - team1->x_mm, team2->y_mm - team1->y_mm);
+    double const across_mm = 0.25 * dist_mm + 1.0;
+    constexpr double k_min_behind_mm = 50000.0;
+
+    for (SpawnZone const& zone : map.spawn_zones) {
+        MapObjective const* own = zone.team_id == 1 ? team1 : team2;
+        ASSERT_NE(own, nullptr);
+        for (std::uint32_t i = 0; i < zone.footprint.point_count; ++i) {
+            RegionPoint const& p = map.region_points[zone.footprint.first_point + i];
+            if (zone.team_id == 1) {
+                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm);
+            } else {
+                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm);
+            }
+            EXPECT_LE(std::abs(p.x_mm - own->x_mm), across_mm);
+        }
+    }
+}
+
+TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    ASSERT_FALSE(map.layers.empty());
+    EXPECT_FALSE(map.layers[0].style == LayerStyle{});
 }
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
