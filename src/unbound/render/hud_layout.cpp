@@ -673,16 +673,23 @@ std::array<std::string, 64> defaultHudLines() {
     energy_bar.offset_y = -24.0f;
     lines[next++] = serializeHudElement(energy_bar);
 
+    // Anchored bottom-right like the weapons element just below, not vertically centred on the
+    // right edge (anchor=right) as before: that placement put the bar's y-span at screen_h/2 +-
+    // 100px, which at 1280x720 (screen_h/2 = 360) overlapped the debug_vectors panel's fixed
+    // 212..372px band below the top edge -- pure luck it cleared at 1920x1080 (540 +- 100). Offset
+    // -240 = weapons' own -24 margin, minus its 200px width, minus a 16px gap, so the two boxes
+    // sit side by side with a visible gap between them regardless of viewport size; height matches
+    // the weapons box (160) so the pair reads as one cluster.
     HudElement speed_bar;
     speed_bar.type = HudElementType::k_bar;
     speed_bar.stat = HudBarStat::k_speed;
     speed_bar.name = "speed";
-    speed_bar.anchor = HudAnchor::k_right;
-    speed_bar.pivot = HudAnchor::k_right;
-    speed_bar.offset_x = -24.0f;
-    speed_bar.offset_y = 0.0f;
+    speed_bar.anchor = HudAnchor::k_bottom_right;
+    speed_bar.pivot = HudAnchor::k_bottom_right;
+    speed_bar.offset_x = -240.0f;
+    speed_bar.offset_y = -24.0f;
     speed_bar.width = 28.0f;
-    speed_bar.height = 200.0f;
+    speed_bar.height = 160.0f;
     speed_bar.horizontal = false;
     lines[next++] = serializeHudElement(speed_bar);
 

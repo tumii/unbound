@@ -300,7 +300,8 @@ struct GameConfig {
         "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=200,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed anchor=right offset=-24,0 size=28,200 orientation=v stat=speed";
+        "type=bar name=speed anchor=bottom-right offset=-240,-24 size=28,160 orientation=v "
+        "stat=speed";
     std::string hud_element_8 =
         "type=weapons name=weapons anchor=bottom-right offset=-24,-24 size=200,160";
     std::string hud_element_9 = "type=chat name=chat anchor=top-left offset=12,56 size=520,240";
