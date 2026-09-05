@@ -253,8 +253,11 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   `/dev/dri` and no software Vulkan ICD, so `bazel build //tools/scene_viewer`
   in the sandbox, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside
   it (`dangerouslyDisableSandbox`) with `--out /tmp/unbound_sv/<name>`;
-  `magick x.bmp x.png` and `magick montage -label '%d/%f' -tile 4x4 -geometry
-  640x360+4+4 ... sheet.png` give one viewable contact sheet per batch.
+  screenshots are PNGs since `a16dd03` (PLAN-png-screenshots: `app/screenshot_writer`
+  encodes through the vendored `third_party/stb/stb_image_write.h`, no SDL,
+  deterministic bytes; the hook excludes the two stb headers from
+  formatting); `magick montage -label '%d/%f' -tile 4x4 -geometry 640x360+4+4
+  ... sheet.png` gives one viewable contact sheet per batch.
 - Default map: `testing::flatFloor()`, a plain 16 m × 16 m floor (since
   `d5d9907`; before that `flatSlabWithShaft`, whose shaft sat at the origin).
 - `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit
@@ -269,7 +272,7 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   10 m spawn height), `--debug-panel` (Player Debug ImGui window, off by
   default), and `--camera front|side|back|top` orbit the agent while its own
   aim stays put (`FrameScene::third_person_camera_yaw/pitch`, landed
-  `e6bb0a0`) and writes `<dir>/<ms>.bmp` after each `--at` tick.
+  `e6bb0a0`) and writes `<dir>/<ms>.png` after each `--at` tick.
   Every tick is stepped before its screenshot, so `0.bmp` is one tick past
   spawn with any `@0` edge applied. Exit 0; 2 on a bad argument (message names
   it); 3 when no GPU/window is available. Deterministic: two runs of one

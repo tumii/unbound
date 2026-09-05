@@ -833,9 +833,7 @@ follow-ups below remain.
   `sys.path`, so the two Pillow cases in `ter_to_source_test.py` skip there
   (`OK (skipped=2)`); they run under plain `python3 -m unittest`.
 - **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
-  (a) screenshots are `.bmp` — there is no PNG encoder in the graph
-  (`stb_image.h` is decode-only, tool-scoped to `world:map_compile`); add
-  `stb_image_write.h` in `app/screenshot_writer.cpp` if PNGs are wanted.
+  (a) CLOSED `a16dd03` — PNG via the vendored `stb_image_write.h`.
   (b) `--camera top` is the third-person camera at its pitch limit, not a
   true overhead: the third-person offset is horizontal-only, so a straight-
   down pitch looks past the agent; a real top view needs a camera path
