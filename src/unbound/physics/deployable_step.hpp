@@ -24,7 +24,8 @@ namespace unbound {
 ///   is a no-op that returns 0 and leaves `last_damage` alone; a fully-wasted hit (already at
 ///   0/0) returns 0 but still touches `last_damage`. Returns the hitpoints actually removed
 ///   (shield + hitpoints). Pure with respect to everything but its first argument.
-std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage, TickPoint now);
+[[nodiscard]] std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage,
+                                                 TickPoint now);
 
 /// \brief One tick of shield regeneration: the deployable with `shield` advanced toward
 ///   `shield_max`.

@@ -15,7 +15,6 @@ cc_library(
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
-        "deployable_step.hpp",
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
@@ -70,6 +69,7 @@ cc_library(
         "volume_contact.cpp",
         "world_step.cpp",
     ],
+    hdrs = ["deployable_step.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":types",
