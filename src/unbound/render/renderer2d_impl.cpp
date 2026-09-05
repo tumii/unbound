@@ -174,7 +174,10 @@ class Renderer2d final : public Renderer {
         SDL_RenderClear(m_renderer);
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
-            drawStructureSlices(m_renderer, m_camera, *m_map, s.slice);
+            drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
+                                k_structure_slice_fill, k_structure_slice_outline);
+            drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
+                                 tickFromNanos(s.snapshot_ns));
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,
                           player_effect_color);

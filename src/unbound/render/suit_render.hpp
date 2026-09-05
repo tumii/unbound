@@ -2,6 +2,7 @@
 #define UNBOUND_APP_SUIT_RENDER_HPP
 
 #include <cstdint>
+#include <optional>
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
@@ -61,9 +62,16 @@ namespace unbound::render {
 /// \brief Shield fraction in `[0, 1]` for the display bar.
 [[nodiscard]] float shieldFraction(unbound::PlayerState const& state);
 
-/// \brief Same solid/blink gate as renderer.cpp's drawPlayer: solid while a shield remains; while
-///   `shieldRegenerating` (shield_regen.hpp) says the shield is regenerating it blinks keyed on
-///   the tick timestamp instead.
+/// \brief Same solid/blink gate as renderer.cpp's drawPlayer, for any shield-bearing body: solid
+///   while a shield remains; while `shieldRegenerating` (shield_regen.hpp) says the shield is
+///   regenerating it blinks keyed on `now` instead. `shield_max <= 0` (no shield at all) is always
+///   false.
+[[nodiscard]] bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,
+                                    std::optional<unbound::TickPoint> last_damage,
+                                    unbound::TickPoint now);
+
+/// \brief Forwards to the primitive overload above with `state.shield`, `k_shield_max_hitpoints`,
+///   `state.last_damage` and `state.timestamp`.
 [[nodiscard]] bool shieldDrawBorder(unbound::PlayerState const& state);
 
 }  // namespace unbound::render
