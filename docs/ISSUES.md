@@ -445,7 +445,7 @@ follow-ups below remain.
 
 - **Loadouts tab** in the browser panel is still a placeholder (documented in
   the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
-- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose remaining nits are: `hud_layout_test` pins absolute pixel positions at 1920×1080; no `m/s`/`mph` shot evidenced — `speedInUnit` and the speed captions fixed `a2260f6`): font
+- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose remaining nit is: no `m/s`/`mph` shot evidenced (pixel pins relational since `aae157f`) — `speedInUnit` and the speed captions fixed `a2260f6`): font
   type per element; minimap (landed `5ff0f5b`); artificial horizon; inheritance indicator;
   curved bars; per-weapon crosshairs; crosshair import from file; in-game
   drag (today only the browser preview drags); preview resize handles
@@ -549,7 +549,7 @@ follow-ups below remain.
 ## Rendering & visual effects (backlog, user-requested)
 
 - **Scene viewer: jet input never moves the agent** — CLOSED 2026-09-06 (`7126c1c`): it was the sim's hover dispatch (previous entry), not the viewer.
-- **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Leftover: `FrameSceneInput::debug_overlay` still defaults to `true` (game and viewer both override).
+- **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Default fixed `aae157f`.
 - **Force widget: labels pile up with no arrows** — "gravity / movement / air drag / net" stack beside one grey arrow when three vectors are too short to draw; two near-coincident arrowheads (grey above green thrust). Audit item 5 only half fixed.
 - **Art-critic one-liners (2026-09-05, pre-existing, out of hud-polish scope)**: thruster hemispheres/columns when jetting in third person are near-white, tens of metres, off-palette (blocker when judged on its own); terrain far edge is a hard notched sawtooth against sky, no haze; minimap terrain is a blurred checkerboard and the white ego marker vanishes on bright patches; audit items 7, 8, 9, 19, 21 unchanged.
 - **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
