@@ -132,6 +132,7 @@ render:hud -> physics
 render:hud -> render:api
 render:hud -> render:hud_bar_values
 render:hud -> render:hud_layout
+render:hud -> render:keycaps
 render:hud -> render:minimap_layout
 render:hud -> render:shield_regen
 render:hud -> render:view_tuning
@@ -144,8 +145,14 @@ render:hud_bar_values -> render:hud_layout
 render:minimap_layout -> physics
 render:minimap_layout -> render:hud_layout
 
+# PLAN-tutorial-map: one key-cap drawer shared by the ordinary keymap HUD element and the
+# tutorial checklist panel.
+render:keycaps -> render:api
+render:keycaps -> render:hud_layout
+
 render:hud_common -> render:api
 render:hud_common -> render:hud_overlay_tuning
+render:hud_common -> render:keycaps
 render:hud_common -> render:view_tuning
 render:hud_common -> render:visuals
 render:hud_common -> ui
