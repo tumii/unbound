@@ -426,7 +426,7 @@ TEST(ConfigServerTest, SchemaListsHudElementFieldsAsStringFields) {
                   std::string::npos);
         // The seeded default for line 1 is served as the schema's own default text, same as any
         // other string field.
-        EXPECT_NE(schema->find(R"("default":"type=ping name=ping anchor=top-left offset=12,12")"),
+        EXPECT_NE(schema->find(R"("default":"type=ping name=ping anchor=top-right offset=-12,12")"),
                   std::string::npos);
     });
 }
