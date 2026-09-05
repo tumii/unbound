@@ -40,6 +40,8 @@
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
+#include "src/unbound/app/tutorial_director.hpp"
+#include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/config/game_config.hpp"
@@ -320,6 +322,8 @@ int main(int argc, char** argv) {
     // effect without a restart.
     unbound::InputBindings bindings;
     unbound::HudWeaponKeyLabels weapon_key_labels;
+    unbound::HudKeyLabels key_labels;
+    unbound::ui::TutorialKeyNames tutorial_key_names;
     SDL_Scancode toggle_view_keys[2];
     SDL_Scancode toggle_slice_view_keys[2];
     SDL_Scancode open_menu_keys[2];
@@ -364,6 +368,8 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_weapon_slot_arm,
                       action_binding(unbound::InputAction::k_weapon_slot_arm));
         weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
+        key_labels = unbound::app::hudKeyLabels(config);
+        tutorial_key_names = unbound::app::tutorialKeyNames(config);
         resolveAction(config.bind_weapon_next, action_binding(unbound::InputAction::k_weapon_next));
         resolveAction(config.bind_weapon_prev, action_binding(unbound::InputAction::k_weapon_prev));
         resolveAction(config.bind_weapon_last, action_binding(unbound::InputAction::k_weapon_last));
@@ -412,8 +418,20 @@ int main(int argc, char** argv) {
     // in unbound.cfg is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
     NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
-    std::string const map_path = unbound::platform::resolveRuntimePath(config.map_path);
-    std::string current_map_name = config.map_path;
+    // First launch always routes to the 2D tutorial course (PLAN-tutorial-map): local play
+    // only, either because the player asked for it (--tutorial) or because
+    // tutorial_completed is still 0. --tutorial with any other net role is ignored (a
+    // networked tutorial is out of scope).
+    bool const tutorial_active = net.mode == NetMode::k_local && !net.configure_first &&
+                                 (net.tutorial || config.tutorial_completed == 0);
+    if (net.tutorial && net.mode != NetMode::k_local) {
+        std::printf("[tutorial] --tutorial needs local play -- ignored\n");
+    }
+    if (tutorial_active) render3d = false;
+    std::string const map_path = tutorial_active
+                                     ? unbound::platform::resolveRuntimePath("maps/tutorial.fpsmap")
+                                     : unbound::platform::resolveRuntimePath(config.map_path);
+    std::string current_map_name = tutorial_active ? "maps/tutorial.fpsmap" : config.map_path;
     unbound::GameMap map;
     try {
         map = unbound::loadMap(map_path);
@@ -446,7 +464,15 @@ int main(int argc, char** argv) {
     // picker offers (it owns the GameServer, so this IS the mode's own
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see team_count_buffer below.
-    unbound::ModeRules const mode_rules = unbound::modeRulesFromConfig(config);
+    unbound::ModeRules const mode_rules = tutorial_active
+                                              ? unbound::rulesFor(unbound::ModeKind::k_roam)
+                                              : unbound::modeRulesFromConfig(config);
+    int const effective_bots = tutorial_active ? 0 : config.bots;
+    if (tutorial_active) {
+        std::printf(
+            "[tutorial] first launch -- starting the tutorial (set tutorial_completed = 1 in "
+            "your player config to skip)\n");
+    }
 
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
@@ -620,6 +646,18 @@ int main(int argc, char** argv) {
         config.player_color_g, config.player_color_b,
         config.effect_color_r, config.effect_color_g,
         config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
+    // The tutorial's phase machine and its two cross-thread channels (PLAN-tutorial-map):
+    // constructed only when tutorial_active (local play only), owned here so they outlive
+    // both the physics thread and the render loop below.
+    std::optional<unbound::app::TutorialDirector> tutorial_director;
+    unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
+    unbound::SnapshotBuffer<unbound::ui::TutorialView> tutorial_view_buffer;
+    if (tutorial_active) tutorial_director.emplace(&map, config.respawn_delay_s);
+    unbound::app::TutorialChannels const tutorial_channels =
+        tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
+                                                         &tutorial_view_buffer}
+                        : unbound::app::TutorialChannels{};
+
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
@@ -632,8 +670,8 @@ int main(int argc, char** argv) {
                 &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                 &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
                 &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                &map, initial_state, active_slice, local_identity, mode_rules, config.bots,
-                config.bot_team, unbound::app::TutorialChannels{});
+                &map, initial_state, active_slice, local_identity, mode_rules, effective_bots,
+                config.bot_team, tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -2414,6 +2452,7 @@ int main(int argc, char** argv) {
         hud_state.layout = &hud_layout;
         hud_state.keys = hudKeyLevelsFromActionLevels(levels);
         hud_state.weapon_keys = weapon_key_labels;
+        hud_state.key_labels = key_labels;
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
