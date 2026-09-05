@@ -17,8 +17,13 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
-        input.agent_inputs.push_back(agent.agent_id == m_local_agent_id ? local_input
-                                                                        : PlayerInputState{});
+        if (agent.agent_id == m_local_agent_id) {
+            input.agent_inputs.push_back(local_input);
+            continue;
+        }
+        PlayerInputState fallback_input;
+        fallback_input.desired_slot = agent.current_slot;
+        input.agent_inputs.push_back(fallback_input);
     }
     return input;
 }

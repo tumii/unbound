@@ -97,7 +97,13 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   domain's "Edit in browser" button is clicked (left false otherwise); the caller (main.cpp)
 ///   does the actual process spawn, since this module has no `platform` dependency of its own.
 ///   A capture-widget rebind is reported separately by feedConfigMenuEvent, since it lands on a
-///   later frame's event, not during this render call.
+///   later frame's event, not during this render call. The hud domain also shows a staleness
+///   hint when the personal file looks older than render::defaultHudLines(): either
+///   `hud_element_15` is missing outright (a pre-minimap/debug_vectors file), or one of the
+///   first 15 default-seeded lines' `type=`/`name=` token no longer matches the current default
+///   at the same index. Only `type`/`name` are compared, never the whole line or its
+///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
+///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
 /// \pre out_open_hud_browser != nullptr.
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,

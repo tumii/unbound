@@ -552,8 +552,13 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
     WorldInput input;
     input.agent_inputs.reserve(agents.size());
     for (PlayerState const& agent : agents) {
-        input.agent_inputs.push_back(agent.agent_id == ego_agent_id ? ego_input
-                                                                    : PlayerInputState{});
+        if (agent.agent_id == ego_agent_id) {
+            input.agent_inputs.push_back(ego_input);
+            continue;
+        }
+        PlayerInputState fallback_input;
+        fallback_input.desired_slot = agent.current_slot;
+        input.agent_inputs.push_back(fallback_input);
     }
     return input;
 }
