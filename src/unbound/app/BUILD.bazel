@@ -138,6 +138,39 @@ cc_test(
     ],
 )
 
+# The tutorial course's phase machine (PLAN-tutorial-map): spawns the ego and the course
+# deployables, grants weapons, respawns a dead ego at its section, spawns and drives the boss,
+# publishes the checklist view. Run from the local physics thread between ticks.
+cc_library(
+    name = "tutorial",
+    srcs = ["tutorial_director.cpp"],
+    hdrs = ["tutorial_director.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        ":tutorial_boss",
+        ":tutorial_channels",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world",
+    ],
+)
+
+# The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of the director so
+# app:session can name them without an app:session <-> app:tutorial target cycle (the director
+# depends on app:session for makeSpawnState).
+cc_library(
+    name = "tutorial_channels",
+    hdrs = ["tutorial_channels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/sync",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
 # The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
