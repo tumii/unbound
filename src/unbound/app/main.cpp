@@ -2388,6 +2388,9 @@ int main(int argc, char** argv) {
         hud_input.weapon_keys = weapon_key_labels;
         hud_input.key_labels = key_labels;
         hud_input.hide_melee_slot = tutorial_active && tutorial_view.hide_melee;
+        // Any modal window drawn above this frame (settings, loadout, the connecting box) hides
+        // the gameplay HUD/world overlays underneath it -- see HudState::modal_open's own doc.
+        hud_input.modal_open = config_menu.open || loadout_screen.open || connecting;
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the

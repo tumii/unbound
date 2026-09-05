@@ -59,6 +59,11 @@ struct HudStateInput {
     bool show_debug_panel = true;
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;
+    /// True while a modal window sits over the game this frame (the settings menu, the loadout
+    /// screen, or the connecting box) -- see `HudState::modal_open` (render/view_state.hpp) for
+    /// what it gates. The caller (main.cpp, tools/scene_viewer) owns deciding this from its own
+    /// menu/app-mode state; `buildHudState` only carries it through unchanged.
+    bool modal_open = false;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -69,7 +74,8 @@ struct HudStateInput {
 ///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
 ///   `gameplay_hud`, `aim_hud`, `world_hud` and `viewer_heading_yaw_override` are left at their
 ///   defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not the caller.
-///   Pure.
+///   `modal_open` is copied straight from `input.modal_open` (it is the caller's own decision, not
+///   derived from anything else here). Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 }  // namespace unbound::app

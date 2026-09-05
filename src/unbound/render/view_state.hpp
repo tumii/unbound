@@ -187,6 +187,19 @@ struct HudState {
     ///   backend's mouselook yaw (`FrameScene::look_heading_yaw`), the 2D backend's mouse-aim
     ///   direction (the same `weaponAimDirFromWorldPoint` the ego's held weapon already aims by).
     std::optional<double> viewer_heading_yaw_override;
+    /// \brief True while a modal window sits over the game (the settings menu, the loadout
+    ///   screen, or the `k_connecting` box) -- set straight from `app::HudStateInput::modal_open`
+    ///   by `buildHudState`, unlike `gameplay_hud`/`aim_hud`/`world_hud`, so it survives into each
+    ///   backend's own local `HudState` copy unchanged.
+    /// \detail Each backend's `drawFrame` ANDs this into `gameplay_hud`/`aim_hud`/`world_hud`
+    ///   before calling `drawHudLayout` (a modal open hides every layout element gated by any of
+    ///   the three, the same way a spectator's missing body already does) and gates its own
+    ///   world-space overlays the layout does not cover (the 3D backend's nameplates and its
+    ///   `debug_vectors` force widget/ground-normal line) on it directly, since those draw to the
+    ///   ImGui foreground draw list and would otherwise paint straight through an opaque modal
+    ///   window drawn earlier the same frame. False (the default) draws the HUD exactly as before
+    ///   this field existed.
+    bool modal_open = false;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
