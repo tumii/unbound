@@ -271,12 +271,11 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
 }
 
 // The HUD/overlay-only fields FrameSceneInput has no field for (spawn
-// preview/markers, hit marker, scoreboard, match HUD, spawn zones) are left
+// markers, hit marker, scoreboard, match HUD, spawn zones) are left
 // default-constructed, per buildFrameScene's \brief.
 TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     FrameScene const scene = buildFrameScene(FrameSceneInput{});
 
-    EXPECT_FALSE(scene.spawn_preview);
     EXPECT_TRUE(scene.spawn_markers.empty());
     EXPECT_FALSE(scene.have_live_pick);
     EXPECT_FALSE(scene.show_spawn_zones);
