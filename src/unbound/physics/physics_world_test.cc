@@ -1081,6 +1081,80 @@ TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
     EXPECT_EQ(next.last_damage, tickFromNanos(0));  // only applyDamage() ever moves this forward
 }
 
+// Regression test for step()'s own documented contract: a never-damaged
+// agent (last_damage == nullopt) has its regen gate open since tick 0, NOT
+// treated as "damaged exactly k_shield_regen_delay ago, forever" (which
+// would freeze the ramp's elapsed-time input at 0 and stall the shield at
+// whatever value it started at). Checked two ways in one continuous run:
+// within the same number of ticks a freshly-damaged agent contractually
+// shows zero regen (DamagedAgentDoesNotRegenWithinTheNoDamageDelay below),
+// a never-damaged one has already started climbing; continuing on, it
+// reaches the max exactly like a never-damaged DeployableState does.
+TEST(StepTest, NeverDamagedAgentRegeneratesFromTickZeroAndReachesMax) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = 100;
+    ASSERT_FALSE(state.last_damage.has_value());  // test setup: genuinely never damaged
+    PlayerInputState const input;
+
+    std::int64_t const gate_ticks = toNanos(k_shield_regen_delay) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < gate_ticks - 1; ++i) state = step(state, input, map, LightSuit{});
+    EXPECT_GT(state.shield, 100)
+        << "a never-damaged agent's regen gate is open since tick 0 -- it must already be "
+           "climbing within the same window a freshly-damaged agent is still gated shut";
+    ASSERT_FALSE(state.last_damage.has_value())
+        << "step() must never fabricate a last_damage value for a never-damaged agent";
+
+    for (int i = 0; i < 2000; ++i) state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.shield, k_shield_max_hitpoints);
+}
+
+// The other half of the same contract, from the opposite starting point: an
+// agent damaged at tick 0 must NOT regen at all while still within the
+// no-damage delay -- the exact-tick-boundary counterpart to
+// ShieldDoesNotRegenBeforeTheNoDamageWindowElapses above, using the named
+// delay constant instead of an arbitrary literal.
+TEST(StepTest, DamagedAgentDoesNotRegenWithinTheNoDamageDelay) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = 100;
+    state.last_damage = tickFromNanos(0);
+    PlayerInputState const input;
+
+    std::int64_t const gate_ticks = toNanos(k_shield_regen_delay) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < gate_ticks - 1; ++i) state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.shield, 100) << "shield moved before the regen gate elapsed";
+}
+
+// ...and past that same boundary, it does: once the no-damage delay has
+// fully elapsed, the previously-shut gate opens and the shield starts
+// climbing.
+TEST(StepTest, DamagedAgentRegeneratesOnceTheDelayHasElapsed) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.shield = 100;
+    state.last_damage = tickFromNanos(0);
+    PlayerInputState const input;
+
+    // Comfortably past the boundary: the ramp's rate is tiny in the first
+    // instant the gate opens (rate(0) applied over a single 10ms tick is
+    // well under a whole hitpoint, so an exact-boundary tick alone can
+    // truncate away to nothing), but it grows steeply -- see
+    // shieldRegenRateHpPerSecond's own MonotonicallyIncreasesWithElapsedTime
+    // and EmptyShieldTakesRoughlyThreeAndAHalfSecondsToFillAfterGateOpens
+    // tests above -- so a few extra seconds past the boundary must show
+    // visible growth.
+    std::int64_t const gate_ticks = toNanos(k_shield_regen_delay) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < gate_ticks + 300; ++i)
+        state = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(state.shield, 100) << "shield must have regenerated once the delay fully elapsed";
+}
+
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
 // at 0), and it's what gates shield regen via last_damage. ---
 
@@ -3619,7 +3693,7 @@ TEST(StepWorldDeployablesTest, DamageClosesTheShieldRegenGateForTheFullDelay) {
 TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) {
     GameMap const map = makeFlatTestMap();
     auto const hitpoints_after_one_shot = [&](std::uint8_t owner_team, std::uint8_t deployable_team,
-                                           bool friendly_fire) {
+                                              bool friendly_fire) {
         WorldState world;
         world.friendly_fire = friendly_fire;
         PlayerState owner;
@@ -3643,7 +3717,8 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
     EXPECT_EQ(hitpoints_after_one_shot(1, 1, /*friendly_fire=*/false), 100)
         << "same team, FF off: suppressed even for the owner's own placed deployable";
     EXPECT_LT(hitpoints_after_one_shot(1, 1, /*friendly_fire=*/true), 100);
-    EXPECT_LT(hitpoints_after_one_shot(1, 0, /*friendly_fire=*/false), 100);  // team 0: always lands
+    EXPECT_LT(hitpoints_after_one_shot(1, 0, /*friendly_fire=*/false),
+              100);  // team 0: always lands
     EXPECT_LT(hitpoints_after_one_shot(1, 2, /*friendly_fire=*/false), 100);  // different teams
 }
 
