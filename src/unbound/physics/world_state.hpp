@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/match_phase.hpp"
@@ -58,6 +59,11 @@ struct WorldState {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
+    // Placed, static, destructible boxes (see physics/deployable.hpp): every alive one is a
+    // solid the kernel treats exactly like a map structure (agents pushed out/stood on, rounds
+    // impact it) -- see physics/deployable_step.hpp's worldSolids, which is what stitches
+    // map.structures and this vector into the one span every kernel call of a tick shares.
+    std::vector<DeployableState> deployables;
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
