@@ -29,11 +29,13 @@ cc_test(
 )
 
 # Pure screen-space ring geometry for the spawn-selection marker (min pixel
-# width so it never thins out); renderer-free, unit-tested.
+# width so it never thins out) plus the click/drag-to-face pick geometry
+# (PLAN-spawn-funnel); renderer-free, unit-tested.
 cc_library(
     name = "spawn_marker",
     visibility = ["//visibility:public"],
     hdrs = ["spawn_marker.hpp"],
+    deps = ["//src/unbound/core"],
 )
 
 cc_test(
@@ -41,6 +43,7 @@ cc_test(
     srcs = ["spawn_marker_test.cc"],
     deps = [
         ":spawn_marker",
+        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
