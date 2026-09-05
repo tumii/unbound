@@ -628,6 +628,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         // move_left to ego's left; dir_f is +1/-1 for forward/back.
         walk_direction = forward_dir * dir_f + right_dir * dir_x;
     }
+    // The EFFECTIVE direction the jet dispatch below hovers/vectors on: clamped mode's own
+    // walk_direction is zero for a forward/back-only hold (dir_f is ignored there), so this must
+    // read walk_direction itself, not the raw dir_x/dir_f keys (movement_key_held).
+    bool const walk_direction_engaged = dot(walk_direction, walk_direction) > 1e-9;
 
     // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
     // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
@@ -680,8 +684,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
             accel = accel + thrust_accel;
-        } else if (dir_x == 0.0 && dir_z == 0.0) {
-            // Only-jet, no direction held: cancel gravity exactly (hover).
+        } else if (!walk_direction_engaged && dir_z == 0.0) {
+            // Only-jet, no effective direction held: cancel gravity exactly (hover).
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
             accel = accel + thrust_accel;

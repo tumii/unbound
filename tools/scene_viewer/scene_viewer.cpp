@@ -427,6 +427,7 @@ int main(int argc, char** argv) {
         scene_input.slice = world.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
+        scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
         scene_input.third_person_camera_yaw =
