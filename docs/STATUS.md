@@ -258,6 +258,13 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   deterministic bytes; the hook excludes the two stb headers from
   formatting); `magick montage -label '%d/%f' -tile 4x4 -geometry 640x360+4+4
   ... sheet.png` gives one viewable contact sheet per batch.
+- **HUD and menus on request** (`b40da4f`, PLAN-scene-viewer-hud-menus): `--hud
+  default|<file>` draws the HUD layout (`app/hud_state.hpp` `buildHudState` —
+  the same builder `main.cpp` now uses), `--menu config|loadout|map-select|
+  connecting` draws that screen (`app/shell_panels.hpp` shared with the game;
+  one throwaway ImGui frame first). Five checked-in scenes
+  `tools/scene_viewer/scenes/ui_*.sh`; viewer-checked 2026-09-05, config menu
+  byte-deterministic. `scene_viewer → net` via `app:session` is pre-existing.
 - Default map: `testing::flatFloor()`, a plain 16 m × 16 m floor (since
   `d5d9907`; before that `flatSlabWithShaft`, whose shaft sat at the origin).
 - `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit

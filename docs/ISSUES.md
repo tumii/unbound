@@ -832,7 +832,7 @@ follow-ups below remain.
   a guard change. (f) inside Bazel's py_test sandbox Pillow is not on
   `sys.path`, so the two Pillow cases in `ter_to_source_test.py` skip there
   (`OK (skipped=2)`); they run under plain `python3 -m unittest`.
-- **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03):
+- **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03; the HUD/menus half of the developer's 2026-09-05 draft landed `b40da4f`, PNG (a) `a16dd03`; `scene_viewer → net` via `app:session` is pre-existing and stays):
   (a) CLOSED `a16dd03` — PNG via the vendored `stb_image_write.h`.
   (b) `--camera top` is the third-person camera at its pitch limit, not a
   true overhead: the third-person offset is horizontal-only, so a straight-
