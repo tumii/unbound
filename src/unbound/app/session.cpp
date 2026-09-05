@@ -1967,7 +1967,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // A bird's-eye spawn pick (main thread) -> ask the server to spawn us. This message
             // IS the reservation announcement (PLAN-spawn-funnel): a reserve_only request (the
             // M-while-alive re-pick) still sends it, updating the marker without touching the
-            // body, but must never become what a LATER promotion replays.
+            // body. last_spawn_request is updated unconditionally, reserve_only included -- a
+            // promotion replaying it (below) must use the player's LATEST pick, matching
+            // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
+            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler), both
+            // themselves unconditional.
             RespawnRequest const respawn = respawn_buffer->read();
             if (respawn.request_id != last_processed_request_id) {
                 last_processed_request_id = respawn.request_id;
@@ -1984,8 +1988,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 request.dir_y_milli =
                     static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
                 request.reserve_only = respawn.reserve_only;
-                if (!respawn.reserve_only)
-                    last_spawn_request = request;  // what a promotion respawns us at
+                last_spawn_request = request;  // what a promotion respawns us at
                 link.send(encodeSpawnRequest(request));
             }
 

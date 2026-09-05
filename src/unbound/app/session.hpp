@@ -528,7 +528,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   which re-broadcasts the roster. `team_count_buffer` is the mode's team_count as the
 ///   server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
 ///   this is what the team picker must offer from instead of guessing off local config
-///   (see ISSUES.md).
+///   (see ISSUES.md). Every `RespawnRequest` updates this client's own promotion-replay memory
+///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
+///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
+///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the
+///   LATEST pick, never a stale pre-re-pick one.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
