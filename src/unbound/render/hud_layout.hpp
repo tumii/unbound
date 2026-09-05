@@ -55,6 +55,11 @@ enum class HudElementType : std::uint8_t {
 ///   `health` | `shield` | `energy` | `speed` | `arm`, in this order.
 enum class HudBarStat : std::uint8_t { k_health, k_shield, k_energy, k_speed, k_arm };
 
+/// \brief Which key-cap layout a `keymap` element draws; the grammar's `set=` words are
+///   `free` | `slice`, in this order. `k_free` is the free-heading WASD-style 4x2 grid;
+///   `k_slice` is the clamped-slice inverted-T (up/left/down/right) plus jet.
+enum class HudKeySet : std::uint8_t { k_free, k_slice };
+
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
 /// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
 ///   when every one of r/g/b/a matches.
@@ -99,6 +104,8 @@ struct HudElement {
     bool label = true;
     bool box = true;
     bool keys = true;
+    /// \brief `keymap` only: which cap layout to draw (default k_free).
+    HudKeySet keyset = HudKeySet::k_free;
     /// \brief `minimap` only: metres of world shown across the element's WIDTH, centred on the
     ///   viewer; 0 (default) = the whole map letterboxed into the element.
     float range_m = 0.0f;
@@ -141,7 +148,9 @@ struct HudParseError {
 ///   accepts `range=<number >= 0>` (error "range must be a number >= 0" otherwise, default 0),
 ///   `terrain=0|1` and `shots=0|1` (the same 0/1 rule as `enabled`, defaulting to true); any of
 ///   these three keys given to a line whose (possibly later-overridden) `type` is not `minimap`
-///   is the same "unknown key" error as any other unrecognised key. `type=status_bars` is an
+///   is the same "unknown key" error as any other unrecognised key. `keymap` additionally accepts
+///   `set=free|slice` (HudKeySet, default `free`), the same "unknown key" error on a non-`keymap`
+///   line, and "set must be free or slice" for any other value. `type=status_bars` is an
 ///   "unknown type" error (the type was removed; a `panel` plus three `bar`s replaces it). A
 ///   colour token
 ///   is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong

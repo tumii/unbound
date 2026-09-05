@@ -90,6 +90,20 @@ cc_library(
     ],
 )
 
+# One key-cap drawer shared by the `keymap` HUD element and the tutorial checklist panel
+# (PLAN-tutorial-map): the drawing primitive plus the pure free/slice cap-layout tables.
+cc_library(
+    name = "keycaps",
+    srcs = ["keycaps.cpp"],
+    hdrs = ["keycaps.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        "@imgui",
+    ],
+)
+
 cc_test(
     name = "hud_bar_values_test",
     srcs = ["hud_bar_values_test.cc"],
@@ -499,6 +513,7 @@ cc_library(
         ":api",
         ":hud_bar_values",
         ":hud_layout",
+        ":keycaps",
         ":minimap_layout",
         ":shield_regen",
         ":view_tuning",
