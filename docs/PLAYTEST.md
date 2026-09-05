@@ -1041,3 +1041,22 @@ Settings: `render_mode = 3d`, `view_mode = first`, `respawn_delay_s = 3`, `spawn
 250. `render_mode = 2d`: repeat 1 — the countdown and a translucent circle around your capsule are visible on the slice view; you stay in the 2D view (no map screen) during the hold.
 251. Bots: with `bots = 2`, at match start both bots sit in shells for 3 s and then move.
 250. **Duel promotion after a re-pick.** Mode `duel`, host alive: press M, pick a new point, release; then die and get promoted from the queue: you spawn at the NEW point (host and joiner alike). Wrong: the old point.
+
+## AU. Maps: per-layer colours, classic bases, spawn boxes, north-vs-south (PLAN-improve-maps-again, merged 2026-09-06 `d5a967b`; overview shots viewer-checked for zones/colours, not yet played)
+
+Note: katabatic_ta bases were NOT moved (ISSUES "Classic-map placement research needs three developer calls"); raindance_ta's terrain will not read like the original.
+
+Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`); `map_path = maps/<name>.fpsmap`.
+
+251. **Colours, rolling_hills.** Ground shade as before (grey height palette, no tint); the 5 m x/y grid reads green, the 2 m height lines brown, both a touch stronger than the old grey lines. Wrong: a green tint over the whole ground (the fill leaked); lines still grey (uniform not pushed). Over-corrected: lines so strong the terrain reads as a wireframe — say by how much to lower `a`.
+252. **Colours, classic maps.** Katabatic reads snow-white with a blue grid; Raindance/Riverdance ochre-brown; Dangerous Crossing grey-green rock; Arx red mesa; Drydock dusty tan. Height shading is still visible through the fill (hills lighter than valleys). Wrong: flat single-colour ground (fill alpha too high); the map-select overview no longer grey-by-height (the overview mix must still dominate).
+253. **Structures unchanged.** On Katabatic the base blocks keep the old grey grid look (structures are not styled).
+254. **North vs south.** Open the map screen (north-up) on every classic map, rolling_hills and cave: team 1's zone is the southern one, team 2's the northern; the flag pedestals are inside the play field, each zone a rectangle behind its own flag (classic maps) — no zone touches the far map edge unless the map is small (`riverdance_t2` may clip). Wrong: zones left/right of each other; a zone in front of its flag.
+255. **Orientation vs the original.** For each classic map, spawn team 1 and ski to the enemy base: the terrain reads like the original (Katabatic: down the base hill, flat middle, the two side ridges; Dangerous Crossing: the chasm between the bases; Raindance: the two mesas). Mirrored/transposed → say which; the fix is `flip_x`/`rotate_quarter_turns` in that map's manifest, not a regeneration.
+256. **Spawn box distance.** Pick the point nearest the enemy in your zone: you are ≥ 50 m behind your own flag; the far edge of the zone is about a quarter of the base-to-base distance behind the flag. Over-corrected: a zone so deep the rear half is outside the interesting terrain — name the map.
+257. **Bases.** Each classic map shows its two bases as clusters of blocks (bunker, towers, pads) where the original had them; the flag pedestal sits within the cluster; blocks stand on the ground (no floating, no burying more than their skirt). T:A maps: bases where you remember them, not on the map edge.
+258. **Bridges.** On maps with a bridge (Dangerous Crossing family, Katabatic where the research lists one): a flat deck spans the chasm at the right height; you can walk/ski across; ends meet the terrain within a jump. Wrong: deck buried in the terrain or floating high (say by how much, in metres).
+259. **Aqueduct (arx_novena_ta).** A half-pipe trough runs where the original's aqueduct runs; you can ski inside it and ride the walls; it is open at the top. Wrong: the pipe is on its side (yaw off by 90°) or upside down (a convex roof — sweep start wrong).
+260. **Sky follows the turn.** On `dangerous_crossing_t2` (photo sky, rotated 1 turn) the sun/bright side of the sky is where it was relative to the terrain before this plan (compare with an old screenshot) — the sky turned with the world.
+261. **cave.** The two triangles are south and north, walkable floor throughout, the solid wall at y = −70 m is not inside team 1's triangle.
+262. **2D.** `render_mode = 2d`: every map loads; the ground colours are unchanged (2D is out of scope).
