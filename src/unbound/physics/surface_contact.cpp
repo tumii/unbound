@@ -41,13 +41,13 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
 
 }  // namespace
 
-StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
+StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
                                           bool ski_held, bool was_attached,
                                           Vec3<Speed> const& velocity) {
     StructureSupport support;
-    if (structures.empty()) return support;
+    if (solids.empty()) return support;
 
     // Widen the capsule by the detach band so faces just off the surface still
     // register: a returned contact's inflated penetration maps back to the true
@@ -55,7 +55,7 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
     Length const probe_radius = radius + k_support_detach_mm * mm;
 
     double best_penetration_mm = -1.0;  // deepest support wins
-    for (StructurePrimitive const& s : structures) {
+    for (StructurePrimitive const& s : solids) {
         Vec3<double> normal{};
         Length penetration{};
         Vec3<Length> point{};
@@ -81,17 +81,18 @@ StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const&
     return support;
 }
 
-std::vector<SurfaceContact> queryStructureContacts(
-    std::vector<StructurePrimitive> const& structures, Vec3<Length> const& capsule_bottom,
-    Vec3<Length> const& capsule_top, Length radius) {
+std::vector<SurfaceContact> queryStructureContacts(std::span<StructurePrimitive const> solids,
+                                                   Vec3<Length> const& capsule_bottom,
+                                                   Vec3<Length> const& capsule_top, Length radius) {
     std::vector<SurfaceContact> contacts;
-    if (structures.empty()) return contacts;
+    if (solids.empty()) return contacts;
 
     // The body's own bounding sphere for the broad phase.
     Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
     Length const body_reach = magnitude(capsule_top - capsule_bottom) * 0.5 + radius;
 
-    for (StructurePrimitive const& s : structures) {
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        StructurePrimitive const& s = solids[i];
         BoundingSphere const bound = boundingSphere(s);
         Length const sum = bound.radius + body_reach;
         if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) continue;
@@ -99,16 +100,17 @@ std::vector<SurfaceContact> queryStructureContacts(
         SurfaceContact contact;
         if (capsuleStructureOverlap(capsule_bottom, capsule_top, radius, s, &contact.normal,
                                     &contact.penetration, &contact.point)) {
+            contact.solid_index = i;
             contacts.push_back(contact);
         }
     }
     return contacts;
 }
 
-NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& structures,
+NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance) {
     NearestSurface out;
-    if (structures.empty()) return out;
+    if (solids.empty()) return out;
 
     // A degenerate (bottom == top) capsule -- a sphere -- of `max_distance`
     // radius reuses the exact closest-point/outward-normal machinery the
@@ -117,7 +119,7 @@ NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& st
     // any real overlap. The distance is taken from that point, not the inflated
     // penetration, so it is correct whether the query point is outside or in.
     double best_mm = max_distance.numerical_value_in(mm);
-    for (StructurePrimitive const& s : structures) {
+    for (StructurePrimitive const& s : solids) {
         Vec3<double> normal{};
         Length penetration{};
         Vec3<Length> point{};
@@ -137,11 +139,13 @@ NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& st
     return out;
 }
 
-std::vector<SurfaceContact> sweptStructureContacts(
-    std::vector<StructurePrimitive> const& structures, Vec3<Length> const& bottom_start,
-    Vec3<Length> const& top_start, Vec3<Length> const& bottom_end, Vec3<Length> const& top_end,
-    Length radius, double* hit_t) {
-    if (structures.empty()) return {};
+std::vector<SurfaceContact> sweptStructureContacts(std::span<StructurePrimitive const> solids,
+                                                   Vec3<Length> const& bottom_start,
+                                                   Vec3<Length> const& top_start,
+                                                   Vec3<Length> const& bottom_end,
+                                                   Vec3<Length> const& top_end, Length radius,
+                                                   double* hit_t) {
+    if (solids.empty()) return {};
 
     Vec3<Length> const displacement = bottom_end - bottom_start;
     int const substeps = chooseSweepSubstepCount(magnitude(displacement), radius);
@@ -149,8 +153,7 @@ std::vector<SurfaceContact> sweptStructureContacts(
         double const t = substeps > 0 ? static_cast<double>(i) / substeps : 0.0;
         Vec3<Length> const bottom = bottom_start + (bottom_end - bottom_start) * t;
         Vec3<Length> const top = top_start + (top_end - top_start) * t;
-        std::vector<SurfaceContact> contacts =
-            queryStructureContacts(structures, bottom, top, radius);
+        std::vector<SurfaceContact> contacts = queryStructureContacts(solids, bottom, top, radius);
         if (!contacts.empty()) {
             *hit_t = t;
             return contacts;
