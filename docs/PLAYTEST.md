@@ -948,3 +948,8 @@ edge bands are genuine source data: say in 217 whether they read as features.
     of each bar (E for melee, F for the grenade row, 1–4 for the slots), the
     name no longer starts with a number; `keys=0`: no column. Wrong: keys
     inside the name; melee/grenade rows without a key.
+
+223. **Minimap heading** (merged 2026-09-05 `cc7d326`). Stand still and turn: your
+    tick on the minimap turns with the view (3D: mouselook; 2D: mouse aim);
+    a followed bot's tick still follows its movement. Wrong: the tick frozen
+    or pointing along your last movement.
