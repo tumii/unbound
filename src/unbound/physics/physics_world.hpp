@@ -11,6 +11,12 @@
 
 namespace unbound {
 
+/// \brief The input a HELD body (spawn_hold_remaining_ns > 0) is stepped with: `desired_slot`,
+///   `timestamp`, `aim_target`, `view_yaw` and `view_pitch` copied from `input`, every other
+///   command at its default (no movement, jet, jump, dash, ski, attach, fire, melee or throw).
+/// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
+[[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
+
 /// \brief Advances one agent's PlayerState by one physics tick, dispatching on `suit`'s tunables.
 /// \detail Pure function: the same (prev, input, map, suit, constraint) quintuple always produces
 ///   the same output state. This is what makes the simulation deterministically re-computable from
@@ -45,7 +51,13 @@ namespace unbound {
 ///   tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
 ///   (stepDeployableShield, deployable_step.hpp) -- it is not treated as "damaged exactly
 ///   k_shield_regen_delay ago, forever", which would freeze the ramp's elapsed-time input at 0
-///   and stall the shield at whatever value it started at.
+///   and stall the shield at whatever value it started at. A body with `prev.
+///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
+///   zeroed before integration (so an explosion impulse written between ticks never moves it),
+///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`attach_normal` held
+///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
+///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
+///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
@@ -205,19 +217,23 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   (floored at 0; armor never regenerates, per the same CSV row).
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
 ///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
-///   `damage <= 0`. Shared by resolveProjectileCollisions's direct-hit damage and
-///   applyExplosionForce's splash damage (both physics-thread-side, never main.cpp directly), so
-///   the shield/armor/regen-gate bookkeeping lives in exactly one place. Returns the hitpoints
-///   ACTUALLY removed (shield absorbed + armor lost, after clamping) -- the caller that knows the
-///   source records the DamageEvent for attribution stats. 0 for a non-positive or fully-wasted
-///   hit.
+///   `damage <= 0`. A no-op returning 0 -- shield, armor and `last_damage` untouched -- while
+///   `state.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide bypasses this by
+///   writing armor directly (GameServer::killAgent). Shared by resolveProjectileCollisions's
+///   direct-hit damage and applyExplosionForce's splash damage (both physics-thread-side, never
+///   main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in exactly one place.
+///   Returns the hitpoints ACTUALLY removed (shield absorbed + armor lost, after clamping) -- the
+///   caller that knows the source records the DamageEvent for attribution stats. 0 for a
+///   non-positive or fully-wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). Returns the hitpoints actually removed. 0 for a
-///   non-positive `damage` or an already-empty armor.
+///   gate-above-zero rule as `applyDamage`). A no-op returning 0 -- armor and `last_damage`
+///   untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as `applyDamage`.
+///   Returns the hitpoints actually removed. 0 for a non-positive `damage` or an already-empty
+///   armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief The friendly-fire rule, consulted by every damage site so a predicting client and the
