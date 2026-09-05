@@ -80,9 +80,19 @@ std::array<float, 5> grenadePipFills(PlayerState const& state) {
     return fills;
 }
 
+// The default HUD's minimap (top-left, offset 16,16, 180px tall) plus chat (top-left, offset
+// 16,212, 240px tall) occupy the left edge down to y=452; this window defaults just below that
+// band (PLAN-hud-polish's UI-over-HUD rule) instead of ImGui's own top-left-ish first-use spot,
+// which used to sit on top of the minimap once it moved there. ImGuiCond_FirstUseEver only seeds
+// this on the very first appearance (no imgui.ini yet) -- a dragged window keeps its own spot.
+constexpr float k_player_debug_default_x = 16.0f;
+constexpr float k_player_debug_default_y = 468.0f;
+
 void drawPlayerDebugPanel(HudState const& hud_state) {
     PlayerState const& snapshot = hud_state.snapshot;
 
+    ImGui::SetNextWindowPos(ImVec2(k_player_debug_default_x, k_player_debug_default_y),
+                            ImGuiCond_FirstUseEver);
     ImGui::Begin("Player Debug", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (ImGui::BeginTabBar("PlayerDebugTabs")) {
         if (ImGui::BeginTabItem("Player")) {
@@ -187,6 +197,15 @@ ImVec2 calcTextSizeAt(char const* text, float font_px) {
 
 void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text, float font_px) {
     draw_list->AddText(ImGui::GetFont(), font_px, pos, color, text);
+}
+
+// A 1px dark shadow drawn one pixel down-right of `text` before `text` itself, so a light number
+// stays readable over a bright fill (e.g. a near-full bar's own cyan/green) the same way the
+// weapon key caps stay readable over the sky behind them (a dark shape behind the light glyphs).
+void addTextWithShadow(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
+                       float font_px) {
+    addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), IM_COL32(0, 0, 0, 200), text, font_px);
+    addTextAt(draw_list, pos, color, text, font_px);
 }
 
 // The extent every content-sized element type (render/hud_layout.hpp: fps, ping, text -- line and
@@ -295,8 +314,8 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
             ImVec2 const value_pos(
                 rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
                 rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
-            addTextAt(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
-                      render::k_hud_row_value_font_px);
+            addTextWithShadow(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
+                              render::k_hud_row_value_font_px);
         }
     }
     // The speed bar's unit caption, drawn directly BELOW the bar in the same caption font/gap as
@@ -365,7 +384,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     }
     // Every occupied slot, plus the fixed arm row.
     std::size_t const row_count = occupied_count + 1;
-    float const row_h = rect.h / static_cast<float>(row_count);
+    // Fixed pitch (render/hud_row_geometry.hpp), never squeezed to fit `rect.h`: a heavy suit's
+    // extra slots grow the stack upward past the box's configured top instead of shrinking every
+    // row's height (which used to cram the caption into the previous row's outline once row_count
+    // exceeded the box's own row budget, e.g. `rect.h / row_count` at 160/6 = 26.7px rows).
+    float const row_h = render::k_hud_row_pitch_px;
     // Reserved strip left of every row's bar/name for that row's key label (a fixed column, not
     // sized per row, so every row's bar/name lines up whether or not that particular row's own key
     // happens to be bound) -- present only when `e.keys` is on; the key label itself is still
@@ -381,7 +404,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // column, never prefixed into `name`.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label) {
-        float const row_top = rect.y + static_cast<float>(row_index) * row_h;
+        // Anchored to the box's BOTTOM edge, counting up: row_count - 1 (the last row, the arm)
+        // sits flush with the bottom regardless of how many rows precede it, so extra rows extend
+        // upward past `rect.y` rather than being squeezed into `rect.h`.
+        float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         ImU32 const text_color =
             is_active ? IM_COL32(255, 255, 255, 255) : IM_COL32(165, 165, 165, 255);
         if (e.keys) {
@@ -416,7 +442,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // today's single armFillFraction bar (dead code today: ArmItem has only one value). The arm's
     // key label draws in the same reserved key column draw_row uses, left of the item name/bar.
     auto const draw_grenade_row = [&](std::size_t row_index) {
-        float const row_top = rect.y + static_cast<float>(row_index) * row_h;
+        float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h,
                              IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
