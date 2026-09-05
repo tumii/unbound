@@ -395,6 +395,29 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Tutorial course (part 1), first-launch routing, key-cap HUD** (landed
+  2026-09-05, `89c9345`; design in git history of `docs/plans/PLAN-tutorial-map.md`;
+  PLAYTEST §AQ). `maps/tutorial` (2D course: move, jump, step, slope, ski,
+  building roof, the gap with a kicker, five deployable blocks incl. two
+  shielded, lessons, a scripted heavy boss, then the 2D→3D→third→first view
+  steps; 9 structures incl. `shore_wall` and a `valley_roof` that caps a
+  straight-up jet from the valley at 22 m). `physics/tutorial_course.hpp`
+  (phases, section spawns, `weaponsForPhase` — ball launcher (sidearm) then
+  pistol + chaingun_s; melee hidden until the 3D phases, `meleeVisibleForPhase`),
+  `app/tutorial_director` (phase machine on the physics thread, places the
+  deployables, reads their events, respawns at the section spawn),
+  `app/tutorial_input` (per-phase action gating), `app/tutorial_boss`
+  (jump/jet/volley script), `ui/tutorial_view` (checklist + key-name
+  substitution), `render/keycaps` (`keymap` HUD element, `set=free|slice`),
+  `app/tutorial_channels` (the director's virtual seam — the second
+  accepted exception). First launch with `tutorial_completed = 0` (player
+  domain) routes to the course; `--tutorial` restarts it; the browser Play
+  tab has "Start tutorial". New weapon `k_ball_launcher`.
+- **Jet tank drains to zero; 200 ms initiation rule** (`89c9345`): the jet drain
+  keeps a milli-energy remainder (`PlayerState::jet_drain_millis`) so the
+  pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
+  = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
+  to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
 - **Deployables: destructible placed boxes** (landed 2026-09-05, `78f14a6`; design
   in git history of `docs/plans/PLAN-deployables.md`; playtest folded into
   PLAN-tutorial-map). `physics/deployable.hpp` `DeployableState{id, center,
