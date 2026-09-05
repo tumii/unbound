@@ -9,6 +9,8 @@
 #                      `git diff/log/show/status`, grep and friends pass.
 #   GUARD_DENY_RE      extended regex; when set, the whole command must NOT
 #                      match it (e.g. '\.cpp\b' for a header-only agent)
+#   GUARD_DENY_MSG     reason appended to a GUARD_DENY_RE refusal; defaults
+#                      to the header-only wording used by the tester
 #   GUARD_LABEL        short name of the agent, for the refusal message
 #
 # Heuristic by design: it stops the ordinary ways of writing, not a determined
@@ -39,7 +41,7 @@ if [ "${GUARD_READONLY:-0}" = "1" ]; then
 fi
 
 if [ -n "${GUARD_DENY_RE:-}" ] && printf '%s' "$cmd" | grep -Eq "$GUARD_DENY_RE"; then
-  echo "blocked: $label must not run this command (matches '$GUARD_DENY_RE'). Work from the public headers and their Doxygen only." >&2
+  echo "blocked: $label must not run this command (matches '$GUARD_DENY_RE'). ${GUARD_DENY_MSG:-Work from the public headers and their Doxygen only.}" >&2
   exit 2
 fi
 exit 0

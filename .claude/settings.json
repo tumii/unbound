@@ -16,6 +16,7 @@
       "Bash(git worktree list*)",
       "Bash(git add *)",
       "Bash(git commit *)",
+      "Bash(git merge --no-ff *)",
       "Bash(grep *)",
       "Bash(rg *)",
       "Bash(find *)",
@@ -30,7 +31,8 @@
     "deny": [
       "Bash(git push*)",
       "Bash(git rebase*)",
-      "Bash(git reset --hard*)"
+      "Bash(git reset --hard*)",
+      "Bash(git commit --amend*)"
     ]
   },
   "env": {
