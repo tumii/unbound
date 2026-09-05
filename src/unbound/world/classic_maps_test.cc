@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
@@ -235,13 +236,40 @@ TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     EXPECT_GT(map.structures.size(), 2u);
 }
 
-TEST_P(ClassicMapsTest, ArxNovenaHasOneAqueductArc) {
+TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
+    // PLAN-improve-maps-again fix round 1: arx_novena_ta's PLACEMENT.md gives two 180-degree
+    // partner aqueducts (a1/a2), not one -- "exactly one arc" loosened to "at least one arc, each
+    // with a point-symmetric partner" (opposite centre, yaw rotated by pi, matching radius/length).
     GameMap const map = loadMap(mapPath(GetParam()));
-    std::size_t arc_count = 0;
+    std::vector<StructurePrimitive const*> arcs;
     for (StructurePrimitive const& structure : map.structures) {
-        if (structure.kind == StructureKind::k_arc) ++arc_count;
+        if (structure.kind == StructureKind::k_arc) arcs.push_back(&structure);
     }
-    EXPECT_EQ(arc_count, GetParam() == "arx_novena_ta" ? 1u : 0u);
+    if (GetParam() != "arx_novena_ta") {
+        EXPECT_TRUE(arcs.empty());
+        return;
+    }
+    ASSERT_GE(arcs.size(), 1u);
+    constexpr double k_pi = 3.14159265358979323846;
+    for (StructurePrimitive const* arc : arcs) {
+        bool found_partner = false;
+        for (StructurePrimitive const* other : arcs) {
+            if (other == arc) continue;
+            bool const centre_opposite = std::abs(other->center_x_mm + arc->center_x_mm) < 1.0 &&
+                                         std::abs(other->center_y_mm + arc->center_y_mm) < 1.0;
+            double const yaw_delta =
+                std::remainder(other->yaw_rad - arc->yaw_rad - k_pi, 2.0 * k_pi);
+            bool const yaw_opposite = std::abs(yaw_delta) < 1e-6;
+            bool const dims_match =
+                other->radius_mm == arc->radius_mm && other->length_mm == arc->length_mm;
+            if (centre_opposite && yaw_opposite && dims_match) {
+                found_partner = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(found_partner) << "arc at (" << arc->center_x_mm << ", " << arc->center_y_mm
+                                   << ") has no point-symmetric partner";
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
