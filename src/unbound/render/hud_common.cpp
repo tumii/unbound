@@ -9,12 +9,45 @@
 #include <string>
 
 #include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 
 namespace unbound::render {
+
+namespace {
+
+std::string_view tutorialCapLabel(ui::TutorialCap cap) {
+    switch (cap) {
+        case ui::TutorialCap::k_left:
+            return "LEFT";
+        case ui::TutorialCap::k_right:
+            return "RIGHT";
+        case ui::TutorialCap::k_up:
+            return "UP";
+        case ui::TutorialCap::k_down:
+            return "DOWN";
+        case ui::TutorialCap::k_jet:
+            return "JET";
+        case ui::TutorialCap::k_fire:
+            return "FIRE";
+        case ui::TutorialCap::k_slot_2:
+            return "2";
+        case ui::TutorialCap::k_slot_3:
+            return "3";
+        case ui::TutorialCap::k_respawn:
+            return "RESPAWN";
+        case ui::TutorialCap::k_side_view:
+            return "SIDE";
+        case ui::TutorialCap::k_toggle_view:
+            return "VIEW";
+    }
+    return "";
+}
+
+}  // namespace
 
 void drawHitMarker(float center_x, float center_y) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -339,6 +372,84 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor
     }
     ImGui::PopTextWrapPos();
     ImGui::End();
+}
+
+void drawTutorialPanel(ui::TutorialView const& view, std::span<bool const> caps_lit,
+                       ui::TutorialKeyNames const& names, int window_width, int window_height) {
+    (void)window_height;
+    if (!view.active) return;
+
+    constexpr float k_panel_width_px = 360.0f;
+    constexpr float k_right_edge_offset_px = 376.0f;
+    constexpr float k_top_y_px = 212.0f;
+    constexpr float k_padding_px = 12.0f;
+    constexpr float k_row_pitch_px = 22.0f;
+    constexpr float k_cap_px = 40.0f;
+    constexpr float k_cap_gap_px = 4.0f;
+    constexpr ImU32 k_done_color = IM_COL32(0x5A, 0xD2, 0x5A, 255);
+    constexpr ImU32 k_upcoming_color = IM_COL32(0x8C, 0x8C, 0x8C, 255);
+
+    float const x = static_cast<float>(window_width) - k_right_edge_offset_px;
+    ImGui::SetNextWindowPos(ImVec2(x, k_top_y_px), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(k_panel_width_px, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(k_padding_px, k_padding_px));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0xA0));
+    ImGui::Begin("TutorialPanel", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoInputs);
+    ImGui::PushTextWrapPos(k_panel_width_px - 2.0f * k_padding_px);
+
+    ImGui::SetWindowFontScale(20.0f / ImGui::GetFontSize());
+    ImGui::TextUnformatted("Tutorial");
+    ImGui::SetWindowFontScale(1.0f);
+
+    ImGui::SetWindowFontScale(16.0f / ImGui::GetFontSize());
+    for (ui::TutorialTask const& task : view.tasks) {
+        ImU32 const color =
+            task.done ? k_done_color : (task.active ? IM_COL32_WHITE : k_upcoming_color);
+        char const* mark = task.done ? "[x]" : (task.active ? "[>]" : "[ ]");
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s %s", mark, task.text.c_str());
+        ImGui::Dummy(ImVec2(0.0f, k_row_pitch_px - 16.0f));
+    }
+    ImGui::SetWindowFontScale(1.0f);
+
+    ImGui::Separator();
+
+    ImGui::SetWindowFontScale(16.0f / ImGui::GetFontSize());
+    std::string const prompt = ui::substituteKeyNames(view.message, names);
+    ImGui::TextWrapped("%s", prompt.c_str());
+    if (!view.hint.empty()) {
+        std::string const hint = ui::substituteKeyNames(view.hint, names);
+        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "%s", hint.c_str());
+    }
+    ImGui::SetWindowFontScale(1.0f);
+
+    if (!view.caps.empty()) {
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        std::vector<Keycap> caps;
+        caps.reserve(view.caps.size());
+        std::vector<std::string> key_names;
+        key_names.reserve(view.caps.size());
+        for (ui::TutorialCap const cap : view.caps) {
+            key_names.push_back(std::string(ui::capKeyName(cap, names)));
+        }
+        for (std::size_t i = 0; i < view.caps.size(); ++i) {
+            bool const lit = i < caps_lit.size() && caps_lit[i];
+            caps.push_back(
+                Keycap{tutorialCapLabel(view.caps[i]), key_names[i], lit, static_cast<int>(i), 0});
+        }
+        ImVec2 const origin = ImGui::GetCursorScreenPos();
+        drawKeycaps(ImGui::GetWindowDrawList(), origin, k_cap_px, k_cap_gap_px, caps,
+                    /*show_key_names=*/true, IM_COL32(0x5A, 0xD2, 0x5A, 255));
+        ImGui::Dummy(
+            ImVec2(static_cast<float>(view.caps.size()) * (k_cap_px + k_cap_gap_px), k_cap_px));
+    }
+
+    ImGui::PopTextWrapPos();
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
 }
 
 }  // namespace unbound::render

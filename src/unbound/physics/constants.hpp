@@ -145,6 +145,18 @@ inline constexpr Acceleration k_edge_hold_max_accel = 5. * 9810.0 * mm / (s * s)
 /// \detail Loose seed, hand-tuned by playtest.
 inline constexpr double k_edge_hold_cost_factor = 0.8;
 
+/// \brief How long (ms) a fresh jet press must be able to sustain full thrust for, at the suit's
+///   OWN `energyDrainPerSecond()`, before it may fire at all -- physics_world.hpp's `step()`
+///   derives the actual energy threshold from this and the suit passed in, so every armor class
+///   gets the same time-based spin-up rather than a shared absolute energy number. An
+///   already-firing burn (see `PlayerState::jetting`) is exempt: it keeps running down to exactly
+///   0 once started, never cut off mid-burn by this rule.
+/// \detail Developer decision 2026-09-05 (PLAN-tutorial-map fix round 2): replaces an earlier
+///   "wait for a full recharge to restart" latch, which fixed the same bug (a held jet at
+///   "empty" energy re-firing the instant one regen tick nudged the pool back above 0) but was
+///   not proportional to the suit's own numbers. Loose seed, hand-tuned by playtest.
+inline constexpr double k_jet_initiate_ms = 200.0;
+
 // Jet-gated active hold. While ski + jet are held (and NOT jump) on an attached
 // face, the jets spend energy to null the component of velocity OFF the ride
 // line each tick, so the ride actively tracks its line instead of drifting down

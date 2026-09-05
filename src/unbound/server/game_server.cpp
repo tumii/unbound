@@ -334,6 +334,22 @@ void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     m_world.agents.push_back(std::move(state));
 }
 
+bool GameServer::setAgentWeapons(std::uint64_t agent_id,
+                                 std::array<WeaponType, k_inventory_slot_count> const& weapons,
+                                 std::uint8_t current_slot) {
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id != agent_id) continue;
+        if (current_slot >= k_inventory_slot_count) return false;
+        if (weapons[current_slot] == WeaponType::k_none) return false;
+        if (!validateLoadout(Loadout{agent.suit_type, weapons})) return false;
+        agent.weapons = weapons;
+        agent.current_slot = current_slot;
+        agent.slot_cooldown_remaining.fill(0 * ns);
+        return true;
+    }
+    return false;
+}
+
 bool GameServer::killAgent(std::uint64_t agent_id) {
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id != agent_id) continue;

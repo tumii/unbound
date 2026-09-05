@@ -307,6 +307,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putBool(b, p.wall_supported);
     putNormal(b, p.attach_normal);
     putI32(b, p.edge_hold_drain_millis);
+    putI32(b, p.jet_drain_millis);
     putBool(b, p.jetting);
     putBool(b, p.skiing);
     putU8(b, p.dash_flash_ticks);
@@ -349,6 +350,7 @@ PlayerState getPlayer(Reader& r) {
     p.wall_supported = r.boolean();
     p.attach_normal = getNormal(r);
     p.edge_hold_drain_millis = r.i32();
+    p.jet_drain_millis = r.i32();
     p.jetting = r.boolean();
     p.skiing = r.boolean();
     p.dash_flash_ticks = r.u8();

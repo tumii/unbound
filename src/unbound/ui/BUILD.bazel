@@ -194,6 +194,25 @@ cc_test(
     ],
 )
 
+# Tutorial checklist/prompt/gate presentation data (PLAN-tutorial-map): what
+# app/tutorial_director publishes and render/hud_common draws. Dependency-free.
+cc_library(
+    name = "tutorial_view",
+    srcs = ["tutorial_view.cpp"],
+    hdrs = ["tutorial_view.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "tutorial_view_test",
+    srcs = ["tutorial_view_test.cc"],
+    deps = [
+        ":tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "join_flow_test",
     srcs = ["join_flow_test.cc"],

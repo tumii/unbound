@@ -93,6 +93,21 @@ cc_library(
     ],
 )
 
+# The 2D tutorial course's one table of coordinates (PLAN-tutorial-map): terrain profile knots,
+# structure/deployable placements, per-phase spawn/loadout data. Depends on :types only (needs
+# WeaponType/Loadout/DeployableState) so world's baked-map test can depend on it without world
+# depending on physics:sim.
+cc_library(
+    name = "tutorial_course",
+    srcs = ["tutorial_course.cpp"],
+    hdrs = ["tutorial_course.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":types",
+        "//src/unbound/core",
+    ],
+)
+
 cc_test(
     name = "overview_test",
     srcs = ["overview_test.cc"],
@@ -326,6 +341,21 @@ cc_test(
     data = ["//maps:cave_fpsmap"],
     deps = [
         ":sim",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# tutorial_course.hpp's own data contract (phase table, boss loadout, placed deployables) plus
+# the plan's acceptance-criteria physics checks (a)-(d), driven against the real baked
+# maps/tutorial.fpsmap.
+cc_test(
+    name = "tutorial_course_test",
+    srcs = ["tutorial_course_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":sim",
+        ":tutorial_course",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -51,6 +51,15 @@ enum class ConfigWidgetKind {
 ///   individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
+/// \brief Writes `config`'s fields for `domain` to `config_dir`'s `<name>.<domain>.cfg` file,
+///   overwriting it (creating `config_dir` if needed).
+/// \detail Domain-scoped: only that one domain's fields are serialized (game_config.hpp's
+///   `serializeGameConfigDomain`), so it never disturbs another domain's saved file with the
+///   same `name`. The in-game menu's "save as" and the tutorial's completion write
+///   (main.cpp) both go through this.
+void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
+                      GameConfig const& config);
+
 /// \brief What name a domain's "save as" click actually saves under: the typed save-as
 ///   text verbatim, or -- when it's empty -- the domain's currently active/selected config
 ///   name, so re-saving over the loaded config needs no retyping.

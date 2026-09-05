@@ -4,6 +4,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 
 // hudWeaponKeyLabels' own doc contract: each of the six weapon-select bindings' Binding::primary
 // name, or Binding::secondary when primary is empty; both empty yields an empty (unbound) label.
@@ -103,6 +104,155 @@ TEST(HudStateWeaponKeysTest, DefaultConstructedHudStateHasEveryWeaponKeyLabelEmp
     for (std::string const& s : state.weapon_keys.slot) EXPECT_TRUE(s.empty());
     EXPECT_TRUE(state.weapon_keys.melee.empty());
     EXPECT_TRUE(state.weapon_keys.arm.empty());
+}
+
+// -- hudKeyLabels ------------------------------------------------------------------------------
+
+// Every relevant binding cleared to unbound (both primary and secondary empty) -- the config
+// "all-empty" fixture the plan's test contract asks for.
+GameConfig allBindingsUnbound() {
+    GameConfig config;
+    config.bind_move_left = {"", ""};
+    config.bind_move_right = {"", ""};
+    config.bind_move_forward = {"", ""};
+    config.bind_move_back = {"", ""};
+    config.bind_jet = {"", ""};
+    config.bind_attach = {"", ""};
+    config.bind_fire = {"", ""};
+    config.bind_jump = {"", ""};
+    config.bind_up_jump = {"", ""};
+    config.bind_ski = {"", ""};
+    config.bind_ski_down = {"", ""};
+    config.bind_weapon_slot_2 = {"", ""};
+    config.bind_weapon_slot_3 = {"", ""};
+    config.bind_respawn = {"", ""};
+    config.bind_toggle_slice_view = {"", ""};
+    config.bind_toggle_view = {"", ""};
+    return config;
+}
+
+TEST(HudKeyLabelsTest, ElementalFieldsTakePrimaryThenSecondaryThenEmpty) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_move_left = {"A", "Left"};
+    config.bind_move_right = {"", "Right"};  // primary empty -- falls to secondary
+    config.bind_fire = {"", ""};             // both empty -- stays empty
+
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.move_left, "A");
+    EXPECT_EQ(labels.move_right, "Right");
+    EXPECT_TRUE(labels.fire.empty());
+}
+
+TEST(HudKeyLabelsTest, JumpPrefersTheCompositeUpJumpOverTheElementalJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Up", "Left Ctrl"};
+    config.bind_jump = {"Space", ""};
+    EXPECT_EQ(hudKeyLabels(config).jump, "Up");
+}
+
+TEST(HudKeyLabelsTest, JumpFallsBackToTheElementalJumpOnlyWhenUpJumpIsFullyUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"", ""};
+    config.bind_jump = {"Space", ""};
+    EXPECT_EQ(hudKeyLabels(config).jump, "Space");
+}
+
+TEST(HudKeyLabelsTest, SkiPrefersTheCompositeSkiDownOverTheElementalSki) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_ski_down = {"Down", "Space"};
+    config.bind_ski = {"Left Shift", ""};
+    EXPECT_EQ(hudKeyLabels(config).ski, "Down");
+}
+
+TEST(HudKeyLabelsTest, SkiFallsBackToTheElementalSkiOnlyWhenSkiDownIsFullyUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_ski_down = {"", ""};
+    config.bind_ski = {"Left Shift", ""};
+    EXPECT_EQ(hudKeyLabels(config).ski, "Left Shift");
+}
+
+TEST(HudKeyLabelsTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
+    HudKeyLabels const labels = hudKeyLabels(allBindingsUnbound());
+    EXPECT_TRUE(labels.move_left.empty());
+    EXPECT_TRUE(labels.move_right.empty());
+    EXPECT_TRUE(labels.move_forward.empty());
+    EXPECT_TRUE(labels.move_back.empty());
+    EXPECT_TRUE(labels.jump.empty());
+    EXPECT_TRUE(labels.ski.empty());
+    EXPECT_TRUE(labels.jet.empty());
+    EXPECT_TRUE(labels.attach.empty());
+    EXPECT_TRUE(labels.fire.empty());
+}
+
+// -- tutorialKeyNames --------------------------------------------------------------------------
+
+TEST(TutorialKeyNamesTest, DirectFieldsTakePrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_move_left = {"A", ""};
+    config.bind_move_right = {"", "D"};
+    config.bind_jet = {"Mouse Right", ""};
+    config.bind_fire = {"", "Mouse Left"};
+
+    ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.left, "A");
+    EXPECT_EQ(names.right, "D");
+    EXPECT_EQ(names.jet, "Mouse Right");
+    EXPECT_EQ(names.fire, "Mouse Left");
+}
+
+TEST(TutorialKeyNamesTest, UpPrefersUpJumpDownPrefersSkiDownSameAsHudKeyLabels) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Up", ""};
+    config.bind_jump = {"Space", ""};
+    config.bind_ski_down = {"Down", ""};
+    config.bind_ski = {"Left Shift", ""};
+
+    ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.up, "Up");
+    EXPECT_EQ(names.down, "Down");
+}
+
+TEST(TutorialKeyNamesTest, UpAndDownFallBackToTheElementalBindingWhenTheCompositeIsUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"", ""};
+    config.bind_jump = {"Space", ""};
+    config.bind_ski_down = {"", ""};
+    config.bind_ski = {"Left Shift", ""};
+
+    ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.up, "Space");
+    EXPECT_EQ(names.down, "Left Shift");
+}
+
+TEST(TutorialKeyNamesTest, SlotRespawnAndViewBindingsMapToTheirOwnFields) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_weapon_slot_2 = {"2", ""};
+    config.bind_weapon_slot_3 = {"3", ""};
+    config.bind_respawn = {"K", ""};
+    config.bind_toggle_slice_view = {"X", ""};
+    config.bind_toggle_view = {"Z", ""};
+
+    ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.slot2, "2");
+    EXPECT_EQ(names.slot3, "3");
+    EXPECT_EQ(names.respawn, "K");
+    EXPECT_EQ(names.side_view, "X");
+    EXPECT_EQ(names.toggle_view, "Z");
+}
+
+TEST(TutorialKeyNamesTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
+    ui::TutorialKeyNames const names = tutorialKeyNames(allBindingsUnbound());
+    EXPECT_TRUE(names.left.empty());
+    EXPECT_TRUE(names.right.empty());
+    EXPECT_TRUE(names.up.empty());
+    EXPECT_TRUE(names.down.empty());
+    EXPECT_TRUE(names.jet.empty());
+    EXPECT_TRUE(names.fire.empty());
+    EXPECT_TRUE(names.slot2.empty());
+    EXPECT_TRUE(names.slot3.empty());
+    EXPECT_TRUE(names.respawn.empty());
+    EXPECT_TRUE(names.side_view.empty());
+    EXPECT_TRUE(names.toggle_view.empty());
 }
 
 }  // namespace

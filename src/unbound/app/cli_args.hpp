@@ -27,6 +27,10 @@ struct NetConfig {
     std::string host_address = "127.0.0.1";
     std::uint16_t port = 7777;
     bool configure_first = false;
+    // --tutorial: force the 2D tutorial course this launch, regardless of the player config's
+    // `tutorial_completed`. Parsed unconditionally (true whenever the flag is present, even
+    // alongside --host/--connect/--serve); main.cpp is what restricts it to local play.
+    bool tutorial = false;
     // --config-dir override; empty means "unset" (caller falls back to
     // UNBOUND_CONFIG_DIR, then the resolved "configs" default).
     std::string config_dir;
@@ -39,8 +43,9 @@ struct NetConfig {
 /// \detail Scans argv[1..argc) left to right: `--host`/`--serve` set the mode outright;
 ///   `--connect`, `--port`, `--config-dir` and `--config` each also consume the following
 ///   argv entry as their value (a trailing flag with no following entry leaves that field at
-///   its default); `--configure` sets configure_first; any other token is ignored and warned
-///   to stdout. Later flags win over earlier ones for the same field.
+///   its default); `--configure` sets configure_first; `--tutorial` sets tutorial
+///   (unconditionally, even alongside an incompatible mode flag); any other token is ignored and
+///   warned to stdout. Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
 
 }  // namespace unbound::app

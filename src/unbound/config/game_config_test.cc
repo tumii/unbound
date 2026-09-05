@@ -1043,5 +1043,47 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// -- tutorial_completed (PLAN-tutorial-map) ----------------------------------
+
+TEST(GameConfigTest, TutorialCompletedDefaultsToZero) {
+    EXPECT_EQ(GameConfig{}.tutorial_completed, 0);
+}
+
+TEST(GameConfigTest, TutorialCompletedParsesZeroAndOne) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("tutorial_completed = 0\n", &warnings).tutorial_completed, 0);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parseGameConfig("tutorial_completed = 1\n", &warnings).tutorial_completed, 1);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, TutorialCompletedOutOfRangeWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("tutorial_completed = 2\n", &warnings);
+    EXPECT_EQ(config.tutorial_completed, 0);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("tutorial_completed"), std::string::npos);
+}
+
+TEST(GameConfigTest, TutorialCompletedSerializesInThePlayerDomainOnly) {
+    GameConfig custom;
+    custom.tutorial_completed = 1;
+
+    std::string const player_text = serializeGameConfigDomain(ConfigSection::k_player, custom);
+    EXPECT_NE(player_text.find("tutorial_completed = 1"), std::string::npos) << player_text;
+    DomainParseResult const player_round =
+        parseGameConfigDomain(ConfigSection::k_player, player_text);
+    EXPECT_TRUE(player_round.ok());
+    EXPECT_TRUE(player_round.warnings.empty());
+    EXPECT_EQ(player_round.config.tutorial_completed, 1);
+
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_player) continue;
+        std::string const text = serializeGameConfigDomain(domain, custom);
+        EXPECT_EQ(text.find("tutorial_completed"), std::string::npos)
+            << configSectionName(domain) << ": " << text;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

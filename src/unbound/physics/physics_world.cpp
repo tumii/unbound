@@ -482,7 +482,16 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     double const ground0_height_mm =
         contact0.ground ? contact0.ground->height_mm.numerical_value_in(mm) : 0.0;
 
-    bool const jetting = input.jet_held && prev.energy > 0;
+    // Initiate/continue split (physics_world.hpp's step() doc, state.hpp's `jetting` field): a
+    // burn already running (prev.jetting) only needs a nonempty pool to continue, but a FRESH
+    // press needs enough banked for k_jet_initiate_ms of full-rate drain -- derived from this
+    // suit's own energyDrainPerSecond(), never a shared literal, so the spin-up feels the same
+    // length across armors.
+    double const jet_initiate_threshold =
+        suit.energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0);
+    bool const jetting = input.jet_held && (prev.jetting ? prev.energy > 0
+                                                         : static_cast<double>(prev.energy) >=
+                                                               jet_initiate_threshold);
     // Grounded is "at the top of the bearing interval", within the tolerance the
     // classification itself rests on.
     bool grounded = contact0.ground.has_value() &&
@@ -1172,9 +1181,18 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 
     std::int32_t new_energy = prev.energy;
     std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
+    std::int32_t new_jet_drain_millis = prev.jet_drain_millis;
     if (dash_triggered) new_energy -= suit.dashEnergyCost();
     if (jetting) {
-        new_energy -= static_cast<std::int32_t>(suit.energyDrainPerSecond() * dt_seconds);
+        // Milli-energy remainder, same reasoning as edge_hold_drain_millis: a naive
+        // static_cast<int32_t>(energyDrainPerSecond() * dt_seconds) truncates toward zero every
+        // tick, so whenever that product is not exactly whole the pool can stall short of exactly
+        // 0 -- and the initiate/continue split above needs a real, reachable zero to end a burn on.
+        new_jet_drain_millis += static_cast<std::int32_t>(
+            std::llround(suit.energyDrainPerSecond() * dt_seconds * 1000.0));
+        std::int32_t const flat_drained = new_jet_drain_millis / 1000;
+        new_jet_drain_millis -= flat_drained * 1000;
+        new_energy -= flat_drained;
         // Jet-hold's leveling costs on top of the flat jet drain, proportional to
         // the off-line velocity it nulled this tick; accumulated in milli-energy
         // (reusing the edge-hold accumulator -- the two holds never run the same
@@ -1373,6 +1391,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.wall_supported = wall_supported_out;
     out.attach_normal = attach_normal_out;
     out.edge_hold_drain_millis = new_edge_hold_millis;
+    out.jet_drain_millis = new_jet_drain_millis;
     out.jetting = jetting;
     out.skiing = effective_skiing;
     out.dash_flash_ticks =

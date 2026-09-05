@@ -13,6 +13,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -86,6 +87,18 @@ class GameServer {
     ///   isEliminated) -- that is how LifeKind::k_round_based keeps a downed player down until the
     ///   next round starts.
     void resetAgent(std::uint64_t agent_id, PlayerState state);
+
+    /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, and every
+    ///   `slot_cooldown_remaining` zeroed -- leaving position, velocity, energy, armor and shield
+    ///   untouched. The tutorial's weapon grants.
+    /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
+    ///   `weapons[current_slot] != WeaponType::k_none`; a violation returns false and changes
+    ///   nothing.
+    /// \detail Returns false when `agent_id` has no body. The change reaches a predicting client
+    ///   on its next snapshot like any authoritative overwrite.
+    [[nodiscard]] bool setAgentWeapons(
+        std::uint64_t agent_id, std::array<WeaponType, k_inventory_slot_count> const& weapons,
+        std::uint8_t current_slot);
 
     /// \brief Server-authoritative suicide: drains this agent's armor so the NEXT tick's
     ///   stepWorld kills it exactly as any lethal hit would -- one death in the event stream

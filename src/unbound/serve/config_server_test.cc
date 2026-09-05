@@ -201,6 +201,38 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_EQ(launched[2].mode, StartAction::Mode::k_connect);
 }
 
+// PLAN-tutorial-map: the Play tab's "Start tutorial" button posts body "tutorial", which
+// parseStartAction (config_server.cpp, file-local) must map to StartAction::Mode::k_tutorial --
+// exercised here through the public POST /start endpoint, the only way to observe it.
+TEST(ConfigServerTest, StartTutorialMapsToTutorialMode) {
+    std::string const config_dir = tempConfigDir("config_server_test_tutorial_start");
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::vector<StartAction> launched;
+    std::thread serve_thread([&] {
+        server->servePanel(config_dir, [&](StartAction const& action) {
+            launched.push_back(action);
+            return "launched (test)";
+        });
+    });
+
+    auto const started = httpRequest(port, "POST", "/start", "tutorial");
+    ASSERT_TRUE(started.has_value());
+    EXPECT_NE(started->find("launched (test)"), std::string::npos);
+
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+
+    ASSERT_EQ(launched.size(), 1u);
+    EXPECT_EQ(launched[0].mode, StartAction::Mode::k_tutorial);
+}
+
 // Runs `body` against a freshly bound panel over `config_dir`, then quits it
 // -- the shared setup for the per-domain endpoint tests below, which don't
 // need the full browser-flow test's server/query/start choreography.

@@ -68,6 +68,25 @@ struct HudKeyLevels {
     bool attach = false;
 };
 
+/// \brief Display names for the keys the `keymap` HUD element's caps show under each action
+///   label (render/keycaps.hpp's `Keycap::key_name`), one per `HudKeyLevels` field plus `fire`.
+/// \detail Filled by `app::hudKeyLabels` (app/hud_weapon_keys.hpp) from `GameConfig`: primary
+///   binding, else secondary, else empty (drawn as no key-name at all). `jump` reads the
+///   composite `bind_up_jump` when bound, else the elemental `bind_jump`; `ski` reads
+///   `bind_ski_down` when bound, else `bind_ski` -- the same "prefer the composite" rule as the
+///   ordinary WASD caps.
+struct HudKeyLabels {
+    std::string move_left;
+    std::string move_right;
+    std::string move_forward;
+    std::string move_back;
+    std::string jump;
+    std::string ski;
+    std::string jet;
+    std::string attach;
+    std::string fire;
+};
+
 /// \brief Display names for the keys bound to weapon selection, for the `weapons` HUD element's
 ///   `keys=1` row labels (render/hud.cpp's `drawWeaponsElement`).
 /// \detail `slot[n - 1]` (n in [1, 4]) is the key bound to `bind_weapon_slot_<n>`, which --
@@ -120,6 +139,14 @@ struct HudState {
     ///   `HudWeaponKeyLabels`). Default-constructed (every field empty) draws no labels, same as
     ///   `keys=0`.
     HudWeaponKeyLabels weapon_keys;
+    /// \brief The bound-name labels the `keymap` element's caps show (see `HudKeyLabels`).
+    ///   Default-constructed (every field empty) draws no key names, same as `keys=0`.
+    HudKeyLabels key_labels;
+    /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not yet reached its 3D
+    ///   view phases -- melee is not part of the 2D course (introduced only once the course hands
+    ///   off to 3D), so the `weapons` element's melee row is skipped while this is set. False
+    ///   (the default) outside the tutorial, where melee always shows.
+    bool hide_melee_slot = false;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
     ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except

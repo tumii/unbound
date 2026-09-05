@@ -33,6 +33,8 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
             return {60.0 * mm, 50.0 * mm, 110.0 * mm};
         case WeaponType::k_thumper:
             return {55.0 * mm, 55.0 * mm, 130.0 * mm};
+        case WeaponType::k_ball_launcher:
+            return {55.0 * mm, 55.0 * mm, 130.0 * mm};
         case WeaponType::k_chaingun_s:
             return {60.0 * mm, 60.0 * mm, 200.0 * mm};
         case WeaponType::k_chaingun_m:

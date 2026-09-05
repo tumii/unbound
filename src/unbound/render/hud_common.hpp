@@ -3,11 +3,13 @@
 
 #include <SDL3/SDL.h>
 
+#include <span>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
 // marker, the screen-space spawn-selection ring, and the Tab scoreboard. No
@@ -52,6 +54,22 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
 ///   the map picker underneath. A `prompt.show`-false prompt (the funnel is complete) draws
 ///   nothing.
 void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y);
+
+/// \brief Draws the tutorial checklist panel: title, one row per task (`[x]` green #5AD25A
+///   text for done, `[>]` white for active, `[ ]` grey #8C8C8C for upcoming), the prompt
+///   (wrapped) and the hint, then `view.caps` as key caps (labels per TutorialCap: LEFT RIGHT UP
+///   DOWN JET FIRE "2" "3" K-cap "RESPAWN", "SIDE", "VIEW"; key names via capKeyName;
+///   `caps_lit[i]` lights cap i).
+/// \pre `caps_lit.size() == view.caps.size()`; `window_width > 0`.
+/// \detail Fixed at the right edge: width 360 px, x = window_width - 376, y = 212 (below the
+///   default 180 px minimap), background #000000A0, title 20 px, rows 16 px on a 22 px pitch,
+///   prompt 16 px wrapped to the width, caps 40 px with a 4 px gap, 12 px padding. Every
+///   `{placeholder}` in `view.message`/`view.hint` is substituted here (`ui::substituteKeyNames`
+///   against `names`) before drawing -- the caller passes the raw, un-substituted text. `caps`'
+///   own key names come from `names` via `ui::capKeyName`. `view.active == false` draws nothing.
+///   Takes no input (a NoInputs foreground draw), like drawJoinPrompt.
+void drawTutorialPanel(ui::TutorialView const& view, std::span<bool const> caps_lit,
+                       ui::TutorialKeyNames const& names, int window_width, int window_height);
 
 }  // namespace unbound::render
 

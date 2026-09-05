@@ -122,6 +122,22 @@ struct PlayerState {
     // a predicted client that dropped it would undercharge the hold and
     // mispredict the reconcile. See serialization.cpp.
     std::int32_t edge_hold_drain_millis = 0;
+    /// Fixed-point remainder of the flat per-tick jet drain, same thousandths-of-an-energy-unit
+    /// scale as `edge_hold_drain_millis` but its own accumulator (the flat jet drain and a
+    /// `jet_hold` leveling cost can both land on the same tick, unlike edge-hold vs. jet-hold).
+    /// Without it, `energyDrainPerSecond() * dt_seconds` truncating to an integer every tick
+    /// loses a fractional remainder whenever that product is not exactly whole, so the pool can
+    /// stop short of exactly 0 instead of the real, reachable zero the initiate/continue split in
+    /// physics_world.hpp's `step()` relies on. Authoritative, rides the wire like
+    /// `edge_hold_drain_millis`.
+    std::int32_t jet_drain_millis = 0;
+    /// Whether this tick's step() actually applied jet thrust -- doubles as the "was jetting last
+    /// tick" bit `step()`'s initiate/continue split reads: a tick that CONTINUES an already-firing
+    /// burn only needs `energy > 0`, while a tick that would INITIATE a fresh one needs a full
+    /// `k_jet_initiate_ms` worth of energy at the suit's own drain rate (physics_world.hpp) --
+    /// this field is what tells step() which of the two tests applies. Authoritative, rides the
+    /// wire; a predicted client that dropped it would misjudge which gate the next tick faces and
+    /// mispredict the reconcile.
     bool jetting = false;
     /// Ticks left of the dash flash: set to k_dash_flash_ticks (physics/jet_ground_effect.hpp)
     /// on the tick a dash impulse is applied, decremented by 1 per tick down to 0 otherwise.

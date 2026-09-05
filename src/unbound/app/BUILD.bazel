@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":tutorial_channels",
         "//src/unbound/audio:sound",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
@@ -138,6 +139,107 @@ cc_test(
     ],
 )
 
+# The tutorial course's phase machine (PLAN-tutorial-map): spawns the ego and the course
+# deployables, grants weapons, respawns a dead ego at its section, spawns and drives the boss,
+# publishes the checklist view. Run from the local physics thread between ticks.
+cc_library(
+    name = "tutorial",
+    srcs = ["tutorial_director.cpp"],
+    hdrs = ["tutorial_director.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        ":tutorial_boss",
+        ":tutorial_channels",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world",
+    ],
+)
+
+# TutorialDirector driven against the real baked maps/tutorial.fpsmap: spawn/deployables, the
+# checklist view shape, death-respawn timing, and the full phase progression through the boss and
+# view phases to completion (also the plan's smoke test -- the course is playable by the numbers).
+cc_test(
+    name = "tutorial_director_test",
+    srcs = ["tutorial_director_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":tutorial",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of the director so
+# app:session can name them without an app:session <-> app:tutorial target cycle (the director
+# depends on app:session for makeSpawnState).
+cc_library(
+    name = "tutorial_channels",
+    hdrs = ["tutorial_channels.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+# The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
+# script) -- launch/fall/volley state machine, header-only.
+cc_library(
+    name = "tutorial_boss",
+    hdrs = ["tutorial_boss.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "tutorial_boss_test",
+    srcs = ["tutorial_boss_test.cc"],
+    deps = [
+        ":tutorial_boss",
+        "//src/unbound/physics:tutorial_course",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Tutorial action gating (PLAN-tutorial-map): masks ActionLevels down to what the active phase
+# allows, so a locked action reads exactly as "unbound" to the ordinary KeyMapper. Pure.
+cc_library(
+    name = "tutorial_input",
+    hdrs = ["tutorial_input.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+cc_test(
+    name = "tutorial_input_test",
+    srcs = ["tutorial_input_test.cc"],
+    deps = [
+        ":tutorial_input",
+        "//src/unbound/input:keymap",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: pure
 # data/algorithm leaf so main.cpp's modal gate is one rule instead of an ad
 # hoc condition list. Renderer-free, unit-tested.
@@ -240,6 +342,7 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
     ],
 )
 
@@ -250,6 +353,7 @@ cc_test(
         ":hud_weapon_keys",
         "//src/unbound/config",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -319,6 +423,17 @@ cc_library(
     deps = [
         "//src/unbound/platform:process",
         "//src/unbound/serve",
+    ],
+)
+
+cc_test(
+    name = "launch_test",
+    srcs = ["launch_test.cc"],
+    deps = [
+        ":launch",
+        "//src/unbound/serve",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -460,12 +575,16 @@ cc_binary(
         ":screenshot_writer",
         ":session",
         ":sim_input_gate",
+        ":tutorial",
+        ":tutorial_channels",
+        ":tutorial_input",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_player",
         "//src/unbound/config",
         "//src/unbound/input",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:overview",
+        "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
@@ -483,6 +602,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:spawn_marker",
+        "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/ui:spectate",
         "//src/unbound/world",

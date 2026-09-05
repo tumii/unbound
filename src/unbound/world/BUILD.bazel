@@ -237,6 +237,22 @@ cc_test(
     ],
 )
 
+# maps/tutorial.fpsmap checked against PLAN-tutorial-map's Design section numbers: terrain
+# profile knots, the seven documented structures (plus the count including the coder's extra
+# shore_wall), sectionSpawnXmm's surfaces, the valley floor, and courseDeployables' resting
+# height.
+cc_test(
+    name = "tutorial_map_test",
+    srcs = ["tutorial_map_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":world",
+        "//src/unbound/physics:tutorial_course",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # DEPRECATED: superseded by map_compile + the checked-in map source. Kept as
 # the reference generator the source was exported from; not in the map pipeline.
 cc_binary(
