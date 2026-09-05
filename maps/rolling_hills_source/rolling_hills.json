@@ -4,7 +4,9 @@
     {
       "heightmap": "rolling_hills_layer0.png",
       "z_step_mm": 4,
-      "z_zero_mm": -11039
+      "z_zero_mm": -11039,
+      "grid_color": [0.30, 0.80, 0.35, 0.45],
+      "height_line_color": [0.50, 0.32, 0.15, 0.45]
     }
   ],
   "name": "rolling_hills",
@@ -2334,7 +2336,7 @@
           800000.0
         ]
       ],
-      "team": 1
+      "team": 2
     },
     {
       "shape": "polygon",
@@ -2356,7 +2358,7 @@
           -480000.0
         ]
       ],
-      "team": 2
+      "team": 1
     }
   ]
 }

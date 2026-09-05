@@ -28,5 +28,54 @@ TEST(TerrainRendererTest, BiasConstantIsNonZero) {
     EXPECT_NE(k_layer_depth_bias_constant_factor, 0.0f);
 }
 
+// --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
+
+TEST(MakeTerrainFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
+    EXPECT_EQ(sizeof(TerrainFragUniforms), 80u);
+}
+
+TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
+    LayerStyle const style;
+    TerrainFragUniforms const on =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    TerrainFragUniforms const off =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
+    EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
+}
+
+TEST(MakeTerrainFragUniformsTest, PacksCameraPositionAndHeightRange) {
+    HeightRangeMm const range{-500.0f, 1500.0f};
+    TerrainFragUniforms const u =
+        makeTerrainFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, LayerStyle{});
+    EXPECT_FLOAT_EQ(u.camera_pos_mm[0], 1000.0f);
+    EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -2000.0f);
+    EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 3000.0f);
+    EXPECT_FLOAT_EQ(u.height_range_mm[0], -500.0f);
+    EXPECT_FLOAT_EQ(u.height_range_mm[1], 1500.0f);
+}
+
+TEST(MakeTerrainFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
+    LayerStyle style;
+    style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    TerrainFragUniforms const u =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+
+    EXPECT_FLOAT_EQ(u.fill_color[0], 1.0f);
+    EXPECT_FLOAT_EQ(u.fill_color[1], 2.0f);
+    EXPECT_FLOAT_EQ(u.fill_color[2], 3.0f);
+    EXPECT_FLOAT_EQ(u.fill_color[3], 4.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[1], 6.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[2], 7.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[3], 8.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[0], 9.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[1], 10.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[2], 11.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[3], 12.0f);
+}
+
 }  // namespace
 }  // namespace unbound::render3d

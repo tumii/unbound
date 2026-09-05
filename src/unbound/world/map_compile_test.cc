@@ -10,10 +10,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/units.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
@@ -583,6 +586,123 @@ TEST(MapCompileParse, RejectsSkyboxFaceSizeAboveMax) {
     EXPECT_THROW(parseManifest(k_text), std::runtime_error);
 }
 
+// --- parse: layer colours + bake-time orientation ----------------------------
+
+TEST(MapCompileParse, LayerWithoutColourKeysKeepsDefaultStyle) {
+    ManifestSpec const spec = parseManifest(k_manifest);  // k_manifest carries no colour keys
+    ASSERT_FALSE(spec.layers.empty());
+    EXPECT_TRUE(spec.layers[0].style == LayerStyle{});
+}
+
+TEST(MapCompileParse, ParsesLayerColourKeys) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "fill_color": [0.1, 0.2, 0.3, 0.4],
+                    "grid_color": [0.5, 0.6, 0.7, 0.8],
+                    "height_line_color": [0.15, 0.25, 0.35, 0.45] } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.layers.size(), 1u);
+    LayerStyle const& style = spec.layers[0].style;
+    EXPECT_FLOAT_EQ(style.fill_color.r, 0.1f);
+    EXPECT_FLOAT_EQ(style.fill_color.g, 0.2f);
+    EXPECT_FLOAT_EQ(style.fill_color.b, 0.3f);
+    EXPECT_FLOAT_EQ(style.fill_color.a, 0.4f);
+    EXPECT_FLOAT_EQ(style.grid_color.r, 0.5f);
+    EXPECT_FLOAT_EQ(style.grid_color.a, 0.8f);
+    EXPECT_FLOAT_EQ(style.height_line_color.r, 0.15f);
+    EXPECT_FLOAT_EQ(style.height_line_color.a, 0.45f);
+}
+
+TEST(MapCompileParse, RejectsColourArrayWrongLength) {
+    constexpr char const* k_three = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "fill_color": [0.1, 0.2, 0.3] } ] })json";
+    try {
+        parseManifest(k_three);
+        FAIL() << "expected a rejection for a 3-element fill_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("fill_color"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_five = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "grid_color": [0.1, 0.2, 0.3, 0.4, 0.5] } ] })json";
+    try {
+        parseManifest(k_five);
+        FAIL() << "expected a rejection for a 5-element grid_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("grid_color"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileParse, RejectsColourComponentOutOfRangeOrNonNumber) {
+    constexpr char const* k_high = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "height_line_color": [0.1, 0.2, 1.5, 0.4] } ] })json";
+    try {
+        parseManifest(k_high);
+        FAIL() << "expected a rejection for a component above 1";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("height_line_color"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_low = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "height_line_color": [-0.1, 0.2, 0.3, 0.4] } ] })json";
+    EXPECT_THROW(parseManifest(k_low), std::runtime_error);
+
+    constexpr char const* k_nonnum = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "fill_color": [0.1, "x", 0.3, 0.4] } ] })json";
+    EXPECT_THROW(parseManifest(k_nonnum), std::runtime_error);
+}
+
+TEST(MapCompileParse, OrientationKeysDefaultWhenAbsent) {
+    ManifestSpec const spec = parseManifest(k_manifest);  // k_manifest has neither key
+    EXPECT_FALSE(spec.flip_x);
+    EXPECT_EQ(spec.rotate_quarter_turns, 0);
+}
+
+TEST(MapCompileParse, ParsesFlipXAndRotateQuarterTurns) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "flip_x": true, "rotate_quarter_turns": 3,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    EXPECT_TRUE(spec.flip_x);
+    EXPECT_EQ(spec.rotate_quarter_turns, 3);
+}
+
+TEST(MapCompileParse, RejectsRotateQuarterTurnsOutOfRangeOrNonInteger) {
+    for (char const* value : {"4", "-1", "1.5", "\"1\""}) {
+        std::string const text = std::string(R"json(
+        { "cell_size_mm": 1000,
+          "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+          "rotate_quarter_turns": )json") +
+                                 value + "}";
+        try {
+            parseManifest(text);
+            FAIL() << "expected a rejection for rotate_quarter_turns = " << value;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find("manifest.rotate_quarter_turns"),
+                      std::string::npos)
+                << e.what();
+        }
+    }
+}
+
+TEST(MapCompileParse, RejectsNonBooleanFlipX) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000, "flip_x": 1,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
 // --- parse: regions ----------------------------------------------------------
 
 constexpr char const* k_regions_manifest = R"json(
@@ -800,9 +920,9 @@ TEST(MapCompileRegionBake, WarnsOnRedundantVoidInsideVoidSameInterval) {
     addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));  // outer
     addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0));  // fully inside, same interval
 
-    testing::internal::CaptureStderr();
+    ::testing::internal::CaptureStderr();
     bakeMap(spec, flatSlabImages());
-    std::string const err = testing::internal::GetCapturedStderr();
+    std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_NE(err.find("redundant"), std::string::npos);
 }
 
@@ -813,9 +933,9 @@ TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
     addRegion(&spec,
               makeCircleRegion(0.0, 0.0, 1000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 0));
 
-    testing::internal::CaptureStderr();
+    ::testing::internal::CaptureStderr();
     bakeMap(spec, flatSlabImages());
-    std::string const err = testing::internal::GetCapturedStderr();
+    std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_EQ(err.find("redundant"), std::string::npos);
 }
 
@@ -1216,6 +1336,489 @@ TEST(MapCompileExport, SerializeRoundTripsRegionMirrorOptOut) {
     EXPECT_FALSE(p.region_placements[0].mirror);
 }
 
+// --- rotatePointQuarterTurns / transformMapOrientation -----------------------
+
+TEST(MapCompileOrientation, RotatePointQuarterTurnsMapsEachTurn) {
+    RegionPoint const p{1000.0, 0.0};
+    RegionPoint const k1 = rotatePointQuarterTurns(p, 1);
+    EXPECT_DOUBLE_EQ(k1.x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(k1.y_mm, 1000.0);
+
+    RegionPoint const k2 = rotatePointQuarterTurns(p, 2);
+    EXPECT_DOUBLE_EQ(k2.x_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(k2.y_mm, 0.0);
+
+    RegionPoint const k3 = rotatePointQuarterTurns(p, 3);
+    EXPECT_DOUBLE_EQ(k3.x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(k3.y_mm, -1000.0);
+
+    RegionPoint const k0 = rotatePointQuarterTurns(p, 0);
+    EXPECT_DOUBLE_EQ(k0.x_mm, p.x_mm);
+    EXPECT_DOUBLE_EQ(k0.y_mm, p.y_mm);
+}
+
+TEST(MapCompileOrientation, RotatePointQuarterTurnsRejectsOutOfRange) {
+    RegionPoint const p{1000.0, 0.0};
+    EXPECT_THROW(rotatePointQuarterTurns(p, 4), std::invalid_argument);
+    EXPECT_THROW(rotatePointQuarterTurns(p, -1), std::invalid_argument);
+}
+
+// A 3-wide, 2-high layer with a distinct value per cell (heights_m[iy*3+ix] = ix*10 + iy) so the
+// index rule for a turn/flip can be pinned exactly, plus a normal not aligned to either axis.
+MapLayer threeByTwoLayer() {
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 10.0f, 20.0f, 1.0f, 11.0f, 21.0f};
+    layer.normals_xyz_m.resize(layer.heights_m.size() * 3);
+    for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+        layer.normals_xyz_m[i * 3 + 0] = 0.6f;
+        layer.normals_xyz_m[i * 3 + 1] = 0.0f;
+        layer.normals_xyz_m[i * 3 + 2] = 0.8f;
+    }
+    return layer;
+}
+
+GameMap threeByTwoMap() {
+    GameMap map;
+    map.cell_size_m = 1.0;
+    map.width_m = 2.0;  // (3 - 1) * 1 m
+    map.depth_m = 1.0;  // (2 - 1) * 1 m
+    map.layers.push_back(threeByTwoLayer());
+    buildRegionIndex(&map);
+    return map;
+}
+
+// A flat, single-layer map just big enough to hold the structures/regions/zones/objectives the
+// orientation tests below place on it -- the grid content itself is irrelevant to those.
+GameMap minimalMapWithLayer() {
+    GameMap map;
+    map.cell_size_m = 1.0;
+    map.width_m = 8.0;
+    map.depth_m = 8.0;
+    MapLayer layer;
+    layer.grid_width = 9;
+    layer.grid_height = 9;
+    layer.heights_m.assign(81, 0.0f);
+    layer.normals_xyz_m.assign(81 * 3, 0.0f);
+    for (std::size_t i = 0; i < 81; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(MapCompileOrientation, IdentityLeavesGridStructuresAndPointsUnchanged) {
+    GameMap map = threeByTwoMap();
+    map.structures.push_back(makeBox(500.0, -300.0, 100.0, 0.4));
+    map.region_points = {{100.0, 200.0}, {300.0, 400.0}};
+    Region circle;
+    circle.shape = RegionShape::k_circle;
+    circle.center_x_mm = 100.0;
+    circle.center_y_mm = -50.0;
+    circle.radius_mm = 40.0;
+    map.regions.push_back(circle);
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 10.0, 20.0, 30.0});
+
+    GameMap const original = map;
+    GameMap const result = transformMapOrientation(std::move(map), false, 0);
+
+    EXPECT_EQ(result.layers[0].heights_m, original.layers[0].heights_m);
+    EXPECT_EQ(result.layers[0].normals_xyz_m, original.layers[0].normals_xyz_m);
+    EXPECT_DOUBLE_EQ(result.width_m, original.width_m);
+    EXPECT_DOUBLE_EQ(result.depth_m, original.depth_m);
+
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_DOUBLE_EQ(result.structures[0].center_x_mm, original.structures[0].center_x_mm);
+    EXPECT_DOUBLE_EQ(result.structures[0].center_y_mm, original.structures[0].center_y_mm);
+    EXPECT_DOUBLE_EQ(result.structures[0].yaw_rad, original.structures[0].yaw_rad);
+
+    ASSERT_EQ(result.region_points.size(), original.region_points.size());
+    for (std::size_t i = 0; i < original.region_points.size(); ++i) {
+        EXPECT_DOUBLE_EQ(result.region_points[i].x_mm, original.region_points[i].x_mm);
+        EXPECT_DOUBLE_EQ(result.region_points[i].y_mm, original.region_points[i].y_mm);
+    }
+
+    ASSERT_EQ(result.objectives.size(), 1u);
+    EXPECT_DOUBLE_EQ(result.objectives[0].x_mm, original.objectives[0].x_mm);
+    EXPECT_DOUBLE_EQ(result.objectives[0].y_mm, original.objectives[0].y_mm);
+}
+
+TEST(MapCompileOrientation, OneTurnRemapsA3x2GridToA2x3GridByTheIndexRule) {
+    GameMap const map = threeByTwoMap();
+    GameMap const result = transformMapOrientation(map, false, 1);
+
+    ASSERT_EQ(result.layers.size(), 1u);
+    MapLayer const& layer = result.layers[0];
+    EXPECT_EQ(layer.grid_width, 2u);
+    EXPECT_EQ(layer.grid_height, 3u);
+    EXPECT_DOUBLE_EQ(result.width_m, 1.0);  // swapped: old depth_m
+    EXPECT_DOUBLE_EQ(result.depth_m, 2.0);  // swapped: old width_m
+
+    std::vector<float> const expected_heights = {1.0f, 0.0f, 11.0f, 10.0f, 21.0f, 20.0f};
+    ASSERT_EQ(layer.heights_m.size(), expected_heights.size());
+    for (std::size_t i = 0; i < expected_heights.size(); ++i) {
+        EXPECT_FLOAT_EQ(layer.heights_m[i], expected_heights[i]) << "cell " << i;
+        // normal (0.6, 0, 0.8) -> (0, 0.6, 0.8) per (nx, ny) -> (-ny, nx).
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 0], 0.0f, 1e-6f) << i;
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 1], 0.6f, 1e-6f) << i;
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 2], 0.8f, 1e-6f) << i;
+    }
+}
+
+TEST(MapCompileOrientation, FlipReversesColumnsAndKeepsWidth) {
+    GameMap const map = threeByTwoMap();
+    GameMap const result = transformMapOrientation(map, true, 0);
+
+    ASSERT_EQ(result.layers.size(), 1u);
+    MapLayer const& layer = result.layers[0];
+    EXPECT_EQ(layer.grid_width, 3u);
+    EXPECT_EQ(layer.grid_height, 2u);
+    EXPECT_DOUBLE_EQ(result.width_m, map.width_m);
+    EXPECT_DOUBLE_EQ(result.depth_m, map.depth_m);
+
+    std::vector<float> const expected_heights = {20.0f, 10.0f, 0.0f, 21.0f, 11.0f, 1.0f};
+    ASSERT_EQ(layer.heights_m.size(), expected_heights.size());
+    for (std::size_t i = 0; i < expected_heights.size(); ++i) {
+        EXPECT_FLOAT_EQ(layer.heights_m[i], expected_heights[i]) << "cell " << i;
+        // normal (0.6, 0, 0.8) -> (-0.6, 0, 0.8): nx negates, y/z untouched by a flip.
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 0], -0.6f, 1e-6f) << i;
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 1], 0.0f, 1e-6f) << i;
+        EXPECT_NEAR(layer.normals_xyz_m[i * 3 + 2], 0.8f, 1e-6f) << i;
+    }
+}
+
+TEST(MapCompileOrientation, FourQuarterTurnsComposeToIdentity) {
+    GameMap map = threeByTwoMap();
+    map.structures.push_back(makeBox(500.0, -300.0, 100.0, 0.4));
+    map.region_points = {{100.0, 200.0}, {300.0, 400.0}};
+
+    GameMap const original = map;
+    GameMap result = map;
+    for (int i = 0; i < 4; ++i) {
+        result = transformMapOrientation(std::move(result), false, 1);
+    }
+
+    ASSERT_EQ(result.layers.size(), 1u);
+    EXPECT_EQ(result.layers[0].grid_width, original.layers[0].grid_width);
+    EXPECT_EQ(result.layers[0].grid_height, original.layers[0].grid_height);
+    ASSERT_EQ(result.layers[0].heights_m.size(), original.layers[0].heights_m.size());
+    for (std::size_t i = 0; i < original.layers[0].heights_m.size(); ++i) {
+        EXPECT_FLOAT_EQ(result.layers[0].heights_m[i], original.layers[0].heights_m[i]) << i;
+    }
+    EXPECT_DOUBLE_EQ(result.width_m, original.width_m);
+    EXPECT_DOUBLE_EQ(result.depth_m, original.depth_m);
+
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_NEAR(result.structures[0].center_x_mm, original.structures[0].center_x_mm, 1e-6);
+    EXPECT_NEAR(result.structures[0].center_y_mm, original.structures[0].center_y_mm, 1e-6);
+    EXPECT_NEAR(result.structures[0].yaw_rad, original.structures[0].yaw_rad, 1e-9);
+
+    ASSERT_EQ(result.region_points.size(), original.region_points.size());
+    for (std::size_t i = 0; i < original.region_points.size(); ++i) {
+        EXPECT_NEAR(result.region_points[i].x_mm, original.region_points[i].x_mm, 1e-6);
+        EXPECT_NEAR(result.region_points[i].y_mm, original.region_points[i].y_mm, 1e-6);
+    }
+}
+
+TEST(MapCompileOrientation, StructureCentreAndYawUnderOneTurn) {
+    GameMap map = minimalMapWithLayer();
+    map.structures.push_back(makeBox(1000.0, 2000.0, 500.0, 0.3));
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_NEAR(result.structures[0].center_x_mm, -2000.0, 1e-9);
+    EXPECT_NEAR(result.structures[0].center_y_mm, 1000.0, 1e-9);
+    EXPECT_NEAR(result.structures[0].yaw_rad, 0.3 + k_pi / 2.0, 1e-9);
+}
+
+TEST(MapCompileOrientation, StructureCentreAndYawUnderFlip) {
+    GameMap map = minimalMapWithLayer();
+    map.structures.push_back(makeBox(1000.0, 2000.0, 500.0, 0.3));
+    GameMap const result = transformMapOrientation(std::move(map), true, 0);
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_NEAR(result.structures[0].center_x_mm, -1000.0, 1e-9);
+    EXPECT_NEAR(result.structures[0].center_y_mm, 2000.0, 1e-9);
+    EXPECT_NEAR(result.structures[0].yaw_rad, k_pi - 0.3, 1e-9);
+}
+
+TEST(MapCompileOrientation, TwoTurnsNegateAStructuresCentre) {
+    GameMap map = minimalMapWithLayer();
+    map.structures.push_back(makeBox(1000.0, 2000.0, 500.0, 0.3));
+    GameMap const result = transformMapOrientation(std::move(map), false, 2);
+    ASSERT_EQ(result.structures.size(), 1u);
+    EXPECT_NEAR(result.structures[0].center_x_mm, -1000.0, 1e-9);
+    EXPECT_NEAR(result.structures[0].center_y_mm, -2000.0, 1e-9);
+}
+
+TEST(MapCompileOrientation, YawWrapsIntoTheHalfOpenPiRange) {
+    GameMap map = minimalMapWithLayer();
+    map.structures.push_back(makeBox(0.0, 0.0, 0.0, 3.0));
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+    ASSERT_EQ(result.structures.size(), 1u);
+    double const yaw = result.structures[0].yaw_rad;
+    EXPECT_GT(yaw, -k_pi);
+    EXPECT_LE(yaw, k_pi);
+    EXPECT_NEAR(yaw, std::remainder(3.0 + k_pi / 2.0, 2.0 * k_pi), 1e-9);
+}
+
+TEST(MapCompileOrientation, StructureContainsPointAgreesBeforeAndAfterOneTurn) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 3000.0;
+    box.center_y_mm = 1000.0;
+    box.center_z_mm = 500.0;
+    box.half_x_mm = 800.0;
+    box.half_y_mm = 400.0;
+    box.half_z_mm = 500.0;
+
+    GameMap map = minimalMapWithLayer();
+    map.structures.push_back(box);
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+    ASSERT_EQ(result.structures.size(), 1u);
+    StructurePrimitive const& rotated_box = result.structures[0];
+
+    Vec3<double> const inside{3000.0, 1000.0, 500.0};
+    Vec3<double> const outside{3000.0, 1000.0, 5000.0};              // well above the box's top
+    Vec3<double> const inside_after{-inside.y, inside.x, inside.z};  // T(p) for k=1
+    Vec3<double> const outside_after{-outside.y, outside.x, outside.z};
+
+    EXPECT_TRUE(structureContainsPoint(box, inside));
+    EXPECT_TRUE(structureContainsPoint(rotated_box, inside_after));
+    EXPECT_FALSE(structureContainsPoint(box, outside));
+    EXPECT_FALSE(structureContainsPoint(rotated_box, outside_after));
+}
+
+TEST(MapCompileOrientation, RegionCircleWallAndObjectiveTransformByThePointRule) {
+    GameMap map = minimalMapWithLayer();
+
+    Region circle;
+    circle.shape = RegionShape::k_circle;
+    circle.sign = RegionSign::k_void;
+    circle.extent = RegionExtent::k_z_span;
+    circle.center_x_mm = 1000.0;
+    circle.center_y_mm = 2000.0;
+    circle.radius_mm = 500.0;
+    circle.z_min_mm = 10.0;
+    circle.z_max_mm = 20.0;
+    map.regions.push_back(circle);
+
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.ax_mm = -500.0;
+    wall.ay_mm = 1000.0;
+    wall.bx_mm = 1500.0;
+    wall.by_mm = 3000.0;
+    wall.half_width_mm = 250.0;
+    map.regions.push_back(wall);
+
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, -2000.0, 500.0, 900.0});
+
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+
+    ASSERT_EQ(result.regions.size(), 2u);
+    Region const& rc = result.regions[0];
+    EXPECT_DOUBLE_EQ(rc.center_x_mm, -2000.0);
+    EXPECT_DOUBLE_EQ(rc.center_y_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(rc.radius_mm, 500.0);
+    EXPECT_DOUBLE_EQ(rc.z_min_mm, 10.0);
+    EXPECT_DOUBLE_EQ(rc.z_max_mm, 20.0);
+
+    Region const& rw = result.regions[1];
+    EXPECT_DOUBLE_EQ(rw.ax_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(rw.ay_mm, -500.0);
+    EXPECT_DOUBLE_EQ(rw.bx_mm, -3000.0);
+    EXPECT_DOUBLE_EQ(rw.by_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(rw.half_width_mm, 250.0);
+
+    ASSERT_EQ(result.objectives.size(), 1u);
+    MapObjective const& ro = result.objectives[0];
+    EXPECT_DOUBLE_EQ(ro.x_mm, -500.0);
+    EXPECT_DOUBLE_EQ(ro.y_mm, -2000.0);
+    EXPECT_DOUBLE_EQ(ro.z_mm, 900.0);
+    EXPECT_EQ(ro.team_id, 2);
+}
+
+TEST(MapCompileOrientation, PolygonVertexOrderPreservedUnderRotationReversedUnderFlip) {
+    GameMap map = minimalMapWithLayer();
+    map.region_points = {{0.0, 0.0}, {1000.0, 0.0}, {500.0, 1000.0}};
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_polygon;
+    zone.footprint.first_point = 0;
+    zone.footprint.point_count = 3;
+    zone.team_id = 1;
+    map.spawn_zones.push_back(zone);
+
+    GameMap const rotated = transformMapOrientation(map, false, 1);
+    ASSERT_EQ(rotated.region_points.size(), 3u);
+    for (int i = 0; i < 3; ++i) {
+        RegionPoint const expected = rotatePointQuarterTurns(map.region_points[i], 1);
+        EXPECT_DOUBLE_EQ(rotated.region_points[i].x_mm, expected.x_mm) << i;
+        EXPECT_DOUBLE_EQ(rotated.region_points[i].y_mm, expected.y_mm) << i;
+    }
+
+    GameMap const flipped = transformMapOrientation(map, true, 0);
+    ASSERT_EQ(flipped.region_points.size(), 3u);
+    for (int i = 0; i < 3; ++i) {
+        RegionPoint const& original = map.region_points[2 - i];
+        EXPECT_DOUBLE_EQ(flipped.region_points[i].x_mm, -original.x_mm) << i;
+        EXPECT_DOUBLE_EQ(flipped.region_points[i].y_mm, original.y_mm) << i;
+    }
+}
+
+TEST(MapCompileOrientation, RigidInvariantPreservesSampleGroundAndNormalUnderOneTurn) {
+    constexpr std::uint32_t k_n = 7;
+    constexpr double k_cell_mm = 1000.0;
+    constexpr double k_slope_x = 0.15;
+    constexpr double k_slope_y = -0.05;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell_mm, k_slope_x, k_slope_y,
+        [](double x_mm, double y_mm) { return k_slope_x * x_mm + k_slope_y * y_mm; }));
+    buildRegionIndex(&map);
+
+    GameMap const result = transformMapOrientation(map, false, 1);
+
+    std::vector<std::pair<double, double>> const points = {
+        {0.0, 0.0}, {1500.0, -800.0}, {-2000.0, 500.0}, {700.0, 2100.0}, {-1200.0, -1600.0}};
+    for (auto const [x_mm, y_mm] : points) {
+        double const rx_mm = -y_mm;
+        double const ry_mm = x_mm;
+        GroundSample const before = sampleGround(map, x_mm * mm, y_mm * mm);
+        GroundSample const after = sampleGround(result, rx_mm * mm, ry_mm * mm);
+        EXPECT_QUANTITY_NEAR(before.height_mm, after.height_mm, 1e-6 * mm);
+        EXPECT_NEAR(after.normal_x, -before.normal_y, 1e-6);
+        EXPECT_NEAR(after.normal_y, before.normal_x, 1e-6);
+        EXPECT_NEAR(after.normal_z, before.normal_z, 1e-6);
+    }
+}
+
+TEST(MapCompileOrientation, RegionIndexSatisfiesSupersetPropertyAfterOneTurn) {
+    ManifestSpec spec = flatSlabSpec();
+    addRegion(&spec, makeCircleRegion(1000.0, -500.0, 1500.0));
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 0;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 1000.0;
+    wall.ax_mm = -2000.0;
+    wall.ay_mm = -2000.0;
+    wall.bx_mm = 2000.0;
+    wall.by_mm = 2000.0;
+    wall.half_width_mm = 300.0;
+    addRegion(&spec, wall);
+
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    GameMap const result = transformMapOrientation(map, false, 1);
+    EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(result));
+}
+
+TEST(MapCompileOrientation, RejectsOutOfRangeQuarterTurns) {
+    GameMap const map = minimalMapWithLayer();
+    EXPECT_THROW(transformMapOrientation(map, false, 4), std::invalid_argument);
+    EXPECT_THROW(transformMapOrientation(map, false, -1), std::invalid_argument);
+}
+
+TEST(MapCompileOrientation, RejectsMismatchedLayerGridSizes) {
+    GameMap map = minimalMapWithLayer();
+    MapLayer mismatched;
+    mismatched.grid_width = 4;
+    mismatched.grid_height = 4;
+    mismatched.heights_m.assign(16, 0.0f);
+    mismatched.normals_xyz_m.assign(16 * 3, 0.0f);
+    map.layers.push_back(mismatched);
+    EXPECT_THROW(transformMapOrientation(map, false, 1), std::invalid_argument);
+}
+
+// --- bake: orientation wiring (bakeMap applies transformMapOrientation) ------
+
+TEST(MapCompileBake, RotateQuarterTurnsAppliesToStructuresZonesAndExtent) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.rotate_quarter_turns = 1;
+    addStructure(&spec, makeBox(1000.0, 2000.0, 3000.0, 0.0), {});
+
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 500.0;
+    zone.footprint.center_y_mm = -1000.0;
+    zone.footprint.radius_mm = 200.0;
+    zone.team_id = 1;
+    spec.spawn_zones.push_back(zone);
+    spec.zone_placements.push_back(ZonePlacement{});
+
+    std::uint32_t const w = 5, h = 3;
+    GameMap const map = bakeMap(
+        spec, {makeImage(w, h, std::vector<std::uint16_t>(static_cast<std::size_t>(w) * h, 0))});
+
+    EXPECT_DOUBLE_EQ(map.width_m, 8.0);   // swapped: old depth_m, (3 - 1) * 4 m
+    EXPECT_DOUBLE_EQ(map.depth_m, 16.0);  // swapped: old width_m, (5 - 1) * 4 m
+
+    ASSERT_EQ(map.structures.size(), 1u);
+    EXPECT_NEAR(map.structures[0].center_x_mm, -2000.0, 1e-6);
+    EXPECT_NEAR(map.structures[0].center_y_mm, 1000.0, 1e-6);
+
+    ASSERT_EQ(map.spawn_zones.size(), 1u);
+    EXPECT_NEAR(map.spawn_zones[0].footprint.center_x_mm, 1000.0, 1e-6);
+    EXPECT_NEAR(map.spawn_zones[0].footprint.center_y_mm, 500.0, 1e-6);
+}
+
+TEST(MapCompileBake, RotateQuarterTurnsCompensatesSkyboxYaw) {
+    // The same left/right-split red/blue equirect as
+    // MapCompileSkyboxBake.YawNinetySwapsPlusXPlusYDominantColour.
+    std::uint32_t const w = 2048, h = 8;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
+    for (std::uint32_t col = 0; col < w; ++col) {
+        double const u = (static_cast<double>(col) + 0.5) / static_cast<double>(w);
+        double const lon_deg = (0.5 - u) * 360.0;
+        bool const red = std::abs(lon_deg) <= 45.0;
+        for (std::uint32_t row = 0; row < h; ++row) {
+            std::size_t const p = (static_cast<std::size_t>(row) * w + col) * 4;
+            rgba[p + 0] = red ? 255 : 0;
+            rgba[p + 1] = 0;
+            rgba[p + 2] = red ? 0 : 255;
+            rgba[p + 3] = 255;
+        }
+    }
+    SkyboxImage const sky_img = makeSkyImage(w, h, rgba);
+    std::uint32_t const face_size = 64;
+
+    ManifestSpec plain = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src90;
+    src90.equirect_path = "sky.jpg";
+    src90.face_size = face_size;
+    src90.yaw_deg = 90.0;
+    plain.skybox = src90;
+    GameMap const baseline = bakeMap(plain, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+
+    ManifestSpec rotated = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src0;
+    src0.equirect_path = "sky.jpg";
+    src0.face_size = face_size;
+    src0.yaw_deg = 0.0;
+    rotated.skybox = src0;
+    rotated.rotate_quarter_turns = 1;
+    GameMap const turned = bakeMap(rotated, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+
+    auto const is_all_colour = [&](Skybox const& sky, int face, bool red) {
+        for (std::uint32_t row = 0; row < face_size; ++row) {
+            for (std::uint32_t col = 0; col < face_size; ++col) {
+                std::uint8_t const r = skyFacePixel(sky, face, row, col, 0);
+                std::uint8_t const b = skyFacePixel(sky, face, row, col, 2);
+                bool const matches = red ? (r == 255 && b == 0) : (r == 0 && b == 255);
+                if (!matches) return false;
+            }
+        }
+        return true;
+    };
+    EXPECT_TRUE(is_all_colour(baseline.skybox, 0, false));  // +X blue at yaw 90
+    EXPECT_TRUE(is_all_colour(turned.skybox, 0, false));    // rotate_quarter_turns:1 compensates
+    EXPECT_TRUE(is_all_colour(baseline.skybox, 2, true));   // +Y red at yaw 90
+    EXPECT_TRUE(is_all_colour(turned.skybox, 2, true));
+}
+
 // --- decode: skybox equirect image (loadSkyboxImage) --------------------------
 
 TEST(MapCompileSkyboxImage, LoadsAnRgbPngWidenedToRgba) {
@@ -1330,6 +1933,30 @@ TEST(MapCompileExport, SerializeRoundTripsThroughParse) {
     EXPECT_EQ(p.structures[1].arc_edge, ArcEdge::k_rounded);
     EXPECT_FALSE(p.structures[1].arc_concave);
     EXPECT_TRUE(p.placements[1].ground_relative);
+}
+
+TEST(MapCompileExport, SerializeOmitsDefaultStyleAndOrientationKeys) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    std::string const json = serializeManifest(spec);
+    for (char const* key :
+         {"fill_color", "grid_color", "height_line_color", "flip_x", "rotate_quarter_turns"}) {
+        EXPECT_EQ(json.find(key), std::string::npos) << "unexpected key " << key;
+    }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsStyleAndOrientation) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.layers[0].style.fill_color = LayerRgba{0.11f, 0.22f, 0.33f, 0.44f};
+    spec.layers[0].style.grid_color = LayerRgba{0.55f, 0.66f, 0.77f, 0.88f};
+    spec.layers[0].style.height_line_color = LayerRgba{0.15f, 0.25f, 0.35f, 0.45f};
+    spec.flip_x = true;
+    spec.rotate_quarter_turns = 2;
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(p.layers.size(), 1u);
+    EXPECT_TRUE(p.layers[0].style == spec.layers[0].style);
+    EXPECT_EQ(p.flip_x, spec.flip_x);
+    EXPECT_EQ(p.rotate_quarter_turns, spec.rotate_quarter_turns);
 }
 
 TEST(MapCompileExport, ExportCompileRoundTripsHoles) {

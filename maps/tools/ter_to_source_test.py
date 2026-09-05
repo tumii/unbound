@@ -394,8 +394,10 @@ class ParseMisTest(unittest.TestCase):
         self.assertEqual(mission.square_size_m, 8.0)
         self.assertEqual(mission.area_m, (-512.0, -512.0, 1024.0, 1024.0))
         self.assertEqual(sorted(mission.flags), [(1, -800.0, 0.0, 12.5), (2, 800.0, 0.0, 12.5)])
+        # rotation "0 0 1 90" -> yaw -90.0: parse_mis negates the raw mission angle (2026-09-06
+        # yaw-sign finding, see its own docstring).
         self.assertEqual(mission.interiors,
-                         [(-750.0, 0.0, 12.5, 90.0, "~/data/interiors/bunker.dif")])
+                         [(-750.0, 0.0, 12.5, -90.0, "~/data/interiors/bunker.dif")])
 
     def test_missing_mission_area_raises(self):
         text = self._mission_text().replace(
@@ -494,15 +496,20 @@ class ClassifyInteriorTest(unittest.TestCase):
         self.assertEqual(m.classify_interior("svpad.dif"), "pad")
         self.assertIsNone(m.classify_interior("srock8.dif"))
         self.assertIsNone(m.classify_interior("sspir4.dif"))
-        self.assertIsNone(m.classify_interior("dbrdg3a.dif"))
-        self.assertIsNone(m.classify_interior("dmisc_nefrdbridge1.dif"))
+        self.assertEqual(m.classify_interior("dbrdg3a.dif"), "bridge")
+        self.assertEqual(m.classify_interior("dmisc_nefrdbridge1.dif"), "bridge")
         self.assertIsNone(m.classify_interior("ROCKTOWER.DIF"))
+        self.assertIsNone(m.classify_interior("rockbridge.dif"))
+        self.assertEqual(m.classify_interior("sbrdg2.dif"), "bridge")
+        self.assertEqual(m.classify_interior("stowr4.dif"), "tower")
 
     def test_interior_half_mm(self):
         self.assertEqual(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
         self.assertIsNot(m.interior_half_mm("tower"), m.TOWER_HALF_MM)
         self.assertEqual(m.interior_half_mm("pad"), m.PAD_HALF_MM)
         self.assertEqual(m.interior_half_mm("building"), m.INTERIOR_HALF_MM)
+        self.assertEqual(m.interior_half_mm("bridge"), m.BRIDGE_HALF_MM)
+        self.assertIsNot(m.interior_half_mm("bridge"), m.BRIDGE_HALF_MM)
         with self.assertRaises(KeyError):
             m.interior_half_mm("rock")
 
@@ -604,25 +611,34 @@ class CropGridTest(unittest.TestCase):
         self.assertEqual(fine_origin, base_origin)
 
 
-class SpawnStripsTest(unittest.TestCase):
+class SpawnBoxesTest(unittest.TestCase):
 
     def test_east_west_axis(self):
-        strips = m.spawn_strips((-1024.0, -1024.0, 2048.0, 2048.0),
-                                [(1, -800.0, 0.0, 0.0), (2, 800.0, 0.0, 0.0)])
-        xs1 = sorted({p[0] for p in strips[1]})
-        xs2 = sorted({p[0] for p in strips[2]})
-        self.assertEqual(xs1, [-1024.0, -1024.0 + 204.8])
-        self.assertEqual(xs2, [1024.0 - 204.8, 1024.0])
-        ys1 = sorted({p[1] for p in strips[1]})
-        self.assertEqual(ys1, [-1024.0, 1024.0])
+        boxes = m.spawn_boxes((-1024.0, -1024.0, 2048.0, 2048.0),
+                              [(1, -800.0, 0.0, 0.0), (2, 800.0, 0.0, 0.0)],
+                              m.SPAWN_BOX_MIN_BEHIND_M)
+        length = 1600.0
+        across = m.SPAWN_BOX_ACROSS_FRACTION * length
+        xs1 = sorted({p[0] for p in boxes[1]})
+        xs2 = sorted({p[0] for p in boxes[2]})
+        self.assertEqual(xs1, [-1024.0, -800.0 - m.SPAWN_BOX_MIN_BEHIND_M])
+        self.assertEqual(xs2, [800.0 + m.SPAWN_BOX_MIN_BEHIND_M, 1024.0])
+        ys1 = sorted({p[1] for p in boxes[1]})
+        self.assertEqual(ys1, [-across, across])
 
     def test_south_north_axis(self):
-        strips = m.spawn_strips((-1024.0, -1024.0, 2048.0, 2048.0),
-                                [(1, 0.0, -800.0, 0.0), (2, 0.0, 800.0, 0.0)])
-        ys1 = sorted({p[1] for p in strips[1]})
-        ys2 = sorted({p[1] for p in strips[2]})
-        self.assertEqual(ys1, [-1024.0, -1024.0 + 204.8])
-        self.assertEqual(ys2, [1024.0 - 204.8, 1024.0])
+        boxes = m.spawn_boxes((-1024.0, -1024.0, 2048.0, 2048.0),
+                              [(1, 0.0, -800.0, 0.0), (2, 0.0, 800.0, 0.0)],
+                              m.SPAWN_BOX_MIN_BEHIND_M)
+        ys1 = sorted({p[1] for p in boxes[1]})
+        ys2 = sorted({p[1] for p in boxes[2]})
+        self.assertEqual(ys1, [-1024.0, -800.0 - m.SPAWN_BOX_MIN_BEHIND_M])
+        self.assertEqual(ys2, [800.0 + m.SPAWN_BOX_MIN_BEHIND_M, 1024.0])
+
+    def test_rear_fraction_not_exceeding_min_behind_raises(self):
+        with self.assertRaises(ValueError):
+            m.spawn_boxes((-1024.0, -1024.0, 2048.0, 2048.0),
+                          [(1, -10.0, 0.0, 0.0), (2, 10.0, 0.0, 0.0)], m.SPAWN_BOX_MIN_BEHIND_M)
 
 
 class BuildManifestTest(unittest.TestCase):
@@ -727,10 +743,10 @@ class MainCliTest(unittest.TestCase):
             '        area = "-512 -512 1024 1024";\n'
             '    };\n'
             '    new SimGroup(Team1) {\n'
-            '        new Item() { dataBlock = "Flag"; position = "-800 0 3.125"; };\n'
+            '        new Item() { dataBlock = "Flag"; position = "-400 0 3.125"; };\n'
             '    };\n'
             '    new SimGroup(Team2) {\n'
-            '        new Item() { dataBlock = "Flag"; position = "800 0 3.125"; };\n'
+            '        new Item() { dataBlock = "Flag"; position = "400 0 3.125"; };\n'
             '    };\n'
             '};\n')
         buf = bytearray(1 + 256 * 256 * 2)  # every sample = 100 -> 3.125 m
