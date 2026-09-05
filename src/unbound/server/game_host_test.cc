@@ -549,6 +549,273 @@ TEST(GameHostTest, AnnouncesTheMapNameToJoiners) {
     EXPECT_EQ(*announced, "maps/testbed.fpsmap");
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-spawn-funnel: k_spawn_request IS the reservation announcement (no
+// separate marker message any more) -- reserve_only re-picks without ever
+// touching the body, and only a SAME-SIDE reservation within the configured
+// distance relocates a later pick.
+// ---------------------------------------------------------------------------
+
+// A joiner's second spawn request, reserve_only, updates its reservation/
+// marker but must never spawn/move/despawn anyone.
+TEST(GameHostTest, ReserveOnlySpawnRequestUpdatesTheMarkerButNotTheBody) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setSpawnReservationDistance(0.0);  // isolate reserve_only from the relocation search
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+    ASSERT_EQ(host.state().agents.size(), 2u);
+    PlayerState const body_before = host.state().agents.back();
+
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 9000, -9000, 0, 1000,
+                                            /*reserve_only=*/true}));
+    for (int t = 0; t < 20; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+
+    EXPECT_EQ(host.state().agents.size(), 2u) << "reserve_only must never spawn/despawn anyone";
+    PlayerState const* still_there = nullptr;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id == my_id) still_there = &a;
+    }
+    ASSERT_NE(still_there, nullptr);
+    EXPECT_EQ(toMillimeters(still_there->position.x), toMillimeters(body_before.position.x))
+        << "reserve_only must never move the body";
+
+    bool marker_updated = false;
+    for (SpawnMarkerEntryData const& m : host.spawnMarkers()) {
+        if (m.agent_id != my_id) continue;
+        EXPECT_EQ(m.marker.x_mm, 9000);
+        EXPECT_EQ(m.marker.y_mm, -9000);
+        marker_updated = true;
+    }
+    EXPECT_TRUE(marker_updated) << "the reservation must still update";
+}
+
+// A same-team reservation at the same point as an earlier one is relocated at
+// least the configured distance away; a different-team one at that exact same
+// point is left completely unchanged (only same-side reservations block).
+TEST(GameHostTest, SameTeamSpawnRequestWithinDistanceRelocatesButOtherTeamDoesNot) {
+    GameMap const map = makeFlatMap();  // no zones: only the reservation constrains this
+    WorldState initial;                 // no ego -- every reservation here is a joiner's own
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    Channel& third_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2, no exclusive ladder slots
+    constexpr double k_min_mm = 4000.0;            // arbitrary, distinct from any default
+    host.setSpawnReservationDistance(k_min_mm / 1000.0);
+
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    ReliableStream stream_c;
+    std::uint64_t const id_a =
+        handshakeWithTeamPick(host, link, link.client(), stream_a, /*team_id=*/1);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    std::uint64_t const id_b =
+        handshakeWithTeamPick(host, link, second_link, stream_b, /*team_id=*/1);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+    std::uint64_t const id_c =
+        handshakeWithTeamPick(host, link, third_link, stream_c, /*team_id=*/2);
+    ASSERT_NE(id_c, k_unspawned_agent_id);
+
+    auto const marker_for = [&](std::uint64_t id) -> std::optional<SpawnMarkerData> {
+        for (SpawnMarkerEntryData const& m : host.spawnMarkers()) {
+            if (m.agent_id == id) return m.marker;
+        }
+        return std::nullopt;
+    };
+    // Every joiner here requests the plain (0, 0) handshakeWithTeamPick sends.
+    std::optional<SpawnMarkerData> const marker_a = marker_for(id_a);
+    ASSERT_TRUE(marker_a.has_value());
+    std::optional<SpawnMarkerData> const marker_b = marker_for(id_b);
+    ASSERT_TRUE(marker_b.has_value());
+    double const dx_ab = static_cast<double>(marker_b->x_mm - marker_a->x_mm);
+    double const dy_ab = static_cast<double>(marker_b->y_mm - marker_a->y_mm);
+    EXPECT_GE(dx_ab * dx_ab + dy_ab * dy_ab, k_min_mm * k_min_mm)
+        << "a same-team reservation at the same point as an earlier one must relocate";
+
+    std::optional<SpawnMarkerData> const marker_c = marker_for(id_c);
+    ASSERT_TRUE(marker_c.has_value());
+    EXPECT_EQ(marker_c->x_mm, marker_a->x_mm)
+        << "a different-team reservation at the same point must never relocate";
+    EXPECT_EQ(marker_c->y_mm, marker_a->y_mm);
+}
+
+// spawnPromoted rebuilds a promoted entrant's body through the SAME spawn factory an ordinary
+// spawn uses (RegistersEveryJoinerOnTheDuelLadder's own scenario: a duel host with an existing
+// ego fills its second slot by promoting the first joiner, replaying that joiner's own
+// last-requested spawn) -- so a factory that stamps a hold stamps a promoted body's hold too.
+TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    constexpr NanosecondI64 k_hold = 250'000'000 * ns;
+    GameHost host(
+        map, initial, &link.server(),
+        [k_hold](Loadout const& loadout, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
+            p.spawn_hold_remaining_ns = k_hold;
+            return p;
+        },
+        256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_duel));  // round-based, two duelist slots
+
+    std::uint64_t const joiner_id = handshake(host, link);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+
+    PlayerState const* promoted = nullptr;
+    for (PlayerState const& a : host.state().agents) {
+        if (a.agent_id == joiner_id) promoted = &a;
+    }
+    ASSERT_NE(promoted, nullptr) << "the promoted duelist must get a body from its own host";
+    EXPECT_GT(toNanos(promoted->spawn_hold_remaining_ns), 0)
+        << "spawnPromoted must rebuild the body through the same spawn factory, hold included";
+}
+
+// PLAN-spawn-funnel's designated smoke test: a joiner picks a team, a loadout, and sends a
+// SpawnRequest with a facing direction; the resulting body carries the announced hold (stamped
+// here directly by the test's own spawn factory, mirroring what spawnHoldFromDelay/makeSpawnState
+// do in the real app) and is immune to the host's own gunfire until the hold reaches zero, at
+// which point the exact same fire connects. The mortar's own splash-vs-hold interaction is pinned
+// precisely at the physics layer (physics_world_test.cc's held-body explosion case); a fast
+// direct-hit round exercises the identical applyDamage gate end to end here, since the mortar's
+// own ~2s proximity/impact fuse (physics/projectile.hpp) cannot land within this scenario's
+// 50-tick (0.5s) hold window.
+TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(3000.0, 5000.0, k_ego_agent_id)};  // host ego, chaingun-armed
+    LoopbackLink link;
+    constexpr NanosecondI64 k_hold = 500'000'000 * ns;  // spawnHoldFromDelay(0.5s)
+    GameHost host(
+        map, initial, &link.server(),
+        [k_hold](Loadout const& loadout, double x, double /*y*/) {
+            PlayerState p = makeAgent(x, 5000.0, 0);  // same height as the host ego -- a level shot
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
+            p.spawn_hold_remaining_ns = k_hold;
+            return p;
+        },
+        256, 5);
+    host.setRespawnDelay(0.5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2, so "join team 1" is legal
+
+    ReliableStream reliable;
+    Channel& client = link.client();
+    client.send(encodeHello());
+    reliable.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    std::int64_t reliable_ticks = 0;
+    for (std::vector<std::byte>& dg : reliable.drainOutgoing(++reliable_ticks))
+        client.send(std::move(dg));
+
+    SpawnRequestData directed_request{defaultLoadout(SuitType::k_light), 800, 0};
+    directed_request.dir_x_milli = 0;
+    directed_request.dir_y_milli = 1000;  // "with a direction"
+
+    std::uint64_t my_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (std::vector<std::byte>& dg : reliable.drainOutgoing(++reliable_ticks))
+            client.send(std::move(dg));
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(directed_request));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    auto const find_agent = [&](std::uint64_t id) -> PlayerState const* {
+        for (PlayerState const& a : host.state().agents) {
+            if (a.agent_id == id) return &a;
+        }
+        return nullptr;
+    };
+    PlayerState const* const spawned = find_agent(my_id);
+    ASSERT_NE(spawned, nullptr) << "no body within the next tick of the spawn request";
+    EXPECT_GT(toNanos(spawned->spawn_hold_remaining_ns), 0);
+    EXPECT_EQ(toMillimeters(spawned->position.x), 800)
+        << "the body must land at the requested column";
+    std::int32_t const armor_at_spawn = spawned->armor;
+    std::int32_t const shield_at_spawn = spawned->shield;
+    Vec3Point<ExactLength> const position_at_spawn = spawned->position;
+
+    PlayerInputState fire;
+    fire.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // the ego's chaingun
+    fire.fire_held = true;
+    fire.aim_target = spawned->position;
+
+    // Fire continuously while the target is still held: nothing changes.
+    for (int t = 0; t < 20; ++t) {
+        host.setLocalInput(fire);
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    PlayerState const* const still_held = find_agent(my_id);
+    ASSERT_NE(still_held, nullptr);
+    ASSERT_GT(toNanos(still_held->spawn_hold_remaining_ns), 0)
+        << "test setup: the hold must still be running for this half of the check to mean anything";
+    EXPECT_EQ(still_held->armor, armor_at_spawn);
+    EXPECT_EQ(still_held->shield, shield_at_spawn);
+    EXPECT_EQ(toMillimeters(still_held->position.x), toMillimeters(position_at_spawn.x));
+
+    // Keep ticking (and firing) until the hold has run out.
+    for (int t = 0; t < 100 && find_agent(my_id) != nullptr &&
+                    toNanos(find_agent(my_id)->spawn_hold_remaining_ns) > 0;
+         ++t) {
+        host.setLocalInput(fire);
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    PlayerState const* const released = find_agent(my_id);
+    ASSERT_NE(released, nullptr);
+    ASSERT_EQ(toNanos(released->spawn_hold_remaining_ns), 0)
+        << "test setup: the hold never reached zero";
+
+    // The exact same gunfire now connects.
+    for (int t = 0; t < 30; ++t) {
+        host.setLocalInput(fire);
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    PlayerState const* const damaged = find_agent(my_id);
+    ASSERT_NE(damaged, nullptr);
+    EXPECT_LT(damaged->armor + damaged->shield, armor_at_spawn + shield_at_spawn)
+        << "the same gunfire must connect once the hold has ended";
+
+    bool marker_seen = false;
+    for (SpawnMarkerEntryData const& m : host.spawnMarkers()) {
+        if (m.agent_id != my_id) continue;
+        EXPECT_EQ(m.team_id, 1);
+        marker_seen = true;
+    }
+    EXPECT_TRUE(marker_seen) << "the joiner's marker never reached the host's broadcast set";
+}
+
 // The joiner's own hits confirm across the wire: a pure client has no per-hit
 // damage events, so the host sends it a k_hit_confirm whenever ITS shot damages
 // another agent. A round owned by the (future) joiner id overlaps the host ego;
