@@ -64,6 +64,12 @@ constexpr double k_widget_px_per_m_per_s2 =
 // long enough to read as a "slope compass" among the accel arrows.
 constexpr float k_widget_normal_length_px = k_widget_size_px * 0.4f;
 
+// Two force labels closer together than this (Euclidean, screen px) overprint into an unreadable
+// smear -- net force with nothing else pushing sits exactly on top of gravity's own arrow, for
+// instance. A little taller than one line of the widget's own text (see hud_overlays_3d.cpp's
+// placeForceLabel).
+constexpr float k_force_label_min_separation_px = 14.0f;
+
 // Spawn-selection marker (map-select overlay): a filled disc in the player's
 // PRIMARY color, ringed by their SECONDARY color, name above. Screen-space
 // pixel floors keep the ring readable at any map zoom / marker distance (see

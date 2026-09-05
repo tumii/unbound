@@ -283,11 +283,15 @@ class Renderer3d final : public Renderer {
         // crosshair. world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying
         // spectator has no body yet still watches the world. `hud` is `const&`, so a local copy
         // carries them in -- see view_state.hpp's HudState for what each one means.
+        // All three are additionally ANDed with `!hud.modal_open`: with a modal window up
+        // (settings/loadout/connecting), the gameplay HUD hides under it rather than draw through
+        // it (see HudState::modal_open's own doc).
         HudState hud_for_layout = hud;
-        hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = playing && s.ego_has_body && s.view_mode != ViewMode::k_side &&
-                                 !s.fly_active && !spawn_preview;
-        hud_for_layout.world_hud = playing;
+        hud_for_layout.gameplay_hud =
+            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
+                                 s.view_mode != ViewMode::k_side && !s.fly_active && !spawn_preview;
+        hud_for_layout.world_hud = !hud.modal_open && playing;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
         // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
         // a body, not following another agent -- a followed remote has no view yaw on the wire, so
@@ -311,10 +315,15 @@ class Renderer3d final : public Renderer {
         }
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
-        if (playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
+        // drawDebugVectors3d (the force widget + ground-normal line) and the nameplate loop below
+        // both draw to the ImGui foreground draw list, which paints over every ordinary window --
+        // an opaque modal (settings/loadout/connecting) drawn earlier this frame would otherwise
+        // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
+        // conditions (HudState::modal_open's own doc).
+        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay && !spawn_preview) {
             render::drawDebugVectors3d(cam, m_width, m_height, snapshot, hud.layout);
         }
-        if (playing) {
+        if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
                 render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
