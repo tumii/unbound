@@ -23,6 +23,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
@@ -266,18 +267,16 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    // The stat's own name, right-aligned directly above the bar's rect -- the same "row name above
-    // its bar" shape drawWeaponsElement draws for a weapon row (13px font, matching its own
-    // addTextAt call), so a status bar reads as a weapon row rather than a bare, unlabeled strip.
+    // The stat's own name, LEFT-aligned directly above the bar's rect (weapon-row names stay
+    // right-aligned, drawWeaponsElement's own draw_row) -- the same caption font/gap a weapon
+    // row's own name uses (render/hud_row_geometry.hpp), so a status bar reads as a weapon row
+    // rather than a bare, unlabeled strip.
     if (e.label) {
         std::string const name = render::hudBarStatName(e.stat);
-        constexpr float k_bar_name_font_px = 13.0f;
-        constexpr float k_bar_name_gap_px = 2.0f;
-        ImVec2 const name_size = calcTextSizeAt(name.c_str(), k_bar_name_font_px);
-        ImVec2 const name_pos(rect.x + rect.w - name_size.x,
-                              rect.y - name_size.y - k_bar_name_gap_px);
+        ImVec2 const name_size = calcTextSizeAt(name.c_str(), render::k_hud_row_caption_font_px);
+        ImVec2 const name_pos(rect.x, rect.y - name_size.y - render::k_hud_row_caption_gap_px);
         addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
-                  k_bar_name_font_px);
+                  render::k_hud_row_caption_font_px);
     }
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
@@ -289,15 +288,25 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // "80/100"), since the stat's name draws above per the block at the top of this function; empty
     // for `k_arm` (no discrete number to show), which then draws no inside label at all.
     if (e.label) {
-        std::string const value = render::hudBarValueText(e.stat, snap);
+        std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
-            constexpr float k_bar_value_font_px = 10.0f;
-            constexpr float k_bar_value_inset_px = 3.0f;
-            ImVec2 const value_size = calcTextSizeAt(value.c_str(), k_bar_value_font_px);
-            ImVec2 const value_pos(rect.x + rect.w - value_size.x - k_bar_value_inset_px,
-                                   rect.y + rect.h - value_size.y - k_bar_value_inset_px);
+            ImVec2 const value_size =
+                calcTextSizeAt(value.c_str(), render::k_hud_row_value_font_px);
+            ImVec2 const value_pos(
+                rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
+                rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
             addTextAt(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
-                      k_bar_value_font_px);
+                      render::k_hud_row_value_font_px);
+        }
+    }
+    // The speed bar's unit caption, drawn directly BELOW the bar in the same caption font/gap as
+    // the name above it -- empty for every stat but speed, so this is a no-op for every other bar.
+    if (e.label) {
+        std::string const unit_caption = render::hudBarUnitCaption(e.stat, hud_state.speed_unit);
+        if (!unit_caption.empty()) {
+            ImVec2 const caption_pos(rect.x, rect.y + rect.h + render::k_hud_row_caption_gap_px);
+            addTextAt(draw_list, caption_pos, IM_COL32(255, 255, 255, 255), unit_caption.c_str(),
+                      render::k_hud_row_caption_font_px);
         }
     }
 }
@@ -357,7 +366,6 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // Every occupied slot, plus the fixed arm row.
     std::size_t const row_count = occupied_count + 1;
     float const row_h = rect.h / static_cast<float>(row_count);
-    constexpr float k_bar_h = 12.0f;
     // Reserved strip left of every row's bar/name for that row's key label (a fixed column, not
     // sized per row, so every row's bar/name lines up whether or not that particular row's own key
     // happens to be bound) -- present only when `e.keys` is on; the key label itself is still
@@ -383,13 +391,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         char name_text[48];
         std::snprintf(name_text, sizeof(name_text), "%.*s", static_cast<int>(name.size()),
                       name.data());
-        ImVec2 const name_size = calcTextSizeAt(name_text, 13.0f);
+        ImVec2 const name_size = calcTextSizeAt(name_text, render::k_hud_row_caption_font_px);
         float const bar_x = rect.x + key_column_w;
         float const bar_w = rect.w - key_column_w;
         addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top), text_color, name_text,
-                  13.0f);
-        ImVec2 const bar_origin(bar_x, row_top + name_size.y + 2.0f);
-        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + k_bar_h);
+                  render::k_hud_row_caption_font_px);
+        ImVec2 const bar_origin(bar_x, row_top + name_size.y + render::k_hud_row_caption_gap_px);
+        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
         draw_list->AddRectFilled(
             bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
@@ -416,13 +424,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::string const item_name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) +
                                       " " +
                                       capitalizedToken(grenadePayloadToken(snap.grenade.payload));
-        ImVec2 const name_size = calcTextSizeAt(item_name.c_str(), 13.0f);
+        ImVec2 const name_size =
+            calcTextSizeAt(item_name.c_str(), render::k_hud_row_caption_font_px);
         float const bar_x = rect.x + key_column_w;
         float const bar_w = rect.w - key_column_w;
         addTextAt(draw_list, ImVec2(bar_x + bar_w - name_size.x, row_top),
-                  IM_COL32(165, 165, 165, 255), item_name.c_str(), 13.0f);
-        ImVec2 const bar_origin(bar_x, row_top + name_size.y + 2.0f);
-        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + k_bar_h);
+                  IM_COL32(165, 165, 165, 255), item_name.c_str(),
+                  render::k_hud_row_caption_font_px);
+        ImVec2 const bar_origin(bar_x, row_top + name_size.y + render::k_hud_row_caption_gap_px);
+        ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
 
         std::uint8_t const pip_count = grenadeCountForSuit(snap.suit_type);
