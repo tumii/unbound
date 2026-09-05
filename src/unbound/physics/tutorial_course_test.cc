@@ -101,6 +101,15 @@ TEST(WeaponsForPhaseTest, PistolAndChaingunGrantedSwitchThroughDoneSelectsSidear
     }
 }
 
+// -- armVisibleForPhase: no phase in this course ever grants a throwable ---------------------
+
+TEST(ArmVisibleForPhaseTest, FalseForEveryPhase) {
+    for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(k_phase_count); ++i) {
+        Phase const p = static_cast<Phase>(i);
+        EXPECT_FALSE(armVisibleForPhase(p)) << static_cast<int>(p);
+    }
+}
+
 TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
     Loadout const boss = bossLoadout();
     EXPECT_EQ(boss.suit, SuitType::k_heavy);

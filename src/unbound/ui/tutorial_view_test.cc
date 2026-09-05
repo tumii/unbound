@@ -72,6 +72,17 @@ TEST(SubstituteKeyNamesTest, TextWithNoPlaceholdersIsUnchanged) {
               "Move around with the arrows.");
 }
 
+// -- TutorialView: the default construction already hides melee/arm ---------------------------
+
+// A default-constructed TutorialView is what a caller sees before any director has run (see
+// TutorialDirector::view()'s own doc) -- it must already read as "hide both rows" rather than
+// only becoming safe once a director's first rebuildView() runs.
+TEST(TutorialViewTest, DefaultConstructionHidesBothMeleeAndArm) {
+    TutorialView const view;
+    EXPECT_TRUE(view.hide_melee);
+    EXPECT_TRUE(view.hide_arm);
+}
+
 // -- capKeyName: the same table substituteKeyNames uses ---------------------------------------
 
 TEST(CapKeyNameTest, EveryCapResolvesToItsOwnFieldInNames) {
