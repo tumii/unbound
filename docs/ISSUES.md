@@ -787,6 +787,17 @@ follow-ups below remain.
 - **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
 - **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
 - **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
+- **Status bars still taller than weapon bars, name not above** (developer
+  2026-09-05 after `9df01d9`; key caps confirmed fine). Wanted: weapon-bar
+  height, the stat NAME above the bar like a weapon row, the numbers inside
+  bottom-right in front of the fill. Check whether the developer's personal
+  `.hud.cfg` still carries the old bar lines (the in-game hint) — the fix is
+  only in `defaultHudLines()`; coder live.
+- **Spawn weapon still melee, not the heaviest** (developer 2026-09-05 after
+  `cfd4908`: "is melee instead of heaviest (tie-breaker last slot)").
+  `defaultSpawnSlot` exists but the actual spawn path the developer hits
+  (funnel spawn / `resetAgent` / respawn) evidently does not use it, or the
+  HUD's highlighted row is wrong; coder live.
 - **UI rendering defects the viewer caught** (art-critic 2026-09-05, all
   pre-existing; full list in `docs/audits/2026-09-05-ui-art.md`): (1) the HUD
   status panel is drawn over an open settings window — hide/dim the HUD under

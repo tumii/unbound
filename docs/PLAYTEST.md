@@ -1009,10 +1009,10 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
     --connect 127.0.0.1` with nothing listening shows the centred
     "Connecting to …" box.
 
-223a. **Minimap north-up** (merged 2026-09-05 `9df01d9`, supersedes 223). The minimap
+223a. **Minimap north-up** — CONFIRMED 2026-09-05 ("minimap fix confirmed"). (merged 2026-09-05 `9df01d9`, supersedes 223). The minimap
     is north-up (world +y at the top); turning left sweeps your tick
     counter-clockwise; the terrain and bots sit where they are in the world.
-240. **Key caps and thin bars** (`9df01d9`). Each weapon row shows its key in a
+240. **Key caps and thin bars** — caps CONFIRMED 2026-09-05; bars still wrong (ISSUES "Status bars still taller"), re-check after. (`9df01d9`). Each weapon row shows its key in a
     rounded cap centred on the row; shield/health/energy are weapon-bar-thin
     at a tight pitch with the numbers inside, bottom-right, never hidden by
     the fill. Wrong: caps in the name row; numbers above the bar.
