@@ -13,7 +13,7 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/net",
         "//src/unbound/net:messages",
-        "//src/unbound/physics:overview",
+        "//src/unbound/overview",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/world:overview_terrain",

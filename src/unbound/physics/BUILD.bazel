@@ -77,22 +77,6 @@ cc_library(
     ],
 )
 
-# The renderer-free, wire-friendly top-down read of a world -- what a HUD
-# minimap, a future spawn map or a browser watch view draws. A read of
-# WorldState, not an algorithm that advances it, so it sits beside :types
-# rather than :sim (net/serve/render can all reach it without :sim).
-cc_library(
-    name = "overview",
-    srcs = ["overview.cpp"],
-    hdrs = ["overview.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":types",
-        "//src/unbound/core",
-        "//src/unbound/world",
-    ],
-)
-
 # The 2D tutorial course's one table of coordinates (PLAN-tutorial-map): terrain profile knots,
 # structure/deployable placements, per-phase spawn/loadout data. Depends on :types only (needs
 # WeaponType/Loadout/DeployableState) so world's baked-map test can depend on it without world
@@ -105,19 +89,6 @@ cc_library(
     deps = [
         ":types",
         "//src/unbound/core",
-    ],
-)
-
-cc_test(
-    name = "overview_test",
-    srcs = ["overview_test.cc"],
-    deps = [
-        ":overview",
-        ":types",
-        "//src/unbound/core",
-        "//src/unbound/testing:net_test_util",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 

@@ -7,7 +7,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/overview.hpp"
+#include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -582,7 +582,7 @@ OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns, Projecti
     return b;
 }
 
-// Header only, per physics/overview.hpp's wire layout: type | tick_ns | map_width_mm |
+// Header only, per overview/overview.hpp's wire layout: type | tick_ns | map_width_mm |
 // map_depth_mm | agent_count -- the caller appends whatever (if anything) it wants to claim.
 std::vector<std::byte> overviewHeader(std::uint8_t agent_count) {
     std::vector<std::byte> out;
