@@ -798,6 +798,13 @@ follow-ups below remain.
   `defaultSpawnSlot` exists but the actual spawn path the developer hits
   (funnel spawn / `resetAgent` / respawn) evidently does not use it, or the
   HUD's highlighted row is wrong; coder live.
+- **Client prediction defaults `desired_slot = 0` for non-ego agents**
+  (reviewer 2026-09-05, echo of the spawn bug): `GameClient::buildInput`
+  (client) and `app/session.cpp` `heldInputForEgo` build `PlayerInputState{}`
+  for every other agent, so reconciliation and the sound look-ahead predict
+  remotes switching to melee each tick (snapshots correct it). Seed
+  `desired_slot` from each agent's `current_slot` like `GameServer::tick()`
+  now does.
 - **UI rendering defects the viewer caught** (art-critic 2026-09-05, all
   pre-existing; full list in `docs/audits/2026-09-05-ui-art.md`): (1) the HUD
   status panel is drawn over an open settings window — hide/dim the HUD under
