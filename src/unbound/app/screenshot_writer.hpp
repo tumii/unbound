@@ -6,18 +6,24 @@
 
 namespace unbound::app {
 
-/// \brief Saves RGBA pixel data as a timestamped BMP inside `dir` (created if absent).
-/// \detail The filename is `screenshot_<local-clock timestamp>.bmp`, second resolution, so
-///   two calls within the same second overwrite each other. Returns the written path, or
-///   empty on failure (a null pixel-backed surface, or the underlying `SDL_SaveBMP` failing).
+/// \brief Saves RGBA pixel data as a timestamped PNG inside `dir` (created if absent).
+/// \detail The filename is `screenshot_<local-clock timestamp>.png`, second resolution, so two
+///   calls within the same second overwrite each other. Returns the written path (`dir` + "/" +
+///   name, `dir` used verbatim, any length), or empty when `pixels` is rejected (see
+///   `saveScreenshotTo`'s size rules) or the encoder fails to open/write the file. Prints
+///   `[screenshot] <path>` on success. Never throws.
 std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& dir);
 
-/// \brief Saves `pixels` as a BMP at the exact path `path` (its parent directory created if
-///   absent), overwriting any file already there -- unlike `saveScreenshot`, the caller names the
-///   file, so two calls with the same `path` are reproducible byte-for-byte (no wall-clock name).
-/// \detail Used by tools/scene_viewer, which needs deterministic `<out>/<tick_ms>.bmp` names
-///   instead of a timestamp. Returns false on a bad path, zero-sized pixels, or the underlying
-///   `SDL_SaveBMP` failing; never throws.
+/// \brief Saves `pixels` as a PNG at the exact path `path` (its parent directory created if
+///   absent), overwriting any file already there -- the caller names the file, so two calls with
+///   the same pixels are byte-for-byte identical (no wall-clock name, deterministic encoder).
+/// \detail Encodes through the vendored stb_image_write (`stbi_write_png`, 4 channels, stride
+///   `width * 4`, stb's default compression). Returns false, writing nothing, when
+///   `pixels.width <= 0 || pixels.height <= 0`, when `pixels.data.size() < width * height * 4`
+///   (a short buffer is never read past its end), when the parent directory cannot be created
+///   (e.g. a path component that is an existing plain file), or when the file cannot be opened
+///   or written. Extra trailing bytes in `data` are ignored. Never throws. The written file
+///   starts with the 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`.
 [[nodiscard]] bool saveScreenshotTo(ScreenshotPixels const& pixels, std::string const& path);
 
 }  // namespace unbound::app

@@ -498,7 +498,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:api",
-        "//third_party/sdl3",
+        "//third_party/stb:stb_image_write",
     ],
 )
 
