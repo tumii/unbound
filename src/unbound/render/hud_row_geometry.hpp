@@ -33,4 +33,10 @@ inline constexpr float k_hud_row_value_inset_px = 3.0f;
 ///   + gap + bar reserved per row), in px -- a default weapon row's own pitch.
 inline constexpr float k_hud_row_pitch_px = 32.0f;
 
+/// \brief Margin a backdrop `panel` keeps beyond the row stack it sits behind, on every side, in
+///   px -- the default `weapons_box`/`status_box` panels are each `k_hud_row_pitch_px`-stacked
+///   content plus this margin on every edge (defaultHudLines' own sizes: 216x176 = 200x160 + 2*8,
+///   186x112 = 170x96 + 2*8).
+inline constexpr float k_hud_row_backdrop_margin_px = 8.0f;
+
 }  // namespace unbound::render

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -366,6 +367,24 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
     addTextAt(draw_list, text_pos, text_color, key_text, k_cap_font_px);
 }
 
+// Every weapons row the current snapshot occupies (weapon slots not `k_none`, minus the melee
+// slot while `hide_melee_slot` hides it), plus the fixed arm row -- the single source of truth
+// drawWeaponsElement's own row stack and growWeaponsBackdropRect's panel-height math both read,
+// so they always agree on how many rows are on screen. `has_player_state == false` reads as 1 (no
+// weapon rows, just the never-drawn arm row) rather than crashing on a stale snapshot.
+std::size_t weaponsRowCount(HudState const& hud_state) {
+    if (!hud_state.has_player_state) return 1;
+    PlayerState const& snap = hud_state.snapshot;
+    std::size_t occupied_count = 0;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (hud_state.hide_melee_slot && i == static_cast<std::size_t>(InventorySlot::k_melee)) {
+            continue;
+        }
+        if (snap.weapons[i] != WeaponType::k_none) ++occupied_count;
+    }
+    return occupied_count + 1;
+}
+
 void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                         render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
@@ -382,8 +401,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
-    // Every occupied slot, plus the fixed arm row.
-    std::size_t const row_count = occupied_count + 1;
+    // Every occupied slot, plus the fixed arm row -- weaponsRowCount(hud_state) recomputes the
+    // identical count; asserting the two never drift is cheap insurance since the two loops must
+    // stay in lockstep by hand.
+    std::size_t const row_count = weaponsRowCount(hud_state);
+    assert(row_count == occupied_count + 1);
     // Fixed pitch (render/hud_row_geometry.hpp), never squeezed to fit `rect.h`: a heavy suit's
     // extra slots grow the stack upward past the box's configured top instead of shrinking every
     // row's height (which used to cram the caption into the previous row's outline once row_count
@@ -519,6 +541,23 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         draw_row(occupied_count, armItemName(snap.arm_item), false, render::armFillFraction(snap),
                  imColorForWeapon(WeaponType::k_arm_throw), hud_state.weapon_keys.arm);
     }
+}
+
+/// \brief Grows a `panel` element's resolved `rect` upward, keeping its BOTTOM edge fixed, to at
+///   least the height `weaponsRowCount(hud_state)` rows need at `k_hud_row_pitch_px` each plus
+///   `k_hud_row_backdrop_margin_px` top and bottom (drawWeaponsElement's own bottom-anchored row
+///   math) -- so a `weapons_box`-style backdrop panel still covers every row once a loadout has
+///   more slots than the panel was authored for. `rect` unchanged when it is already tall enough,
+///   or when `hud_state` has no player state (drawWeaponsElement itself then draws nothing).
+render::HudRect growWeaponsBackdropRect(HudState const& hud_state, render::HudRect rect) {
+    if (!hud_state.has_player_state) return rect;
+    float const needed_h =
+        static_cast<float>(weaponsRowCount(hud_state)) * render::k_hud_row_pitch_px +
+        2.0f * render::k_hud_row_backdrop_margin_px;
+    if (needed_h <= rect.h) return rect;
+    rect.y -= needed_h - rect.h;
+    rect.h = needed_h;
+    return rect;
 }
 
 void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
@@ -839,6 +878,22 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     draw_list->AddCircle(center, radius_px, colorU32FromSDL(colorForProjectileKind(kind), alpha));
 }
 
+// True when `layout` carries an enabled `weapons` element sharing `panel`'s own (non-empty)
+// `group` -- the data-driven link a `panel` uses to know it is that weapons element's own
+// backdrop, so growWeaponsBackdropRect only grows a panel actually meant to cover a row stack
+// (the `status` group's panel, or any group-less panel, is left at its authored size).
+bool panelBackdropsAWeaponsElement(render::HudLayout const& layout,
+                                   render::HudElement const& panel) {
+    if (panel.group.empty()) return false;
+    for (render::HudElement const& other : layout.elements) {
+        if (other.enabled && other.type == render::HudElementType::k_weapons &&
+            other.group == panel.group) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
     if (hud_state.layout == nullptr) return;
     float const viewport_w = static_cast<float>(window_width);
@@ -852,7 +907,11 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
             resolveHudRect(element, viewport_w, viewport_h, content.x, content.y);
         switch (element.type) {
             case render::HudElementType::k_panel:
-                drawPanelElement(rect, element);
+                if (panelBackdropsAWeaponsElement(*hud_state.layout, element)) {
+                    drawPanelElement(growWeaponsBackdropRect(hud_state, rect), element);
+                } else {
+                    drawPanelElement(rect, element);
+                }
                 break;
             case render::HudElementType::k_bar:
                 drawBarElement(hud_state, rect, element);
