@@ -934,5 +934,21 @@ TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
     EXPECT_GT(checked, 0);
 }
 
+// --- Smoke: a baked classic map's chunks index only real layers -------------
+
+// PLAN-improve-maps-again's smoke test: the entry point TerrainRenderer itself uses
+// (buildTerrainChunks on a loaded GameMap) never yields a chunk whose layer index falls outside
+// map.layers -- TerrainRenderer indexes its per-layer style table (m_layer_styles) by exactly this
+// field, so an out-of-range value there would read past it.
+TEST(TerrainMeshTest, BakedClassicMapChunksIndexOnlyRealLayers) {
+    GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
+    ASSERT_FALSE(map.layers.empty());
+    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map);
+    EXPECT_FALSE(chunks.empty());
+    for (TerrainChunk const& chunk : chunks) {
+        EXPECT_LT(chunk.layer, map.layers.size());
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
