@@ -787,6 +787,18 @@ follow-ups below remain.
 - **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
 - **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
 - **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
+- **UI rendering defects the viewer caught** (art-critic 2026-09-05, all
+  pre-existing; full list in `docs/audits/2026-09-05-ui-art.md`): (1) the HUD
+  status panel is drawn over an open settings window — hide/dim the HUD under
+  a modal (`app/shell_panels`, `buildHudState`); (2) the loadout screen's
+  right-hand combos are cut mid-word and the window runs off a 720 px screen;
+  (3) the ego's own nameplate/health bar is drawn through the menus; (4) a
+  world edge line is drawn through the opaque loadout panel; (5) the
+  speed/force cluster: the speed label clips at the right edge over its own
+  bar, the 28×200 speed bar overlaps the debug-vectors panel, "net"/"gravity"
+  overprint at low force. Items 6–21 (no backdrop under the weapons list,
+  ambiguous weapon colours, invisible crosshair, no objective layer, map
+  preview blown out, red/blue teams, …) are material for a HUD/UI plan.
 - **Minimap heading is mirrored** (developer 2026-09-05: "if I turn left, the
   view turns right (and the other way around)"). After `cc7d326` the tick
   follows the view yaw but with the wrong sign — `drawMinimapAgent`'s
