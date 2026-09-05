@@ -2559,6 +2559,7 @@ int main(int argc, char** argv) {
         hud_state.keys = hudKeyLevelsFromActionLevels(levels);
         hud_state.weapon_keys = weapon_key_labels;
         hud_state.key_labels = key_labels;
+        hud_state.hide_melee_slot = tutorial_active && tutorial_view.hide_melee;
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the

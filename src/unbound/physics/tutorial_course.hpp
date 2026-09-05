@@ -155,6 +155,15 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
     }
 }
 
+/// \brief Whether `phase` should let melee show in the weapons widget.
+/// \detail False for every 2D phase (k_move..k_boss): melee is never taught as a course mechanic
+///   there (developer correction 2026-09-05) even though `weaponsForPhase` always carries it in
+///   slot 0 (validateLoadout never allows an empty melee slot). True from k_view_3d on, where the
+///   course hands off to 3D. Pure.
+[[nodiscard]] constexpr bool meleeVisibleForPhase(Phase phase) {
+    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_view_3d);
+}
+
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"). Satisfies
 ///   validateLoadout.
