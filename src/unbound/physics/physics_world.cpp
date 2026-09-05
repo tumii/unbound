@@ -1234,19 +1234,36 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     // `double` before narrowing to int32_t: the rate genuinely reaches
     // astronomically large values a few seconds into the curve, which
     // would be UB to truncate directly.
-    // No recorded damage yet means "infinitely long ago", i.e. the gate
-    // is open; otherwise gate on the elapsed time since the last hit.
     double new_shield_hp = static_cast<double>(prev.shield);
-    NanosecondI64 const time_since_damage =
-        prev.last_damage ? prev.timestamp - *prev.last_damage : k_shield_regen_delay;
-    if (time_since_damage >= k_shield_regen_delay) {
-        // value_cast to a double rep before asking for seconds: a direct
-        // ns->s read on the int64 rep would be a lossy (truncating) unit
-        // conversion mp-units rejects at compile time.
-        double const seconds_since_gate_opened =
-            mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
-                .numerical_value_in(s);
-        new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
+    {
+        // No recorded damage yet means the gate has been open since tick 0, so the ramp grows
+        // with `prev.timestamp` itself -- same reasoning as stepDeployableShield's own
+        // never-damaged branch (deployable_step.cpp). Pinning this at a constant (i.e. treating
+        // "never damaged" as "damaged exactly k_shield_regen_delay ago, forever") would freeze
+        // seconds_since_gate_opened at 0 on every call: shieldRegenRateHpPerSecond(0) is a small
+        // but nonzero rate whose one-tick delta truncates to 0 under the int32 narrowing below, so
+        // the shield would never leave 0.
+        bool regen_open = true;
+        double seconds_since_gate_opened = 0.0;
+        if (prev.last_damage.has_value()) {
+            NanosecondI64 const time_since_damage = prev.timestamp - *prev.last_damage;
+            regen_open = time_since_damage >= k_shield_regen_delay;
+            if (regen_open) {
+                // value_cast to a double rep before asking for seconds: a direct
+                // ns->s read on the int64 rep would be a lossy (truncating) unit
+                // conversion mp-units rejects at compile time.
+                seconds_since_gate_opened =
+                    mp_units::value_cast<double>(time_since_damage - k_shield_regen_delay)
+                        .numerical_value_in(s);
+            }
+        } else {
+            seconds_since_gate_opened =
+                mp_units::value_cast<double>(prev.timestamp - tickFromNanos(0))
+                    .numerical_value_in(s);
+        }
+        if (regen_open) {
+            new_shield_hp += shieldRegenRateHpPerSecond(seconds_since_gate_opened) * dt_seconds;
+        }
     }
     new_shield_hp = std::clamp(new_shield_hp, 0.0, static_cast<double>(k_shield_max_hitpoints));
     std::int32_t const new_shield = static_cast<std::int32_t>(new_shield_hp);

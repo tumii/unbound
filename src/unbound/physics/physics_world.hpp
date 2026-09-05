@@ -40,7 +40,12 @@ namespace unbound {
 ///   would re-fire at full thrust the instant one regen tick nudged the pool back above 0,
 ///   delivering full thrust at a partial duty cycle indefinitely instead of the intended one
 ///   tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this replaces
-///   describes the original bug in full).
+///   describes the original bug in full). Shield regen (shieldRegenRateHpPerSecond) gates on
+///   `prev.last_damage`: a never-damaged agent below max shield has its regen gate open since
+///   tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
+///   (stepDeployableShield, deployable_step.hpp) -- it is not treated as "damaged exactly
+///   k_shield_regen_delay ago, forever", which would freeze the ramp's elapsed-time input at 0
+///   and stall the shield at whatever value it started at.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
