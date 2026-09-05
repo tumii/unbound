@@ -1989,14 +1989,8 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
 
         if (connecting) {
-            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) * 0.5f,
-                                           static_cast<float>(window_height) * 0.5f),
-                                    ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-            ImGui::Begin("Connecting", nullptr,
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
-                             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
-            ImGui::Text("Connecting to %s:%u ...", net.host_address.c_str(), net.port);
-            ImGui::End();
+            unbound::app::drawConnectingBox(net.host_address, net.port, window_width,
+                                            window_height);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on
@@ -2005,16 +1999,7 @@ int main(int argc, char** argv) {
         // the window's X (menu_was_open flips false here, not via the
         // bind_open_menu handler) still needs apply_mouse_mode to restore
         // mouselook capture.
-        if (config_menu.open) {
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-            ImGui::Begin("##menu_dim", nullptr,
-                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
-                             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 120));
-            ImGui::End();
-        }
+        if (config_menu.open) unbound::app::drawModalDim();
         bool const menu_was_open = config_menu.open;
         bool open_hud_browser = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
@@ -2066,16 +2051,7 @@ int main(int argc, char** argv) {
         // above. Select applies the row's own (possibly unsaved) Loadout through the same
         // choose_loadout the funnel keys/panel use; closing via the window's X still needs
         // apply_mouse_mode to restore mouselook capture.
-        if (loadout_screen.open) {
-            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-            ImGui::Begin("##loadout_screen_dim", nullptr,
-                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
-                             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 120));
-            ImGui::End();
-        }
+        if (loadout_screen.open) unbound::app::drawModalDim();
         bool const loadout_screen_was_open = loadout_screen.open;
         unbound::app::drawLoadoutScreen(
             &loadout_screen, &config, config_dir,
@@ -2225,103 +2201,10 @@ int main(int argc, char** argv) {
             !config_menu.open && !loadout_screen.open && !playing && !connecting;
         float loadout_panel_height_px = 0.0f;
         if (loadout_panel_shown) {
-            ImGui::SetNextWindowPos(
-                ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px,
-                       k_loadout_panel_margin_px),
-                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-            ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
-            ImGui::Begin("Loadout", nullptr, ImGuiWindowFlags_NoResize);
-            // The panel's heading is the SAME resolved prompt the big centre
-            // window shows (ui/join_prompt.hpp) -- one mapping, not two that
-            // can drift. A complete funnel has no prompt: the panel is then
-            // only reachable as a mid-life re-pick.
-            unbound::ui::JoinPrompt const panel_prompt = unbound::ui::joinPromptFor(
-                unbound::ui::joinStage(join_funnel), join_funnel.team_count > 0);
-            ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
-            // Team pick FIRST, above the suits: the funnel's order is the
-            // panel's order. Its shape follows the server's team count --
-            // teamless collapses to one "play" button (the no-team team), a
-            // team mode offers exactly the teams it has and no "no team" slot
-            // at all. `team_count` comes from team_count_buffer, not
-            // mode_rules: local play and the listen host seed it from their own
-            // (accurate) ModeRules, but a pure client's is only a config guess,
-            // overwritten by the server's k_match_state once it arrives.
-            std::string const team_heading =
-                std::string("Team (") +
-                (join_funnel.team_count > 0 ? unbound::ui::k_team_keys_hint
-                                            : unbound::ui::k_play_key_hint) +
-                " / " + unbound::ui::k_spectate_key_hint + "):";
-            ImGui::TextUnformatted(team_heading.c_str());
-            for (std::uint8_t team = join_funnel.team_count > 0 ? 1 : 0;
-                 team <= join_funnel.team_count; ++team) {
-                // Captured BEFORE the button: request_team flips the pending
-                // pick, and a style push/pop pair must never straddle that.
-                bool const selected = !join_funnel.watching && join_funnel.team == team;
-                if (selected) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                }
-                std::string const label =
-                    team == 0 ? std::string("F1: play")
-                              : "F" + std::to_string(team) + ": team " + std::to_string(team);
-                ImGui::PushID(0x100 + team);
-                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f))) request_team(team);
-                ImGui::PopID();
-                if (selected) ImGui::PopStyleColor();
-            }
-            // Auto-join: team modes only (a teamless mode has nothing to pick
-            // among). Same request_auto_team the F5 key sends.
-            if (join_funnel.team_count > 0) {
-                bool const auto_selected = join_funnel.auto_pending;
-                if (auto_selected) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                }
-                if (ImGui::Button("Auto (F5)", ImVec2(120.0f, 0.0f))) request_auto_team();
-                if (auto_selected) ImGui::PopStyleColor();
-            }
-            bool const spectate_selected = join_funnel.watching;
-            if (spectate_selected) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-            }
-            std::string const spectate_label =
-                std::string(unbound::ui::k_spectate_key_hint) + ": spectate";
-            if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f))) request_spectate();
-            if (spectate_selected) ImGui::PopStyleColor();
-            ImGui::Separator();
-            // The nine named loadouts (config/loadouts domain): disabled until a team is picked
-            // (the order runs one way), and each one asks the per-team loadout seam whether this
-            // team may field its suit -- every suit, for every team, until per-team restrictions
-            // exist. N opens the full editor (loadout_config's names/stats, not duplicated here).
-            std::string const loadout_heading =
-                std::string("Loadout (") + unbound::ui::k_loadout_keys_hint + ", " +
-                unbound::ui::k_loadout_screen_key_hint + " to edit):";
-            ImGui::TextUnformatted(loadout_heading.c_str());
-            for (int i = 1; i <= 9; ++i) {
-                unbound::Loadout const loadout = unbound::app::loadoutFromConfig(config, i);
-                bool const selected = join_funnel.loadout_confirmed &&
-                                      pending_loadout.suit == loadout.suit &&
-                                      pending_loadout.weapons == loadout.weapons;
-                if (selected) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-                }
-                std::string const label = std::to_string(i) + ": " +
-                                          unbound::app::loadoutName(config, i) + " (" +
-                                          std::string(unbound::suitDisplayName(loadout.suit)) + ")";
-                ImGui::PushID(i);
-                ImGui::BeginDisabled(
-                    !join_funnel.team.has_value() ||
-                    !unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0)));
-                // One per row (no SameLine): stacked vertically.
-                if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f))) choose_loadout(loadout);
-                ImGui::EndDisabled();
-                ImGui::PopID();
-                if (selected) ImGui::PopStyleColor();
-            }
-            // One-frame-stale read of this window's own size (the standard
-            // immediate-mode pattern): stable the instant the funnel step
-            // stops changing, and only ever used to place the join prompt
-            // below it, never to draw this window itself.
-            loadout_panel_height_px = ImGui::GetWindowHeight();
-            ImGui::End();
+            unbound::app::FunnelPanelActions const funnel_panel_actions{
+                request_team, request_auto_team, request_spectate, choose_loadout};
+            loadout_panel_height_px = unbound::app::drawFunnelPanel(
+                join_funnel, config, pending_loadout, window_width, funnel_panel_actions);
         }
 
         // The join funnel's prompt: a fixed top-right window stacked directly
@@ -2424,24 +2307,11 @@ int main(int argc, char** argv) {
                 current_selection = remembered_spawn;
             }
 
-            ImGui::SetNextWindowPos(
-                ImVec2(static_cast<float>(window_width) * 0.5f,
-                       static_cast<float>(window_height) - k_loadout_panel_margin_px),
-                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-            ImGui::Begin("Respawn", nullptr,
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
-            // Map-edit (alive) commits the NEXT spawn without respawning, so
-            // label it differently from the death/respawn confirm.
-            char const* confirm_label = map_edit_mode ? "Set Spawn" : "Spawn Here";
-            // Also disabled while the funnel still owes a step -- confirming
-            // would be refused anyway, on both sides.
-            ImGui::BeginDisabled(!current_selection.has_value() ||
-                                 !unbound::ui::canRequestSpawn(join_funnel));
-            if (ImGui::Button(confirm_label, ImVec2(160.0f, 0.0f)) && current_selection) {
-                confirm_respawn(current_selection->origin, current_selection->direction);
-            }
-            ImGui::EndDisabled();
-            ImGui::End();
+            unbound::app::drawSpawnConfirmButton(
+                current_selection, unbound::ui::canRequestSpawn(join_funnel), map_edit_mode,
+                window_width, window_height, [&](unbound::Slice const& selection) {
+                    confirm_respawn(selection.origin, selection.direction);
+                });
         }
 
         // Respawn countdown indicator: shown whenever the countdown is armed,
