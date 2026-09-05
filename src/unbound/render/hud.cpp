@@ -266,24 +266,39 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    // The stat's own name, right-aligned directly above the bar's rect -- the same "row name above
+    // its bar" shape drawWeaponsElement draws for a weapon row (13px font, matching its own
+    // addTextAt call), so a status bar reads as a weapon row rather than a bare, unlabeled strip.
+    if (e.label) {
+        std::string const name = render::hudBarStatName(e.stat);
+        constexpr float k_bar_name_font_px = 13.0f;
+        constexpr float k_bar_name_gap_px = 2.0f;
+        ImVec2 const name_size = calcTextSizeAt(name.c_str(), k_bar_name_font_px);
+        ImVec2 const name_pos(rect.x + rect.w - name_size.x,
+                              rect.y - name_size.y - k_bar_name_gap_px);
+        addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
+                  k_bar_name_font_px);
+    }
     drawBarShape(draw_list, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h), fraction, color,
                  e.horizontal, e.box);
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
     }
     // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
-    // rect, anchored to its bottom-right (south-east) corner -- previously this drew above the bar,
-    // which needed a reserved label row and made every status bar far taller than a weapons row's
-    // own bar for the same 12px thickness.
+    // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
+    // "80/100"), since the stat's name draws above per the block at the top of this function; empty
+    // for `k_arm` (no discrete number to show), which then draws no inside label at all.
     if (e.label) {
-        std::string const label = render::hudBarLabel(e.stat, snap);
-        constexpr float k_bar_label_font_px = 10.0f;
-        constexpr float k_bar_label_inset_px = 3.0f;
-        ImVec2 const label_size = calcTextSizeAt(label.c_str(), k_bar_label_font_px);
-        ImVec2 const label_pos(rect.x + rect.w - label_size.x - k_bar_label_inset_px,
-                               rect.y + rect.h - label_size.y - k_bar_label_inset_px);
-        addTextAt(draw_list, label_pos, IM_COL32(255, 255, 255, 255), label.c_str(),
-                  k_bar_label_font_px);
+        std::string const value = render::hudBarValueText(e.stat, snap);
+        if (!value.empty()) {
+            constexpr float k_bar_value_font_px = 10.0f;
+            constexpr float k_bar_value_inset_px = 3.0f;
+            ImVec2 const value_size = calcTextSizeAt(value.c_str(), k_bar_value_font_px);
+            ImVec2 const value_pos(rect.x + rect.w - value_size.x - k_bar_value_inset_px,
+                                   rect.y + rect.h - value_size.y - k_bar_value_inset_px);
+            addTextAt(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
+                      k_bar_value_font_px);
+        }
     }
 }
 

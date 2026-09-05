@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstring>
@@ -39,6 +40,15 @@ std::vector<WeaponType> weaponOptionsForSlot(SuitType suit, InventorySlot slot) 
 }
 
 namespace {
+
+// The window's own sizing (drawLoadoutScreen) and the row layout's wrap check (drawRow) both key
+// off these: the window fits the viewport with a fixed margin on every side (never runs off a
+// short screen, e.g. 720px tall) and the nine rows scroll inside it; a weapon-slot combo is
+// k_weapon_combo_width_px wide (drawWeaponCombo's own SetNextItemWidth), so a row wraps to a new
+// line once its remaining width can no longer fit a slot's label plus that combo.
+constexpr float k_loadout_window_margin_px = 24.0f;
+constexpr float k_loadout_window_max_width_px = 900.0f;
+constexpr float k_weapon_combo_width_px = 140.0f;
 
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
@@ -101,7 +111,7 @@ bool drawWeaponCombo(char const* imgui_id, SuitType suit, InventorySlot slot, We
     ImGui::PushID(imgui_id);
     std::vector<WeaponType> const options = weaponOptionsForSlot(suit, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
-    ImGui::SetNextItemWidth(140.0f);
+    ImGui::SetNextItemWidth(k_weapon_combo_width_px);
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
         for (WeaponType const option : options) {
             bool const selected = option == *weapon;
@@ -196,19 +206,31 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
     }
     ImGui::SameLine();
     bool changed = drawSuitCombo(&row.loadout.suit);
+    // Weapon slots start their own line below name/suit, then wrap onto further lines by
+    // available width instead of running past the window's right edge (a heavy suit's four slots,
+    // each a label plus a k_weapon_combo_width_px combo, do not fit one line at any window width
+    // this screen offers) -- ImGui has no automatic same-line wrap of its own.
     int slot_number = 0;
     for (InventorySlot const slot : k_weapon_slots) {
         if (!suitHasSlot(row.loadout.suit, slot)) continue;
         ++slot_number;
         std::string const label = "slot " + std::to_string(slot_number) + " (" +
                                   slotCategoryLabel(categoryOfSlot(slot)) + ")";
-        ImGui::SameLine();
+        float const pair_w = ImGui::CalcTextSize(label.c_str()).x + k_weapon_combo_width_px +
+                             2.0f * ImGui::GetStyle().ItemSpacing.x;
+        if (slot_number == 1 || ImGui::GetContentRegionAvail().x < pair_w) {
+            ImGui::NewLine();
+        } else {
+            ImGui::SameLine();
+        }
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine();
         changed |= drawWeaponCombo(label.c_str(), row.loadout.suit, slot,
                                    &row.loadout.weapons[static_cast<std::size_t>(slot)]);
     }
-    ImGui::SameLine();
+    // The grenade combos likewise start their own line rather than risk being the pair that
+    // overflows the last weapon-slot line.
+    ImGui::NewLine();
     ImGui::TextUnformatted("grenade");
     ImGui::SameLine();
     changed |= drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
@@ -256,14 +278,26 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config) {
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select) {
     if (!screen->open) return;
-    ImGui::SetNextWindowSize(ImVec2(760.0f, 560.0f), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Loadouts (N to close)", &screen->open);
+    // Sized to the viewport (minus a fixed margin) rather than a flat 760x560 -- a 720px-tall
+    // screen must never see the window run off its bottom. The nine rows, which do not fit that
+    // height even at 1920x1080, scroll inside their own child region below the fixed Save/Revert
+    // row instead.
+    ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+    float const window_w =
+        std::min(k_loadout_window_max_width_px, display_size.x - 2.0f * k_loadout_window_margin_px);
+    float const window_h = display_size.y - 2.0f * k_loadout_window_margin_px;
+    ImGui::SetNextWindowPos(ImVec2(display_size.x * 0.5f, display_size.y * 0.5f), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(window_w, window_h), ImGuiCond_Always);
+    ImGui::Begin("Loadouts (N to close)", &screen->open, ImGuiWindowFlags_NoResize);
     if (ImGui::Button("Save")) saveLoadoutScreen(screen, config, config_dir);
     ImGui::SameLine();
     if (ImGui::Button("Revert")) seedRows(screen, *config);
     ImGui::SameLine();
     ImGui::TextUnformatted(screen->dirty ? "(unsaved edits)" : "");
+    ImGui::BeginChild("##rows", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
     for (int i = 1; i <= 9; ++i) drawRow(screen, i, on_select);
+    ImGui::EndChild();
     ImGui::End();
 }
 

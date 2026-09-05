@@ -280,7 +280,11 @@ class GameServer {
 
     /// \brief Advances the authoritative world by one tick (assembling each agent's buffered
     ///   input) and records the result to history.
-    /// \detail `timing_out`, if non-null, receives the per-phase step cost.
+    /// \detail `timing_out`, if non-null, receives the per-phase step cost. An agent with no input
+    ///   on record (its very first tick, or the tick right after `resetAgent` erases the old
+    ///   life's) steps on an otherwise-neutral `PlayerInputState` whose `desired_slot` is seeded to
+    ///   that agent's own `current_slot` -- never the struct's own default 0, which would read as
+    ///   an unwanted switch to slot 0 (melee) the instant `current_slot` is anything else.
     WorldState const& tick(WorldStepTiming* timing_out = nullptr);
 
     WorldState const& state() const { return m_world; }

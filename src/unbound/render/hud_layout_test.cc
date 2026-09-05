@@ -679,10 +679,10 @@ TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
 
 // The status bars' width/height match a weapons row's own bar (render/hud.cpp's
 // drawWeaponsElement: width 200, the weapons element's own default width; height 12, k_bar_h),
-// spaced by a tight 16px pitch (the 12px bar plus a 4px gap -- their value label now draws INSIDE
-// the bar, not in a reserved row above it, so the old 40px label-sized pitch no longer applies):
-// each resolves at 1920x1080 to x=24, w=200, h=12, with the shield/health/energy rows bottoming
-// out at y+h = 1024/1040/1056 respectively.
+// spaced by a 40px pitch -- the stat's name draws above the bar (drawBarElement), the same "name
+// line + gap + bar" shape a weapons row's own pitch reserves, so the tight bar-only pitch a
+// nameless bar could get away with no longer applies: each resolves at 1920x1080 to x=24, w=200,
+// h=12, with the shield/health/energy rows bottoming out at y+h = 976/1016/1056 respectively.
 TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     bool saw_shield = false, saw_health = false, saw_energy = false;
@@ -698,11 +698,11 @@ TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080)
         EXPECT_FLOAT_EQ(rect.h, 12.0f) << "stat=" << static_cast<int>(e.stat);
         switch (e.stat) {
             case HudBarStat::k_shield:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 1024.0f);
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 976.0f);
                 saw_shield = true;
                 break;
             case HudBarStat::k_health:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 1040.0f);
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 1016.0f);
                 saw_health = true;
                 break;
             case HudBarStat::k_energy:

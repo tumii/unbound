@@ -628,13 +628,14 @@ std::array<std::string, 64> defaultHudLines() {
     fps.offset_y = 34.0f;
     lines[next++] = serializeHudElement(fps);
 
-    // The three status bars are sized like a weapons row's own bar (render/hud.cpp's
-    // drawWeaponsElement: 12px tall, k_bar_h) and, since their value label now draws INSIDE the
-    // bar (drawBarElement) rather than in a reserved row above it, pitched tightly -- 16px between
-    // bar tops (12px bar + a 4px gap), not the old 40px pitch sized for a label row that no longer
-    // exists: width 200 (the weapons element's own default width), height 12, bottoms at
-    // 1024/1040/1056 on a 1080-tall viewport. The panel behind them (16/-16/256x60) shrinks to
-    // match, keeping an 8px margin above the topmost bar and below the bottommost one.
+    // The three status bars are exactly a weapons row's own bar (render/hud.cpp's
+    // drawWeaponsElement: 12px tall, k_bar_h), with the stat's name drawn above the bar the same
+    // way drawWeaponsElement draws a row's name above its own bar (drawBarElement) -- so pitched
+    // 40px apart (name line + gap + bar, the same shape a weapons row's own pitch reserves), not
+    // the tight 16px bar-only pitch a nameless bar could get away with: width 200 (the weapons
+    // element's own default width), height 12, bottoms at 1024/1064/1104 on a 1080-tall viewport.
+    // The panel behind them (16/-16/256x126) covers every name line's ascender down to the
+    // bottommost bar's bottom, with an 8-9px margin on both ends.
     HudElement status_panel;
     status_panel.type = HudElementType::k_panel;
     status_panel.name = "status_box";
@@ -644,7 +645,7 @@ std::array<std::string, 64> defaultHudLines() {
     status_panel.offset_x = 16.0f;
     status_panel.offset_y = -16.0f;
     status_panel.width = 256.0f;
-    status_panel.height = 60.0f;
+    status_panel.height = 126.0f;
     status_panel.bg = HudColor{0, 0, 0, 0x70};
     lines[next++] = serializeHudElement(status_panel);
 
@@ -656,7 +657,7 @@ std::array<std::string, 64> defaultHudLines() {
     shield_bar.anchor = HudAnchor::k_bottom_left;
     shield_bar.pivot = HudAnchor::k_bottom_left;
     shield_bar.offset_x = 24.0f;
-    shield_bar.offset_y = -56.0f;
+    shield_bar.offset_y = -104.0f;
     shield_bar.width = 200.0f;
     shield_bar.height = 12.0f;
     lines[next++] = serializeHudElement(shield_bar);
@@ -664,7 +665,7 @@ std::array<std::string, 64> defaultHudLines() {
     HudElement health_bar = shield_bar;
     health_bar.stat = HudBarStat::k_health;
     health_bar.name = "health";
-    health_bar.offset_y = -40.0f;
+    health_bar.offset_y = -64.0f;
     lines[next++] = serializeHudElement(health_bar);
 
     HudElement energy_bar = shield_bar;
@@ -673,16 +674,23 @@ std::array<std::string, 64> defaultHudLines() {
     energy_bar.offset_y = -24.0f;
     lines[next++] = serializeHudElement(energy_bar);
 
+    // Anchored bottom-right like the weapons element just below, not vertically centred on the
+    // right edge (anchor=right) as before: that placement put the bar's y-span at screen_h/2 +-
+    // 100px, which at 1280x720 (screen_h/2 = 360) overlapped the debug_vectors panel's fixed
+    // 212..372px band below the top edge -- pure luck it cleared at 1920x1080 (540 +- 100). Offset
+    // -240 = weapons' own -24 margin, minus its 200px width, minus a 16px gap, so the two boxes
+    // sit side by side with a visible gap between them regardless of viewport size; height matches
+    // the weapons box (160) so the pair reads as one cluster.
     HudElement speed_bar;
     speed_bar.type = HudElementType::k_bar;
     speed_bar.stat = HudBarStat::k_speed;
     speed_bar.name = "speed";
-    speed_bar.anchor = HudAnchor::k_right;
-    speed_bar.pivot = HudAnchor::k_right;
-    speed_bar.offset_x = -24.0f;
-    speed_bar.offset_y = 0.0f;
+    speed_bar.anchor = HudAnchor::k_bottom_right;
+    speed_bar.pivot = HudAnchor::k_bottom_right;
+    speed_bar.offset_x = -240.0f;
+    speed_bar.offset_y = -24.0f;
     speed_bar.width = 28.0f;
-    speed_bar.height = 200.0f;
+    speed_bar.height = 160.0f;
     speed_bar.horizontal = false;
     lines[next++] = serializeHudElement(speed_bar);
 

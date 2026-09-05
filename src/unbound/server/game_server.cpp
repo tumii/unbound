@@ -404,7 +404,18 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
             }
         }
         auto const it = m_inputs.find(agent.agent_id);
-        input.agent_inputs.push_back(it != m_inputs.end() ? it->second : PlayerInputState{});
+        // No input on record yet (a brand-new agent's very first tick, or the tick right after
+        // resetAgent -- which deliberately erases the old life's input so a stale held-fire can't
+        // drive the fresh spawn) falls back to an otherwise-neutral PlayerInputState, EXCEPT its
+        // desired_slot: left at the struct's own default 0, that would read as "switch to slot 0"
+        // the moment `agent.current_slot` is anything else, forcibly re-equipping melee on the very
+        // tick after a spawn picked the loadout's heaviest weapon (physics/loadout.hpp's
+        // defaultSpawnSlot) -- and, since the client's own next real input just mirrors whatever
+        // slot it last observed equipped, that melee switch then never undoes itself. Seeding it to
+        // the agent's own current slot keeps the fallback a true no-op instead.
+        PlayerInputState fallback_input;
+        fallback_input.desired_slot = agent.current_slot;
+        input.agent_inputs.push_back(it != m_inputs.end() ? it->second : fallback_input);
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
