@@ -52,6 +52,14 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
+- **Tutorial leftovers** (2026-09-05, `89c9345`): the developer asked to raise the
+  far shore against the ground-effect-boosted jet peak; the coder found no
+  wall height blocks the cheese without also blocking the legitimate
+  kicker+ski+jet crossing (~22 m up at the wall), so a narrow `valley_roof`
+  (x 24–36 m, underside 22 m) caps the valley-floor jet instead and the
+  shore stays 14 m — developer to confirm or choose a different geometry.
+  Also: `drawTutorialPanel` substitutes key names itself (doc fixed);
+  `TutorialDirectorInterface` seam (see Refactor).
 - **Deployables leftovers** (reviewer 2026-09-05, `78f14a6`): (a) `deployable_step.hpp`
   sits in `physics:types`' hdrs though the plan said `:sim` (impl is in
   `:sim`; harmless); (b) the 3D renderer draws deployables after agents, the
@@ -59,22 +67,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   `addDeployable` guards `shield_max < 0` only indirectly; (d)
   `applyDeployableDamage` lacks `[[nodiscard]]`. No placement path exists
   yet — the tutorial map is the first producer.
-- **Jet energy gate is boolean, so an empty tank still sustains thrust**
-  (tutorial coder 2026-09-05): `physics_world.cpp`'s jetting gate is
-  `input.jet_held && prev.energy > 0`; once energy first hits 0 it oscillates
-  0 → small → 0, giving full thrust at a partial duty cycle for as long as
-  the key is held — a held jet climbs or hovers indefinitely instead of the
-  intended ~1 s tank. Tester 2026-09-05 pinned the finer cause: the drain
-  stalls at exactly 5 energy units and never reaches 0 (a fixed-point
-  remainder the plain jet drain lacks — `edge_hold_drain_millis` has one),
-  so the gate never closes at all. **Developer rule 2026-09-05**: the tank
-  must drain to 0 (remainder accounting), and thrusters may *initiate* only
-  when the tank can fire for `k_jet_initiate_ms = 200` ms at the suit's own
-  drain rate (uniform feel across armours) — NOT a full-recharge lockout
-  (rejected). Implemented in the tutorial branch's fix round 2. Bites the tutorial's "jetting from the valley floor
-  never lifts above 14 m" criterion for an unbounded hold. Fix: gate on the
-  energy actually drained this tick (proportional), or a hysteresis (no jet
-  until energy ≥ some fraction after hitting 0). Sim change → replay.
+- **Jet energy gate is boolean, so an empty tank still sustains thrust** — CLOSED 2026-09-05 (`89c9345`): drain remainder + 200 ms initiation rule, see STATUS. New: `//tests/stress:stress_test` `EnergyCyclesJetSkiJet` is FLAKY on main since (3/4 passes) — its client re-requests jet only at max energy while the new rule re-triggers a pulse once the threshold is re-crossed under stale latched input; coder live on a fix-forward.
 - **Agent shield regen has the same latent bug the deployable fix removed**
   (reviewer 2026-09-05): `physics_world.cpp` ~1222 pins `time_since_damage`
   to `k_shield_regen_delay` for a never-damaged agent, so

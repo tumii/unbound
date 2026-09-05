@@ -953,3 +953,45 @@ edge bands are genuine source data: say in 217 whether they read as features.
     tick on the minimap turns with the view (3D: mouselook; 2D: mouse aim);
     a followed bot's tick still follows its movement. Wrong: the tick frozen
     or pointing along your last movement.
+
+## AQ. Tutorial course, part 1 (PLAN-tutorial-map, merged 2026-09-05 `89c9345`, game-only — the viewer draws no HUD; not yet playtested)
+
+Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`;
+move `configs/active.cfg` and any personal `*.player.cfg` aside so
+`default.player.cfg` (`tutorial_completed = 0`) loads; `./play`.
+
+224. **First launch routes to the tutorial.** 2D side view on a flat start,
+    checklist panel at the right, "Move left and right" active, LEFT/RIGHT
+    caps with the bound names. Wrong: the map/spawn screen.
+225. **Locked keys are inert.** Up, Down, RMB, LMB before their phase do
+    nothing; K, Escape, Tab, PrintScreen work.
+226. **Move → jump → step → slope.** Walk 5 m each way, jump, the 0.8 m step
+    needs a jump, reach the slope.
+227. **Ski.** Hold Down downhill: completes after ~1 s of real skiing (DOWN cap
+    lit). Over-corrected: completes while standing still.
+228. **Building.** Jump alone never reaches the roof; jump + RMB lands on it.
+229. **The gap, three ways.** Walk off: fall, hint after ~1 s, K respawns on
+    the roof; ski + kicker, no jet: fall short; ski + kicker + RMB: land on
+    the far shore. Straight-up jet from the valley floor is capped by a
+    ceiling at 22 m (the shore is 14 m — see ISSUES "Tutorial leftovers").
+230. **Blocks.** Prompt names the ball launcher and LMB; three grey 1-hp blocks
+    under a low roof, one ball each removes them; no jumping over.
+231. **Shielded blocks.** Blue-outlined blocks; balls chip the shield; after
+    ~100 shield damage the prompt says balls won't cut it and names keys 2
+    and 3 (pistol replaces the ball launcher; chaingun); the outline blinks
+    while regenerating; no Melee row anywhere in 2D.
+232. **Lessons.** Two-sentence prompt; walk into the arena.
+233. **Boss.** A heavy jumps, jets, falls, fires mortar → disc → grenade →
+    shotgun in a loop; dying returns you to the arena entrance with your
+    weapons, the boss keeps its damage; kill it.
+234. **Views.** X → 3D side view; Z → third person mouselook; Z → first
+    person; "Part 1 complete"; `default.player.cfg` gets
+    `tutorial_completed = 1`.
+235. **Second launch is free play.** `./play` → ordinary spawn screen;
+    `./play --tutorial` restarts; the browser Play tab's "Start tutorial".
+236. **Keymap element in free play.** `type=keymap name=keys anchor=bottom
+    offset=0,-40 size=180,90 set=slice`: inverted-T caps light with the keys;
+    `keys=0` hides names; `set=free` shows the WASD set.
+237. **3D check of the course.** `render_mode = 3d` with `--tutorial`: blocks
+    are boxes with a translucent blue shell while shielded; roof/barrier/
+    arena boxes as the table says.
