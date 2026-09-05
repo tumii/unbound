@@ -322,6 +322,17 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
 
+/// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
+///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input.
+/// \detail Matches by id, never by position (see publishWorld's own doc for the same rule
+///   elsewhere in this header) -- `produceAuthoritativeSounds`'s look-ahead copy needs the ego's
+///   real fire/aim/slot applied to the EGO's own body even when a bot or a joiner sits ahead of it
+///   in `agents` (a bot death pruning an earlier index, a joiner appended after construction),
+///   not to whichever agent happens to be first. Pure.
+[[nodiscard]] WorldInput heldInputForEgo(std::span<PlayerState const> agents,
+                                         std::uint64_t ego_agent_id,
+                                         PlayerInputState const& ego_input);
+
 /// \brief Splits `world` into the locally-controlled agent (published as the "ego" the
 ///   camera follows) and everyone else.
 /// \detail The local agent is found by id, never assumed to be the vector's front.

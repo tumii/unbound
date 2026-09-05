@@ -115,6 +115,64 @@ TEST(LookAheadExplosionsTest, DoesNotMutateTheCallersWorld) {
     EXPECT_FALSE(world.projectiles[0].should_despawn);
 }
 
+// heldInputForEgo's own doc contract: the entry whose PlayerState::agent_id matches ego_agent_id
+// carries ego_input, matched BY ID -- here the ego sits at index 1, not the vector's front, so a
+// by-position implementation would misapply the input.
+TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition) {
+    std::vector<PlayerState> agents(3);
+    agents[0].agent_id = 5;
+    agents[1].agent_id = 0;  // the ego, deliberately not at index 0
+    agents[2].agent_id = 9;
+
+    PlayerInputState ego_input;
+    ego_input.fire_held = true;
+    ego_input.desired_slot = 3;
+    ego_input.view_yaw = 1234;
+
+    WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
+
+    ASSERT_EQ(result.agent_inputs.size(), 3u);
+    EXPECT_TRUE(result.agent_inputs[1].fire_held);
+    EXPECT_EQ(result.agent_inputs[1].desired_slot, 3);
+    EXPECT_EQ(result.agent_inputs[1].view_yaw, 1234);
+
+    // Every other agent gets a default (no-op) input.
+    for (std::size_t i : {std::size_t{0}, std::size_t{2}}) {
+        EXPECT_FALSE(result.agent_inputs[i].fire_held) << "index " << i;
+        EXPECT_EQ(result.agent_inputs[i].desired_slot, 0) << "index " << i;
+        EXPECT_EQ(result.agent_inputs[i].view_yaw, 0) << "index " << i;
+    }
+}
+
+TEST(HeldInputForEgoTest, ResultSizeAlwaysEqualsTheAgentSpanSize) {
+    PlayerInputState const ego_input;
+
+    EXPECT_EQ(heldInputForEgo({}, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 0u);
+
+    std::vector<PlayerState> agents(5);
+    for (std::size_t i = 0; i < agents.size(); ++i) agents[i].agent_id = i + 100;
+    EXPECT_EQ(heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input).agent_inputs.size(), 5u);
+}
+
+TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
+    std::vector<PlayerState> agents(3);
+    agents[0].agent_id = 1;
+    agents[1].agent_id = 2;
+    agents[2].agent_id = 3;
+
+    PlayerInputState ego_input;
+    ego_input.fire_held = true;
+    ego_input.desired_slot = 7;
+
+    WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/99, ego_input);
+
+    ASSERT_EQ(result.agent_inputs.size(), 3u);
+    for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
+        EXPECT_FALSE(result.agent_inputs[i].fire_held) << "index " << i;
+        EXPECT_EQ(result.agent_inputs[i].desired_slot, 0) << "index " << i;
+    }
+}
+
 TEST(IsLocalConfirmedHitTest, TrueWhenTheLocalAgentDamagedSomeoneElse) {
     EXPECT_TRUE(isLocalConfirmedHit(DamageEvent{/*source_owner=*/0, /*target_agent=*/3, 10}, 0));
 }
