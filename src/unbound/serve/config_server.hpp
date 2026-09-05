@@ -12,7 +12,7 @@ namespace unbound {
 /// \brief A start action chosen in the panel -- the game's front door: play locally, host a
 ///   listen-server, connect to an address, or run the dedicated server.
 struct StartAction {
-    enum class Mode { k_local, k_host, k_connect, k_serve };
+    enum class Mode { k_local, k_host, k_connect, k_serve, k_tutorial };
     Mode mode = Mode::k_local;
     std::string address;  // k_connect only: "ip" or "ip:port"
 };

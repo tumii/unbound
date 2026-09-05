@@ -23,6 +23,8 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.mode = NetMode::k_serve;
         } else if (arg == "--configure") {
             config.configure_first = true;
+        } else if (arg == "--tutorial") {
+            config.tutorial = true;
         } else if (arg == "--config-dir") {
             if (i + 1 < argc) config.config_dir = argv[++i];
         } else if (arg == "--config") {

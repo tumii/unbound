@@ -2,11 +2,13 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 
-// The bridge between the `input` config domain's weapon-slot bindings (plain scancode-name
-// strings, so `config` stays free of a `render` dependency -- see docs/MAP.md) and
-// render/view_state.hpp's HudWeaponKeyLabels. Lives in `app` because it is the first module that
-// already depends on both.
+// Key-label bridges between the `input` config domain's bindings (plain scancode-name strings,
+// so `config` stays free of a `render`/`ui` dependency -- see docs/MAP.md) and the labels
+// render/view_state.hpp's HudWeaponKeyLabels/HudKeyLabels and ui/tutorial_view.hpp's
+// TutorialKeyNames need. Lives in `app` because it is the first module that already depends on
+// both sides.
 namespace unbound::app {
 
 /// \brief Reads `config`'s weapon-select and direct-use bindings into a `HudWeaponKeyLabels`.
@@ -20,5 +22,22 @@ namespace unbound::app {
 ///   direct-use binding's own primary AND secondary are both empty. Pure; call once at startup and
 ///   again whenever a binding changes (same lifetime as `apply_bindings` in app/main.cpp).
 [[nodiscard]] HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config);
+
+/// \brief Reads `config`'s movement/jet/ski/attach/fire bindings into a `HudKeyLabels` (the
+///   `keymap` HUD element's key-name row).
+/// \detail `move_left/move_right/move_forward/move_back/jet/attach/fire` are each that binding's
+///   primary name, else secondary, else empty (unbound). `jump` prefers the composite
+///   `bind_up_jump`, falling back to the elemental `bind_jump` only when `bind_up_jump`'s primary
+///   AND secondary are both empty; `ski` is the same rule over `bind_ski_down`/`bind_ski`. Pure.
+[[nodiscard]] HudKeyLabels hudKeyLabels(GameConfig const& config);
+
+/// \brief Reads `config`'s bindings into a `ui::TutorialKeyNames` (the tutorial panel's
+///   placeholder substitution table).
+/// \detail `left/right/jet/fire` take `bind_move_left/move_right/jet/fire` directly (primary,
+///   else secondary); `up`/`down` use the same composite-then-elemental rule as
+///   `hudKeyLabels`'s `jump`/`ski`; `slot2`/`slot3` take `bind_weapon_slot_2/3`; `respawn` takes
+///   `bind_respawn`; `side_view` takes `bind_toggle_slice_view`; `toggle_view` takes
+///   `bind_toggle_view`. Pure.
+[[nodiscard]] ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config);
 
 }  // namespace unbound::app

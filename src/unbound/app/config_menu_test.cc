@@ -1,5 +1,9 @@
 #include "src/unbound/app/config_menu.hpp"
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -219,6 +223,93 @@ TEST(ConfigMenuCaptureWheelTest, WheelEventWhenNothingIsCapturingReturnsFalse) {
     std::string const before = config.bind_open_menu.primary;
     EXPECT_FALSE(feedConfigMenuEvent(&menu, &config, wheelEvent(1.0f)));
     EXPECT_EQ(config.bind_open_menu.primary, before);
+}
+
+// -- saveConfigDomain (PLAN-tutorial-map exported it; the tutorial's completion write and the
+// in-game menu's "save as" both go through it) --------------------------------------------
+
+std::string tempConfigMenuDir(char const* name) {
+    char const* tmp = std::getenv("TEST_TMPDIR");
+    std::string const dir = std::string(tmp != nullptr ? tmp : "/tmp") + "/" + name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    return dir;
+}
+
+std::string readFile(std::string const& path) {
+    std::ifstream file(path);
+    std::ostringstream out;
+    out << file.rdbuf();
+    return out.str();
+}
+
+TEST(SaveConfigDomainTest, WritesOnlyThatDomainsFieldsAndCreatesTheDirectory) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_creates_dir");
+    ASSERT_FALSE(std::filesystem::exists(dir));
+
+    GameConfig config;
+    config.tutorial_completed = 1;
+    config.player_name = "Save Domain Enjoyer";
+    config.window_width = 1600;  // graphics domain -- must not leak into the player file
+
+    saveConfigDomain(dir, ConfigSection::k_player, "myset", config);
+
+    std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
+    ASSERT_TRUE(std::filesystem::exists(path));
+    std::string const text = readFile(path);
+    EXPECT_NE(text.find("tutorial_completed = 1"), std::string::npos) << text;
+    EXPECT_NE(text.find("player_name = Save Domain Enjoyer"), std::string::npos) << text;
+    EXPECT_EQ(text.find("window_width"), std::string::npos) << text;
+}
+
+TEST(SaveConfigDomainTest, WrittenFileRoundTripsThroughParseGameConfigDomain) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_round_trip");
+    GameConfig config;
+    config.tutorial_completed = 1;
+    saveConfigDomain(dir, ConfigSection::k_player, "default", config);
+
+    std::string const path = dir + "/" + domainFileName("default", ConfigSection::k_player);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, readFile(path));
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.tutorial_completed, 1);
+}
+
+TEST(SaveConfigDomainTest, OverwritesAnExistingFileForTheSameNameAndDomain) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_overwrites");
+    GameConfig first;
+    first.tutorial_completed = 0;
+    saveConfigDomain(dir, ConfigSection::k_player, "myset", first);
+
+    GameConfig second;
+    second.tutorial_completed = 1;
+    saveConfigDomain(dir, ConfigSection::k_player, "myset", second);
+
+    std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, readFile(path));
+    EXPECT_EQ(result.config.tutorial_completed, 1);
+}
+
+TEST(SaveConfigDomainTest, NeverDisturbsADifferentDomainsFileForTheSameName) {
+    std::string const dir = tempConfigMenuDir("config_menu_save_domain_leaves_other_domains");
+    std::filesystem::create_directories(dir);
+    std::string const graphics_path =
+        dir + "/" + domainFileName("myset", ConfigSection::k_graphics);
+    {
+        GameConfig marker;
+        marker.window_width = 999;
+        std::ofstream(graphics_path)
+            << serializeGameConfigDomain(ConfigSection::k_graphics, marker);
+    }
+
+    GameConfig player_edit;
+    player_edit.player_name = "Someone Else";
+    saveConfigDomain(dir, ConfigSection::k_player, "myset", player_edit);
+
+    DomainParseResult const graphics_after =
+        parseGameConfigDomain(ConfigSection::k_graphics, readFile(graphics_path));
+    EXPECT_EQ(graphics_after.config.window_width, 999)
+        << "saveConfigDomain(k_player, ...) must not touch the graphics domain's file";
 }
 
 }  // namespace

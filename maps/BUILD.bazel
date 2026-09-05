@@ -139,6 +139,18 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The 2D tutorial course (PLAN-tutorial-map): a single-layer terrain profile
+# plus the step/building/kicker/corridor/arena structures. See
+# maps/tutorial_source/gen_tutorial.py; physics/tutorial_course.hpp is the
+# same coordinates read back by the sim/director side.
+genrule(
+    name = "tutorial_fpsmap_gen",
+    srcs = glob(["tutorial_source/**"]),
+    outs = ["tutorial.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location tutorial_source/tutorial.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
@@ -162,6 +174,12 @@ filegroup(
 filegroup(
     name = "testbed_fpsmap",
     srcs = [":testbed.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "tutorial_fpsmap",
+    srcs = [":tutorial.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -249,6 +267,7 @@ filegroup(
         ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":testbed.fpsmap",
+        ":tutorial.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )

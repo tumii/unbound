@@ -1,0 +1,51 @@
+#pragma once
+
+#include <cstdint>
+
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/server/game_server.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+
+// The tutorial's cross-thread channel types (PLAN-tutorial-map), split out of app/
+// tutorial_director.hpp so app/session.hpp can name them without creating an
+// app:session <-> app:tutorial target cycle: app:tutorial (the director) depends on
+// app:session for makeSpawnState, so session.hpp/.cpp cannot include tutorial_director.hpp
+// back. This leaf depends only on server:game_server (already an app:session dependency) and
+// ui:tutorial_view.
+namespace unbound::app {
+
+/// \brief The view kind the shell is showing, published to the director every frame.
+enum class TutorialViewKind : std::uint8_t { k_side_2d, k_side_3d, k_third, k_first };
+
+struct TutorialAppState {
+    TutorialViewKind view = TutorialViewKind::k_side_2d;
+};
+
+/// \brief The physics-thread-facing seam TutorialDirector implements (app/tutorial_director.hpp).
+/// \detail A deliberate, narrow exception to "no runtime polymorphism unless strictly necessary"
+///   (see the Channel interface precedent, GUIDELINES.md): runPhysicsThread (app:session) must
+///   call into the director every tick, but the director needs app:session for makeSpawnState,
+///   so app:session cannot name the concrete TutorialDirector class without a target cycle. This
+///   interface is the seam that lets it call through a pointer instead.
+class TutorialDirectorInterface {
+   public:
+    virtual ~TutorialDirectorInterface() = default;
+
+    /// \brief See TutorialDirector::beforeTick.
+    virtual void beforeTick(GameServer& server, TutorialAppState const& app_state) = 0;
+    /// \brief See TutorialDirector::afterTick.
+    virtual void afterTick(GameServer const& server, WorldStepEvents const& events) = 0;
+    /// \brief See TutorialDirector::view.
+    [[nodiscard]] virtual ui::TutorialView const& view() const = 0;
+};
+
+/// \brief The three channels the local physics thread needs when a tutorial runs: null
+///   `director` means no tutorial (the other two are then ignored).
+struct TutorialChannels {
+    TutorialDirectorInterface* director = nullptr;
+    SnapshotBuffer<TutorialAppState>* app_in = nullptr;
+    SnapshotBuffer<ui::TutorialView>* view_out = nullptr;
+};
+
+}  // namespace unbound::app

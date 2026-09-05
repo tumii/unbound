@@ -1275,5 +1275,92 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     }
 }
 
+// --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
+
+std::array<WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
+    WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_chaingun_s, WeaponType::k_none,
+    WeaponType::k_none};
+
+TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEverythingElse) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(1234.0, 5678.0);
+    initial.velocity = Vec3<ExactSpeed>{100 * mm / s, 0 * mm / s, -50 * mm / s};
+    initial.energy = 777;
+    initial.armor = 321;
+    initial.shield = 111;
+    initial.slot_cooldown_remaining[0] = 500'000'000 * ns;
+    initial.slot_cooldown_remaining[2] = 250'000'000 * ns;
+    std::uint64_t const id = server.addAgent(initial);
+
+    EXPECT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/1));
+
+    PlayerState const* agent = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) agent = &a;
+    }
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->weapons, k_valid_light_loadout);
+    EXPECT_EQ(agent->current_slot, 1);
+    for (NanosecondI64 const remaining : agent->slot_cooldown_remaining) {
+        EXPECT_EQ(remaining, 0 * ns);
+    }
+    // Untouched: position, velocity, energy, armor, shield.
+    EXPECT_EQ(toMillimeters(agent->position.x), toMillimeters(initial.position.x));
+    EXPECT_EQ(toMillimeters(agent->position.z), toMillimeters(initial.position.z));
+    EXPECT_EQ(agent->velocity.x.numerical_value_in(mm / s),
+              initial.velocity.x.numerical_value_in(mm / s));
+    EXPECT_EQ(agent->energy, 777);
+    EXPECT_EQ(agent->armor, 321);
+    EXPECT_EQ(agent->shield, 111);
+}
+
+TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothing) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState const initial = makeAgent(0.0, 0.0);
+    std::uint64_t const id = server.addAgent(initial);
+
+    // Slot 3 (medium) is k_none in this otherwise-valid loadout.
+    EXPECT_FALSE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/3));
+
+    PlayerState const* agent = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) agent = &a;
+    }
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->weapons, initial.weapons);
+    EXPECT_EQ(agent->current_slot, initial.current_slot);
+}
+
+TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNothing) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState const initial = makeAgent(0.0, 0.0);  // SuitType::k_light
+    std::uint64_t const id = server.addAgent(initial);
+
+    // A medium-category weapon does not fit the light suit's small slot.
+    std::array<WeaponType, k_inventory_slot_count> const invalid_for_light = {
+        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_disc_launcher_m, WeaponType::k_none,
+        WeaponType::k_none};
+    EXPECT_FALSE(server.setAgentWeapons(id, invalid_for_light, /*current_slot=*/0));
+
+    PlayerState const* agent = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) agent = &a;
+    }
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->weapons, initial.weapons);
+}
+
+TEST(SetAgentWeaponsTest, NoBodyReturnsFalse) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    EXPECT_FALSE(server.setAgentWeapons(999, k_valid_light_loadout, 1));
+}
+
+TEST(SetAgentWeaponsTest, SpectatorHasNoBodySoItReturnsFalse) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    server.assignSpectator(id);
+    EXPECT_FALSE(server.setAgentWeapons(id, k_valid_light_loadout, 1));
+}
+
 }  // namespace
 }  // namespace unbound

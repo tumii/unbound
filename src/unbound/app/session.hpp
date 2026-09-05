@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
@@ -410,7 +411,11 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   hit-marker seam (HitConfirmation above). `identity_buffer` is the live name/color
 ///   update channel (IdentityRequest above). `bots`/`bot_team` (GameConfig::bots/bot_team,
 ///   NOT a ModeRules option) are resolved against mode_rules.team_count here and plumbed to
-///   makeWorld/spawnBots.
+///   makeWorld/spawnBots. `tutorial` (default `{}`, i.e. no tutorial): when
+///   `tutorial.director` is non-null, every loop iteration calls its `beforeTick` (after the
+///   constraint/team/suicide requests, before the ego input is applied) and, once `server.tick()`
+///   has run, its `afterTick` followed by publishing `tutorial.view_out`. `RespawnRequest` is
+///   otherwise unchanged (main.cpp never publishes one while a tutorial runs).
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<LocalPlayerView>* state_buffer,
                       SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
@@ -432,7 +437,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                       LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                       Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      int bots, int bot_team);
+                      int bots, int bot_team, app::TutorialChannels tutorial = {});
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).

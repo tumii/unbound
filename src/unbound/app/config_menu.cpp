@@ -47,6 +47,14 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
            field.key == "respawn_delay_s" || field.key.starts_with("fov_");
 }
 
+void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
+                      GameConfig const& config) {
+    std::error_code ec;
+    std::filesystem::create_directories(config_dir, ec);
+    std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
+    file << serializeGameConfigDomain(domain, config);
+}
+
 namespace {
 
 constexpr float k_label_column_px = 220.0f;
@@ -214,14 +222,6 @@ void loadDomainInto(std::string const& config_dir, ConfigSection domain, std::st
     copyDomainFields(domain, result.config, config);
 }
 
-void saveDomainAs(std::string const& config_dir, ConfigSection domain, std::string const& name,
-                  GameConfig const& config) {
-    std::error_code ec;
-    std::filesystem::create_directories(config_dir, ec);
-    std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
-    file << serializeGameConfigDomain(domain, config);
-}
-
 // "Save": every domain, into whichever file it's CURRENTLY active against
 // (not a rename) -- the same file functions serving /config's POST.
 void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config) {
@@ -305,7 +305,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     // selection is made).
     std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
     if (ImGui::Button("save as") && isValidConfigName(resolved_name)) {
-        saveDomainAs(menu->config_dir, domain, resolved_name, *config);
+        saveConfigDomain(menu->config_dir, domain, resolved_name, *config);
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
         active = resolved_name;
         menu->save_as_name[domain] = resolved_name;
