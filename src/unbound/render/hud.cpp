@@ -312,7 +312,7 @@ void drawWeaponKeyCap(ImDrawList* draw_list, ImVec2 row_top_left, float column_w
     ImVec2 const cap_min(row_top_left.x + k_cap_inset_px,
                          row_top_left.y + (row_h - k_cap_h_px) * 0.5f);
     ImVec2 const cap_max(row_top_left.x + column_w - k_cap_inset_px, cap_min.y + k_cap_h_px);
-    draw_list->AddRectFilled(cap_min, cap_max, IM_COL32(40, 40, 40, 200));
+    draw_list->AddRectFilled(cap_min, cap_max, IM_COL32(40, 40, 40, 200), k_cap_rounding_px);
     draw_list->AddRect(cap_min, cap_max, IM_COL32(200, 200, 200, 255), k_cap_rounding_px);
     char key_text[16];
     std::snprintf(key_text, sizeof(key_text), "%.*s", static_cast<int>(key_label.size()),
@@ -649,8 +649,11 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
             render::minimapHeadingDirection(agent, viewer_heading_yaw);
         if (heading_x != 0.0 || heading_y != 0.0) {
             float const len = render::k_overview_heading_tick_factor * radius;
+            // World (x, y) -> screen offset: the same sign convention overviewToScreen uses (y
+            // flipped, world +y is screen up), since this is a direction rather than a point and so
+            // never itself makes the overviewToScreen call.
             heading_dx = static_cast<float>(heading_x * len);
-            heading_dy = static_cast<float>(heading_y * len);
+            heading_dy = static_cast<float>(-heading_y * len);
         }
     }
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,

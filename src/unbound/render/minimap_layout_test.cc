@@ -42,7 +42,7 @@ TEST(FitOverviewViewTest, RangeModeUsesRectWidthOverRangeAndKeepsTheGivenCentreU
 
 // -- overviewToScreen -----------------------------------------------------------
 
-TEST(OverviewToScreenTest, CentreMapsToTheRectCentreAndYIsUnflipped) {
+TEST(OverviewToScreenTest, CentreMapsToTheRectCentreAndYIsFlipped) {
     OverviewView view;
     view.left = 100.0f;
     view.top = 50.0f;
@@ -61,10 +61,11 @@ TEST(OverviewToScreenTest, CentreMapsToTheRectCentreAndYIsUnflipped) {
     EXPECT_FLOAT_EQ(dx.x, 210.0f);  // (1500-500)*0.01 = 10
     EXPECT_FLOAT_EQ(dx.y, 100.0f);
 
-    // +y world -> +y screen (unflipped, the bird's-eye convention).
+    // +y world -> screen UP (flipped, the north-up map convention: screen y itself still grows
+    // downward, so "up" is a SMALLER y).
     OverviewScreenPoint const dy = overviewToScreen(view, 500.0, 700.0);
     EXPECT_FLOAT_EQ(dy.x, 200.0f);
-    EXPECT_FLOAT_EQ(dy.y, 110.0f);  // (700-(-300))*0.01 = 10
+    EXPECT_FLOAT_EQ(dy.y, 90.0f);  // 100 - (700-(-300))*0.01 = 100 - 10
 }
 
 // -- overviewSymbolScale ----------------------------------------------------------

@@ -56,8 +56,9 @@ struct OverviewScreenPoint {
     float y = 0.0f;
 };
 
-/// \brief World (x, y) mm -> screen: `rect centre + (p - center) * pixels_per_mm`, y unflipped
-///   (+y world is +y screen, the bird's-eye convention). Pure.
+/// \brief World (x, y) mm -> screen: `rect centre + (dx, -dy) * pixels_per_mm` where `(dx, dy) = (p
+///   - center)`, y FLIPPED (+y world is screen UP, the north-up map convention -- screen y itself
+///   still grows downward, the ordinary top-left-origin UI convention). Pure.
 [[nodiscard]] OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm,
                                                    double y_mm);
 
@@ -69,23 +70,19 @@ struct OverviewScreenPoint {
 /// \pre `suit` is one of the three SuitType values.
 [[nodiscard]] float overviewSuitRadiusPx(SuitType suit, float symbol_scale);
 
-/// \brief The minimap heading tick direction for one agent, as a unit (x, y) already usable as a
-///   screen-space offset (i.e. directly scalable and added to a screen point, with no further call
-///   to `overviewToScreen` needed). Pure.
+/// \brief The minimap heading tick direction for one agent, as a unit (x, y) in WORLD space -- the
+///   caller must carry it through the same world -> screen mapping `overviewToScreen` uses (y
+///   flipped) before treating it as a screen-space offset. Pure.
 /// \detail `viewer_heading_yaw` set (only ever meaningful for the row whose `OverviewAgent::
 ///   is_viewer` is true -- `HudState::viewer_heading_yaw_override`, `nullopt` for every other
-///   agent): `(cos(yaw), -sin(yaw))`, where `yaw` is world yaw per render/camera3d.hpp's convention
-///   (0 => world +x, increasing yaw turns toward world +y, i.e. toward the agent's own left).
-///   `overviewToScreen` maps world (x, y) to screen (x, y) unflipped, and screen y grows downward
-///   (`OverviewFrame`'s "bird's-eye convention", physics/overview.hpp) -- a mirror of the
-///   "north-up, y-up" reading a raw (cos, sin) turning left would need to sweep counter-clockwise
-///   on screen, so the y term is negated here to keep the on-screen sweep direction matching the
-///   way the viewer actually turns (left turn -> counter-clockwise tick) rather than the literal
-///   screen location of world +y. `viewer_heading_yaw` unset: `agent.heading_milli_x/y` unreflected
-///   (as milli-units), because that value must instead point at the world offset the agent's dot is
-///   about to move to next tick -- position and this fallback both go through the same unflipped
-///   `overviewToScreen`, so reflecting one without the other would point it away from the agent's
-///   actual path.
+///   agent): `(cos(yaw), sin(yaw))`, where `yaw` is world yaw per render/camera3d.hpp's convention
+///   (0 => world +x, increasing yaw turns toward world +y). `viewer_heading_yaw` unset:
+///   `agent.heading_milli_x/y` as milli-units, the unit velocity direction (see physics/
+///   overview.hpp's OverviewAgent) -- points at the world offset the agent's dot is about to move
+///   to next tick. Both branches are plain world-space (x, y): a followed remote's velocity-based
+///   tick and the local viewer's own yaw-based tick therefore always agree with each other and with
+///   every other world-space direction (aim, movement) drawn on the same map, since they all cross
+///   into screen space through the identical `overviewToScreen` mapping.
 [[nodiscard]] std::pair<double, double> minimapHeadingDirection(
     OverviewAgent const& agent, std::optional<double> viewer_heading_yaw);
 
