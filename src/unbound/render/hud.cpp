@@ -287,14 +287,18 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    // The stat's own name, LEFT-aligned directly above the bar's rect (weapon-row names stay
-    // right-aligned, drawWeaponsElement's own draw_row) -- the same caption font/gap a weapon
+    // The stat's own name, LEFT-aligned at rect.x directly above the bar's rect (weapon-row names
+    // stay right-aligned, drawWeaponsElement's own draw_row) -- the same caption font/gap a weapon
     // row's own name uses (render/hud_row_geometry.hpp), so a status bar reads as a weapon row
-    // rather than a bare, unlabeled strip.
+    // rather than a bare, unlabeled strip. Left-aligned captions are what PLAYTEST.md's #242 asks
+    // the developer to confirm, so this only centres a caption that is itself wider than the bar
+    // (e.g. "Speed" over the 28px speed bar), which would otherwise overhang past the bar's right
+    // edge into a neighbouring element regardless of alignment.
     if (e.label) {
         std::string const name = render::hudBarStatName(e.stat);
         ImVec2 const name_size = calcTextSizeAt(name.c_str(), render::k_hud_row_caption_font_px);
-        ImVec2 const name_pos(rect.x, rect.y - name_size.y - render::k_hud_row_caption_gap_px);
+        float const name_x = name_size.x > rect.w ? rect.x + (rect.w - name_size.x) / 2.0f : rect.x;
+        ImVec2 const name_pos(name_x, rect.y - name_size.y - render::k_hud_row_caption_gap_px);
         addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
                   render::k_hud_row_caption_font_px);
     }
@@ -319,12 +323,19 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                               render::k_hud_row_value_font_px);
         }
     }
-    // The speed bar's unit caption, drawn directly BELOW the bar in the same caption font/gap as
-    // the name above it -- empty for every stat but speed, so this is a no-op for every other bar.
+    // The speed bar's unit caption, drawn directly BELOW the bar, LEFT-aligned at rect.x in the
+    // same caption font/gap as the name above it -- empty for every stat but speed, so this is a
+    // no-op for every other bar. As with the name caption above, this only centres a caption wider
+    // than the bar (e.g. "km/h" over the narrow 28px speed bar), which would otherwise overhang
+    // past the bar's right edge into a neighbouring element regardless of alignment.
     if (e.label) {
         std::string const unit_caption = render::hudBarUnitCaption(e.stat, hud_state.speed_unit);
         if (!unit_caption.empty()) {
-            ImVec2 const caption_pos(rect.x, rect.y + rect.h + render::k_hud_row_caption_gap_px);
+            ImVec2 const caption_size =
+                calcTextSizeAt(unit_caption.c_str(), render::k_hud_row_caption_font_px);
+            float const caption_x =
+                caption_size.x > rect.w ? rect.x + (rect.w - caption_size.x) / 2.0f : rect.x;
+            ImVec2 const caption_pos(caption_x, rect.y + rect.h + render::k_hud_row_caption_gap_px);
             addTextAt(draw_list, caption_pos, IM_COL32(255, 255, 255, 255), unit_caption.c_str(),
                       render::k_hud_row_caption_font_px);
         }

@@ -54,16 +54,15 @@ enum class SpeedUnit : std::uint8_t { k_kmh, k_ms, k_mph };
 ///   Linear in `speed_mm_per_s` (no clamping, no rounding): 0 maps to 0 in every unit, and a
 ///   negative input yields a negative result of the same magnitude relationship. Pure.
 [[nodiscard]] constexpr double speedInUnit(double speed_mm_per_s, SpeedUnit unit) {
-    double const kmh = speed_mm_per_s * 3.6 / 1000.0;
     switch (unit) {
         case SpeedUnit::k_kmh:
-            return kmh;
+            return speed_mm_per_s * 3.6 / 1000.0;
         case SpeedUnit::k_ms:
             return speed_mm_per_s / 1000.0;
         case SpeedUnit::k_mph:
-            return kmh / 1.609344;
+            return speed_mm_per_s * 3.6 / 1000.0 / 1.609344;
     }
-    return kmh;
+    return speed_mm_per_s * 3.6 / 1000.0;
 }
 
 }  // namespace unbound::render

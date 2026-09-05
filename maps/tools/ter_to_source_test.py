@@ -187,6 +187,33 @@ class ReadHeightmapPng16Test(unittest.TestCase):
                 m.read_heightmap_png16("does/not/matter.png")
 
 
+class WritePng16Test(unittest.TestCase):
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_round_trips_through_read_heightmap_png16(self):
+        # write_png16's own docstring: rows are written north-to-south (grid
+        # row 0 written last); read_heightmap_png16 never flips, so decoding
+        # the written PNG must equal `grid` reversed top-to-bottom
+        # (m.flip_rows), not `grid` itself.
+        grid = [[(row * 97 + col * 13) % 65536 for col in range(5)] for row in range(4)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "written16.png")
+            m.write_png16(path, grid)
+            decoded = m.read_heightmap_png16(path)
+        self.assertEqual(len(decoded), 4)
+        self.assertEqual(len(decoded[0]), 5)
+        self.assertEqual(decoded, m.flip_rows(grid))
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_round_trips_extreme_values_and_a_non_square_grid(self):
+        grid = [[0, 65535, 32768], [1, 2, 3]]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "written16.png")
+            m.write_png16(path, grid)
+            decoded = m.read_heightmap_png16(path)
+        self.assertEqual(decoded, m.flip_rows(grid))
+
+
 class ReadR16Test(unittest.TestCase):
 
     def test_decodes_little_endian_levels(self):
