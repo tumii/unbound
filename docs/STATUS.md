@@ -395,6 +395,26 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Deployables: destructible placed boxes** (landed 2026-09-05, `78f14a6`; design
+  in git history of `docs/plans/PLAN-deployables.md`; playtest folded into
+  PLAN-tutorial-map). `physics/deployable.hpp` `DeployableState{id, center,
+  half extents, yaw, team, hitpoints, shield, shield_max, last_damage}` on
+  `WorldState::deployables`; `deployableSolid` turns one into the same
+  `StructurePrimitive` box the map uses, and every contact query
+  (`surface_contact`, `volume_contact::classifyFaceSupport`, `step`,
+  `stepProjectile`) takes a solids span = map structures + deployables, so
+  agents stand and ski on them and rounds stop at them
+  (`ProjectileState::impact_solid`, transient). Damage: direct hits via
+  `projectileImpactDamage`, splash via `applyExplosionForce`'s nearest-point
+  rule, `damageLands(source_team, target_team, friendly_fire)` — no self-
+  exemption, the owner's own shot hurts it; shield regens through
+  `stepDeployableShield`; `DeployableDamageEvent`/`DeployableDestroyedEvent`;
+  destroyed ones are pruned at the end of `stepWorld`. Wire: snapshot format
+  11, deployables only in `k_full`, `k_snapshot_format_version` exported
+  (byte 4). Server: `GameServer::addDeployable`/`removeDeployable` between
+  ticks — the only producer today (no placement UI; the tutorial map places
+  them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
+  shell, `deployableColor` by hitpoint fraction. No broad phase (ISSUES).
 - **Weapons balance: bullet yield, +50 % radii, thumper, modular grenades**
   (landed 2026-09-03, `2f36e21`; design in git history of
   `docs/plans/PLAN-weapons-balance.md`; PLAYTEST §AB). Bullets carry
