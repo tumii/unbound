@@ -799,23 +799,9 @@ follow-ups below remain.
   overprint at low force. Items 6–21 (no backdrop under the weapons list,
   ambiguous weapon colours, invisible crosshair, no objective layer, map
   preview blown out, red/blue teams, …) are material for a HUD/UI plan.
-- **Minimap heading is mirrored** (developer 2026-09-05: "if I turn left, the
-  view turns right (and the other way around)"). After `cc7d326` the tick
-  follows the view yaw but with the wrong sign — `drawMinimapAgent`'s
-  `minimapHeadingDirection` (or the yaw→dx/dy conversion, or the screen-y
-  sign) mirrors it. Fix: derive `(cos yaw, sin yaw)` in world space and pass
-  it through the same `overviewToScreen` sign convention the terrain uses;
-  pin with a test (yaw = +90° must point where world +y sits on the map).
-- **HUD: key caps per weapon row, thinner status bars, numbers inside**
-  (developer 2026-09-05): (a) the key must be centred vertically on each
-  weapon element (bar + name), not in the name's row, and drawn inside a
-  rounded-rectangle border so it reads as a key cap (`render/keycaps.hpp`
-  from the tutorial plan may provide the cap primitive); (b) status bars are
-  still far taller than weapon bars and their text overlaps the bar above —
-  make them the weapon bars' thickness; (c) the numbers go INSIDE the bar,
-  anchored south-east, drawn after the fill (never hidden), not above it.
-  Supersedes the "above the bar" reading of the 2026-09-04 fix (`fbb4422`).
-- **Explosion sound on button-down when firing the slot-2 weapon** (developer
+- **Minimap heading is mirrored** — CLOSED 2026-09-05 (`9df01d9`): root cause was the map itself: `overviewToScreen` mapped world +y to screen-down (a mirrored map), so every left turn read as a right turn; it now maps +y up (north-up) for terrain, symbols and the browser canvas alike, and `minimapHeadingDirection` (public) uses plain world-space `(cos yaw, sin yaw)` for the viewer and the velocity vector for remotes; pinned (cardinals, CCW sweep). PLAYTEST 223 re-run.
+- **HUD: key caps per weapon row, thinner status bars, numbers inside** — CLOSED 2026-09-05 (`9df01d9`): rounded key caps centred per weapon row (`drawWeaponKeyCap`), status bars 12 px at a 16 px pitch (panel 60 px), numbers inside bottom-right after the fill; defaults regenerated. PLAYTEST 240.
+- **Explosion sound on button-down when firing the slot-2 weapon — UNCONFIRMED, partial mitigation `9df01d9`**: the coder could not reproduce it; it fixed a real bug in `produceAuthoritativeSounds`' look-ahead, which applied the ego's held input positionally to `world.agents[0]` (now `heldInputForEgo` by id) — with bots present that could fire another body's explosive weapon in the look-ahead on your button press. Retest (PLAYTEST 241): with bots and without, default bindings, and note whether you fire the spawn weapon (largest, exploding) right before switching to slot 2. (developer
   2026-09-05: "if I start firing the slot 2 weapon, I always get an explosion
   sound first (independent whether there is a disc, chain or other weapon
   equipped there), directly on button down"). Slot 2 = the small slot; the

@@ -1008,3 +1008,15 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
 239. **Buttons still act.** Click "F1: play", a loadout, "Spawn Here"; `./play
     --connect 127.0.0.1` with nothing listening shows the centred
     "Connecting to …" box.
+
+223a. **Minimap north-up** (merged 2026-09-05 `9df01d9`, supersedes 223). The minimap
+    is north-up (world +y at the top); turning left sweeps your tick
+    counter-clockwise; the terrain and bots sit where they are in the world.
+240. **Key caps and thin bars** (`9df01d9`). Each weapon row shows its key in a
+    rounded cap centred on the row; shield/health/energy are weapon-bar-thin
+    at a tight pitch with the numbers inside, bottom-right, never hidden by
+    the fill. Wrong: caps in the name row; numbers above the bar.
+241. **Explosion sound retest.** Fire the slot-2 weapon on button-down with
+    bots present and with `bots = 0`, default bindings, without having fired
+    the spawn weapon first: any explosion sound on press? Say which
+    combination reproduces it (ISSUES "Explosion sound … UNCONFIRMED").
