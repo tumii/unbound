@@ -31,6 +31,7 @@ Usage:
         --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 """
 import argparse
+import copy
 import json
 import math
 import os
@@ -62,7 +63,15 @@ INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
 TOWER_HALF_MM = [5000.0, 5000.0, 12000.0]
 PAD_HALF_MM = [10000.0, 10000.0, 1500.0]
 FLAG_Z_OFFSET_MM = 1000.0
-SPAWN_STRIP_FRACTION = 0.10
+# Spawn box geometry (docs/plans/PLAN-improve-maps-again.md "Numbers"; developer decision
+# 2026-09-05, "always at least 50 m behind the own flag"): a rectangle behind each flag rather
+# than an edge-to-edge strip, since a classic map often has a lot of room past the play field.
+SPAWN_BOX_ACROSS_FRACTION = 0.25  # half-width across the base axis, as a fraction of L
+SPAWN_BOX_REAR_FRACTION = 0.25  # rear edge behind the flag, as a fraction of L
+SPAWN_BOX_MIN_BEHIND_M = 50.0  # front edge, at least this far behind the flag
+# A Tribes 2 bridge span's stand-in deck (docs/plans/PLAN-improve-maps-again.md "Numbers"): the
+# .mis gives only position + yaw, so a fixed 60 x 12 x 1.5 m deck stands in; PLAYTEST judges it.
+BRIDGE_HALF_MM = [30000.0, 6000.0, 750.0]
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
 SKYBOX_FACE_SIZE = 512
 
@@ -715,49 +724,131 @@ def sample_grid_height_m(grid, origin_m, x_m, y_m, cell_m=CELL_M):
     return grid[row_i][col_i] / TER_HEIGHT_UNITS_PER_METER
 
 
-# --- Spawn strips --------------------------------------------------------------
+# --- Spawn boxes ----------------------------------------------------------------
 
 
-def spawn_strips(area, flags):
-    """Ten-percent base-to-base spawn strips for a two-flag map.
+def spawn_boxes(area, flags, min_behind):
+    """One spawn rectangle behind each flag, replacing spawn_strips.
 
-    \\pre `area` is `(x, y, w, h)` in metres (the cropped map's own extent,
-    world/local -- same units flags use); `flags` has exactly one entry per
-    team 1 and team 2, `(team, x, y, z)`.
-    \\detail `d`, the direction from team 1's flag to team 2's flag, snaps to
-    whichever world axis (x or y) has the larger magnitude; team 2's strip is
-    the SPAWN_STRIP_FRACTION slice of `area` at the `+d` edge (full width
-    across the other axis), team 1's the mirrored slice at the `-d` edge.
-    Returns `{1: polygon, 2: polygon}`, each polygon a 4-point
-    `[(x, y), ...]` rectangle in the same units as `area`.
+    \\pre `area` is `(x, y, w, h)`; `flags` holds exactly one `(team, x, y, z)` for team 1 and one
+    for team 2, all in the same units as `min_behind` (metres from build_manifest, millimetres
+    from rezone_manifest); `SPAWN_BOX_REAR_FRACTION * L > min_behind` where L is the flag-to-flag
+    distance, else ValueError.
+    \\detail Axis = x when |dx| >= |dy| else y (d = flag2 - flag1). For a team with own flag f and
+    enemy flag e, s = sign(e - f) along the axis: the box runs along the axis from
+    f - s * SPAWN_BOX_REAR_FRACTION * L (rear) to f - s * min_behind (front), and across it
+    f +- SPAWN_BOX_ACROSS_FRACTION * L, intersected with `area`. ValueError when the clipped box is
+    thinner than 1 unit in either dimension. Returns {1: poly, 2: poly}, each
+    [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] with x0 < x1 and y0 < y1.
     """
     ax, ay, aw, ah = area
     by_team = {team: (x, y) for team, x, y, _z in flags}
     x1, y1 = by_team[1]
     x2, y2 = by_team[2]
     dx, dy = x2 - x1, y2 - y1
+    length = math.hypot(dx, dy)
+    axis_is_x = abs(dx) >= abs(dy)
+
+    if SPAWN_BOX_REAR_FRACTION * length <= min_behind:
+        raise ValueError(
+            "spawn_boxes: SPAWN_BOX_REAR_FRACTION * L ({}) must exceed min_behind ({})".format(
+                SPAWN_BOX_REAR_FRACTION * length, min_behind))
+
+    if axis_is_x:
+        axis_lo, axis_hi = ax, ax + aw
+        cross_lo, cross_hi = ay, ay + ah
+    else:
+        axis_lo, axis_hi = ay, ay + ah
+        cross_lo, cross_hi = ax, ax + aw
 
     def rect_poly(x0, y0, x1_, y1_):
         return [(x0, y0), (x1_, y0), (x1_, y1_), (x0, y1_)]
 
-    if abs(dx) >= abs(dy):
-        strip_w = aw * SPAWN_STRIP_FRACTION
-        if dx >= 0:
-            team2 = rect_poly(ax + aw - strip_w, ay, ax + aw, ay + ah)
-            team1 = rect_poly(ax, ay, ax + strip_w, ay + ah)
-        else:
-            team2 = rect_poly(ax, ay, ax + strip_w, ay + ah)
-            team1 = rect_poly(ax + aw - strip_w, ay, ax + aw, ay + ah)
-    else:
-        strip_h = ah * SPAWN_STRIP_FRACTION
-        if dy >= 0:
-            team2 = rect_poly(ax, ay + ah - strip_h, ax + aw, ay + ah)
-            team1 = rect_poly(ax, ay, ax + aw, ay + strip_h)
-        else:
-            team2 = rect_poly(ax, ay, ax + aw, ay + strip_h)
-            team1 = rect_poly(ax, ay + ah - strip_h, ax + aw, ay + ah)
+    boxes = {}
+    for team, other in ((1, 2), (2, 1)):
+        fx, fy = by_team[team]
+        ex, ey = by_team[other]
+        f_axis = fx if axis_is_x else fy
+        e_axis = ex if axis_is_x else ey
+        f_cross = fy if axis_is_x else fx
+        s = 1.0 if e_axis - f_axis >= 0.0 else -1.0
 
-    return {1: team1, 2: team2}
+        rear = f_axis - s * SPAWN_BOX_REAR_FRACTION * length
+        front = f_axis - s * min_behind
+        box_axis_lo = min(rear, front)
+        box_axis_hi = max(rear, front)
+        box_cross_lo = f_cross - SPAWN_BOX_ACROSS_FRACTION * length
+        box_cross_hi = f_cross + SPAWN_BOX_ACROSS_FRACTION * length
+
+        clipped_axis_lo = max(box_axis_lo, axis_lo)
+        clipped_axis_hi = min(box_axis_hi, axis_hi)
+        clipped_cross_lo = max(box_cross_lo, cross_lo)
+        clipped_cross_hi = min(box_cross_hi, cross_hi)
+        if clipped_axis_hi - clipped_axis_lo < 1.0 or clipped_cross_hi - clipped_cross_lo < 1.0:
+            raise ValueError(
+                "spawn_boxes: team {}'s clipped spawn box is thinner than 1 unit".format(team))
+
+        if axis_is_x:
+            boxes[team] = rect_poly(clipped_axis_lo, clipped_cross_lo, clipped_axis_hi,
+                                    clipped_cross_hi)
+        else:
+            boxes[team] = rect_poly(clipped_cross_lo, clipped_axis_lo, clipped_cross_hi,
+                                    clipped_axis_hi)
+
+    return boxes
+
+
+def read_png_size(path):
+    """(cols, rows) from a PNG's IHDR (bytes 16..24, big-endian), the only thing --rezone needs
+    from the heightmap. \\throws ValueError on a file without the PNG signature."""
+    with open(path, "rb") as f:
+        header = f.read(24)
+    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("{}: not a PNG file".format(path))
+    width, height = struct.unpack(">II", header[16:24])
+    return width, height
+
+
+def rezone_manifest(manifest, cols, rows):
+    """The manifest dict with its team-1 and team-2 spawn zones replaced by spawn_boxes over the
+    map's own extent, other zones kept.
+
+    \\pre `manifest["objectives"]` has exactly one flag_stand for team 1 and one for team 2 (else
+    ValueError); `manifest["cell_size_mm"]` present; cols, rows >= 2.
+    \\detail area = (-w/2, -h/2, w, h) mm with w = (cols - 1) * cell_size_mm, h likewise (map_compile's
+    fence-post extent, centred on the origin); flags are the objectives' position_mm x/y;
+    min_behind = SPAWN_BOX_MIN_BEHIND_M * 1000. Zones with team 1 or 2 are removed, the two new
+    polygon zones appended as {"shape": "polygon", "points_mm": [...], "team": t} in team order;
+    every other zone is kept in place. Pure: returns a new dict, the input is not mutated.
+    """
+    cell_size_mm = manifest["cell_size_mm"]
+    width_mm = (cols - 1) * cell_size_mm
+    depth_mm = (rows - 1) * cell_size_mm
+    area = (-width_mm / 2.0, -depth_mm / 2.0, width_mm, depth_mm)
+
+    flags = []
+    for objective in manifest.get("objectives", []):
+        if objective.get("kind") != "flag_stand":
+            continue
+        team = objective.get("team")
+        if team not in (1, 2):
+            continue
+        x_mm, y_mm, z_mm = objective["position_mm"]
+        flags.append((team, x_mm, y_mm, z_mm))
+    if sorted(team for team, _x, _y, _z in flags) != [1, 2]:
+        raise ValueError(
+            "rezone_manifest: manifest.objectives must have exactly one flag_stand for team 1 "
+            "and one for team 2")
+
+    boxes = spawn_boxes(area, flags, SPAWN_BOX_MIN_BEHIND_M * 1000.0)
+
+    out = copy.deepcopy(manifest)
+    zones = [z for z in out.get("spawn_zones", []) if z.get("team") not in (1, 2)]
+    for team in (1, 2):
+        points_mm = [[x, y] for x, y in boxes[team]]
+        zones.append({"shape": "polygon", "points_mm": points_mm, "team": team})
+    out["spawn_zones"] = zones
+    return out
 
 
 # --- Manifest ------------------------------------------------------------------
@@ -767,15 +858,15 @@ def classify_interior(interior_file):
     """Maps an InteriorInstance's file name to a block class.
 
     \\detail Lower-cased basename (path and extension stripped): containing
-    "rock" or "spir" -> None; "brdg" or "bridge" -> None; "towr" or "tower"
-    -> "tower"; "vpad" -> "pad"; anything else -> "building". Checked in that
-    order (a "rocktower" is None).
+    "rock" or "spir" -> None; "brdg" or "bridge" -> "bridge"; "towr" or
+    "tower" -> "tower"; "vpad" -> "pad"; anything else -> "building". Checked
+    in that order (a "rocktower" is None, a "rockbridge" is None).
     """
     stem = os.path.splitext(os.path.basename(interior_file))[0].lower()
     if "rock" in stem or "spir" in stem:
         return None
     if "brdg" in stem or "bridge" in stem:
-        return None
+        return "bridge"
     if "towr" in stem or "tower" in stem:
         return "tower"
     if "vpad" in stem:
@@ -785,14 +876,16 @@ def classify_interior(interior_file):
 
 def interior_half_mm(kind):
     """`"tower"` -> TOWER_HALF_MM, `"pad"` -> PAD_HALF_MM, `"building"` ->
-    INTERIOR_HALF_MM; copies, never the module list. \\throws KeyError
-    otherwise."""
+    INTERIOR_HALF_MM, `"bridge"` -> BRIDGE_HALF_MM; copies, never the module
+    list. \\throws KeyError otherwise."""
     if kind == "tower":
         return list(TOWER_HALF_MM)
     if kind == "pad":
         return list(PAD_HALF_MM)
     if kind == "building":
         return list(INTERIOR_HALF_MM)
+    if kind == "bridge":
+        return list(BRIDGE_HALF_MM)
     raise KeyError(kind)
 
 
@@ -806,20 +899,23 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     written verbatim as `skybox.equirect`. One `flag_stand` objective and one
     ground-relative pedestal box (PEDESTAL_HALF_MM) per team, positioned at
     the flag's (grid-local) x/y and, for the objective, terrain height (from
-    `grid`) plus FLAG_Z_OFFSET_MM; one ground-relative box per interior
-    anywhere on the map whose `classify_interior` is not None (rocks,
-    spires and bridges are skipped; no radius filter), `half_mm` from
-    `interior_half_mm`, `center_mm` z the half-extent's own z (so the box
-    sits on the ground when `ground_relative`), yawed per
-    `mission.interiors`'s resolved `yaw_deg`; the two spawn_strips zones,
-    computed over the grid's own vertex-to-vertex extent (`(cols - 1) *
-    cell_m` by `(rows - 1) * cell_m` -- matching map_compile_lib's
-    `width_m`/`depth_m`, an (N - 1)-cells-per-N-samples heightfield, not an
-    N-cells one) so every zone vertex stays inside the baked map; `mirror`
-    "none"; a single heightmap layer named `"<name>_layer0.png"` decoded at
-    `z_zero_mm 0`, `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step);
-    `cell_size_mm` `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm`
-    is a JSON integer millimetre pitch).
+    `grid`) plus FLAG_Z_OFFSET_MM; one box per interior anywhere on the map
+    whose `classify_interior` is not None (rocks and spires are skipped; no
+    radius filter): ground-relative for "tower"/"pad"/"building"
+    (`half_mm` from `interior_half_mm`, `center_mm` z the half-extent's own
+    z, so the box sits on the ground), absolute-z and NOT ground-relative
+    for "bridge" (`center_mm` z the mission's own interior z in millimetres
+    -- a bridge spans a chasm, so ground_relative would sink the deck to the
+    chasm floor), yawed per `mission.interiors`'s resolved `yaw_deg`; the
+    two spawn_boxes zones (SPAWN_BOX_MIN_BEHIND_M in metres), computed over
+    the grid's own vertex-to-vertex extent (`(cols - 1) * cell_m` by
+    `(rows - 1) * cell_m` -- matching map_compile_lib's `width_m`/`depth_m`,
+    an (N - 1)-cells-per-N-samples heightfield, not an N-cells one) so every
+    zone vertex stays inside the baked map; `mirror` "none"; a single
+    heightmap layer named `"<name>_layer0.png"` decoded at `z_zero_mm 0`,
+    `z_step_mm` Z_STEP_MM (31.25, the exact u16/32 m step); `cell_size_mm`
+    `round(cell_m * 1000)` (map_compile_lib's `cell_size_mm` is a JSON
+    integer millimetre pitch).
     """
     rows = len(grid)
     cols = len(grid[0]) if rows else 0
@@ -845,18 +941,28 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
             "ground_relative": True,
         })
 
-    for ix, iy, _iz, yaw_deg, ifile in mission.interiors:
+    for ix, iy, iz, yaw_deg, ifile in mission.interiors:
         kind = classify_interior(ifile)
         if kind is None:
             continue
         half_mm = interior_half_mm(kind)
         lx_mm, ly_mm = local_mm(ix, iy)
-        structure = {
-            "kind": "box",
-            "center_mm": [lx_mm, ly_mm, half_mm[2]],
-            "half_mm": half_mm,
-            "ground_relative": True,
-        }
+        if kind == "bridge":
+            # A bridge spans a chasm: absolute mission z, never ground_relative (which would sink
+            # the deck to the chasm floor).
+            structure = {
+                "kind": "box",
+                "center_mm": [lx_mm, ly_mm, iz * 1000.0],
+                "half_mm": half_mm,
+                "ground_relative": False,
+            }
+        else:
+            structure = {
+                "kind": "box",
+                "center_mm": [lx_mm, ly_mm, half_mm[2]],
+                "half_mm": half_mm,
+                "ground_relative": True,
+            }
         if yaw_deg != 0.0:
             structure["yaw_deg"] = yaw_deg
         structures.append(structure)
@@ -864,11 +970,11 @@ def build_manifest(name, mission, grid, origin_m, skybox_path, cell_m=CELL_M):
     crop_w = (cols - 1) * cell_m
     crop_h = (rows - 1) * cell_m
     crop_area = (ox - crop_w / 2.0, oy - crop_h / 2.0, crop_w, crop_h)
-    strips = spawn_strips(crop_area, mission.flags)
+    boxes = spawn_boxes(crop_area, mission.flags, SPAWN_BOX_MIN_BEHIND_M)
     spawn_zones = []
     for team in (1, 2):
         points_mm = []
-        for px, py in strips[team]:
+        for px, py in boxes[team]:
             lx_mm, ly_mm = local_mm(px, py)
             points_mm.append([lx_mm, ly_mm])
         spawn_zones.append({"shape": "polygon", "points_mm": points_mm, "team": team})
@@ -947,6 +1053,13 @@ def main(argv=None):
     squareSize when a .mis is read; --upsample >= 1; --flag-tolerance-m > 0;
     --flip-rows reverses the source rows before cropping. Writes
     `<name>.json` + `<name>_layer0.png`.
+
+    --rezone <manifest.json> is a separate mode, exclusive with every route flag and with
+    --name/--skybox/--out: reads the manifest, sizes its layer 0 PNG via read_png_size (path
+    resolved relative to the manifest), rewrites its team-1/2 spawn zones via rezone_manifest, and
+    writes the manifest back in place (indent 2, trailing newline), printing both boxes. Exit 2
+    with a message on any ValueError (including a malformed manifest) or when combined with a
+    route flag or --name/--skybox/--out.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mis", help="path to the .mis mission file (route A, with --ter; or "
@@ -973,12 +1086,17 @@ def main(argv=None):
     parser.add_argument("--flip-rows", dest="flip_rows", action="store_true",
                         help="reverse the source grid's row order right after reading, before "
                              "cropping -- for a source whose row 0 is north")
-    parser.add_argument("--name", required=True, help="the map's short name, e.g. katabatic_t2")
-    parser.add_argument("--skybox", required=True,
+    parser.add_argument("--name", help="the map's short name, e.g. katabatic_t2 (required unless "
+                                       "--rezone)")
+    parser.add_argument("--skybox",
                         help="skybox equirect path, relative to --out (e.g. skybox/katabatic_sky.png "
                              "for a gen_sky.py-generated sky, or skybox/<asset>.jpg for a fetched "
-                             "Poly Haven equirect)")
-    parser.add_argument("--out", required=True, help="output directory (<name>_source)")
+                             "Poly Haven equirect) (required unless --rezone)")
+    parser.add_argument("--out", help="output directory (<name>_source) (required unless --rezone)")
+    parser.add_argument("--rezone", metavar="MANIFEST_JSON",
+                        help="rewrite an existing manifest's team-1/2 spawn zones from its own "
+                             "objectives + heightmap size, in place; exclusive with every route "
+                             "flag and with --name/--skybox/--out")
     parser.add_argument("--upsample", type=int, default=1,
                         help="bake-time smooth heightfield refinement factor (default 1, today's "
                              "behaviour): the source 256x256 grid at 8 m is resampled by Catmull-Rom "
@@ -1000,6 +1118,36 @@ def main(argv=None):
     has_png = args.heightmap_png is not None
     has_png16 = args.heightmap_png16 is not None
     has_r16 = args.r16 is not None
+    has_other = args.name is not None or args.skybox is not None or args.out is not None
+
+    if args.rezone is not None:
+        if has_ter or has_mis or has_png or has_png16 or has_r16 or has_other:
+            print("ter_to_source: --rezone is exclusive with every route flag and with "
+                  "--name/--skybox/--out", file=sys.stderr)
+            return 2
+        try:
+            with open(args.rezone, "r") as f:
+                manifest = json.load(f)
+            manifest_dir = os.path.dirname(os.path.abspath(args.rezone))
+            heightmap_path = os.path.join(manifest_dir, manifest["layers"][0]["heightmap"])
+            cols, rows = read_png_size(heightmap_path)
+            rezoned = rezone_manifest(manifest, cols, rows)
+        except (ValueError, KeyError, OSError, json.JSONDecodeError) as e:
+            print("ter_to_source: --rezone: {}".format(e), file=sys.stderr)
+            return 2
+        with open(args.rezone, "w") as f:
+            json.dump(rezoned, f, indent=2)
+            f.write("\n")
+        zones_by_team = {z["team"]: z["points_mm"] for z in rezoned["spawn_zones"]
+                         if z.get("team") in (1, 2)}
+        for team in (1, 2):
+            print("team {} spawn box: {}".format(team, zones_by_team[team]))
+        return 0
+
+    if args.name is None or args.skybox is None or args.out is None:
+        print("ter_to_source: --name, --skybox and --out are all required unless --rezone is "
+              "given", file=sys.stderr)
+        return 2
 
     if sum([has_ter, has_png, has_png16, has_r16]) != 1:
         print("ter_to_source: pass exactly one of --mis+--ter, --heightmap-png, "
