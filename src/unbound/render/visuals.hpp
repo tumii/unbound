@@ -54,15 +54,18 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 
 /// \brief The weapon box's colour per `WeaponType` -- also the HUD reload bar's colour for that
 ///   weapon (PLAN-weapon-models-2's "Colours" section retired the HUD's own separate palette).
-/// \detail `k_melee` is white; `k_none` falls back to `colorForProjectileKind`'s own fallback red
-///   (never actually drawn as a box); every other row is `colorForProjectileKind(weaponSpec(t)
-///   .kind)` -- the weapon's own fired projectile colour, so a box and the round it fires read as
-///   the same colour (`k_arm_throw`, not a real inventory row, resolves to the grenade colour
-///   through the same table lookup). One table; the brightness ladder per s/m/l size is gone
-///   (size now reads from the box silhouette, `physics/weapon_shape.hpp`'s
+/// \detail `k_melee` is white; `k_ball_launcher` is a fixed pale yellow (its projectile,
+///   `k_test_ball`, is shared with the fallback red `colorForProjectileKind` would otherwise give
+///   it, so it gets its own colour instead); `k_none` falls back to `colorForProjectileKind`'s own
+///   fallback red (never actually drawn as a box); every other row is
+///   `colorForProjectileKind(weaponSpec(t).kind)` -- the weapon's own fired projectile colour, so
+///   a box and the round it fires read as the same colour (`k_arm_throw`, not a real inventory
+///   row, resolves to the grenade colour through the same table lookup). The brightness ladder per
+///   s/m/l size is gone (size now reads from the box silhouette, `physics/weapon_shape.hpp`'s
 ///   `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
     if (type == WeaponType::k_melee) return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
+    if (type == WeaponType::k_ball_launcher) return SDL_FColor{0.9f, 0.85f, 0.4f, 1.0f};
     return colorForProjectileKind(weaponSpec(type).kind);
 }
 
