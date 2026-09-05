@@ -252,7 +252,7 @@ int main(int argc, char** argv) {
         return 3;
     }
     // SDL_WINDOW_HIDDEN: the viewer never shows a window (it renders to
-    // `.bmp` through GpuContext's offscreen screenshot path), and asking SDL
+    // `.png` through GpuContext's offscreen screenshot path), and asking SDL
     // to show one hangs forever under XWayland with the hermetic x11-only
     // SDL build -- X11_ShowWindow blocks in xcb_wait_for_event for a
     // MapNotify the compositor never sends for this window. See ISSUES.md
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
             std::string const path =
-                script.out_dir + "/" + std::to_string(tick * k_tick_ms) + ".bmp";
+                script.out_dir + "/" + std::to_string(tick * k_tick_ms) + ".png";
             if (!unbound::app::saveScreenshotTo(*shot, path)) {
                 std::fprintf(stderr, "scene_viewer: failed to write '%s'\n", path.c_str());
             }
@@ -364,7 +364,7 @@ int main(int argc, char** argv) {
 
     // Tick 0 is a tick like any other: its own scripted edges (`fire@0`,
     // `jump@0`, ...) are stepped into the sim before the tick-0 screenshot,
-    // exactly as tick 1..last_tick's are -- `0.bmp` is therefore one 10 ms
+    // exactly as tick 1..last_tick's are -- `0.png` is therefore one 10 ms
     // tick past the raw spawn, not the untouched spawn state.
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
         unbound::PlayerInputState input = unbound::tools::inputForTick(script, tick);
