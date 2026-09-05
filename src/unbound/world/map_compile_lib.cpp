@@ -1083,9 +1083,12 @@ LayerImage loadHeightmapPng(std::string const& path) {
     int width = 0;
     int height = 0;
     int channels = 0;
-    // PNG row 0 is the image top; flip so buffer row 0 is the map's south (-y).
+    // PNG row 0 is the image top; flip so buffer row 0 is the map's south
+    // (-y). Set-and-restore around this one call so this function's
+    // behaviour does not depend on what a sibling loader set beforehand.
     stbi_set_flip_vertically_on_load(1);
     stbi_us* data = stbi_load_16(path.c_str(), &width, &height, &channels, 1);
+    stbi_set_flip_vertically_on_load(0);
     if (data == nullptr) {
         fail("failed to load heightmap \"" + path + "\": " + stbi_failure_reason());
     }
@@ -1107,8 +1110,11 @@ std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t
     int w = 0;
     int h = 0;
     int channels = 0;
+    // Set-and-restore around this one call, matching loadHeightmapPng's flip
+    // convention without depending on that function having run first.
     stbi_set_flip_vertically_on_load(1);
     stbi_uc* data = stbi_load(path.c_str(), &w, &h, &channels, 1);
+    stbi_set_flip_vertically_on_load(0);
     if (data == nullptr) {
         fail("failed to load kind mask \"" + path + "\": " + stbi_failure_reason());
     }
@@ -1128,9 +1134,12 @@ SkyboxImage loadSkyboxImage(std::string const& path) {
     int height = 0;
     int channels = 0;
     // Native row order (row 0 = image top = zenith, SkyboxImage's own
-    // convention) -- unlike loadHeightmapPng, no vertical flip here.
+    // convention) -- unlike loadHeightmapPng, no vertical flip here. Set-and-
+    // restore around this one call so this function's behaviour does not
+    // depend on what a sibling loader set beforehand.
     stbi_set_flip_vertically_on_load(0);
     stbi_uc* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    stbi_set_flip_vertically_on_load(0);
     if (data == nullptr) {
         fail("failed to load skybox image \"" + path + "\": " + stbi_failure_reason());
     }
