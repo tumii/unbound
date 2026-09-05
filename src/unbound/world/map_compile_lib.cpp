@@ -1585,7 +1585,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.objectives = spec.objectives;
     validateSpawnZones(map);
     map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
-    buildRegionIndex(&map);  // harmless: transformMapOrientation already rebuilt it
 
     if (spec.skybox.has_value()) {
         double const yaw_deg = spec.skybox->yaw_deg + 90.0 * spec.rotate_quarter_turns;
