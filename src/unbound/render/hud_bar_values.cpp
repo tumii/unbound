@@ -45,11 +45,15 @@ float clampedRatio(std::int32_t value, std::int32_t max_value) {
     return std::clamp(static_cast<float>(value) / static_cast<float>(max_value), 0.0f, 1.0f);
 }
 
-double speedKph(PlayerState const& snap) {
+double speedMmPerS(PlayerState const& snap) {
     double const vx = static_cast<double>(snap.velocity.x.numerical_value_in(mm / s));
     double const vy = static_cast<double>(snap.velocity.y.numerical_value_in(mm / s));
     double const vz = static_cast<double>(snap.velocity.z.numerical_value_in(mm / s));
-    return std::sqrt(vx * vx + vy * vy + vz * vz) / 1000.0 * 3.6;
+    return std::sqrt(vx * vx + vy * vy + vz * vz);
+}
+
+double speedKph(PlayerState const& snap) {
+    return speedInUnit(speedMmPerS(snap), SpeedUnit::k_kmh);
 }
 
 }  // namespace
@@ -102,7 +106,7 @@ std::string hudBarStatName(HudBarStat stat) {
     return "";
 }
 
-std::string hudBarValueText(HudBarStat stat, PlayerState const& snap) {
+std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit) {
     char text[32];
     switch (stat) {
         case HudBarStat::k_health:
@@ -117,8 +121,8 @@ std::string hudBarValueText(HudBarStat stat, PlayerState const& snap) {
                           energyMaxForSuitType(snap.suit_type));
             return text;
         case HudBarStat::k_speed:
-            std::snprintf(text, sizeof(text), "%d km/h",
-                          static_cast<int>(std::lround(speedKph(snap))));
+            std::snprintf(text, sizeof(text), "%d",
+                          static_cast<int>(std::lround(speedInUnit(speedMmPerS(snap), unit))));
             return text;
         case HudBarStat::k_arm:
             return "";
@@ -126,10 +130,18 @@ std::string hudBarValueText(HudBarStat stat, PlayerState const& snap) {
     return "";
 }
 
-std::string hudBarLabel(HudBarStat stat, PlayerState const& snap) {
-    std::string const value = hudBarValueText(stat, snap);
-    std::string const name = hudBarStatName(stat);
-    return value.empty() ? name : name + " " + value;
+std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
+    if (stat != HudBarStat::k_speed) return "";
+    return std::string(speedUnitCaption(unit));
+}
+
+std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit) {
+    std::string label = hudBarStatName(stat);
+    std::string const value = hudBarValueText(stat, snap, unit);
+    if (!value.empty()) label += " " + value;
+    std::string const unit_caption = hudBarUnitCaption(stat, unit);
+    if (!unit_caption.empty()) label += " " + unit_caption;
+    return label;
 }
 
 }  // namespace unbound::render

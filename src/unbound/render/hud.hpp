@@ -34,9 +34,11 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   element's own resolved rect. `hud_state.layout == nullptr` draws nothing. Dispatches by
 ///   HudElement::type to an internal drawer per type
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap); `bar` reads
-///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarLabel`) to pick and
-///   render which of health/shield/energy/speed/arm it shows, `panel` fills `bg` and outlines in
-///   `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
+///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarValueText`/
+///   `hudBarUnitCaption`, the latter two through `hud_state.speed_unit`) to pick and render which
+///   of health/shield/energy/speed/arm it shows -- name above (left-aligned), number inside
+///   (bottom-right), and for speed only, the unit caption below -- `panel` fills `bg` and outlines
+///   in `color` when `border` > 0, `keymap` reads `hud_state.keys`, `weapons` reads
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp). `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`

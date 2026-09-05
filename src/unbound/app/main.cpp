@@ -66,6 +66,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -803,8 +804,8 @@ int main(int argc, char** argv) {
     // toggle on a backend that supports it.
     bool fly_active = false;
     // F3-toggled 3D debug overlay: the corner force widget + at-ego
-    // ground-normal line. Default ON.
-    bool debug3d_visible = true;
+    // ground-normal line. Starts hidden (PLAN-hud-polish); F3 shows it.
+    bool debug3d_visible = false;
 
     // Last valid slice the aim plane / cameras track; the ego's last known live
     // position (render mm) anchors the re-clamp plane when leaving a mouselook
@@ -2391,6 +2392,10 @@ int main(int argc, char** argv) {
         // Any modal window drawn above this frame (settings, loadout, the connecting box) hides
         // the gameplay HUD/world overlays underneath it -- see HudState::modal_open's own doc.
         hud_input.modal_open = config_menu.open || loadout_screen.open || connecting;
+        // Read live every frame (no restart needed): an unrecognised token (should not happen --
+        // the config menu only ever writes one of the EnumField's own choices) keeps km/h.
+        hud_input.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
+                                   .value_or(unbound::render::SpeedUnit::k_kmh);
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
