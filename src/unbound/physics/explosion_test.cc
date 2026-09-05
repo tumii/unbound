@@ -329,6 +329,154 @@ TEST(FriendlyFireTest, TeamZeroIsUnaffected) {
               k_shield_max_hitpoints - 200);
 }
 
+// --- applyExplosionForce with deployables -----------------------------------
+// \detail: "the damage point is the nearest point of its solid to the blast
+// centre ... damage = explosionDamageAtDistance(explosion, scaled_peak_damage,
+// that point) through applyDeployableDamage; NO impulse is applied ...
+// damageLands with the deployable's team_id decides ... deployables == nullptr
+// skips the pass."
+
+namespace {
+
+DeployableState makeWideDeployable(double center_x_mm, double half_x_mm) {
+    DeployableState d;
+    d.id = 1;
+    d.center = Vec3Point<ExactLength>{static_cast<Millimeters>(center_x_mm) * mm, 0 * mm, 0 * mm};
+    d.half_extents =
+        Vec3<ExactLength>{static_cast<Millimeters>(half_x_mm) * mm, 2000 * mm, 2000 * mm};
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    return d;
+}
+
+}  // namespace
+
+// A 4m-wide box (half_x = 2000mm) whose NEAR face sits 1m from the blast
+// centre, even though its centre is 3m away, takes the SAME full peak damage
+// a target actually 1m from the centre would -- the nearest-point rule, not
+// the box's own centre distance.
+TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
+    constexpr double k_radius_mm = 4000.0;  // plateau (full peak damage) out to half: 2000mm
+    constexpr double k_peak_damage = 300.0;
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = k_radius_mm * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+    // Near face at x=1000 (1m from the blast centre, well within the
+    // half-radius plateau), box centre at x=3000 (beyond the plateau: at 3/4
+    // radius, which alone would only earn the linearly-tapered fraction).
+    // Ample hitpoints headroom so the result isn't ambiguously floored at 0.
+    std::vector<DeployableState> deployables = {makeWideDeployable(3000.0, 2000.0)};
+    deployables[0].hitpoints = 100'000;
+    deployables[0].hitpoints_max = 100'000;
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> projectiles;
+    std::vector<DeployableDamageEvent> deployable_damage;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_peak_damage, /*source_owner=*/0, &agents,
+                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false, &deployables,
+                        &deployable_damage);
+
+    ASSERT_EQ(deployable_damage.size(), 1u);
+    EXPECT_EQ(deployable_damage.front().deployable_id, 1u);
+    // Full peak damage (not the tapered fraction the centre distance alone
+    // would earn).
+    EXPECT_EQ(deployable_damage.front().amount, static_cast<std::int32_t>(k_peak_damage));
+    EXPECT_EQ(deployables[0].hitpoints, 100'000 - static_cast<std::int32_t>(k_peak_damage));
+}
+
+// deployables == nullptr skips the whole pass -- no crash, nothing to report.
+TEST(ApplyExplosionForceTest, NullDeployablesPointerSkipsThePass) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> projectiles;
+    // Passing neither deployables nor deployable_damage_out (both default to
+    // nullptr) must not touch anything or crash.
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
+                        &projectiles);
+    SUCCEED();
+}
+
+// No impulse ever reaches a deployable -- it has no velocity to check, so the
+// property under test is that its geometry (position/half extents) never
+// changes, however close or however large peak_impulse is.
+TEST(ApplyExplosionForceTest, DeployablesNeverMoveEvenAtPointBlankRange) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+    std::vector<DeployableState> deployables = {makeWideDeployable(500.0, 400.0)};  // point-blank
+    DeployableState const before = deployables[0];
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForce(explosion, 5'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
+                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false,
+                        &deployables);
+
+    EXPECT_EQ(toMillimeters(deployables[0].center.x), toMillimeters(before.center.x));
+    EXPECT_EQ(toMillimeters(deployables[0].center.y), toMillimeters(before.center.y));
+    EXPECT_EQ(toMillimeters(deployables[0].center.z), toMillimeters(before.center.z));
+    EXPECT_EQ(toMillimeters(deployables[0].half_extents.x), toMillimeters(before.half_extents.x));
+    EXPECT_EQ(toMillimeters(deployables[0].half_extents.y), toMillimeters(before.half_extents.y));
+    EXPECT_EQ(toMillimeters(deployables[0].half_extents.z), toMillimeters(before.half_extents.z));
+}
+
+// A point further than `radius_mm` from every point of the box takes no
+// damage at all.
+TEST(ApplyExplosionForceTest, DeployableBeyondTheBlastRadiusTakesNoDamage) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 1000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+    std::vector<DeployableState> deployables = {makeWideDeployable(50'000.0, 500.0)};  // far away
+    std::vector<PlayerState> agents;
+    std::vector<ProjectileState> projectiles;
+    std::vector<DeployableDamageEvent> deployable_damage;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/0, &agents,
+                        &projectiles, /*damage_out=*/nullptr, /*friendly_fire=*/false, &deployables,
+                        &deployable_damage);
+
+    EXPECT_TRUE(deployable_damage.empty());
+    EXPECT_EQ(deployables[0].hitpoints, 100);
+}
+
+// The deployable's own team_id decides via damageLands, same as an agent
+// target's team.
+TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn) {
+    auto const hitpoints_after = [](std::uint8_t source_team, std::uint8_t deployable_team,
+                                   bool friendly_fire) {
+        Explosion explosion;
+        explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        explosion.radius_mm = 4000.0 * mm;
+        explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+        DeployableState d = makeWideDeployable(0.0, 500.0);
+        d.team_id = deployable_team;
+        std::vector<DeployableState> deployables = {d};
+        PlayerState source;
+        source.agent_id = 1;
+        source.team_id = source_team;
+        source.position =
+            Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
+        std::vector<PlayerState> agents = {source};
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForce(explosion, 0.0 * kg * mm / s, 300.0, /*source_owner=*/1, &agents,
+                            &projectiles, /*damage_out=*/nullptr, friendly_fire, &deployables);
+        return deployables[0].hitpoints;
+    };
+
+    EXPECT_EQ(hitpoints_after(2, 2, /*friendly_fire=*/false), 100);
+    EXPECT_LT(hitpoints_after(2, 2, /*friendly_fire=*/true), 100);
+    EXPECT_LT(hitpoints_after(2, 3, /*friendly_fire=*/false), 100);
+    EXPECT_LT(hitpoints_after(2, 0, /*friendly_fire=*/false), 100);
+}
+
 // The load-bearing case: a rocket/disc jump is self-damage, never friendly
 // fire, so it lands with friendly fire off -- on a team or not.
 TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {

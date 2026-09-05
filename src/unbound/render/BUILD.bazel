@@ -302,6 +302,7 @@ cc_test(
     deps = [
         ":entity_renderer",
         ":suit_render",
+        ":visuals",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
