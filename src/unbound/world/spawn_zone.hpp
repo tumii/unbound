@@ -38,6 +38,14 @@ struct SpawnZone {
     return zoneTeamServes(zone.team_id, team_id);
 }
 
+/// \brief Why a spawn-screen pick was refused, for the on-screen prompt.
+/// \detail Lives here (not server/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
+///   which reads it to word the prompt) because both of those already depend on `world` and
+///   neither may depend on the other -- server/spawn_select.hpp's `spawnPickRefusal` returns this,
+///   ui/join_prompt.hpp's `spawnPickPromptFor` takes it, and putting it in the one package both
+///   already reach avoids inventing a dependency edge just to move one enum value.
+enum class SpawnPickRefusal : std::uint8_t { k_none, k_outside_zone, k_reserved_nearby };
+
 /// \brief What an objective placement is for.
 /// \detail Declared so the map format is ready for the capture modes; nothing
 /// reads it yet.

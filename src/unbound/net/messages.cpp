@@ -71,14 +71,25 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
     };
     put_i64(request.x_mm);
     put_i64(request.y_mm);
+    auto const put_i32 = [&](std::int32_t v) {
+        auto const u = static_cast<std::uint32_t>(v);
+        for (int i = 0; i < 4; ++i) {
+            payload.push_back(static_cast<std::byte>((u >> (8 * i)) & 0xFFU));  // little-endian
+        }
+    };
+    put_i32(request.dir_x_milli);
+    put_i32(request.dir_y_milli);
+    payload.push_back(static_cast<std::byte>(request.reserve_only ? 1U : 0U));
     return withType(MessageType::k_spawn_request, std::move(payload));
 }
 
 MessageType messageType(std::vector<std::byte> const& datagram) {
     if (datagram.empty()) throw std::runtime_error("net message: empty datagram");
     auto const raw = static_cast<std::uint8_t>(datagram[0]);
+    // 17 is k_spawn_marker's retired value (PLAN-spawn-funnel): the number is never reused, and a
+    // datagram still tagged with it is rejected exactly like any other unknown type.
     if (raw < static_cast<std::uint8_t>(MessageType::k_hello) ||
-        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages)) {
+        raw >= static_cast<std::uint8_t>(MessageType::k_num_messages) || raw == 17) {
         throw std::runtime_error("net message: unknown type");
     }
     return static_cast<MessageType>(raw);
@@ -414,13 +425,14 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram) {
 }
 
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info) {
-    // map_name (length-prefixed) and respawn_delay_s (fixed 8 bytes) first, so
+    // map_name (length-prefixed) and the two fixed 8-byte doubles first, so
     // the variable-length constraint bytes can follow without a length prefix --
     // deserializeMovementConstraint reads only what it needs from wherever it
     // starts.
     std::vector<std::byte> payload;
     putShortString(payload, info.map_name, k_max_map_name_bytes);
     putU64le(payload, std::bit_cast<std::uint64_t>(info.respawn_delay_s));
+    putU64le(payload, std::bit_cast<std::uint64_t>(info.spawn_reservation_distance_m));
     std::vector<std::byte> const constraint_bytes = serializeMovementConstraint(info.constraint);
     payload.insert(payload.end(), constraint_bytes.begin(), constraint_bytes.end());
     return withType(MessageType::k_session_info, std::move(payload));
@@ -432,6 +444,7 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram) {
     SessionInfoData info;
     info.map_name = getShortString(datagram, &pos, k_max_map_name_bytes);
     info.respawn_delay_s = std::bit_cast<double>(getU64le(datagram, &pos));
+    info.spawn_reservation_distance_m = std::bit_cast<double>(getU64le(datagram, &pos));
     info.constraint = deserializeMovementConstraint(payloadOf(datagram, pos));
     return info;
 }
@@ -672,7 +685,6 @@ void putSpawnMarker(std::vector<std::byte>& out, SpawnMarkerData const& m) {
             static_cast<std::byte>((static_cast<std::uint32_t>(m.dir_y_milli) >> (8 * i)) & 0xFFU));
     }
     out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(m.suit)));
-    out.push_back(static_cast<std::byte>(m.spawning_now ? 1U : 0U));
 }
 
 SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t* pos) {
@@ -690,25 +702,12 @@ SpawnMarkerData getSpawnMarker(std::vector<std::byte> const& bytes, std::size_t*
     };
     m.dir_x_milli = get_i32();
     m.dir_y_milli = get_i32();
-    if (*pos + 2 > bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
+    if (*pos + 1 > bytes.size()) throw std::runtime_error("net message: truncated spawn marker");
     m.suit = static_cast<SuitType>(static_cast<std::uint8_t>(bytes[(*pos)++]));
-    m.spawning_now = static_cast<std::uint8_t>(bytes[(*pos)++]) != 0;
     return m;
 }
 
 }  // namespace
-
-std::vector<std::byte> encodeSpawnMarker(SpawnMarkerData const& marker) {
-    std::vector<std::byte> payload;
-    putSpawnMarker(payload, marker);
-    return withType(MessageType::k_spawn_marker, std::move(payload));
-}
-
-SpawnMarkerData decodeSpawnMarker(std::vector<std::byte> const& datagram) {
-    requireType(datagram, MessageType::k_spawn_marker);
-    std::size_t pos = 1;
-    return getSpawnMarker(datagram, &pos);
-}
 
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries) {
     std::vector<std::byte> payload;
@@ -717,6 +716,7 @@ std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> cons
     payload.push_back(static_cast<std::byte>(count));
     for (std::uint8_t i = 0; i < count; ++i) {
         putU64le(payload, entries[i].agent_id);
+        payload.push_back(static_cast<std::byte>(entries[i].team_id));
         putSpawnMarker(payload, entries[i].marker);
     }
     return withType(MessageType::k_spawn_markers, std::move(payload));
@@ -732,6 +732,9 @@ std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> cons
     for (std::uint8_t i = 0; i < count; ++i) {
         SpawnMarkerEntryData entry;
         entry.agent_id = getU64le(datagram, &pos);
+        if (pos >= datagram.size())
+            throw std::runtime_error("net message: truncated spawn markers");
+        entry.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         entry.marker = getSpawnMarker(datagram, &pos);
         entries.push_back(entry);
     }
@@ -741,8 +744,8 @@ std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> cons
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_spawn_request);
     // type(1) + suit(1) + weapons(k_inventory_slot_count) + grenade_chassis(1) +
-    // grenade_payload(1) + x_mm(8) + y_mm(8).
-    std::size_t const header_bytes = 1 + 1 + k_inventory_slot_count + 1 + 1 + 8 + 8;
+    // grenade_payload(1) + x_mm(8) + y_mm(8) + dir_x_milli(4) + dir_y_milli(4) + reserve_only(1).
+    std::size_t const header_bytes = 1 + 1 + k_inventory_slot_count + 1 + 1 + 8 + 8 + 4 + 4 + 1;
     if (datagram.size() < header_bytes) throw std::runtime_error("net message: truncated spawn");
     SpawnRequestData request;
     std::uint8_t const suit_byte = static_cast<std::uint8_t>(datagram[1]);
@@ -775,6 +778,18 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     std::size_t const x_offset = grenade_offset + 2;
     request.x_mm = get_i64(x_offset);
     request.y_mm = get_i64(x_offset + 8);
+    auto const get_i32 = [&](std::size_t offset) {
+        std::uint32_t u = 0;
+        for (int i = 0; i < 4; ++i) {
+            u |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[offset + i]))
+                 << (8 * i);
+        }
+        return static_cast<std::int32_t>(u);
+    };
+    std::size_t const dir_offset = x_offset + 16;
+    request.dir_x_milli = get_i32(dir_offset);
+    request.dir_y_milli = get_i32(dir_offset + 4);
+    request.reserve_only = static_cast<std::uint8_t>(datagram[dir_offset + 8]) != 0;
     return request;
 }
 

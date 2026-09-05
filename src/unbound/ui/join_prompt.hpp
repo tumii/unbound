@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 
 // The join funnel's PROMPT: what the map/spawn screen says it is waiting for.
 // A pure view of join_flow.hpp's JoinStage -- no ImGui, no window -- so the
@@ -65,6 +66,12 @@ struct JoinPrompt {
 inline constexpr char const* k_spawn_zone_refusal_text =
     "you must select a spawn within your team's spawnzone";
 
+/// \brief What the picker says when it refuses a spawn pick for lying within
+///   `spawn_reservation_distance_m` of a same-team reservation
+///   (server/spawn_select.hpp's reservationBlocks).
+inline constexpr char const* k_spawn_reserved_refusal_text =
+    "too close to a teammate's chosen spawn point";
+
 /// \brief The prompt `stage` shows.
 /// \detail `has_teams` is the SERVER's announced team count being non-zero -- the
 ///   same shape rule the picker follows, so a teamless mode is never told to pick
@@ -114,14 +121,31 @@ inline constexpr char const* k_spawn_zone_refusal_text =
     return JoinPrompt{};
 }
 
-/// \brief The prompt the map/spawn screen actually shows: the refusal while the
-///   last pick was refused (it outranks the step, and stands even for a complete
-///   funnel re-picking its next spawn), otherwise the funnel's own step prompt.
+/// \brief The prompt the map/spawn screen actually shows: the refusal (outranks the step, and
+///   stands even for a complete funnel re-picking its next spawn) or the funnel's own step
+///   prompt.
+/// \detail `k_none` -> `joinPromptFor(stage, has_teams)`; `k_outside_zone` -> "OUTSIDE YOUR TEAM'S
+///   ZONE" with `k_spawn_zone_refusal_text`; `k_reserved_nearby` -> "TOO CLOSE TO A TEAMMATE'S
+///   SPAWN" with `k_spawn_reserved_refusal_text`. Either refusal titles step 3 and is a prompt.
 [[nodiscard]] constexpr JoinPrompt spawnPickPromptFor(JoinStage stage, bool has_teams,
-                                                      bool pick_refused) {
-    if (!pick_refused) return joinPromptFor(stage, has_teams);
-    return JoinPrompt{true, 3,  "OUTSIDE YOUR TEAM'S ZONE", "", k_spawn_zone_refusal_text,
-                      "",   "", JoinPromptTone::k_step};
+                                                      SpawnPickRefusal refusal) {
+    switch (refusal) {
+        case SpawnPickRefusal::k_none:
+            return joinPromptFor(stage, has_teams);
+        case SpawnPickRefusal::k_outside_zone:
+            return JoinPrompt{true, 3,  "OUTSIDE YOUR TEAM'S ZONE", "", k_spawn_zone_refusal_text,
+                              "",   "", JoinPromptTone::k_step};
+        case SpawnPickRefusal::k_reserved_nearby:
+            return JoinPrompt{true,
+                              3,
+                              "TOO CLOSE TO A TEAMMATE'S SPAWN",
+                              "",
+                              k_spawn_reserved_refusal_text,
+                              "",
+                              "",
+                              JoinPromptTone::k_step};
+    }
+    return JoinPrompt{};
 }
 
 }  // namespace unbound::ui
