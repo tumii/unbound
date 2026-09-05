@@ -56,6 +56,7 @@ struct HudStateInput {
     HudWeaponKeyLabels weapon_keys;
     HudKeyLabels key_labels;
     bool hide_melee_slot = false;
+    bool hide_arm_slot = false;
     bool show_debug_panel = true;
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;
