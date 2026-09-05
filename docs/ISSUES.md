@@ -451,7 +451,7 @@ follow-ups below remain.
 
 - **Loadouts tab** in the browser panel is still a placeholder (documented in
   the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
-- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose nits are: `hud_layout_test` pins absolute pixel positions at 1920×1080; `speedInUnit` computes km/h in every branch; "Speed" and unit captions overhang a 28 px bar and nearly touch the weapons box; no `m/s`/`mph` shot evidenced): font
+- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose remaining nits are: `hud_layout_test` pins absolute pixel positions at 1920×1080; no `m/s`/`mph` shot evidenced — `speedInUnit` and the speed captions fixed `a2260f6`): font
   type per element; minimap (landed `5ff0f5b`); artificial horizon; inheritance indicator;
   curved bars; per-weapon crosshairs; crosshair import from file; in-game
   drag (today only the browser preview drags); preview resize handles
@@ -748,7 +748,7 @@ follow-ups below remain.
   `synthesize()` timbre for the small-slot kinds, and whether the grenade
   chassis/`fire_pressed` path emits an explosion event on press.
 - **Classic-maps-t1-ta leftovers** — CLOSED 2026-09-05 (`cc7d326`): module docstring lists all four routes; last-column wrap-check test added; the per-map flag tolerances are the recorded rule.
-- **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`): (a)
+- **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`; (a) stbi flip state and (b) `write_png16` test CLOSED `a2260f6`; (c) closed 283713b): (a)
   `stbi_set_flip_vertically_on_load` is global state set differently by
   `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
   because `compileMap` calls them in sequence; fragile. (b) `write_png16` in
@@ -1074,7 +1074,7 @@ follow-ups below remain.
 
 ## Hygiene
 
-- **Spawn-funnel leftovers** (reviewer/tester 2026-09-05, `2fb12bc`): `world/testbed_map_test.cc` has two stale comments naming the deleted `minEnemyClearanceMm()`; `sync/serialization.hpp` decode doc does not name the negative-hold rejection; `SpawnPickRefusal` lives in `world/spawn_zone.hpp` (dependency direction, plan said server); `k_bot_spawn_separation_mm` (2 m) is an addition the plan's Numbers table lacked; `drawSpawnExclusionRing` assumes the orthographic map camera (documented).
+- **Spawn-funnel leftovers** — stale comments and decode doc CLOSED `a2260f6`; still by design: `SpawnPickRefusal` in `world/spawn_zone.hpp`, `k_bot_spawn_separation_mm` (2 m) addition, `drawSpawnExclusionRing` orthographic assumption.
 - **Repo-wide code-hygiene sweep — STANDING, resumable; `core/`, `sync/`,
   `platform/`, `audio/`, `server/`, `client/`, `net/`, `ui/`, `world/`, `physics/`, `render/` and `testing/` are DONE** (orchestrator-owned standing task; may run alongside a
   plan on a disjoint directory). One directory at a time: read
