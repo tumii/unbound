@@ -42,40 +42,35 @@ namespace unbound {
 // ISSUES.md.
 
 /// \brief Sent from the main thread to the physics thread to reset its state and reorient
-///   the playable slice.
+///   the playable slice, or (reserve_only) to update the spawn reservation alone.
 /// \detail request_id is bumped on every new request so the physics thread can tell "a new
 ///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
-///   read() always returns *something*).
+///   read() always returns *something*). `initial_state` already carries its spawn hold
+///   (PlayerState::spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
+///   publishes this immediately, with no separate timer. `direction` is the confirmed facing
+///   (horizontal unit vector); `reserve_only` is the M-while-alive re-pick (map_edit_mode in
+///   main.cpp): the reservation/marker updates, the body is left exactly as it is.
 struct RespawnRequest {
     std::uint64_t request_id = 0;
     PlayerState initial_state;
     Slice slice;
-};
-
-/// \brief Sent from the main thread to the session thread when the local player confirms a
-///   spawn, so the session can announce it to the server (k_spawn_marker -> broadcast as
-///   k_spawn_markers).
-/// \detail Join-metadata-like, NEVER sim state: it only drives other clients' spawn-marker
-///   overlays. Same request_id dedup pattern as RespawnRequest (0 = never requested).
-///   Direction is a horizontal unit vector; the session rounds it to the wire's milli-units.
-struct SpawnMarkerRequest {
-    std::uint64_t request_id = 0;
-    Vec3d origin;
     Vec3d direction{1.0, 0.0, 0.0};
-    SuitType suit = SuitType::k_light;
-    bool spawning = false;  // true only while this player's respawn countdown runs
+    bool reserve_only = false;
 };
 
-/// \brief One other player's chosen spawn, published to the render thread (the spawn-
-///   markers buffer) so the map-select overlay can draw everyone's markers.
-/// \detail The LOCAL player's own marker is drawn from its remembered spawn, not this --
-///   the session filters the local agent out before publishing.
+/// \brief One other player's reserved spawn, published to the render thread (the spawn-
+///   markers buffer) so the map-select overlay can draw everyone's markers and, for a
+///   same-side one, its exclusion ring.
+/// \detail Unlike the old marker channel, the LOCAL player's own row is INCLUDED (main.cpp no
+///   longer filters it out) -- the map screen draws its own exclusion ring too. `team_id` is
+///   what a receiving screen compares against its own picking team (server/spawn_select.hpp's
+///   sameSide) to decide whether to draw that ring at all.
 struct SpawnMarkerTag {
     std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
     Vec3d origin;
     Vec3d direction{1.0, 0.0, 0.0};
     SuitType suit = SuitType::k_light;
-    bool spawning = false;  // render a "spawning in" ghost sphere while true
 };
 
 /// \brief Sent from the main thread to the physics thread to switch the session's movement
@@ -178,12 +173,15 @@ struct MatchViewState {
 /// \detail `unclamped` gates the view toggles (an unclamped session lets the client's view
 ///   drive a free heading, third/first; clamped locks the heading regardless of view) and
 ///   `respawn_delay_s` is the shared countdown every client's respawn scheduling must use,
-///   replacing GameConfig::respawn_delay_s for a joined client. The server announces both
-///   together (k_session_info, net/messages.hpp SessionInfoData); local play and a
-///   listen-host never read this (the app owns its own config value there).
+///   replacing GameConfig::respawn_delay_s for a joined client. `spawn_reservation_distance_m`
+///   is the shared minimum a same-team spawn pick must clear (server/spawn_select.hpp) -- a
+///   joiner's picker refuses with THIS value, never its own local config. The server announces
+///   all three together (k_session_info, net/messages.hpp SessionInfoData); local play and a
+///   listen-host never read this (the app owns its own config values there).
 struct SessionInfo {
     bool unclamped = false;
     double respawn_delay_s = 1.0;
+    double spawn_reservation_distance_m = 5.0;
     std::string map_name;
 };
 
@@ -359,7 +357,9 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
 
-/// \brief Builds a fresh spawn `PlayerState` for `loadout` at (`spawn_x`, `spawn_y`) mm.
+/// \brief Builds a fresh spawn `PlayerState` for `loadout` at (`spawn_x`, `spawn_y`) mm: feet
+///   `k_spawn_height_above_ground_mm` above the highest surface, full energy/armor,
+///   `spawn_hold_remaining_ns = spawn_hold`.
 /// \detail Ground height is resolved from `map`, the body starts `k_spawn_height_above_ground_mm`
 ///   above it (a flying start), energy/armor start full for `loadout.suit`, and `loadout`'s own
 ///   suit/weapons are copied in verbatim. `current_slot` is set by physics/loadout.hpp's
@@ -370,8 +370,13 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
 ///   sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and zeros
 ///   `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
 ///   threads' world composition, and the host's server-side spawn factory.
+/// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
-                           Loadout const& loadout);
+                           Loadout const& loadout, NanosecondI64 spawn_hold);
+
+/// \brief GameConfig::respawn_delay_s as the hold every spawn factory stamps: llround(s * 1e9)
+///   ns, 0 for a non-positive delay.
+[[nodiscard]] NanosecondI64 spawnHoldFromDelay(double respawn_delay_s);
 
 /// \brief Resolves `bot_team` (GameConfig::bot_team) against `team_count`: in range means
 ///   that real team, otherwise bots are teamless.
@@ -379,7 +384,8 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   team id.
 [[nodiscard]] std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count);
 
-/// \brief `count` bot capsules on team `team_id`, suits cycling light/medium/heavy past 3.
+/// \brief `count` bot capsules on team `team_id`, suits cycling light/medium/heavy past 3, each
+///   carrying `spawn_hold`.
 /// \pre `team_id` is already resolved against the running mode's `team_count` (`resolveBotTeam`) --
 ///   this function is dumb about modes, and hands `team_id` straight to `selectSpawn` as-is
 ///   (including 0, "teamless").
@@ -387,37 +393,40 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   (kept near the action for a map with no zone this team may use) fed to
 ///   server/spawn_select.hpp's `selectSpawn`, which pulls it inside the team's spawn zone
 ///   (world/map_data.hpp's `SpawnZone`) when the map declares one. `initial_occupied` seeds
-///   `selectSpawn`'s own occupied-point list (e.g. the ego's current position/team, when it has a
+///   `selectSpawn`'s own reservation list (e.g. the ego's current position/team, when it has a
 ///   body -- see `makeWorld`) before any bot in this call is placed; every bot placed after it,
-///   whether against `initial_occupied` or an earlier bot in this same call, clears
-///   `k_min_body_overlap_mm` from a body sharing its own `team_id`, or `selectSpawn`'s larger
-///   `minEnemyClearanceMm()` from any other body -- including every occupied point at all when
-///   `team_id == 0` (teamless), since `selectSpawn` then treats every occupied point as an enemy,
-///   never a teammate. Agent ids continue after the ego's (1..N).
+///   whether against `initial_occupied` or an earlier bot in this same call, is kept at least
+///   `k_bot_spawn_separation_mm` from a body sharing its own `team_id` -- including every
+///   occupied point at all when `team_id == 0` (teamless), since `sameSide` then treats every
+///   occupied point as on the same side. Agent ids continue after the ego's (1..N).
 [[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
                                                  std::mt19937& rng, int count, std::uint8_t team_id,
+                                                 NanosecondI64 spawn_hold,
                                                  std::span<SpawnPoint const> initial_occupied = {});
 
-/// \brief Builds a fresh world: the ego first, then spawnBots' bots, all on one shared
-///   slice.
+/// \brief Builds a fresh world: the ego first, then spawnBots' bots (each stamped with
+///   `spawn_hold` too), all on one shared slice.
 /// \detail `bot_count`/`bot_team` are GameConfig::bots/bot_team, with bot_team already
 ///   resolved against the mode's team_count.
 [[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
-                                   std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team);
+                                   std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team,
+                                   NanosecondI64 spawn_hold);
 
 /// \brief The dedicated headless server -- the `--serve` runnable and the config panel's
 ///   Serve tab: the PURE authoritative side (no ego, no window; bots + joiners served over
 ///   UDP -- the first step toward full client/server separation).
 /// \detail `session_constraint` is the served session's clamp (default free heading),
 ///   applied to the world and announced to joiners. `respawn_delay_s`
-///   (GameConfig::respawn_delay_s) is captured once, like `mode_rules`, and announced the
-///   same way (k_session_info) so every joiner's respawn countdown matches. `bots`/
-///   `bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots, with bot_team
-///   resolved against mode_rules.team_count here (spawnBots itself is dumb about modes) --
-///   NOT a ModeRules option. Blocks forever; terminate the process to stop.
+///   (GameConfig::respawn_delay_s) and `spawn_reservation_distance_m`
+///   (GameConfig::spawn_reservation_distance_m) are captured once, like `mode_rules`, and
+///   announced the same way (k_session_info) so every joiner's respawn countdown/picker
+///   refusal matches. `bots`/`bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots,
+///   with bot_team resolved against mode_rules.team_count here (spawnBots itself is dumb about
+///   modes) -- NOT a ModeRules option. Blocks forever; terminate the process to stop.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
-                        double respawn_delay_s, int bots, int bot_team);
+                        double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                        int bot_team);
 
 /// \brief Local single-player (with the simulated-ping client path, see session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
@@ -427,42 +436,45 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   hit-marker seam (HitConfirmation above). `identity_buffer` is the live name/color
 ///   update channel (IdentityRequest above). `bots`/`bot_team` (GameConfig::bots/bot_team,
 ///   NOT a ModeRules option) are resolved against mode_rules.team_count here and plumbed to
-///   makeWorld/spawnBots. `tutorial` (default `{}`, i.e. no tutorial): when
-///   `tutorial.director` is non-null, every loop iteration calls its `beforeTick` (after the
-///   constraint/team/suicide requests, before the ego input is applied) and, once `server.tick()`
-///   has run, its `afterTick` followed by publishing `tutorial.view_out`. `RespawnRequest` is
-///   otherwise unchanged (main.cpp never publishes one while a tutorial runs).
-void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                      SnapshotBuffer<LocalPlayerView>* state_buffer,
-                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      SnapshotBuffer<IdentityRequest>* identity_buffer,
-                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                      SnapshotBuffer<TeamRequest>* team_buffer,
-                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                      SnapshotBuffer<ChatRequest>* chat_buffer,
-                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                      SnapshotBuffer<MatchViewState>* match_buffer,
-                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SnapshotBuffer<NetworkPing>* ping_buffer,
-                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      int bots, int bot_team, app::TutorialChannels tutorial = {});
+///   makeWorld/spawnBots, each stamped with `spawnHoldFromDelay(respawn_delay_s)` --
+///   `initial_state`/a respawn's own `RespawnRequest::initial_state` already carry the ego's own
+///   hold (main.cpp stamped it), so `respawn_delay_s` here is only what bots need. A
+///   `RespawnRequest::reserve_only` request is swallowed exactly like a spectator's (local play
+///   has nobody else to reserve against, and no separate reservation state to update).
+///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
+///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
+///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
+///   publishing `tutorial.view_out`. `RespawnRequest` is otherwise unchanged (main.cpp never
+///   publishes one while a tutorial runs).
+void runPhysicsThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
+    double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial = {});
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
 /// \detail `constraint_buffer` is the live movement-mode switch (the host owns its clamp,
-///   exactly like local play); the change is announced to the joiner. `respawn_delay_s` is
-///   captured once (like `mode_rules`) and announced to the joiner alongside the
-///   constraint (k_session_info) -- the host's OWN respawn scheduling reads
-///   GameConfig::respawn_delay_s directly (app/main.cpp), same as local play. `hit_buffer`
-///   is the hit-marker seam (HitConfirmation above). `identity_buffer` is the live
+///   exactly like local play); the change is announced to the joiner. `respawn_delay_s` and
+///   `spawn_reservation_distance_m` are captured once (like `mode_rules`) and announced to the
+///   joiner alongside the constraint (k_session_info) -- the host's OWN respawn scheduling
+///   reads GameConfig::respawn_delay_s directly (app/main.cpp), same as local play.
+///   `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer` is the live
 ///   name/color update channel (IdentityRequest above): re-applied via
 ///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
@@ -482,13 +494,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                   SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, int bots, int bot_team);
+                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                   int bot_team);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -515,7 +527,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                      SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<std::uint8_t>* team_count_buffer,

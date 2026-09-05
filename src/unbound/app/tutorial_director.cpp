@@ -151,7 +151,7 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
                                      tutorial::spawnSlotForPhase(m_phase));
     } else if (m_phase == Phase::k_boss) {
         PlayerState boss =
-            makeSpawnState(*m_map, tutorial::k_boss_x_mm, 0.0, tutorial::bossLoadout());
+            makeSpawnState(*m_map, tutorial::k_boss_x_mm, 0.0, tutorial::bossLoadout(), 0 * ns);
         server.resetAgent(tutorial::k_boss_agent_id, boss);
         m_boss_spawned = true;
         m_boss_dead = false;
@@ -166,7 +166,8 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         server.resetAgent(
             0, makeSpawnState(
                    *m_map, tutorial::sectionSpawnXmm(tutorial::Phase::k_move), 0.0,
-                   Loadout{SuitType::k_light, tutorial::weaponsForPhase(tutorial::Phase::k_move)}));
+                   Loadout{SuitType::k_light, tutorial::weaponsForPhase(tutorial::Phase::k_move)},
+                   0 * ns));
         for (DeployableState const& d : tutorial::courseDeployables()) {
             m_deployable_ids.push_back(server.addDeployable(d));
         }
@@ -180,7 +181,8 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         if (m_respawn_ticks_remaining <= 0) {
             server.resetAgent(
                 0, makeSpawnState(*m_map, tutorial::sectionSpawnXmm(m_phase), 0.0,
-                                  Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}));
+                                  Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)},
+                                  0 * ns));
             m_ego_dead = false;
         }
     }
