@@ -7,6 +7,8 @@
 #include <optional>
 #include <sstream>
 
+#include "src/unbound/render/hud_row_geometry.hpp"
+
 namespace unbound::render {
 
 namespace {
@@ -612,30 +614,34 @@ std::array<std::string, 64> defaultHudLines() {
     std::array<std::string, 64> lines{};
     std::size_t next = 0;
 
+    // Top-right, above the minimap's own top-left corner and clear of it at any viewport size,
+    // now that the minimap has moved there (PLAN-hud-polish).
     HudElement ping;
     ping.type = HudElementType::k_ping;
     ping.name = "ping";
-    ping.anchor = HudAnchor::k_top_left;
-    ping.offset_x = 12.0f;
+    ping.anchor = HudAnchor::k_top_right;
+    ping.pivot = HudAnchor::k_top_right;
+    ping.offset_x = -12.0f;
     ping.offset_y = 12.0f;
     lines[next++] = serializeHudElement(ping);
 
     HudElement fps;
     fps.type = HudElementType::k_fps;
     fps.name = "fps";
-    fps.anchor = HudAnchor::k_top_left;
-    fps.offset_x = 12.0f;
+    fps.anchor = HudAnchor::k_top_right;
+    fps.pivot = HudAnchor::k_top_right;
+    fps.offset_x = -12.0f;
     fps.offset_y = 34.0f;
     lines[next++] = serializeHudElement(fps);
 
-    // The three status bars are exactly a weapons row's own bar (render/hud.cpp's
-    // drawWeaponsElement: 12px tall, k_bar_h), with the stat's name drawn above the bar the same
-    // way drawWeaponsElement draws a row's name above its own bar (drawBarElement) -- so pitched
-    // 40px apart (name line + gap + bar, the same shape a weapons row's own pitch reserves), not
-    // the tight 16px bar-only pitch a nameless bar could get away with: width 200 (the weapons
-    // element's own default width), height 12, bottoms at 1024/1064/1104 on a 1080-tall viewport.
-    // The panel behind them (16/-16/256x126) covers every name line's ascender down to the
-    // bottommost bar's bottom, with an 8-9px margin on both ends.
+    // The three status bars are exactly a weapons row's own bar (render/hud_row_geometry.hpp's
+    // k_hud_row_bar_h_px/k_hud_row_bar_w_px: 12px tall, 170px wide -- a weapons row's own bar
+    // width, its 200px default minus its 30px key column), with the stat's name drawn above the
+    // bar the same way drawWeaponsElement draws a row's name above its own bar (drawBarElement) --
+    // pitched 32px apart (k_hud_row_pitch_px), the same pitch a default weapon row reserves per
+    // row. The panel behind them covers every name line's ascender down to the bottommost bar's
+    // bottom, with an 8px margin on every side (width = bar width + 2*8; see the module doc's
+    // Derivations for the height).
     HudElement status_panel;
     status_panel.type = HudElementType::k_panel;
     status_panel.name = "status_box";
@@ -644,8 +650,8 @@ std::array<std::string, 64> defaultHudLines() {
     status_panel.pivot = HudAnchor::k_bottom_left;
     status_panel.offset_x = 16.0f;
     status_panel.offset_y = -16.0f;
-    status_panel.width = 256.0f;
-    status_panel.height = 126.0f;
+    status_panel.width = 186.0f;
+    status_panel.height = 112.0f;
     status_panel.bg = HudColor{0, 0, 0, 0x70};
     lines[next++] = serializeHudElement(status_panel);
 
@@ -657,15 +663,15 @@ std::array<std::string, 64> defaultHudLines() {
     shield_bar.anchor = HudAnchor::k_bottom_left;
     shield_bar.pivot = HudAnchor::k_bottom_left;
     shield_bar.offset_x = 24.0f;
-    shield_bar.offset_y = -104.0f;
-    shield_bar.width = 200.0f;
-    shield_bar.height = 12.0f;
+    shield_bar.offset_y = -88.0f;
+    shield_bar.width = k_hud_row_bar_w_px;
+    shield_bar.height = k_hud_row_bar_h_px;
     lines[next++] = serializeHudElement(shield_bar);
 
     HudElement health_bar = shield_bar;
     health_bar.stat = HudBarStat::k_health;
     health_bar.name = "health";
-    health_bar.offset_y = -64.0f;
+    health_bar.offset_y = -56.0f;
     lines[next++] = serializeHudElement(health_bar);
 
     HudElement energy_bar = shield_bar;
@@ -679,8 +685,11 @@ std::array<std::string, 64> defaultHudLines() {
     // 100px, which at 1280x720 (screen_h/2 = 360) overlapped the debug_vectors panel's fixed
     // 212..372px band below the top edge -- pure luck it cleared at 1920x1080 (540 +- 100). Offset
     // -240 = weapons' own -24 margin, minus its 200px width, minus a 16px gap, so the two boxes
-    // sit side by side with a visible gap between them regardless of viewport size; height matches
-    // the weapons box (160) so the pair reads as one cluster.
+    // sit side by side with a visible gap between them regardless of viewport size. Raised 16px
+    // (offset -40, height 144 instead of -24/160) and shortened by that same 16px so its TOP edge
+    // stays put: the freed 16px band below it is exactly where drawBarElement now draws the unit
+    // caption (a 13px caption font plus a 2px gap fit comfortably inside it, with the bar itself
+    // still ending 16px above the screen edge, matching the weapons box's own bottom margin).
     HudElement speed_bar;
     speed_bar.type = HudElementType::k_bar;
     speed_bar.stat = HudBarStat::k_speed;
@@ -688,15 +697,32 @@ std::array<std::string, 64> defaultHudLines() {
     speed_bar.anchor = HudAnchor::k_bottom_right;
     speed_bar.pivot = HudAnchor::k_bottom_right;
     speed_bar.offset_x = -240.0f;
-    speed_bar.offset_y = -24.0f;
+    speed_bar.offset_y = -40.0f;
     speed_bar.width = 28.0f;
-    speed_bar.height = 160.0f;
+    speed_bar.height = 144.0f;
     speed_bar.horizontal = false;
     lines[next++] = serializeHudElement(speed_bar);
+
+    // The weapons block's own translucent backdrop, matching the status block's (audit item 6):
+    // 8px bigger than the weapons element on every side, same bg alpha, tagged with the same
+    // `weapons` group so the browser preview drags the pair together.
+    HudElement weapons_box;
+    weapons_box.type = HudElementType::k_panel;
+    weapons_box.name = "weapons_box";
+    weapons_box.group = "weapons";
+    weapons_box.anchor = HudAnchor::k_bottom_right;
+    weapons_box.pivot = HudAnchor::k_bottom_right;
+    weapons_box.offset_x = -16.0f;
+    weapons_box.offset_y = -16.0f;
+    weapons_box.width = 216.0f;
+    weapons_box.height = 176.0f;
+    weapons_box.bg = HudColor{0, 0, 0, 0x70};
+    lines[next++] = serializeHudElement(weapons_box);
 
     HudElement weapons;
     weapons.type = HudElementType::k_weapons;
     weapons.name = "weapons";
+    weapons.group = "weapons";
     weapons.anchor = HudAnchor::k_bottom_right;
     weapons.pivot = HudAnchor::k_bottom_right;
     weapons.offset_x = -24.0f;
@@ -705,12 +731,14 @@ std::array<std::string, 64> defaultHudLines() {
     weapons.height = 160.0f;
     lines[next++] = serializeHudElement(weapons);
 
+    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap), now that the
+    // minimap has moved there (PLAN-hud-polish).
     HudElement chat;
     chat.type = HudElementType::k_chat;
     chat.name = "chat";
     chat.anchor = HudAnchor::k_top_left;
-    chat.offset_x = 12.0f;
-    chat.offset_y = 56.0f;
+    chat.offset_x = 16.0f;
+    chat.offset_y = 212.0f;
     chat.width = 520.0f;
     chat.height = 240.0f;
     lines[next++] = serializeHudElement(chat);
@@ -756,6 +784,9 @@ std::array<std::string, 64> defaultHudLines() {
     crosshair_bottom.to_y = k_outer;
     lines[next++] = serializeHudElement(crosshair_bottom);
 
+    // Below the ping/fps cluster (34 + a gap for the fps line's own height plus breathing room),
+    // now that ping/fps moved to top-right and this widget starts hidden by default
+    // (PLAN-hud-polish) -- F3 reveals it in the same spot.
     HudElement debug_vectors;
     debug_vectors.type = HudElementType::k_debug_vectors;
     debug_vectors.name = "debug_vectors";
@@ -763,17 +794,18 @@ std::array<std::string, 64> defaultHudLines() {
     debug_vectors.anchor = HudAnchor::k_top_right;
     debug_vectors.pivot = HudAnchor::k_top_right;
     debug_vectors.offset_x = -16.0f;
-    debug_vectors.offset_y = 212.0f;
+    debug_vectors.offset_y = 60.0f;
     debug_vectors.width = 160.0f;
     debug_vectors.height = 160.0f;
     lines[next++] = serializeHudElement(debug_vectors);
 
+    // Top-left (PLAN-hud-polish): the corner ping/fps vacated when they moved to top-right.
     HudElement minimap;
     minimap.type = HudElementType::k_minimap;
     minimap.name = "minimap";
-    minimap.anchor = HudAnchor::k_top_right;
-    minimap.pivot = HudAnchor::k_top_right;
-    minimap.offset_x = -16.0f;
+    minimap.anchor = HudAnchor::k_top_left;
+    minimap.pivot = HudAnchor::k_top_left;
+    minimap.offset_x = 16.0f;
     minimap.offset_y = 16.0f;
     minimap.width = 180.0f;
     minimap.height = 180.0f;

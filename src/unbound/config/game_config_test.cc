@@ -1085,5 +1085,47 @@ TEST(GameConfigTest, TutorialCompletedSerializesInThePlayerDomainOnly) {
     }
 }
 
+// -- speed_unit (PLAN-hud-polish) --------------------------------------------
+
+TEST(GameConfigTest, SpeedUnitDefaultsToKmh) { EXPECT_EQ(GameConfig{}.speed_unit, "kmh"); }
+
+TEST(GameConfigTest, SpeedUnitParsesEveryDocumentedWord) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("speed_unit = kmh\n", &warnings).speed_unit, "kmh");
+    EXPECT_EQ(parseGameConfig("speed_unit = ms\n", &warnings).speed_unit, "ms");
+    EXPECT_EQ(parseGameConfig("speed_unit = mph\n", &warnings).speed_unit, "mph");
+    EXPECT_TRUE(warnings.empty());
+}
+
+// A typo that isn't one of the three token words warns and keeps the "kmh" default -- the same
+// soft-fail EnumField rule every other enum field follows.
+TEST(GameConfigTest, SpeedUnitUnknownValueWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("speed_unit = kph\n", &warnings);
+    EXPECT_EQ(config.speed_unit, "kmh");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("speed_unit"), std::string::npos);
+}
+
+TEST(GameConfigTest, SpeedUnitSerializesInThePlayerDomainOnly) {
+    GameConfig custom;
+    custom.speed_unit = "mph";
+
+    std::string const player_text = serializeGameConfigDomain(ConfigSection::k_player, custom);
+    EXPECT_NE(player_text.find("speed_unit = mph"), std::string::npos) << player_text;
+    DomainParseResult const player_round =
+        parseGameConfigDomain(ConfigSection::k_player, player_text);
+    EXPECT_TRUE(player_round.ok());
+    EXPECT_TRUE(player_round.warnings.empty());
+    EXPECT_EQ(player_round.config.speed_unit, "mph");
+
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_player) continue;
+        std::string const text = serializeGameConfigDomain(domain, custom);
+        EXPECT_EQ(text.find("speed_unit"), std::string::npos)
+            << configSectionName(domain) << ": " << text;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

@@ -64,6 +64,9 @@ struct HudStateInput {
     /// what it gates. The caller (main.cpp, tools/scene_viewer) owns deciding this from its own
     /// menu/app-mode state; `buildHudState` only carries it through unchanged.
     bool modal_open = false;
+    /// The unit speed readings display in (see `HudState::speed_unit`); default km/h. Copied
+    /// through by `buildHudState` unchanged.
+    render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.

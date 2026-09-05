@@ -9,6 +9,8 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/render/hud_row_geometry.hpp"
+
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
 // layout parse's error collection, resolveHudRect's anchor+pivot+offset -> screen-rect algebra,
 // and defaultHudLines' own contract (parses clean, reproduces today's fixed HUD elements).
@@ -609,7 +611,7 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
         }
     }
     EXPECT_EQ(weapons, 1);
-    EXPECT_EQ(panel, 1);
+    EXPECT_EQ(panel, 2);  // status_box + weapons_box (PLAN-hud-polish's weapons backdrop)
     EXPECT_EQ(bar, 4);
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
@@ -617,30 +619,32 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
     EXPECT_EQ(center_lines, 4);
 }
 
-TEST(DefaultHudLinesTest, ExactlyFifteenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlySixteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 15; ++i) {
+    for (std::size_t i = 0; i < 16; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 15; i < 64; ++i) {
+    for (std::size_t i = 16; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
 
-// Element 15 (index 14) is the minimap the plan's default layout adds; element 14 (index 13) is
-// debug_vectors, moved down to offset=-16,212 (both spelled out in defaultHudLines' own \brief)
-// so the two top-right elements don't overlap.
-TEST(DefaultHudLinesTest, Element15IsMinimapAndElement14IsDebugVectorsMovedToOffset212) {
+// Element 16 (index 15) is the minimap, now top-left; element 15 (index 14) is debug_vectors,
+// below the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
+// \brief) -- PLAN-hud-polish's corner re-lay.
+TEST(DefaultHudLinesTest, Element16IsMinimapTopLeftAndElement15IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 15u);
-    EXPECT_EQ(layout.elements[14].type, HudElementType::k_minimap);
-    EXPECT_EQ(layout.elements[13].type, HudElementType::k_debug_vectors);
-    EXPECT_FLOAT_EQ(layout.elements[13].offset_y, 212.0f);
+    ASSERT_EQ(layout.elements.size(), 16u);
+    EXPECT_EQ(layout.elements[15].type, HudElementType::k_minimap);
+    EXPECT_EQ(layout.elements[15].anchor, HudAnchor::k_top_left);
+    EXPECT_EQ(layout.elements[14].type, HudElementType::k_debug_vectors);
+    EXPECT_FLOAT_EQ(layout.elements[14].offset_y, 60.0f);
+    EXPECT_FALSE(layout.elements[14].enabled);
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 15u);
+    ASSERT_EQ(layout.elements.size(), 16u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }
@@ -677,12 +681,12 @@ TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
     EXPECT_EQ(crosshair_group_lines, 4);
 }
 
-// The status bars' width/height match a weapons row's own bar (render/hud.cpp's
-// drawWeaponsElement: width 200, the weapons element's own default width; height 12, k_bar_h),
-// spaced by a 40px pitch -- the stat's name draws above the bar (drawBarElement), the same "name
-// line + gap + bar" shape a weapons row's own pitch reserves, so the tight bar-only pitch a
-// nameless bar could get away with no longer applies: each resolves at 1920x1080 to x=24, w=200,
-// h=12, with the shield/health/energy rows bottoming out at y+h = 976/1016/1056 respectively.
+// The status bars' width/height match a weapons row's own bar (render/hud_row_geometry.hpp's
+// k_hud_row_bar_w_px/k_hud_row_bar_h_px: 170, 12 -- a weapons row's own bar width, its 200px
+// default minus its 30px key column), spaced by a 32px pitch (k_hud_row_pitch_px) -- the stat's
+// name draws above the bar (drawBarElement), the same "name line + gap + bar" shape a weapons
+// row's own pitch reserves: each resolves at 1920x1080 to x=24, w=170, h=12, with the
+// shield/health/energy rows bottoming out at y+h = 992/1024/1056 respectively.
 TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     bool saw_shield = false, saw_health = false, saw_energy = false;
@@ -694,15 +698,15 @@ TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080)
         }
         HudRect const rect = resolveHudRect(e, 1920.0f, 1080.0f, 0.0f, 0.0f);
         EXPECT_FLOAT_EQ(rect.x, 24.0f) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.w, 200.0f) << "stat=" << static_cast<int>(e.stat);
-        EXPECT_FLOAT_EQ(rect.h, 12.0f) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.w, k_hud_row_bar_w_px) << "stat=" << static_cast<int>(e.stat);
+        EXPECT_FLOAT_EQ(rect.h, k_hud_row_bar_h_px) << "stat=" << static_cast<int>(e.stat);
         switch (e.stat) {
             case HudBarStat::k_shield:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 976.0f);
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 992.0f);
                 saw_shield = true;
                 break;
             case HudBarStat::k_health:
-                EXPECT_FLOAT_EQ(rect.y + rect.h, 1016.0f);
+                EXPECT_FLOAT_EQ(rect.y + rect.h, 1024.0f);
                 saw_health = true;
                 break;
             case HudBarStat::k_energy:
@@ -718,14 +722,15 @@ TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080)
     EXPECT_TRUE(saw_energy);
 }
 
-// The panel is a backdrop for the three bars -- the test contract asks only that its rect contains
-// all three, not any exact padding/colour.
+// The status panel is a backdrop for the three status bars (the `weapons` group's own backdrop
+// panel is unrelated) -- the test contract asks only that its rect contains all three, not any
+// exact padding/colour.
 TEST(DefaultHudLinesTest, PanelRectContainsAllThreeStatusBarRects) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* panel = nullptr;
     std::vector<HudElement const*> bars;
     for (HudElement const& e : layout.elements) {
-        if (e.type == HudElementType::k_panel) panel = &e;
+        if (e.type == HudElementType::k_panel && e.group == "status") panel = &e;
         if (e.type == HudElementType::k_bar &&
             (e.stat == HudBarStat::k_health || e.stat == HudBarStat::k_shield ||
              e.stat == HudBarStat::k_energy)) {

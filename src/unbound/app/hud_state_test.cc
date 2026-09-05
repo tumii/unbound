@@ -17,6 +17,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
@@ -272,6 +273,19 @@ TEST(BuildHudStateTest, ModalOpenFalseStaysFalse) {
     HudStateInput input;
     input.modal_open = false;
     EXPECT_FALSE(buildHudState(input).modal_open);
+}
+
+// -- buildHudState: speed_unit (PLAN-hud-polish) -----------------------------------------------
+
+TEST(BuildHudStateTest, SpeedUnitCopiesThrough) {
+    HudStateInput input;
+    input.speed_unit = render::SpeedUnit::k_mph;
+
+    EXPECT_EQ(buildHudState(input).speed_unit, render::SpeedUnit::k_mph);
+}
+
+TEST(BuildHudStateTest, SpeedUnitDefaultsToKmhWhenNotSet) {
+    EXPECT_EQ(buildHudState(HudStateInput{}).speed_unit, render::SpeedUnit::k_kmh);
 }
 
 }  // namespace
