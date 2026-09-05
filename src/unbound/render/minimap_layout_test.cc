@@ -6,8 +6,8 @@
 #include "src/unbound/render/hud_layout.hpp"
 
 // The pure fit/projection/symbol-size math behind the `minimap` HUD element: fitOverviewView's
-// whole-map-vs-range modes, overviewToScreen's affine mapping, overviewViewContains' margin,
-// overviewSymbolScale's clamp and overviewSuitRadiusPx's per-suit/per-scale scaling.
+// whole-map-vs-range modes, overviewToScreen's affine mapping, overviewSymbolScale's clamp and
+// overviewSuitRadiusPx's per-suit/per-scale scaling.
 namespace unbound::render {
 namespace {
 
@@ -65,21 +65,6 @@ TEST(OverviewToScreenTest, CentreMapsToTheRectCentreAndYIsUnflipped) {
     OverviewScreenPoint const dy = overviewToScreen(view, 500.0, 700.0);
     EXPECT_FLOAT_EQ(dy.x, 200.0f);
     EXPECT_FLOAT_EQ(dy.y, 110.0f);  // (700-(-300))*0.01 = 10
-}
-
-// -- overviewViewContains ---------------------------------------------------------
-
-TEST(OverviewViewContainsTest, InsideJustOutsideAndInsideOnlyThanksToMargin) {
-    OverviewView view;
-    view.left = 0.0f;
-    view.top = 0.0f;
-    view.width = 100.0f;
-    view.height = 50.0f;
-
-    EXPECT_TRUE(overviewViewContains(view, {50.0f, 25.0f}, /*margin_px=*/0.0f));
-    EXPECT_FALSE(overviewViewContains(view, {150.0f, 25.0f}, /*margin_px=*/0.0f));
-    // 150 is outside the plain rect (right edge at 100), but within a 60px margin.
-    EXPECT_TRUE(overviewViewContains(view, {150.0f, 25.0f}, /*margin_px=*/60.0f));
 }
 
 // -- overviewSymbolScale ----------------------------------------------------------

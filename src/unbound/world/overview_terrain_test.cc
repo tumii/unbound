@@ -15,11 +15,12 @@ namespace unbound {
 namespace {
 
 // A single MapLayer whose height is a pure linear function of world (x, y):
-// height_m = k_slope_x * x_m + k_slope_y * y_m. Bilinear interpolation of a
-// grid sampled from a truly linear (planar) function is exact everywhere
-// within it, so buildOverviewTerrain's cell-centre samples read the plane's
-// analytic value regardless of how coarse/fine the overview's own cols/rows
-// grid is.
+// height_m = k_slope_x * x_m + k_slope_y * y_m. sampleGround's per-square two-triangle split
+// (world/terrain_square.hpp's least-deviation diagonal) of a grid sampled from a truly linear
+// (planar) function is exact everywhere within it regardless of which diagonal a given square
+// picks -- both triangles of a plane's own samples are coplanar with it -- so
+// buildOverviewTerrain's cell-centre samples read the plane's analytic value regardless of how
+// coarse/fine the overview's own cols/rows grid is.
 GameMap linearHeightMap(double slope_x, double slope_y) {
     constexpr std::uint32_t k_n = 21;    // grid vertices per axis
     constexpr double k_cell_mm = 100.0;  // 100 mm apart -> 2000 mm (2 m) map

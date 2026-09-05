@@ -21,6 +21,7 @@
 #include "src/unbound/physics/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
@@ -869,13 +870,12 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (physics/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
-// Mirrors render/visuals.hpp's colorForProjectileKind, indexed by the raw ProjectileKind byte
+// world/projectile_palette.hpp's projectileHue, indexed by the raw ProjectileKind byte
 // (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
 // the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
-// blast rings in.
-const overviewProjectileRgb = [
-  [217, 38, 38], [255, 230, 51], [51, 102, 255], [255, 140, 26], [64, 204, 89],
-];
+// blast rings in. Filled in server-side (overviewProjectileRgbJs) so this is never a second,
+// hand-duplicated table.
+const overviewProjectileRgb = [/*__OVERVIEW_PROJECTILE_RGB__*/];
 function overviewProjectileColor(kind, alpha) {
   const rgb = overviewProjectileRgb[kind] || overviewProjectileRgb[0];
   return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + alpha + ')';
@@ -890,8 +890,15 @@ function toggleWatch() {
     canvas.style.display = 'block';
     watchTerrain = null;
     watchFailures = 0;
+    // pollOverview() runs its empty-address check synchronously (before its first await) and, on
+    // an empty address, unchecks the box and recurses into toggleWatch() right here -- so the box
+    // may already be unchecked again by the time this call returns. Re-read it rather than
+    // unconditionally arming the interval, or that recursive call's "off" branch clears an
+    // interval that does not exist yet and this line arms a dangling one anyway.
     pollOverview();
-    watchTimer = setInterval(pollOverview, 500);
+    if (document.getElementById('play-watch').checked) {
+      watchTimer = setInterval(pollOverview, 500);
+    }
   } else {
     if (watchTimer !== null) clearInterval(watchTimer);
     watchTimer = null;
@@ -1202,18 +1209,48 @@ std::string queryGameServer(std::string const& address, int default_port) {
     }
 }
 
+// Shared by both palette readouts below: a [0, 1] linear channel to its 0-255 byte.
+int hueByteChannel(float c) {
+    return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f));
+}
+
 // The browser watch view's own colour: world/team_palette.hpp's teamHue (or the neutral hue for
 // team 0), rendered "#rrggbb" -- the SAME palette the HUD minimap's rings and the spawn zones
 // draw, never a second table (serve links no SDL, so it names TeamHue directly, not visuals.hpp's
 // SDL_FColor teamColor).
 std::string overviewAgentColorHex(std::uint8_t team_id) {
     TeamHue const hue = teamHue(team_id).value_or(k_no_team_hue);
-    auto const byte = [](float c) {
-        return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f));
-    };
     char buf[8];
-    std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", byte(hue.r), byte(hue.g), byte(hue.b));
+    std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", hueByteChannel(hue.r), hueByteChannel(hue.g),
+                  hueByteChannel(hue.b));
     return std::string(buf);
+}
+
+// The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per ProjectileKind byte in
+// ascending order: world/projectile_palette.hpp's projectileHue read into the same "0-255 per
+// channel" shape the JS side already expects, never a second, hand-duplicated table.
+std::string overviewProjectileRgbJs() {
+    std::ostringstream out;
+    for (std::uint8_t kind = 0; kind < k_projectile_hue_count; ++kind) {
+        if (kind != 0) out << ", ";
+        ProjectileHue const hue = projectileHue(kind);
+        out << "[" << hueByteChannel(hue.r) << ", " << hueByteChannel(hue.g) << ", "
+            << hueByteChannel(hue.b) << "]";
+    }
+    return out.str();
+}
+
+// The served page: k_page with its `overviewProjectileRgb` marker filled in from the leaf above.
+// Computed once (the palette is compile-time data), not per-request.
+std::string const& pageHtml() {
+    static std::string const k_page_html = [] {
+        std::string text = k_page;
+        std::string const marker = "/*__OVERVIEW_PROJECTILE_RGB__*/";
+        std::size_t const pos = text.find(marker);
+        if (pos != std::string::npos) text.replace(pos, marker.size(), overviewProjectileRgbJs());
+        return text;
+    }();
+    return k_page_html;
 }
 
 // `{"ok":true,"tick_ns":N,"map_w_mm":N,"map_d_mm":N,"agents":[...],"shots":[...],"blasts":[...]}`
@@ -1379,7 +1416,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
         std::string domain_name;
         std::string config_name;
         if (request.method == "GET" && request.target == "/") {
-            respond(fd, "200 OK", "text/html", k_page);
+            respond(fd, "200 OK", "text/html", pageHtml());
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
         } else if (request.method == "GET" && request.target == "/schema") {

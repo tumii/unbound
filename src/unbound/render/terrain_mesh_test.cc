@@ -360,13 +360,27 @@ std::vector<TerrainChunk> expectedSurfaceOnlyChunks(GameMap const& map, std::uin
                     chunk.vertices.push_back(v);
                 }
             }
+            auto const height_at = [&](std::uint32_t row, std::uint32_t col) {
+                std::size_t const idx =
+                    static_cast<std::size_t>(iy_start + row) * layer.grid_width + ix_start + col;
+                return static_cast<double>(layer.heights_m[idx]);
+            };
             for (std::uint32_t ly = 0; ly < cells_y; ++ly) {
                 for (std::uint32_t lx = 0; lx < cells_x; ++lx) {
-                    std::uint32_t const i00 = ly * verts_x + lx;
-                    for (std::uint32_t i :
-                         {i00, i00 + 1, i00 + verts_x + 1, i00, i00 + verts_x + 1, i00 + verts_x}) {
-                        chunk.indices.push_back(i);
-                    }
+                    std::uint32_t const i00 = ly * verts_x + lx;  // bl
+                    std::uint32_t const i10 = i00 + 1;            // br
+                    std::uint32_t const i01 = i00 + verts_x;      // tl
+                    std::uint32_t const i11 = i00 + verts_x + 1;  // tr
+                    // Least-deviation diagonal (world/terrain_square.hpp), same rule
+                    // buildTerrainChunks' pushCellDiagonalTriangles applies -- never a fixed
+                    // bl-tr diagonal, even though this fixture's heights happen to always pick it.
+                    bool const split45 =
+                        terrainSquareSplit45(height_at(ly, lx), height_at(ly, lx + 1),
+                                             height_at(ly + 1, lx), height_at(ly + 1, lx + 1));
+                    std::array<std::uint32_t, 6> const tri =
+                        split45 ? std::array<std::uint32_t, 6>{i00, i10, i11, i00, i11, i01}
+                                : std::array<std::uint32_t, 6>{i00, i10, i01, i10, i11, i01};
+                    for (std::uint32_t i : tri) chunk.indices.push_back(i);
                 }
             }
             out.push_back(std::move(chunk));
