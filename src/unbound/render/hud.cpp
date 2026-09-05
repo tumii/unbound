@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
@@ -22,6 +23,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -494,42 +496,14 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 }
 
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
-                       HudKeyLevels const& keys) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    struct Key {
-        char const* label;
-        bool lit;
-    };
-    std::array<Key, 8> const keycaps{{
-        {"W", keys.move_forward},
-        {"A", keys.move_left},
-        {"S", keys.move_back},
-        {"D", keys.move_right},
-        {"JUMP", keys.jump},
-        {"SKI", keys.ski},
-        {"JET", keys.jet},
-        {"ATT", keys.attach},
-    }};
-    constexpr int k_cols = 4;
-    float const cell_w = rect.w / static_cast<float>(k_cols);
-    float const cell_h = rect.h / 2.0f;
+                       HudKeyLevels const& levels, HudKeyLabels const& labels) {
+    auto const [cols, rows] = render::keymapGrid(e.keyset);
     constexpr float k_cell_gap = 2.0f;
-    for (std::size_t i = 0; i < keycaps.size(); ++i) {
-        int const col = static_cast<int>(i) % k_cols;
-        int const row = static_cast<int>(i) / k_cols;
-        ImVec2 const origin(rect.x + static_cast<float>(col) * cell_w,
-                            rect.y + static_cast<float>(row) * cell_h);
-        ImVec2 const end(origin.x + cell_w - k_cell_gap, origin.y + cell_h - k_cell_gap);
-        ImU32 const fill = keycaps[i].lit ? colorU32(e.color) : IM_COL32(40, 40, 40, 200);
-        draw_list->AddRectFilled(origin, end, fill);
-        if (e.box) draw_list->AddRect(origin, end, IM_COL32(200, 200, 200, 255));
-        ImVec2 const label_size = calcTextSizeAt(keycaps[i].label, 12.0f);
-        addTextAt(draw_list,
-                  ImVec2(origin.x + (end.x - origin.x - label_size.x) * 0.5f,
-                         origin.y + (end.y - origin.y - label_size.y) * 0.5f),
-                  keycaps[i].lit ? IM_COL32(10, 10, 10, 255) : IM_COL32(200, 200, 200, 255),
-                  keycaps[i].label, 12.0f);
-    }
+    float const cap_px =
+        std::min(rect.w / static_cast<float>(cols), rect.h / static_cast<float>(rows)) - k_cell_gap;
+    std::vector<render::Keycap> const caps = render::keymapCaps(e.keyset, levels, labels);
+    render::drawKeycaps(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
+                        caps, e.keys, colorU32(e.color));
 }
 
 // A camera-independent, fixed orthographic front view (x = screen right, z = screen up, y/depth
@@ -835,7 +809,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 drawCircleElement(rect, element);
                 break;
             case render::HudElementType::k_keymap:
-                drawKeymapElement(rect, element, hud_state.keys);
+                drawKeymapElement(rect, element, hud_state.keys, hud_state.key_labels);
                 break;
             case render::HudElementType::k_minimap:
                 drawMinimapElement(hud_state, rect, element);

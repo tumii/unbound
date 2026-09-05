@@ -255,6 +255,22 @@ std::string_view barStatToString(HudBarStat s) {
     return "health";
 }
 
+std::optional<HudKeySet> keySetFromString(std::string const& s) {
+    if (s == "free") return HudKeySet::k_free;
+    if (s == "slice") return HudKeySet::k_slice;
+    return std::nullopt;
+}
+
+std::string_view keySetToString(HudKeySet s) {
+    switch (s) {
+        case HudKeySet::k_free:
+            return "free";
+        case HudKeySet::k_slice:
+            return "slice";
+    }
+    return "free";
+}
+
 // letters, digits, `_` or `-`, non-empty -- the shared `name=`/`group=` identifier rule.
 bool isValidHudIdentifier(std::string const& s) {
     if (s.empty()) return false;
@@ -324,6 +340,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_range = false;
     bool seen_terrain = false;
     bool seen_shots = false;
+    bool seen_set = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -477,6 +494,13 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "shots must be 0 or 1"};
             }
             seen_shots = true;
+        } else if (key == "set") {
+            std::optional<HudKeySet> const keyset = keySetFromString(value);
+            if (!keyset.has_value()) {
+                return HudParseError{line_index, "set must be free or slice"};
+            }
+            e.keyset = *keyset;
+            seen_set = true;
         } else {
             return HudParseError{line_index, "unknown key: " + key};
         }
@@ -507,6 +531,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         if (seen_range) return HudParseError{line_index, "unknown key: range"};
         if (seen_terrain) return HudParseError{line_index, "unknown key: terrain"};
         if (seen_shots) return HudParseError{line_index, "unknown key: shots"};
+    }
+    if (e.type != HudElementType::k_keymap) {
+        if (seen_set) return HudParseError{line_index, "unknown key: set"};
     }
     return e;
 }
@@ -540,6 +567,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.label) out << " label=0";
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
+    if (e.keyset == HudKeySet::k_slice) out << " set=" << keySetToString(e.keyset);
     if (e.range_m != 0.0f) out << " range=" << formatFloat(e.range_m);
     if (!e.terrain) out << " terrain=0";
     if (!e.shots) out << " shots=0";
