@@ -87,18 +87,11 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     EXPECT_NEAR(magnitude(next.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
-// Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): forward/back
-// alone (no strafe, no thrust_z) used to satisfy the hover branch's old guard (`dir_x == 0.0 &&
-// dir_z == 0.0`, blind to forward/back), so a script holding `jet` and `move:f` together hovered
-// in place instead of thrust-vectoring forward -- energy drained (the hover branch is jetting
-// too) but the agent never picked up any horizontal velocity. step()'s dispatch now gates hover
-// on `movement_key_held` (dir_x OR dir_f) as well as dir_z, so forward-only reaches the
-// thrust-vectoring branch instead: full suit thrustAccel() (not merely gravity's magnitude, what
-// the hover branch would have applied) along the horizontal heading, with the ground-effect cast
-// itself pointed opposite that horizontal direction -- it never hits this flat map, so the gain
-// stays exactly 1.0 (unlike thrust_z's straight-down cast in the test above). Free heading (as
-// tools/scene_viewer always runs): the default clamped constraint ignores move_forward entirely,
-// which would mask this exact bug.
+// Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): free heading
+// (as tools/scene_viewer always runs), forward-only used to hit the hover branch's old guard
+// (blind to dir_f) -- energy drained but no horizontal thrust ever applied. step()'s dispatch now
+// hovers only when the EFFECTIVE walk_direction is zero, so forward-only here reaches
+// thrust-vectoring instead.
 TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state;
@@ -117,6 +110,29 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     double const vx = next.velocity.x.numerical_value_in(mm / s);
     double const vy = next.velocity.y.numerical_value_in(mm / s);
     EXPECT_GT(vx * vx + vy * vy, 0.0);  // the agent actually picked up horizontal speed
+}
+
+// Companion to the test above: CLAMPED mode ignores move_forward when building walk_direction
+// (slice_dir * dir_x only), so the same forward-only input must still hover here -- gating on the
+// raw keys instead of the effective walk_direction would send this into thrust-vectoring with a
+// zero direction, dropping gravity's cancellation and free-falling instead.
+TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    PlayerInputState input;
+    input.jet_held = true;
+    input.move_forward = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});  // default: clamped
+
+    EXPECT_NEAR(next.debug.thrust_accel.z, -next.debug.gravity_accel.z, 1.0);
+    double const vx = next.velocity.x.numerical_value_in(mm / s);
+    double const vy = next.velocity.y.numerical_value_in(mm / s);
+    double const vz = next.velocity.z.numerical_value_in(mm / s);
+    EXPECT_EQ(vx, 0.0);
+    EXPECT_EQ(vy, 0.0);
+    EXPECT_NEAR(vz, 0.0, 1.0);
 }
 
 TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
