@@ -129,6 +129,16 @@ class Renderer2d final : public Renderer {
                      m_height);
         updateTrails(s);
 
+        // This frame's mouse-aim direction, the same source the ego's held weapon (below) and the
+        // minimap heading override (HudState::viewer_heading_yaw_override, just below) both read --
+        // only while the ego itself is the overview's viewer row (a followed remote has no aim
+        // direction to read and keeps its velocity-derived heading regardless of this override).
+        std::optional<Vec3<double>> const ego_aim_dir =
+            (playing && s.ego_has_body && !s.follow_active)
+                ? std::optional<Vec3<double>>(weaponAimDirFromWorldPoint(
+                      snapshot, s.slice, screenToWorld(m_camera, s.slice, s.mouse_x, s.mouse_y)))
+                : std::nullopt;
+
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
@@ -143,6 +153,14 @@ class Renderer2d final : public Renderer {
         hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = playing && s.ego_has_body;
         hud_for_layout.world_hud = playing;
+        // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
+        // ego's own mouse-aim yaw (the 2D backend has no mouselook heading), only while the ego
+        // itself is the overview's viewer row -- a followed remote has no aim direction to read and
+        // keeps the velocity-derived heading regardless of this override.
+        hud_for_layout.viewer_heading_yaw_override =
+            ego_aim_dir.has_value()
+                ? std::optional<double>(std::atan2(ego_aim_dir->y, ego_aim_dir->x))
+                : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
