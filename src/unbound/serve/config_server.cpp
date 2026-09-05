@@ -935,7 +935,9 @@ function drawWatchFrame(overview) {
   const scale = Math.min(canvas.width / watchTerrain.map_w_mm, canvas.height / watchTerrain.map_d_mm);
   const ox = canvas.width / 2;
   const oy = canvas.height / 2;
-  const toScreen = (x_mm, y_mm) => [ox + x_mm * scale, oy + y_mm * scale];
+  // World +y is screen UP (north-up), the same flipped convention render/minimap_layout.hpp's
+  // overviewToScreen uses -- screen y itself still grows downward, so subtract.
+  const toScreen = (x_mm, y_mm) => [ox + x_mm * scale, oy - y_mm * scale];
   const cols = watchTerrain.cols, rows = watchTerrain.rows;
   const cellW = watchTerrain.map_w_mm / cols, cellH = watchTerrain.map_d_mm / rows;
   for (let row = 0; row < rows; row++) {
