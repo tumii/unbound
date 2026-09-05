@@ -11,6 +11,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
 // exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from
@@ -221,14 +222,14 @@ TEST(HudBarValueTextTest, HealthReadsArmorOverSuitsArmorMax) {
     PlayerState state;
     state.suit_type = SuitType::k_medium;
     state.armor = 250;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state),
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh),
               "250/" + std::to_string(MediumSuit::armorMax()));
 }
 
 TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
     PlayerState state;
     state.shield = 250;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state),
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
               "250/" + std::to_string(k_shield_max_hitpoints));
 }
 
@@ -236,15 +237,18 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.energy = 500;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state),
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
-// 50 m/s = 180 km/h, rounded to an integer -- the same conversion hudBarFraction's speed cases use.
-TEST(HudBarValueTextTest, SpeedIsARoundedIntegerKphWithUnit) {
+// 50 m/s = 180 km/h, rounded to a bare integer with NO unit suffix -- the unit suffix is now
+// hudBarUnitCaption's own job, not hudBarValueText's.
+TEST(HudBarValueTextTest, SpeedIsABareRoundedInteger) {
     PlayerState state;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state), "180 km/h");
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_kmh), "180");
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_ms), "50");
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_mph), "112");
 }
 
 // Arm's bar is a plain gauge with no discrete number -- only its hudBarStatName caption draws,
@@ -252,11 +256,27 @@ TEST(HudBarValueTextTest, SpeedIsARoundedIntegerKphWithUnit) {
 TEST(HudBarValueTextTest, ArmIsAlwaysEmpty) {
     PlayerState charging;
     charging.arm_charge_ns = k_arm_spinup_ns / 2;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, charging), "");
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "");
 
     PlayerState cooling;
     cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
-    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, cooling), "");
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "");
+}
+
+// -- hudBarUnitCaption -----------------------------------------------------------
+
+TEST(HudBarUnitCaptionTest, SpeedReadsTheUnitsOwnCaption) {
+    EXPECT_EQ(hudBarUnitCaption(HudBarStat::k_speed, SpeedUnit::k_kmh), "km/h");
+    EXPECT_EQ(hudBarUnitCaption(HudBarStat::k_speed, SpeedUnit::k_ms), "m/s");
+    EXPECT_EQ(hudBarUnitCaption(HudBarStat::k_speed, SpeedUnit::k_mph), "mph");
+}
+
+TEST(HudBarUnitCaptionTest, EveryOtherStatIsEmptyRegardlessOfUnit) {
+    for (HudBarStat const stat :
+         {HudBarStat::k_health, HudBarStat::k_shield, HudBarStat::k_energy, HudBarStat::k_arm}) {
+        EXPECT_EQ(hudBarUnitCaption(stat, SpeedUnit::k_kmh), "");
+        EXPECT_EQ(hudBarUnitCaption(stat, SpeedUnit::k_mph), "");
+    }
 }
 
 // -- hudBarLabel ---------------------------------------------------------------
@@ -265,14 +285,14 @@ TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.armor = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state),
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state, SpeedUnit::k_kmh),
               "Health 250/" + std::to_string(LightSuit::armorMax()));
 }
 
 TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
     PlayerState state;
     state.shield = 250;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_shield, state),
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
               "Shield 250/" + std::to_string(k_shield_max_hitpoints));
 }
 
@@ -280,30 +300,33 @@ TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.energy = 500;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state),
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "Energy 500/" + std::to_string(LightSuit::energyMax()));
 }
 
-// 50 m/s = 180 km/h, rounded to an integer -- matches the fraction test's own conversion.
-TEST(HudBarLabelTest, SpeedLabelIsRoundedIntegerKph) {
+// 50 m/s = 180 km/h, rounded to an integer, plus the unit's own caption -- matches the fraction
+// test's own conversion.
+TEST(HudBarLabelTest, SpeedLabelIsRoundedIntegerPlusUnitCaption) {
     PlayerState state;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_speed, state), "Speed 180 km/h");
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_speed, state, SpeedUnit::k_kmh), "Speed 180 km/h");
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_speed, state, SpeedUnit::k_ms), "Speed 50 m/s");
 }
 
 TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
     PlayerState charging;
     charging.arm_charge_ns = k_arm_spinup_ns / 3;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, charging), "Arm");
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "Arm");
 
     PlayerState cooling;
     cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, cooling), "Arm");
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "Arm");
 }
 
-// hudBarLabel composes hudBarStatName and hudBarValueText, joined by a space, for every stat whose
-// value text is non-empty.
-TEST(HudBarLabelTest, ComposesStatNameAndValueTextWithASpace) {
+// hudBarLabel composes hudBarStatName, hudBarValueText and hudBarUnitCaption, joined by single
+// spaces with empty parts skipped -- health/shield/energy have no unit caption (hudBarUnitCaption
+// is empty), so their composition collapses to "name value" exactly as before.
+TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.armor = 111;
@@ -311,8 +334,12 @@ TEST(HudBarLabelTest, ComposesStatNameAndValueTextWithASpace) {
 
     for (HudBarStat const stat :
          {HudBarStat::k_health, HudBarStat::k_shield, HudBarStat::k_energy, HudBarStat::k_speed}) {
-        EXPECT_EQ(hudBarLabel(stat, state),
-                  hudBarStatName(stat) + " " + hudBarValueText(stat, state));
+        std::string expected = hudBarStatName(stat);
+        std::string const value = hudBarValueText(stat, state, SpeedUnit::k_kmh);
+        if (!value.empty()) expected += " " + value;
+        std::string const unit_caption = hudBarUnitCaption(stat, SpeedUnit::k_kmh);
+        if (!unit_caption.empty()) expected += " " + unit_caption;
+        EXPECT_EQ(hudBarLabel(stat, state, SpeedUnit::k_kmh), expected);
     }
 }
 
@@ -320,8 +347,9 @@ TEST(HudBarLabelTest, ComposesStatNameAndValueTextWithASpace) {
 // not "Arm " with a trailing space.
 TEST(HudBarLabelTest, ArmLabelIsJustTheStatNameWhenTheValueTextIsEmpty) {
     PlayerState const state;
-    ASSERT_TRUE(hudBarValueText(HudBarStat::k_arm, state).empty());
-    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, state), hudBarStatName(HudBarStat::k_arm));
+    ASSERT_TRUE(hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh).empty());
+    EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, state, SpeedUnit::k_kmh),
+              hudBarStatName(HudBarStat::k_arm));
 }
 
 // -- armFillFraction (standalone; mirrors the k_arm cases above through the dedicated symbol) ----
@@ -361,7 +389,7 @@ TEST(HudBarValuesSmokeTest, DefaultLayoutsStatusBarsReadInRangeNonEmptyLabels) {
         float const fraction = hudBarFraction(e.stat, state);
         EXPECT_GE(fraction, 0.0f);
         EXPECT_LE(fraction, 1.0f);
-        EXPECT_FALSE(hudBarLabel(e.stat, state).empty());
+        EXPECT_FALSE(hudBarLabel(e.stat, state, SpeedUnit::k_kmh).empty());
         ++checked;
     }
     EXPECT_EQ(checked, 3);

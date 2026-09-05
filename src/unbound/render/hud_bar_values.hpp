@@ -4,6 +4,7 @@
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted (PLAN-
 // hud-editor) out of hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no
@@ -28,15 +29,21 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 
 /// \brief The numeric reading a `bar` element draws inside its own bar (bottom-right, in front of
 ///   the fill) for `stat`: "<armor>/<max>" (health), "<shield>/<max>" (shield), "<energy>/<max>"
-///   (energy, all three integers, the suit's maxima), "<kph> km/h" (speed, rounded to an integer),
-///   or empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so
-///   only its `hudBarStatName` caption draws). Pure.
-[[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap);
+///   (energy, all three integers, the suit's maxima), the bare integer of the player's speed
+///   expressed in `unit` (speedInUnit, rounded half away from zero, NO unit suffix), or empty (arm
+///   -- its bar is a plain reload/charge gauge with no discrete number to show, so only its
+///   `hudBarStatName` caption draws). `unit` is ignored for every stat but speed. Pure.
+[[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
-/// \brief `hudBarStatName(stat)` and `hudBarValueText(stat, snap)` joined by a space, or just the
-///   name when the value is empty (arm): "Health <armor>/<max>", "Shield <shield>/<max>", "Energy
-///   <energy>/<max>", "Speed <kph> km/h", "Arm". Pure.
-[[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap);
+/// \brief The caption a `bar` element draws directly BELOW its own bar: `speedUnitCaption(unit)`
+///   for speed, empty for every other stat. Pure.
+[[nodiscard]] std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit);
+
+/// \brief `hudBarStatName(stat)`, `hudBarValueText(stat, snap, unit)` and
+///   `hudBarUnitCaption(stat, unit)` joined by single spaces, any empty part skipped: "Health
+///   <armor>/<max>", "Shield <shield>/<max>", "Energy <energy>/<max>", "Speed <value> <unit
+///   caption>", "Arm". Pure.
+[[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
 /// \brief The arm slot's bar fill in [0, 1].
 /// \detail While charging (`arm_charge_ns > 0`): `arm_charge_ns / k_arm_spinup_ns` (1 once the
