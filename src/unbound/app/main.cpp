@@ -633,7 +633,7 @@ int main(int argc, char** argv) {
                 &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
                 &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
                 &map, initial_state, active_slice, local_identity, mode_rules, config.bots,
-                config.bot_team);
+                config.bot_team, unbound::app::TutorialChannels{});
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(

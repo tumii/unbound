@@ -750,7 +750,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                       LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                       Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      int bots, int bot_team) {
+                      int bots, int bot_team, app::TutorialChannels tutorial) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
@@ -977,6 +977,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             publish_local_tag();
         }
 
+        if (tutorial.director != nullptr) {
+            tutorial.director->beforeTick(server, tutorial.app_in->read());
+        }
+
         PlayerInputState const ego_input = input_buffer->consume();
         WorldStepTiming step_timing;
         if (k_networked) {
@@ -1025,6 +1029,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // Host renders authoritative directly: no channel, no prediction.
             server.setInput(k_ego_agent_id, ego_input);
             server.tick(&step_timing);
+        }
+
+        if (tutorial.director != nullptr) {
+            tutorial.director->afterTick(server, server.events());
+            tutorial.view_out->publish(tutorial.director->view());
         }
 
         publishTiming(step_timing, timing_buffer);

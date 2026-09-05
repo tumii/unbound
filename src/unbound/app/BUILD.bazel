@@ -10,6 +10,7 @@ cc_library(
     hdrs = ["session.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":tutorial_channels",
         "//src/unbound/audio:sound",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
@@ -166,6 +167,8 @@ cc_library(
     hdrs = ["tutorial_channels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/server:game_server",
         "//src/unbound/sync",
         "//src/unbound/ui:tutorial_view",
     ],
