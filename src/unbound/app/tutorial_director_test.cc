@@ -265,6 +265,27 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
     EXPECT_FALSE(h.director.view().hint.empty()) << "the hint persists from k_gap onward";
 
+    // The k_fire grant itself is applied on the tick just entered's beforeTick, i.e. the NEXT
+    // h.tick() call -- fed a bare (default) input, exactly the stale `desired_slot == 0` a real
+    // client's keymap would still send (it mirrors the OLD current_slot and cannot know about the
+    // grant until it observes this tick's result). Without the one-tick override in
+    // GameServer::setAgentWeapons/tick(), stepWorld's ordinary switch rule reads that stale slot
+    // as an explicit request back to melee and reverts the grant.
+    h.tick();
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+        << "the ball launcher grant must survive the tick's own stale input";
+    // From here on a real client mirrors the now-observed current_slot on every idle tick (only an
+    // explicit weapon-key edge would request a different one, and none of the tutorial's slot keys
+    // are even reachable before k_switch) -- feeding that same mirrored slot back for a few more
+    // ticks must not drift the grant away.
+    for (int t = 0; t < 5; ++t) {
+        PlayerInputState in;
+        in.desired_slot = h.ego()->current_slot;
+        h.tick(in);
+        EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+            << "current_slot must stay on the sidearm while idle";
+    }
+
     // k_fire: any FireEvent with owner == 0 -- one shot (from the granted sidearm, ball
     // launcher), aimed anywhere, completes it.
     {
