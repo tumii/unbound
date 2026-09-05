@@ -61,6 +61,7 @@ std::uint64_t GameServer::addDeployable(DeployableState state) {
         return 0;
     }
     if (state.hitpoints < 1 || state.hitpoints > state.hitpoints_max) return 0;
+    if (state.shield_max < 0) return 0;
     if (state.shield < 0 || state.shield > state.shield_max) return 0;
     if (state.team_id != 0 && state.team_id > k_max_teams) return 0;
 
