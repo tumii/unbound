@@ -67,7 +67,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   `addDeployable` guards `shield_max < 0` only indirectly; (d)
   `applyDeployableDamage` lacks `[[nodiscard]]`. No placement path exists
   yet — the tutorial map is the first producer.
-- **Jet energy gate is boolean, so an empty tank still sustains thrust** — CLOSED 2026-09-05 (`89c9345`): drain remainder + 200 ms initiation rule, see STATUS. New: `//tests/stress:stress_test` `EnergyCyclesJetSkiJet` is FLAKY on main since (3/4 passes) — its client re-requests jet only at max energy while the new rule re-triggers a pulse once the threshold is re-crossed under stale latched input; coder live on a fix-forward.
+- **Jet energy gate is boolean, so an empty tank still sustains thrust** — CLOSED 2026-09-05 (`89c9345`): drain remainder + 200 ms initiation rule, see STATUS. New: `//tests/stress:stress_test` `EnergyCyclesJetSkiJet` is FLAKY on main since (3/4 passes) — fixed at the test layer in `de77c0f` (milestones now: refilled = energy re-crossing the initiation threshold, second drain = back to 0; 40/40 under contention). Not a netcode bug: `GameServer` coasts on the last matched input by design, and a coasted `jet_held` legitimately re-burns 200 ms once the threshold is re-crossed — a human tapping jet at ~200 energy sees the same (expected).
 - **Agent shield regen has the same latent bug the deployable fix removed**
   (reviewer 2026-09-05): `physics_world.cpp` ~1222 pins `time_since_damage`
   to `k_shield_regen_delay` for a never-damaged agent, so
