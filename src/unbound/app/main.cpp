@@ -1957,8 +1957,8 @@ int main(int argc, char** argv) {
                 app_mode = unbound::AppMode::k_playing;
                 apply_mouse_mode();
             }
-        } else if (app_mode == unbound::AppMode::k_playing && !awaiting_respawn &&
-                   !join_funnel.watching && respawn_fire_at_ns < 0) {
+        } else if (!tutorial_active && app_mode == unbound::AppMode::k_playing &&
+                   !awaiting_respawn && !join_funnel.watching && respawn_fire_at_ns < 0) {
             // Bodiless and not watching by choice: a death, or a join funnel
             // still owing a step -- both belong in the map overview.
             // Not during a spawn countdown (app_mode is k_playing then, but the
