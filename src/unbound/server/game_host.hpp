@@ -147,7 +147,8 @@ class GameHost {
     std::vector<RosterEntryData> roster() const;
 
     /// \brief Every known reservation (host ego + joiners that ever sent a spawn request), the
-    ///   k_spawn_markers payload. Entries carry the holder's current team.
+    ///   k_spawn_markers payload. Each entry carries the holder's `agent_id` (k_ego_agent_id for
+    ///   the host itself) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
@@ -246,9 +247,12 @@ class GameHost {
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.
     [[nodiscard]] int occupiedSlots() const;
-    // selectSpawn's reservation table: every OTHER known reservation (host ego marker plus each
-    // joiner's own), keyed by that holder's CURRENT team (teamOf once spawned, else its pending
-    // team while still picking one) -- nullopt excludes nobody.
+    /// \brief selectSpawn's reservation table: every OTHER known reservation (the host ego's own
+    ///   marker plus each joiner's), keyed by that holder's CURRENT team.
+    /// \detail A holder's team is `teamOf` once it has spawned, else its pending team while still
+    ///   picking one (0 if it picked none yet). `exclude_agent_id` names the entrant whose own
+    ///   reservation must not count against itself (a re-pick is never blocked by the spot it
+    ///   already holds); `nullopt` excludes nobody.
     [[nodiscard]] std::vector<SpawnPoint> reservationsExcept(
         std::optional<std::uint64_t> exclude_agent_id) const;
 

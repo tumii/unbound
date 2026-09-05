@@ -47,9 +47,11 @@ namespace unbound {
 ///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
 ///   read() always returns *something*). `initial_state` already carries its spawn hold
 ///   (PlayerState::spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
-///   publishes this immediately, with no separate timer. `direction` is the confirmed facing
-///   (horizontal unit vector); `reserve_only` is the M-while-alive re-pick (map_edit_mode in
-///   main.cpp): the reservation/marker updates, the body is left exactly as it is.
+///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
+///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
+///   reservation/marker updates, the body is left exactly as it is.
+/// \pre `direction` is a horizontal unit vector (z == 0, x/y normalized) -- ui/spawn_marker.hpp's
+///   `directionTowardMapCentre`/`spawnDirectionFromDrag` already produce one.
 struct RespawnRequest {
     std::uint64_t request_id = 0;
     PlayerState initial_state;
@@ -384,6 +386,15 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   team id.
 [[nodiscard]] std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count);
 
+/// \brief How far apart (mm, plan-view) spawnBots keeps two bots sharing a side (sameSide) --
+///   including every bot at all in a teamless mode, since sameSide then treats every placed point
+///   as on the same side.
+/// \detail Pure visual non-overlap, not GameConfig::spawn_reservation_distance_m's human
+///   separation rule: bots never contend that reservation search, only this fixed local scatter.
+///   Not in the plan's own Numbers table (an addition made while implementing spawnBots' doc,
+///   which already named it before it was exported).
+inline constexpr double k_bot_spawn_separation_mm = 2000.0;
+
 /// \brief `count` bot capsules on team `team_id`, suits cycling light/medium/heavy past 3, each
 ///   carrying `spawn_hold`.
 /// \pre `team_id` is already resolved against the running mode's `team_count` (`resolveBotTeam`) --
@@ -476,7 +487,13 @@ void runPhysicsThread(
 ///   reads GameConfig::respawn_delay_s directly (app/main.cpp), same as local play.
 ///   `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer` is the live
 ///   name/color update channel (IdentityRequest above): re-applied via
-///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner.
+///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner. Every
+///   `RespawnRequest` updates the host's own promotion-replay memory (what a later duel
+///   promotion respawns the ego at), `reserve_only` included -- matching
+///   `GameHost::respawnLocal`'s own `m_local_last_spawn_request` (also unconditional) and a
+///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
+///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
+///   spawns the ego at the LATEST pick, never a stale pre-re-pick one.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<LocalPlayerView>* state_buffer,
                    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
