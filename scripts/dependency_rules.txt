@@ -49,6 +49,7 @@ physics -> world
 render:api -> core
 render:api -> overview
 render:api -> render:hud_layout
+render:api -> render:speed_unit
 render:api -> physics
 render:api -> world
 
@@ -153,6 +154,7 @@ render:hud -> world
 
 render:hud_bar_values -> physics
 render:hud_bar_values -> render:hud_layout
+render:hud_bar_values -> render:speed_unit
 
 render:minimap_layout -> overview
 render:minimap_layout -> physics
