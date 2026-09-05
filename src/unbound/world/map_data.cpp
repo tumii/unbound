@@ -26,6 +26,7 @@ namespace {
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
 //     grid_width*grid_height bytes: uint8 cell_kind (0 surface, 1 hole)
+//     12x float  style: fill r/g/b/a, grid r/g/b/a, height-line r/g/b/a
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
@@ -122,6 +123,18 @@ void saveMap(GameMap const& map, std::string const& path) {
                                           : static_cast<std::uint8_t>(CellKind::k_surface);
             writeRaw(out, kind);
         }
+        writeRaw(out, layer.style.fill_color.r);
+        writeRaw(out, layer.style.fill_color.g);
+        writeRaw(out, layer.style.fill_color.b);
+        writeRaw(out, layer.style.fill_color.a);
+        writeRaw(out, layer.style.grid_color.r);
+        writeRaw(out, layer.style.grid_color.g);
+        writeRaw(out, layer.style.grid_color.b);
+        writeRaw(out, layer.style.grid_color.a);
+        writeRaw(out, layer.style.height_line_color.r);
+        writeRaw(out, layer.style.height_line_color.g);
+        writeRaw(out, layer.style.height_line_color.b);
+        writeRaw(out, layer.style.height_line_color.a);
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.structures.size()));
@@ -247,6 +260,18 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, kind);
             layer.kinds[i] = static_cast<CellKind>(kind);
         }
+        readRaw(in, layer.style.fill_color.r);
+        readRaw(in, layer.style.fill_color.g);
+        readRaw(in, layer.style.fill_color.b);
+        readRaw(in, layer.style.fill_color.a);
+        readRaw(in, layer.style.grid_color.r);
+        readRaw(in, layer.style.grid_color.g);
+        readRaw(in, layer.style.grid_color.b);
+        readRaw(in, layer.style.grid_color.a);
+        readRaw(in, layer.style.height_line_color.r);
+        readRaw(in, layer.style.height_line_color.g);
+        readRaw(in, layer.style.height_line_color.b);
+        readRaw(in, layer.style.height_line_color.a);
     }
 
     std::uint32_t structure_count = 0;

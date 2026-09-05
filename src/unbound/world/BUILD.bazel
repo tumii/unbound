@@ -8,6 +8,7 @@ cc_library(
         "volume_sample.cpp",
     ],
     hdrs = [
+        "layer_style.hpp",
         "map_data.hpp",
         "region.hpp",
         "spawn_zone.hpp",

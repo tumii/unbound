@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -46,6 +47,7 @@ struct MapLayer {
     std::vector<float> heights_m;      // grid_width * grid_height
     std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
     std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
+    LayerStyle style;  // per-layer draw style; defaults = the unstyled look (layer_style.hpp)
 };
 
 /// \brief A baked cubemap: six square RGBA8 faces in SDL_GPU layer order
