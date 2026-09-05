@@ -6,7 +6,25 @@
     {
       "heightmap": "katabatic_ta_layer0.png",
       "z_zero_mm": 0.0,
-      "z_step_mm": 31.25
+      "z_step_mm": 31.25,
+      "fill_color": [
+        0.86,
+        0.9,
+        0.96,
+        0.6
+      ],
+      "grid_color": [
+        0.45,
+        0.6,
+        0.9,
+        0.25
+      ],
+      "height_line_color": [
+        0.3,
+        0.38,
+        0.55,
+        0.35
+      ]
     }
   ],
   "structures": [
@@ -109,5 +127,6 @@
     "equirect": "skybox/katabatic_ta_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0
-  }
+  },
+  "rotate_quarter_turns": 1
 }

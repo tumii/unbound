@@ -6,7 +6,25 @@
     {
       "heightmap": "dangerous_crossing_ta_layer0.png",
       "z_zero_mm": 0.0,
-      "z_step_mm": 31.25
+      "z_step_mm": 31.25,
+      "fill_color": [
+        0.42,
+        0.46,
+        0.4,
+        0.5
+      ],
+      "grid_color": [
+        0.65,
+        0.78,
+        0.6,
+        0.25
+      ],
+      "height_line_color": [
+        0.2,
+        0.24,
+        0.2,
+        0.4
+      ]
     }
   ],
   "structures": [
