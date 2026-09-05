@@ -60,11 +60,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   shore stays 14 m — developer to confirm or choose a different geometry.
   Also: `drawTutorialPanel` substitutes key names itself (doc fixed);
   `TutorialDirectorInterface` seam (see Refactor).
-- **Deployables leftovers** (reviewer 2026-09-05, `78f14a6`): (a), (c), (d) CLOSED `8e6a171`; (b) the 3D renderer draws deployables after agents, the
-  plan said between structures and agents (depth-tested, benign); (c)
-  `addDeployable` guards `shield_max < 0` only indirectly; (d)
-  `applyDeployableDamage` lacks `[[nodiscard]]`. No placement path exists
-  yet — the tutorial map is the first producer.
+- **Deployables leftovers** (reviewer 2026-09-05, `78f14a6`): all CLOSED — (a),(c),(d) `8e6a171`, (b) 3D draw order `94ffd43`. No placement path exists yet; the tutorial map is the first producer.
 - **Jet energy gate is boolean, so an empty tank still sustains thrust** — CLOSED 2026-09-05 (`89c9345`): drain remainder + 200 ms initiation rule, see STATUS. New: `//tests/stress:stress_test` `EnergyCyclesJetSkiJet` is FLAKY on main since (3/4 passes) — fixed at the test layer in `de77c0f` (milestones now: refilled = energy re-crossing the initiation threshold, second drain = back to 0; 40/40 under contention). Not a netcode bug: `GameServer` coasts on the last matched input by design, and a coasted `jet_held` legitimately re-burns 200 ms once the threshold is re-crossed — a human tapping jet at ~200 energy sees the same (expected).
 - **Agent shield regen latent truncation** — CLOSED 2026-09-05 (`8e6a171`): gate-open time grows with `now` (byte-identical today; contract in `step()`'s Doxygen; pinned by tests, merged dbde9c7).
 - **Jet blast knockback on others** (developer decision 2026-09-03, deferred
