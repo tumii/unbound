@@ -6,17 +6,20 @@
 // clear color with distance fog.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
-// uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Two vec4s keep the
-// std140 layout trivially aligned (no vec3-straddling scalars).
+// uniform buffers live in set = 3. Params are pushed per-frame (once per layer
+// change) via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Five vec4s
+// keep the std140 layout trivially aligned (no vec3-straddling scalars).
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;    // xyz: camera world position (mm); w: overview flag (>0.5 on)
-    vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
+    vec4 camera_pos_mm;       // xyz: camera world position (mm); w: overview flag (>0.5 on)
+    vec4 height_range_mm;     // x: min terrain height, y: max (mm); zw unused
+    vec4 fill_color;          // straight rgba, blended over the height palette by its alpha
+    vec4 grid_color;          // straight rgba, x/y grid line colour; alpha is line strength
+    vec4 height_line_color;   // straight rgba, topographic height-line colour; alpha is strength
 } u;
 
 // ---------------------------------------------------------------------------
@@ -47,13 +50,9 @@ const float k_fog_density_per_mm = 1.2e-6;
 // subtle topographic contour lines, both faded by fog like any other detail.
 const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
 const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
-const vec3 k_grid_line_color = vec3(0.5, 0.5, 0.6);  // bright, faint blue-white
-const float k_grid_intensity = 0.20;         // mix toward line color at a line
 
 const float k_contour_spacing_mm = 2000.0;   // contour every 2 m of world z
 const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
-const vec3 k_contour_color = vec3(0.3, 0.3, 0.3);  // dark gray, topo-map style
-const float k_contour_intensity = 0.30;      // topo height lines, a touch more visible
 
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
 
@@ -81,7 +80,8 @@ void main() {
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
-    vec3 base = vec3(shade, shade, shade * k_blue_attenuation);
+    vec3 palette = vec3(shade, shade, shade * k_blue_attenuation);
+    vec3 base = mix(palette, u.fill_color.rgb, u.fill_color.a);
 
     // Overview is shadeless (full ambient) so nothing reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D relief.
@@ -99,11 +99,11 @@ void main() {
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_mask = max(grid_x, grid_y);
-    lit = mix(lit, k_grid_line_color, grid_mask * k_grid_intensity);
+    lit = mix(lit, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
     float contour_mask =
         lineMask(v_world_pos.z, k_contour_spacing_mm, k_contour_line_width_px);
-    lit = mix(lit, k_contour_color, contour_mask * k_contour_intensity);
+    lit = mix(lit, u.height_line_color.rgb, contour_mask * u.height_line_color.a);
 
     // Fog is skipped in overview so the whole map stays visible, not faded to
     // the clear color.

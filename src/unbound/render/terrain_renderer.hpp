@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Terrain draw pass for the 3D render path.
@@ -59,6 +60,29 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 ///   GPU device -- see terrain_renderer_test.cc.
 [[nodiscard]] constexpr bool needsDepthBiasPipeline(std::size_t layer) { return layer > 0; }
 
+/// \brief The terrain fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz +
+/// the
+///   overview flag in w, height range min/max in xy, then the layer's fill, grid and height-line
+///   colours as straight RGBA.
+struct TerrainFragUniforms {
+    float camera_pos_mm[4];
+    float height_range_mm[4];
+    float fill_color[4];
+    float grid_color[4];
+    float height_line_color[4];
+};
+static_assert(sizeof(TerrainFragUniforms) == 80);
+
+/// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
+///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
+///   copied r, g, b, a in order.
+/// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
+///   against the GLSL declaration without a GPU.
+[[nodiscard]] TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm,
+                                                          float camera_z_mm, bool overview,
+                                                          HeightRangeMm range,
+                                                          LayerStyle const& style);
+
 class TerrainRenderer {
    public:
     /// \brief Builds the terrain mesh from `map`, uploads it to GPU buffers, and creates the
@@ -91,11 +115,15 @@ class TerrainRenderer {
     // `biased` selects which of the two pipelines draws it (see header
     // comment) -- set once at construction from the source TerrainChunk's
     // layer via needsDepthBiasPipeline; region-wall geometry is always false.
+    // `layer` indexes GameMap::layers (region-wall geometry uses layer 0) --
+    // render() pushes new fragment uniforms whenever it changes between
+    // consecutive draws of the same pass.
     struct ChunkDraw {
         std::uint32_t first_index = 0;
         std::uint32_t num_indices = 0;
         std::int32_t vertex_offset = 0;
         bool biased = false;
+        std::size_t layer = 0;
     };
 
     SDL_GPUDevice* m_device = nullptr;
@@ -109,6 +137,10 @@ class TerrainRenderer {
     // the height palette (computed once from the map at construction).
     float m_min_height_mm = 0.0f;
     float m_max_height_mm = 0.0f;
+
+    // One LayerStyle per GameMap::layers entry, copied at construction; index
+    // == ChunkDraw::layer.
+    std::vector<LayerStyle> m_layer_styles;
 };
 
 }  // namespace unbound::render3d

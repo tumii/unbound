@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -15,14 +16,11 @@ namespace unbound::render3d {
 namespace {
 
 // std140 uniform blocks. Kept as trivially-aligned float arrays so the layout
-// matches the GLSL declarations (mat4 for the vertex block; two vec4s for the
-// fragment block -- no vec3-straddling scalars, so no padding surprises).
+// matches the GLSL declarations (mat4 for the vertex block; five vec4s for
+// the fragment block -- see TerrainFragUniforms -- no vec3-straddling
+// scalars, so no padding surprises).
 struct VertUniforms {
     float mvp[16];  // column-major, upload-ready (camera3d.hpp)
-};
-struct FragUniforms {
-    float camera_pos_mm[4];    // xyz used; w padding
-    float height_range_mm[4];  // x: min, y: max; zw padding
 };
 
 [[noreturn]] void fail(char const* what) {
@@ -48,6 +46,31 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 }  // namespace
 
+TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm, float camera_z_mm,
+                                            bool overview, HeightRangeMm range,
+                                            LayerStyle const& style) {
+    TerrainFragUniforms u = {};
+    u.camera_pos_mm[0] = camera_x_mm;
+    u.camera_pos_mm[1] = camera_y_mm;
+    u.camera_pos_mm[2] = camera_z_mm;
+    u.camera_pos_mm[3] = overview ? 1.0f : 0.0f;
+    u.height_range_mm[0] = range.min_mm;
+    u.height_range_mm[1] = range.max_mm;
+    u.fill_color[0] = style.fill_color.r;
+    u.fill_color[1] = style.fill_color.g;
+    u.fill_color[2] = style.fill_color.b;
+    u.fill_color[3] = style.fill_color.a;
+    u.grid_color[0] = style.grid_color.r;
+    u.grid_color[1] = style.grid_color.g;
+    u.grid_color[2] = style.grid_color.b;
+    u.grid_color[3] = style.grid_color.a;
+    u.height_line_color[0] = style.height_line_color.r;
+    u.height_line_color[1] = style.height_line_color.g;
+    u.height_line_color[2] = style.height_line_color.b;
+    u.height_line_color[3] = style.height_line_color.a;
+    return u;
+}
+
 TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                                  SDL_GPUTextureFormat depth_format, GameMap const& map)
     : m_device(device) {
@@ -57,6 +80,9 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     HeightRangeMm const range = heightRangeMm(map);
     m_min_height_mm = range.min_mm;
     m_max_height_mm = range.max_mm;
+
+    m_layer_styles.reserve(map.layers.size());
+    for (MapLayer const& layer : map.layers) m_layer_styles.push_back(layer.style);
 
     // --- Build + flatten the mesh into one vertex + one index buffer ---
     // Chunk indices are chunk-local; each chunk draws with a base vertex
@@ -73,6 +99,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         // Layer-above-0 chunks draw through the depth-biased pipeline (see
         // header comment) -- geometry itself is untouched.
         draw.biased = needsDepthBiasPipeline(chunk.layer);
+        draw.layer = chunk.layer;
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
         indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
@@ -243,16 +270,23 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
-    FragUniforms frag_uniforms = {};
-    frag_uniforms.camera_pos_mm[0] = camera_x_mm;
-    frag_uniforms.camera_pos_mm[1] = camera_y_mm;
-    frag_uniforms.camera_pos_mm[2] = camera_z_mm;
-    frag_uniforms.camera_pos_mm[3] = overview ? 1.0f : 0.0f;  // shader overview flag
-    frag_uniforms.height_range_mm[0] = m_min_height_mm;
-    frag_uniforms.height_range_mm[1] = m_max_height_mm;
-
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-    SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+
+    HeightRangeMm const range{m_min_height_mm, m_max_height_mm};
+    static LayerStyle const k_default_style;
+    // Whichever layer's style was pushed most recently in the current pass;
+    // pushGpuFragmentUniformData applies to every draw recorded after it, so
+    // each pass re-pushes on its first chunk (no style pushed yet) and again
+    // whenever the next chunk names a different layer.
+    auto const push_for_layer = [&](std::optional<std::size_t>* last_layer, std::size_t layer) {
+        if (last_layer->has_value() && **last_layer == layer) return;
+        LayerStyle const& style =
+            layer < m_layer_styles.size() ? m_layer_styles[layer] : k_default_style;
+        TerrainFragUniforms const frag_uniforms =
+            makeTerrainFragUniforms(camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+        *last_layer = layer;
+    };
 
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
@@ -270,14 +304,18 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // biased pipeline (see header comment). Vertex/index buffer bindings
     // above persist across the pipeline switch within this render pass.
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (chunk.biased) continue;
+        push_for_layer(&last_unbiased_layer, chunk.layer);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
+    std::optional<std::size_t> last_biased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.biased) continue;
+        push_for_layer(&last_biased_layer, chunk.layer);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
