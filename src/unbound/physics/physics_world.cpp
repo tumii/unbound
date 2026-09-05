@@ -310,6 +310,7 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
 
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
+    if (state.spawn_hold_remaining_ns > 0 * ns) return 0;
     std::int32_t const shield_absorbed = std::min(state.shield, damage);
     state.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
@@ -321,6 +322,7 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
+    if (state.spawn_hold_remaining_ns > 0 * ns) return 0;
     std::int32_t const armor_before = state.armor;
     state.armor = std::max(0, state.armor - damage);
     state.last_damage = now;
@@ -452,6 +454,16 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     return {next_charge, next_cooldown, launch};
 }
 
+PlayerInputState heldInput(PlayerInputState const& input) {
+    PlayerInputState held;
+    held.timestamp = input.timestamp;
+    held.aim_target = input.aim_target;
+    held.desired_slot = input.desired_slot;
+    held.view_yaw = input.view_yaw;
+    held.view_pitch = input.view_pitch;
+    return held;
+}
+
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint) {
@@ -459,9 +471,17 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 }
 
 template <SuitEntityType Suit>
-PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint,
                  std::span<StructurePrimitive const> solids) {
+    // A held (materialising) body ignores every command but the slot select --
+    // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
+    // unchanged either way, so the freeze is one substitution here rather than a condition on
+    // every movement/jet/fire/melee/throw branch.
+    bool const held = prev.spawn_hold_remaining_ns > 0 * ns;
+    PlayerInputState const held_input_storage = heldInput(raw_input);
+    PlayerInputState const& input = held ? held_input_storage : raw_input;
+
     // Unwrapped once here, used throughout: velocity/position/energy
     // aren't quantity-typed yet, so the rest of this function stays in
     // plain double space.
@@ -1443,6 +1463,25 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
     out.debug.ground_height_mm =
         contact1.ground ? contact1.ground->height_mm.numerical_value_in(mm) : 0.0;
     out.debug.jet_clearance_mm = jet_clearance_mm;
+
+    if (held) {
+        // The materialising shell never actually moves: undo whatever this tick's (input-starved)
+        // movement pipeline computed for position/velocity/support and pin them to prev instead --
+        // this is what makes an explosion's impulse (applyExplosionForce writes prev.velocity
+        // between ticks) never displace a held body, since the very next step() zeroes it again
+        // before integrating.
+        out.position = prev.position;
+        out.prev_position = prev.position;
+        out.velocity = toExactSpeedVec(Vec3<Speed>{});
+        out.grounded = prev.grounded;
+        out.structure_supported = prev.structure_supported;
+        out.wall_supported = prev.wall_supported;
+        out.attach_normal = prev.attach_normal;
+        out.jetting = false;
+        out.skiing = false;
+    }
+    out.spawn_hold_remaining_ns =
+        std::max<NanosecondI64>(0 * ns, prev.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
     return out;
 }
 
