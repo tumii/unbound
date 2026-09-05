@@ -7,7 +7,8 @@
 namespace unbound {
 
 /// \brief Captured screenshot pixels: RGBA byte order (R at offset 0, A at offset 3), alpha forced
-///   to 255 by the backend. SDL-free -- the app shell converts these to an SDL_Surface for saving.
+///   to 255 by the backend. SDL-free -- the app shell encodes these to PNG (app/screenshot_writer)
+///   for saving.
 struct ScreenshotPixels {
     std::vector<std::uint8_t> data;
     int width = 0;
