@@ -81,6 +81,13 @@ struct ProjectileState {
     // k_owner_collision_grace). Being a stable id (not an index), it stays
     // correct even as agents are added/removed mid-round.
     std::uint64_t owner = 0;
+    // The firer's PlayerState::team_id, stamped once at spawn (world_step.cpp) and carried forward
+    // unchanged by every stepProjectile call after -- unlike `owner` (looked up live against
+    // `agents` by resolveProjectileCollisions to attribute a direct hit), applyExplosionForce reads
+    // this field directly so a splash still resolves the correct friendly-fire team even once its
+    // firer has been pruned from the agent list (see ISSUES.md "A dead firer's splash ignores
+    // friendly fire"). 0 (no team / FFA) for an owner with no team.
+    std::uint8_t owner_team = 0;
     TickPoint spawn_timestamp = tickFromNanos(0);
     Vec3Point<ExactLength> position;  // mm, the ball's *center*, after this tick
     Vec3Point<ExactLength>

@@ -165,6 +165,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             // agent id, low half its own spawn counter -- unique across owners and
             // reproducible from the input stream.
             fired.owner = agent.agent_id;
+            fired.owner_team = agent.team_id;
             fired.id = (agent.agent_id << 32) | agent.projectiles_spawned;
             ++agent.projectiles_spawned;
             // A fire event carries the muzzle state (before this tick's own
@@ -187,6 +188,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         ProjectileState thrown = spawnThrownAnySuit(agent, in, constraint);
         thrown.owner = agent.agent_id;
+        thrown.owner_team = agent.team_id;
         thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;
         ++agent.projectiles_spawned;
         if (events_out != nullptr) {
@@ -266,7 +268,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_peak_damage, p.owner, &next.agents,
+                            yield_props.explosion_peak_damage, p.owner, p.owner_team, &next.agents,
                             &next.projectiles, damage_out, next.friendly_fire, &next.deployables,
                             deployable_damage_out);
         next.explosions.push_back(explosion);
