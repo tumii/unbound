@@ -1976,7 +1976,9 @@ history of `docs/plans/PLAN-keymapping.md`)
   Slot keys are `bind_weapon_slot_1..4` → `physics/loadout.hpp`
   `nthWeaponSlot` (n-th occupied non-melee slot), plus `bind_weapon_slot_melee`
   and `bind_weapon_slot_arm` (no-op until the arm has equip state).
-  `bind_weapon_next`/`prev` default to the wheel. No sim or wire change.
+  `bind_weapon_next`/`prev` defaulted to the wheel here; PLAN-add-fov
+  (`0f4f888`) unbound them a day later so the first-person wheel steps the
+  FOV. No sim or wire change.
 - **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
   config is split across six domains — `graphics`, `input`, `player`, `server`,
   `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
