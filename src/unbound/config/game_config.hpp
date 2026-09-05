@@ -115,13 +115,21 @@ struct GameConfig {
     // slice, reproducing the old shared-slice networked play. The listen-host
     // and the dedicated --serve both honor this and announce it to joiners.
     std::string server_clamp = "none";
-    // Seconds between confirming a spawn and actually (re)spawning: the
-    // map-select confirm starts a countdown with an on-screen indicator, and
-    // the RespawnRequest fires when it elapses. A rule of the match, not a
-    // client preference -- announced to joiners (net/messages.hpp
-    // SessionInfoData) so the whole session shares one value. 0 = spawn
-    // immediately.
+    // Seconds a fresh spawn spends held (materialising) before it can move,
+    // fire or take damage: confirming a pick publishes the RespawnRequest
+    // immediately, stamped with this delay as PlayerState::
+    // spawn_hold_remaining_ns (physics/physics_world.hpp), and the on-screen
+    // countdown reads that authoritative hold back down to 0. A rule of the
+    // match, not a client preference -- announced to joiners (net/
+    // messages.hpp SessionInfoData) so the whole session shares one value.
+    // 0 = spawn live immediately.
     double respawn_delay_s = 1.0;
+    // How far apart (metres, plan-view) a same-team spawn reservation must
+    // stay from another: a pick within this of a teammate's own chosen point
+    // is refused and relocated (server/spawn_select.hpp's reservationBlocks).
+    // A rule of the match, announced to joiners like respawn_delay_s so a
+    // joiner's picker refuses against the SAME value the server enforces.
+    double spawn_reservation_distance_m = 5.0;
     // Match mode (world/game_mode.hpp's ModeKind, by name) + ModeRules
     // overrides, applied on top of rulesFor(game_mode) at server start.
     // "roam" (today's free play: 0 teams, no scoring, no round) is the
