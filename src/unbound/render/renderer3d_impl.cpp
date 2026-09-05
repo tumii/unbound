@@ -617,27 +617,6 @@ class Renderer3d final : public Renderer {
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward);
         if (playing) {
-            for (RenderAgent const& agent : s.agents) {
-                if (insideFollowCamera(s, agent.state)) continue;
-                SDL_FColor const color =
-                    teamTinted(toFColor(agent.body_color), agent.state.team_id);
-                SDL_FColor const effect = toFColor(agent.effect_color);
-                m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                     toRenderVec3(agent.state.position), color);
-                if (render::shieldDrawBorder(agent.state)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                    toRenderVec3(agent.state.position),
-                                                    render::k_shield_shell_inflate_scale,
-                                                    render::k_shield_shell_color);
-                }
-                render::addSkiingGlow(*m_entity, agent.state, effect);
-                unbound::Vec3<double> const remote_velocity_dir = aimDirFromVelocity(agent.state);
-                double const remote_yaw = std::atan2(remote_velocity_dir.y, remote_velocity_dir.x);
-                render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
-                render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
-                                       weaponColor);
-            }
             TickPoint const deployable_now = tickFromNanos(s.snapshot_ns);
             for (DeployableState const& deployable : s.deployables) {
                 double const yaw_rad = yawFromQuantum(deployable.yaw);
@@ -667,6 +646,27 @@ class Renderer3d final : public Renderer {
                     m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward, right,
                                                         up, shell_color);
                 }
+            }
+            for (RenderAgent const& agent : s.agents) {
+                if (insideFollowCamera(s, agent.state)) continue;
+                SDL_FColor const color =
+                    teamTinted(toFColor(agent.body_color), agent.state.team_id);
+                SDL_FColor const effect = toFColor(agent.effect_color);
+                m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
+                                     toRenderVec3(agent.state.position), color);
+                if (render::shieldDrawBorder(agent.state)) {
+                    m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
+                                                    toRenderVec3(agent.state.position),
+                                                    render::k_shield_shell_inflate_scale,
+                                                    render::k_shield_shell_color);
+                }
+                render::addSkiingGlow(*m_entity, agent.state, effect);
+                unbound::Vec3<double> const remote_velocity_dir = aimDirFromVelocity(agent.state);
+                double const remote_yaw = std::atan2(remote_velocity_dir.y, remote_velocity_dir.x);
+                render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
+                render::addMeleeSwing(*m_entity, agent.state, effect);
+                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
+                                       weaponColor);
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {
