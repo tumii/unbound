@@ -334,11 +334,13 @@ cc_library(
     deps = [
         ":api",
         ":hud_overlay_tuning",
+        ":keycaps",
         ":view_tuning",
         ":visuals",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
+        "//src/unbound/ui:tutorial_view",
         "//third_party/sdl3",
         "@imgui",
     ],

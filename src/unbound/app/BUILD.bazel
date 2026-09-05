@@ -300,6 +300,7 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
     ],
 )
 
