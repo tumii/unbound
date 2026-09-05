@@ -585,6 +585,10 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Scene viewer: jet input never moves the agent, so the speed bar reads 0** (art-critic 2026-09-05, exact repro): `--do move:f:1500@0` alone reads 30 km/h; the moment `jet` is in the script the speed is 0 at every tick, and `--spawn air --do jet:800@0` on flat drains energy 2000→590 over 1.4 s while the agent never moves (frames differ only in the energy bar), although the force widget draws thrust > gravity. Viewer-side sim stepping does not integrate the jet's vertical motion — look at how `tools/scene_viewer` builds inputs vs `GameServer::tick` (audit item 20 was this).
+- **Scene viewer draws the debug overlay the game hides**: `FrameScene::debug_overlay` defaults to `true` (`render/renderer_api.hpp`, `app/frame_scene.hpp`) and the viewer never clears it, so every viewer shot carries the force widget and a screen-space ground-normal line drawn over suit, nameplate and weapon box without depth test. Consequence: no screenshot can evidence "F3 widget starts hidden" (PLAN-hud-polish). Add a `--debug-overlay` flag defaulting to off, or clear the flag in the viewer.
+- **Force widget: labels pile up with no arrows** — "gravity / movement / air drag / net" stack beside one grey arrow when three vectors are too short to draw; two near-coincident arrowheads (grey above green thrust). Audit item 5 only half fixed.
+- **Art-critic one-liners (2026-09-05, pre-existing, out of hud-polish scope)**: thruster hemispheres/columns when jetting in third person are near-white, tens of metres, off-palette (blocker when judged on its own); terrain far edge is a hard notched sawtooth against sky, no haze; minimap terrain is a blurred checkerboard and the white ego marker vanishes on bright patches; audit items 7, 8, 9, 19, 21 unchanged.
 - **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
   blade draw, (b) unused `k_projectile_spawn_clearance_mm`, (c) `serve` arm
   colour comment/hex — **CLOSED 2026-09-04 (`d5d9907`)**: the blade is drawn only
