@@ -614,6 +614,7 @@ cc_library(
         ":minimap_layout",
         ":shield_regen",
         ":spawn_zone_mesh",
+        ":suit_render",
         ":view_tuning",
         ":visuals",
         "//src/unbound/core",

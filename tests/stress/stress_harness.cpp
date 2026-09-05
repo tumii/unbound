@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
     constexpr std::size_t k_history = 256;
     constexpr int k_snapshot_period = 5;
     auto spawn_factory = [&map](unbound::Loadout const& loadout, double x, double y) {
-        return unbound::makeSpawnState(map, x, y, loadout);
+        return unbound::makeSpawnState(map, x, y, loadout, unbound::spawnHoldFromDelay(0.0));
     };
     unbound::GameHost host(map, std::move(world), &server_link, spawn_factory, k_history,
                            k_snapshot_period);

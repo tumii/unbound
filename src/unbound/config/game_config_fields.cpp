@@ -194,6 +194,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::server_clamp, {"none", "y0"}}},
         {"respawn_delay_s", ConfigSection::k_server,
          DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
+        {"spawn_reservation_distance_m", ConfigSection::k_server,
+         DoubleField{&GameConfig::spawn_reservation_distance_m, 0.0, 50.0}},
         {"game_mode", ConfigSection::k_server,
          EnumField{&GameConfig::game_mode,
                    {"roam", "duel", "shootout", "arena", "tdm", "ctf", "control", "roughball"}}},

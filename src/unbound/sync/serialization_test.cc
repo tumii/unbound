@@ -886,6 +886,28 @@ TEST(SerializationTest, ShieldAboveShieldMaxThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-spawn-funnel: PlayerState::spawn_hold_remaining_ns, wire format v15.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, SpawnHoldRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].spawn_hold_remaining_ns = 250'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(toNanos(restored.agents[0].spawn_hold_remaining_ns), 250'000'000);
+}
+
+TEST(SerializationTest, NegativeSpawnHoldThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].spawn_hold_remaining_ns = -1 * ns;
+
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 TEST(SerializationTest, NegativeShieldThrows) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();

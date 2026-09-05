@@ -1204,6 +1204,23 @@ TEST(ApplyDamageTest, NonPositiveDamageIsANoOpIncludingTheRegenGate) {
     EXPECT_FALSE(state.last_damage.has_value());  // a no-op must not open the gate
 }
 
+// PLAN-spawn-funnel: the spawn orb's invulnerability -- a no-op returning 0, shield/armor/
+// last_damage all untouched, while spawn_hold_remaining_ns > 0.
+TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
+    PlayerState state;
+    state.shield = 200;
+    state.armor = 500;
+    state.spawn_hold_remaining_ns = 500'000'000 * ns;
+    state.last_damage = std::nullopt;
+
+    std::int32_t const removed = applyDamage(state, 100, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(removed, 0);
+    EXPECT_EQ(state.shield, 200);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_FALSE(state.last_damage.has_value());
+}
+
 // --- damageLands (3-arg, deployable target): team-only, no self-exemption ---
 // \detail: "a deployable has no 'attacker == target' identity the way an
 // agent's own id gives the four-argument overload above, so the owner that
@@ -2989,6 +3006,234 @@ TEST(ApplyArmorDamageTest, NegativeDamageIsANoOp) {
     EXPECT_EQ(state.armor, 500);
     EXPECT_EQ(removed, 0);
     EXPECT_FALSE(state.last_damage.has_value());
+}
+
+// PLAN-spawn-funnel: the same invulnerability gate as applyDamage, through the melee-specific
+// entry point.
+TEST(ApplyArmorDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
+    PlayerState state;
+    state.armor = 500;
+    state.spawn_hold_remaining_ns = 500'000'000 * ns;
+    state.last_damage = std::nullopt;
+
+    std::int32_t const removed = applyArmorDamage(state, 100, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(removed, 0);
+    EXPECT_EQ(state.armor, 500);
+    EXPECT_FALSE(state.last_damage.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-spawn-funnel: heldInput (the sole freeze rule) and the held-body path
+// in step()/stepWorld -- a materialising body (spawn_hold_remaining_ns > 0)
+// is frozen, invulnerable, and ignores every command but the weapon-slot
+// switch.
+// ---------------------------------------------------------------------------
+
+TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCleared) {
+    PlayerInputState in;
+    in.timestamp = tickFromNanos(1'000'000'000);
+    in.move_left = true;
+    in.move_right = true;
+    in.move_forward = true;
+    in.move_back = true;
+    in.jet_held = true;
+    in.thrust_z = 1;
+    in.jump_pressed = true;
+    in.ski_held = true;
+    in.attach_held = true;
+    in.dash_pressed = true;
+    in.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
+    in.fire_held = true;
+    in.fire_pressed = true;
+    in.melee_pressed = true;
+    in.throw_held = true;
+    in.desired_slot = 3;
+    in.view_yaw = 12345;
+    in.view_pitch = -4000;
+
+    PlayerInputState const held = heldInput(in);
+
+    EXPECT_EQ(held.desired_slot, in.desired_slot);
+    EXPECT_EQ(toNanos(held.timestamp), toNanos(in.timestamp));
+    EXPECT_EQ(toMillimeters(held.aim_target.x), toMillimeters(in.aim_target.x));
+    EXPECT_EQ(toMillimeters(held.aim_target.y), toMillimeters(in.aim_target.y));
+    EXPECT_EQ(toMillimeters(held.aim_target.z), toMillimeters(in.aim_target.z));
+    EXPECT_EQ(held.view_yaw, in.view_yaw);
+    EXPECT_EQ(held.view_pitch, in.view_pitch);
+
+    EXPECT_FALSE(held.move_left);
+    EXPECT_FALSE(held.move_right);
+    EXPECT_FALSE(held.move_forward);
+    EXPECT_FALSE(held.move_back);
+    EXPECT_FALSE(held.jet_held);
+    EXPECT_EQ(held.thrust_z, 0);
+    EXPECT_FALSE(held.jump_pressed);
+    EXPECT_FALSE(held.ski_held);
+    EXPECT_FALSE(held.attach_held);
+    EXPECT_FALSE(held.dash_pressed);
+    EXPECT_FALSE(held.fire_held);
+    EXPECT_FALSE(held.fire_pressed);
+    EXPECT_FALSE(held.melee_pressed);
+    EXPECT_FALSE(held.throw_held);
+}
+
+TEST(HeldInputTest, DefaultInputIsIdempotent) {
+    PlayerInputState const in;
+    PlayerInputState const held = heldInput(in);
+    EXPECT_EQ(toNanos(held.timestamp), toNanos(in.timestamp));
+    EXPECT_EQ(held.desired_slot, in.desired_slot);
+    EXPECT_EQ(held.view_yaw, in.view_yaw);
+    EXPECT_EQ(held.view_pitch, in.view_pitch);
+    EXPECT_EQ(toMillimeters(held.aim_target.x), toMillimeters(in.aim_target.x));
+    EXPECT_FALSE(held.move_left);
+    EXPECT_FALSE(held.jet_held);
+    EXPECT_EQ(held.thrust_z, 0);
+}
+
+// hold = 30ms (3 ticks): jet+move+fire held every tick leaves position/velocity exactly at the
+// spawn's, spawns no projectile, and jetting reads false, for all 3 ticks; the hold reaches 0 on
+// the 3rd (still a held tick); the 4th tick is fully live (movement, jetting and firing all
+// resume).
+TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.prev_position = agent.position;
+    agent.spawn_hold_remaining_ns = 30'000'000 * ns;
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.jet_held = true;
+    in.thrust_z = 1;
+    in.move_right = true;
+    in.fire_held = true;
+    in.desired_slot = agent.current_slot;
+    WorldInput input;
+    input.agent_inputs.push_back(in);
+
+    for (int t = 0; t < 3; ++t) {
+        world = stepWorld(world, input, map);
+        ASSERT_EQ(world.agents.size(), 1u) << "tick " << t;
+        PlayerState const& a = world.agents.front();
+        EXPECT_EQ(a.position.x, 0 * mm) << "tick " << t;
+        EXPECT_EQ(a.position.z, 0 * mm) << "tick " << t;
+        EXPECT_EQ(a.velocity.x, 0 * mm / s) << "tick " << t;
+        EXPECT_EQ(a.velocity.z, 0 * mm / s) << "tick " << t;
+        EXPECT_EQ(a.projectiles_spawned, 0u) << "tick " << t;
+        EXPECT_FALSE(a.jetting) << "tick " << t;
+    }
+    EXPECT_EQ(world.agents.front().spawn_hold_remaining_ns, 0 * ns);
+
+    world = stepWorld(world, input, map);
+    EXPECT_GT(world.agents.front().position.z, 0 * mm) << "tick 4 must jet normally";
+    EXPECT_EQ(world.agents.front().projectiles_spawned, 1u) << "tick 4 must fire normally";
+}
+
+// hold = 10ms (exactly one tick) with desired_slot pointing at a non-empty slot: the slot switch
+// still runs on that same held tick, even while movement/jet stay frozen.
+TEST(StepHeldBodyTest, SlotSwitchStillRunsWhileHeld) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.spawn_hold_remaining_ns = 10'000'000 * ns;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+
+    PlayerInputState input;
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    input.jet_held = true;
+    input.thrust_z = 1;  // must still be ignored -- proves the freeze applies this same tick
+
+    PlayerState const stepped = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(currentWeapon(stepped), WeaponType::k_pistol);
+    EXPECT_EQ(stepped.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(stepped.position.z, state.position.z) << "movement/jet must still be ignored";
+}
+
+// Boundary: a hold under one tick's worth (5ms, not a tick multiple) still holds for exactly one
+// tick, then is live the tick after.
+TEST(StepHeldBodyTest, SubTickHoldStillFreezesExactlyOneTickThenIsLive) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.spawn_hold_remaining_ns = 5'000'000 * ns;  // half a tick's worth -- not a tick multiple
+    PlayerInputState in;
+    in.jet_held = true;
+    in.thrust_z = 1;
+
+    PlayerState const after_one = step(agent, in, map, LightSuit{});
+    EXPECT_EQ(after_one.spawn_hold_remaining_ns, 0 * ns);
+    EXPECT_EQ(after_one.position.z, agent.position.z) << "still held for this one tick";
+    EXPECT_EQ(after_one.velocity.z, 0 * mm / s);
+
+    PlayerState const after_two = step(after_one, in, map, LightSuit{});
+    EXPECT_GT(after_two.position.z, agent.position.z) << "the next tick is live";
+}
+
+// hold = 0 is not a special case -- it must reproduce a pre-existing fixture's own behavior
+// exactly (StepTest.FreeFallAcceleratesFromRest's bound, which never sets this field at all).
+TEST(StepHeldBodyTest, ZeroHoldReproducesOrdinaryFreeFallExactly) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+    state.spawn_hold_remaining_ns = 0 * ns;  // explicit zero, same as the field's own default
+    PlayerInputState const input;
+
+    for (int i = 0; i < 5; ++i) state = step(state, input, map, LightSuit{});
+
+    EXPECT_LT(state.velocity.z, -300 * mm / s);
+}
+
+// An explosion's impulse still writes velocity on a held body (applyExplosionForce never gates on
+// the hold), but the next step() zeroes it before integrating, so the body never actually moves;
+// applyDamage's own gate (tested directly above) means no shield/armor loss and no DamageEvent
+// either. The identical blast against the same starting state with hold = 0 both damages and
+// displaces -- physics/explosion_test.cc is the reference for that half's own shape.
+TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) {
+    GameMap const map = makeFlatTestMap();
+    auto const make_target = [](NanosecondI64 hold) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+        state.prev_position = state.position;
+        state.armor = 500;
+        state.shield = k_shield_max_hitpoints;
+        state.spawn_hold_remaining_ns = hold;
+        return state;
+    };
+
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 5000.0 * mm;
+
+    // Held.
+    std::vector<PlayerState> held_agents{make_target(500'000'000 * ns)};
+    std::vector<ProjectileState> held_projectiles;
+    std::vector<DamageEvent> held_damage;
+    applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
+                        &held_agents, &held_projectiles, &held_damage);
+    EXPECT_EQ(held_agents[0].armor, 500);
+    EXPECT_EQ(held_agents[0].shield, k_shield_max_hitpoints);
+    EXPECT_TRUE(held_damage.empty());
+
+    PlayerState const held_stepped = step(held_agents[0], PlayerInputState{}, map, LightSuit{});
+    EXPECT_EQ(held_stepped.position.x, 1000 * mm) << "a held body must never move";
+    EXPECT_EQ(held_stepped.velocity.x, 0 * mm / s);
+
+    // Live (hold = 0): the identical blast both damages and displaces.
+    std::vector<PlayerState> live_agents{make_target(0 * ns)};
+    std::vector<ProjectileState> live_projectiles;
+    std::vector<DamageEvent> live_damage;
+    applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
+                        &live_agents, &live_projectiles, &live_damage);
+    EXPECT_LT(live_agents[0].armor + live_agents[0].shield, 500 + k_shield_max_hitpoints);
+    EXPECT_FALSE(live_damage.empty());
+
+    PlayerState const live_stepped = step(live_agents[0], PlayerInputState{}, map, LightSuit{});
+    EXPECT_GT(live_stepped.position.x, 1000 * mm) << "a live body must be displaced by the blast";
 }
 
 // ---------------------------------------------------------------------------

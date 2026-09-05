@@ -162,6 +162,15 @@ TickPoint getTick(Reader& r) { return tickFromNanos(r.i64()); }
 void putNanos(Bytes& b, NanosecondI64 n) { putI64(b, toNanos(n)); }
 NanosecondI64 getNanos(Reader& r) { return fromNanos(r.i64()); }
 
+// PlayerState::spawn_hold_remaining_ns is counted down by step() and never negative on any
+// legitimately produced state -- reject a forged/corrupt negative value here, same spirit as the
+// checked* enum readers above.
+NanosecondI64 checkedNonNegativeNanos(Reader& r) {
+    std::int64_t const raw = r.i64();
+    if (raw < 0) throw std::runtime_error("deserialize: negative spawn_hold_remaining_ns");
+    return fromNanos(raw);
+}
+
 void putLen(Bytes& b, ExactLength q) { putI64(b, toMillimeters(q)); }
 ExactLength getLen(Reader& r) { return exactLengthFromMm(r.i64()); }
 
@@ -329,6 +338,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
+    putNanos(b, p.spawn_hold_remaining_ns);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
@@ -372,6 +382,7 @@ PlayerState getPlayer(Reader& r) {
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
+    p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     return p;
 }
 

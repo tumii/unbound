@@ -92,6 +92,26 @@ TEST(MessagesTest, SpawnRequestRoundTrips) {
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
     EXPECT_EQ(got.x_mm, 3000);
     EXPECT_EQ(got.y_mm, -1500);
+    EXPECT_EQ(got.dir_x_milli, 1000);
+    EXPECT_EQ(got.dir_y_milli, 0);
+    EXPECT_FALSE(got.reserve_only);
+}
+
+// PLAN-spawn-funnel: the drag heading and the M-while-alive reserve-only flag
+// ride the same request.
+TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    SpawnRequestData request{loadout, -2000, 4500};
+    request.dir_x_milli = -707;
+    request.dir_y_milli = 707;
+    request.reserve_only = true;
+    std::vector<std::byte> const dg = encodeSpawnRequest(request);
+    SpawnRequestData const got = decodeSpawnRequest(dg);
+    EXPECT_EQ(got.x_mm, -2000);
+    EXPECT_EQ(got.y_mm, 4500);
+    EXPECT_EQ(got.dir_x_milli, -707);
+    EXPECT_EQ(got.dir_y_milli, 707);
+    EXPECT_TRUE(got.reserve_only);
 }
 
 // PLAN-weapons-balance: Loadout::grenade rides the same SpawnRequestData
@@ -230,19 +250,21 @@ TEST(MessagesTest, PingPongRoundTripsAndRejectsCrossDecoding) {
 
 TEST(MessagesTest, SessionInfoCarriesTheSessionClampAndRespawnDelayAndMapName) {
     std::vector<std::byte> const free_dg =
-        encodeSessionInfo(SessionInfoData{freeHeading(), 2.5, "maps/rolling_hills.fpsmap"});
+        encodeSessionInfo(SessionInfoData{freeHeading(), 2.5, 7.5, "maps/rolling_hills.fpsmap"});
     EXPECT_EQ(messageType(free_dg), MessageType::k_session_info);
     SessionInfoData const free_info = decodeSessionInfo(free_dg);
     EXPECT_FALSE(free_info.constraint.clamped());
     EXPECT_DOUBLE_EQ(free_info.respawn_delay_s, 2.5);
+    EXPECT_DOUBLE_EQ(free_info.spawn_reservation_distance_m, 7.5);
     EXPECT_EQ(free_info.map_name, "maps/rolling_hills.fpsmap");
 
     std::vector<std::byte> const clamped_dg =
-        encodeSessionInfo(SessionInfoData{clampedTo(Slice{}), 0.0, ""});
+        encodeSessionInfo(SessionInfoData{clampedTo(Slice{}), 0.0, 0.0, ""});
     EXPECT_EQ(messageType(clamped_dg), MessageType::k_session_info);
     SessionInfoData const clamped_info = decodeSessionInfo(clamped_dg);
     EXPECT_TRUE(clamped_info.constraint.clamped());
     EXPECT_DOUBLE_EQ(clamped_info.respawn_delay_s, 0.0);
+    EXPECT_DOUBLE_EQ(clamped_info.spawn_reservation_distance_m, 0.0);
     EXPECT_TRUE(clamped_info.map_name.empty());
 
     EXPECT_THROW(decodeSessionInfo(encodeHello()), std::runtime_error);  // wrong type
@@ -439,39 +461,40 @@ TEST(MessagesTest, ReliableAckCarriesTheCumulativeSeq) {
     EXPECT_THROW(decodeReliableAck(encodeHello()), std::runtime_error);  // wrong type
 }
 
-TEST(MessagesTest, SpawnMarkerAndSpawnMarkersRoundTrip) {
-    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, SuitType::k_heavy, true};
-    std::vector<std::byte> const single = encodeSpawnMarker(marker);
-    EXPECT_EQ(messageType(single), MessageType::k_spawn_marker);
-    SpawnMarkerData const back = decodeSpawnMarker(single);
-    EXPECT_EQ(back.x_mm, marker.x_mm);
-    EXPECT_EQ(back.y_mm, marker.y_mm);
-    EXPECT_EQ(back.dir_x_milli, marker.dir_x_milli);
-    EXPECT_EQ(back.dir_y_milli, marker.dir_y_milli);
-    EXPECT_EQ(back.suit, marker.suit);
-    EXPECT_TRUE(back.spawning_now);
-
+TEST(MessagesTest, SpawnMarkersRoundTrip) {
+    SpawnMarkerData const marker{-123'456, 789'012, -1000, 250, SuitType::k_heavy};
     std::vector<SpawnMarkerEntryData> const entries = {
-        SpawnMarkerEntryData{0, marker},
-        SpawnMarkerEntryData{42, SpawnMarkerData{10, -20, 0, -1000, SuitType::k_medium, false}}};
+        SpawnMarkerEntryData{0, /*team_id=*/1, marker},
+        SpawnMarkerEntryData{42, /*team_id=*/2,
+                             SpawnMarkerData{10, -20, 0, -1000, SuitType::k_medium}}};
     std::vector<std::byte> const list = encodeSpawnMarkers(entries);
     EXPECT_EQ(messageType(list), MessageType::k_spawn_markers);
     std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(list);
     ASSERT_EQ(decoded.size(), entries.size());
     EXPECT_EQ(decoded[0].agent_id, 0u);
+    EXPECT_EQ(decoded[0].team_id, 1u);
     EXPECT_EQ(decoded[0].marker.x_mm, marker.x_mm);
+    EXPECT_EQ(decoded[0].marker.dir_x_milli, marker.dir_x_milli);
+    EXPECT_EQ(decoded[0].marker.suit, marker.suit);
     EXPECT_EQ(decoded[1].agent_id, 42u);
+    EXPECT_EQ(decoded[1].team_id, 2u);
     EXPECT_EQ(decoded[1].marker.dir_y_milli, -1000);
     EXPECT_EQ(decoded[1].marker.suit, SuitType::k_medium);
-    EXPECT_TRUE(decoded[0].marker.spawning_now);
-    EXPECT_FALSE(decoded[1].marker.spawning_now);
 
     // Cross-type decode is rejected, and a truncated body throws rather than
     // reading past the datagram.
-    EXPECT_THROW(decodeSpawnMarker(encodeHello()), std::runtime_error);
-    EXPECT_THROW(decodeSpawnMarkers(single), std::runtime_error);
-    std::vector<std::byte> truncated(single.begin(), single.begin() + 5);
-    EXPECT_THROW(decodeSpawnMarker(truncated), std::runtime_error);
+    EXPECT_THROW(decodeSpawnMarkers(encodeHello()), std::runtime_error);
+    std::vector<std::byte> truncated(list.begin(), list.begin() + 5);
+    EXPECT_THROW(decodeSpawnMarkers(truncated), std::runtime_error);
+}
+
+// PLAN-spawn-funnel: the retired k_spawn_marker (17) is never reused -- a
+// datagram still tagged with it is rejected exactly like any other unknown
+// type, and the number is not renumbered onto k_spawn_markers or anything
+// else.
+TEST(MessagesTest, RetiredSpawnMarkerTypeIsRejected) {
+    std::vector<std::byte> const dg{std::byte{17}};
+    EXPECT_THROW(messageType(dg), std::runtime_error);
 }
 
 // Match announcements are one-shots on the reliable stream: every field must

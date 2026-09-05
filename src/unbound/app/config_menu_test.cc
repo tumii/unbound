@@ -138,10 +138,23 @@ TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {
     FAIL() << "respawn_delay_s missing from the descriptor table";
 }
 
+// spawn_reservation_distance_m is read live at confirm time the same way (server/spawn_select.hpp
+// via app/main.cpp's session_reservation_distance_mm), so it is the `server` domain's other live
+// exception (PLAN-spawn-funnel).
+TEST(ConfigMenuFieldAppliesLiveTest, SpawnReservationDistanceIsLiveDespiteServerSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "spawn_reservation_distance_m") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_server);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "spawn_reservation_distance_m missing from the descriptor table";
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, OtherServerFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_server) continue;
-        if (field.key == "respawn_delay_s") continue;
+        if (field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m") continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
 }

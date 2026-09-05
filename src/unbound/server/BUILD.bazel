@@ -22,17 +22,16 @@ cc_library(
 
 # Team-aware spawn placement over the map's authored spawn zones -- the
 # algorithm half of world/spawn_zone.hpp, server-side and never in the sim.
-# Depends on physics:sim (not just :types) for yieldPropertiesForProjectile's
-# object code -- minEnemyClearanceMm derives the enemy clearance off the
-# weapon table's own explosion radii instead of restating a number.
+# Reservation-based: the caller's own reservation table plus a configured
+# separation distance is the whole clearance rule (PLAN-spawn-funnel) -- no
+# physics/weapon-table dependency any more, the spawn hold in
+# PlayerState::spawn_hold_remaining_ns is what protects a fresh spawn instead.
 cc_library(
     name = "spawn_select",
     srcs = ["spawn_select.cpp"],
     hdrs = ["spawn_select.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
         "//src/unbound/world",
     ],
 )
@@ -45,8 +44,6 @@ cc_test(
         # The picker's refusal prompt: this test is where the pick-validity rule
         # and the wording the player sees are checked against each other.
         "//src/unbound/ui:join_prompt",
-        "//src/unbound/core",
-        "//src/unbound/physics:sim",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",

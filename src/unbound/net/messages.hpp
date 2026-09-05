@@ -49,23 +49,25 @@ enum class MessageType : std::uint8_t {
     k_stats = 14,                ///< server -> client: per-agent scoreboard stats
     k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
     k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
-    k_spawn_marker = 17,         ///< client -> server: my chosen spawn point/dir (join metadata)
-    k_spawn_markers = 18,        ///< server -> client: agent_id -> chosen spawn for known players
-    k_events = 19,               ///< server -> client: reliable game-event batch
-    k_event_ack = 20,            ///< client -> server: highest contiguous event seq
-    k_reliable = 21,             ///< both ways: sequenced envelope around an inner datagram
-    k_reliable_ack = 22,         ///< both ways: highest contiguous reliable seq received
-    k_match_state = 23,          ///< server -> client: mode/phase/scores/round (convergent)
-    k_sim_rules = 24,            ///< server -> client: phase + friendly_fire (cadence + on change)
-    k_team_request = 25,         ///< client -> server: join a team, or spectate (reliable)
-    k_chat = 26,                 ///< client -> server: scope + text (reliable)
-    k_chat_line = 27,            ///< server -> recipients: from_agent + scope + text (reliable)
-    k_match_event = 28,          ///< server -> clients: one match announcement (reliable)
-    k_join_refused = 29,         ///< server -> client: your join was declined, and why
-    k_suicide_request = 30,      ///< client -> server: kill my body now (reliable, no payload)
-    k_team_assigned = 31,        ///< server -> client: the team an auto-join landed on (reliable)
-    k_overview_request = 32,     ///< anyone -> server: out-of-band overview query (browser watch)
-    k_overview = 33,             ///< server -> querier: OverviewFrame (never latches)
+    // 17 retired (PLAN-spawn-funnel): k_spawn_request is now the reservation announcement itself,
+    // so a separate client -> server marker message is gone. Left unnumbered on purpose -- never
+    // renumber a retired value.
+    k_spawn_markers = 18,     ///< server -> client: agent_id -> chosen spawn for known players
+    k_events = 19,            ///< server -> client: reliable game-event batch
+    k_event_ack = 20,         ///< client -> server: highest contiguous event seq
+    k_reliable = 21,          ///< both ways: sequenced envelope around an inner datagram
+    k_reliable_ack = 22,      ///< both ways: highest contiguous reliable seq received
+    k_match_state = 23,       ///< server -> client: mode/phase/scores/round (convergent)
+    k_sim_rules = 24,         ///< server -> client: phase + friendly_fire (cadence + on change)
+    k_team_request = 25,      ///< client -> server: join a team, or spectate (reliable)
+    k_chat = 26,              ///< client -> server: scope + text (reliable)
+    k_chat_line = 27,         ///< server -> recipients: from_agent + scope + text (reliable)
+    k_match_event = 28,       ///< server -> clients: one match announcement (reliable)
+    k_join_refused = 29,      ///< server -> client: your join was declined, and why
+    k_suicide_request = 30,   ///< client -> server: kill my body now (reliable, no payload)
+    k_team_assigned = 31,     ///< server -> client: the team an auto-join landed on (reliable)
+    k_overview_request = 32,  ///< anyone -> server: out-of-band overview query (browser watch)
+    k_overview = 33,          ///< server -> querier: OverviewFrame (never latches)
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
     k_overview_terrain = 35,          ///< server -> querier: OverviewTerrain (never latches)
     k_num_messages,                   ///< always keep unnumbered at back
@@ -78,16 +80,22 @@ enum class JoinRefusalReason : std::uint8_t {
     k_server_full = 1,  ///< max_players reached
 };
 
-/// \brief A client's requested spawn: which loadout (suit + per-slot weapons),
-///   and where on the (shared, uniform) plane.
-/// \detail The server owns the actual spawn -- it validates the loadout
-///   (loadout.hpp's validateLoadout, falling back to defaultLoadout on a
-///   rejected one), resolves the ground height, and assigns the agent id -- so
-///   this only carries intent.
+/// \brief A client's requested spawn: which loadout (suit + per-slot weapons), where on the
+///   (shared, uniform) plane, which way it should face, and whether to actually spawn a body.
+/// \detail The server owns the actual spawn -- it validates the loadout (loadout.hpp's
+///   validateLoadout, falling back to defaultLoadout on a rejected one), resolves the ground
+///   height, and assigns the agent id -- so this only carries intent. This message IS the
+///   reservation announcement (PLAN-spawn-funnel): the server records (x_mm, y_mm) as this
+///   player's spawn-marker/reservation regardless of `reserve_only`. `reserve_only = true` is the
+///   M-while-alive re-pick: the reservation and marker update, the body (if any) is left alone.
+///   `dir_x_milli`/`dir_y_milli` is the unit facing direction, milli-units like SpawnMarkerData's.
 struct SpawnRequestData {
     Loadout loadout;
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
+    std::int32_t dir_x_milli = 1000;
+    std::int32_t dir_y_milli = 0;
+    bool reserve_only = false;
 };
 
 /// \brief Join-time display metadata -- deliberately NOT part of the 100 Hz sim
@@ -141,29 +149,30 @@ struct ScoreEntryData {
     std::uint8_t team_id = 0;
 };
 
-/// \brief A player's chosen spawn -- deliberately NOT sim state (never rides a
-///   snapshot): a client announces it via k_spawn_marker and the server
-///   broadcasts the known set as k_spawn_markers, so every screen can draw
-///   every player's spawn marker (name + colors from the roster).
-/// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like
-///   k_player_info / k_roster. Direction is a horizontal unit vector carried as
-///   milli-units (component * 1000, rounded); position is integer world
-///   millimetres, matching the sim's fixed-point rule.
+/// \brief A player's reserved spawn -- deliberately NOT sim state (never rides a snapshot): a
+///   client's k_spawn_request IS the reservation announcement (PLAN-spawn-funnel), and the server
+///   broadcasts the known set as k_spawn_markers, so every screen can draw every player's spawn
+///   marker (name + colors from the roster) and, for a same-side one, its exclusion ring.
+/// \detail Loss-tolerant / rebroadcast on the roster cadence, exactly like k_player_info /
+///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
+///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
+///   Reservations are permanent (the draft's own word) -- there is no "spawning_now" flag any
+///   more, since the spawn orb (PlayerState::spawn_hold_remaining_ns) is drawn from the
+///   snapshot's own hold field, not from this join-metadata message.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;
     std::int64_t y_mm = 0;
     std::int32_t dir_x_milli = 1000;  // unit direction x * 1000
     std::int32_t dir_y_milli = 0;     // unit direction y * 1000
     SuitType suit = SuitType::k_light;
-    // Transient: true only while the player is mid respawn-countdown, so other
-    // clients render a "spawning in" ghost sphere at the point; cleared to false
-    // the moment the player actually spawns.
-    bool spawning_now = false;
 };
 
-/// One k_spawn_markers row: `marker` for `agent_id`.
+/// One k_spawn_markers row: `marker` for `agent_id`, held by `team_id` (0 = no team) -- what a
+///   receiving client compares against its own picking team to decide whether to draw an
+///   exclusion ring around it (server/spawn_select.hpp's sameSide).
 struct SpawnMarkerEntryData {
     std::uint64_t agent_id = 0;
+    std::uint8_t team_id = 0;
     SpawnMarkerData marker;
 };
 
@@ -273,10 +282,14 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 /// \detail `constraint` is the movement clamp (present plane => clamped;
 ///   absent => free heading); `respawn_delay_s` is GameConfig::respawn_delay_s,
 ///   the shared countdown every client must use (a match rule, not a
-///   per-client preference).
+///   per-client preference); `spawn_reservation_distance_m` is
+///   GameConfig::spawn_reservation_distance_m, the shared minimum a same-team
+///   spawn pick must clear (server/spawn_select.hpp) -- a joiner refuses with
+///   THIS announced value, never its own local config.
 struct SessionInfoData {
     MovementConstraint constraint;
     double respawn_delay_s = 1.0;
+    double spawn_reservation_distance_m = 5.0;
     std::string map_name;
 };
 
@@ -426,12 +439,10 @@ ReliableEnvelope decodeReliable(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeReliableAck(std::uint64_t seq);
 std::uint64_t decodeReliableAck(std::vector<std::byte> const& datagram);
 
-/// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: a
-///   single client-announced marker, and the server's broadcast of the known
-///   set (capped at 255 rows, one datagram).
-/// \detail Both bounds-checked on decode.
-std::vector<std::byte> encodeSpawnMarker(SpawnMarkerData const& marker);
-SpawnMarkerData decodeSpawnMarker(std::vector<std::byte> const& datagram);
+/// \brief Spawn-marker join-metadata, mirroring encodePlayerInfo/encodeRoster: the server's
+///   broadcast of the known reservation set (capped at 255 rows, one datagram) -- filled from each
+///   client's own k_spawn_request, never a separate client -> server marker message.
+/// \detail Bounds-checked on decode.
 std::vector<std::byte> encodeSpawnMarkers(std::vector<SpawnMarkerEntryData> const& entries);
 std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> const& datagram);
 

@@ -28,7 +28,7 @@ TEST(SceneShowsWorldStateTest, HidesTheWorldOutsideGameplay) {
     scene.app_mode = unbound::AppMode::k_birds_eye_select_spawn;
     EXPECT_FALSE(unbound::sceneShowsWorldState(scene));
 
-    scene.app_mode = unbound::AppMode::k_birds_eye_select_direction;
+    scene.app_mode = unbound::AppMode::k_connecting;
     EXPECT_FALSE(unbound::sceneShowsWorldState(scene));
 }
 

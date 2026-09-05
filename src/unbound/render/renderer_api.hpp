@@ -48,18 +48,16 @@ struct RenderAgent {
     std::string name;
 };
 
-/// \brief A spawn-selection marker on the map-select screen: the ring overlay (own remembered
-///   spawn + every peer's server-synced spawn) plus, when `spawning`, the countdown ghost sphere
-///   at that spot.
+/// \brief A spawn-selection marker on the map-select screen: the point + facing overlay (own
+///   reserved spawn + every peer's server-synced one) plus, when `exclusion_radius_mm > 0`, a
+///   thin ring of that world radius around it (a same-side reservation's minimum separation).
 struct SpawnMarker {
     Vec3d origin;
     Vec3d direction;
     RenderColor fill;  // primary color
     RenderColor ring;  // secondary / effect color
     std::string name;
-    bool spawning = false;
-    Vec3d ghost_feet_mm;  // render-mm feet of the countdown ghost (spawning only)
-    SuitType suit_type = SuitType::k_light;  // sizes the countdown preview capsule/shell
+    double exclusion_radius_mm = 0.0;
 };
 
 /// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and
@@ -151,13 +149,12 @@ struct FrameScene {
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
 
-    // Respawn / map-select overlay.
-    bool spawn_preview = false;  // 3D countdown: preview camera + own ghost
-    Vec3d spawn_preview_point;   // ego feet position at the chosen spawn
-    double spawn_preview_heading = 0.0;
+    // Respawn / map-select overlay. There is no client-side preview camera or countdown any
+    // more (confirm spawns immediately, PLAN-spawn-funnel) -- the held shell/capsule draw is
+    // driven straight off each agent's own PlayerState::spawn_hold_remaining_ns instead.
     std::vector<SpawnMarker> spawn_markers;
-    bool have_live_pick = false;  // mid-pick (birds-eye select-direction)
-    Vec3d live_pick_point;        // the already-chosen spawn point
+    bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
+    Vec3d live_pick_point;        // the anchor a live drag would confirm from
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation

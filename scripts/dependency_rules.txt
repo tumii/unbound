@@ -63,6 +63,10 @@ render:backend_2d -> render:melee_trail
 render:backend_2d -> render:minimap_layout
 render:backend_2d -> render:shield_regen
 render:backend_2d -> render:spawn_zone_mesh
+# suit_render is one of :common's shared tuning leaves (docs/MAP.md) -- PLAN-spawn-funnel is the
+# first thing in this backend that needs its spawnGhostShellRadiusMm/capsuleCenterUpMm (the
+# materialising shell circle), same as :backend_3d already does.
+render:backend_2d -> render:suit_render
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
 render:backend_2d -> world
@@ -310,6 +314,7 @@ ui -> audio
 # the coder's handover).
 ui -> render:camera3d
 
+ui -> core
 ui -> physics
 ui -> render:api
 ui -> world

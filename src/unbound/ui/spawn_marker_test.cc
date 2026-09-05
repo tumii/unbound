@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <optional>
+
 namespace unbound::ui {
 namespace {
 
@@ -42,14 +45,70 @@ TEST(SpawnMarkerRing, ThicknessFloorDominatesAtSmallFraction) {
     EXPECT_LT(g.thickness_px, g.radius_px);
 }
 
-// The countdown fires exactly delay_s after it started; a zero/negative delay
-// fires immediately (the previewed instant == start).
-TEST(RespawnCountdown, FiresAfterDelay) {
-    EXPECT_EQ(respawnFireNs(1'000'000'000, 1.0), 2'000'000'000);
-    EXPECT_EQ(respawnFireNs(500, 0.0), 500);
-    EXPECT_EQ(respawnFireNs(500, -3.0), 500);
-    // Sub-second delay rounds to its nanosecond instant.
-    EXPECT_EQ(respawnFireNs(0, 0.25), 250'000'000);
+// directionTowardMapCentre's own doc contract.
+TEST(DirectionTowardMapCentre, PointsFromThePointBackToTheOrigin) {
+    Vec3d const west = directionTowardMapCentre(Vec3d{5000.0, 0.0, 0.0});
+    EXPECT_NEAR(west.x, -1.0, 1e-9);
+    EXPECT_NEAR(west.y, 0.0, 1e-9);
+
+    Vec3d const north = directionTowardMapCentre(Vec3d{0.0, -3000.0, 0.0});
+    EXPECT_NEAR(north.x, 0.0, 1e-9);
+    EXPECT_NEAR(north.y, 1.0, 1e-9);
+}
+
+TEST(DirectionTowardMapCentre, WithinOneMillimetreOfOriginDefaultsToPlusX) {
+    Vec3d const at_origin = directionTowardMapCentre(Vec3d{0.5, 0.0, 0.0});
+    EXPECT_NEAR(at_origin.x, 1.0, 1e-9);
+    EXPECT_NEAR(at_origin.y, 0.0, 1e-9);
+}
+
+TEST(DirectionTowardMapCentre, ResultIsUnitLength) {
+    Vec3d const d = directionTowardMapCentre(Vec3d{1234.0, -5678.0, 0.0});
+    EXPECT_NEAR(std::sqrt(d.x * d.x + d.y * d.y), 1.0, 1e-9);
+    EXPECT_DOUBLE_EQ(d.z, 0.0);
+}
+
+// spawnDirectionFromDrag's own doc contract: below-threshold movement, a
+// degenerate (same-point) release, and a missing release all default to the
+// map-centre facing; a real drag past the threshold faces anchor->release.
+TEST(SpawnDirectionFromDrag, BelowThresholdDefaultsToCentre) {
+    Vec3d const anchor{5000.0, 0.0, 0.0};
+    Vec3d const east{6000.0, 0.0, 0.0};
+    Vec3d const not_moved = spawnDirectionFromDrag(anchor, east, 0.0f);
+    EXPECT_NEAR(not_moved.x, -1.0, 1e-9);
+    Vec3d const just_under = spawnDirectionFromDrag(anchor, east, k_spawn_drag_threshold_px - 0.1f);
+    EXPECT_NEAR(just_under.x, -1.0, 1e-9);
+}
+
+TEST(SpawnDirectionFromDrag, PastThresholdFacesAnchorToRelease) {
+    Vec3d const anchor{0.0, 0.0, 0.0};
+    Vec3d const release{0.0, 1000.0, 0.0};  // 1 m east, per the drag helper's own doc example
+    Vec3d const east{1000.0, 0.0, 0.0};
+    Vec3d const facing = spawnDirectionFromDrag(anchor, east, k_spawn_drag_threshold_px);
+    EXPECT_NEAR(facing.x, 1.0, 1e-9);
+    EXPECT_NEAR(facing.y, 0.0, 1e-9);
+    Vec3d const facing_release = spawnDirectionFromDrag(anchor, release, 50.0f);
+    EXPECT_NEAR(facing_release.x, 0.0, 1e-9);
+    EXPECT_NEAR(facing_release.y, 1.0, 1e-9);
+}
+
+TEST(SpawnDirectionFromDrag, ReleaseWithinOneMillimetreOfAnchorDefaultsToCentre) {
+    Vec3d const anchor{5000.0, 0.0, 0.0};
+    Vec3d const barely_moved{5000.0005, 0.0, 0.0};
+    Vec3d const facing = spawnDirectionFromDrag(anchor, barely_moved, 50.0f);
+    EXPECT_NEAR(facing.x, -1.0, 1e-9);
+}
+
+TEST(SpawnDirectionFromDrag, MissingReleaseDefaultsToCentre) {
+    Vec3d const anchor{0.0, -3000.0, 0.0};
+    Vec3d const facing = spawnDirectionFromDrag(anchor, std::nullopt, 50.0f);
+    EXPECT_NEAR(facing.y, 1.0, 1e-9);
+}
+
+TEST(SpawnDirectionFromDrag, ZIsAlwaysZero) {
+    Vec3d const anchor{0.0, 0.0, 5000.0};
+    Vec3d const release{1000.0, 0.0, -2000.0};
+    EXPECT_DOUBLE_EQ(spawnDirectionFromDrag(anchor, release, 50.0f).z, 0.0);
 }
 
 }  // namespace

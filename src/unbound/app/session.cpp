@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -204,7 +205,7 @@ std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
 // fall. Respawned alongside the ego. See the header for the placement/
 // clearance contract.
 std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::mt19937& rng,
-                                   int count, std::uint8_t team_id,
+                                   int count, std::uint8_t team_id, NanosecondI64 spawn_hold,
                                    std::span<SpawnPoint const> initial_occupied) {
     // Random signed distances along the slice from its origin (the ego's own
     // spawn point), kept modest so a map with no zone for `team_id` still
@@ -232,8 +233,10 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
         double const offset = offset_dist(rng);
         double const requested_x = slice.origin.x + slice.direction.x * offset;
         double const requested_y = slice.origin.y + slice.direction.y * offset;
-        SpawnPoint const point = selectSpawn(map, team_id, requested_x, requested_y, occupied);
-        PlayerState bot = makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(suit_type));
+        SpawnPoint const point = selectSpawn(map, team_id, requested_x, requested_y, occupied,
+                                             k_bot_spawn_separation_mm);
+        PlayerState bot =
+            makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(suit_type), spawn_hold);
         bot.agent_id = next_bot_id++;
         bot.team_id = team_id;
         occupied.push_back(SpawnPoint{point.x_mm, point.y_mm, team_id});
@@ -248,7 +251,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
 // team seeds spawnBots' occupied set -- a bot in this same call can never
 // land on it.
 WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
-                     std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team) {
+                     std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team,
+                     NanosecondI64 spawn_hold) {
     WorldState world;
     world.slice = slice;
     world.tick = ego.timestamp;
@@ -257,7 +261,7 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& 
         SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),
                    static_cast<double>(toMillimeters(ego.position.y)), ego.team_id}};
     for (PlayerState const& bot :
-         spawnBots(map, slice, bot_rng, bot_count, bot_team, ego_occupied)) {
+         spawnBots(map, slice, bot_rng, bot_count, bot_team, spawn_hold, ego_occupied)) {
         world.agents.push_back(bot);
     }
     return world;
@@ -265,8 +269,10 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& 
 
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
-                        double respawn_delay_s, int bots, int bot_team) {
+                        double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                        int bot_team) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
+    NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
@@ -281,19 +287,21 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     WorldState world;
     world.slice = Slice{};
     world.constraint = session_constraint;
-    for (PlayerState const& bot : spawnBots(*map, world.slice, bot_rng, bots, resolved_bot_team)) {
+    for (PlayerState const& bot :
+         spawnBots(*map, world.slice, bot_rng, bots, resolved_bot_team, spawn_hold)) {
         world.agents.push_back(bot);
     }
 
     constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
-    auto spawn_factory = [map](Loadout const& loadout, double x, double y) {
-        return makeSpawnState(*map, x, y, loadout);
+    auto spawn_factory = [map, respawn_delay_s](Loadout const& loadout, double x, double y) {
+        return makeSpawnState(*map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
     GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
+    host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
@@ -338,7 +346,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 }
 
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
-                           Loadout const& loadout) {
+                           Loadout const& loadout, NanosecondI64 spawn_hold) {
+    assert(spawn_hold >= 0 * ns);
     // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
     // the terrain beneath.
     MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
@@ -356,7 +365,13 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
     state.grenade = loadout.grenade;
     state.grenades_ready = grenadeCountForSuit(loadout.suit);
     state.grenade_reload_remaining_ns = 0 * ns;
+    state.spawn_hold_remaining_ns = spawn_hold;
     return state;
+}
+
+NanosecondI64 spawnHoldFromDelay(double respawn_delay_s) {
+    if (respawn_delay_s <= 0.0) return 0 * ns;
+    return static_cast<std::int64_t>(std::llround(respawn_delay_s * 1e9)) * ns;
 }
 
 // Now-ns on the process-monotonic steady_clock -- the wall-clock a sound event
@@ -675,23 +690,13 @@ static PlayerInfoData toPlayerInfoData(PlayerIdentity const& identity) {
                           identity.uid};
 }
 
-// SpawnMarkerRequest (render-side, double mm/unit-dir) <-> the wire shape
-// (int mm, direction as milli-units). Shared by the host and client wiring.
-static SpawnMarkerData toSpawnMarkerData(SpawnMarkerRequest const& r) {
-    return SpawnMarkerData{std::llround(r.origin.x),
-                           std::llround(r.origin.y),
-                           static_cast<std::int32_t>(std::llround(r.direction.x * 1000.0)),
-                           static_cast<std::int32_t>(std::llround(r.direction.y * 1000.0)),
-                           r.suit,
-                           r.spawning};
-}
-
+// SpawnMarkerEntryData (wire: int mm, direction as milli-units) -> the render-side tag
+// (double mm/unit-dir). Shared by the host and client wiring.
 static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
     return SpawnMarkerTag{
-        e.agent_id,
+        e.agent_id, e.team_id,
         Vec3d{static_cast<double>(e.marker.x_mm), static_cast<double>(e.marker.y_mm), 0.0},
-        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit,
-        e.marker.spawning_now};
+        Vec3d{e.marker.dir_x_milli / 1000.0, e.marker.dir_y_milli / 1000.0, 0.0}, e.marker.suit};
 }
 
 // Render-side scoreboard rows from the authoritative server's stats map. Every
@@ -746,29 +751,28 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
     deployable_buffer->publish(world.deployables);
 }
 
-void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                      SnapshotBuffer<LocalPlayerView>* state_buffer,
-                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                      SnapshotBuffer<IdentityRequest>* identity_buffer,
-                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                      SnapshotBuffer<TeamRequest>* team_buffer,
-                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                      SnapshotBuffer<ChatRequest>* chat_buffer,
-                      SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                      SnapshotBuffer<MatchViewState>* match_buffer,
-                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                      SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                      SnapshotBuffer<NetworkPing>* ping_buffer,
-                      SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                      Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-                      int bots, int bot_team, app::TutorialChannels tutorial) {
+void runPhysicsThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
+    double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
+    NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
@@ -807,9 +811,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // (renders as "local").
     ping_buffer->publish(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
 
-    GameServer server(
-        *map, makeWorld(initial_state, initial_slice, *map, bot_rng, bots, resolved_bot_team),
-        k_history_capacity);
+    GameServer server(*map,
+                      makeWorld(initial_state, initial_slice, *map, bot_rng, bots,
+                                resolved_bot_team, bot_spawn_hold),
+                      k_history_capacity);
     server.setModeRules(mode_rules);
     // Every session joins bodiless: makeWorld's ego is removed again right
     // here, and the app's join funnel (team -> loadout -> spawn) is what builds
@@ -897,8 +902,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         RespawnRequest const respawn = respawn_buffer->read();
         // A spectator has no body: swallow the request rather than rebuilding a
         // world with the ego back in it (this path replaces the whole server,
-        // so GameServer's own spectator guard never sees it).
-        if (respawn.request_id != last_processed_request_id && session_team == k_spectator_team) {
+        // so GameServer's own spectator guard never sees it). A reserve_only
+        // request (the M-while-alive re-pick) is swallowed the same way: local
+        // play has nobody else to reserve against and no reservation state of
+        // its own to update, so it is a no-op here by construction.
+        if (respawn.request_id != last_processed_request_id &&
+            (session_team == k_spectator_team || respawn.reserve_only)) {
             last_processed_request_id = respawn.request_id;
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
@@ -915,7 +924,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // replaces the old, dropping its history. The client + link are
             // rebuilt from the fresh server state so prediction restarts clean.
             WorldState world = makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng, bots,
-                                         resolved_bot_team);
+                                         resolved_bot_team, bot_spawn_hold);
             world.constraint = session_constraint;
             // The team outlives the body everywhere else (it is kept per stable
             // id); a whole-server rebuild has to carry it across by hand --
@@ -1156,14 +1165,15 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                   SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                    SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
                    LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, int bots, int bot_team) {
+                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                   int bot_team) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
+    NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     // Open port on all interfaces: only a Hello may open a peer slot; every
     // other stranger datagram is dropped at the transport.
@@ -1175,21 +1185,23 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
 
     // Server owns spawn placement: resolve the ground height for the requested
-    // suit/position (the same makeSpawnState the local game uses).
-    auto spawn_factory = [map](Loadout const& loadout, double x, double y) {
-        return makeSpawnState(*map, x, y, loadout);
+    // suit/position (the same makeSpawnState the local game uses), stamped with
+    // the session's own hold every time (respawn_delay_s is session-fixed).
+    auto spawn_factory = [map, respawn_delay_s](Loadout const& loadout, double x, double y) {
+        return makeSpawnState(*map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
 
     // The listen-host runs (and announces) the config-chosen session mode:
     // unclamped by default, so the host's own ego and the joiner both get free
     // heading; y0 reproduces the old shared-slice networked play.
-    WorldState host_world =
-        makeWorld(initial_state, initial_slice, *map, bot_rng, bots, resolved_bot_team);
+    WorldState host_world = makeWorld(initial_state, initial_slice, *map, bot_rng, bots,
+                                      resolved_bot_team, bot_spawn_hold);
     host_world.constraint = session_constraint;
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
     host.setModeRules(mode_rules);  // the served match's rules, before the first tick
     host.setRespawnDelay(respawn_delay_s);
+    host.setSpawnReservationDistance(spawn_reservation_distance_m);
     // The host's own ego joins bodiless like anyone else: makeWorld's ego is
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.
@@ -1219,7 +1231,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
-    std::uint64_t last_spawn_marker_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1239,6 +1250,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // runPhysicsThread's identical field for why.
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
+    Vec3d last_spawn_direction{1.0, 0.0, 0.0};
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
@@ -1254,10 +1266,19 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         RespawnRequest const respawn = respawn_buffer->read();
         if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
+            // Updated unconditionally, reserve_only included: a later promotion must replay the
+            // player's LATEST pick, matching GameHost::respawnLocal's own
+            // m_local_last_spawn_request (also unconditional) and a joiner's
+            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler, likewise
+            // unconditional) -- a promotion that landed the tick after an M-while-alive re-pick
+            // must not spawn the entrant at the stale pre-re-pick spot.
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
+            last_spawn_direction = respawn.direction;
             // Reset the host's own ego in place (respawn.initial_state is already
             // a proper makeSpawnState); the world/bots/joiner stay put.
-            host.respawnLocal(respawn.initial_state);
+            // respawnLocal itself records the reservation and, unless
+            // reserve_only, resets the body.
+            host.respawnLocal(respawn.initial_state, respawn.direction, respawn.reserve_only);
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the
@@ -1312,16 +1333,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalChat(chat_request.scope, chat_request.text);
         }
 
-        // Spawn-marker announce (the host confirmed its own spawn): store it so
-        // the next tick broadcasts it to the joiner. Join-metadata, not sim
-        // state -- the actual respawn still rides respawn_buffer above.
-        SpawnMarkerRequest const spawn_marker_request = spawn_marker_buffer->read();
-        if (spawn_marker_request.request_id != 0 &&
-            spawn_marker_request.request_id != last_spawn_marker_request_id) {
-            last_spawn_marker_request_id = spawn_marker_request.request_id;
-            host.setLocalSpawnMarker(toSpawnMarkerData(spawn_marker_request));
-        }
-
         PlayerInputState const local_input = input_buffer->consume();
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
@@ -1337,11 +1348,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      entry.info.effect_g, entry.info.effect_b});
         }
         roster_buffer->publish(std::move(tags));
-        // Other players' spawn markers for the render overlay -- the host's own
-        // ego marker is drawn from its remembered spawn, so filter it out here.
+        // Every known spawn marker for the render overlay, own included -- the
+        // map screen draws its own exclusion ring too now.
         std::vector<SpawnMarkerTag> marker_tags;
         for (SpawnMarkerEntryData const& e : host.spawnMarkers()) {
-            if (e.agent_id != k_ego_agent_id) marker_tags.push_back(toSpawnMarkerTag(e));
+            marker_tags.push_back(toSpawnMarkerTag(e));
         }
         spawn_markers_buffer->publish(std::move(marker_tags));
         std::vector<PlayerScore> scores;
@@ -1367,7 +1378,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 duelSpawnState(match_state, local_team, worldHasAgent(host.state(), k_ego_agent_id),
                                last_spawn_state.has_value()),
                 host_now_ns)) {
-            host.respawnLocal(*last_spawn_state);
+            host.respawnLocal(*last_spawn_state, last_spawn_direction, /*reserve_only=*/false);
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
@@ -1405,7 +1416,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SnapshotBuffer<SpawnMarkerRequest>* spawn_marker_buffer,
                      SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
                      SnapshotBuffer<SessionInfo>* session_info_buffer,
                      SnapshotBuffer<std::uint8_t>* team_count_buffer,
@@ -1445,8 +1455,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
-        session_info_buffer->publish(
-            SessionInfo{!info.constraint.clamped(), info.respawn_delay_s, info.map_name});
+        session_info_buffer->publish(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
+                                                 info.spawn_reservation_distance_m, info.map_name});
         if (client) client->setConstraintOverride(info.constraint);
         if (!info.map_name.empty() && info.map_name != loaded_map_name) {
             try {
@@ -1536,7 +1546,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         return session_team == k_spectator_team && watching_by_choice ? ui::BodilessKind::k_watching
                                                                       : ui::BodilessKind::k_owed;
     };
-    std::uint64_t last_spawn_marker_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1796,12 +1805,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         break;
                     }
                     case MessageType::k_spawn_markers: {
-                        // Every known player's chosen spawn -- draw them all in
-                        // the map-select overlay. Our OWN marker comes from the
-                        // remembered spawn render-side, so filter it out here.
+                        // Every known player's reserved spawn -- draw them all in the map-select
+                        // overlay, own included (the map screen draws its own exclusion ring too).
                         std::vector<SpawnMarkerTag> markers;
                         for (SpawnMarkerEntryData const& e : decodeSpawnMarkers(datagram)) {
-                            if (e.agent_id != local_id) markers.push_back(toSpawnMarkerTag(e));
+                            markers.push_back(toSpawnMarkerTag(e));
                         }
                         spawn_markers_buffer->publish(std::move(markers));
                         break;
@@ -1956,7 +1964,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_ping_time = loop_now;
             }
 
-            // A bird's-eye spawn pick (main thread) -> ask the server to spawn us.
+            // A bird's-eye spawn pick (main thread) -> ask the server to spawn us. This message
+            // IS the reservation announcement (PLAN-spawn-funnel): a reserve_only request (the
+            // M-while-alive re-pick) still sends it, updating the marker without touching the
+            // body. last_spawn_request is updated unconditionally, reserve_only included -- a
+            // promotion replaying it (below) must use the player's LATEST pick, matching
+            // GameHost::respawnLocal's own m_local_last_spawn_request and a joiner's
+            // Joiner::last_spawn_request (game_host.cpp's k_spawn_request handler), both
+            // themselves unconditional.
             RespawnRequest const respawn = respawn_buffer->read();
             if (respawn.request_id != last_processed_request_id) {
                 last_processed_request_id = respawn.request_id;
@@ -1968,6 +1983,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // Unclamped: the pick's own y is the real spawn point.
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 request.y_mm = clamped ? 0 : toMillimeters(respawn.initial_state.position.y);
+                request.dir_x_milli =
+                    static_cast<std::int32_t>(std::lround(respawn.direction.x * 1000.0));
+                request.dir_y_milli =
+                    static_cast<std::int32_t>(std::lround(respawn.direction.y * 1000.0));
+                request.reserve_only = respawn.reserve_only;
                 last_spawn_request = request;  // what a promotion respawns us at
                 link.send(encodeSpawnRequest(request));
             }
@@ -1984,17 +2004,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                       nowNs())) {
                     link.send(encodeSpawnRequest(*last_spawn_request));
                 }
-            }
-
-            // A confirmed spawn also announces its marker (name/colors ride the
-            // roster). Loss-tolerant: the host rebroadcasts on cadence, and a
-            // reconnect re-sends via the next confirm. Not consumed during an
-            // outage (same as the respawn buffer above).
-            SpawnMarkerRequest const spawn_marker_request = spawn_marker_buffer->read();
-            if (spawn_marker_request.request_id != 0 &&
-                spawn_marker_request.request_id != last_spawn_marker_request_id) {
-                last_spawn_marker_request_id = spawn_marker_request.request_id;
-                link.send(encodeSpawnMarker(toSpawnMarkerData(spawn_marker_request)));
             }
 
             // Team pick: one-shot intent, so it goes through the reliable
