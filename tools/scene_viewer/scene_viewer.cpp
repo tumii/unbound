@@ -464,6 +464,12 @@ int main(int argc, char** argv) {
         hud_input.key_labels = key_labels;
         hud_input.hide_melee_slot = false;
         hud_input.show_debug_panel = script.debug_panel;
+        // Mirrors main.cpp: the config/loadout/connecting menus are modal, so the gameplay HUD and
+        // world overlays hide underneath them (HudState::modal_open's own doc). `k_map_select`
+        // stays non-modal -- it is the game's own bird's-eye join screen, not a window over play.
+        hud_input.modal_open = script.menu == SceneMenu::k_config ||
+                               script.menu == SceneMenu::k_loadout ||
+                               script.menu == SceneMenu::k_connecting;
         if (hud.present) {
             if (!world.agents.empty()) {
                 overview_frame =

@@ -283,11 +283,15 @@ class Renderer3d final : public Renderer {
         // crosshair. world_hud is the minimap's own gate, wider than gameplay_hud: a free-flying
         // spectator has no body yet still watches the world. `hud` is `const&`, so a local copy
         // carries them in -- see view_state.hpp's HudState for what each one means.
+        // All three are additionally ANDed with `!hud.modal_open`: with a modal window up
+        // (settings/loadout/connecting), the gameplay HUD hides under it rather than draw through
+        // it (see HudState::modal_open's own doc).
         HudState hud_for_layout = hud;
-        hud_for_layout.gameplay_hud = playing && (s.ego_has_body || s.follow_active);
-        hud_for_layout.aim_hud = playing && s.ego_has_body && s.view_mode != ViewMode::k_side &&
-                                 !s.fly_active && !spawn_preview;
-        hud_for_layout.world_hud = playing;
+        hud_for_layout.gameplay_hud =
+            !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
+        hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body &&
+                                 s.view_mode != ViewMode::k_side && !s.fly_active && !spawn_preview;
+        hud_for_layout.world_hud = !hud.modal_open && playing;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
         // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
         // a body, not following another agent -- a followed remote has no view yaw on the wire, so
