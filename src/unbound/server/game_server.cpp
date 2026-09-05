@@ -456,8 +456,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         stats.top_speed_mm_s = std::max(stats.top_speed_mm_s, speed);
     }
     // stepWorld prunes dead agents directly (bypassing removeAgent), so sweep
-    // their buffered inputs whenever the roster shrank -- otherwise the maps
-    // grow one dead entry per kill. resetAgent re-clears on respawn anyway.
+    // their buffered inputs and any still-pending slot grant whenever the
+    // roster shrank -- otherwise the maps grow one dead entry per kill.
+    // resetAgent re-clears on respawn anyway.
     if (m_world.agents.size() < agents_before) {
         auto const is_present = [&](std::uint64_t id) {
             for (PlayerState const& agent : m_world.agents) {
@@ -467,6 +468,8 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         };
         std::erase_if(m_inputs, [&](auto const& entry) { return !is_present(entry.first); });
         std::erase_if(m_queued, [&](auto const& entry) { return !is_present(entry.first); });
+        std::erase_if(m_pending_slot_grant,
+                      [&](auto const& entry) { return !is_present(entry.first); });
     }
     advanceMatchPhase(events);
     // Retain the tick's events for consumers (sound) after stats folded them in.
