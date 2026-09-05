@@ -164,6 +164,17 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
     return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_view_3d);
 }
 
+/// \brief Whether `phase` should let the arm (grenade) row show in the weapons widget.
+/// \detail False for EVERY phase (developer 2026-09-06): no phase in this course ever grants a
+///   throwable -- `weaponsForPhase` never touches `PlayerState::arm_item`/`grenade`, which default
+///   to a live grenade regardless of phase, so the shell must gate the row itself rather than key
+///   off the loadout. Mirrors `meleeVisibleForPhase`'s shape so a future phase that does grant one
+///   only has to change this switch. Pure.
+[[nodiscard]] constexpr bool armVisibleForPhase(Phase phase) {
+    (void)phase;
+    return false;
+}
+
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"). Satisfies
 ///   validateLoadout.

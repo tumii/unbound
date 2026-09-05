@@ -66,6 +66,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.weapon_keys = input.weapon_keys;
     hud_state.key_labels = input.key_labels;
     hud_state.hide_melee_slot = input.hide_melee_slot;
+    hud_state.hide_arm_slot = input.hide_arm_slot;
     hud_state.show_debug_panel = input.show_debug_panel;
     hud_state.overview = input.overview;
     hud_state.overview_terrain = input.overview_terrain;

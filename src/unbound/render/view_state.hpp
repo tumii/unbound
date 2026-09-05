@@ -150,6 +150,12 @@ struct HudState {
     ///   off to 3D), so the `weapons` element's melee row is skipped while this is set. False
     ///   (the default) outside the tutorial, where melee always shows.
     bool hide_melee_slot = false;
+    /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not granted a throwable --
+    ///   no phase does today (physics/tutorial_course.hpp's `armVisibleForPhase`), so the
+    ///   `weapons` element's arm/grenade row is skipped although `PlayerState::arm_item` defaults
+    ///   to a live grenade regardless of phase. False (the default) outside the tutorial, where
+    ///   the arm row always shows.
+    bool hide_arm_slot = false;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
     ///   (ego_has_body || follow_active)`), now gating every HudState.layout element type except
