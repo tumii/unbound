@@ -10,6 +10,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -164,9 +165,27 @@ TEST(StressClient, FireProducesProjectiles) {
 }
 
 // --- Test 2: Energy cycling (jet → ski → jet) ---
-// Verify that a single client jets until energy empties, skis to recharge,
-// then jets again.
-
+// Verify that a single client jets until energy empties, skis to recharge
+// past the point jetting is available again, then jets (and empties) again.
+//
+// The "refilled" milestone is deliberately the fresh-jet INITIATE threshold
+// (physics_world.hpp's step(): `suit.energyDrainPerSecond() * (k_jet_initiate_ms
+// / 1000)`), not the literal energy cap. This client has no local prediction:
+// it mirrors its energy from periodic snapshots and gates jet_held on that
+// lagged mirror, sent as a tick-tagged, redundantly-resent batch (see
+// GameServer::queueInput/tick()'s coast-on-the-last-matched-tick behavior,
+// which is deliberate dead-reckoning for every OTHER held button). Once
+// energy re-crosses the initiate threshold while a stale, already-queued
+// jet_held=true from just before the ski transition is still coasting
+// server-side, step()'s own documented gate legitimately re-fires a full
+// k_jet_initiate_ms burn (physics_world.hpp's step() doc) -- exactly the
+// same "held jet at a partially-recharged pool" case the initiate/continue
+// split accepts by design, just reached here through redundant/coasted
+// delivery instead of a human actually holding the button. That can repeat
+// indefinitely well under the literal cap, so demanding the cap would flake
+// on a legitimate outcome; demanding the initiate threshold does not, and
+// still fails outright if ski recharge is broken (energy would never leave
+// 0) or if the second drain never happens (jet→ski→jet broken).
 TEST(StressClient, EnergyCyclesJetSkiJet) {
     TestHarness h;
     if (!h.init(SuitType::k_light)) GTEST_SKIP() << "no loopback UDP";
@@ -180,12 +199,13 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
     ASSERT_EQ(h.host->state().agents.size(), 1u) << "client did not spawn";
 
     // Track energy over time. Light suit: 1000 max, 1000 drain/s, 500 regen/s.
-    // Expect: ~100 ticks to drain, ~200 ticks to recharge, ~100 to drain again.
-    // Total: ~500 ticks should cover at least 1 full cycle.
+    // Expect: ~100 ticks to drain, then recharge past the fresh-jet threshold
+    // well within 600 ticks, then empty again as jetting resumes.
+    std::int32_t const jet_initiate_threshold =
+        static_cast<std::int32_t>(LightSuit::energyDrainPerSecond() * (k_jet_initiate_ms / 1000.0));
     bool saw_empty = false;
     bool saw_refill_after_empty = false;
     bool saw_second_drain = false;
-    std::int32_t prev_energy = LightSuit::energyMax();
 
     auto next = std::chrono::steady_clock::now();
     constexpr auto k_period = std::chrono::nanoseconds(k_tick_ns);
@@ -196,11 +216,8 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
         if (!state.agents.empty()) {
             std::int32_t const e = state.agents[0].energy;
             if (e <= 0) saw_empty = true;
-            if (saw_empty && e >= LightSuit::energyMax()) saw_refill_after_empty = true;
-            if (saw_refill_after_empty && e < prev_energy && e < LightSuit::energyMax() - 100) {
-                saw_second_drain = true;
-            }
-            prev_energy = e;
+            if (saw_empty && e >= jet_initiate_threshold) saw_refill_after_empty = true;
+            if (saw_refill_after_empty && e <= 0) saw_second_drain = true;
         }
         next += k_period;
         std::this_thread::sleep_until(next);
@@ -214,9 +231,10 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
 
     EXPECT_TRUE(saw_empty) << "energy never reached 0 — jetting not working";
     EXPECT_TRUE(saw_refill_after_empty)
-        << "energy never refilled after emptying — ski recharge not working";
+        << "energy never recharged past the fresh-jet threshold after emptying — ski recharge "
+           "not working";
     EXPECT_TRUE(saw_second_drain)
-        << "energy did not drain a second time — jet→ski→jet cycle broken";
+        << "energy did not empty a second time — jet→ski→jet cycle broken";
 }
 
 // --- Test 3: Circle movement ---
