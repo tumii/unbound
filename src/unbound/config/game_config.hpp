@@ -88,6 +88,11 @@ struct GameConfig {
     // touch a currently-connected player's live one. A central identity
     // service is the mid-term fix (see ISSUES.md); this is the interim.
     std::string player_uid;
+    // Whether this player has finished the 2D tutorial course (PLAN-tutorial-map) at least
+    // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
+    // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
+    // frame the tutorial reports completed; otherwise never touched by the game itself.
+    int tutorial_completed = 0;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
