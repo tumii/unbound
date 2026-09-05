@@ -1,6 +1,6 @@
 # PLAN-scene-viewer-hud-menus: the scene viewer draws the HUD and every menu on request
 
-Status: ready (sequenced after PLAN-png-screenshots lands: it edits `scene_viewer.cpp` and the smoke test too)
+Status: in-progress (coder live since 2026-09-05 from main `10ac22b`; PLAN-png-screenshots merged a16dd03; alongside a HUD/minimap/audio fix batch that may touch main.cpp — steps 4–6 first)
 Backlog source: docs/backlog/add-hud-and-menus-to-scene-viewer.md
 Concept sources: `csvs/unbound - hud.csv` row "modability: almost all elements can be activated/deactivated, positioned, scaled,... from menus ... this config is of course sharable" (why a HUD file is a viewer input); `csvs/unbound - menus.csv` rows "loadouts: select your armor, your equipment, tune it, name it ..." and "options: set your graphic config ... same applies for hud ... and input config" (the two menus the game has today). Developer decisions 2026-09-05: all four screens (config menu, loadout screen, map-select with the funnel panel extracted from main.cpp, connecting), as a plan of its own after PNG.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
