@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 
 namespace unbound {
@@ -37,15 +38,17 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
 }
 
 void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
-                                         MovementConstraint const& constraint) {
+                                         MovementConstraint const& constraint,
+                                         std::vector<DeployableState> const& deployables) {
     // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
     constexpr int k_max_catchup_ticks = 500;
+    std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
 
     std::erase_if(m_tracked, [&](Tracked& t) {
         int steps = 0;
         while (t.stepped_to < now_tick && steps < k_max_catchup_ticks) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
-            t.state = stepProjectile(t.state, map, next, constraint);
+            t.state = stepProjectile(t.state, map, next, constraint, solids);
             t.stepped_to = next;
             ++steps;
             if (t.state.should_despawn) return true;

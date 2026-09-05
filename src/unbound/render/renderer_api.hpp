@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -144,6 +145,7 @@ struct FrameScene {
     std::vector<RenderAgent> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
+    std::vector<DeployableState> deployables;
 
     // Cursor (pixels): the map-select direction preview + hit-marker placement.
     float mouse_x = 0.0f;

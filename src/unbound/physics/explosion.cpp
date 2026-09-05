@@ -1,11 +1,14 @@
 #include "src/unbound/physics/explosion.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/surface_contact.hpp"
 
 namespace unbound {
 
@@ -24,6 +27,13 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
                  static_cast<double>(v.y.numerical_value_in(mm / s)),
                  static_cast<double>(v.z.numerical_value_in(mm / s))};
 }
+
+Vec3d toVec3d(Vec3<Length> const& v) {
+    return Vec3d{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm),
+                 v.z.numerical_value_in(mm)};
+}
+
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
 Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
     return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
@@ -92,7 +102,9 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
-                         std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+                         std::vector<DamageEvent>* damage_out, bool friendly_fire,
+                         std::vector<DeployableState>* deployables,
+                         std::vector<DeployableDamageEvent>* deployable_damage_out) {
     std::uint8_t const source_team = teamOfAgent(*agents, source_owner);
     // impulse_percent (100 = unscaled, 200 for a kinetic grenade) scales the impulse BEFORE the
     // falloff -- damage_percent (below) is a separate, independent scale on peak_damage only.
@@ -125,6 +137,27 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         if (dot(delta, delta) <= 0.0) continue;
         Vec3d const new_v = toVec3d(p.velocity) + delta;
         p.velocity = toExactSpeedVec(new_v);
+    }
+
+    // Deployables never move (no impulse): only the splash damage side applies, at the nearest
+    // point of the deployable's own solid to the blast centre -- a wide box close to the blast
+    // takes full peak damage even though its centre may be far away.
+    if (deployables == nullptr) return;
+    for (DeployableState& deployable : *deployables) {
+        std::array<StructurePrimitive, 1> const solid{deployableSolid(deployable)};
+        NearestSurface const nearest =
+            nearestStructureSurface(solid, toLengthVec(explosion.position), explosion.radius_mm);
+        if (!nearest.found) continue;
+        if (!damageLands(source_team, deployable.team_id, friendly_fire)) continue;
+        double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);
+        double const damage =
+            explosionDamageAtDistance(explosion, scaled_peak_damage, toVec3d(nearest.point));
+        std::int32_t const removed = applyDeployableDamage(
+            deployable, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
+        if (deployable_damage_out != nullptr && removed > 0) {
+            deployable_damage_out->push_back(
+                DeployableDamageEvent{source_owner, deployable.id, removed});
+        }
     }
 }
 

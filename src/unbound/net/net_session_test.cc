@@ -244,6 +244,72 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
         << "client " << client_ticks_with_proj << " vs server " << server_ticks_with_proj;
 }
 
+// PLAN-deployables smoke test: a deployable the host adds between ticks
+// reaches the client on its next full snapshot; the client's OWN shot
+// (predicted locally, applied server-side through the ordinary input path)
+// destroys it on the host; and the client's list is empty again once a
+// snapshot taken after the destruction arrives.
+TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(map, ego, server.state(), 512);
+    LinkConditions cond;
+    cond.latency_ticks = 2;
+    cond.seed = 5;
+    LoopbackLink link(cond);
+
+    // Sits exactly on egoInput's own fixed aim_target (6000, 0, 1500): the
+    // fired round's launch direction is re-derived toward that absolute
+    // world point from wherever the muzzle actually is (see
+    // spawnFiredProjectile's own doc comment), so every shot converges on it
+    // regardless of the ego's drift.
+    DeployableState d;
+    d.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    d.half_extents = Vec3<ExactLength>{500 * mm, 500 * mm, 500 * mm};
+    // Enough hitpoints to survive past the first few periodic snapshots
+    // (each landed round does a modest amount of kinetic-energy damage), so
+    // the client actually observes it intact before it is eventually
+    // destroyed.
+    d.hitpoints = 200;
+    d.hitpoints_max = 200;
+    std::uint64_t const deployable_id = server.addDeployable(d);
+    ASSERT_NE(deployable_id, 0u);
+
+    std::int64_t last_applied = -1;
+    bool client_saw_it = false;
+    bool client_saw_it_gone_after_having_it = false;
+    for (int t = 1; t <= 400; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState const stamped = client.predict(egoInput(t));
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+
+        if (!client.state().deployables.empty()) {
+            client_saw_it = true;
+        } else if (client_saw_it) {
+            client_saw_it_gone_after_having_it = true;
+        }
+    }
+
+    EXPECT_TRUE(client_saw_it) << "the client's snapshot never carried the host's deployable";
+    EXPECT_TRUE(server.state().deployables.empty())
+        << "the host's own copy was never destroyed by the client's shot";
+    EXPECT_TRUE(client_saw_it_gone_after_having_it)
+        << "the client's list never emptied out once the deployable was destroyed";
+}
+
 // A perfect wire loses nothing: every snapshot is applied except at most the
 // final one still in flight when the loop ends.
 TEST(NetSessionTest, PerfectLinkAppliesEverySnapshot) {

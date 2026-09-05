@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -26,8 +27,14 @@ class RemoteProjectileReconstructor {
 
     /// Advance every tracked projectile from its stepped-to tick up to `now_tick` via
     ///   stepProjectile (catch-up for late-arriving fire events). Removes projectiles that hit
-    ///   terrain/structure (should_despawn) or exceed their lifetime.
-    void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint);
+    ///   terrain/structure/deployable (should_despawn) or exceed their lifetime.
+    /// \detail `deployables` is the client's current best knowledge of them
+    /// (`GameClient::state()`'s
+    ///   own `WorldState::deployables`) -- a reconstructed round collides with whatever the client
+    ///   currently knows; a deployable destroyed between two full snapshots may stop a
+    ///   reconstructed round for up to one full-snapshot period.
+    void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
+              std::vector<DeployableState> const& deployables);
 
     /// Current reconstructed remote projectiles for rendering.
     [[nodiscard]] std::vector<ProjectileState> const& projectiles() const;

@@ -83,11 +83,17 @@ float shieldFraction(unbound::PlayerState const& state) {
         std::clamp(static_cast<double>(state.shield) / unbound::k_shield_max_hitpoints, 0.0, 1.0));
 }
 
+bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,
+                      std::optional<unbound::TickPoint> last_damage, unbound::TickPoint now) {
+    if (shield_max <= 0) return false;
+    bool const regenerating = shieldRegenerating(shield, shield_max, last_damage, now);
+    bool const blink_on = (unbound::toNanos(now) / unbound::k_shield_blink_half_period_ns) % 2 == 0;
+    return regenerating ? blink_on : (shield > 0);
+}
+
 bool shieldDrawBorder(unbound::PlayerState const& state) {
-    bool const regenerating = shieldRegenerating(state);
-    bool const blink_on =
-        (unbound::toNanos(state.timestamp) / unbound::k_shield_blink_half_period_ns) % 2 == 0;
-    return regenerating ? blink_on : (state.shield > 0);
+    return shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
+                            state.timestamp);
 }
 
 }  // namespace unbound::render

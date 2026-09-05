@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/match_phase.hpp"
@@ -58,6 +59,11 @@ struct WorldState {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
+    // Placed, static, destructible boxes (see physics/deployable.hpp): every alive one is a
+    // solid the kernel treats exactly like a map structure (agents pushed out/stood on, rounds
+    // impact it) -- see physics/deployable_step.hpp's worldSolids, which is what stitches
+    // map.structures and this vector into the one span every kernel call of a tick shares.
+    std::vector<DeployableState> deployables;
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
@@ -82,15 +88,20 @@ struct WorldStepTiming {
 };
 
 /// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
-///   dispatched to its suit), spawns any fired projectiles, steps the projectiles, resolves
-///   projectile/agent and agent/agent collisions, spawns+applies explosions, and prunes despawned
-///   projectiles / dead agents / faded explosions.
+///   dispatched to its suit, against a solids span built from `map.structures` plus every alive
+///   deployable), spawns any fired projectiles, steps the projectiles against the same solids span
+///   (a structure/deployable impact deals direct-hit damage to the deployable it hit), resolves
+///   projectile/agent and agent/agent collisions, spawns+applies explosions (splash damage reaches
+///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
+///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`).
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
-///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test).
+///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
+///   empty `prev.deployables` reproduces byte-identical results to before deployables existed.
 ///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
-///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death
-///   events for attribution stats -- a deterministic side-channel that never feeds back into the
-///   sim; nullptr skips collecting them entirely (client prediction / replay).
+///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
+///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel
+///   that never feeds back into the sim; nullptr skips collecting them entirely (client
+///   prediction / replay).
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
 

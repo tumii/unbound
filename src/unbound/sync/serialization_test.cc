@@ -12,6 +12,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"  // k_attach_normal_scale
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -394,6 +395,26 @@ TEST(SerializationTest, WrongMagicThrows) {
     EXPECT_THROW(deserializeWorldState(input_bytes), std::runtime_error);
 }
 
+// The format-version byte sits at buffer offset 4, right after the 4-byte
+// magic (k_snapshot_format_version's own doc comment); a stale (or future)
+// version there must be rejected outright -- no backward-compat reader.
+TEST(SerializationTest, StaleFormatVersionThrows) {
+    WorldState const world = makeVariedWorld();
+    std::vector<std::byte> bytes = serializeWorldState(world, SnapshotSections::k_full);
+    ASSERT_GT(bytes.size(), 4u);
+
+    std::vector<std::byte> stale = bytes;
+    stale[4] = std::byte{static_cast<std::uint8_t>(k_snapshot_format_version - 1)};
+    EXPECT_THROW((void)deserializeWorldState(stale), std::runtime_error);
+
+    // The untouched buffer still decodes fine -- the byte patched above really
+    // is the version, not some other field that happens to also reject.
+    SnapshotSections sections{};
+    WorldState const restored = deserializeWorldState(bytes, &sections);
+    EXPECT_EQ(sections, SnapshotSections::k_full);
+    EXPECT_EQ(toNanos(restored.tick), toNanos(world.tick));
+}
+
 // A forged element count must be rejected BEFORE reserve() -- 0xFFFFFFFF would
 // otherwise attempt a multi-GB allocation from one hostile datagram. An empty
 // world ends in exactly three u32 counts (agents, projectiles, explosions), so
@@ -704,6 +725,174 @@ TEST(SerializationTest, ExplosionImpulsePercentRoundTrips) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.explosions.empty());
     EXPECT_EQ(restored.explosions[0].impulse_percent, 200);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-deployables: WorldState::deployables, `k_deployables` section
+// (0b100), format version 11.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+DeployableState makeDeployableAlpha() {
+    DeployableState d;
+    d.id = 1001;
+    d.owner = 7;
+    d.team_id = 2;
+    d.center = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    d.half_extents = Vec3<ExactLength>{500 * mm, 600 * mm, 700 * mm};
+    d.yaw = 16384;  // a quarter turn
+    d.hitpoints = 80;
+    d.hitpoints_max = 100;
+    d.shield = 30;
+    d.shield_max = 50;
+    d.last_damage = tickFromNanos(1'100'000'000);  // present branch
+    return d;
+}
+
+DeployableState makeDeployableBeta() {
+    DeployableState d;
+    d.id = 1002;
+    d.owner = 0;  // world-owned
+    d.team_id = 0;
+    d.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 0 * mm};
+    d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.hitpoints = 1;
+    d.hitpoints_max = 1;
+    d.shield = 0;
+    d.shield_max = 0;              // no shield at all
+    d.last_damage = std::nullopt;  // absent branch
+    return d;
+}
+
+DeployableState makeDeployableGamma() {
+    DeployableState d;
+    d.id = 1003;
+    d.owner = 7;
+    d.team_id = k_spectator_team;  // the same wire-legal sentinel a player's team_id carries
+    d.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    d.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
+    d.hitpoints = 250;
+    d.hitpoints_max = 250;  // boundary: hitpoints == hitpoints_max
+    d.shield = 500;
+    d.shield_max = 500;  // boundary: shield == shield_max
+    return d;
+}
+
+void appendDeployable(std::vector<std::int64_t>& sig, DeployableState const& d) {
+    sig.push_back(static_cast<std::int64_t>(d.id));
+    sig.push_back(static_cast<std::int64_t>(d.owner));
+    sig.push_back(d.team_id);
+    sig.push_back(toMillimeters(d.center.x));
+    sig.push_back(toMillimeters(d.center.y));
+    sig.push_back(toMillimeters(d.center.z));
+    sig.push_back(toMillimeters(d.half_extents.x));
+    sig.push_back(toMillimeters(d.half_extents.y));
+    sig.push_back(toMillimeters(d.half_extents.z));
+    sig.push_back(d.yaw);
+    sig.push_back(d.hitpoints);
+    sig.push_back(d.hitpoints_max);
+    sig.push_back(d.shield);
+    sig.push_back(d.shield_max);
+    appendOptTick(sig, d.last_damage);
+}
+
+}  // namespace
+
+TEST(SerializationTest, DeployablesRoundTripThroughAFullSnapshot) {
+    WorldState world = makeVariedWorld();
+    world.deployables = {makeDeployableAlpha(), makeDeployableBeta(), makeDeployableGamma()};
+
+    SnapshotSections sections{};
+    WorldState const restored =
+        deserializeWorldState(serializeWorldState(world, SnapshotSections::k_full), &sections);
+    EXPECT_EQ(sections, SnapshotSections::k_full);
+
+    ASSERT_EQ(restored.deployables.size(), world.deployables.size());
+    for (std::size_t i = 0; i < world.deployables.size(); ++i) {
+        std::vector<std::int64_t> expected;
+        std::vector<std::int64_t> actual;
+        appendDeployable(expected, world.deployables[i]);
+        appendDeployable(actual, restored.deployables[i]);
+        EXPECT_EQ(actual, expected) << "deployable " << i;
+    }
+}
+
+// Deployables ride only in a full snapshot: an agents-only snapshot carries
+// none, exactly like the projectiles/explosions precedent.
+TEST(SerializationTest, AgentsOnlySnapshotOmitsDeployablesButFullCarriesThem) {
+    WorldState world = makeVariedWorld();
+    world.deployables = {makeDeployableAlpha()};
+
+    SnapshotSections lean_sections{};
+    WorldState const lean_restored = deserializeWorldState(
+        serializeWorldState(world, SnapshotSections::k_agents_only), &lean_sections);
+    EXPECT_EQ(lean_sections, SnapshotSections::k_agents_only);
+    EXPECT_TRUE(lean_restored.deployables.empty());
+
+    SnapshotSections full_sections{};
+    WorldState const full_restored =
+        deserializeWorldState(serializeWorldState(world, SnapshotSections::k_full), &full_sections);
+    EXPECT_EQ(full_sections, SnapshotSections::k_full);
+    ASSERT_EQ(full_restored.deployables.size(), 1u);
+    EXPECT_EQ(full_restored.deployables[0].id, 1001u);
+}
+
+// deserializeWorldState rejects each documented invalid-deployable class,
+// one violated field at a time.
+TEST(SerializationTest, ANonPositiveHalfExtentThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.half_extents.x = 0 * mm;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, HitpointsMaxBelowOneThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.hitpoints_max = 0;
+    d.hitpoints = 0;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, HitpointsAboveHitpointsMaxThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.hitpoints_max = 100;
+    d.hitpoints = 101;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, NegativeShieldMaxThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    // shield_max is stored as a signed field on the wire; forging a negative
+    // value there must be rejected rather than silently accepted.
+    d.shield = 0;
+    d.shield_max = -1;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ShieldAboveShieldMaxThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.shield_max = 50;
+    d.shield = 51;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, NegativeShieldThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.shield_max = 50;
+    d.shield = -1;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 }  // namespace

@@ -335,6 +335,44 @@ constexpr double k_capsule_border_px = 3.0;
 // width formula itself is 2D-only (3D scales width by perspective depth instead).
 constexpr float k_status_bar_min_width_px = 44.0f;
 
+// The health(+shield) bar's own frame/backing/fill look, shared by drawCapsuleStatusBars (an
+// agent's armor/shield) and drawDeployableSlices (a deployable's hitpoints/shield): white border
+// frame (filled outset), dark backing, `fill_color` health fill sized by `health_frac`, and --
+// when `has_shield` -- a semi-transparent blue overlay covering the health bar AND its border
+// exactly, filled left-to-right by `shield_frac`. `anchor_x`/`inner_top_y` are the bar's own
+// (unbordered) top-left-of-center-column screen position; returns the outer (bordered) rect, so a
+// caller (drawCapsuleStatusBars' nameplate) can position further content off it.
+SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inner_top_y,
+                              float bar_w, float health_frac, SDL_Color fill_color, bool has_shield,
+                              float shield_frac) {
+    float const b = k_status_bar_border_px;
+    float const inner_left = anchor_x - bar_w * 0.5f;
+
+    SDL_FRect const border_rect{inner_left - b, inner_top_y - b, bar_w + 2.0f * b,
+                                k_status_bar_height_px + 2.0f * b};
+    SDL_FRect const inner_rect{inner_left, inner_top_y, bar_w, k_status_bar_height_px};
+
+    SDL_SetRenderDrawColor(renderer, k_status_bar_border_color.r, k_status_bar_border_color.g,
+                           k_status_bar_border_color.b, k_status_bar_border_color.a);
+    SDL_RenderFillRect(renderer, &border_rect);
+    SDL_SetRenderDrawColor(renderer, k_status_bar_backing_color.r, k_status_bar_backing_color.g,
+                           k_status_bar_backing_color.b, k_status_bar_backing_color.a);
+    SDL_RenderFillRect(renderer, &inner_rect);
+    SDL_FRect const health_fill{inner_left, inner_top_y, bar_w * health_frac,
+                                k_status_bar_height_px};
+    SDL_SetRenderDrawColor(renderer, fill_color.r, fill_color.g, fill_color.b, fill_color.a);
+    SDL_RenderFillRect(renderer, &health_fill);
+
+    if (has_shield) {
+        SDL_FRect const shield_fill{border_rect.x, border_rect.y, border_rect.w * shield_frac,
+                                    border_rect.h};
+        SDL_SetRenderDrawColor(renderer, k_shield_bar_color.r, k_shield_bar_color.g,
+                               k_shield_bar_color.b, k_shield_bar_color.a);
+        SDL_RenderFillRect(renderer, &shield_fill);
+    }
+    return border_rect;
+}
+
 // Green health bar with a white border frame, and the shield bar as a
 // semi-transparent blue overlay sized to cover the health bar AND its border
 // exactly, filled left-to-right by shield fraction.
@@ -351,33 +389,12 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
     float const bar_w = std::max(k_status_bar_min_width_px,
                                  static_cast<float>(2.0 * radius_mm * camera.pixels_per_mm));
     float const b = k_status_bar_border_px;
-    float const inner_left = top.x - bar_w * 0.5f;
     // Stack upward from `gap` above the capsule: border (b) + bar (H) + border (b).
     float const inner_top = top.y - k_status_bar_gap_px - b - k_status_bar_height_px;
 
-    SDL_FRect const border_rect{inner_left - b, inner_top - b, bar_w + 2.0f * b,
-                                k_status_bar_height_px + 2.0f * b};
-    SDL_FRect const inner_rect{inner_left, inner_top, bar_w, k_status_bar_height_px};
-
-    // White border frame (filled outset), then dark backing, then green fill.
-    SDL_SetRenderDrawColor(renderer, k_status_bar_border_color.r, k_status_bar_border_color.g,
-                           k_status_bar_border_color.b, k_status_bar_border_color.a);
-    SDL_RenderFillRect(renderer, &border_rect);
-    SDL_SetRenderDrawColor(renderer, k_status_bar_backing_color.r, k_status_bar_backing_color.g,
-                           k_status_bar_backing_color.b, k_status_bar_backing_color.a);
-    SDL_RenderFillRect(renderer, &inner_rect);
-    SDL_FRect const health_fill{inner_left, inner_top, bar_w * armor_frac, k_status_bar_height_px};
-    SDL_SetRenderDrawColor(renderer, k_health_fill_color.r, k_health_fill_color.g,
-                           k_health_fill_color.b, k_health_fill_color.a);
-    SDL_RenderFillRect(renderer, &health_fill);
-
-    // Shield: semi-transparent blue overlay covering the health bar + border
-    // exactly (same rect as border_rect), filled left-to-right by shield frac.
-    SDL_FRect const shield_fill{border_rect.x, border_rect.y, border_rect.w * shield_frac,
-                                border_rect.h};
-    SDL_SetRenderDrawColor(renderer, k_shield_bar_color.r, k_shield_bar_color.g,
-                           k_shield_bar_color.b, k_shield_bar_color.a);
-    SDL_RenderFillRect(renderer, &shield_fill);
+    SDL_FRect const border_rect =
+        drawHealthShieldBar(renderer, top.x, inner_top, bar_w, armor_frac, k_health_fill_color,
+                            /*has_shield=*/true, shield_frac);
 
     // Nameplate ABOVE the bar frame: players show their configured name, bots
     // "bot_<suit>". SDL's built-in 8px debug-text font is plenty for the
@@ -510,13 +527,6 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
 namespace {
 
-// Structure slice cross-section (2D). The 2D view is a vertical cut through the
-// world along the slice line; a primitive shows where it crosses that plane.
-// Steel-gray, semi-transparent so ground/agents read through, with a brighter
-// outline. Tune here (k_...): hand-edited between sessions.
-constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
-constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
-
 // Where the slice line crosses a yaw-oriented footprint rectangle centered at
 // world (cx, cy) with half-extents (hx, hy): the slice-coordinate span
 // [s_lo, s_hi], or nullopt if the line misses the rectangle. Same slab-clip as
@@ -550,32 +560,51 @@ std::optional<std::pair<double, double>> sliceRectSpan(Slice const& slice, doubl
     return std::make_pair(lo, hi);
 }
 
-// Fills a convex quad given as four (slice-coord, world-z) corners in order,
-// then strokes its outline.
+// Fills a convex quad given as four (slice-coord, world-z) corners in order, then strokes its
+// outline in `outline_color` at `outline_thickness_px` (<=1 is a plain 1px loop; a larger value
+// grows the loop outward from its own centroid in ~0.5px steps -- SDL_RenderLines itself has no
+// thickness parameter).
 void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<double, 4> const& s,
-                   std::array<double, 4> const& z) {
+                   std::array<double, 4> const& z, SDL_FColor fill_color, SDL_FColor outline_color,
+                   float outline_thickness_px) {
     SDL_FPoint p[4];
     for (int i = 0; i < 4; ++i) p[i] = worldToScreen(camera, s[i], z[i]);
     SDL_Vertex const verts[4] = {
-        {p[0], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
-        {p[1], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
-        {p[2], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
-        {p[3], k_structure_slice_fill, SDL_FPoint{0.0f, 0.0f}},
+        {p[0], fill_color, SDL_FPoint{0.0f, 0.0f}},
+        {p[1], fill_color, SDL_FPoint{0.0f, 0.0f}},
+        {p[2], fill_color, SDL_FPoint{0.0f, 0.0f}},
+        {p[3], fill_color, SDL_FPoint{0.0f, 0.0f}},
     };
     int const idx[6] = {0, 1, 2, 0, 2, 3};
     SDL_RenderGeometry(renderer, nullptr, verts, 4, idx, 6);
 
-    SDL_SetRenderDrawColorFloat(renderer, k_structure_slice_outline.r, k_structure_slice_outline.g,
-                                k_structure_slice_outline.b, k_structure_slice_outline.a);
-    SDL_FPoint const loop[5] = {p[0], p[1], p[2], p[3], p[0]};
-    SDL_RenderLines(renderer, loop, 5);
+    SDL_SetRenderDrawColorFloat(renderer, outline_color.r, outline_color.g, outline_color.b,
+                                outline_color.a);
+    SDL_FPoint const centroid{(p[0].x + p[1].x + p[2].x + p[3].x) * 0.25f,
+                              (p[0].y + p[1].y + p[2].y + p[3].y) * 0.25f};
+    int const steps =
+        std::max(1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
+    for (int step = 0; step < steps; ++step) {
+        float const grow = static_cast<float>(step) * 0.5f;
+        SDL_FPoint loop[5];
+        for (int i = 0; i < 4; ++i) {
+            SDL_FPoint const dir{p[i].x - centroid.x, p[i].y - centroid.y};
+            float const len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+            float const scale = len > 1e-6f ? (len + grow) / len : 1.0f;
+            loop[i] = SDL_FPoint{centroid.x + dir.x * scale, centroid.y + dir.y * scale};
+        }
+        loop[4] = loop[0];
+        SDL_RenderLines(renderer, loop, 5);
+    }
 }
 
 }  // namespace
 
-void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
-                         Slice const& slice) {
-    for (StructurePrimitive const& sp : map.structures) {
+void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
+                         std::span<StructurePrimitive const> structures, Slice const& slice,
+                         SDL_FColor fill_color, SDL_FColor outline_color,
+                         float outline_thickness_px) {
+    for (StructurePrimitive const& sp : structures) {
         double const cz = sp.center_z_mm;
         switch (sp.kind) {
             case StructureKind::k_box: {
@@ -587,7 +616,7 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
                 double const z0 = cz - sp.half_z_mm, z1 = cz + sp.half_z_mm;
                 fillSliceQuad(renderer, camera,
                               {span->first, span->second, span->second, span->first},
-                              {z0, z0, z1, z1});
+                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
                 break;
             }
             case StructureKind::k_wedge: {
@@ -609,7 +638,8 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
                 double const top_hi = cz + sp.half_z_mm * local_x(span->second) / hx;
                 fillSliceQuad(renderer, camera,
                               {span->first, span->second, span->second, span->first},
-                              {z_bot, z_bot, top_hi, top_lo});
+                              {z_bot, z_bot, top_hi, top_lo}, fill_color, outline_color,
+                              outline_thickness_px);
                 break;
             }
             case StructureKind::k_arc: {
@@ -639,10 +669,55 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera, GameMap c
                 double const z0 = cz + z_min, z1 = cz + z_max;
                 fillSliceQuad(renderer, camera,
                               {span->first, span->second, span->second, span->first},
-                              {z0, z0, z1, z1});
+                              {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
                 break;
             }
         }
+    }
+}
+
+// World-space height (mm) the deployable's own hitpoint bar floats above its box top.
+constexpr double k_deployable_bar_height_above_top_mm = 300.0;
+
+void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
+                          std::vector<DeployableState> const& deployables, Slice const& slice,
+                          TickPoint now) {
+    for (DeployableState const& d : deployables) {
+        StructurePrimitive const solid = deployableSolid(d);
+        auto const span = sliceRectSpan(slice, solid.center_x_mm, solid.center_y_mm, solid.yaw_rad,
+                                        solid.half_x_mm, solid.half_y_mm);
+        if (!span) continue;
+
+        double const hitpoint_fraction =
+            d.hitpoints_max > 0
+                ? std::clamp(static_cast<double>(d.hitpoints) / d.hitpoints_max, 0.0, 1.0)
+                : 0.0;
+        SDL_FColor const fill_color = deployableColor(hitpoint_fraction);
+
+        bool const regenerating =
+            render::shieldRegenerating(d.shield, d.shield_max, d.last_damage, now);
+        bool const blink_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
+        bool const show_shield_outline =
+            d.shield_max > 0 && (regenerating ? blink_on : d.shield > 0);
+        SDL_FColor const outline_color =
+            show_shield_outline ? k_shield_border_color : k_structure_slice_outline;
+
+        std::array<StructurePrimitive, 1> const one_solid{solid};
+        drawStructureSlices(renderer, camera, one_solid, slice, fill_color, outline_color);
+
+        double const top_z =
+            solid.center_z_mm + solid.half_z_mm + k_deployable_bar_height_above_top_mm;
+        double const center_s = (span->first + span->second) * 0.5;
+        SDL_FPoint const anchor = worldToScreen(camera, center_s, top_z);
+        float const bar_w = static_cast<float>((span->second - span->first) * camera.pixels_per_mm);
+        float const inner_top = anchor.y - k_status_bar_border_px - k_status_bar_height_px;
+        float const hitpoint_frac = static_cast<float>(hitpoint_fraction);
+        float const shield_frac = d.shield_max > 0
+                                      ? static_cast<float>(std::clamp(
+                                            static_cast<double>(d.shield) / d.shield_max, 0.0, 1.0))
+                                      : 0.0f;
+        drawHealthShieldBar(renderer, anchor.x, inner_top, bar_w, hitpoint_frac,
+                            k_health_fill_color, /*has_shield=*/d.shield_max > 0, shield_frac);
     }
 }
 

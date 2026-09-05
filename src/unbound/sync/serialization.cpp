@@ -24,14 +24,13 @@ namespace {
 using Bytes = std::vector<std::byte>;
 
 // Distinct magics so a WorldState buffer can't be mistaken for a WorldInput
-// one. Bump k_format_version on any wire-layout change -- dev formats are
-// unversioned across commits, so there is no backward-compat reader.
+// one. Bump k_snapshot_format_version (serialization.hpp) on any wire-layout change -- dev
+// formats are unversioned across commits, so there is no backward-compat reader.
 constexpr std::uint32_t k_world_state_magic = 0x5A57'5346;    // "FSWZ"
 constexpr std::uint32_t k_world_input_magic = 0x5A49'5346;    // "FSIZ"
 constexpr std::uint32_t k_player_input_magic = 0x5A50'5346;   // "FSPZ"
 constexpr std::uint32_t k_player_inputs_magic = 0x5A42'5346;  // "FSBZ" (input batch)
 constexpr std::uint32_t k_constraint_magic = 0x5A43'5346;     // "FSCZ" (session clamp)
-constexpr std::uint8_t k_format_version = 10;
 
 // --- Little-endian fixed-width primitives ---
 
@@ -409,6 +408,57 @@ ProjectileState getProjectile(Reader& r) {
     return p;
 }
 
+void putHalfExtents(Bytes& b, Vec3<ExactLength> const& v) {
+    putI32(b, static_cast<std::int32_t>(toMillimeters(v.x)));
+    putI32(b, static_cast<std::int32_t>(toMillimeters(v.y)));
+    putI32(b, static_cast<std::int32_t>(toMillimeters(v.z)));
+}
+Vec3<ExactLength> getHalfExtents(Reader& r) {
+    ExactLength const x = exactLengthFromMm(r.i32());
+    ExactLength const y = exactLengthFromMm(r.i32());
+    ExactLength const z = exactLengthFromMm(r.i32());
+    return Vec3<ExactLength>{x, y, z};
+}
+
+void putDeployable(Bytes& b, DeployableState const& d) {
+    putU64(b, d.id);
+    putU64(b, d.owner);
+    putU8(b, d.team_id);
+    putPoint(b, d.center);
+    putHalfExtents(b, d.half_extents);
+    putU16(b, d.yaw);
+    putI32(b, d.hitpoints);
+    putI32(b, d.hitpoints_max);
+    putI32(b, d.shield);
+    putI32(b, d.shield_max);
+    putOptTick(b, d.last_damage);
+}
+DeployableState getDeployable(Reader& r) {
+    DeployableState d;
+    d.id = r.u64();
+    d.owner = r.u64();
+    d.team_id = checkedTeam(r);
+    d.center = getPoint(r);
+    d.half_extents = getHalfExtents(r);
+    if (d.half_extents.x <= 0 * mm || d.half_extents.y <= 0 * mm || d.half_extents.z <= 0 * mm) {
+        throw std::runtime_error("deserialize: bad deployable half_extents");
+    }
+    d.yaw = r.u16();
+    d.hitpoints = r.i32();
+    d.hitpoints_max = r.i32();
+    if (d.hitpoints_max < 1) throw std::runtime_error("deserialize: bad deployable hitpoints_max");
+    if (d.hitpoints > d.hitpoints_max)
+        throw std::runtime_error("deserialize: bad deployable hitpoints");
+    d.shield = r.i32();
+    d.shield_max = r.i32();
+    if (d.shield_max < 0) throw std::runtime_error("deserialize: bad deployable shield_max");
+    if (d.shield < 0 || d.shield > d.shield_max) {
+        throw std::runtime_error("deserialize: bad deployable shield");
+    }
+    d.last_damage = getOptTick(r);
+    return d;
+}
+
 void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
     putF64(b, e.radius_mm.numerical_value_in(mm));
@@ -435,7 +485,7 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     b.reserve(96 + state.agents.size() * 200 + state.projectiles.size() * 112 +
               state.explosions.size() * 48);
     putU32(b, k_world_state_magic);
-    putU8(b, k_format_version);
+    putU8(b, k_snapshot_format_version);
     putU8(b, static_cast<std::uint8_t>(sections));
     putTick(b, state.tick);
     putSlice(b, state.slice);
@@ -453,6 +503,12 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     } else {
         putU32(b, 0);
     }
+    if (hasSection(sections, SnapshotSections::k_deployables)) {
+        putU32(b, static_cast<std::uint32_t>(state.deployables.size()));
+        for (DeployableState const& d : state.deployables) putDeployable(b, d);
+    } else {
+        putU32(b, 0);
+    }
     return b;
 }
 
@@ -461,7 +517,8 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     Reader r(bytes);
     if (r.u32() != k_world_state_magic)
         throw std::runtime_error("deserialize: bad WorldState magic");
-    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
     auto const sections = static_cast<SnapshotSections>(r.u8());
     if (sections_out) *sections_out = sections;
     WorldState state;
@@ -477,13 +534,18 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     std::uint32_t const explosion_count = checkedCount(r);
     state.explosions.reserve(explosion_count);
     for (std::uint32_t i = 0; i < explosion_count; ++i) state.explosions.push_back(getExplosion(r));
+    std::uint32_t const deployable_count = checkedCount(r);
+    state.deployables.reserve(deployable_count);
+    for (std::uint32_t i = 0; i < deployable_count; ++i) {
+        state.deployables.push_back(getDeployable(r));
+    }
     return state;
 }
 
 std::vector<std::byte> serializeWorldInput(WorldInput const& input) {
     Bytes b;
     putU32(b, k_world_input_magic);
-    putU8(b, k_format_version);
+    putU8(b, k_snapshot_format_version);
     putU32(b, static_cast<std::uint32_t>(input.agent_inputs.size()));
     for (PlayerInputState const& in : input.agent_inputs) putInput(b, in);
     return b;
@@ -493,7 +555,8 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
     Reader r(bytes);
     if (r.u32() != k_world_input_magic)
         throw std::runtime_error("deserialize: bad WorldInput magic");
-    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
     WorldInput input;
     std::uint32_t const count = checkedCount(r);
     input.agent_inputs.reserve(count);
@@ -504,7 +567,7 @@ WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes) {
 std::vector<std::byte> serializePlayerInput(PlayerInputState const& input) {
     Bytes b;
     putU32(b, k_player_input_magic);
-    putU8(b, k_format_version);
+    putU8(b, k_snapshot_format_version);
     putInput(b, input);
     return b;
 }
@@ -513,14 +576,15 @@ PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes) {
     Reader r(bytes);
     if (r.u32() != k_player_input_magic)
         throw std::runtime_error("deserialize: bad PlayerInput magic");
-    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
     return getInput(r);
 }
 
 std::vector<std::byte> serializePlayerInputs(std::vector<PlayerInputState> const& inputs) {
     Bytes b;
     putU32(b, k_player_inputs_magic);
-    putU8(b, k_format_version);
+    putU8(b, k_snapshot_format_version);
     putU32(b, static_cast<std::uint32_t>(inputs.size()));
     for (PlayerInputState const& in : inputs) putInput(b, in);
     return b;
@@ -530,7 +594,8 @@ std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> con
     Reader r(bytes);
     if (r.u32() != k_player_inputs_magic)
         throw std::runtime_error("deserialize: bad PlayerInputs magic");
-    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
     std::vector<PlayerInputState> inputs;
     std::uint32_t const count = checkedCount(r);
     inputs.reserve(count);
@@ -541,7 +606,7 @@ std::vector<PlayerInputState> deserializePlayerInputs(std::vector<std::byte> con
 std::vector<std::byte> serializeMovementConstraint(MovementConstraint const& constraint) {
     Bytes b;
     putU32(b, k_constraint_magic);
-    putU8(b, k_format_version);
+    putU8(b, k_snapshot_format_version);
     putBool(b, constraint.clamped());
     if (constraint.clamped()) putSlice(b, constraint.slice());
     return b;
@@ -551,7 +616,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
     Reader r(bytes);
     if (r.u32() != k_constraint_magic)
         throw std::runtime_error("deserialize: bad MovementConstraint magic");
-    if (r.u8() != k_format_version) throw std::runtime_error("deserialize: unsupported version");
+    if (r.u8() != k_snapshot_format_version)
+        throw std::runtime_error("deserialize: unsupported version");
     if (!r.boolean()) return freeHeading();
     return clampedTo(getSlice(r));
 }

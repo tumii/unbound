@@ -14,6 +14,8 @@ cc_library(
         "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
+        "deployable.hpp",
+        "deployable_step.hpp",
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
@@ -58,6 +60,7 @@ cc_library(
     name = "sim",
     srcs = [
         "collision.cpp",
+        "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
         "movement.cpp",
@@ -98,6 +101,27 @@ cc_test(
         ":types",
         "//src/unbound/core",
         "//src/unbound/testing:net_test_util",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "deployable_test",
+    srcs = ["deployable_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "deployable_step_test",
+    srcs = ["deployable_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -10,26 +12,28 @@
 namespace unbound {
 
 /// \brief One push-out contact from the surface query: the outward unit normal (world, pointing
-///   out of the structure toward the body), the penetration depth to separate, and the world
-///   contact point.
+///   out of the structure toward the body), the penetration depth to separate, the world contact
+///   point, and `solid_index` -- the element's index in the `solids` span the query was given.
 struct SurfaceContact {
     Vec3<double> normal;
     Length penetration;
     Vec3<Length> point;
+    std::size_t solid_index = 0;
 };
 
-/// \brief Phase 1 surface query against the map's structures for the UPRIGHT capsule
-///   (`capsule_bottom`/`capsule_top` its axis endpoints) or a sphere (the degenerate bottom ==
-///   top).
-/// \detail Every structure is an obstacle -- support-vs-obstacle classification (standing on a
-///   roof, skiing a pipe wall) is Phase 2, so this returns only push-out contacts, in structure
-///   (map) order for deterministic resolution. A cheap per-structure bounding-sphere reject prunes
-///   the exact test; structure counts are tiny, so nothing fancier. Pure: a function of
-///   (structures, geometry) only -- structures are static map data, so this keeps step() a pure
-///   function of (state, input, map).
-std::vector<SurfaceContact> queryStructureContacts(
-    std::vector<StructurePrimitive> const& structures, Vec3<Length> const& capsule_bottom,
-    Vec3<Length> const& capsule_top, Length radius);
+/// \brief Phase 1 surface query against `solids` for the UPRIGHT capsule (`capsule_bottom`/
+///   `capsule_top` its axis endpoints) or a sphere (the degenerate bottom == top).
+/// \detail Every solid is an obstacle -- support-vs-obstacle classification (standing on a
+///   roof, skiing a pipe wall) is Phase 2, so this returns only push-out contacts, in `solids`
+///   order for deterministic resolution (`solid_index` is the element's index in `solids`;
+///   contacts are returned in ascending index order). A cheap per-solid bounding-sphere reject
+///   prunes the exact test; solid counts are tiny, so nothing fancier. Pure: a function of
+///   (solids, geometry) only -- a `std::vector<StructurePrimitive>` (e.g. `map.structures`)
+///   converts implicitly, so every existing call site is unaffected -- structures/deployables are
+///   static-for-the-tick data, so this keeps step() a pure function of (state, input, map).
+std::vector<SurfaceContact> queryStructureContacts(std::span<StructurePrimitive const> solids,
+                                                   Vec3<Length> const& capsule_bottom,
+                                                   Vec3<Length> const& capsule_top, Length radius);
 
 /// \brief A structure face classified as skiable SUPPORT this tick: the surface the body stands or
 ///   skis on (outward unit normal), whether one was found, the support surface height
@@ -73,8 +77,8 @@ struct StructureSupport {
 ///   Both shells of a thick pipe are supportable (ride the trough or the outer/top shell of a full
 ///   pipe); the deepest-penetration winner picks the nearer shell, and step()'s adhesion budget
 ///   judges convex rides on merit. When several faces qualify the deepest (greatest penetration)
-///   wins. Pure -- structures are static map data.
-StructureSupport classifyStructureSupport(std::vector<StructurePrimitive> const& structures,
+///   wins. Pure -- `solids` are static-for-the-tick data.
+StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius,
                                           bool ski_held, bool was_attached,
@@ -95,9 +99,8 @@ struct NearestSurface {
 /// \detail Unlike queryStructureContacts / classifyStructureSupport this needs no overlap or
 ///   contact, so it answers "where is the nearest wall/pipe I could aim at" unconditionally.
 ///   Read-only UI preview only (the attach-indicator arrow); it never feeds authoritative state.
-///   Brute force over every structure (counts are tiny). Pure -- a function of (structures, point)
-///   only.
-NearestSurface nearestStructureSurface(std::vector<StructurePrimitive> const& structures,
+///   Brute force over every solid (counts are tiny). Pure -- a function of (solids, point) only.
+NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance);
 
 // Face-affordance predicates on an outward unit normal, so the GUI can label a
@@ -137,12 +140,14 @@ enum class FreshGrabVerdict : std::uint8_t {
 
 /// \brief Swept variant guarding against tunneling: sweeps the upright capsule from a start pose
 ///   to an end pose (both axis endpoints translate together, no rotation) in linear substeps and
-///   returns the contacts at the FIRST substep that touches any structure, with `*hit_t` set to
+///   returns the contacts at the FIRST substep that touches any solid, with `*hit_t` set to
 ///   that substep fraction in [0, 1] (0 if already overlapping at the start).
-/// \detail Empty, and `*hit_t` untouched, when the swept path never touches a structure.
-std::vector<SurfaceContact> sweptStructureContacts(
-    std::vector<StructurePrimitive> const& structures, Vec3<Length> const& bottom_start,
-    Vec3<Length> const& top_start, Vec3<Length> const& bottom_end, Vec3<Length> const& top_end,
-    Length radius, double* hit_t);
+/// \detail Empty, and `*hit_t` untouched, when the swept path never touches a solid.
+std::vector<SurfaceContact> sweptStructureContacts(std::span<StructurePrimitive const> solids,
+                                                   Vec3<Length> const& bottom_start,
+                                                   Vec3<Length> const& top_start,
+                                                   Vec3<Length> const& bottom_end,
+                                                   Vec3<Length> const& top_end, Length radius,
+                                                   double* hit_t);
 
 }  // namespace unbound

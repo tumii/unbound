@@ -1,11 +1,13 @@
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -32,6 +34,17 @@ namespace unbound {
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
+
+/// \brief Same as the five-argument step, but resolves every structure push-out/support query
+///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
+///   directly, so a deployable past `map.structures.size()` in `solids` blocks/supports the agent
+///   exactly like a map structure. The five-argument form forwards to this one with
+///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
+///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
+template <SuitEntityType Suit>
+PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+                 Suit const& suit, MovementConstraint const& constraint,
+                 std::span<StructurePrimitive const> solids);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
@@ -203,6 +216,19 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
     if (source_agent == target.agent_id) return true;
     if (source_team == 0 || target.team_id == 0) return true;
     return source_team != target.team_id;
+}
+
+/// \brief The friendly-fire rule for a target that is not an agent (a deployable): team-only, with
+///   NO self-exemption -- a deployable has no "attacker == target" identity the way an agent's own
+///   id gives the four-argument overload above, so the owner that placed a deployable takes full
+///   damage from its own team-1 shot exactly like anyone else on that team.
+/// \detail Damage between two matching NUMBERED teams is suppressed unless the session enables
+///   friendly fire; team 0 on either side (no team / world-owned) always lands.
+[[nodiscard]] constexpr bool damageLands(std::uint8_t source_team, std::uint8_t target_team,
+                                         bool friendly_fire) {
+    if (friendly_fire) return true;
+    if (source_team == 0 || target_team == 0) return true;
+    return source_team != target_team;
 }
 
 /// \brief The team of `agent_id` among `agents`, or 0 (no team) when no such agent is on the

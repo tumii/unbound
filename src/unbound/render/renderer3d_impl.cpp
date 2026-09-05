@@ -11,7 +11,9 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -626,6 +628,36 @@ class Renderer3d final : public Renderer {
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
                                        weaponColor);
+            }
+            TickPoint const deployable_now = tickFromNanos(s.snapshot_ns);
+            for (DeployableState const& deployable : s.deployables) {
+                double const yaw_rad = yawFromQuantum(deployable.yaw);
+                render3d::Vec3 const center = toRenderVec3(deployable.center);
+                render3d::Vec3 const half_extents{
+                    static_cast<double>(toMillimeters(deployable.half_extents.x)),
+                    static_cast<double>(toMillimeters(deployable.half_extents.y)),
+                    static_cast<double>(toMillimeters(deployable.half_extents.z))};
+                render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
+                render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
+                render3d::Vec3 const up{0.0, 0.0, 1.0};
+                double const hitpoint_fraction =
+                    deployable.hitpoints_max > 0
+                        ? static_cast<double>(deployable.hitpoints) / deployable.hitpoints_max
+                        : 0.0;
+                m_entity->addOrientedBox(center, half_extents, forward, right, up,
+                                         deployableColor(hitpoint_fraction));
+                if (deployable.shield > 0 &&
+                    render::shieldDrawBorder(deployable.shield, deployable.shield_max,
+                                             deployable.last_damage, deployable_now)) {
+                    render3d::Vec3 const shell_half_extents{
+                        half_extents.x + k_deployable_shield_shell_inflate_mm,
+                        half_extents.y + k_deployable_shield_shell_inflate_mm,
+                        half_extents.z + k_deployable_shield_shell_inflate_mm};
+                    SDL_FColor shell_color = k_shield_border_color;
+                    shell_color.a = k_deployable_shield_shell_alpha;
+                    m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward, right,
+                                                        up, shell_color);
+                }
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body && !spawn_preview) {

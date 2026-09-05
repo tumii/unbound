@@ -1275,6 +1275,164 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     EXPECT_LT(static_cast<double>(next.position.x.numerical_value_in(mm)), 2500.0);  // no tunnel
 }
 
+// --- stepProjectile with solids: impact_solid (deployables) -----------------
+// \detail: "sets the returned state's `impact_solid` to the `solid_index` of
+// whichever element of `solids` this tick's structure contact hit ... -1 when
+// this tick had no structure/deployable contact at all." Reset to -1 by
+// every call before it decides that tick's contacts (transient, never
+// serialized).
+
+TEST(StepProjectileSolidsOverloadTest, ImpactSolidNamesTheIndexOfTheHitSolid) {
+    GameMap const map = makeFlatGroundMap();  // no map.structures entries
+    std::vector<StructurePrimitive> const solids = {
+        wallBox(-100'000, 0, 1000, 500, 2000, 2000),  // far away, never touched
+        wallBox(3000, 0, 1000, 500, 2000, 2000),      // -x face at x=2500: the one actually hit
+    };
+
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
+    state.velocity =
+        Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in a tick
+
+    ProjectileState const next =
+        stepProjectile(state, map, tickFromNanos(0), freeHeading(), solids);
+    EXPECT_TRUE(next.should_despawn);
+    EXPECT_EQ(next.impact_solid, 1);
+}
+
+TEST(StepProjectileSolidsOverloadTest, AMissLeavesImpactSolidAtMinusOne) {
+    GameMap const map = makeFlatGroundMap();
+    std::vector<StructurePrimitive> const solids = {wallBox(100'000, 0, 1000, 500, 2000, 2000)};
+
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // clear of everything
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const next =
+        stepProjectile(state, map, tickFromNanos(0), freeHeading(), solids);
+    EXPECT_EQ(next.impact_solid, -1);
+}
+
+// The four-argument form forwards to the solids overload with map.structures,
+// so a plain map-structure hit also names its (map.structures) index.
+TEST(StepProjectileSolidsOverloadTest, FourArgFormNamesTheMapStructureIndex) {
+    GameMap map = makeFlatGroundMap();
+    map.structures.push_back(wallBox(-100'000, 0, 1000, 500, 2000, 2000));  // index 0, untouched
+    map.structures.push_back(wallBox(3000, 0, 1000, 500, 2000, 2000));      // index 1, hit
+
+    ProjectileState state;
+    state.kind = ProjectileKind::k_disc;
+    state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
+    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+    EXPECT_TRUE(next.should_despawn);
+    EXPECT_EQ(next.impact_solid, 1);
+}
+
+// Transient: a tick with no contact resets it to -1 again, even right after a
+// tick that DID set it (a bouncing kind survives the impact and keeps going).
+TEST(StepProjectileSolidsOverloadTest, ImpactSolidIsMinusOneAgainOnANoContactTick) {
+    GameMap const map = makeFlatGroundMap();
+    std::vector<StructurePrimitive> const solids = {wallBox(3000, 0, 1000, 500, 2000, 2000)};
+
+    ProjectileState state;  // default kind (k_test_ball): bounces instead of despawning
+    state.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 1000 * mm};
+    state.velocity =
+        Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading into the wall
+
+    ProjectileState hit = state;
+    int hit_tick = -1;
+    for (int t = 0; t < 50 && hit_tick < 0; ++t) {
+        hit = stepProjectile(hit, map, tickFromNanos(0), freeHeading(), solids);
+        if (hit.impact_solid >= 0) hit_tick = t;
+    }
+    ASSERT_GE(hit_tick, 0) << "the ball never actually touched the wall";
+    EXPECT_EQ(hit.impact_solid, 0);
+
+    // The very next tick, stepped against an EMPTY solids span (no possible
+    // contact at all): the transient must read -1 again.
+    ProjectileState const after = stepProjectile(hit, map, tickFromNanos(0), freeHeading(),
+                                                 std::vector<StructurePrimitive>{});
+    EXPECT_EQ(after.impact_solid, -1);
+}
+
+// --- projectileImpactDamage --------------------------------------------------
+// \detail: exactly the expression resolveProjectileCollisions applies inline
+// for a direct hit -- pinned by running both on the same inputs.
+
+TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDamage) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    ProjectileState shot;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.weapon = WeaponType::k_chaingun_s;
+    shot.owner = 7;
+    shot.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    shot.prev_position = shot.position;
+    shot.velocity = Vec3<ExactSpeed>{-50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    // Independently: the stationary agent's relative velocity IS the round's
+    // own velocity.
+    std::int32_t const predicted = projectileImpactDamage(shot, Vec3<Speed>{shot.velocity});
+
+    std::vector<ProjectileState> rounds = {shot};
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].amount, predicted);
+}
+
+TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsFlooredFlatDamage) {
+    ProjectileState shot;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.weapon = WeaponType::k_chaingun_s;
+    shot.damage_percent = 100;
+
+    std::int32_t const expected = std::max<std::int32_t>(
+        1,
+        static_cast<std::int32_t>(std::llround(
+            weaponSpec(WeaponType::k_chaingun_s).flat_hit_damage * shot.damage_percent / 100.0)));
+    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}),
+              expected);
+}
+
+TEST(ProjectileImpactDamageTest, DamagePercentScalesTheResultProportionally) {
+    auto const damage_at = [](std::uint8_t damage_percent) {
+        ProjectileState shot;
+        shot.kind = ProjectileKind::k_chaingun_round;
+        shot.weapon = WeaponType::k_chaingun_s;
+        shot.damage_percent = damage_percent;
+        // Fast enough to be well clear of the floor-at-1 minimum.
+        return projectileImpactDamage(shot,
+                                      Vec3<Speed>{8000.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
+    };
+    std::int32_t const at_100 = damage_at(100);
+    std::int32_t const at_50 = damage_at(50);
+    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
+    EXPECT_EQ(at_50, at_100 / 2);
+}
+
+TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
+    ProjectileState shot;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.weapon = WeaponType::k_none;  // no flat_hit_damage contribution
+    shot.damage_percent = 1;
+    EXPECT_GE(
+        projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
+        1);
+}
+
 // --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
 // row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)

@@ -220,5 +220,42 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         << "preserved own round was fast-forwarded a second time by the replay";
 }
 
+// Two-tier snapshots, the same precedent as
+// LeanSnapshotPreservesOwnPredictedProjectiles but for deployables: a LEAN
+// (agents-only) snapshot must not erase the client's current deployables list
+// (there is nothing of its own to preserve, but the list should read exactly
+// as it did before the apply); a FULL snapshot replaces it with server truth.
+TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    DeployableState d;
+    d.id = 9;
+    d.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};
+    d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+    d.hitpoints = 50;
+    d.hitpoints_max = 50;
+    initial.deployables = {d};
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    ASSERT_EQ(client.state().deployables.size(), 1u);
+
+    SnapshotSections sections{};
+    WorldState const lean = deserializeWorldState(
+        serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
+    ASSERT_EQ(sections, SnapshotSections::k_agents_only);
+    ASSERT_TRUE(lean.deployables.empty());  // the wire carried none
+    client.applySnapshot(lean, /*full=*/false);
+    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply erased the deployables list";
+    EXPECT_EQ(client.state().deployables.front().id, 9u);
+
+    // A full snapshot adopts server truth -- here an authoritative world with
+    // no deployables at all (it was destroyed) -- so the stale entry drops.
+    WorldState empty_authoritative = client.state();
+    empty_authoritative.deployables.clear();
+    client.applySnapshot(empty_authoritative, /*full=*/true);
+    EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
+}
+
 }  // namespace
 }  // namespace unbound
