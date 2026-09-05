@@ -317,7 +317,7 @@ std::uint64_t getU64le(std::vector<std::byte> const& b, std::size_t* pos) {
     return v;
 }
 
-// Fixed-width little-endian helpers for the overview wire (physics/overview.hpp): every field
+// Fixed-width little-endian helpers for the overview wire (overview/overview.hpp): every field
 // there is u8/u16/u32/i64, never u64-only like the rest of this file's own fields.
 std::uint8_t getU8(std::vector<std::byte> const& b, std::size_t* pos) {
     if (*pos >= b.size()) throw std::runtime_error("net message: truncated overview");

@@ -29,20 +29,31 @@ input -> core
 input -> physics
 
 net -> core
+net -> overview
 net -> physics
 net -> platform
 net -> sync
 net -> world
 
+# The renderer-free top-down read of a world (agents/shots/blasts) that a HUD
+# minimap, a spawn map or a browser watch view draws -- its own package
+# rather than part of physics (docs/ISSUES.md "Refactor / architecture"), on
+# the forward path to a standalone map-editor deliverable.
+overview -> core
+overview -> physics
+overview -> world
+
 physics -> core
 physics -> world
 
 render:api -> core
+render:api -> overview
 render:api -> render:hud_layout
 render:api -> physics
 render:api -> world
 
 render:backend_2d -> core
+render:backend_2d -> overview
 render:backend_2d -> physics
 render:backend_2d -> render:api
 render:backend_2d -> render:hud
@@ -128,6 +139,7 @@ render:entity_visual_tuning -> render:visuals
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
 
+render:hud -> overview
 render:hud -> physics
 render:hud -> render:api
 render:hud -> render:hud_bar_values
@@ -142,6 +154,7 @@ render:hud -> world
 render:hud_bar_values -> physics
 render:hud_bar_values -> render:hud_layout
 
+render:minimap_layout -> overview
 render:minimap_layout -> physics
 render:minimap_layout -> render:hud_layout
 
@@ -243,6 +256,7 @@ render:visuals -> world
 
 serve -> config
 serve -> net
+serve -> overview
 serve -> physics
 serve -> platform
 serve -> world
@@ -267,6 +281,7 @@ testing -> world
 tools/scene_viewer -> app
 tools/scene_viewer -> config
 tools/scene_viewer -> core
+tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> platform
 tools/scene_viewer -> render:api

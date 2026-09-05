@@ -48,7 +48,7 @@ cc_binary(
         "//src/unbound/app:shell_panels",
         "//src/unbound/config",
         "//src/unbound/core",
-        "//src/unbound/physics:overview",
+        "//src/unbound/overview",
         "//src/unbound/physics:sim",
         "//src/unbound/platform:paths",
         "//src/unbound/render:api",
