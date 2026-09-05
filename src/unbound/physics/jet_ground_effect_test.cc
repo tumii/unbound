@@ -87,6 +87,38 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     EXPECT_NEAR(magnitude(next.debug.thrust_accel), 2.0 * pre_plan_mag, pre_plan_mag * 1e-6);
 }
 
+// Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): forward/back
+// alone (no strafe, no thrust_z) used to satisfy the hover branch's old guard (`dir_x == 0.0 &&
+// dir_z == 0.0`, blind to forward/back), so a script holding `jet` and `move:f` together hovered
+// in place instead of thrust-vectoring forward -- energy drained (the hover branch is jetting
+// too) but the agent never picked up any horizontal velocity. step()'s dispatch now gates hover
+// on `movement_key_held` (dir_x OR dir_f) as well as dir_z, so forward-only reaches the
+// thrust-vectoring branch instead: full suit thrustAccel() (not merely gravity's magnitude, what
+// the hover branch would have applied) along the horizontal heading, with the ground-effect cast
+// itself pointed opposite that horizontal direction -- it never hits this flat map, so the gain
+// stays exactly 1.0 (unlike thrust_z's straight-down cast in the test above). Free heading (as
+// tools/scene_viewer always runs): the default clamped constraint ignores move_forward entirely,
+// which would mask this exact bug.
+TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
+    GameMap const map = makeFlatGroundMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
+    PlayerInputState input;
+    input.jet_held = true;
+    input.move_forward = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{}, freeHeading());
+
+    EXPECT_EQ(next.debug.jet_clearance_mm, -1.0);  // horizontal cast, nothing solid ahead
+    double const pre_plan_mag = LightSuit::thrustAccel().numerical_value_in(mm / (s * s));
+    EXPECT_NEAR(magnitude(next.debug.thrust_accel), pre_plan_mag, pre_plan_mag * 1e-6);
+    double const hover_mag = magnitude(next.debug.gravity_accel);
+    EXPECT_GT(pre_plan_mag, hover_mag);  // the suit's thrust clearly exceeds a mere gravity-cancel
+    double const vx = next.velocity.x.numerical_value_in(mm / s);
+    double const vy = next.velocity.y.numerical_value_in(mm / s);
+    EXPECT_GT(vx * vx + vy * vy, 0.0);  // the agent actually picked up horizontal speed
+}
+
 TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercentOfTheFormula) {
     GameMap const map = makeFlatGroundMap();
     PlayerState state;

@@ -680,8 +680,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
             accel = accel + thrust_accel;
-        } else if (dir_x == 0.0 && dir_z == 0.0) {
-            // Only-jet, no direction held: cancel gravity exactly (hover).
+        } else if (!movement_key_held && dir_z == 0.0) {
+            // Only-jet, no direction held (left/right, forward/back, or vertical): cancel
+            // gravity exactly (hover). `movement_key_held` (dir_x/dir_f) must be checked
+            // alongside dir_z here -- forward/back alone used to fall through this same branch
+            // (dir_x == 0 && dir_z == 0 was true whenever only W/S was held), hovering in place
+            // instead of reaching the thrust-vectoring branch below, so jetting while walking
+            // forward never moved (see ISSUES.md "Scene viewer: jet input never moves the
+            // agent").
             thrust_accel =
                 Vec3<Acceleration>{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), k_gravity};
             accel = accel + thrust_accel;
