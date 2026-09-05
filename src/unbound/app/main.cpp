@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -657,6 +658,8 @@ int main(int argc, char** argv) {
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
                                                          &tutorial_view_buffer}
                         : unbound::app::TutorialChannels{};
+    // Written once, the first frame the director reports completed (see the main loop).
+    bool tutorial_completion_written = false;
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -720,7 +723,8 @@ int main(int argc, char** argv) {
 
     // A joiner waits for the server's session announcement before showing the
     // map; every other mode starts in the bird's-eye picker directly.
-    unbound::AppMode app_mode = net.mode == NetMode::k_client
+    unbound::AppMode app_mode = tutorial_active ? unbound::AppMode::k_playing
+                                : net.mode == NetMode::k_client
                                     ? unbound::AppMode::k_connecting
                                     : unbound::AppMode::k_birds_eye_select_spawn;
     // The in-game settings menu (bind_open_menu, default Escape): modal --
@@ -1239,6 +1243,10 @@ int main(int argc, char** argv) {
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
 
+        // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
+        // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
+        if (tutorial_active) app_mode = unbound::AppMode::k_playing;
+
         // Respawn countdown fires at its previewed instant: commit the spawn
         // exactly when the on-screen timer hits zero, the shared client/server
         // resync point. Runs before the frame's app_mode-driven logic so the
@@ -1338,6 +1346,23 @@ int main(int argc, char** argv) {
         bool wheel_fov_step_in = false;
         bool wheel_fov_step_out = false;
 
+        // This frame's tutorial checklist/prompt/gates (PLAN-tutorial-map), read once so the
+        // event loop's X/Z gates and this frame's panel draw agree. Default-constructed
+        // (inactive) outside a tutorial session.
+        unbound::ui::TutorialView const tutorial_view =
+            tutorial_active ? tutorial_view_buffer.read() : unbound::ui::TutorialView{};
+        if (tutorial_active && tutorial_view.completed && !tutorial_completion_written) {
+            tutorial_completion_written = true;
+            config.tutorial_completed = 1;
+            std::map<unbound::ConfigSection, std::string> const active =
+                unbound::readActiveSelection(config_dir);
+            auto const it = active.find(unbound::ConfigSection::k_player);
+            std::string const player_name = it != active.end() ? it->second : "default";
+            unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
+                                           player_name, config);
+            std::printf("[tutorial] complete -- free play unlocked\n");
+        }
+
         SDL_Event event;
         bool chat_opened_this_frame = false;
         while (SDL_PollEvent(&event)) {
@@ -1399,7 +1424,7 @@ int main(int argc, char** argv) {
             // bind_loadout_screen (default N): toggles the modal loadout screen. Opening seeds
             // its working copy from `config`; closing (here or via the window's X) restores
             // mouselook capture below. Blocked while the settings menu owns the modal.
-            if (!config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!tutorial_active && !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, loadout_screen_keys)) {
                 loadout_screen.open = !loadout_screen.open;
                 if (loadout_screen.open) {
@@ -1436,7 +1461,13 @@ int main(int argc, char** argv) {
             // as today. Reliable from ANY live state (playing, watching, mid
             // countdown, already on the map screen) by construction: neither
             // path is gated on app_mode (see reopen_funnel_screen above).
-            if (!config_menu.open && !loadout_screen.open &&
+            if (tutorial_active && !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+                matchesBinding(event.key.scancode, respawn_keys)) {
+                // The tutorial's K is suicide-only: the director owns respawning at the
+                // active phase's section start, so there is no funnel to reopen.
+                suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
+            }
+            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 if (!join_funnel.has_body && respawn_fire_at_ns < 0 &&
@@ -1461,8 +1492,8 @@ int main(int argc, char** argv) {
             // (the right-click cancel is the only other way back). Mirrors that
             // cancel: same app_mode/apply_mouse_mode tail, no map_edit_mode to
             // clear (it was never set).
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, map_keys)) {
+            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
+                event.type == SDL_EVENT_KEY_DOWN && matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
                     reopen_funnel_screen(unbound::ui::mapKeyReopen(join_funnel.has_body));
                 } else if (map_edit_mode &&
@@ -1508,7 +1539,8 @@ int main(int argc, char** argv) {
             // the backend to 3D on the way in (2D has no mouselook camera).
             // Entering mouselook is gated on a free-heading session.
             if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, toggle_view_keys)) {
+                matchesBinding(event.key.scancode, toggle_view_keys) &&
+                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
                 if (spectate.following) {
                     // Same first <-> third meaning, applied to the followed
                     // agent: a spectator has no view_mode of its own to flip.
@@ -1541,7 +1573,8 @@ int main(int argc, char** argv) {
             // both. So X cycles mouselook -> side-3D -> side-2D -> side-3D. The
             // backend toggle needs no free-heading gate (side works either way).
             if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                matchesBinding(event.key.scancode, toggle_slice_view_keys)) {
+                matchesBinding(event.key.scancode, toggle_slice_view_keys) &&
+                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
                 if (view_mode == unbound::ViewMode::k_side) {
                     if (k_can_hot_swap) pending_backend_swap = true;
                 } else {
@@ -1564,7 +1597,7 @@ int main(int argc, char** argv) {
             // loadout screen is open: there, 1-9 select a ROW (below) instead
             // -- the screen's own Select does the exact same choose_loadout
             // call once the player commits to it.
-            if (!config_menu.open && !loadout_screen.open &&
+            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 unbound::ui::funnelInputLive(join_funnel,
                                              app_mode != unbound::AppMode::k_playing)) {
@@ -1748,6 +1781,15 @@ int main(int argc, char** argv) {
                 : unbound::MouseLookAngles{
                       std::atan2(active_slice.direction.y, active_slice.direction.x), 0.0};
 
+        if (tutorial_active) {
+            unbound::app::TutorialViewKind const kind =
+                !render3d                                ? unbound::app::TutorialViewKind::k_side_2d
+                : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
+                : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
+                                                          : unbound::app::TutorialViewKind::k_first;
+            tutorial_app_buffer.publish(unbound::app::TutorialAppState{kind});
+        }
+
         unbound::LocalPlayerView const local_view = state_buffer.read();
         unbound::PlayerState const& snapshot = local_view.state;
         if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
@@ -1797,6 +1839,10 @@ int main(int argc, char** argv) {
         }
         std::optional<unbound::Vec3d> const facing_normal =
             local_view.has_body ? nearestFacingNormal(map, snapshot) : std::nullopt;
+        if (tutorial_active) {
+            levels = unbound::app::applyTutorialGates(levels, tutorial_view.gates,
+                                                      tutorial_view.completed);
+        }
         unbound::EgoContext const ego = unbound::app::egoContextFrom(local_view, facing_normal);
         unbound::PlayerInputState const input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
@@ -2335,6 +2381,66 @@ int main(int argc, char** argv) {
                 unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel),
                                                 join_funnel.team_count > 0, spawn_pick_refused),
                 window_width, join_prompt_anchor_y);
+        }
+
+        // The tutorial checklist panel (PLAN-tutorial-map): submitted here with the shell's
+        // other ImGui windows, so both backends draw it. caps_lit mirrors tutorial_view.caps:
+        // left/right/up/down/jet/fire/slot2/slot3 read this frame's (already gated) action
+        // levels; respawn/side_view/toggle_view read the raw bound-key state directly, since
+        // those actions are never in ActionLevels.
+        if (tutorial_active) {
+            std::array<bool, 16> caps_lit_storage{};
+            bool const* const key_state = SDL_GetKeyboardState(nullptr);
+            auto const bound_held = [&](SDL_Scancode const(&slots)[2]) {
+                return (slots[0] != SDL_SCANCODE_UNKNOWN && key_state[slots[0]]) ||
+                       (slots[1] != SDL_SCANCODE_UNKNOWN && key_state[slots[1]]);
+            };
+            std::size_t const cap_count =
+                std::min(tutorial_view.caps.size(), caps_lit_storage.size());
+            for (std::size_t i = 0; i < cap_count; ++i) {
+                bool lit = false;
+                switch (tutorial_view.caps[i]) {
+                    case unbound::ui::TutorialCap::k_left:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_move_left)];
+                        break;
+                    case unbound::ui::TutorialCap::k_right:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_move_right)];
+                        break;
+                    case unbound::ui::TutorialCap::k_up:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_up)];
+                        break;
+                    case unbound::ui::TutorialCap::k_down:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_down)];
+                        break;
+                    case unbound::ui::TutorialCap::k_jet:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_jet)];
+                        break;
+                    case unbound::ui::TutorialCap::k_fire:
+                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_fire)];
+                        break;
+                    case unbound::ui::TutorialCap::k_slot_2:
+                        lit =
+                            levels[static_cast<std::size_t>(unbound::InputAction::k_weapon_slot_2)];
+                        break;
+                    case unbound::ui::TutorialCap::k_slot_3:
+                        lit =
+                            levels[static_cast<std::size_t>(unbound::InputAction::k_weapon_slot_3)];
+                        break;
+                    case unbound::ui::TutorialCap::k_respawn:
+                        lit = bound_held(respawn_keys);
+                        break;
+                    case unbound::ui::TutorialCap::k_side_view:
+                        lit = bound_held(toggle_slice_view_keys);
+                        break;
+                    case unbound::ui::TutorialCap::k_toggle_view:
+                        lit = bound_held(toggle_view_keys);
+                        break;
+                }
+                caps_lit_storage[i] = lit;
+            }
+            unbound::render::drawTutorialPanel(
+                tutorial_view, std::span<bool const>(caps_lit_storage.data(), cap_count),
+                tutorial_key_names, window_width, window_height);
         }
 
         // Mouse-only "Spawn Here" confirm: the current selection is whatever
