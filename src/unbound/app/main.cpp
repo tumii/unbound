@@ -550,6 +550,7 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<unbound::MatchViewState> match_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::ProjectileState>> projectile_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::Explosion>> explosion_buffer;
+    unbound::SnapshotBuffer<std::vector<unbound::DeployableState>> deployable_buffer;
     unbound::SnapshotBuffer<unbound::PhysicsTickTiming> timing_buffer;
     // Who agent ids ARE (name + color): published by the session threads,
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
@@ -625,23 +626,23 @@ int main(int argc, char** argv) {
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
-            physics_thread =
-                std::jthread(unbound::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                             &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                             &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                             &projectile_buffer, &explosion_buffer, &timing_buffer, &roster_buffer,
-                             &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                             &map, initial_state, active_slice, local_identity, mode_rules,
-                             config.bots, config.bot_team);
+            physics_thread = std::jthread(
+                unbound::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
+                &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
+                &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
+                &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
+                &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
+                &map, initial_state, active_slice, local_identity, mode_rules, config.bots,
+                config.bot_team);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 unbound::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &timing_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
-                &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
-                active_slice, local_identity,
+                &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+                &spawn_marker_buffer, &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue,
+                &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s, config.bots,
                 config.bot_team);
@@ -653,9 +654,10 @@ int main(int argc, char** argv) {
                 unbound::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
                 &respawn_buffer, &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &roster_buffer, &stats_buffer, &spawn_marker_buffer, &spawn_markers_buffer,
-                &session_info_buffer, &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue,
-                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
+                &deployable_buffer, &roster_buffer, &stats_buffer, &spawn_marker_buffer,
+                &spawn_markers_buffer, &session_info_buffer, &team_count_buffer, &ping_buffer,
+                &hit_buffer, &sound_queue, &loop_queue, &map, config.map_path, net.host_address,
+                net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -1768,6 +1770,7 @@ int main(int argc, char** argv) {
         auto const bots_shared = bots_buffer.readShared();
         auto const projectiles_shared = projectile_buffer.readShared();
         auto const explosions_shared = explosion_buffer.readShared();
+        auto const deployables_shared = deployable_buffer.readShared();
         auto const roster_shared = roster_buffer.readShared();
         std::vector<unbound::PlayerState> const& bots = *bots_shared;
         // Refreshed every frame from the live snapshot -- see bot_suit_memory's
@@ -1775,6 +1778,7 @@ int main(int argc, char** argv) {
         for (unbound::PlayerState const& b : bots) bot_suit_memory[b.agent_id] = b.suit_type;
         std::vector<unbound::ProjectileState> const& projectiles = *projectiles_shared;
         std::vector<unbound::Explosion> const& explosions = *explosions_shared;
+        std::vector<unbound::DeployableState> const& deployables = *deployables_shared;
         std::vector<unbound::PlayerTag> const& roster = *roster_shared;
         unbound::PhysicsTickTiming const timing = timing_buffer.read();
         // Unwrapped once for the render/interp bookkeeping below, which is
@@ -2468,6 +2472,7 @@ int main(int argc, char** argv) {
         scene_input.roster = roster;
         scene_input.projectiles = projectiles;
         scene_input.explosions = explosions;
+        scene_input.deployables = deployables;
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
