@@ -555,7 +555,7 @@ confirmed — see ISSUES "scene_viewer: what the first pictures showed" (h),(i).
 overhead; `--distance 8000` halves the suit). Struck: 127–129, 131.
 
 130. **Actions.** `--do switch:2@0,fire_hold:300@100 --at 150,300`: the shots
-    show the slot-2 weapon's rounds; `jump@0 --at 0,200`: `0.bmp` is already
+    show the slot-2 weapon's rounds; `jump@0 --at 0,200`: `0.png` is already
     one tick into the jump (documented: every tick, including 0, is stepped
     before its shot).
 
