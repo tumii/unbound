@@ -63,11 +63,11 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   here only for the ring/tick line thicknesses and the viewer ring's radius offset.
 ///   `heading_dx`/`heading_dy` are the ALREADY-SCALED screen-space heading tick vector (drawn only
 ///   when `is_viewer`; pass (0, 0) for a non-viewer or an agent below the overview's
-///   heading-report speed floor -- see physics/overview.hpp's OverviewAgent). The HUD minimap's own
-///   caller (`drawMinimapAgent`) draws this from `HudState::viewer_heading_yaw_override` when set
-///   (the local ego's own facing) and from the OverviewAgent's velocity-derived heading otherwise
-///   (a followed remote, which has no view yaw on the wire) -- the map-select screen has no
-///   override and always uses the velocity-derived heading.
+///   heading-report speed floor -- see overview/overview.hpp's OverviewAgent). The HUD minimap's
+///   own caller (`drawMinimapAgent`) draws this from `HudState::viewer_heading_yaw_override` when
+///   set (the local ego's own facing) and from the OverviewAgent's velocity-derived heading
+///   otherwise (a followed remote, which has no view yaw on the wire) -- the map-select screen has
+///   no override and always uses the velocity-derived heading.
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
                              float heading_dy);
