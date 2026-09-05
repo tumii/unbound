@@ -1,11 +1,13 @@
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
@@ -32,6 +34,17 @@ namespace unbound {
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
+
+/// \brief Same as the five-argument step, but resolves every structure push-out/support query
+///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
+///   directly, so a deployable past `map.structures.size()` in `solids` blocks/supports the agent
+///   exactly like a map structure. The five-argument form forwards to this one with
+///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
+///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
+template <SuitEntityType Suit>
+PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
+                 Suit const& suit, MovementConstraint const& constraint,
+                 std::span<StructurePrimitive const> solids);
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -9,6 +10,7 @@
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
@@ -163,10 +165,21 @@ struct FaceAttachState {
 ///   -- the caller alone knows about terrain support. Among region boundaries the nearest wins.
 ///   `velocity` is forwarded to classifyStructureSupport and faceSupportsBody for the fresh-grab
 ///   rule: pass the body's velocity at the pose being classified (start-of-tick `prev_v` or
-///   end-of-tick `new_v`); ignored for any face where `was_attached` is already true. Pure.
+///   end-of-tick `new_v`); ignored for any face where `was_attached` is already true. This form
+///   forwards to the `solids`-taking overload below with `map.structures`. Pure.
 FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
                                 bool ski_held, FaceAttachState const& was_attached,
                                 bool allow_region, Vec3<Speed> const& velocity);
+
+/// \brief Same as the six-argument classifyFaceSupport, but classifies structure support against
+///   `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures` directly, so
+///   a deployable in `solids` past `map.structures.size()` can be stood/skied on exactly like a
+///   map structure. `map` is still consulted for region boundaries (`allow_region`), which have no
+///   deployable equivalent.
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
+                                bool ski_held, FaceAttachState const& was_attached,
+                                bool allow_region, Vec3<Speed> const& velocity,
+                                std::span<StructurePrimitive const> solids);
 
 /// \brief Whether `map` has any analytic region boundary at all.
 /// \detail A region-free map has none, so its bodies provably never enter the boundary sweep, the

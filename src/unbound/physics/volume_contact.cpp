@@ -175,15 +175,22 @@ bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool sk
 FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
                                 bool ski_held, FaceAttachState const& was_attached,
                                 bool allow_region, Vec3<Speed> const& velocity) {
+    return classifyFaceSupport(map, feet, volume, ski_held, was_attached, allow_region, velocity,
+                               map.structures);
+}
+
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
+                                bool ski_held, FaceAttachState const& was_attached,
+                                bool allow_region, Vec3<Speed> const& velocity,
+                                std::span<StructurePrimitive const> solids) {
     FaceSupport support;
-    if (!map.structures.empty()) {
+    if (!solids.empty()) {
         Vec3<Length> bottom{};
         Vec3<Length> top{};
         capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
                              volume, bottom, top);
-        StructureSupport const structure =
-            classifyStructureSupport(map.structures, bottom, top, volume.radiusMm(), ski_held,
-                                     was_attached.structure, velocity);
+        StructureSupport const structure = classifyStructureSupport(
+            solids, bottom, top, volume.radiusMm(), ski_held, was_attached.structure, velocity);
         if (structure.supported) {
             return FaceSupport{true, SupportedFaceKind::k_structure, structure.normal,
                                structure.height_mm, structure.gap_mm};

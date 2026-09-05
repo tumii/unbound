@@ -166,6 +166,12 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
+    return stepProjectile(prev, map, now, constraint, map.structures);
+}
+
+ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
+                               MovementConstraint const& constraint,
+                               std::span<StructurePrimitive const> solids) {
     // A stuck (sticky, past its impact) or hovering (mine, past its settle) grenade skips all
     // physics/collision entirely -- it neither moves nor falls, and this tick only advances its
     // own countdown, per chassisProperties(prev.chassis). Proximity/contact-triggered mine
@@ -176,6 +182,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         ProjectileState out = prev;
         out.prev_position = prev.position;
         out.velocity = Vec3<ExactSpeed>{};
+        out.impact_solid = -1;
         if (prev.motion == ProjectileMotion::k_stuck) {
             out.armed_remaining_ns =
                 std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - k_physics_tick_ns * ns);
@@ -391,13 +398,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         if (should_bounce) new_v = Vec3<Speed>{};
     }
 
-    // Solid structures collide like terrain: sweep the sphere (bottom == top)
+    // Solid structures/deployables collide like terrain: sweep the sphere (bottom == top)
     // from its pre-step center to new_pos and stop at the first face it hits.
     // Swept so a fast round (a chaingun tracer covers metres per tick) can't
     // tunnel a thin wall. Bounces (with the kind's restitution) or despawns
     // exactly as a ground/wall hit does -- an exploding kind's despawn flag is
-    // what later spawns its blast. No structures => the sweep never runs.
-    if (!map.structures.empty()) {
+    // what later spawns its blast. No solids => the sweep never runs.
+    std::int32_t impact_solid_out = -1;
+    if (!solids.empty()) {
         // A bouncing kind reflects only the into-face velocity component (both
         // helpers no-op when moving along/away), so a ball come to rest on a
         // top/edge can still be rolled or blasted off. Non-bouncing kinds carry
@@ -412,13 +420,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         };
 
         double hit_t = 0.0;
-        std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-            map.structures, prev_pos, prev_pos, new_pos, new_pos, radius, &hit_t);
+        std::vector<SurfaceContact> const contacts =
+            sweptStructureContacts(solids, prev_pos, prev_pos, new_pos, new_pos, radius, &hit_t);
         if (!contacts.empty() && hit_t > 0.0) {
             // Genuine mid-sweep hit: stop at first contact (no tunnelling), push
             // out, and bounce/despawn exactly as a wall/ground hit does.
             new_pos = prev_pos + (new_pos - prev_pos) * hit_t;
             hit_something = true;
+            impact_solid_out = static_cast<std::int32_t>(contacts.front().solid_index);
             for (SurfaceContact const& c : contacts) {
                 new_pos = new_pos + c.normal * c.penetration;
                 resolve_against_face(c.normal);
@@ -429,8 +438,12 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             // at the END pose, and reflect only into-face velocity so a +z or
             // lateral kick sends it off. One-tick approximation, as in step().
             hit_something = true;
-            for (SurfaceContact const& c :
-                 queryStructureContacts(map.structures, new_pos, new_pos, radius)) {
+            std::vector<SurfaceContact> const end_contacts =
+                queryStructureContacts(solids, new_pos, new_pos, radius);
+            if (!end_contacts.empty()) {
+                impact_solid_out = static_cast<std::int32_t>(end_contacts.front().solid_index);
+            }
+            for (SurfaceContact const& c : end_contacts) {
                 new_pos = new_pos + c.normal * c.penetration;
                 resolve_against_face(c.normal);
             }
@@ -502,12 +515,24 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.payload = prev.payload;
     out.motion = motion_out;
     out.armed_remaining_ns = armed_remaining_out;
+    out.impact_solid = impact_solid_out;
     return out;
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
     return now - projectile_state.spawn_timestamp >=
            yieldPropertiesForProjectile(projectile_state.kind).lifetime;
+}
+
+std::int32_t projectileImpactDamage(ProjectileState const& projectile,
+                                    Vec3<Speed> const& relative_velocity) {
+    ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(projectile.kind);
+    auto const impact_energy = 0.5 * properties.mass * dot(relative_velocity, relative_velocity);
+    double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
+    double const flat_hit_damage = weaponSpec(projectile.weapon).flat_hit_damage;
+    double const damage_scale = projectile.damage_percent / 100.0;
+    return static_cast<std::int32_t>(std::max<std::int64_t>(
+        1, std::llround((k_damage_per_joule * impact_joules + flat_hit_damage) * damage_scale)));
 }
 
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
@@ -685,19 +710,15 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // kind) added before damage_percent scales the sum -- separate from (and, for the
         // exploding kinds, on top of) the larger splash damage applyExplosionForce deals once
         // should_despawn triggers an explosion. Floored at 1 so any real contact registers. See
-        // k_damage_per_joule for the calibration. Scaled by the firing weapon's own
-        // damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is unscaled.
+        // projectileImpactDamage/k_damage_per_joule for the calibration. Scaled by the firing
+        // weapon's own damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is
+        // unscaled.
         Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
-        auto const impact_energy = 0.5 * properties[i].mass * dot(impact_velocity, impact_velocity);
-        double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
-        double const flat_hit_damage = weaponSpec((*projectiles)[i].weapon).flat_hit_damage;
-        double const damage_scale = (*projectiles)[i].damage_percent / 100.0;
-        std::int64_t const direct_hit_damage = std::max<std::int64_t>(
-            1, std::llround((k_damage_per_joule * impact_joules + flat_hit_damage) * damage_scale));
+        std::int32_t const direct_hit_damage =
+            projectileImpactDamage((*projectiles)[i], impact_velocity);
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
-            std::int32_t const removed =
-                applyDamage(agent, static_cast<std::int32_t>(direct_hit_damage), now);
+            std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(DamageEvent{owner, agent.agent_id, removed});
             }
