@@ -30,7 +30,12 @@ namespace unbound {
 ///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
 ///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
 ///   (free heading) instead drives movement from the input's quantized view_yaw and skips the
-///   slice projection -- see step()'s body.
+///   slice projection -- see step()'s body. Jetting ("jetting" = `input.jet_held && energy > 0
+///   && !prev.jet_tank_empty`) is a hard on/off gate, not a proportional one: every jetting branch
+///   gets full thrust or none. `jet_tank_empty` (state.hpp) is what keeps that boolean gate from
+///   flapping once the pool actually reaches 0 -- see its own doc for why a naive `energy > 0`
+///   alone lets a held jet re-engage at full thrust the instant one tick of regen ticks the pool
+///   back above 0, and why the fix requires a full recharge rather than a small band.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
