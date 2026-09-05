@@ -347,6 +347,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "hud_state_test",
+    srcs = ["hud_state_test.cc"],
+    deps = [
+        ":hud_state",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
 # own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
 # confirm button (PLAN-scene-viewer-hud-menus). Moved verbatim out of main.cpp so
