@@ -8,6 +8,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 
 // The data contract between the simulation/session layer and whichever
@@ -200,6 +201,10 @@ struct HudState {
     ///   window drawn earlier the same frame. False (the default) draws the HUD exactly as before
     ///   this field existed.
     bool modal_open = false;
+    /// \brief The unit speed readings display in (`GameConfig::speed_unit`); default km/h. Read
+    ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn
+    ///   below the bar.
+    render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

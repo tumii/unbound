@@ -70,6 +70,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.overview = input.overview;
     hud_state.overview_terrain = input.overview_terrain;
     hud_state.modal_open = input.modal_open;
+    hud_state.speed_unit = input.speed_unit;
     return hud_state;
 }
 
