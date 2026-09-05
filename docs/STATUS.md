@@ -357,6 +357,17 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   force widget draws at the `debug_vectors` element's rect (F3 is the
   trigger, `enabled=` gates only the passive layout copy); M returns a
   spectator from the map screen to free-fly.
+- **HUD polish** (`00aca87`, PLAN-hud-polish, design in git history of
+  `docs/plans/PLAN-hud-polish.md`): one row family — every status and weapon bar
+  is `k_hud_row_bar_w_px` × `k_hud_row_bar_h_px` at `k_hud_row_pitch_px`
+  (`render/hud_row_geometry.hpp`, own dep-free target), caption above, number
+  inside bottom-right with a 1 px shadow; weapon rows keep the pitch for any
+  loadout and the `weapons_box` backdrop grows to cover them; `defaultHudLines()`
+  is 16 lines (minimap top-left, chat under it, ping/fps top-right,
+  `debug_vectors` under them and hidden at launch, F3 toggles); the speed bar
+  shows a bare number with the unit captioned below, `speed_unit`
+  (`kmh|ms|mph`, player domain, live) picks it (`render/speed_unit.hpp`). The
+  Player Debug window defaults below the minimap+chat column.
 - **Editor v2** (`1bf5071`, design in git history of `docs/plans/PLAN-hud-editor.md`):
   every element may carry `name=` (label) and `group=` (moves together);
   the old `status_bars` block is gone (a file still using it gets a parse
