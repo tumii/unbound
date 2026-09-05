@@ -46,6 +46,7 @@ struct LayerSource {
         kind_mask_path;  // optional per-cell hole mask (0 surface, nonzero hole); empty = none
     double z_zero_mm = 0.0;
     double z_step_mm = 1.0;
+    LayerStyle style;  // parsed from the layer's optional colour keys; bakeMap copies it verbatim
 };
 
 /// \brief One structure record's placement flags, parallel to
@@ -101,6 +102,10 @@ struct ManifestSpec {
     std::vector<MapObjective> objectives;        // no logic reads these yet; every map's is empty
     std::vector<RegionPoint> region_points;      // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;          // absent = no skybox
+    bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
+                                   // duplicated, unlike `mirror`)
+    int rotate_quarter_turns = 0;  // "rotate_quarter_turns": 0..3 CCW quarter turns seen from +z,
+                                   // after the flip
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with
@@ -117,6 +122,11 @@ struct LayerImage {
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0> }`; a missing "equirect", a "face_size"
 /// that is not a power of two in [64, 2048], or an unknown key fails.
+/// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`: an array of
+/// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
+/// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
+/// (boolean) and `rotate_quarter_turns` (integer in [0, 3]; `manifest.rotate_quarter_turns:
+/// expected an integer in [0, 3]` otherwise).
 /// \throws std::runtime_error with a descriptive message on any schema
 /// error.
 ManifestSpec parseManifest(std::string const& json_text);
@@ -178,6 +188,27 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// faces reads which half.
 [[nodiscard]] Skybox bakeSkybox(SkyboxImage const& image, std::uint32_t face_size, double yaw_deg);
 
+/// \brief Rotates a plan point about the origin by `quarter_turns` counter-clockwise quarter turns
+///   seen from +z: one turn maps (x, y) -> (-y, x); 0 is the identity.
+/// \pre `quarter_turns` in [0, 3]; otherwise throws std::invalid_argument.
+[[nodiscard]] RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns);
+
+/// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
+///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals and kinds,
+///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped to
+///   (-pi, pi]), regions and spawn zones (footprints; polygon points rewritten in place, a flip
+///   reversing each polygon's own vertex order), objectives (x, y). Skybox, cell_size_m and every
+///   z/height field are untouched; the region index is rebuilt.
+/// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
+///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
+///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals
+///   sampleGround(map, p) in height with the transformed normal for every p inside the extent, and
+///   structureContainsPoint agrees likewise. `flip_x == false && quarter_turns == 0` returns the
+///   map unchanged (index rebuilt). Pure, no I/O.
+/// \pre `quarter_turns` in [0, 3] (std::invalid_argument otherwise); every layer's grid matches
+///   layer 0's dimensions (bakeMap guarantees it; violated -> std::invalid_argument).
+[[nodiscard]] GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns);
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (a kind-mask hole becomes a NaN height;
 /// heights are otherwise total on every layer), bakes normals by central
@@ -191,8 +222,12 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// against the final (mirrored) extent. `skybox_image`, when set, pairs
 /// with `spec.skybox` (both present or both absent -- a mismatch fails
 /// loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent
-/// leaves `GameMap::skybox` at its default (`face_size 0`). Pure -- no
-/// file I/O.
+/// leaves `GameMap::skybox` at its default (`face_size 0`). After
+/// validateSpawnZones the map passes through
+/// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
+/// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
+/// (a flip leaves the sky as authored). Layer styles are copied from spec.layers[i].style.
+/// Pure -- no file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
