@@ -21,12 +21,21 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":hud_layout",
+        ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
     ],
+)
+
+# The display unit a speed reading is drawn in (PLAN-hud-polish): SpeedUnit plus its config-token
+# and km/h conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
+cc_library(
+    name = "speed_unit",
+    hdrs = ["speed_unit.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # The HUD-as-data grammar (PLAN-hud-layout): the element token language, its parser/serializer and
@@ -84,10 +93,14 @@ cc_test(
 cc_library(
     name = "hud_bar_values",
     srcs = ["hud_bar_values.cpp"],
-    hdrs = ["hud_bar_values.hpp"],
+    hdrs = [
+        "hud_bar_values.hpp",
+        "hud_row_geometry.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":hud_layout",
+        ":speed_unit",
         "//src/unbound/physics:types",
     ],
 )
@@ -124,6 +137,7 @@ cc_test(
     deps = [
         ":hud_bar_values",
         ":hud_layout",
+        ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
