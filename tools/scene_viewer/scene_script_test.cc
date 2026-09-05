@@ -131,6 +131,22 @@ TEST(ParseSceneArgsTest, DebugPanelFlagEnablesIt) {
     EXPECT_TRUE(std::get<SceneScript>(result).debug_panel);
 }
 
+// debug_overlay is off by default (per SceneScript's own default member initializer): the game
+// itself starts with the 3D force widget/ground-normal line hidden (main.cpp's debug3d_visible),
+// so a scripted screenshot mirrors that starting state unless --debug-overlay asks otherwise.
+TEST(ParseSceneArgsTest, DebugOverlayDefaultsToFalse) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).debug_overlay);
+}
+
+TEST(ParseSceneArgsTest, DebugOverlayFlagEnablesIt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--debug-overlay"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).debug_overlay);
+}
+
 TEST(ParseSceneArgsTest, MissingOutIsAnError) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--suit", "light"});
     EXPECT_TRUE(std::holds_alternative<std::string>(result));

@@ -104,6 +104,11 @@ struct SceneScript {
     /// `--debug-panel`: shows the ImGui "Player Debug" window (off by default -- a scripted
     /// screenshot has no interactive dev watching it).
     bool debug_panel = false;
+    /// `--debug-overlay`: shows the 3D force widget and screen-space ground-normal line
+    /// (`FrameScene::debug_overlay`, render/renderer_api.hpp), off by default -- the game itself
+    /// starts with these hidden (`main.cpp`'s `debug3d_visible`, toggled by F3), so a scripted
+    /// screenshot mirrors that starting state unless this flag asks for the overlay explicitly.
+    bool debug_overlay = false;
     /// `--hud default|<file>`: empty = no HUD layout (only fps/ping-free bare frame, as before);
     /// "default" = the compiled-in default layout (`GameConfig{}`'s hud lines); otherwise a path
     /// to a `hud` domain config file (the `default.hud.cfg` format), stored as-is, read by
