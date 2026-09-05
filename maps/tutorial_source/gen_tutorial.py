@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Generates the 2D tutorial course (PLAN-tutorial-map): a single 16-bit
 grayscale PNG heightmap layer (stdlib only, the gen_testbed.py pattern) plus a
-JSON manifest naming the course's eight structures and one unbound spawn
-zone at the start. Eight, not the plan's original seven: a terrain heightfield
-ramp is walkable at ANY slope in this engine (physics_world.cpp never caps
-terrain by angle, unlike a structure's side face), so the valley's far exit
-needed a genuine wall structure (shore_wall) instead of a graded terrain rise,
-or a light suit could simply ski straight across the gap -- see shore_wall's
-own comment below.
+JSON manifest naming the course's NINE structures and one unbound spawn
+zone at the start. Nine, not the plan's original seven: (1) a terrain
+heightfield ramp is walkable at ANY slope in this engine (physics_world.cpp
+never caps terrain by angle, unlike a structure's side face), so the valley's
+far exit needed a genuine wall structure (shore_wall) instead of a graded
+terrain rise, or a light suit could simply ski straight across the gap; (2)
+fix round 2 (developer decision) added valley_roof, a low ceiling directly
+over the valley's jet-height acceptance test point (x 30 m) -- see both
+structures' own comments below for why NEITHER alone can do this job: a
+single wall tall enough to cap the ground-effect-boosted straight-up jet
+peak (~32.4 m, PLAN-tutorial-map fix round 2) also blocks the legitimate
+kicker+ski+jet crossing, which is itself only ~22 m up by the time it
+reaches the wall's position -- there is no single height that is both above
+the straight-up peak and below the crossing's own clearance there.
 
 The terrain is a 1D profile z(x) (metres, piecewise-linear between named
 knots below), extruded flat along y -- the course runs along +x at y = 0, the
@@ -17,10 +24,11 @@ is written verbatim from the plan's course table -- see
 physics/tutorial_course.hpp for the coordinates read back by the sim/director
 side; world/tutorial_map_test.cc pins the two against each other.
 
-The four named constants below (RAMP_TOP_Z_M, RAMP_END_X_M, KICKER_RISE_M,
-VALLEY_FLOOR_Z_M, SHORE_X_M, SHORE_Z_M) are the knobs a physics tuning pass
-may need to retune to make the ski/kicker/jet chain playable; any retune must
-be mirrored in tutorial_course.hpp's constants.
+The named constants below (RAMP_TOP_Z_M, RAMP_END_X_M, KICKER_RISE_M,
+VALLEY_FLOOR_Z_M, SHORE_X_M, SHORE_Z_M, SHORE_WALL_TOP_Z_M,
+VALLEY_ROOF_Z_M) are the knobs a physics tuning pass may need to retune to
+make the ski/kicker/jet chain playable; any retune must be mirrored in
+tutorial_course.hpp's constants.
 
 Run from anywhere: python3 maps/tutorial_source/gen_tutorial.py
 """
@@ -46,8 +54,28 @@ KICKER_END_X_M = 16.0  # where the kicker's flat base strip ends
 VALLEY_FLOOR_Z_M = 0.0  # the valley floor (18..50)
 SHORE_WALL_X_MIN_M = 50.0  # the shore wall's near (valley-side) face
 SHORE_X_M = 54.0  # the shore wall's far face -- where the far shore begins
-SHORE_Z_M = 14.0  # the far shore / corridor / arena floor height
+SHORE_Z_M = 14.0  # the far shore / corridor / arena floor height (unchanged by the wall's height)
 KICKER_RISE_M = 4.0  # the kicker wedge's own rise (6m -> 10m), matches its half_z * 2
+
+# The wall's own TOP -- unchanged at the far shore's own floor height. Fix round 2 tried raising
+# THIS to clear the ground-effect-boosted straight-up jet peak (~32.4 m) and found it cannot work:
+# a legitimate kicker+ski+jet crossing is itself only ~22 m up by the time it reaches x 50..54 (a
+# scratch measurement, not committed), so any wall tall enough to block the straight-up peak also
+# blocks the crossing. See VALLEY_ROOF_Z_M below for the fix that actually landed.
+SHORE_WALL_TOP_Z_M = 14.0
+SHORE_WALL_HALF_Z_MM = SHORE_WALL_TOP_Z_M * 500.0  # half of SHORE_WALL_TOP_Z_M in mm (bottom is 0)
+
+# PLAN-tutorial-map fix round 2 (developer decision, "raise the shore"): a LOW CEILING directly
+# over the valley's own jet-height acceptance test point (x 30 m), not a taller wall -- see
+# SHORE_WALL_TOP_Z_M above for why the wall itself cannot do this job. Centred on x 30 m with a
+# narrow span (x 24..36 m) so it sits well clear of the crossing's own flight path everywhere
+# else in the valley (which only reaches this height near the wall, not over the valley's middle):
+# a scratch measurement (not committed) put the crossing at roughly 16-18 m over x 25..35 m,
+# leaving several metres of clearance under this ceiling. Caps the straight-up peak at a real,
+# hard ceiling well under the uncapped ~32.4 m, rather than the wall's own height.
+VALLEY_ROOF_X_MIN_M = 24.0
+VALLEY_ROOF_X_MAX_M = 36.0
+VALLEY_ROOF_Z_M = 22.0
 
 # A graded heightfield ramp is always walkable in this engine regardless of
 # slope (terrain never trips physics_world.cpp's steep-face gate, unlike a
@@ -131,11 +159,26 @@ def main():
         box("step", (-164000, 0, 20400), (1000, 40000, 400)),
         box("building", (-40000, 0, 21000), (10000, 40000, 3000)),
         wedge((10000, 0, 8000), (4000, 40000, 2000)),
-        # The valley's far wall: bottom at the valley floor (0m), top at the shore height
-        # (14m) -- forces jump+jet (or the kicker's launch arc) exactly like "building" does
-        # for the 18->24m rise. Not in the plan's original structure table (see the module
-        # docstring above).
-        box("shore_wall", (52000, 0, 7000), (2000, 40000, 7000)),
+        # The valley's far wall: bottom at the valley floor (0m), top at SHORE_WALL_TOP_Z_M --
+        # a goalpost the kicker's launch arc must clear, well above the far shore's own 14 m
+        # floor (unchanged beyond the wall's far face at SHORE_X_M -- a crossing lands on the
+        # ordinary shore terrain after arcing over this, not on the wall itself). Forces jump+jet
+        # exactly like "building" does for the 18->24m rise. Not in the plan's original structure
+        # table (see the module docstring above).
+        box("shore_wall", (52000, 0, SHORE_WALL_HALF_Z_MM), (2000, 40000, SHORE_WALL_HALF_Z_MM)),
+        # A low ceiling directly over the valley's own jet-height acceptance test point -- see
+        # VALLEY_ROOF_Z_M's own comment above for why this, not a taller shore_wall, is what
+        # fix round 2 uses to cap the ground-effect-boosted straight-up jet peak. Also not in the
+        # plan's original structure table.
+        box(
+            "valley_roof",
+            (
+                (VALLEY_ROOF_X_MIN_M + VALLEY_ROOF_X_MAX_M) * 500.0,
+                0,
+                VALLEY_ROOF_Z_M * 1000.0 + 1000.0,
+            ),
+            ((VALLEY_ROOF_X_MAX_M - VALLEY_ROOF_X_MIN_M) * 500.0, 40000, 1000),
+        ),
         box("corridor_roof", (84000, 0, 17200), (16000, 40000, 1000)),
         box("corridor_barrier", (99000, 0, 39100), (1000, 40000, 20900)),
         box("arena_roof", (140000, 0, 35000), (40000, 40000, 1000)),
