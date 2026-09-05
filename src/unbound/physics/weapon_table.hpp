@@ -21,6 +21,7 @@ enum class WeaponType : std::uint8_t {
     k_pistol,
     k_shotgun,
     k_thumper,
+    k_ball_launcher,
     k_chaingun_s,
     k_chaingun_m,
     k_chaingun_l,
@@ -39,7 +40,7 @@ enum class WeaponType : std::uint8_t {
 
 /// \brief Number of `WeaponType` values, `k_none` included (a `Loadout` slot rides it on the
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
-inline constexpr std::size_t k_weapon_type_count = 16;
+inline constexpr std::size_t k_weapon_type_count = 17;
 
 /// \brief One catalogue row: everything `firingPropertiesForWeapon`/`weaponName`/
 ///   `slotCategoryForWeapon`/`projectileKindForWeapon` used to hold per-CRTP-class, now plain
@@ -92,6 +93,12 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // decided at spawn (projectile.cpp), not part of this table.
     {WeaponType::k_thumper, "Thumper", SlotCategory::k_sidearm, ProjectileKind::k_grenade,
      2'000'000'000 * ns, 69'444.44, false, 100, 1},
+    // ball launcher: PLAN-tutorial-map's teaching sidearm -- a slow (30 m/s), visible, bouncy
+    // k_test_ball round with a 1s cooldown so a shot's flight and impact stay easy to follow.
+    // flat_hit_damage 20: a ball takes a visible bite out of a 500 shield without out-racing the
+    // regen gate on its own.
+    {WeaponType::k_ball_launcher, "Ball Launcher", SlotCategory::k_sidearm,
+     ProjectileKind::k_test_ball, 1'000'000'000 * ns, 30'000.0, false, 100, 1, 20.0},
     // chaingun s/m/l: CSV "fast/faster/fastest" -- same damage, strictly shorter cooldown per
     // size step. flat_hit_damage 30/28/27: 70% of the disc S/M/L dps (750/937/1125 ->
     // 525/656/787) at 15/20/25 rounds/s -> 35/33/31.5 per round minus the ~5 kinetic
@@ -153,6 +160,8 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "shotgun";
         case WeaponType::k_thumper:
             return "thumper";
+        case WeaponType::k_ball_launcher:
+            return "ball_launcher";
         case WeaponType::k_chaingun_s:
             return "chaingun_s";
         case WeaponType::k_chaingun_m:
