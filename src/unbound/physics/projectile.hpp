@@ -623,7 +623,10 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   trig-free right/up mix) before deriving the launch velocity ONLY -- the spawn position
 ///   stays at the unrotated `aim_direction`'s muzzle for every pellet, since they are one
 ///   weapon's one box, not six separate muzzles. pellet_index == 0 is the unrotated centre shot,
-///   what every weapon but the shotgun ever passes. Also sets the returned state's `weapon` to
+///   what every weapon but the shotgun ever passes. Stamps the returned state's `owner_team` from
+///   `state.team_id` (the firer's own team at spawn, carried forward unchanged by every later
+///   stepProjectile call -- see ProjectileState::owner_team's own comment). Also sets the returned
+///   state's `weapon` to
 ///   `currentWeapon(state)` (what `resolveProjectileCollisions` later reads `flat_hit_damage`
 ///   off) and, for a `k_grenade`-kind row (the thumper and every grenade launcher),
 ///   `chassis`/`payload`: `k_impact`/`k_explosive` for the thumper specifically,
@@ -648,7 +651,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   eye-frame top-right offset, suit-scaled the same way the hand/shoulder muzzles are -- rather
 ///   than spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from; the
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
-///   correction as the hand path. Sets
+///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
+///   same as spawnFiredProjectile. Sets
 ///   the returned state's `weapon` to `k_arm_throw` (never
 ///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
 ///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
