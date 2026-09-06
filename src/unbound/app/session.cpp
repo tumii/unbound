@@ -1631,6 +1631,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // funnel actually sends a SpawnRequest -- see runPhysicsThread's
     // identical field for why this must not default to a placeholder.
     std::optional<SpawnRequestData> last_spawn_request;
+    // See runPhysicsThread's identical field for why: armed to the fresh spawn's own current_slot
+    // by the k_welcome case below, forced onto every predicted input until input_buffer's own
+    // (render-thread-mirrored) value naturally agrees -- this thread's ego mirror is exactly as
+    // stale right after a Welcome as runPhysicsThread's is right after a local respawn.
+    std::optional<std::uint8_t> ego_slot_override;
     std::int64_t last_applied_snapshot_ns = -1;
     std::int64_t last_welcome_ns = toNanos(client->state().tick);
     // Client lead over the server, in ticks: an input tagged for tick T must be
@@ -1788,6 +1793,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const first_real_id = local_id == k_unspawned_agent_id &&
                                                    new_local_id != k_unspawned_agent_id;
                         local_id = new_local_id;
+                        // Read BEFORE world moves into the client below: a spawned body's own
+                        // current_slot (see ego_slot_override's own declaration comment) -- a
+                        // bodiless Welcome (still unspawned, or a spectator) arms nothing, since
+                        // there is no slot to protect.
+                        ego_slot_override.reset();
+                        if (local_id != k_unspawned_agent_id) {
+                            for (PlayerState const& agent : world.agents) {
+                                if (agent.agent_id != local_id) continue;
+                                ego_slot_override = agent.current_slot;
+                                break;
+                            }
+                        }
                         client.emplace(*active_map, local_id, std::move(world),
                                        k_input_log_capacity);
                         // Re-arm the sticky clamp on the rebuilt client (the
@@ -2132,7 +2149,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // resync above re-anchors the target to the authoritative tick
             // either way. Each step logs + ships the STAMPED input; the
             // tick-tag is what the server applies it at.
-            PlayerInputState const input = input_buffer->consume();
+            PlayerInputState input = input_buffer->consume();
+            // See ego_slot_override's own declaration comment.
+            if (ego_slot_override) {
+                if (input.desired_slot == *ego_slot_override) {
+                    ego_slot_override.reset();
+                } else {
+                    input.desired_slot = *ego_slot_override;
+                }
+            }
             target_ns += k_tick_ns;
             for (int steps = 0;
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
