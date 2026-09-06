@@ -403,7 +403,10 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 /// \detail Each bot's placement is chosen the same way a human's is: a random offset along `slice`
 ///   (kept near the action for a map with no zone this team may use) fed to
 ///   server/spawn_select.hpp's `selectSpawn`, which pulls it inside the team's spawn zone
-///   (world/map_data.hpp's `SpawnZone`) when the map declares one. `initial_occupied` seeds
+///   (world/map_data.hpp's `SpawnZone`) when the map declares one. `constraint` is forwarded to
+///   `selectSpawn` as its clamp plane (`constraint.slice()` when `constraint.clamped()`, else
+///   free heading) -- it need not equal `slice` (a caller mid-rebuild may pass the OLD constraint
+///   against a NEW slice), but every real call site keeps them in step. `initial_occupied` seeds
 ///   `selectSpawn`'s own reservation list (e.g. the ego's current position/team, when it has a
 ///   body -- see `makeWorld`) before any bot in this call is placed; every bot placed after it,
 ///   whether against `initial_occupied` or an earlier bot in this same call, is kept at least
@@ -411,6 +414,7 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   occupied point at all when `team_id == 0` (teamless), since `sameSide` then treats every
 ///   occupied point as on the same side. Agent ids continue after the ego's (1..N).
 [[nodiscard]] std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
+                                                 MovementConstraint const& constraint,
                                                  std::mt19937& rng, int count, std::uint8_t team_id,
                                                  NanosecondI64 spawn_hold,
                                                  std::span<SpawnPoint const> initial_occupied = {});
@@ -418,8 +422,11 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 /// \brief Builds a fresh world: the ego first, then spawnBots' bots (each stamped with
 ///   `spawn_hold` too), all on one shared slice.
 /// \detail `bot_count`/`bot_team` are GameConfig::bots/bot_team, with bot_team already
-///   resolved against the mode's team_count.
-[[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
+///   resolved against the mode's team_count. `constraint` is passed straight through to
+///   spawnBots (see its own doc) -- this function does not itself set `WorldState::constraint`;
+///   every call site does that on the returned world separately.
+[[nodiscard]] WorldState makeWorld(PlayerState const& ego, Slice const& slice,
+                                   MovementConstraint const& constraint, GameMap const& map,
                                    std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team,
                                    NanosecondI64 spawn_hold);
 

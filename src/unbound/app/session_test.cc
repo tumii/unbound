@@ -276,7 +276,7 @@ TEST(MakeWorldTest, ZeroBotsYieldsJustTheEgo) {
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world =
-        makeWorld(ego, slice, map, rng, /*bot_count=*/0, /*bot_team=*/0, 0 * ns);
+        makeWorld(ego, slice, clampedTo(slice), map, rng, /*bot_count=*/0, /*bot_team=*/0, 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].agent_id, k_ego_agent_id);
@@ -290,7 +290,7 @@ TEST(MakeWorldTest, DefaultThreeBotsAreUntagged) {
     std::mt19937 rng(0xB0715EEDu);
 
     WorldState const world =
-        makeWorld(ego, slice, map, rng, /*bot_count=*/3, /*bot_team=*/0, 0 * ns);
+        makeWorld(ego, slice, clampedTo(slice), map, rng, /*bot_count=*/3, /*bot_team=*/0, 0 * ns);
 
     ASSERT_EQ(world.agents.size(), 4u);  // ego + 3 bots
     EXPECT_EQ(world.agents[0].team_id, 0);
@@ -305,7 +305,7 @@ TEST(SpawnBotsTest, CountPastThreeCyclesSuits) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/5, /*team_id=*/0, 0 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/5, /*team_id=*/0, 0 * ns);
 
     ASSERT_EQ(bots.size(), 5u);
     std::vector<SuitType> const expected = {SuitType::k_light, SuitType::k_medium,
@@ -323,7 +323,7 @@ TEST(SpawnBotsTest, AllBotsTakeTheGivenTeamId) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/2, 0 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/3, /*team_id=*/2, 0 * ns);
 
     for (PlayerState const& bot : bots) EXPECT_EQ(bot.team_id, 2);
 }
@@ -351,7 +351,7 @@ TEST(SpawnBotsTest, EveryBotLandsInsideItsTeamsSpawnZoneOnAZonedMap) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/1, 0 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/4, /*team_id=*/1, 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -377,7 +377,7 @@ TEST(SpawnBotsTest, BotsAreClampedToTheMapExtentWhenNoZoneApplies) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/4, /*team_id=*/0, 0 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/4, /*team_id=*/0, 0 * ns);
 
     ASSERT_EQ(bots.size(), 4u);
     for (PlayerState const& bot : bots) {
@@ -400,7 +400,7 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/6, /*team_id=*/1, 0 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/6, /*team_id=*/1, 0 * ns);
 
     ASSERT_EQ(bots.size(), 6u);
     for (std::size_t i = 0; i < bots.size(); ++i) {
@@ -416,6 +416,30 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     }
 }
 
+// spawnBots' own doc contract: `constraint` is forwarded to selectSpawn as its clamp plane
+// (server/spawn_select.hpp), which -- when present -- walks a colliding bot's relocation only
+// along that plane's own direction. A diagonal slice (never axis-aligned) so a bot that
+// happened to land on an axis wouldn't hide a real off-slice escape, and enough bots (20, on a
+// map this size) that some of them are certain to need relocating to clear each other's
+// separation -- every one of them, including those, must still lie exactly on the line.
+TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
+    GameMap const map = makeFlatMap();
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, normalized(Vec3d{1.0, 1.0, 0.0})};
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/20, /*team_id=*/1, 0 * ns);
+
+    ASSERT_EQ(bots.size(), 20u);
+    for (PlayerState const& bot : bots) {
+        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        double const cross = (x_mm - slice.origin.x) * slice.direction.y -
+                             (y_mm - slice.origin.y) * slice.direction.x;
+        EXPECT_NEAR(cross, 0.0, 1.0) << "bot at (" << x_mm << ", " << y_mm << ") left the slice";
+    }
+}
+
 // PLAN-spawn-funnel: every bot spawnBots places carries the hold passed in, exactly like
 // makeSpawnState's own ego-facing field.
 TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
@@ -424,7 +448,7 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
     std::mt19937 rng(0xB0715EEDu);
 
     std::vector<PlayerState> const bots =
-        spawnBots(map, slice, rng, /*count=*/3, /*team_id=*/0, 333'000'000 * ns);
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/3, /*team_id=*/0, 333'000'000 * ns);
 
     ASSERT_EQ(bots.size(), 3u);
     for (PlayerState const& bot : bots) EXPECT_EQ(bot.spawn_hold_remaining_ns, 333'000'000 * ns);

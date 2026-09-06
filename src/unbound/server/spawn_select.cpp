@@ -42,41 +42,71 @@ double nearestReservationDistanceSq(std::uint8_t team_id, std::span<SpawnPoint c
 // k_max_search_rings, even for a testbed-sized zone.
 constexpr int k_max_search_rings = 50;
 
-// Returns the FIRST point, in a fixed (dy, dx) row-major walk of each ring, that is `legal`
-// (which also gates the map extent clamp when no zone applies) and is not reservationBlocks'd at
-// `min_separation_mm` -- NOT the closest such point (a ring's corners are walked before its edge
-// midpoints). Only that the same (map, team, request, reservations) always yields the same
-// answer.
+// Returns the FIRST point, in a fixed walk order, that is `legal` (which also gates the map
+// extent clamp when no zone applies) and is not reservationBlocks'd at `min_separation_mm` --
+// NOT the closest such point. Only that the same (map, team, request, reservations, clamp_plane)
+// always yields the same answer.
+//
+// UNCLAMPED (clamp_plane absent): concentric square rings (k_reservation_search_step_mm apart,
+// fixed (dy, dx) row-major order -- a ring's corners are walked before its edge midpoints).
+//
+// CLAMPED (clamp_plane present): fixed multiples of k_reservation_search_step_mm ALONG
+// clamp_plane's own direction only (negative before positive at each multiple) -- see
+// selectSpawn's Doxygen for why a 2D step is the wrong shape once a clamped session's step()
+// reprojects the result onto that same line every tick.
 //
 // If the search exhausts without ever finding one (a zone too small for the configured
 // separation), it does NOT fall back to the original crowded candidate: instead it returns
 // whichever LEGAL point visited during the walk (candidate included) is farthest from the nearest
-// same-side reservation. Ties keep the same (dy, dx) row-major precedence as the success path.
+// same-side reservation. Ties keep the same walk-order precedence as the success path.
 template <typename Legal>
 SpawnPoint searchOutward(std::uint8_t team_id, SpawnPoint const& candidate,
                          std::span<SpawnPoint const> reservations, double min_separation_mm,
-                         Legal&& legal) {
+                         std::optional<Slice> const& clamp_plane, Legal&& legal) {
     SpawnPoint best_effort = candidate;
     double best_effort_score =
         legal(candidate.x_mm, candidate.y_mm)
             ? nearestReservationDistanceSq(team_id, reservations, candidate.x_mm, candidate.y_mm)
             : -std::numeric_limits<double>::infinity();
+
+    // Tries one point: returns it when legal and unblocked, else folds it into the exhaustion
+    // fallback (best_effort/best_effort_score) and returns std::nullopt.
+    auto const try_point = [&](double x_mm, double y_mm) -> std::optional<SpawnPoint> {
+        if (!legal(x_mm, y_mm)) return std::nullopt;
+        if (!reservationBlocks(team_id, x_mm, y_mm, reservations, min_separation_mm)) {
+            return SpawnPoint{x_mm, y_mm};
+        }
+        double const score = nearestReservationDistanceSq(team_id, reservations, x_mm, y_mm);
+        if (score > best_effort_score) {
+            best_effort_score = score;
+            best_effort = SpawnPoint{x_mm, y_mm};
+        }
+        return std::nullopt;
+    };
+
+    if (clamp_plane.has_value()) {
+        Vec3d const direction = normalized(clamp_plane->direction);
+        for (int ring = 1; ring <= k_max_search_rings; ++ring) {
+            for (int sign : {-1, 1}) {
+                double const offset_mm =
+                    static_cast<double>(sign * ring) * k_reservation_search_step_mm;
+                if (std::optional<SpawnPoint> const found =
+                        try_point(candidate.x_mm + direction.x * offset_mm,
+                                 candidate.y_mm + direction.y * offset_mm)) {
+                    return *found;
+                }
+            }
+        }
+        return best_effort;
+    }
+
     for (int ring = 1; ring <= k_max_search_rings; ++ring) {
         for (int dy = -ring; dy <= ring; ++dy) {
             for (int dx = -ring; dx <= ring; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dy)) != ring) continue;
                 double const x_mm = candidate.x_mm + dx * k_reservation_search_step_mm;
                 double const y_mm = candidate.y_mm + dy * k_reservation_search_step_mm;
-                if (!legal(x_mm, y_mm)) continue;
-                if (!reservationBlocks(team_id, x_mm, y_mm, reservations, min_separation_mm)) {
-                    return SpawnPoint{x_mm, y_mm};
-                }
-                double const score =
-                    nearestReservationDistanceSq(team_id, reservations, x_mm, y_mm);
-                if (score > best_effort_score) {
-                    best_effort_score = score;
-                    best_effort = SpawnPoint{x_mm, y_mm};
-                }
+                if (std::optional<SpawnPoint> const found = try_point(x_mm, y_mm)) return *found;
             }
         }
     }
@@ -126,7 +156,7 @@ ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id, double clamp
 
 SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requested_x_mm,
                        double requested_y_mm, std::span<SpawnPoint const> reservations,
-                       double min_separation_mm) {
+                       double min_separation_mm, std::optional<Slice> const& clamp_plane) {
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
     double const clamped_x_mm = std::clamp(requested_x_mm, -half_width_mm, half_width_mm);
@@ -141,12 +171,13 @@ SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requeste
     }
 
     if (placement.zone != nullptr) {
-        return searchOutward(
-            team_id, candidate, reservations, min_separation_mm, [&](double x_mm, double y_mm) {
-                return pointInPlanShape(map, placement.zone->footprint, x_mm, y_mm);
-            });
+        return searchOutward(team_id, candidate, reservations, min_separation_mm, clamp_plane,
+                             [&](double x_mm, double y_mm) {
+                                 return pointInPlanShape(map, placement.zone->footprint, x_mm,
+                                                         y_mm);
+                             });
     }
-    return searchOutward(team_id, candidate, reservations, min_separation_mm,
+    return searchOutward(team_id, candidate, reservations, min_separation_mm, clamp_plane,
                          [&](double x_mm, double y_mm) {
                              return x_mm >= -half_width_mm && x_mm <= half_width_mm &&
                                     y_mm >= -half_depth_mm && y_mm <= half_depth_mm;
