@@ -384,8 +384,8 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   tutorial director, whose sections sometimes sit under a roof `spawnSurfaceHeight` would
 ///   otherwise resolve to) pass it directly instead.
 /// \pre `spawn_hold >= 0 ns` (assert).
-PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
-                                    Loadout const& loadout, NanosecondI64 spawn_hold);
+[[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
+                                                  Loadout const& loadout, NanosecondI64 spawn_hold);
 
 /// \brief GameConfig::respawn_delay_s as the hold every spawn factory stamps: llround(s * 1e9)
 ///   ns, 0 for a non-positive delay.

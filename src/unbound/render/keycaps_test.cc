@@ -45,6 +45,9 @@ TEST(KeymapCapsTest, FreeSetHasEightCapsAtTheDocumentedGridCells) {
     }
 }
 
+// k_free's `label` is the ACTUALLY BOUND key (so a rebound action never shows a lying WASD-shaped
+// glyph) and `key_name` is a short, static action tag -- the reverse of k_slice's own convention
+// (see keymapCaps' own doc).
 TEST(KeymapCapsTest, FreeSetLabelsAndKeyNamesMatchTheDocumentedRows) {
     HudKeyLabels const labels = sampleLabels();
     HudKeyLevels levels;
@@ -52,20 +55,20 @@ TEST(KeymapCapsTest, FreeSetLabelsAndKeyNamesMatchTheDocumentedRows) {
 
     struct Cell {
         int col, row;
-        char const* label;
-        std::string_view key_name;
+        std::string_view label;
+        char const* key_name;
     };
     std::vector<Cell> const cells = {
-        {0, 0, "W", labels.move_forward}, {1, 0, "A", labels.move_left},
-        {2, 0, "S", labels.move_back},    {3, 0, "D", labels.move_right},
-        {0, 1, "JUMP", labels.jump},      {1, 1, "SKI", labels.ski},
-        {2, 1, "JET", labels.jet},        {3, 1, "ATT", labels.attach},
+        {0, 0, labels.move_forward, "FWD"}, {1, 0, labels.move_left, "LEFT"},
+        {2, 0, labels.move_back, "BACK"},   {3, 0, labels.move_right, "RIGHT"},
+        {0, 1, labels.jump, "JUMP"},        {1, 1, labels.ski, "SKI"},
+        {2, 1, labels.jet, "JET"},          {3, 1, labels.attach, "ATT"},
     };
     for (Cell const& cell : cells) {
         Keycap const* c = findAt(caps, cell.col, cell.row);
-        ASSERT_NE(c, nullptr) << cell.label;
-        EXPECT_EQ(c->label, cell.label);
-        EXPECT_EQ(c->key_name, cell.key_name) << cell.label;
+        ASSERT_NE(c, nullptr) << cell.key_name;
+        EXPECT_EQ(c->label, cell.label) << cell.key_name;
+        EXPECT_EQ(c->key_name, cell.key_name);
     }
 }
 
@@ -174,10 +177,10 @@ TEST(KeymapCapsTest, AutoSetBehavesAsTheFreeSet) {
     EXPECT_EQ(auto_caps.size(), 8u);
     Keycap const* w = findAt(auto_caps, 0, 0);
     ASSERT_NE(w, nullptr);
-    EXPECT_EQ(w->label, "W");
-    EXPECT_EQ(w->key_name, labels.move_forward);
+    EXPECT_EQ(w->label, labels.move_forward);
+    EXPECT_EQ(w->key_name, "FWD");
     EXPECT_TRUE(w->lit);
-    EXPECT_EQ(findAt(auto_caps, 1, 1)->label, "SKI");  // present only in the free layout
+    EXPECT_EQ(findAt(auto_caps, 1, 1)->key_name, "SKI");  // present only in the free layout
 }
 
 }  // namespace
