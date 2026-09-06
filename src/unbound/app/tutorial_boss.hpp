@@ -112,8 +112,6 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         script->wait_ticks = k_boss_settle_ticks;
     }
 
-    // Re-read every tick (not latched for the whole volley), so a target that walks around the
-    // boss mid-volley is followed on its very next shot -- see this function's own \detail.
     bool const target_behind = dx > 0.0;
     input.desired_slot = target_behind ? k_boss_sidearm_slot : k_boss_volley_slots[script->shot];
     if (script->wait_ticks > 0) {

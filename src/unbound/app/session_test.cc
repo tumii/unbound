@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <exception>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -17,6 +19,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -1035,6 +1038,87 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     EXPECT_EQ(second.state.current_slot, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot on the host's own "
            "ego, not the first spawn's slot nor melee";
+}
+
+// Same root cause, on a REMOTE joiner's own predicted ego: runClientThread's client->predict
+// path (app/session.cpp, ~line 2135) had no ego_slot_override guard at all, so a --connect
+// client's very first stamped input after its spawning Welcome still mirrored input_buffer's
+// untouched (never-published-to) default, desired_slot 0 -- exactly the "always melee" bug, this
+// time over a real UDP socket. Drives the REAL runClientThread against a REAL GameHost (over
+// loopback UDP, like net/udp_session_test.cc), with input_buffer never touched.
+TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotNotMelee) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(SuitType::k_medium);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    WorldState const initial_world;  // no host ego needed for this test
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<LocalPlayerView> state_buffer;
+    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
+    SnapshotBuffer<MatchViewState> match_buffer;
+    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
+    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
+    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
+    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
+    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
+    SnapshotBuffer<std::uint8_t> team_count_buffer;
+    SnapshotBuffer<NetworkPing> ping_buffer;
+    SnapshotBuffer<HitConfirmation> hit_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    // Published before the client thread's own loop ever reads it (SnapshotBuffer is latest-wins,
+    // not a queue) -- picked up as soon as the handshake's pre-loop Welcome hands it a body to
+    // spawn into. input_buffer is never touched, matching the local/host regressions above.
+    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
+                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    {
+        std::jthread client(
+            runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &chat_lines_buffer,
+            &match_buffer, &projectile_buffer, &explosion_buffer, &deployable_buffer,
+            &roster_buffer, &stats_buffer, &spawn_markers_buffer, &session_info_buffer,
+            &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity);
+
+        // Pumps the host (nothing else drives it) while the client thread handshakes and spawns.
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (state_buffer.read().has_body) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+    }  // jthread's destructor requests stop and joins
+
+    LocalPlayerView const view = state_buffer.read();
+    ASSERT_TRUE(view.has_body) << "the joiner never spawned";
+    EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
+        << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
 }
 
 // Drives one client's Hello -> Welcome -> SpawnRequest -> spawned Welcome and
