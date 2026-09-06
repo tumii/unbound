@@ -619,32 +619,36 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
     EXPECT_EQ(center_lines, 4);
 }
 
-TEST(DefaultHudLinesTest, ExactlySixteenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 16; ++i) {
+    for (std::size_t i = 0; i < 17; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 16; i < 64; ++i) {
+    for (std::size_t i = 17; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
 
-// Element 16 (index 15) is the minimap, now top-left; element 15 (index 14) is debug_vectors,
-// below the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief) -- PLAN-hud-polish's corner re-lay.
+// Element 16 (index 15) is the minimap, top-left; element 15 (index 14) is debug_vectors, below
+// the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
+// \brief) -- PLAN-hud-polish's corner re-lay. Element 17 (index 16) is the new `keys` keymap
+// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`.
 TEST(DefaultHudLinesTest, Element16IsMinimapTopLeftAndElement15IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 16u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     EXPECT_EQ(layout.elements[15].type, HudElementType::k_minimap);
     EXPECT_EQ(layout.elements[15].anchor, HudAnchor::k_top_left);
     EXPECT_EQ(layout.elements[14].type, HudElementType::k_debug_vectors);
     EXPECT_FLOAT_EQ(layout.elements[14].offset_y, 60.0f);
     EXPECT_FALSE(layout.elements[14].enabled);
+    EXPECT_EQ(layout.elements[16].type, HudElementType::k_keymap);
+    EXPECT_EQ(layout.elements[16].name, "keys");
+    EXPECT_EQ(layout.elements[16].keyset, HudKeySet::k_auto);
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 16u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }
