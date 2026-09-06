@@ -79,6 +79,11 @@ constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
 constexpr double k_thruster_backfire_min_radius_mm = 50.0;
 constexpr float k_thruster_backfire_alpha = 0.18f;
 
+// Throwing arm (physics/arm_pose.hpp's armPose, PLAN-visual-fidelity-weapons-arm): the two
+// segments and elbow/root spheres darken the body colour by this scale (thruster bodies use 0.7;
+// the arm sits between body and thruster).
+constexpr double k_arm_darken_scale = 0.8;
+
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
 // blade slabs behind the swing (the melee wedge's fan-of-spheres this replaced is gone). Segment
 // count and thickness are seeds; the window (400ms) is deliberately > the swing (250ms) so the

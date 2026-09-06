@@ -57,6 +57,9 @@ render:backend_2d -> core
 render:backend_2d -> overview
 render:backend_2d -> physics
 render:backend_2d -> render:api
+# PLAN-visual-fidelity-weapons-arm: the 2D arm reuses the 3D addArm's own darken constant
+# (k_arm_darken_scale) instead of duplicating the literal.
+render:backend_2d -> render:entity_visual_tuning
 render:backend_2d -> render:hud
 render:backend_2d -> render:hud_common
 render:backend_2d -> render:melee_trail

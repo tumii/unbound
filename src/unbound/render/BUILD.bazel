@@ -623,6 +623,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":entity_visual_tuning",
         ":hud",
         ":hud_common",
         ":melee_trail",

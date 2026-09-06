@@ -11,10 +11,13 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/shield_regen.hpp"
@@ -66,6 +69,14 @@ SDL_FPoint worldToScreen(Camera const& camera, double world_x, double world_z) {
     p.x = static_cast<float>(camera.origin_screen_x + world_x * camera.pixels_per_mm);
     p.y = static_cast<float>(camera.origin_screen_y - world_z * camera.pixels_per_mm);
     return p;
+}
+
+// `color`'s rgb scaled by `scale` (alpha untouched) -- the 2D counterpart of
+// entity_effects.cpp's own scaledRgb, used by drawArm to darken the body colour the same way the
+// 3D addArm does (render::k_arm_darken_scale).
+SDL_FColor scaledColor(SDL_FColor color, double scale) {
+    return {static_cast<float>(color.r * scale), static_cast<float>(color.g * scale),
+            static_cast<float>(color.b * scale), color.a};
 }
 
 // Appends a filled circular-arc fan (center + arc points) to vertices/indices.
@@ -309,6 +320,36 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
     // to the direction of travel.
     double const perp_s = -std::sin(theta) * radius;
     double const perp_z = std::cos(theta) * radius;
+    SDL_FPoint const body[4] = {
+        worldToScreen(camera, from_s + perp_s, from_z + perp_z),
+        worldToScreen(camera, to_s + perp_s, to_z + perp_z),
+        worldToScreen(camera, to_s - perp_s, to_z - perp_z),
+        worldToScreen(camera, from_s - perp_s, from_z - perp_z),
+    };
+    SDL_Vertex const body_vertices[4] = {
+        {body[0], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[1], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[2], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[3], color, SDL_FPoint{0.0f, 0.0f}},
+    };
+    int const body_indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
+}
+
+// A plain rectangle (no rounded caps, unlike drawSweptCapsule) of half width `half_width`
+// connecting two points in the slice+z render plane -- the arm's own segment shape (drawArm), so
+// two segments meeting at a joint don't double up a rounded cap where the root/elbow sphere
+// already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
+void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s, double from_z,
+                     double to_s, double to_z, double half_width, SDL_FColor const& color) {
+    double const ds = to_s - from_s;
+    double const dz = to_z - from_z;
+    double const length = std::sqrt(ds * ds + dz * dz);
+    if (length < 1e-6) return;
+
+    double const theta = std::atan2(dz, ds);
+    double const perp_s = -std::sin(theta) * half_width;
+    double const perp_z = std::cos(theta) * half_width;
     SDL_FPoint const body[4] = {
         worldToScreen(camera, from_s + perp_s, from_z + perp_z),
         worldToScreen(camera, to_s + perp_s, to_z + perp_z),
@@ -834,6 +875,43 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     }
 }
 
+// The throwing arm (2D): physics/arm_pose.hpp's armPose(state, aim_dir) projected the same way
+// the melee trail and weapon boxes are -- the two segments as slice-projected rects of half width
+// segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale,
+// colours as the 3D addArm (body_color darkened by render::k_arm_darken_scale, the hand in
+// effect_color). From state alone, so a joined client draws a remote throw identically.
+void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
+             SDL_FColor const& effect_color) {
+    ArmPose const pose = armPose(state, aim_dir);
+    double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
+    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
+    SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
+
+    auto const slice_coord = [&](Vec3<Length> const& p) {
+        return sliceCoordinate(slice, p.x.numerical_value_in(mm), p.y.numerical_value_in(mm));
+    };
+    double const root_s = slice_coord(pose.root);
+    double const root_z = pose.root.z.numerical_value_in(mm);
+    double const elbow_s = slice_coord(pose.elbow);
+    double const elbow_z = pose.elbow.z.numerical_value_in(mm);
+    double const hand_s = slice_coord(pose.hand);
+    double const hand_z = pose.hand.z.numerical_value_in(mm);
+
+    drawSegmentRect(renderer, camera, root_s, root_z, elbow_s, elbow_z, segment_radius_mm,
+                    darkened);
+    drawSegmentRect(renderer, camera, elbow_s, elbow_z, hand_s, hand_z, segment_radius_mm,
+                    darkened);
+
+    std::vector<SDL_Vertex> hand_vertices;
+    std::vector<int> hand_indices;
+    appendArcFan(&hand_vertices, &hand_indices, camera, hand_s, hand_z, hand_radius_mm, 0.0,
+                 2.0 * k_pi, effect_color);
+    SDL_RenderGeometry(renderer, nullptr, hand_vertices.data(),
+                       static_cast<int>(hand_vertices.size()), hand_indices.data(),
+                       static_cast<int>(hand_indices.size()));
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
                 char const* name, SDL_FColor const& effect_color) {
@@ -882,6 +960,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
+    drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 

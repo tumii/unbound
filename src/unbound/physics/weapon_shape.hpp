@@ -330,4 +330,31 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
+/// \brief Arm segment length / radius for a Light; multiplied by `suitOffsetScale(suit)`. `2L`
+///   exceeds the root-to-`throwOrigin` distance for every suit (CSV "approximately the same size
+///   as a normal arm" sets the radius).
+inline constexpr MilliMeterF64 k_arm_segment_length_mm = 600.0 * mm;
+inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
+
+/// \brief Hand sphere radius as a multiple of the segment radius.
+inline constexpr double k_arm_hand_radius_scale = 1.4;
+
+/// \brief Hand keyframes in the arm's body frame (right, forward, up), in units of the segment
+///   length, relative to the root: folded idle (draft: "folded idle position", tucked down along
+///   the pack).
+inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.25, -0.35, -0.60};
+/// \brief Hand keyframe fully wound up (draft: "snake back" -- behind and above the right
+///   shoulder).
+inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.70, -0.90, 0.90};
+
+/// \brief Elbow bend direction hint in the body frame (normalised by `armPose`): bends out-right
+///   and up, over the shoulder.
+inline constexpr Vec3<double> k_arm_elbow_hint{0.6, -0.2, 0.8};
+
+/// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
+///   launch; their sum is below the arm's reload so the arm is idle before the next commit can
+///   start.
+inline constexpr NanosecondI64 k_arm_throw_swing_ns = 120'000'000 * ns;
+inline constexpr NanosecondI64 k_arm_throw_return_ns = 300'000'000 * ns;
+
 }  // namespace unbound
