@@ -11,6 +11,7 @@ cc_library(
     name = "types",
     hdrs = [
         "arm_item.hpp",
+        "arm_pose.hpp",
         "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
@@ -34,6 +35,7 @@ cc_library(
         "state.hpp",
         "suit.hpp",
         "surface_contact.hpp",
+        "thruster_layout.hpp",
         "volume.hpp",
         "volume_contact.hpp",
         "weapon.hpp",
@@ -220,10 +222,35 @@ cc_test(
 )
 
 cc_test(
+    name = "arm_pose_test",
+    srcs = ["arm_pose_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_shape_test",
     srcs = ["weapon_shape_test.cc"],
     deps = [
         ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase B, moved
+# from render/ by PLAN-visual-fidelity-weapons-arm): pure data plus thrusterFires.
+# Standard-library only -- no SDL, no GPU -- exercised entirely by gtest.
+cc_test(
+    name = "thruster_layout_test",
+    srcs = ["thruster_layout_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/core",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

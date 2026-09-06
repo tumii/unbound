@@ -1,4 +1,4 @@
-#include "src/unbound/render/thruster_layout.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 
 #include <gtest/gtest.h>
 
@@ -8,7 +8,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/suit.hpp"
 
-namespace unbound::render {
+namespace unbound {
 namespace {
 
 int sumFlames(std::span<ThrusterSpec const> layout) {
@@ -24,6 +24,11 @@ TEST(ThrusterLayoutTest, CountsMatchTheDocumentedTable) {
     EXPECT_EQ(thrusterLayout(SuitType::k_medium).size(), 5u);
     EXPECT_EQ(thrusterLayout(SuitType::k_heavy).size(), 5u);
 }
+
+// thrusterLayout's tables are constexpr over inline constexpr std::array data -- a compile-time
+// check that the move to physics/ (header-only, PLAN-visual-fidelity-weapons-arm) kept the table
+// usable in a constant expression, not just at runtime.
+static_assert(thrusterLayout(SuitType::k_heavy).size() == 5, "TablesAreConstexpr");
 
 // "The sum of flames over the returned span is 2 * thrusterCount() of that
 // suit's own CSV thruster count."
@@ -79,4 +84,4 @@ TEST(ThrusterFiresTest, DownIsOffOnlyWhenThrustingStrictlyDownward) {
 }
 
 }  // namespace
-}  // namespace unbound::render
+}  // namespace unbound

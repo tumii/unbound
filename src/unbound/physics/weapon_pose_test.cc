@@ -2,14 +2,21 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
+#include <span>
+#include <utility>
+#include <vector>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
@@ -28,6 +35,53 @@ PlayerState makeState(SuitType suit) {
     Loadout const loadout = defaultLoadout(suit);
     state.weapons = loadout.weapons;
     return state;
+}
+
+// --- aimDirFromYawPitch / aimDirFromViewAngles ---
+
+TEST(AimDirFromYawPitchTest, ZeroYawZeroPitchIsWorldPlusX) {
+    Vec3<double> const aim = aimDirFromYawPitch(0.0, 0.0);
+    EXPECT_NEAR(aim.x, 1.0, 1e-9);
+    EXPECT_NEAR(aim.y, 0.0, 1e-9);
+    EXPECT_NEAR(aim.z, 0.0, 1e-9);
+}
+
+TEST(AimDirFromYawPitchTest, QuarterTurnYawIsWorldPlusY) {
+    Vec3<double> const aim = aimDirFromYawPitch(std::numbers::pi_v<double> / 2.0, 0.0);
+    EXPECT_NEAR(aim.x, 0.0, 1e-9);
+    EXPECT_NEAR(aim.y, 1.0, 1e-9);
+    EXPECT_NEAR(aim.z, 0.0, 1e-9);
+}
+
+TEST(AimDirFromYawPitchTest, QuarterTurnPitchIsWorldPlusZ) {
+    Vec3<double> const aim = aimDirFromYawPitch(0.0, std::numbers::pi_v<double> / 2.0);
+    EXPECT_NEAR(aim.x, 0.0, 1e-9);
+    EXPECT_NEAR(aim.y, 0.0, 1e-9);
+    EXPECT_NEAR(aim.z, 1.0, 1e-9);
+}
+
+TEST(AimDirFromYawPitchTest, IsUnitLengthOverAGridOfAngles) {
+    for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+        for (int pitch_step = -2; pitch_step <= 2; ++pitch_step) {
+            double const yaw = yaw_step * std::numbers::pi_v<double> / 4.0;
+            double const pitch = pitch_step * std::numbers::pi_v<double> / 4.0;
+            Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch);
+            EXPECT_NEAR(magnitude(aim), 1.0, 1e-9) << "yaw=" << yaw << " pitch=" << pitch;
+        }
+    }
+}
+
+TEST(AimDirFromViewAnglesTest, MatchesYawPitchOfTheStatesOwnQuantizedFields) {
+    PlayerState state;
+    state.view_yaw = yawToQuantum(1.234);
+    state.view_pitch = pitchToQuantum(-0.4);
+
+    Vec3<double> const actual = aimDirFromViewAngles(state);
+    Vec3<double> const expected =
+        aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch));
+    EXPECT_NEAR(actual.x, expected.x, 1e-12);
+    EXPECT_NEAR(actual.y, expected.y, 1e-12);
+    EXPECT_NEAR(actual.z, expected.z, 1e-12);
 }
 
 // --- heldWeaponPose / muzzlePoint ---
@@ -215,7 +269,9 @@ TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
     EXPECT_QUANTITY_NEAR(expected_sidearm_distance, sidearm_lateral, k_tol);
 }
 
-TEST(WeaponPoseTest, BackMountsAreThreeSlotsWithTheMediumOnTheSpine) {
+// Replaces the pre-plan BackMountsAreThreeSlotsWithTheMediumOnTheSpine: lateral placement and the
+// spine distance are unchanged by the thruster-clearance raise (PLAN-visual-fidelity-weapons-arm).
+TEST(WeaponPoseTest, BackMountLateralOffsetsAndSpineDistanceAreUnchanged) {
     PlayerState state = makeState(SuitType::k_heavy);
     Vec3<double> const heading = normalized(Vec3<double>{1.0, 0.5, 0.2});
     Vec3<double> const horizontal = normalized(Vec3<double>{heading.x, heading.y, 0.0});
@@ -223,6 +279,7 @@ TEST(WeaponPoseTest, BackMountsAreThreeSlotsWithTheMediumOnTheSpine) {
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(SuitType::k_heavy) * 0.5};
+    Length const radius = suitRadiusMm(SuitType::k_heavy);
 
     WeaponBoxPose const small =
         weaponPose(state, heading, InventorySlot::k_small, WeaponMount::k_back);
@@ -231,19 +288,69 @@ TEST(WeaponPoseTest, BackMountsAreThreeSlotsWithTheMediumOnTheSpine) {
     WeaponBoxPose const large =
         weaponPose(state, heading, InventorySlot::k_large, WeaponMount::k_back);
 
+    Length const expected_spine_distance = radius + k_back_mount_offset_extra_mm;
     for (WeaponBoxPose const* pose : {&small, &medium, &large}) {
         Length const along_heading = dot(pose->center - capsule_center, horizontal);
-        EXPECT_LT(along_heading, 0.0 * mm);
+        EXPECT_QUANTITY_NEAR(-expected_spine_distance, along_heading, k_tol);
     }
 
-    Length const medium_lateral = dot(medium.center - capsule_center, medium.right);
-    EXPECT_NEAR(medium_lateral.numerical_value_in(mm), 0.0, 1e-6);
-
     Length const small_lateral = dot(small.center - capsule_center, small.right);
+    Length const medium_lateral = dot(medium.center - capsule_center, medium.right);
     Length const large_lateral = dot(large.center - capsule_center, large.right);
-    EXPECT_LT(small_lateral, 0.0 * mm);
-    EXPECT_GT(large_lateral, 0.0 * mm);
-    EXPECT_NEAR(small_lateral.numerical_value_in(mm), -large_lateral.numerical_value_in(mm), 1e-6);
+    EXPECT_QUANTITY_NEAR(-k_back_mount_spacing_mm, small_lateral, k_tol);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, medium_lateral, k_tol);
+    EXPECT_QUANTITY_NEAR(k_back_mount_spacing_mm, large_lateral, k_tol);
+}
+
+// The back stack stands above the back thruster sphere plus a gap, for every suit and every
+// weapon that suit can actually carry there, and never pokes out above the capsule's own top
+// (PLAN-visual-fidelity-weapons-arm, draft: "weapons stored on the back sometimes clip with the
+// main booster jet"). The heavy carries every slot category, so it also stands in for "every
+// WeaponType the catalogue has" (excluding the two never-mounted sentinels).
+TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEverySuitAndWeapon) {
+    auto const check_fits = [](SuitType suit, InventorySlot slot, WeaponType weapon) {
+        PlayerState state;
+        state.suit_type = suit;
+        state.weapons[static_cast<std::size_t>(slot)] = weapon;
+        Vec3<double> const heading = normalized(Vec3<double>{1.0, 0.5, 0.2});
+
+        WeaponBoxPose const pose = weaponPose(state, heading, slot, WeaponMount::k_back);
+
+        Length const radius = suitRadiusMm(suit);
+        Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
+        Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
+        Vec3<Length> const capsule_center =
+            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+        ThrusterSpec const& back = thrusterLayout(suit)[0];
+        Length const thruster_top = capsule_center.z + back.offset_fraction.z * half_segment +
+                                    back.radius_fraction * radius;
+
+        Length const bottom = pose.center.z - pose.half_extents.z;
+        Length const top = pose.center.z + pose.half_extents.z;
+        EXPECT_GE(bottom, thruster_top + k_back_mount_thruster_gap_mm)
+            << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(weapon);
+        EXPECT_LE(top, feet.z + suitHeightMm(suit))
+            << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(weapon);
+    };
+
+    std::array<SuitType, 3> const suits = {SuitType::k_light, SuitType::k_medium,
+                                           SuitType::k_heavy};
+    std::array<InventorySlot, 3> const back_slots = {
+        InventorySlot::k_small, InventorySlot::k_medium, InventorySlot::k_large};
+    for (SuitType suit : suits) {
+        Loadout const loadout = defaultLoadout(suit);
+        for (InventorySlot slot : back_slots) {
+            WeaponType const w = loadout.weapons[static_cast<std::size_t>(slot)];
+            if (w == WeaponType::k_none) continue;
+            check_fits(suit, slot, w);
+        }
+    }
+
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        if (w == WeaponType::k_arm_throw || w == WeaponType::k_none) continue;
+        check_fits(SuitType::k_heavy, InventorySlot::k_large, w);
+    }
 }
 
 // --- throwOrigin ---
@@ -519,6 +626,231 @@ TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     EXPECT_QUANTITY_NEAR(expected.center.x, actual.center.x, k_tol);
     EXPECT_QUANTITY_NEAR(expected.center.y, actual.center.y, k_tol);
     EXPECT_QUANTITY_NEAR(expected.center.z, actual.center.z, k_tol);
+}
+
+// --- weaponPartPoses ---
+
+// An envelope whose right/up/forward are exactly the world axes, at the origin -- so a part's
+// `offset` maps directly onto world (x, y, z), the simplest frame to check placement against.
+WeaponBoxPose identityEnvelope(WeaponType type) {
+    return WeaponBoxPose{Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
+                         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+                         weaponBoxHalfExtents(type)};
+}
+
+std::vector<Vec3<Length>> barrelCenters(WeaponBoxPose const& envelope, WeaponType type,
+                                        double spin_rad) {
+    WeaponPartPoses const poses = weaponPartPoses(envelope, type, spin_rad);
+    std::span<WeaponPart const> const parts = weaponParts(type);
+    std::vector<Vec3<Length>> centers;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        if (parts[i].spins) centers.push_back(poses.parts[i].pose.center);
+    }
+    return centers;
+}
+
+// Order-independent comparison: every centre in `a` has a match in `b` within `tol`, and vice
+// versa (equal sizes, so one direction plus a size check is enough).
+bool centersMatchAsSet(std::vector<Vec3<Length>> const& a, std::vector<Vec3<Length>> const& b,
+                       Length tol) {
+    if (a.size() != b.size()) return false;
+    std::vector<bool> used(b.size(), false);
+    for (Vec3<Length> const& pa : a) {
+        bool found = false;
+        for (std::size_t j = 0; j < b.size(); ++j) {
+            if (used[j]) continue;
+            if (magnitude(pa - b[j]) <= tol) {
+                used[j] = true;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+TEST(WeaponPartPosesTest, SingleBoxWeaponReturnsExactlyOneBoxEqualToTheEnvelope) {
+    WeaponBoxPose const envelope = makeAxisAlignedPose(
+        Vec3<Length>{100.0 * mm, -50.0 * mm, 20.0 * mm}, Vec3<double>{0.0, 0.0, 1.0},
+        Vec3<double>{1.0, 0.0, 0.0}, weaponBoxHalfExtents(WeaponType::k_pistol));
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, WeaponType::k_pistol, 0.0);
+
+    ASSERT_EQ(result.count, 1u);
+    EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
+    EXPECT_QUANTITY_EQ(envelope.center.x, result.parts[0].pose.center.x);
+    EXPECT_QUANTITY_EQ(envelope.center.y, result.parts[0].pose.center.y);
+    EXPECT_QUANTITY_EQ(envelope.center.z, result.parts[0].pose.center.z);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.x, result.parts[0].pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.y, result.parts[0].pose.half_extents.y);
+    EXPECT_QUANTITY_EQ(envelope.half_extents.z, result.parts[0].pose.half_extents.z);
+}
+
+// A stretched melee blade pose's half extents (range_mm/2 in z) differ from the melee slot's own
+// idle-mount box -- weaponPartPoses must echo the GIVEN envelope's half extents, not the
+// catalogue's, for a weapon with no parts table.
+TEST(WeaponPartPosesTest, AStretchedMeleeBladePoseKeepsItsOwnHalfExtents) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    WeaponBoxPose const blade = meleeBladePose(state, 0.5);
+
+    WeaponPartPoses const result = weaponPartPoses(blade, WeaponType::k_melee, 0.0);
+
+    ASSERT_EQ(result.count, 1u);
+    EXPECT_EQ(result.parts[0].shape, WeaponPartShape::k_box);
+    EXPECT_QUANTITY_EQ(blade.half_extents.z, result.parts[0].pose.half_extents.z);
+    EXPECT_NE(blade.half_extents.z.numerical_value_in(mm),
+              weaponBoxHalfExtents(WeaponType::k_melee).z.numerical_value_in(mm));
+}
+
+TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlusMinus32mm) {
+    WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_shotgun);
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0);
+
+    ASSERT_EQ(result.count, 2u);
+    std::array<double, 2> xs = {result.parts[0].pose.center.x.numerical_value_in(mm),
+                                result.parts[1].pose.center.x.numerical_value_in(mm)};
+    std::sort(xs.begin(), xs.end());
+    EXPECT_NEAR(xs[0], -32.0, 1e-6);
+    EXPECT_NEAR(xs[1], 32.0, 1e-6);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        EXPECT_EQ(result.parts[i].shape, WeaponPartShape::k_box);
+        EXPECT_NEAR(result.parts[i].pose.center.y.numerical_value_in(mm), 0.0, 1e-9);
+        EXPECT_NEAR(result.parts[i].pose.center.z.numerical_value_in(mm), 0.0, 1e-9);
+    }
+}
+
+TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreAtUp30Forward80) {
+    WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_chaingun_s);
+
+    std::vector<Vec3<Length>> const centers =
+        barrelCenters(envelope, WeaponType::k_chaingun_s, 0.0);
+
+    bool found = false;
+    for (Vec3<Length> const& c : centers) {
+        if (std::abs(c.x.numerical_value_in(mm)) < 1e-6 &&
+            std::abs(c.y.numerical_value_in(mm) - 30.0) < 1e-6 &&
+            std::abs(c.z.numerical_value_in(mm) - 80.0) < 1e-6) {
+            found = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(WeaponPartPosesTest, ChaingunSBarrelsMapOntoTheSameSetAtAThirdTurn) {
+    WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_chaingun_s);
+    std::vector<Vec3<Length>> const at_zero =
+        barrelCenters(envelope, WeaponType::k_chaingun_s, 0.0);
+    std::vector<Vec3<Length>> const at_third =
+        barrelCenters(envelope, WeaponType::k_chaingun_s, 2.0 * std::numbers::pi_v<double> / 3.0);
+    EXPECT_TRUE(centersMatchAsSet(at_zero, at_third, 1e-3 * mm));
+}
+
+TEST(WeaponPartPosesTest, ChaingunLBarrelsMapOntoTheSameSetAtAQuarterTurnAndTheBlockStaysPut) {
+    WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_chaingun_l);
+    std::vector<Vec3<Length>> const at_zero =
+        barrelCenters(envelope, WeaponType::k_chaingun_l, 0.0);
+    std::vector<Vec3<Length>> const at_quarter =
+        barrelCenters(envelope, WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0);
+    EXPECT_TRUE(centersMatchAsSet(at_zero, at_quarter, 1e-3 * mm));
+
+    WeaponPartPoses const zero_poses = weaponPartPoses(envelope, WeaponType::k_chaingun_l, 0.0);
+    WeaponPartPoses const quarter_poses =
+        weaponPartPoses(envelope, WeaponType::k_chaingun_l, std::numbers::pi_v<double> / 2.0);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.x, quarter_poses.parts[0].pose.center.x,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.y, quarter_poses.parts[0].pose.center.y,
+                         k_tol);
+    EXPECT_QUANTITY_NEAR(zero_poses.parts[0].pose.center.z, quarter_poses.parts[0].pose.center.z,
+                         k_tol);
+}
+
+TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
+    // forward = +y instead of +z; weaponPartPoses is a pure linear placement, so any orthonormal
+    // basis (either handedness) works.
+    WeaponBoxPose const envelope{Vec3<Length>{500.0 * mm, 0.0 * mm, 0.0 * mm},
+                                 Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{1.0, 0.0, 0.0},
+                                 Vec3<double>{0.0, 0.0, -1.0},
+                                 weaponBoxHalfExtents(WeaponType::k_shotgun)};
+
+    WeaponPartPoses const result = weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0);
+
+    ASSERT_EQ(result.count, 2u);
+    for (std::size_t i = 0; i < result.count; ++i) {
+        Length const along_right =
+            dot(result.parts[i].pose.center - envelope.center, envelope.right);
+        Length const along_forward =
+            dot(result.parts[i].pose.center - envelope.center, envelope.forward);
+        Length const along_up = dot(result.parts[i].pose.center - envelope.center, envelope.up);
+        EXPECT_NEAR(std::abs(along_right.numerical_value_in(mm)), 32.0, 1e-6);
+        EXPECT_NEAR(along_forward.numerical_value_in(mm), 0.0, 1e-6);
+        EXPECT_NEAR(along_up.numerical_value_in(mm), 0.0, 1e-6);
+    }
+}
+
+// --- chaingunSpinAngle ---
+
+TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)] =
+        10'000'000 * ns;
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_sidearm), 0.0);
+}
+
+TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] = 0 * ns;
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_small), 0.0);
+}
+
+TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+        10'000'000 * ns;
+    state.timestamp = tickFromNanos(37'000'000);
+    double const angle = chaingunSpinAngle(state, InventorySlot::k_small);
+    EXPECT_GE(angle, 0.0);
+    EXPECT_LT(angle, 2.0 * std::numbers::pi_v<double>);
+}
+
+TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrelsForEverySize) {
+    std::array<std::pair<WeaponType, InventorySlot>, 3> const cases = {{
+        {WeaponType::k_chaingun_s, InventorySlot::k_small},
+        {WeaponType::k_chaingun_m, InventorySlot::k_medium},
+        {WeaponType::k_chaingun_l, InventorySlot::k_large},
+    }};
+    for (auto const& [type, slot] : cases) {
+        PlayerState state;
+        state.weapons[static_cast<std::size_t>(slot)] = type;
+        state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] = 10'000'000 * ns;
+        state.timestamp = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
+
+        double const angle_before = chaingunSpinAngle(state, slot);
+        state.timestamp = state.timestamp + weaponSpec(type).fire_cooldown;
+        double const angle_after = chaingunSpinAngle(state, slot);
+
+        double const two_pi = 2.0 * std::numbers::pi_v<double>;
+        double const step = two_pi / chaingunBarrelCount(type);
+        double const diff = std::fmod(angle_after - angle_before + two_pi, two_pi);
+        EXPECT_NEAR(diff, step, 1e-6) << static_cast<int>(type);
+    }
+}
+
+TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_chaingun_m;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        5'000'000 * ns;
+    std::int64_t const period_ns = chaingunBarrelCount(WeaponType::k_chaingun_m) *
+                                   toNanos(weaponSpec(WeaponType::k_chaingun_m).fire_cooldown);
+    state.timestamp = tickFromNanos(period_ns * 3);
+    EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_medium), 0.0, 1e-9);
 }
 
 }  // namespace

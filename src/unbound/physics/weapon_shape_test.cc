@@ -3,6 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
+#include <span>
+
+#include "src/unbound/physics/projectile_properties.hpp"
 
 namespace unbound {
 namespace {
@@ -104,6 +108,115 @@ TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
     EXPECT_EQ(idleMount(SlotCategory::k_small), WeaponMount::k_back);
     EXPECT_EQ(idleMount(SlotCategory::k_medium), WeaponMount::k_back);
     EXPECT_EQ(idleMount(SlotCategory::k_large), WeaponMount::k_back);
+}
+
+// --- weaponParts / chaingunBarrelCount (PLAN-visual-fidelity-weapons-arm) ---
+
+TEST(WeaponPartsTest, PartCountsMatchTheDesignTable) {
+    EXPECT_EQ(weaponParts(WeaponType::k_shotgun).size(), 2u);
+    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_s).size(), 4u);
+    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_m).size(), 6u);
+    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_l).size(), 9u);
+}
+
+// weaponParts's own \brief: EMPTY for every weapon that is one plain box.
+TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
+    std::array<WeaponType, 13> const single_box_weapons = {
+        WeaponType::k_melee,
+        WeaponType::k_pistol,
+        WeaponType::k_thumper,
+        WeaponType::k_ball_launcher,
+        WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m,
+        WeaponType::k_disc_launcher_l,
+        WeaponType::k_grenade_launcher_s,
+        WeaponType::k_grenade_launcher_m,
+        WeaponType::k_grenade_launcher_l,
+        WeaponType::k_mortar,
+        WeaponType::k_arm_throw,
+        WeaponType::k_none,
+    };
+    for (WeaponType const w : single_box_weapons) {
+        EXPECT_TRUE(weaponParts(w).empty()) << static_cast<int>(w);
+    }
+}
+
+// Every part lies inside `weaponBoxHalfExtents` on the width (x) and height (y) axes; a spinning
+// part's worst case while rotating is the Design "Numbers" table's own check: ring radius + barrel
+// radius + the cluster's own axis offset.
+void expectPartsInsideEnvelope(WeaponType type) {
+    Vec3<Length> const envelope = weaponBoxHalfExtents(type);
+    for (WeaponPart const& part : weaponParts(type)) {
+        if (!part.spins) {
+            EXPECT_LE(std::abs(part.offset.x.numerical_value_in(mm)) +
+                          part.half_extents.x.numerical_value_in(mm),
+                      envelope.x.numerical_value_in(mm) + 1e-6)
+                << static_cast<int>(type);
+            EXPECT_LE(std::abs(part.offset.y.numerical_value_in(mm)) +
+                          part.half_extents.y.numerical_value_in(mm),
+                      envelope.y.numerical_value_in(mm) + 1e-6)
+                << static_cast<int>(type);
+            continue;
+        }
+        double const rel_x = (part.offset.x - part.spin_axis_offset.x).numerical_value_in(mm);
+        double const rel_y = (part.offset.y - part.spin_axis_offset.y).numerical_value_in(mm);
+        double const ring_radius = std::sqrt(rel_x * rel_x + rel_y * rel_y);
+        double const barrel_radius = part.half_extents.x.numerical_value_in(mm);
+        double const axis_x = std::abs(part.spin_axis_offset.x.numerical_value_in(mm));
+        double const axis_y = std::abs(part.spin_axis_offset.y.numerical_value_in(mm));
+        EXPECT_LE(axis_x + ring_radius + barrel_radius, envelope.x.numerical_value_in(mm) + 1e-6)
+            << static_cast<int>(type);
+        EXPECT_LE(axis_y + ring_radius + barrel_radius, envelope.y.numerical_value_in(mm) + 1e-6)
+            << static_cast<int>(type);
+    }
+}
+
+TEST(WeaponPartsTest, EveryPartLiesInsideItsEnvelope) {
+    expectPartsInsideEnvelope(WeaponType::k_shotgun);
+    expectPartsInsideEnvelope(WeaponType::k_chaingun_s);
+    expectPartsInsideEnvelope(WeaponType::k_chaingun_m);
+    expectPartsInsideEnvelope(WeaponType::k_chaingun_l);
+}
+
+// "the barrel tips sit exactly at +half_extents.z, the muzzle."
+TEST(WeaponPartsTest, BarrelTipsSitExactlyAtTheEnvelopesForwardFace) {
+    for (WeaponType const type :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        Length const envelope_z = weaponBoxHalfExtents(type).z;
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            EXPECT_NEAR((part.offset.z + part.half_extents.z).numerical_value_in(mm),
+                        envelope_z.numerical_value_in(mm), 1e-6)
+                << static_cast<int>(type);
+        }
+    }
+}
+
+TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWeapon) {
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_s), 3);
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_m), 5);
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_l), 4);
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_pistol), 0);
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_melee), 0);
+    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_none), 0);
+}
+
+// --- discRenderRadiusMm ---
+
+TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWeapon) {
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_s), 100.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_m), 130.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_l), 160.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_pistol), 160.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_none), 160.0 * mm);
+}
+
+TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
+    Length const physics_radius = physicsPropertiesForProjectile(ProjectileKind::k_disc).radius_mm;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
+    }
 }
 
 }  // namespace
