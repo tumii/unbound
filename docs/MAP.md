@@ -100,7 +100,9 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
 `weapon_shape.hpp` (mounts, silhouettes, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `muzzlePoint`, `throwOrigin`; header-only),
-`suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source).
+`suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source),
+`tutorial_course.hpp` (`:tutorial_course`, data leaf: the tutorial's phases,
+section spawns, zones, per-phase loadouts/visibility, course constants).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
 point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
 no vtables. 13 test targets, `replay_test` pins determinism.
@@ -177,7 +179,9 @@ longer exist):
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
   serialize, `resolveHudRect`, `defaultHudLines`; no ImGui, no deps) feeds
-  `HudState::layout` and is read by `:hud`, `:api` and `app`/`config` seeding.
+  `HudState::layout` and is read by `:hud`, `:api` and `app`/`config` seeding;
+  `keycaps.hpp` (`:keycaps`, the `keymap` HUD element: `Keycap`, `keymapCaps`,
+  `keymapGrid`, `resolveKeySet`, `drawKeycaps`).
 - `:backend_3d` — `renderer3d_impl.cpp`, `camera3d.hpp` (its header comment is
   the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
   `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
@@ -195,7 +199,9 @@ other (shared data goes to `:visuals` or `:common`). Render code stays untyped
 Pure, tested leaves that shape what the shell shows, split out of `app`
 2026-09-03 (namespace `unbound::ui`): `join_flow`, `join_prompt`, `duel_spawn`,
 `spectate`, `attach_support`, `scoreboard_layout`, `funnel_dialog_layout`,
-`spawn_marker`, `projectile_tracer`, `bodiless_kind`. Depends on `render:api`
+`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `tutorial_view` (the
+tutorial checklist/gates/key-name substitution, `tutorialNameFromChat`;
+dependency-free). Depends on `render:api`
 (and, for now, `render:camera3d` — see the leftovers above), never on `app`.
 
 ### audio
@@ -223,7 +229,12 @@ both binaries), `launch.hpp` (child-process spawner for the panel),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
 `loadout_stats` (pure readout), `loadout_screen` (the ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`,
-`mouse_sensitivity`, `config_menu`, `screenshot_writer`. The presentation
+`mouse_sensitivity`, `config_menu`, `screenshot_writer`; `hud_state` (`buildHudState`,
+the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
+in `app:tutorial`: `tutorial_channels.hpp` (the director's virtual seam and the
+main↔physics channels), `tutorial_director` (phase machine on the physics
+thread), `tutorial_input.hpp` (per-phase action gating), `tutorial_boss.hpp`
+(the scripted boss's input). The presentation
 leaves moved to `ui/` and the tuning leaves to `render:common` on 2026-09-03;
 `app` exports no tuning leaf any more. Binaries: `//src/unbound/app:main`
 (client; selects the backends by the `render:backend_*` labels) and
