@@ -1017,7 +1017,7 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
 TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::projectileKind(), ProjectileKind::k_disc);
     EXPECT_EQ(DiscProjectile::mass(), 6.0 * kg);
-    EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 130.0 * mm);
+    EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 160.0 * mm);
     EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
     EXPECT_EQ(DiscProjectile::restitution(), 0.0);
     EXPECT_FALSE(DiscProjectile::bouncesOnImpact());

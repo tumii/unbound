@@ -267,6 +267,20 @@ cc_library(
     ],
 )
 
+# The drawn disc's world pose (PLAN-visual-fidelity-weapons-arm): pure, a function of the
+# projectile's own state alone, so both the sim (radius) and the 3D renderer (radius, axis,
+# thickness) agree. Standard-library only -- no SDL -- exercised entirely by gtest.
+cc_library(
+    name = "disc_pose",
+    visibility = ["//visibility:public"],
+    srcs = ["disc_pose.cpp"],
+    hdrs = ["disc_pose.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
 # The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
 # of PlayerState alone, so both render backends draw the identical trail from the identical
 # state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
@@ -534,6 +548,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":disc_pose",
         ":entity_visual_tuning",
         ":hud",
         ":hud_common",
@@ -675,6 +690,7 @@ cc_library(
     deps = [
         ":api",
         ":camera3d",
+        ":disc_pose",
         ":entity_effects",
         ":entity_renderer",
         ":entity_visual_tuning",

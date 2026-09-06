@@ -78,6 +78,7 @@ render:backend_3d -> core
 render:backend_3d -> physics
 render:backend_3d -> render:api
 render:backend_3d -> render:camera3d
+render:backend_3d -> render:disc_pose
 render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
 render:backend_3d -> render:entity_visual_tuning
@@ -107,6 +108,7 @@ render:camera_arm -> world
 # :common is the umbrella re-export (Design section); its "edges" are just
 # its own member list, kept here so --check doesn't flag them.
 render:common -> render:api
+render:common -> render:disc_pose
 render:common -> render:entity_visual_tuning
 render:common -> render:hud
 render:common -> render:hud_common
@@ -120,6 +122,9 @@ render:common -> render:suit_render
 render:common -> render:terrain_mesh
 render:common -> render:view_tuning
 render:common -> render:visuals
+
+render:disc_pose -> core
+render:disc_pose -> physics
 
 render:entity_effects -> physics
 render:entity_effects -> render:camera3d
