@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -298,6 +299,58 @@ TEST(SpawnSelect, ABatchOfPicksNeverPlacesTwoBodiesTooClose) {
     double const dx = second.x_mm - first.x_mm;
     double const dy = second.y_mm - first.y_mm;
     EXPECT_GE(dx * dx + dy * dy, k_separation_mm * k_separation_mm);
+}
+
+// --- selectSpawn: clamp_plane (a clamped session's relocation) -----------
+
+// A same-side reservation sitting exactly on the blocked request: with a
+// clamp plane along +x, the walk may only move along that direction, so the
+// perpendicular coordinate must come back unchanged while the separation is
+// still cleared.
+TEST(SpawnSelect, ClampedRelocationMovesOnlyAlongTheSliceAndClearsSeparation) {
+    GameMap const map = flatSlabWithShaft();
+    Slice const clamp{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
+
+    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, clamp);
+
+    EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
+    EXPECT_NE(point.x_mm, 0.0) << "the blocked request must actually move";
+    double const dx = point.x_mm - reservations[0].x_mm;
+    double const dy = point.y_mm - reservations[0].y_mm;
+    EXPECT_GE(dx * dx + dy * dy, k_separation_mm * k_separation_mm);
+}
+
+// A reservation that sits OFF the slice (but still within min_separation_mm,
+// plan-view Euclidean, of the request) still blocks -- and the walk that
+// clears it still may only move along the slice, never perpendicular to it.
+TEST(SpawnSelect, ClampedRelocationClearsAnOffSliceReservationAlongTheSliceOnly) {
+    GameMap const map = flatSlabWithShaft();
+    Slice const clamp{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    SpawnPoint const reservations[] = {{0.0, 500.0, /*team_id=*/1}};
+
+    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, clamp);
+
+    EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
+    double const dx = point.x_mm - reservations[0].x_mm;
+    double const dy = point.y_mm - reservations[0].y_mm;
+    EXPECT_GE(dx * dx + dy * dy, k_separation_mm * k_separation_mm);
+}
+
+// A zone too small to clear the configured separation (as in
+// ZoneSmallerThanSeparationFallsBackInsideTheZone above) plus a clamp plane
+// through it: the exhaustion fallback still returns a point inside the zone,
+// and still exactly on the slice.
+TEST(SpawnSelect, ClampedRelocationStaysInsideTheZone) {
+    GameMap const map = twoTeamZoneMap();
+    Slice const clamp{Vec3d{-6000.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
+    SpawnPoint const reservations[] = {{-6000.0, 0.0, /*team_id=*/1}};
+
+    SpawnPoint const point =
+        selectSpawn(map, 1, -6000.0, 0.0, reservations, k_separation_mm, clamp);
+
+    EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, point.x_mm, point.y_mm));
 }
 
 // --- spawnPickAllowed / spawnPickRefusal ----------------------------------

@@ -416,6 +416,30 @@ TEST(SpawnBotsTest, BotsInOneBatchClearMinBodyOverlapFromEachOther) {
     }
 }
 
+// spawnBots' own doc contract: `constraint` is forwarded to selectSpawn as its clamp plane
+// (server/spawn_select.hpp), which -- when present -- walks a colliding bot's relocation only
+// along that plane's own direction. A diagonal slice (never axis-aligned) so a bot that
+// happened to land on an axis wouldn't hide a real off-slice escape, and enough bots (20, on a
+// map this size) that some of them are certain to need relocating to clear each other's
+// separation -- every one of them, including those, must still lie exactly on the line.
+TEST(SpawnBotsTest, ClampedBotsLandExactlyOnTheSlice) {
+    GameMap const map = makeFlatMap();
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, normalized(Vec3d{1.0, 1.0, 0.0})};
+    std::mt19937 rng(0xB0715EEDu);
+
+    std::vector<PlayerState> const bots =
+        spawnBots(map, slice, clampedTo(slice), rng, /*count=*/20, /*team_id=*/1, 0 * ns);
+
+    ASSERT_EQ(bots.size(), 20u);
+    for (PlayerState const& bot : bots) {
+        double const x_mm = static_cast<double>(toMillimeters(bot.position.x));
+        double const y_mm = static_cast<double>(toMillimeters(bot.position.y));
+        double const cross = (x_mm - slice.origin.x) * slice.direction.y -
+                             (y_mm - slice.origin.y) * slice.direction.x;
+        EXPECT_NEAR(cross, 0.0, 1.0) << "bot at (" << x_mm << ", " << y_mm << ") left the slice";
+    }
+}
+
 // PLAN-spawn-funnel: every bot spawnBots places carries the hold passed in, exactly like
 // makeSpawnState's own ego-facing field.
 TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
