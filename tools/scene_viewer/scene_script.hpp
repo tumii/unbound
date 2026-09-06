@@ -1,11 +1,14 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 
@@ -117,6 +120,10 @@ struct SceneScript {
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     SceneMenu menu = SceneMenu::k_none;
+    /// `--weapons a,b,c[,d[,e]]`: `weaponConfigToken`s in `InventorySlot` order, the rest `k_none`,
+    /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
+    /// `validateLoadout(Loadout{suit, weapons})`. `nullopt` = the loadout's own weapons.
+    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.

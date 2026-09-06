@@ -111,11 +111,16 @@ constexpr double k_scripted_ping_ms = 25.0;
 // GameConfig `main` resolves (see its own comment): `loadGameConfigFromDomains`
 // off `resolveConfigDir()` exactly when `--loadout 1..9` is given, including
 // its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a scratch
-// directory to avoid touching a real one.
+// directory to avoid touching a real one. `--weapons`, when given, replaces the
+// weapons array afterward (already validated against the suit by
+// `parseSceneArgs`).
 [[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script,
                                               unbound::GameConfig const& config) {
-    if (script.loadout_index == 0) return unbound::defaultLoadout(script.suit);
-    return unbound::app::loadoutFromConfig(config, script.loadout_index);
+    unbound::Loadout loadout = script.loadout_index == 0
+                                   ? unbound::defaultLoadout(script.suit)
+                                   : unbound::app::loadoutFromConfig(config, script.loadout_index);
+    if (script.weapons.has_value()) loadout.weapons = *script.weapons;
+    return loadout;
 }
 
 // The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
