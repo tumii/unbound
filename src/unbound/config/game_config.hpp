@@ -532,8 +532,8 @@ std::vector<ConfigSection> const& allConfigSections();
 ///   wrong.
 struct DomainParseResult {
     GameConfig config;
-    std::vector<std::string> warnings;  // unknown key / bad value: kept the default
-    std::vector<std::string> errors;    // a field that belongs to a DIFFERENT domain
+    std::vector<std::string> warnings;  ///< Unknown key / bad value: kept the default.
+    std::vector<std::string> errors;    ///< A field that belongs to a DIFFERENT domain.
     bool ok() const { return errors.empty(); }
 };
 
