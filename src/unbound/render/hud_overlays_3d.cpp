@@ -189,6 +189,51 @@ void placeForceLabel(std::vector<ImVec2>* placed, ImVec2* anchor) {
     placed->push_back(*anchor);
 }
 
+// One force's arrow, from the widget's shared center to `to_px` -- `length_px` is that arrow's
+// TRUE on-screen length (never touched by resolveArrowCoincidences' nudge below), so it keeps
+// gating whether the arrow is long enough to label even after `to_px` itself has moved.
+// `label == nullptr` for the unlabeled ground-normal echo.
+struct WidgetArrow {
+    ImVec2 to_px;
+    float length_px = 0.0f;
+    ImU32 color = 0;
+    char const* label = nullptr;
+};
+
+/// \brief Nudges the shorter of any two arrows in `*arrows` whose tips land within
+///   `k_force_arrow_coincidence_px` (hud_overlay_tuning.hpp) of each other sideways by
+///   `k_force_arrow_offset_px`, perpendicular to its own direction from `center`.
+/// \detail Two of the widget's arrows read as one overprinting the other whenever their underlying
+///   vectors coincide on screen -- a near-zero net force sitting exactly on gravity's own arrow, or
+///   the grey ground-normal echo landing on a green thrust arrow. Compares every pair once (`i <
+///   j`); of a coinciding pair, the arrow with the smaller `length_px` is nudged (a tie nudges the
+///   later one, `j`, for a deterministic result), leaving the longer, more informative arrow
+///   exactly where it was computed. A near-zero-length arrow (already at `center`, so it has no
+///   direction of its own to be perpendicular to) nudges along a fixed axis instead. Mutates
+///   `to_px` only -- `length_px` is left alone, so a later pair's comparison and the label-length
+///   gate in `drawDebugForceWidget3d` both keep reading each arrow's true magnitude.
+void resolveArrowCoincidences(ImVec2 const& center, std::vector<WidgetArrow>* arrows) {
+    for (std::size_t i = 0; i < arrows->size(); ++i) {
+        for (std::size_t j = i + 1; j < arrows->size(); ++j) {
+            WidgetArrow& a = (*arrows)[i];
+            WidgetArrow& b = (*arrows)[j];
+            float const dx = a.to_px.x - b.to_px.x;
+            float const dy = a.to_px.y - b.to_px.y;
+            if (dx * dx + dy * dy >= k_force_arrow_coincidence_px * k_force_arrow_coincidence_px) {
+                continue;
+            }
+            WidgetArrow& shorter = a.length_px < b.length_px ? a : b;
+            float const dir_x = shorter.to_px.x - center.x;
+            float const dir_y = shorter.to_px.y - center.y;
+            float const dir_len = std::sqrt(dir_x * dir_x + dir_y * dir_y);
+            ImVec2 const perp =
+                dir_len > 1.0f ? ImVec2{-dir_y / dir_len, dir_x / dir_len} : ImVec2{1.0f, 0.0f};
+            shorter.to_px.x += perp.x * k_force_arrow_offset_px;
+            shorter.to_px.y += perp.y * k_force_arrow_offset_px;
+        }
+    }
+}
+
 // Same vector set, colors, and labels as renderer.cpp's drawDebugVectors
 // (render/visuals.hpp's DebugForceStyle constants): gravity, movement (when
 // non-negligible), air drag (when non-negligible), thrust (while jetting),
@@ -199,7 +244,13 @@ void placeForceLabel(std::vector<ImVec2>* placed, ImVec2* anchor) {
 // space is negative screen y). `rect` is the `debug_vectors` HUD element's
 // resolved screen rect (render/hud_layout.hpp's resolveHudRect), so the
 // widget always sits where the HUD layout puts it rather than a position
-// baked into this file.
+// baked into this file. Every arrow (including the ground normal) is
+// collected into one list first, so resolveArrowCoincidences can nudge any
+// pair of them apart -- not just the labeled ones -- before any of them are
+// actually drawn; a label is then only drawn for an arrow whose own
+// (pre-nudge) length clears k_force_arrow_min_length_px, so a vector too
+// short to read as a visible arrow doesn't still stack a label onto
+// whatever else is nearby.
 void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect const& rect,
                             unbound::PlayerState const& state) {
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
@@ -211,52 +262,63 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
     draw_list->AddRectFilled(box_min, box_max, k_widget_bg_color, k_widget_corner_radius_px);
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
 
-    // Labels are placed only after every arrow this widget draws is known (placeForceLabel needs
-    // the full set to push a later force's label clear of an earlier one it lands on).
-    std::vector<ImVec2> placed_labels;
-
     // accel is state.debug.*_accel in mm/s^2 (physics' native scale, see
     // physics/state.hpp); /1000 converts to m/s^2 to match
     // k_widget_px_per_m_per_s2 before rotating into the view and scaling.
-    auto const arrow_for = [&](unbound::Vec3d const& accel, unbound::DebugForceStyle const& style) {
+    auto const accel_to_px = [&](unbound::Vec3d const& accel) {
         unbound::render3d::Vec3 const accel_mm{accel.x, accel.y, accel.z};
         double const screen_dx = unbound::render3d::dot(basis.right, accel_mm) / 1000.0;
         double const screen_dy = -unbound::render3d::dot(basis.up, accel_mm) / 1000.0;
-        ImVec2 const to_px(center.x + static_cast<float>(screen_dx * k_widget_px_per_m_per_s2),
-                           center.y + static_cast<float>(screen_dy * k_widget_px_per_m_per_s2));
-        ImU32 const color = im_color(style.color);
-        drawScreenArrow(draw_list, center, to_px, color);
-        if (style.label != nullptr) {
-            ImVec2 label_pos(to_px.x + 4.0f, to_px.y + 4.0f);
-            placeForceLabel(&placed_labels, &label_pos);
-            draw_list->AddText(label_pos, color, style.label);
-        }
+        return ImVec2(center.x + static_cast<float>(screen_dx * k_widget_px_per_m_per_s2),
+                      center.y + static_cast<float>(screen_dy * k_widget_px_per_m_per_s2));
     };
 
-    arrow_for(state.debug.gravity_accel, unbound::k_debug_gravity_style);
+    std::vector<WidgetArrow> arrows;
+    auto const push_arrow = [&](ImVec2 const& to_px, unbound::DebugForceStyle const& style) {
+        float const dx = to_px.x - center.x;
+        float const dy = to_px.y - center.y;
+        arrows.push_back(
+            WidgetArrow{to_px, std::sqrt(dx * dx + dy * dy), im_color(style.color), style.label});
+    };
+
+    push_arrow(accel_to_px(state.debug.gravity_accel), unbound::k_debug_gravity_style);
     if (unbound::dot(state.debug.movement_accel, state.debug.movement_accel) >
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
-        arrow_for(state.debug.movement_accel, unbound::k_debug_movement_style);
+        push_arrow(accel_to_px(state.debug.movement_accel), unbound::k_debug_movement_style);
     }
     if (unbound::dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
         unbound::k_debug_vector_min_accel_mm_per_s2 * unbound::k_debug_vector_min_accel_mm_per_s2) {
-        arrow_for(state.debug.air_drag_accel, unbound::k_debug_air_drag_style);
+        push_arrow(accel_to_px(state.debug.air_drag_accel), unbound::k_debug_air_drag_style);
     }
     if (state.jetting) {
-        arrow_for(state.debug.thrust_accel, unbound::k_debug_thrust_style);
+        push_arrow(accel_to_px(state.debug.thrust_accel), unbound::k_debug_thrust_style);
     }
-    arrow_for(state.debug.net_accel, unbound::k_debug_net_style);
+    push_arrow(accel_to_px(state.debug.net_accel), unbound::k_debug_net_style);
 
     // Ground normal echo (unit direction, fixed widget-space length -- see
-    // k_widget_normal_length_px above; no accel scale applies).
+    // k_widget_normal_length_px above; no accel scale applies). Unlabeled, but still takes part in
+    // the coincidence pass below (see resolveArrowCoincidences' own doc comment).
     unbound::render3d::Vec3 const normal{state.debug.ground_normal.x, state.debug.ground_normal.y,
                                          state.debug.ground_normal.z};
     double const normal_dx = unbound::render3d::dot(basis.right, normal);
     double const normal_dy = -unbound::render3d::dot(basis.up, normal);
     ImVec2 const normal_to_px(center.x + static_cast<float>(normal_dx * k_widget_normal_length_px),
                               center.y + static_cast<float>(normal_dy * k_widget_normal_length_px));
-    drawScreenArrow(draw_list, center, normal_to_px,
-                    im_color(unbound::k_debug_ground_normal_color));
+    arrows.push_back(WidgetArrow{normal_to_px, k_widget_normal_length_px,
+                                 im_color(unbound::k_debug_ground_normal_color), nullptr});
+
+    resolveArrowCoincidences(center, &arrows);
+
+    // Labels are placed only after every arrow this widget draws is known (placeForceLabel needs
+    // the full set to push a later force's label clear of an earlier one it lands on).
+    std::vector<ImVec2> placed_labels;
+    for (WidgetArrow const& arrow : arrows) {
+        drawScreenArrow(draw_list, center, arrow.to_px, arrow.color);
+        if (arrow.label == nullptr || arrow.length_px < k_force_arrow_min_length_px) continue;
+        ImVec2 label_pos(arrow.to_px.x + 4.0f, arrow.to_px.y + 4.0f);
+        placeForceLabel(&placed_labels, &label_pos);
+        draw_list->AddText(label_pos, arrow.color, arrow.label);
+    }
 }
 
 // The `debug_vectors` element's own shipped default (render/hud_layout.hpp's defaultHudLines),
