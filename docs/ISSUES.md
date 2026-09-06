@@ -554,17 +554,8 @@ follow-ups below remain.
   person on every suit; seen from the side or behind, the box is ~1.1 m past
   the capsule surface. If unwanted, either scale the hand mount's forward
   term less than the lateral ones or use a separate third-person pose.
-- **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03):
-  (a) a remote agent's held box aims along its horizontal velocity
-  (`renderer3d_impl.cpp` `aimDirFromVelocity`) because `PlayerState` carries
-  no view yaw/pitch — put the aim on the wire (also useful for spectators)
-  and read it here; (b) `WeaponBoxPose::center` is `Vec3<Length>` (a
-  displacement) for a world position — `Vec3Point<ExactLength>` would keep
-  the affine discipline; (c) `EntityRenderer` has no unit-testable seam (needs
-  a live `SDL_GPUDevice`), so `addOrientedBox`'s basis handling is checked
-  only via `scene_viewer` on real hardware. ((d), the `//` blocks on
-  `EntityRenderer`'s methods, closed by the render/ sweep 2026-09-03.)
-
+- **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03): (a) CLOSED 2026-09-07 `7b956e5` (view angles on the wire); (b) `WeaponBoxPose::center` is `Vec3<Length>` for a world position — `Vec3Point<ExactLength>` would keep the affine discipline; (c) `EntityRenderer` has no unit-testable seam — `addOrientedBox`/`addOrientedCylinder` are checked by the checked-in scenes `tools/scene_viewer/scenes/weapons_*.sh`, `arm_a_throw.sh`, `stack_a_back_clearance_jet.sh`. (d) closed 2026-09-03.
+- **Models v3 leftovers** (art critic 2026-09-07, `/tmp/unbound_sv/visual-fidelity3/`): (a) the idle arm folds up-and-out over the right shoulder — 1.1 m past the suit's width, ~0.3 m above the head — a raised tail rather than "folded along the pack"; the fixed 1400 mm segment length forces a near-full elbow bend whenever the hand is near the root (`physics/arm_pose.hpp` `k_arm_elbow_hint_idle`, `k_arm_hand_idle_fraction`; a shorter idle segment or a third joint would fix it). (b) The disc's translucent bead streak outsizes the disc head so a disc in flight still reads as a comet (`drawProjectiles`). (c) The cyan hand sphere renders as a crescent where the forearm cylinder passes through it. (d) chaingun_l was never shown with both 4-barrel clusters visible in any scene (first person puts large weapons in the top-left corner, third person hides the held box behind the body); pinned by `weapon_shape_test` only — PLAYTEST §AY 3. (e) Chaingun barrels are thin same-colour rods with no muzzle plate; at range they alias to a smear (critic should-fix). (f) The minimap's remote heading still uses the velocity proxy (`overview/overview.hpp`) — one-line switch to `view_yaw`. (g) Bots send `view_yaw = 0` and face +x when idle.
 - **scene_viewer hang in `SDL_CreateWindow` — CLOSED 2026-09-03 (`0736d71`,
   hidden window + offscreen `renderFrame`; see STATUS "Scene viewer").**
   Kept for the diagnosis. Nit left open: `GpuContext::renderFrame`'s `\brief`
