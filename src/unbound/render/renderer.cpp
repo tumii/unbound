@@ -794,16 +794,25 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
     return Vec3<double>{dir.x, dir.y, dir.z};
 }
 
-// Every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D counterpart of
-// entity_effects.cpp's addWeaponBoxes. `aim_dir` is the caller's choice (weaponAimDirFromWorldPoint
-// for the ego, aimDirFromViewAngles for everyone else -- see drawPlayer's doc comment).
+// Every part of every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D
+// counterpart of entity_effects.cpp's addWeaponBoxes. `aim_dir` is the caller's choice
+// (weaponAimDirFromWorldPoint for the ego, aimDirFromViewAngles for everyone else -- see
+// drawPlayer's doc comment). Each pose is expanded through weaponPartPoses(pose, weapon,
+// chaingunSpinAngle(state, slot)); every part (cylinders included) draws through the same
+// drawWeaponBoxRect projection, using its own half_extents.y/.z as the rect's bounding box.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        drawWeaponBoxRect(renderer, camera, slice, *poses[i], weaponColor(state.weapons[i]));
+        WeaponType const weapon = state.weapons[i];
+        double const spin_rad = chaingunSpinAngle(state, static_cast<InventorySlot>(i));
+        WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
+        SDL_FColor const color = weaponColor(weapon);
+        for (std::size_t j = 0; j < parts.count; ++j) {
+            drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
+        }
     }
 }
 

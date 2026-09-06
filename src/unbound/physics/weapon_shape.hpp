@@ -1,5 +1,9 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+#include <span>
+
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/slot.hpp"
@@ -42,11 +46,11 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
         case WeaponType::k_chaingun_l:
             return {110.0 * mm, 75.0 * mm, 320.0 * mm};
         case WeaponType::k_disc_launcher_s:
-            return {90.0 * mm, 40.0 * mm, 180.0 * mm};
+            return {90.0 * mm, 22.0 * mm, 200.0 * mm};
         case WeaponType::k_disc_launcher_m:
-            return {105.0 * mm, 45.0 * mm, 230.0 * mm};
+            return {105.0 * mm, 27.0 * mm, 250.0 * mm};
         case WeaponType::k_disc_launcher_l:
-            return {120.0 * mm, 50.0 * mm, 280.0 * mm};
+            return {120.0 * mm, 32.0 * mm, 300.0 * mm};
         case WeaponType::k_grenade_launcher_s:
             return {65.0 * mm, 70.0 * mm, 170.0 * mm};
         case WeaponType::k_grenade_launcher_m:
@@ -147,5 +151,183 @@ inline constexpr MilliMeterF64 k_back_mount_thruster_gap_mm = 40.0 * mm;
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
+
+/// \brief A weapon part's solid: a box (half extents along right/up/forward) or a cylinder whose
+///   axis is the weapon's `forward` (`half_extents = (radius, radius, half_length)`).
+enum class WeaponPartShape : std::uint8_t { k_box, k_cylinder };
+
+/// \brief One solid of a weapon in the weapon's own frame (`WeaponBoxPose`'s right/up/forward):
+///   `offset` is the part centre from the envelope centre; `spins` marks a chaingun barrel, whose
+///   `offset` `weaponPartPoses` rotates about the line through `spin_axis_offset` parallel to
+///   `forward` by the spin angle.
+struct WeaponPart {
+    WeaponPartShape shape = WeaponPartShape::k_box;
+    Vec3<Length> offset{};
+    Vec3<Length> half_extents{};
+    bool spins = false;
+    Vec3<Length> spin_axis_offset{};
+};
+
+/// \brief Upper bound of `weaponParts(...).size()` over every weapon (chaingun L: 1 block + 8
+///   barrels).
+inline constexpr std::size_t k_weapon_part_max = 9;
+
+namespace detail {
+
+inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
+    {WeaponPartShape::k_box, {32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+    {WeaponPartShape::k_box, {-32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+}};
+
+// Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
+// angles per the Design section's "Numbers" table) so weaponParts stays data-only, no trig.
+inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, -120.0 * mm}, {60.0 * mm, 60.0 * mm, 80.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 30.0 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-25.980762113533157 * mm, -15.000000000000004 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {25.980762113533153 * mm, -15.000000000000014 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, -160.0 * mm}, {70.0 * mm, 70.0 * mm, 100.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 40.0 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-38.04226065180614 * mm, 12.3606797749979 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-23.51141009169893 * mm, -32.36067977499789 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {23.511410091698917 * mm, -32.360679774997905 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {38.042260651806146 * mm, 12.360679774997887 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 0.0 * mm, -200.0 * mm},
+     {110.0 * mm, 75.0 * mm, 120.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + 24.041630560342618 * mm, 24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + -24.041630560342615 * mm, 24.041630560342618 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + -24.04163056034262 * mm, -24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + 24.04163056034261 * mm, -24.04163056034262 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + 24.041630560342618 * mm, 24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + -24.041630560342615 * mm, 24.041630560342618 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + -24.04163056034262 * mm, -24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + 24.04163056034261 * mm, -24.04163056034262 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+}  // namespace detail
+
+/// \brief The parts of `type` (Design "Numbers" table): shotgun two boxes side by side, chaingun
+///   s/m/l a block plus 3/5/2x4 spinning barrel cylinders; EMPTY for every other weapon,
+///   meaning "one box, the envelope as posed" (`weaponPartPoses`). Every part lies inside the
+///   envelope `weaponBoxHalfExtents(type)` (barrels: ring radius + barrel radius + cluster offset
+///   <= half width/height; the barrel tips sit exactly at `+half_extents.z`, the muzzle).
+[[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(WeaponType type) {
+    switch (type) {
+        case WeaponType::k_shotgun:
+            return detail::k_shotgun_parts;
+        case WeaponType::k_chaingun_s:
+            return detail::k_chaingun_s_parts;
+        case WeaponType::k_chaingun_m:
+            return detail::k_chaingun_m_parts;
+        case WeaponType::k_chaingun_l:
+            return detail::k_chaingun_l_parts;
+        default:
+            return {};
+    }
+}
+
+/// \brief Barrels per cluster: chaingun s 3, m 5, l 4; 0 for every other weapon.
+[[nodiscard]] constexpr int chaingunBarrelCount(WeaponType type) {
+    switch (type) {
+        case WeaponType::k_chaingun_s:
+            return 3;
+        case WeaponType::k_chaingun_m:
+            return 5;
+        case WeaponType::k_chaingun_l:
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+/// \brief The drawn radius of a `k_disc` launched by `weapon`: 100 / 130 / 160 mm for the s/m/l
+///   disc launcher, 160 mm (the physics radius) for any other weapon. Never above the physics
+///   radius.
+[[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(WeaponType weapon) {
+    switch (weapon) {
+        case WeaponType::k_disc_launcher_s:
+            return 100.0 * mm;
+        case WeaponType::k_disc_launcher_m:
+            return 130.0 * mm;
+        case WeaponType::k_disc_launcher_l:
+            return 160.0 * mm;
+        default:
+            return 160.0 * mm;
+    }
+}
+
+/// \brief A drawn disc's half thickness as a fraction of its drawn radius.
+inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
 }  // namespace unbound
