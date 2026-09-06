@@ -875,6 +875,13 @@ void runPhysicsThread(
     // bookkeeping auto-spawn a session that never walked the funnel at all).
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
+    // Armed on every respawn to the fresh body's own current_slot, and forced onto every tick's
+    // ego_input.desired_slot until input_buffer's OWN (render-thread-mirrored) value naturally
+    // agrees with it -- see its use below for why (the render thread cannot have observed the
+    // fresh spawn yet, possibly for several ticks while the networked path's client races to
+    // rebuild its lead, so its still-stale mirror of the OLD, bodiless or previous-life ego would
+    // otherwise read as an explicit switch away from the loadout's own default slot).
+    std::optional<std::uint8_t> ego_slot_override;
 
     // Only constructed in networked mode; sit empty otherwise.
     std::optional<LoopbackLink> link;
@@ -932,6 +939,7 @@ void runPhysicsThread(
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
+            ego_slot_override = respawn.initial_state.current_slot;
             // The respawn rebuild preserves the session's movement mode:
             // clamped re-points at the freshly picked slice (the plane a
             // MovementConstraint stores is never its own source of truth --
@@ -1027,7 +1035,18 @@ void runPhysicsThread(
             tutorial.director->beforeTick(server, tutorial.app_in->read());
         }
 
-        PlayerInputState const ego_input = input_buffer->consume();
+        PlayerInputState ego_input = input_buffer->consume();
+        // See ego_slot_override's own declaration comment: self-disarms the instant the render
+        // thread's own mirrored value agrees, so it never suppresses a genuine switch once caught
+        // up, and stays armed for as many ticks as it takes otherwise (the networked path below
+        // may predict several ticks per iteration while rebuilding its lead after a respawn).
+        if (ego_slot_override) {
+            if (ego_input.desired_slot == *ego_slot_override) {
+                ego_slot_override.reset();
+            } else {
+                ego_input.desired_slot = *ego_slot_override;
+            }
+        }
         WorldStepTiming step_timing;
         if (k_networked) {
             link->advance();
@@ -1152,6 +1171,9 @@ void runPhysicsThread(
                                              last_spawn_state.has_value()),
                               sound_now_ns)) {
             server.resetAgent(k_ego_agent_id, *last_spawn_state);
+            // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
+            // too, and the render thread has had no chance to observe it yet.
+            ego_slot_override = last_spawn_state->current_slot;
         }
         // The server itself is always authoritative truth for this thread (even
         // the simulated-ping path's rendered world is only a prediction) --
@@ -1287,6 +1309,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     ui::DuelSpawnIntent spawn_intent;
     std::optional<PlayerState> last_spawn_state;
     Vec3d last_spawn_direction{1.0, 0.0, 0.0};
+    // See runPhysicsThread's identical field for why (its own declaration comment).
+    std::optional<std::uint8_t> ego_slot_override;
     // The host renders its own authoritative world -> all sounds local-origin,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
@@ -1315,6 +1339,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // respawnLocal itself records the reservation and, unless
             // reserve_only, resets the body.
             host.respawnLocal(respawn.initial_state, respawn.direction, respawn.reserve_only);
+            if (!respawn.reserve_only) ego_slot_override = respawn.initial_state.current_slot;
         }
 
         // Live movement-mode switch (the host owns its clamp). Applied at the
@@ -1369,7 +1394,15 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalChat(chat_request.scope, chat_request.text);
         }
 
-        PlayerInputState const local_input = input_buffer->consume();
+        PlayerInputState local_input = input_buffer->consume();
+        // See ego_slot_override's declaration and runPhysicsThread's identical use for why.
+        if (ego_slot_override) {
+            if (local_input.desired_slot == *ego_slot_override) {
+                ego_slot_override.reset();
+            } else {
+                local_input.desired_slot = *ego_slot_override;
+            }
+        }
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         WorldStepTiming step_timing;
@@ -1415,6 +1448,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                last_spawn_state.has_value()),
                 host_now_ns)) {
             host.respawnLocal(*last_spawn_state, last_spawn_direction, /*reserve_only=*/false);
+            // See ego_slot_override's own declaration comment: this promotion is a fresh spawn
+            // too, and the render thread has had no chance to observe it yet.
+            ego_slot_override = last_spawn_state->current_slot;
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
