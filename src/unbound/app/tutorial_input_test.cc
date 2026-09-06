@@ -95,7 +95,7 @@ TEST(ApplyTutorialGatesTest, FireGateControlsFire) {
 }
 
 // weapon_slot_1 (new: lets the granted ball launcher be re-selected from k_fire, before
-// weapon_select opens the rest of the cycle at k_switch) passes k_weapon_slot_1 on its own, while
+// weapon_select opens the rest of the cycle at k_disc) passes k_weapon_slot_1 on its own, while
 // every other selection/cycle action stays masked.
 TEST(ApplyTutorialGatesTest, WeaponSlot1GateAloneLetsOnlySlotOneThroughWhileWeaponSelectIsClosed) {
     ui::TutorialGates gates;
@@ -134,15 +134,23 @@ TEST(ApplyTutorialGatesTest, WeaponSelectGateControlsEverySlotAndCycleAction) {
     }
 }
 
-TEST(ApplyTutorialGatesTest,
-     ThrowMeleeAndAttachAreAlwaysMaskedWhileNotCompletedEvenWithEveryGateOn) {
+TEST(ApplyTutorialGatesTest, MeleeAndAttachAreAlwaysMaskedWhileNotCompletedEvenWithEveryGateOn) {
     ui::TutorialGates gates;
     gates.move = gates.jump = gates.ski = gates.jet = gates.fire = gates.weapon_select = true;
-    gates.view_toggle = true;
+    gates.view_toggle = gates.throw_grenade = true;
     ActionLevels const masked = applyTutorialGates(allTrue(), gates, /*completed=*/false);
-    EXPECT_FALSE(at(masked, InputAction::k_throw));
     EXPECT_FALSE(at(masked, InputAction::k_melee_attack));
     EXPECT_FALSE(at(masked, InputAction::k_attach));
+}
+
+// throw_grenade (PLAN-tutorial-playtest-findings finding 4: true from k_grenades on) gates
+// k_throw on its own, independent of every other gate.
+TEST(ApplyTutorialGatesTest, ThrowGrenadeGateControlsThrow) {
+    ui::TutorialGates gates;
+    gates.throw_grenade = false;
+    EXPECT_FALSE(at(applyTutorialGates(allTrue(), gates, false), InputAction::k_throw));
+    gates.throw_grenade = true;
+    EXPECT_TRUE(at(applyTutorialGates(allTrue(), gates, false), InputAction::k_throw));
 }
 
 TEST(ApplyTutorialGatesTest, FovLevelsAlwaysPassThroughUntouched) {
