@@ -474,7 +474,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   exemption, the owner's own shot hurts it; shield regens through
   `stepDeployableShield`; `DeployableDamageEvent`/`DeployableDestroyedEvent`;
   destroyed ones are pruned at the end of `stepWorld`. Wire: snapshot format
-  11, deployables only in `k_full`, `k_snapshot_format_version` exported
+  11, deployables only in `k_full`, `k_snapshot_format_version` (16) exported
   (byte 4). Server: `GameServer::addDeployable`/`removeDeployable` between
   ticks — the only producer today (no placement UI; the tutorial map places
   them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
