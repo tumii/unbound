@@ -1,10 +1,13 @@
 // The baked maps/tutorial.fpsmap checked against the numbers
-// PLAN-tutorial-playtest-findings finding 7's overhaul documents: the eleven course structures,
-// the undulating terrain profile (applied everywhere now -- no masked-flat spans), the deep
-// valley floor, and the five course deployables' resting height. Unlike cave_map_test.cc's
-// from-scratch rebuild, this queries the baked map directly against the plan's own documented
-// numbers -- the terrain profile is fully specified in gen_tutorial.py's own knots, there is
-// nothing to independently reconstruct.
+// PLAN-tutorial-playtest-findings finding 7's overhaul and the follow-up rolling-hills pass
+// (gen_tutorial.py) document: the eleven course structures, the two-scale undulating terrain
+// profile (applied everywhere -- no flat spans anywhere, full amplitude/wavelength (3 m over
+// 80/60 m) except a reduced ripple (0.5 m over 24 m, the original small amplitude) kept across
+// the ramp/kicker/cliff chain the ski/jet physics invariants are tuned against), the deep valley
+// floor, and the five course deployables' resting height. Unlike cave_map_test.cc's from-scratch
+// rebuild, this queries the baked map directly against the plan's own documented numbers -- the
+// terrain profile is fully specified in gen_tutorial.py's own knots, there is nothing to
+// independently reconstruct.
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -42,28 +45,30 @@ StructurePrimitive const& shorePlate() {
     return k_missing;
 }
 
-// -- Terrain profile knots: the undulation (+-500 mm at amplitude 0.5 m) is applied everywhere
-// now, so every knot is checked within that band rather than the old 2 mm masked-flat tolerance.
+// -- Terrain profile knots: full-amplitude knots (outside the ramp/kicker/cliff chain) are
+// checked within +-3100 mm (the two-scale undulation's full amplitude is exactly 3000 mm, bounded
+// by the sin*cos product); the chain's own knots keep the old, reduced +-500 mm band.
 
-TEST(TutorialMapTest, ProfileKnotsSampleWithinFiveHundredMillimeters) {
+TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirUndulationBand) {
     struct Knot {
         double x_mm;
         double z_mm;
+        double tol_mm;
     };
     std::vector<Knot> const knots = {
-        {-164000.0, 20000.0},  // the step's apron
-        {-150000.0, 20000.0},  // the plateau
-        {-120000.0, 12000.0},  // the bowl floor
-        {-90000.0, 12000.0},   // the bowl's east wall
-        {-70000.0, 18000.0},   // the house's ground
-        {-18000.0, 18000.0},   // the terrain ramp's top
-        {6000.0, 6000.0},      // the terrain ramp's foot / the kicker's base
-        {14000.0, 10000.0},    // the natural kicker's lip
-        {22000.0, -41000.0},   // the cliff's foot
-        {50000.0, -41000.0},   // the valley floor, flat to the ledge's face
+        {-164000.0, 20000.0, 3100.0},  // the step's apron
+        {-150000.0, 20000.0, 3100.0},  // the plateau
+        {-120000.0, 12000.0, 3100.0},  // the bowl floor
+        {-90000.0, 12000.0, 3100.0},   // the bowl's east wall
+        {-70000.0, 18000.0, 3100.0},   // the house's ground
+        {-18000.0, 18000.0, 500.0},    // the terrain ramp's top
+        {6000.0, 6000.0, 500.0},       // the terrain ramp's foot / the kicker's base
+        {14000.0, 10000.0, 500.0},     // the natural kicker's lip
+        {22000.0, -41000.0, 500.0},    // the cliff's foot
+        {50000.0, -41000.0, 500.0},    // the valley floor, flat to the ledge's face
     };
     for (Knot const& k : knots) {
-        EXPECT_NEAR(layer0HeightMm(k.x_mm), k.z_mm, 500.0) << "x=" << k.x_mm;
+        EXPECT_NEAR(layer0HeightMm(k.x_mm), k.z_mm, k.tol_mm) << "x=" << k.x_mm;
     }
 }
 
@@ -106,11 +111,17 @@ TEST(TutorialMapTest, HasExactlyTheElevenStructuresTheTableNames) {
     EXPECT_EQ(map.structures.size(), 11u);
 
     std::vector<ExpectedStructure> const expected = {
-        {StructureKind::k_box, -164000, 0, 20400, 1000, 40000, 400},    // step
-        {StructureKind::k_box, -40000, 0, 20000, 10000, 40000, 4000},   // house
+        // step, house and the two shore wall pylons are the structures that actually rest their
+        // own base on the terrain layer (the ledge is a deliberate overhang; the room walls/
+        // roofs/arena wall rest on shore_plate) -- their centre/half now differ from the plan's
+        // original numbers because gen_tutorial.py's TERRAIN_SEAT_MARGIN_M sinks each one's base
+        // (top face unchanged) below the full-amplitude hills' worst-case dip; the pylons'
+        // SHORE_PLATE_OVERLAP_M additionally raises the top 0.5 m into the shore plate.
+        {StructureKind::k_box, -164000, 0, 18650, 1000, 40000, 2150},   // step
+        {StructureKind::k_box, -40000, 0, 19250, 10000, 40000, 4750},   // house
         {StructureKind::k_box, 50000, 0, 12000, 4000, 40000, 2000},     // ledge
-        {StructureKind::k_box, 100000, 0, -15500, 4000, 40000, 25500},  // shore_wall_near
-        {StructureKind::k_box, 176000, 0, -15500, 4000, 40000, 25500},  // shore_wall_far
+        {StructureKind::k_box, 100000, 0, -17000, 4000, 40000, 27500},  // shore_wall_near
+        {StructureKind::k_box, 176000, 0, -17000, 4000, 40000, 27500},  // shore_wall_far
         {StructureKind::k_box, 119000, 0, 12000, 65000, 40000, 2000},   // shore_plate
         {StructureKind::k_box, 84000, 0, 17200, 16000, 40000, 1000},    // corridor_roof
         {StructureKind::k_box, 67000, 0, 42100, 1000, 40000, 23900},    // tunnel_wall
@@ -141,6 +152,33 @@ TEST(TutorialMapTest, ShorePlateOverhangsBothWallPylons) {
     EXPECT_GT(plate_max_x, 176000.0 + 4000.0) << "plate does not overhang the far pylon";
 }
 
+// shore_wall_near/far by centre x (100000/176000, half_x 4000) -- the two tall wall pylons.
+StructurePrimitive const& wallPylon(double center_x_mm) {
+    for (StructurePrimitive const& s : tutorialMap().structures) {
+        if (s.kind == StructureKind::k_box && std::abs(s.center_x_mm - center_x_mm) < 1.0 &&
+            std::abs(s.half_x_mm - 4000.0) < 1.0) {
+            return s;
+        }
+    }
+    ADD_FAILURE() << "wall pylon at x=" << center_x_mm << " not found in the baked map";
+    static StructurePrimitive const k_missing;
+    return k_missing;
+}
+
+// The pylons' own top face used to sit exactly coplanar with the shore plate's underside (both
+// at 10 m) -- a z-fighting join (coordinator follow-up). Both now extend at least half a metre
+// up into the plate's solid volume instead.
+TEST(TutorialMapTest, WallPylonsOverlapTheShorePlateByAtLeastHalfAMetre) {
+    StructurePrimitive const& plate = shorePlate();
+    double const plate_bottom_mm = plate.center_z_mm - plate.half_z_mm;
+    for (double const cx_mm : {100000.0, 176000.0}) {
+        StructurePrimitive const& pylon = wallPylon(cx_mm);
+        double const pylon_top_mm = pylon.center_z_mm + pylon.half_z_mm;
+        EXPECT_GE(pylon_top_mm - plate_bottom_mm, 500.0 - 1.0)
+            << "pylon at x=" << cx_mm << " does not overlap the shore plate by >= 0.5 m";
+    }
+}
+
 // -- sectionSpawnXmm/sectionSpawnZmm agree with the baked map -----------------------------------
 
 TEST(TutorialMapTest, SectionSpawnSurfacesMatchTheAcceptanceCriteria) {
@@ -150,10 +188,10 @@ TEST(TutorialMapTest, SectionSpawnSurfacesMatchTheAcceptanceCriteria) {
         double tol_mm;
     };
     std::vector<Expected> const cases = {
-        {-190000.0, 20000.0, 500.0},  // k_name..k_step: undulating plateau
-        {-150000.0, 20000.0, 500.0},  // k_ski, k_bowl_exit: still on the plateau
-        {-70000.0, 18000.0, 500.0},   // k_building: the house's ground
-        {-40000.0, 24000.0, 2.0},     // k_gap: the house's roof (24 m)
+        {-190000.0, 20000.0, 3100.0},  // k_name..k_step: full-amplitude rolling plateau
+        {-150000.0, 20000.0, 3100.0},  // k_ski, k_bowl_exit: still on the plateau
+        {-70000.0, 18000.0, 3100.0},   // k_building: the house's ground
+        {-40000.0, 24000.0, 2.0},      // k_gap: the house's roof (24 m)
     };
     for (Expected const& c : cases) {
         double const surface_mm =
@@ -188,7 +226,7 @@ TEST(TutorialMapTest, SectionSpawnZmmOnTheTerrainClassMatchesLayerZeroWithinUndu
           tutorial::Phase::k_step, tutorial::Phase::k_ski, tutorial::Phase::k_bowl_exit,
           tutorial::Phase::k_building}) {
         double const x_mm = tutorial::sectionSpawnXmm(p);
-        EXPECT_NEAR(tutorial::sectionSpawnZmm(p), layer0HeightMm(x_mm), 500.0)
+        EXPECT_NEAR(tutorial::sectionSpawnZmm(p), layer0HeightMm(x_mm), 3100.0)
             << "phase " << static_cast<int>(p);
     }
 }
