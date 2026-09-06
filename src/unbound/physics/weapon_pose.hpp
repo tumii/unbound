@@ -4,7 +4,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
+#include <span>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -181,6 +183,79 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         center.z = thruster_top_z + k_back_mount_thruster_gap_mm + half_extents.z;
     }
     return WeaponBoxPose{center, heading.forward, heading.right, heading.up, half_extents};
+}
+
+/// \brief One posed part: its solid kind and the world pose of that solid (for a cylinder:
+///   `pose.forward` is the axis, `half_extents = (radius, radius, half_length)`).
+struct WeaponPartPose {
+    WeaponPartShape shape;
+    WeaponBoxPose pose;
+};
+
+/// \brief A fixed-capacity list of posed parts (no allocation in the pose path).
+struct WeaponPartPoses {
+    std::array<WeaponPartPose, k_weapon_part_max> parts{};
+    std::size_t count = 0;
+};
+
+/// \brief The parts of `type` placed in `envelope`'s frame: each part's centre is
+///   `envelope.center + right*o.x + up*o.y + forward*o.z` with `o` the part's `offset` (rotated
+///   by `spin_rad` about the line through `spin_axis_offset` parallel to `forward`, right-hand
+///   rule, when `spins`), basis = the envelope's, half extents = the part's. When
+///   `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
+///   `count` equals `weaponParts(type).size()` or 1.
+/// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
+[[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope, WeaponType type,
+                                                     double spin_rad) {
+    WeaponPartPoses result;
+    std::span<WeaponPart const> const parts = weaponParts(type);
+    if (parts.empty()) {
+        result.parts[0] = WeaponPartPose{WeaponPartShape::k_box, envelope};
+        result.count = 1;
+        return result;
+    }
+
+    double const cos_spin = std::cos(spin_rad);
+    double const sin_spin = std::sin(spin_rad);
+    std::size_t const n = std::min(parts.size(), k_weapon_part_max);
+    for (std::size_t i = 0; i < n; ++i) {
+        WeaponPart const& part = parts[i];
+        Vec3<Length> local_offset = part.offset;
+        if (part.spins) {
+            Vec3<Length> const rel = part.offset - part.spin_axis_offset;
+            Length const rx = rel.x * cos_spin - rel.y * sin_spin;
+            Length const ry = rel.x * sin_spin + rel.y * cos_spin;
+            local_offset = part.spin_axis_offset + Vec3<Length>{rx, ry, rel.z};
+        }
+        Vec3<Length> const center = envelope.center + envelope.right * local_offset.x +
+                                    envelope.up * local_offset.y +
+                                    envelope.forward * local_offset.z;
+        result.parts[i] =
+            WeaponPartPose{part.shape, WeaponBoxPose{center, envelope.forward, envelope.right,
+                                                     envelope.up, part.half_extents}};
+    }
+    result.count = n;
+    return result;
+}
+
+/// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
+///   AND `state.slot_cooldown_remaining[slot] > 0` (the slot is cycling); then
+///   `2*pi * ((toNanos(state.timestamp) mod period) / period)` with `period =
+///   chaingunBarrelCount(w) * toNanos(weaponSpec(w).fire_cooldown)` -- one barrel step per shot.
+///   Pure; in [0, 2*pi).
+/// \pre `slot < k_inventory_slot_count`.
+[[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot) {
+    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    int const barrels = chaingunBarrelCount(weapon);
+    if (barrels <= 0) return 0.0;
+    if (state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
+
+    std::int64_t const period_ns = barrels * toNanos(weaponSpec(weapon).fire_cooldown);
+    if (period_ns <= 0) return 0.0;
+    std::int64_t const t_ns = toNanos(state.timestamp);
+    std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
+    double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
+    return 2.0 * std::numbers::pi_v<double> * fraction;
 }
 
 /// \brief `weaponPose` of the equipped weapon at `heldMount(weaponSpec(currentWeapon(state)).slot)`

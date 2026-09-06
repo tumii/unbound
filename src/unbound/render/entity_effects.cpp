@@ -43,11 +43,19 @@ SDL_FColor lerpToWhite(SDL_FColor c, float t) {
     return {c.r + (1.0f - c.r) * t, c.g + (1.0f - c.g) * t, c.b + (1.0f - c.b) * t, c.a};
 }
 
-void addWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
-                  unbound::WeaponBoxPose const& pose, SDL_FColor color) {
-    entity_renderer.addOrientedBox(toRenderVec3(pose.center), toRenderVec3(pose.half_extents),
-                                   toRenderDir(pose.forward), toRenderDir(pose.right),
-                                   toRenderDir(pose.up), color);
+void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::WeaponPartPose const& part, SDL_FColor color) {
+    if (part.shape == unbound::WeaponPartShape::k_box) {
+        entity_renderer.addOrientedBox(toRenderVec3(part.pose.center),
+                                       toRenderVec3(part.pose.half_extents),
+                                       toRenderDir(part.pose.forward), toRenderDir(part.pose.right),
+                                       toRenderDir(part.pose.up), color);
+    } else {
+        entity_renderer.addOrientedCylinder(
+            toRenderVec3(part.pose.center), toRenderDir(part.pose.forward),
+            part.pose.half_extents.x.numerical_value_in(unbound::mm),
+            part.pose.half_extents.z.numerical_value_in(unbound::mm), color);
+    }
 }
 
 }  // namespace
@@ -187,7 +195,15 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        addWeaponBox(entity_renderer, *poses[i], color_for_weapon(state.weapons[i]));
+        unbound::WeaponType const weapon = state.weapons[i];
+        double const spin_rad =
+            unbound::chaingunSpinAngle(state, static_cast<unbound::InventorySlot>(i));
+        unbound::WeaponPartPoses const parts =
+            unbound::weaponPartPoses(*poses[i], weapon, spin_rad);
+        SDL_FColor const color = color_for_weapon(weapon);
+        for (std::size_t j = 0; j < parts.count; ++j) {
+            addWeaponPart(entity_renderer, parts.parts[j], color);
+        }
     }
 }
 
