@@ -1,9 +1,13 @@
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/arm_pose.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -67,6 +71,73 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
         EXPECT_EQ(original_trail[i].alpha, decoded_trail[i].alpha);
         EXPECT_EQ(original_trail[i].pose.center.x, decoded_trail[i].pose.center.x);
     }
+}
+
+// PLAN-visual-fidelity-weapons-arm: the round trip also preserves the newer weapon-parts/
+// spin-angle/arm poses (weaponPartPoses/chaingunSpinAngle/armPose), all pure functions of
+// PlayerState alone -- and the wire's own view_yaw drives the held box's aim exactly like the live
+// ego's look direction would (aimDirFromViewAngles), an end-to-end exercise of every entry point
+// the app actually uses to draw a remote agent.
+TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorldStateRoundTrip) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.weapons = defaultLoadout(SuitType::k_heavy).weapons;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_chaingun_l;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_large)] =
+        weaponSpec(WeaponType::k_chaingun_l).fire_cooldown / 2;
+    state.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
+    state.arm_cooldown_remaining =
+        weaponSpec(WeaponType::k_arm_throw).fire_cooldown - 60'000'000 * ns;
+
+    WorldState world;
+    world.agents.push_back(state);
+    WorldState const round_tripped = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(round_tripped.agents.size(), 1u);
+    PlayerState const& decoded = round_tripped.agents.front();
+
+    Vec3<double> const original_aim = aimDirFromViewAngles(state);
+    Vec3<double> const decoded_aim = aimDirFromViewAngles(decoded);
+    EXPECT_NEAR(original_aim.x, decoded_aim.x, 1e-12);
+    EXPECT_NEAR(original_aim.y, decoded_aim.y, 1e-12);
+    EXPECT_NEAR(original_aim.z, decoded_aim.z, 1e-12);
+
+    auto const current_slot = static_cast<InventorySlot>(state.current_slot);
+    WeaponBoxPose const original_box =
+        *weaponBoxPoses(state, original_aim)[static_cast<std::size_t>(current_slot)];
+    WeaponBoxPose const decoded_box =
+        *weaponBoxPoses(decoded, decoded_aim)[static_cast<std::size_t>(current_slot)];
+    EXPECT_NEAR(original_box.forward.x, 0.0, 1e-9);
+    EXPECT_NEAR(original_box.forward.y, 1.0, 1e-9);
+    EXPECT_NEAR(original_box.forward.z, 0.0, 1e-9);
+
+    double const original_spin = chaingunSpinAngle(state, current_slot);
+    double const decoded_spin = chaingunSpinAngle(decoded, current_slot);
+    EXPECT_DOUBLE_EQ(original_spin, decoded_spin);
+
+    WeaponPartPoses const original_parts =
+        weaponPartPoses(original_box, WeaponType::k_chaingun_l, original_spin);
+    WeaponPartPoses const decoded_parts =
+        weaponPartPoses(decoded_box, WeaponType::k_chaingun_l, decoded_spin);
+    ASSERT_EQ(original_parts.count, decoded_parts.count);
+    for (std::size_t i = 0; i < original_parts.count; ++i) {
+        EXPECT_EQ(original_parts.parts[i].shape, decoded_parts.parts[i].shape);
+        EXPECT_EQ(original_parts.parts[i].pose.center.x, decoded_parts.parts[i].pose.center.x);
+        EXPECT_EQ(original_parts.parts[i].pose.center.y, decoded_parts.parts[i].pose.center.y);
+        EXPECT_EQ(original_parts.parts[i].pose.center.z, decoded_parts.parts[i].pose.center.z);
+    }
+
+    ArmPose const original_arm = armPose(state, original_aim);
+    ArmPose const decoded_arm = armPose(decoded, decoded_aim);
+    EXPECT_EQ(original_arm.root.x, decoded_arm.root.x);
+    EXPECT_EQ(original_arm.root.y, decoded_arm.root.y);
+    EXPECT_EQ(original_arm.root.z, decoded_arm.root.z);
+    EXPECT_EQ(original_arm.elbow.x, decoded_arm.elbow.x);
+    EXPECT_EQ(original_arm.elbow.y, decoded_arm.elbow.y);
+    EXPECT_EQ(original_arm.elbow.z, decoded_arm.elbow.z);
+    EXPECT_EQ(original_arm.hand.x, decoded_arm.hand.x);
+    EXPECT_EQ(original_arm.hand.y, decoded_arm.hand.y);
+    EXPECT_EQ(original_arm.hand.z, decoded_arm.hand.z);
 }
 
 }  // namespace

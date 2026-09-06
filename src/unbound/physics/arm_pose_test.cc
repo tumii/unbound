@@ -1,0 +1,265 @@
+#include "src/unbound/physics/arm_pose.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+
+// armMotion/armPose's own \detail (PLAN-visual-fidelity-weapons-arm, Design "Arm timeline" / "Arm
+// body frame" / "Arm IK"). The arm's real reload (weaponSpec(k_arm_throw).fire_cooldown) and the
+// swing/return durations are read symbolically throughout -- never assumed to be any particular
+// millisecond figure -- so these tests hold regardless of how those tuning numbers are retuned.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+inline constexpr Length k_tol = 1e-6 * mm;
+
+NanosecondI64 const k_reload = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+
+// --- armMotion ---
+
+TEST(ArmMotionTest, AllZeroStateIsIdleAtZeroProgress) {
+    PlayerState state;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_idle);
+    EXPECT_DOUBLE_EQ(motion.progress, 0.0);
+}
+
+TEST(ArmMotionTest, ChargeBelowSpinupGivesWindupProportionalProgress) {
+    PlayerState state;
+    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 2 * ns;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_windup);
+    EXPECT_NEAR(motion.progress, 0.5, 1e-9);
+}
+
+TEST(ArmMotionTest, ChargeAtOrPastSpinupClampsProgressToOne) {
+    PlayerState at_spinup;
+    at_spinup.arm_charge_ns = k_arm_spinup_ns;
+    EXPECT_EQ(armMotion(at_spinup).phase, ArmPhase::k_windup);
+    EXPECT_NEAR(armMotion(at_spinup).progress, 1.0, 1e-9);
+
+    PlayerState past_spinup;
+    past_spinup.arm_charge_ns = toNanos(k_arm_spinup_ns) * 2 * ns;
+    EXPECT_EQ(armMotion(past_spinup).phase, ArmPhase::k_windup);
+    EXPECT_NEAR(armMotion(past_spinup).progress, 1.0, 1e-9);
+}
+
+TEST(ArmMotionTest, CooldownAtReloadIsThrowAtZeroProgress) {
+    PlayerState state;
+    state.arm_cooldown_remaining = k_reload;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_throw);
+    EXPECT_NEAR(motion.progress, 0.0, 1e-9);
+}
+
+TEST(ArmMotionTest, CooldownPastHalfTheSwingIsThrowAtHalfProgress) {
+    PlayerState state;
+    state.arm_cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) / 2 * ns;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_throw);
+    EXPECT_NEAR(motion.progress, 0.5, 1e-9);
+}
+
+TEST(ArmMotionTest, CooldownAtTheSwingBoundaryIsReturnAtZeroProgress) {
+    PlayerState state;
+    state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_return);
+    EXPECT_NEAR(motion.progress, 0.0, 1e-9);
+}
+
+TEST(ArmMotionTest, CooldownMidReturnIsReturnAtHalfProgress) {
+    PlayerState state;
+    state.arm_cooldown_remaining =
+        k_reload - k_arm_throw_swing_ns - toNanos(k_arm_throw_return_ns) / 2 * ns;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_return);
+    EXPECT_NEAR(motion.progress, 0.5, 1e-9);
+}
+
+TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
+    PlayerState state;
+    state.arm_cooldown_remaining = 0 * ns;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_idle);
+    EXPECT_DOUBLE_EQ(motion.progress, 0.0);
+}
+
+// "charge wins if a cooldown is also positive."
+TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
+    PlayerState state;
+    state.arm_charge_ns = toNanos(k_arm_spinup_ns) / 50 * ns;  // 2% of spinup
+    state.arm_cooldown_remaining = k_reload;
+    ArmMotion const motion = armMotion(state);
+    EXPECT_EQ(motion.phase, ArmPhase::k_windup);
+    EXPECT_NEAR(motion.progress, 0.02, 1e-9);
+}
+
+// --- armPose ---
+
+Vec3<double> const k_world_up{0.0, 0.0, 1.0};
+
+Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
+    Length const radius = suitRadiusMm(suit);
+    Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
+    Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    return capsule_center + k_world_up * half_segment - heading.horizontal * radius;
+}
+
+Vec3<Length> expectedBodyPoint(SuitType suit, Vec3<double> const& aim_dir,
+                               Vec3<double> const& fraction) {
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    Vec3<Length> const root = expectedRoot(suit, aim_dir);
+    Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
+    return root + l * (heading.right * fraction.x + heading.horizontal * fraction.y +
+                       k_world_up * fraction.z);
+}
+
+std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
+
+TEST(ArmPoseTest, RootMatchesTheDocumentedFormulaForEverySuit) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        ArmPose const pose = armPose(state, aim);
+        Vec3<Length> const expected = expectedRoot(suit, aim);
+        EXPECT_QUANTITY_NEAR(expected.x, pose.root.x, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.y, pose.root.y, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.z, pose.root.z, k_tol) << static_cast<int>(suit);
+    }
+}
+
+TEST(ArmPoseTest, IdleHandMatchesTheIdleFractionFormula) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        ArmPose const pose = armPose(state, aim);
+        Vec3<Length> const expected = expectedBodyPoint(suit, aim, k_arm_hand_idle_fraction);
+        EXPECT_QUANTITY_NEAR(expected.x, pose.hand.x, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.y, pose.hand.y, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.z, pose.hand.z, k_tol) << static_cast<int>(suit);
+    }
+}
+
+TEST(ArmPoseTest, WindupHandAtFullChargeMatchesTheWindupFractionFormula) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        state.arm_charge_ns = k_arm_spinup_ns;  // progress clamps to exactly 1
+        ArmPose const pose = armPose(state, aim);
+        Vec3<Length> const expected = expectedBodyPoint(suit, aim, k_arm_hand_windup_fraction);
+        EXPECT_QUANTITY_NEAR(expected.x, pose.hand.x, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.y, pose.hand.y, k_tol) << static_cast<int>(suit);
+        EXPECT_QUANTITY_NEAR(expected.z, pose.hand.z, k_tol) << static_cast<int>(suit);
+    }
+}
+
+// The throw phase's own progress-1 endpoint and the return phase's progress-0 endpoint are the
+// same instant (elapsed == swing) and the same formula value (release_hand); testing the
+// return-side boundary (progress exactly 0, an exact equality) exercises the identical
+// "k_throw at progress 1 == throwOrigin" invariant the header documents.
+TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryEqualsThrowOrigin) {
+    std::array<Vec3<double>, 6> const aims = {
+        Vec3<double>{1.0, 0.0, 0.0},  Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0},  Vec3<double>{0.0, 0.0, -1.0},
+    };
+    for (SuitType suit : k_suits) {
+        for (Vec3<double> const& aim : aims) {
+            PlayerState state;
+            state.suit_type = suit;
+            state.arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;
+            ASSERT_EQ(armMotion(state).phase, ArmPhase::k_return);
+            ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
+
+            ArmPose const pose = armPose(state, aim);
+            Vec3<Length> const expected = throwOrigin(state, aim);
+            EXPECT_QUANTITY_NEAR(expected.x, pose.hand.x, k_tol)
+                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << "," << aim.z
+                << ")";
+            EXPECT_QUANTITY_NEAR(expected.y, pose.hand.y, k_tol);
+            EXPECT_QUANTITY_NEAR(expected.z, pose.hand.z, k_tol);
+        }
+    }
+}
+
+// |elbow - root| == |hand - elbow| == L (1e-6 relative) across every phase, for every suit --
+// every hand target this timeline ever produces is documented to be within reach (<= 2L), so the
+// clamp never engages and both segment lengths hold exactly.
+TEST(ArmPoseTest, BothSegmentLengthsHoldInEveryPhase) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState base;
+        base.suit_type = suit;
+        Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
+
+        std::array<PlayerState, 5> states;
+        states[0] = base;  // idle
+        states[1] = base;
+        states[1].arm_charge_ns = toNanos(k_arm_spinup_ns) / 4 * ns;  // windup, progress 0.25
+        states[2] = base;
+        states[2].arm_cooldown_remaining = k_reload - toNanos(k_arm_throw_swing_ns) * 3 / 4 * ns;
+        // throw, progress 0.75
+        states[3] = base;
+        states[3].arm_cooldown_remaining =
+            k_reload - k_arm_throw_swing_ns - toNanos(k_arm_throw_return_ns) / 4 * ns;
+        // return, progress 0.25
+        states[4] = base;
+        states[4].arm_cooldown_remaining = k_reload - k_arm_throw_swing_ns;  // return, progress 0
+
+        for (PlayerState const& state : states) {
+            ArmPose const pose = armPose(state, aim);
+            Length const root_to_elbow = magnitude(pose.elbow - pose.root);
+            Length const elbow_to_hand = magnitude(pose.hand - pose.elbow);
+            Length const root_to_hand = magnitude(pose.hand - pose.root);
+            EXPECT_QUANTITY_NEAR(l, root_to_elbow, 1e-3 * mm)
+                << static_cast<int>(suit) << " phase=" << static_cast<int>(armMotion(state).phase);
+            EXPECT_QUANTITY_NEAR(l, elbow_to_hand, 1e-3 * mm)
+                << static_cast<int>(suit) << " phase=" << static_cast<int>(armMotion(state).phase);
+            EXPECT_LE(root_to_hand, 2.0 * l);
+        }
+    }
+}
+
+TEST(ArmPoseTest, PoseIsFiniteForAVerticalAim) {
+    PlayerState state;
+    state.suit_type = SuitType::k_medium;
+    Vec3<double> const aim{0.0, 0.0, 1.0};
+    ArmPose const pose = armPose(state, aim);
+    EXPECT_TRUE(std::isfinite(pose.root.x.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.root.y.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.root.z.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.elbow.x.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.elbow.y.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.elbow.z.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.hand.x.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.hand.y.numerical_value_in(mm)));
+    EXPECT_TRUE(std::isfinite(pose.hand.z.numerical_value_in(mm)));
+}
+
+TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        ArmPose const pose = armPose(state, aim);
+        EXPECT_QUANTITY_NEAR(k_arm_segment_radius_mm * suitOffsetScale(suit), pose.segment_radius,
+                             k_tol);
+    }
+}
+
+}  // namespace
+}  // namespace unbound
