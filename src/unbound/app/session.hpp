@@ -359,6 +359,13 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
 
+/// \brief Flying-start spawn height (mm) above whatever the ground is at the chosen point,
+///   both at startup and on every respawn -- makeSpawnState/makeSpawnStateOnSurface's own
+///   fixed offset.
+/// \detail Exported so a caller that must reproduce a spawn's z outside this header (e.g. a
+///   test) reads the one authoritative number instead of a second copy of it.
+inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
+
 /// \brief Builds a fresh spawn `PlayerState` for `loadout` at (`spawn_x`, `spawn_y`) mm: feet
 ///   `k_spawn_height_above_ground_mm` above the highest surface, full energy/armor,
 ///   `spawn_hold_remaining_ns = spawn_hold`.

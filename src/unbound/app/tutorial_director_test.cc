@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/app/session.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -20,10 +21,6 @@
 // travel and land.
 namespace unbound::app {
 namespace {
-
-// Mirrors app/session.cpp's own (file-local) k_spawn_height_above_ground_mm -- makeSpawnState/
-// makeSpawnStateOnSurface's fixed flying-start offset, not otherwise exported for a test to read.
-constexpr double k_spawn_height_above_ground_mm = 10000.0;
 
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
@@ -71,7 +68,7 @@ PlayerState groundedEgoOnTheHighestSurfaceAt(double x_mm, tutorial::Phase phase)
 struct Harness {
     GameMap map = tutorialMap();
     GameServer server{map, Slice{}, 64};
-    TutorialDirector director{&map, /*respawn_delay_s=*/0.0};
+    TutorialDirector director{/*respawn_delay_s=*/0.0};
     TutorialAppState app_state;
 
     void tick(PlayerInputState const& ego_input = {}) {
@@ -343,8 +340,33 @@ TEST(TutorialDirectorTest, FirstTutorLineIsTheNameQuestionWithChatSubstitutedAnd
     EXPECT_TRUE(h.director.takeTutorLines().empty());
 }
 
+// beforeTick's own doc: a startup race can leave app_state.key_names empty on the director's
+// first (few) beforeTick calls (main has not yet published a real TutorialAppState) -- the
+// k_name message must wait for the first call whose key_names.chat is non-empty rather than
+// substitute "(unbound)" once, and must then queue exactly once.
+TEST(TutorialDirectorTest, NameMessageWaitsForNonEmptyKeyNamesThenQueuesOnce) {
+    Harness h;
+    h.tick();
+    EXPECT_TRUE(h.director.takeTutorLines().empty())
+        << "must not queue with key_names still at their default (empty) value";
+
+    h.tick();
+    EXPECT_TRUE(h.director.takeTutorLines().empty()) << "must keep waiting while still empty";
+
+    h.app_state.key_names.chat = "Y";
+    h.tick();
+    std::vector<std::string> const lines = h.director.takeTutorLines();
+    ASSERT_EQ(lines.size(), 1u) << "queues exactly once now that key_names is non-empty";
+    EXPECT_NE(lines[0].find('Y'), std::string::npos);
+    EXPECT_EQ(lines[0].find('{'), std::string::npos);
+
+    h.tick();
+    EXPECT_TRUE(h.director.takeTutorLines().empty()) << "must not queue it again on a later tick";
+}
+
 TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveAndQueuesTheGreetingThenKMoveMessage) {
     Harness h;
+    h.app_state.key_names.chat = "C";
     h.tick();
     (void)h.director.takeTutorLines();  // drop the k_name question
     h.answerName("Ben");
@@ -364,7 +386,7 @@ TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveAndQueuesTheGreetingTh
 TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay) {
     GameMap const& map = tutorialMap();
     GameServer server(map, Slice{}, 64);
-    TutorialDirector director(&map, /*respawn_delay_s=*/0.5);
+    TutorialDirector director(/*respawn_delay_s=*/0.5);
     TutorialAppState app_state;
     app_state.name_answered = true;
     auto const tick = [&](PlayerInputState const& in = {}) {
@@ -402,7 +424,7 @@ TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay
 TEST(TutorialDirectorTest, DeathRespawnsAtSectionSpawnZmmForTheCurrentPhase) {
     GameMap const& map = tutorialMap();
     GameServer server(map, Slice{}, 64);
-    TutorialDirector director(&map, /*respawn_delay_s=*/0.0);
+    TutorialDirector director(/*respawn_delay_s=*/0.0);
     TutorialAppState app_state;
     app_state.name_answered = true;
     auto const tick = [&](PlayerInputState const& in = {}) {
@@ -483,6 +505,78 @@ TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
         << "the shore (x 65000) must complete k_gap";
 }
 
+// -- k_shielded's own completion is phase-aware (PLAN-improve-first-half-of-tutorial finding
+// pass leftovers (a)): a DeployableDamageEvent landing on the first shielded block before the
+// director's phase has actually reached k_shielded must not be remembered for later, or k_shielded
+// would complete the instant it is entered instead of on an actual landed hit. Drives phase
+// changes with synthetic events fed straight to afterTick (the same seam GameServer::tick()
+// populates WorldStepEvents through) rather than real combat, since only the event's presence,
+// never its physical origin, matters to the director. -----------------------------------------
+
+TEST(TutorialDirectorTest, PistolHitOnShieldedBlockBeforeKShieldedDoesNotAutoCompleteIt) {
+    Harness h;
+    h.app_state.key_names.chat = "C";
+    advanceToGapPhase(h);
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheHighestSurfaceAt(tutorial::k_far_shore_x_mm + 3000.0, h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
+    std::uint64_t const shielded_block_0_id = h.director.deployableIds()[3];
+
+    auto const tick_with_events = [&](WorldStepEvents extra) {
+        h.director.beforeTick(h.server, h.app_state);
+        h.server.setInput(k_ego_agent_id, {});
+        h.server.tick();
+        WorldStepEvents events = h.server.events();
+        events.fires.insert(events.fires.end(), extra.fires.begin(), extra.fires.end());
+        events.deployable_damage.insert(events.deployable_damage.end(),
+                                        extra.deployable_damage.begin(),
+                                        extra.deployable_damage.end());
+        events.deployable_destroyed.insert(events.deployable_destroyed.end(),
+                                           extra.deployable_destroyed.begin(),
+                                           extra.deployable_destroyed.end());
+        h.director.afterTick(h.server, events);
+    };
+
+    // The stray hit: lands on the first shielded block while the phase is still k_fire, well
+    // before k_shielded is even reached.
+    {
+        WorldStepEvents extra;
+        extra.deployable_damage.push_back(DeployableDamageEvent{0, shielded_block_0_id, 1});
+        tick_with_events(extra);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire)
+        << "test setup: the stray hit must not itself change the current phase";
+
+    // k_fire -> k_blocks: a synthetic FireEvent for the ego (owner defaults to k_ego_agent_id).
+    tick_with_events(WorldStepEvents{.fires = {FireEvent{}}});
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_blocks);
+
+    // k_blocks -> k_room: synthetic DeployableDestroyedEvent for each of the three 1 hp blocks.
+    for (std::size_t i = 0; i < 3; ++i) {
+        tick_with_events(WorldStepEvents{
+            .deployable_destroyed = {DeployableDestroyedEvent{0, h.director.deployableIds()[i]}}});
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_room);
+
+    // k_room -> k_shielded: a pure position check.
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheFloorAt(tutorial::k_room_entry_x_mm, h.director.phase()));
+    tick_with_events(WorldStepEvents{});
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded)
+        << "the stray hit earlier must not have completed k_shielded before it was even reached";
+
+    // A landed hit WHILE k_shielded still completes it normally.
+    {
+        WorldStepEvents extra;
+        extra.deployable_damage.push_back(DeployableDamageEvent{0, shielded_block_0_id, 1});
+        tick_with_events(extra);
+    }
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_disc)
+        << "a hit landed during k_shielded itself must still complete it";
+}
+
 // -- Phase progression: teleport where position/flags alone decide completion, real input for
 // the jump rule and for ski/jet (the same scripts physics/tutorial_course_test.cc validates),
 // real fire for every event-gated phase. Also the smoke test: the course is playable by the
@@ -490,6 +584,11 @@ TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
 
 TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrueOnBossDeath) {
     Harness h;
+    // The shell always has real key names published before the physics thread's very first
+    // beforeTick in steady-state play; only a startup race leaves them empty for a tick or two
+    // (see NameMessageWaitsForNonEmptyKeyNamesThenQueuesOnce below), which is not this test's
+    // concern.
+    h.app_state.key_names.chat = "C";
     h.tick();  // spawns the ego, queues the k_name question
     h.answerName("Ben");
     h.tick();  // k_name completes -> k_move; queues the greeting + k_move's message

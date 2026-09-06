@@ -132,8 +132,7 @@ ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
 
 }  // namespace
 
-TutorialDirector::TutorialDirector(GameMap const* map, double respawn_delay_s)
-    : m_map(map), m_respawn_delay_s(respawn_delay_s) {
+TutorialDirector::TutorialDirector(double respawn_delay_s) : m_respawn_delay_s(respawn_delay_s) {
     rebuildView();
 }
 
@@ -176,7 +175,11 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         for (DeployableState const& d : tutorial::courseDeployables()) {
             m_deployable_ids.push_back(server.addDeployable(d));
         }
+    }
+    if (!m_name_message_queued && m_phase == tutorial::Phase::k_name &&
+        !app_state.key_names.chat.empty()) {
         queueEntryLines(m_phase);
+        m_name_message_queued = true;
     }
     if (m_pending_phase_entry) {
         applyPhaseEntry(server);
@@ -337,7 +340,8 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         }
     }
     for (DeployableDamageEvent const& d : events.deployable_damage) {
-        if (3 < m_deployable_ids.size() && d.deployable_id == m_deployable_ids[3]) {
+        if (m_phase == Phase::k_shielded && 3 < m_deployable_ids.size() &&
+            d.deployable_id == m_deployable_ids[3]) {
             m_pistol_hit_landed = true;
         }
     }

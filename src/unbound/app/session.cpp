@@ -72,10 +72,6 @@ constexpr int k_snapshot_hz = 20;        // server -> client snapshot cadence
 // reaches the more often held-input drift mispredicts.
 constexpr int k_lookahead_ticks = 3;
 
-// Flying-start spawn height above whatever the ground is at the chosen
-// point, both at startup and on every respawn.
-constexpr double k_spawn_height_above_ground_mm = 10000.0;  // 10m
-
 // Safety margin below the real 10ms (100Hz) tick period: warn once this
 // much of the budget is used, so there's still headroom for scheduling
 // jitter before a tick actually overruns and the physics thread falls
