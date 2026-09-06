@@ -21,10 +21,10 @@
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawnXmm: the plan's \detail collapses 17 phases into 6 classes -----------------
+// -- sectionSpawnXmm: the plan's \detail collapses 18 phases into 6 classes -----------------
 
-TEST(SectionSpawnXmmTest, MoveJumpStepShareTheStartOfCourse) {
-    for (Phase const p : {Phase::k_move, Phase::k_jump, Phase::k_step}) {
+TEST(SectionSpawnXmmTest, NameMoveJumpStepShareTheStartOfCourse) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
         EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -190000.0) << static_cast<int>(p);
     }
 }
@@ -57,10 +57,53 @@ TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
     }
 }
 
+// -- sectionSpawnZmm: the surface the body stands on at sectionSpawnXmm(phase) -----------------
+
+TEST(SectionSpawnZmmTest, NameThroughBowlExitShareThePlateau) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+                          Phase::k_bowl_exit}) {
+        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 20000.0) << static_cast<int>(p);
+    }
+}
+
+TEST(SectionSpawnZmmTest, NameEqualsMove) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_name), sectionSpawnZmm(Phase::k_move));
+}
+
+TEST(SectionSpawnZmmTest, BuildingIsTheLoweredBase) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_building), 18000.0);
+}
+
+TEST(SectionSpawnZmmTest, GapIsTheBuildingRoof) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_gap), 24000.0);
+}
+
+TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded, Phase::k_switch,
+                          Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
+                          Phase::k_view_first, Phase::k_done}) {
+        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
+    }
+}
+
+// -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
+
+TEST(EnergyBarVisibleForPhaseTest, FalseBeforeBuildingTrueFromBuildingOn) {
+    EXPECT_FALSE(energyBarVisibleForPhase(Phase::k_bowl_exit));
+    EXPECT_TRUE(energyBarVisibleForPhase(Phase::k_building));
+    EXPECT_TRUE(energyBarVisibleForPhase(Phase::k_done));
+}
+
+TEST(HealthBarsVisibleForPhaseTest, FalseBeforeFireTrueFromFireOn) {
+    EXPECT_FALSE(healthBarsVisibleForPhase(Phase::k_gap));
+    EXPECT_TRUE(healthBarsVisibleForPhase(Phase::k_fire));
+    EXPECT_TRUE(healthBarsVisibleForPhase(Phase::k_done));
+}
+
 // -- weaponsForPhase / spawnSlotForPhase: same 6 classes, plus validateLoadout ----------------
 
 TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
-    for (Phase const p : {Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
                           Phase::k_bowl_exit, Phase::k_building, Phase::k_gap}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
@@ -105,9 +148,9 @@ TEST(WeaponsForPhaseTest, PistolAndChaingunGrantedSwitchThroughDoneSelectsSidear
 
 TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
     for (Phase const p :
-         {Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski, Phase::k_bowl_exit,
-          Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks, Phase::k_shielded,
-          Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
+         {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks,
+          Phase::k_shielded, Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
         EXPECT_FALSE(meleeVisibleForPhase(p)) << static_cast<int>(p);
     }
 }

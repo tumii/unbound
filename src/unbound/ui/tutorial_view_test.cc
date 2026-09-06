@@ -2,8 +2,7 @@
 
 #include <gtest/gtest.h>
 
-// ui/tutorial_view.hpp's own pure functions: substituteKeyNames' placeholder grammar and
-// capKeyName's table, the same one substituteKeyNames itself uses per its own \brief.
+// ui/tutorial_view.hpp's own pure functions: substituteKeyNames' placeholder grammar.
 namespace unbound::ui {
 namespace {
 
@@ -15,11 +14,12 @@ TutorialKeyNames sampleNames() {
     names.down = "Left Ctrl";
     names.jet = "Mouse Left";
     names.fire = "Mouse Right";
+    names.slot1 = "1";
     names.slot2 = "2";
-    names.slot3 = "3";
     names.respawn = "K";
     names.side_view = "X";
     names.toggle_view = "Z";
+    names.chat = "Y";
     // "unbound" left empty on purpose for the unbound-placeholder test below.
     return names;
 }
@@ -32,11 +32,12 @@ TEST(SubstituteKeyNamesTest, EveryPlaceholderOnceResolvesToItsOwnBoundName) {
     EXPECT_EQ(substituteKeyNames("{down}", names), "Left Ctrl");
     EXPECT_EQ(substituteKeyNames("{jet}", names), "Mouse Left");
     EXPECT_EQ(substituteKeyNames("{fire}", names), "Mouse Right");
+    EXPECT_EQ(substituteKeyNames("{slot1}", names), "1");
     EXPECT_EQ(substituteKeyNames("{slot2}", names), "2");
-    EXPECT_EQ(substituteKeyNames("{slot3}", names), "3");
     EXPECT_EQ(substituteKeyNames("{respawn}", names), "K");
     EXPECT_EQ(substituteKeyNames("{side_view}", names), "X");
     EXPECT_EQ(substituteKeyNames("{toggle_view}", names), "Z");
+    EXPECT_EQ(substituteKeyNames("{chat}", names), "Y");
 }
 
 TEST(SubstituteKeyNamesTest, SurroundingTextSurvivesAroundThePlaceholder) {
@@ -54,6 +55,13 @@ TEST(SubstituteKeyNamesTest, AnUnboundNameSubstitutesTheUnboundPlaceholderText) 
 TEST(SubstituteKeyNamesTest, AnUnknownPlaceholderIsLeftVerbatim) {
     TutorialKeyNames const names = sampleNames();
     EXPECT_EQ(substituteKeyNames("{nope}", names), "{nope}");
+}
+
+// slot3 is no longer a placeholder (no phase names it) -- it is now just an unknown token, left
+// verbatim like any other unrecognised placeholder.
+TEST(SubstituteKeyNamesTest, RemovedSlot3PlaceholderIsLeftVerbatim) {
+    TutorialKeyNames const names = sampleNames();
+    EXPECT_EQ(substituteKeyNames("{slot3}", names), "{slot3}");
 }
 
 TEST(SubstituteKeyNamesTest, EmptyTextYieldsEmptyText) {
@@ -83,29 +91,58 @@ TEST(TutorialViewTest, DefaultConstructionHidesBothMeleeAndArm) {
     EXPECT_TRUE(view.hide_arm);
 }
 
-// -- capKeyName: the same table substituteKeyNames uses ---------------------------------------
-
-TEST(CapKeyNameTest, EveryCapResolvesToItsOwnFieldInNames) {
-    TutorialKeyNames const names = sampleNames();
-    EXPECT_EQ(capKeyName(TutorialCap::k_left, names), names.left);
-    EXPECT_EQ(capKeyName(TutorialCap::k_right, names), names.right);
-    EXPECT_EQ(capKeyName(TutorialCap::k_up, names), names.up);
-    EXPECT_EQ(capKeyName(TutorialCap::k_down, names), names.down);
-    EXPECT_EQ(capKeyName(TutorialCap::k_jet, names), names.jet);
-    EXPECT_EQ(capKeyName(TutorialCap::k_fire, names), names.fire);
-    EXPECT_EQ(capKeyName(TutorialCap::k_slot_2, names), names.slot2);
-    EXPECT_EQ(capKeyName(TutorialCap::k_slot_3, names), names.slot3);
-    EXPECT_EQ(capKeyName(TutorialCap::k_respawn, names), names.respawn);
-    EXPECT_EQ(capKeyName(TutorialCap::k_side_view, names), names.side_view);
-    EXPECT_EQ(capKeyName(TutorialCap::k_toggle_view, names), names.toggle_view);
+TEST(TutorialViewTest, DefaultConstructionHidesEnergyAndHealthBarsAndIsNotAwaitingName) {
+    TutorialView const view;
+    EXPECT_FALSE(view.show_energy_bar);
+    EXPECT_FALSE(view.show_health_bars);
+    EXPECT_FALSE(view.awaiting_name);
 }
 
-TEST(CapKeyNameTest, UnboundCapResolvesToTheEmptyBoundNameNotThePlaceholderText) {
-    TutorialKeyNames names = sampleNames();
-    names.jet = "";
-    // capKeyName resolves the raw bound name (possibly empty); the "(unbound)" text is
-    // substituteKeyNames' own placeholder-substitution rule, not capKeyName's.
-    EXPECT_EQ(capKeyName(TutorialCap::k_jet, names), "");
+// -- tutorialNameFromChat -----------------------------------------------------------------------
+
+TEST(TutorialNameFromChatTest, TrimsSurroundingWhitespace) {
+    EXPECT_EQ(tutorialNameFromChat("  Ben "), "Ben");
+}
+
+TEST(TutorialNameFromChatTest, DropsControlBytes) {
+    // Split into adjacent string literals so `\x01` does not greedily swallow the following
+    // hex-digit-looking `e` (a classic C++ escape-sequence gotcha).
+    EXPECT_EQ(tutorialNameFromChat("B\x01"
+                                   "en\n"),
+              "Ben");
+}
+
+TEST(TutorialNameFromChatTest, EmptyYieldsNullopt) { EXPECT_FALSE(tutorialNameFromChat("")); }
+
+TEST(TutorialNameFromChatTest, WhitespaceOnlyYieldsNullopt) {
+    EXPECT_FALSE(tutorialNameFromChat("   \t  "));
+}
+
+TEST(TutorialNameFromChatTest, ControlOnlyYieldsNullopt) {
+    EXPECT_FALSE(tutorialNameFromChat("\x01\x02\x1F\x7F"));
+}
+
+TEST(TutorialNameFromChatTest, TruncatesToMaxBytes) {
+    std::string const forty(40, 'a');
+    std::string const expected(32, 'a');
+    std::optional<std::string> const name = tutorialNameFromChat(forty);
+    ASSERT_TRUE(name.has_value());
+    EXPECT_EQ(*name, expected);
+}
+
+TEST(TutorialNameFromChatTest, TrailingSpaceAtTheCutIsTrimmedAgain) {
+    std::string const input = std::string(31, 'a') + " " + std::string(10, 'b');
+    std::optional<std::string> const name = tutorialNameFromChat(input);
+    ASSERT_TRUE(name.has_value());
+    EXPECT_EQ(*name, std::string(31, 'a'));
+}
+
+TEST(TutorialNameFromChatTest, HighBytesPassThroughUntouched) {
+    std::string input = "Beno";
+    input.push_back(static_cast<char>(0xE9));
+    std::optional<std::string> const name = tutorialNameFromChat(input);
+    ASSERT_TRUE(name.has_value());
+    EXPECT_EQ(*name, input);
 }
 
 }  // namespace

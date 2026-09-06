@@ -622,6 +622,12 @@ int main(int argc, char** argv) {
                         : unbound::app::TutorialChannels{};
     // Written once, the first frame the director reports completed (see the main loop).
     bool tutorial_completion_written = false;
+    // Set by send_chat_line the frame a k_name-phase chat line yields a usable name (see the
+    // main loop); latches true for the rest of the run, same lifetime as tutorial_completion_
+    // written. Loop-scope (not the per-frame tutorial_view local) because send_chat_line is
+    // itself defined once, before the per-frame loop, and closes over these instead.
+    bool tutorial_name_answered = false;
+    std::string tutorial_player_name;
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -1034,6 +1040,26 @@ int main(int argc, char** argv) {
         if (!text.empty()) {
             chat_buffer.publish(
                 unbound::ChatRequest{next_chat_request_id++, chat_scope, std::string(text)});
+            // The tutorial's name prompt (PLAN-improve-first-half-of-tutorial): the first chat
+            // line typed while the name has not been answered yet becomes the player's name.
+            // `tutorial_name_answered` (not the per-frame tutorial_view local, out of this
+            // lambda's reach) mirrors k_name's own completion condition exactly: once true it
+            // never needs asking again this run.
+            if (tutorial_active && !tutorial_name_answered) {
+                std::optional<std::string> const name = unbound::ui::tutorialNameFromChat(text);
+                if (name.has_value()) {
+                    config.player_name = *name;
+                    std::map<unbound::ConfigSection, std::string> const active =
+                        unbound::readActiveSelection(config_dir);
+                    auto const it = active.find(unbound::ConfigSection::k_player);
+                    std::string const player_config_name =
+                        it != active.end() ? it->second : "default";
+                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
+                                                   player_config_name, config);
+                    tutorial_name_answered = true;
+                    tutorial_player_name = *name;
+                }
+            }
         }
         close_chat_input();
     };
@@ -1706,7 +1732,8 @@ int main(int argc, char** argv) {
                 : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
                 : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
                                                           : unbound::app::TutorialViewKind::k_first;
-            tutorial_app_buffer.publish(unbound::app::TutorialAppState{kind});
+            tutorial_app_buffer.publish(unbound::app::TutorialAppState{
+                kind, tutorial_name_answered, tutorial_player_name, tutorial_key_names});
         }
 
         unbound::LocalPlayerView const local_view = state_buffer.read();
@@ -2181,63 +2208,11 @@ int main(int argc, char** argv) {
         }
 
         // The tutorial checklist panel (PLAN-tutorial-map): submitted here with the shell's
-        // other ImGui windows, so both backends draw it. caps_lit mirrors tutorial_view.caps:
-        // left/right/up/down/jet/fire/slot2/slot3 read this frame's (already gated) action
-        // levels; respawn/side_view/toggle_view read the raw bound-key state directly, since
-        // those actions are never in ActionLevels.
+        // other ImGui windows, so both backends draw it. No key caps any more -- the `keymap`
+        // HUD element is the pressed-keys overlay now (PLAN-improve-first-half-of-tutorial).
         if (tutorial_active) {
-            std::array<bool, 16> caps_lit_storage{};
-            bool const* const key_state = SDL_GetKeyboardState(nullptr);
-            auto const bound_held = [&](SDL_Scancode const(&slots)[2]) {
-                return (slots[0] != SDL_SCANCODE_UNKNOWN && key_state[slots[0]]) ||
-                       (slots[1] != SDL_SCANCODE_UNKNOWN && key_state[slots[1]]);
-            };
-            std::size_t const cap_count =
-                std::min(tutorial_view.caps.size(), caps_lit_storage.size());
-            for (std::size_t i = 0; i < cap_count; ++i) {
-                bool lit = false;
-                switch (tutorial_view.caps[i]) {
-                    case unbound::ui::TutorialCap::k_left:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_move_left)];
-                        break;
-                    case unbound::ui::TutorialCap::k_right:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_move_right)];
-                        break;
-                    case unbound::ui::TutorialCap::k_up:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_up)];
-                        break;
-                    case unbound::ui::TutorialCap::k_down:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_down)];
-                        break;
-                    case unbound::ui::TutorialCap::k_jet:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_jet)];
-                        break;
-                    case unbound::ui::TutorialCap::k_fire:
-                        lit = levels[static_cast<std::size_t>(unbound::InputAction::k_fire)];
-                        break;
-                    case unbound::ui::TutorialCap::k_slot_2:
-                        lit =
-                            levels[static_cast<std::size_t>(unbound::InputAction::k_weapon_slot_2)];
-                        break;
-                    case unbound::ui::TutorialCap::k_slot_3:
-                        lit =
-                            levels[static_cast<std::size_t>(unbound::InputAction::k_weapon_slot_3)];
-                        break;
-                    case unbound::ui::TutorialCap::k_respawn:
-                        lit = bound_held(respawn_keys);
-                        break;
-                    case unbound::ui::TutorialCap::k_side_view:
-                        lit = bound_held(toggle_slice_view_keys);
-                        break;
-                    case unbound::ui::TutorialCap::k_toggle_view:
-                        lit = bound_held(toggle_view_keys);
-                        break;
-                }
-                caps_lit_storage[i] = lit;
-            }
-            unbound::render::drawTutorialPanel(
-                tutorial_view, std::span<bool const>(caps_lit_storage.data(), cap_count),
-                tutorial_key_names, window_width, window_height);
+            unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, window_width,
+                                               window_height);
         }
 
         // Mouse-only "Spawn Here" confirm: the current selection is whatever

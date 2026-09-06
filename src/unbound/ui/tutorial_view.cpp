@@ -1,7 +1,5 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 
-#include <optional>
-
 namespace unbound::ui {
 
 namespace {
@@ -14,13 +12,16 @@ std::optional<std::string_view> placeholderValue(std::string_view token,
     if (token == "down") return names.down;
     if (token == "jet") return names.jet;
     if (token == "fire") return names.fire;
+    if (token == "slot1") return names.slot1;
     if (token == "slot2") return names.slot2;
-    if (token == "slot3") return names.slot3;
     if (token == "respawn") return names.respawn;
     if (token == "side_view") return names.side_view;
     if (token == "toggle_view") return names.toggle_view;
+    if (token == "chat") return names.chat;
     return std::nullopt;
 }
+
+bool isAsciiSpaceOrTab(char c) { return c == ' ' || c == '\t'; }
 
 }  // namespace
 
@@ -53,32 +54,25 @@ std::string substituteKeyNames(std::string_view text, TutorialKeyNames const& na
     return out;
 }
 
-std::string_view capKeyName(TutorialCap cap, TutorialKeyNames const& names) {
-    switch (cap) {
-        case TutorialCap::k_left:
-            return names.left;
-        case TutorialCap::k_right:
-            return names.right;
-        case TutorialCap::k_up:
-            return names.up;
-        case TutorialCap::k_down:
-            return names.down;
-        case TutorialCap::k_jet:
-            return names.jet;
-        case TutorialCap::k_fire:
-            return names.fire;
-        case TutorialCap::k_slot_2:
-            return names.slot2;
-        case TutorialCap::k_slot_3:
-            return names.slot3;
-        case TutorialCap::k_respawn:
-            return names.respawn;
-        case TutorialCap::k_side_view:
-            return names.side_view;
-        case TutorialCap::k_toggle_view:
-            return names.toggle_view;
+std::optional<std::string> tutorialNameFromChat(std::string_view typed) {
+    std::string filtered;
+    filtered.reserve(typed.size());
+    for (char c : typed) {
+        auto const byte = static_cast<unsigned char>(c);
+        if (byte < 0x20 || byte == 0x7F) continue;
+        filtered.push_back(c);
     }
-    return {};
+    std::size_t begin = 0;
+    std::size_t end = filtered.size();
+    while (begin < end && isAsciiSpaceOrTab(filtered[begin])) ++begin;
+    while (end > begin && isAsciiSpaceOrTab(filtered[end - 1])) --end;
+    std::string trimmed = filtered.substr(begin, end - begin);
+    if (trimmed.size() > k_tutorial_name_max_bytes) trimmed.resize(k_tutorial_name_max_bytes);
+    std::size_t trailing_end = trimmed.size();
+    while (trailing_end > 0 && isAsciiSpaceOrTab(trimmed[trailing_end - 1])) --trailing_end;
+    trimmed.resize(trailing_end);
+    if (trimmed.empty()) return std::nullopt;
+    return trimmed;
 }
 
 }  // namespace unbound::ui
