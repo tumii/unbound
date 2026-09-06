@@ -127,11 +127,7 @@ render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 render:entity_effects -> render:melee_trail
 render:entity_effects -> render:suit_render
-render:entity_effects -> render:thruster_layout
 render:entity_effects -> world
-
-render:thruster_layout -> core
-render:thruster_layout -> physics
 
 render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:entity_frag

@@ -9,11 +9,11 @@
 
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"
-#include "src/unbound/render/thruster_layout.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 
