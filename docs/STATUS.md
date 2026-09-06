@@ -149,6 +149,30 @@ PLAN-weapon-models-2, viewer-reviewed — PLAYTEST §Z and §AE)
   ride the wire) — cosmetic proxy, ISSUES.
 - `scene_viewer` creates the ImGui context before `drawFrame` (the crash from
   PLAYTEST 127).
+- **Models v3: weapon parts, disc cylinder, view angles on the wire, throwing
+  arm** (landed 2026-09-07 `7b956e5`, night mode; design in git history of
+  `docs/plans/PLAN-visual-fidelity-weapons-arm.md`; PLAYTEST §AY).
+  `PlayerState::view_yaw/view_pitch` are copied by `step()` from the input
+  and serialized (wire format 17, range-checked); both renderers aim a remote's
+  weapons, thrusters and arm from them (`aimDirFromViewAngles`); the velocity
+  proxies are gone. `physics/thruster_layout.hpp` moved down from render
+  (`:types`); the back stack stands above the back thruster sphere plus
+  `k_back_mount_thruster_gap_mm`. `weapon_shape.hpp` `WeaponPart`/`weaponParts`:
+  shotgun = two blocks, chaingun s/m/l = block + 3/5/2×4 barrel cylinders
+  spinning about their cluster axis while the slot cycles (`chaingunSpinAngle`),
+  disc launchers flatter long boxes; `render/primitives` `buildCylinder`,
+  `EntityRenderer::addOrientedCylinder`. `ProjectileKind::k_disc` is a flat
+  cylinder in 3D (`render/disc_pose.hpp`, radius 100/130/160 mm by launcher
+  size) with a 160 mm physics radius for all sizes. Two-segment throwing arm
+  (`physics/arm_pose.hpp`, pure; root between the shoulders offset 400 mm to
+  the side, hand/elbow clamped into the suit's own box; swing 60 ms + return
+  200 ms < the arm's 300 ms cooldown, static_assert) drawn in 3D and 2D in the
+  body colour × `k_arm_darken_scale`, hand in the effect colour.
+  `tools/scene_viewer --weapons`; eight checked-in scenes (`arm_a`, `stack_a`,
+  `weapons_a..f`); the viewer's `--camera front/back` yaw constants were
+  swapped (front now shows the front). Critic 2026-09-07: no artifact left;
+  idle arm reads as a raised tail over the right shoulder and the disc's bead
+  streak outsizes the disc — ISSUES.
 - **Models v2** (`d5ae478`; design in git history of `docs/plans/PLAN-weapon-models-2.md`):
   `physics/weapon_shape.hpp` is the data leaf — `WeaponMount` per weapon
   class (hand for small/medium, shoulder for large, left arm for melee, right
