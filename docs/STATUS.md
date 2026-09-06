@@ -437,34 +437,44 @@ history of `docs/plans/PLAN-keymapping.md`)
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
 - **Tutorial course (part 1)** (landed 2026-09-05 `89c9345`; second pass
-  2026-09-06 merge of `worktree-tutorial-pass2`, design in git history of
-  `docs/plans/PLAN-improve-first-half-of-tutorial.md`; PLAYTEST §AW).
-  `maps/tutorial`: 18 phases starting with `k_name` (the tutor asks the
-  player's name in chat; the answer becomes `player_name`, saved), then move,
-  jump, step, slope, ski, building roof + structure ramp, terrain ramp with a
-  natural kicker into a 46 m cliff, the 50 m wall with a 4 m ledge (a light
-  suit's straight-up jet from the valley cannot reach it; the tunnel wall
-  above the entrance is 52 m), corridor blocks incl. two shielded, lessons, a
-  scripted heavy boss, then the 2D→3D→third→first view steps. Terrain
-  undulates ±0.5 m over 24 m except under structures and along the tuned ski
-  chain; 10 structures, no `valley_roof`/`shore_wall`. `physics/tutorial_course.hpp`
-  (phases, `sectionSpawnXmm`/`sectionSpawnZmm` — explicit surface, not the
-  roof, via `makeSpawnStateOnSurface`; `weaponsForPhase`; `energyBarVisibleForPhase`
-  from `k_building`, `healthBarsVisibleForPhase` from `k_fire`; `k_tutor_agent_id`
-  101), `app/tutorial_director` (phase machine on the physics thread; queues
-  the tutor's chat lines, `takeTutorLines`, which the session posts as the
-  spectator `unbound-tutor` "(spec)"; tasks = done + active only),
-  `app/tutorial_input` (per-phase gating; `bind_weapon_slot_1` from `k_fire`),
-  `app/tutorial_boss`, `ui/tutorial_view` (`tutorialNameFromChat`, placeholders
-  incl. `{chat}` `{slot1}`; no key caps — the `keymap` HUD element is the key
-  overlay), `app/tutorial_channels` (the virtual seam). First launch with
-  `tutorial_completed = 0` routes to the course; `--tutorial` restarts it.
-  HUD side: `HudState::slice_view` (2D backend, 3D side view) hides the minimap
-  and resolves `keymap set=auto`; `HudState::bar_stat_visible` hides bars and
-  their grouped panel; default layout is 17 elements (speed bar right-centre,
-  `keys` keymap `set=auto` left of the weapons box; caps show the bound key
-  as the glyph, clipped and abbreviated, e.g. RMB). F3 toggles the 2D force
-  arrows too (off by default).
+  2026-09-06 `cd01cae`; playtest-findings pass 2026-09-06 `0ed675e` + `d35a0d1`,
+  design in git history of `docs/plans/PLAN-improve-first-half-of-tutorial.md`
+  and `PLAN-tutorial-playtest-findings.md`; PLAYTEST §AW/§AX). `maps/tutorial`:
+  flowing hills everywhere (±0.5 m / 24 m undulation, no flat spans), the
+  step and the house standing on the terrain, a steep hill with a natural
+  kicker into a sheer cliff, valley floor −41 m (51 m under the lip), the far
+  shore a plate (top 14 m) on two pylons rising from the valley floor with the
+  plate overhanging both, the tunnel wall (52 m), corridor = the interior
+  room, arena. Phases (`physics/tutorial_course.hpp`, 19 + done): `k_name`
+  (the tutor asks the name in chat; answer → `player_name`), move, jump, step,
+  ski, bowl exit, building, gap, fire (ball launcher, 3 unshielded blocks),
+  `k_room` (walk in, x ≥ `k_room_entry_x_mm`), `k_shielded` (pistol granted;
+  first landed hit on the first shielded block), `k_disc` (disc launcher S;
+  destroy it), `k_grenades` (bouncy explosives + regen hint; throw unlocked;
+  destroy the second), lessons, boss (`k_boss_name` "BOSS_2D", roster tag in
+  session.cpp; `bossLoadout` grenade sticky/kinetic), the view steps. No
+  chaingun. Checklist is zone-scoped (`zoneStartPhase`/`zoneEndPhase` =
+  phases sharing a `sectionSpawnXmm`): a finished zone stays listed all green
+  with "You may proceed to the next task (move right)." until the ego's x
+  reaches the next zone's spawn x. Section spawns use `sectionSpawnZmm` via
+  `makeSpawnStateOnSurface` (never the roof). The tutor (`k_tutor_agent_id`
+  101, spectator "unbound-tutor") posts every phase message to chat
+  (`takeTutorLines`). Gates per phase in `app/tutorial_input`
+  (`bind_weapon_slot_1` from fire, `throw_grenade` from `k_grenades`).
+  `ui/tutorial_view` (`tutorialNameFromChat`, placeholders `{chat}` `{slot1}`),
+  `app/tutorial_boss` (`bossInput` writes `aim_target`; target behind →
+  alternate sticky grenade / shotgun, still bobbing), `app/tutorial_channels`.
+  HUD: `HudState::slice_view` hides the minimap and resolves `keymap set=auto`;
+  `bar_stat_visible` hides bars and their grouped panel until their phase;
+  17-element default layout (speed bar right-centre, `keys` keymap left of the
+  weapons box; caps show the bound key, clipped/abbreviated); UP/DOWN caps read
+  the composite `up_jump`/`ski_down` actions. F3 toggles 2D force arrows.
+- **Spawn selects the loadout's default slot, never melee** (2026-09-06
+  `0ed675e`): every sim thread in `app/session.cpp` (local, listen host,
+  joining client) arms a self-disarming `ego_slot_override` on each fresh
+  spawn so the latched pre-spawn input's stale `desired_slot` is not read by
+  `stepWorld` as a switch to melee; it disarms when the render thread's value
+  agrees. Pinned in `session_test` for all three paths.
 - **Jet tank drains to zero; 200 ms initiation rule** (`89c9345`): the jet drain
   keeps a milli-energy remainder (`PlayerState::jet_drain_millis`) so the
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`

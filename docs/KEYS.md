@@ -54,7 +54,9 @@ Two mechanisms exist:
 The course reads your ordinary bindings and gates them per phase: K =
 suicide + respawn at the section spawn; F1–F9, N and M are inert; X and Z are
 unlocked by the view phases at the end; the weapon keys are taught in order
-(LMB fire and slot 1 at the fire step, then slots 2 and 3). The first
+(LMB fire and slot 1 at the fire step, then the pistol in the room, the disc
+launcher S after the first shielded hit, the grenade throw after the first
+shielded kill; slots 2/3 open with the disc launcher). The first
 phase asks your name: press the chat key (Y), type it, Enter — the line is
 also sent as chat and becomes `player_name`. F3 shows the force arrows in 2D
 too. No new bindings. `--tutorial` restarts the course; `tutorial_completed`
