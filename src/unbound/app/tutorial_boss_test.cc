@@ -5,19 +5,25 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 // app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
-// shot timing/order, aim, and the "never moves/skis/throws/melees" + determinism guarantees, all
-// per the header's own \detail.
+// shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
+// not just view_yaw), and the "never moves/skis/melees, never throws with the target in front" +
+// determinism guarantees, all per the header's own \detail.
 namespace unbound::app {
 namespace {
 
 std::int32_t cooldownTicks(WeaponType weapon) {
     return static_cast<std::int32_t>(weaponSpec(weapon).fire_cooldown.numerical_value_in(ns) /
                                      k_physics_tick_ns);
+}
+
+std::int32_t armSpinupTicks() {
+    return static_cast<std::int32_t>(k_arm_spinup_ns.numerical_value_in(ns) / k_physics_tick_ns);
 }
 
 PlayerState makeBoss() {
@@ -123,6 +129,121 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
     EXPECT_TRUE(relaunch.jump_pressed);
     EXPECT_TRUE(relaunch.jet_held);
     EXPECT_EQ(script.stage, BossStage::k_launch);
+}
+
+// Drives `boss`/`script` through launch + fall (a fixed, arbitrary target throughout, since aim
+// never affects the launch/fall stages) and leaves the boss grounded, `script` freshly entered
+// into `BossStage::k_volley` (shot 0, wait_ticks == k_boss_settle_ticks).
+void driveToGroundedVolley(PlayerState* boss, BossScript* script, TickPoint now) {
+    boss->grounded = false;
+    for (int t = 0; t < k_boss_launch_ticks; ++t) {
+        (void)bossInput(*boss, std::nullopt, now, script);
+    }
+    (void)bossInput(*boss, std::nullopt, now, script);  // enters k_fall
+    boss->grounded = true;
+}
+
+// -- Volley stage, target behind (root-cause regression + finding 6's new behaviour) ------------
+
+// Root-cause regression for "the boss only shoots forwards, even if the player is behind him":
+// bossInput used to compute `aim_target` only to derive `view_yaw`, never writing it into
+// `input.aim_target` -- the field spawnFiredProjectile/spawnThrownProjectile actually launch a
+// shot's direction from -- so every shot flew toward the struct default (the world origin)
+// regardless of the real target. Pinned at every stage, not just the volley, since the bug was in
+// the aim computation shared by all of them.
+TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault) {
+    PlayerState boss = makeBoss();
+    boss.position = Vec3Point<ExactLength>{20000 * mm, 5000 * mm, 0 * mm};
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const target{-30000 * mm, 12000 * mm, 0 * mm};
+
+    PlayerInputState const during_launch = bossInput(boss, target, now, &script);
+    EXPECT_EQ(during_launch.aim_target.x, target.x);
+    EXPECT_EQ(during_launch.aim_target.y, target.y);
+
+    driveToGroundedVolley(&boss, &script, now);
+    PlayerInputState const during_volley = bossInput(boss, target, now, &script);
+    EXPECT_EQ(during_volley.aim_target.x, target.x);
+    EXPECT_EQ(during_volley.aim_target.y, target.y);
+}
+
+// Finding 6's new behaviour: a target behind the boss (positive x delta, the opposite side from
+// the no-target fallback's -x direction) makes the volley alternate the arm's grenade throw
+// (shot parity 0, 2) with the sidearm/shotgun (shot parity 1, 3) instead of the documented
+// mortar/disc/grenade-launcher/shotgun order, pinned to InventorySlot::k_sidearm throughout, and
+// still relaunches (jump/jet bobbing) after the fourth action.
+TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const target_behind{50000 * mm, 0 * mm, 0 * mm};  // +x: behind
+    driveToGroundedVolley(&boss, &script, now);
+
+    auto const drive_one_tick = [&]() { return bossInput(boss, target_behind, now, &script); };
+
+    struct Action {
+        bool throws;
+        std::int32_t wait_ticks;
+    };
+    std::array<Action, 4> const actions = {{
+        {true, k_boss_settle_ticks},
+        {false, armSpinupTicks() + k_boss_volley_gap_ticks},
+        {true, cooldownTicks(WeaponType::k_shotgun) + k_boss_volley_gap_ticks},
+        {false, armSpinupTicks() + k_boss_volley_gap_ticks},
+    }};
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        for (std::int32_t t = 0; t < actions[i].wait_ticks; ++t) {
+            PlayerInputState const in = drive_one_tick();
+            EXPECT_FALSE(in.throw_held) << "action " << i << " tick " << t;
+            EXPECT_FALSE(in.fire_pressed) << "action " << i << " tick " << t;
+            EXPECT_EQ(in.desired_slot, k_boss_sidearm_slot) << "action " << i << " tick " << t;
+        }
+        PlayerInputState const acted = drive_one_tick();
+        EXPECT_EQ(acted.desired_slot, k_boss_sidearm_slot) << "action " << i;
+        if (actions[i].throws) {
+            EXPECT_TRUE(acted.throw_held) << "action " << i;
+            EXPECT_FALSE(acted.fire_pressed) << "action " << i;
+        } else {
+            EXPECT_FALSE(acted.throw_held) << "action " << i;
+            EXPECT_TRUE(acted.fire_pressed) << "action " << i;
+            EXPECT_TRUE(acted.fire_held) << "action " << i;
+        }
+    }
+
+    PlayerInputState const relaunch = drive_one_tick();
+    EXPECT_TRUE(relaunch.jump_pressed);
+    EXPECT_TRUE(relaunch.jet_held);
+    EXPECT_EQ(script.stage, BossStage::k_launch);
+}
+
+// Finding 6's own contract: a target in front keeps running the ORIGINAL four-weapon volley,
+// never throwing -- pinned with an explicit (not std::nullopt) in-front target, complementing
+// VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunches's std::nullopt coverage.
+TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const target_in_front{-50000 * mm, 0 * mm, 0 * mm};  // -x: in front
+    driveToGroundedVolley(&boss, &script, now);
+
+    auto const drive_one_tick = [&]() { return bossInput(boss, target_in_front, now, &script); };
+    for (std::size_t shot_index = 0; shot_index < k_boss_volley_slots.size(); ++shot_index) {
+        std::uint8_t const expected_slot = k_boss_volley_slots[shot_index];
+        std::int32_t const expected_wait_ticks =
+            shot_index == 0 ? k_boss_settle_ticks
+                            : cooldownTicks(boss.weapons[k_boss_volley_slots[shot_index - 1]]) +
+                                  k_boss_volley_gap_ticks;
+        for (std::int32_t t = 0; t < expected_wait_ticks; ++t) {
+            PlayerInputState const in = drive_one_tick();
+            EXPECT_FALSE(in.throw_held) << "shot " << shot_index << " tick " << t;
+            EXPECT_EQ(in.desired_slot, expected_slot) << "shot " << shot_index << " tick " << t;
+        }
+        PlayerInputState const fired = drive_one_tick();
+        EXPECT_TRUE(fired.fire_pressed) << "shot " << shot_index;
+        EXPECT_FALSE(fired.throw_held) << "shot " << shot_index;
+        EXPECT_EQ(fired.desired_slot, expected_slot) << "shot " << shot_index;
+    }
 }
 
 // -- Never moves/skis/throws/melees, at any stage -----------------------------------------------
