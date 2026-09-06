@@ -823,7 +823,7 @@ Settings: `./play` (local), map `rolling_hills_1600x1600`, default `hud`
 config (fresh checkout or delete the personal hud file so the 15-line
 default seeds).
 
-195. **Default minimap.** Spawn in 3D: a 180 px square top-right, translucent
+195. **Default minimap.** Spawn in 3D: a 180 px square top-left (since `00aca87`; was top-right), translucent
     dark background, whole map letterboxed with grey height shading, white
     1 px border; your symbol (small light-grey disc, neutral ring, white outer
     ring, a short heading line) moves as you ski; bots as discs without the
@@ -838,7 +838,7 @@ default seeds).
 198. **Range.** `range=200` on the line: 200 m across, centred on you; ski to
     the map edge — the world scrolls under you, outside shows as background,
     no jump. `range=0`: whole map again.
-199. **Both backends.** X (2D): same minimap, same symbols, top-right.
+199. **Both backends.** X (2D): same minimap, same symbols, top-left (since `00aca87`; was top-right).
 200. **Spectator.** F8 while alive → watching: the minimap stays, your white
     ring vanishes; follow a bot: it gets the white ring and the view centres
     on it when `range>0`. Wrong: minimap gone when you have no body.
