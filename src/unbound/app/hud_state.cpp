@@ -30,8 +30,12 @@ HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     keys.move_right = at(InputAction::k_move_right);
     keys.move_forward = at(InputAction::k_move_forward);
     keys.move_back = at(InputAction::k_move_back);
-    keys.jump = at(InputAction::k_jump);
-    keys.ski = at(InputAction::k_ski);
+    // Same composite-or-elemental sources as hudKeyLabels' jump/ski (app/hud_weapon_keys.cpp):
+    // the default bindings live entirely on bind_up_jump/bind_ski_down (configs/default.input.cfg
+    // leaves bind_jump/bind_ski empty), so reading only the elemental action here left the UP/DOWN
+    // keycaps unlit under the out-of-the-box bindings even while held.
+    keys.jump = at(InputAction::k_jump) || at(InputAction::k_up_jump);
+    keys.ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
     keys.jet = at(InputAction::k_jet);
     keys.attach = at(InputAction::k_attach);
     return keys;
