@@ -21,9 +21,13 @@ namespace unbound::app {
 /// \brief This frame's `HudKeyLevels` off the sampled `ActionLevels`, for the `keymap` HUD
 ///   element -- render:api may not depend on `input`, so this is the one place the two
 ///   vocabularies cross.
-/// \detail Field by field: `move_left/right/forward/back`, `jump`, `ski`, `jet`, `attach` read
-///   `InputAction::k_move_left/k_move_right/k_move_forward/k_move_back/k_jump/k_ski/k_jet/
-///   k_attach`. Every other action is ignored. Pure.
+/// \detail Field by field: `move_left/right/forward/back`, `jet`, `attach` read
+///   `InputAction::k_move_left/k_move_right/k_move_forward/k_move_back/k_jet/k_attach` directly.
+///   `jump` is `k_jump || k_up_jump` and `ski` is `k_ski || k_ski_down` -- the same composite-or-
+///   elemental sources `hudKeyLabels` (app/hud_weapon_keys.cpp) uses for those two caps' bound-key
+///   labels, so a default install (whose bindings live entirely on the composite `bind_up_jump`/
+///   `bind_ski_down`, see configs/default.input.cfg) lights the cap while held instead of staying
+///   dark forever. Every other action is ignored. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels);
 
 /// \brief `HudKeyLevels` off a `PlayerInputState`, for a caller that drives the sim without the
