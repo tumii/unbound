@@ -138,6 +138,12 @@ inline constexpr MilliMeterF64 k_back_mount_offset_extra_mm = 60.0 * mm;
 ///   B's holster value, renamed).
 inline constexpr MilliMeterF64 k_back_mount_spacing_mm = 100.0 * mm;
 
+/// \brief `weaponPose`'s back mount: the gap between the back thruster sphere's top
+///   (`thrusterLayout(suit)[0]`, physics/thruster_layout.hpp) and the lowest box face -- raises
+///   the back stack clear of the main booster jet (draft: "weapons stored on the back sometimes
+///   clip with the main booster jet").
+inline constexpr MilliMeterF64 k_back_mount_thruster_gap_mm = 40.0 * mm;
+
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
