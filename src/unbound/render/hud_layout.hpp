@@ -212,14 +212,15 @@ struct HudRect {
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: 16 elements -- ping/fps top-right; a
+/// \brief The 64 lines `default.hud.cfg` seeds from: 17 elements -- ping/fps top-right; a
 ///   `status` group of one panel and shield/health/energy bars bottom-left, each bar sized and
 ///   pitched exactly like a weapons row's own bar (render/hud_row_geometry.hpp); a vertical speed
-///   bar bottom-right, raised to leave room for its own unit caption below it; a `weapons` group
-///   of one backdrop panel and the `weapons` element bottom-right; chat top-left, below the
-///   minimap; a `crosshair` group of four center lines; a disabled `debug_vectors` top-right below
-///   fps/ping; and an enabled 180x180 `minimap` top-left -- every one carrying a `name=`; lines
-///   17..64 empty. Parses with zero errors.
+///   bar right-centre (`anchor=right offset=-16,0`), leaving room for its own unit caption below
+///   it; a `weapons` group of one backdrop panel and the `weapons` element bottom-right; chat
+///   top-left, below the minimap; a `crosshair` group of four center lines; a disabled
+///   `debug_vectors` top-right below fps/ping; an enabled 180x180 `minimap` top-left; and a
+///   `keymap` named `keys` bottom-right (`set=auto`), 16px left of the weapons box -- every one
+///   carrying a `name=`; lines 18..64 empty. Parses with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

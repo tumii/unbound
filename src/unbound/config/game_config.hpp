@@ -293,11 +293,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..16 default to
+    // reported and the last good layout is kept. hud_element_1..17 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_17..64 are empty (no element) until the user (or the browser panel) adds more.
+    // hud_element_18..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
@@ -313,8 +313,7 @@ struct GameConfig {
         "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=170,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed anchor=bottom-right offset=-240,-40 size=28,144 orientation=v "
-        "stat=speed";
+        "type=bar name=speed anchor=right offset=-16,0 size=28,144 orientation=v stat=speed";
     std::string hud_element_8 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
         "size=216,176 bg=#00000070";
@@ -340,7 +339,8 @@ struct GameConfig {
     std::string hud_element_16 =
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
         "border=1";
-    std::string hud_element_17;
+    std::string hud_element_17 =
+        "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=180,90 set=auto";
     std::string hud_element_18;
     std::string hud_element_19;
     std::string hud_element_20;
