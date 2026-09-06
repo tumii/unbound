@@ -56,21 +56,20 @@ struct Explosion {
 ///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent
 ///   per agent the splash actually hurts. `friendly_fire` is the session rule
 ///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
-///   damage (see damageLands) -- the owner's own team is read off `agents`, so a boost from a
-///   teammate's blast still works while the damage does not.
+///   damage (see damageLands) -- so a boost from a teammate's blast still works while the damage
+///   does not.
 /// \detail For every deployable, the damage point is the nearest point of its solid to the blast
 ///   centre (`nearestStructureSurface` over the one-element span `{deployableSolid(d)}` with
 ///   `max_distance = explosion.radius_mm`; no point within the radius = no damage); damage =
 ///   `explosionDamageAtDistance(explosion, scaled_peak_damage, that point)` through
 ///   `applyDeployableDamage`; NO impulse is applied. `damageLands` with the deployable's `team_id`
 ///   decides, exactly as for agents. `deployables == nullptr` skips the pass.
-/// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team` (stamped
-/// at
-///   spawn), NOT looked up from `source_owner` against `agents` -- the previous live lookup fell
-///   back to team 0 (FFA, always lands) once the firer had been pruned from `agents`, so a dead
-///   firer's splash damaged its own teammates (ISSUES.md "A dead firer's splash ignores friendly
-///   fire"). The caller passes it straight through; `agents` is consulted only for each target's
-///   own `team_id`.
+/// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
+///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
+///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
+///   letting a dead firer's splash damage its own teammates (ISSUES.md "A dead firer's splash
+///   ignores friendly fire"). The caller passes it straight through; `agents` is consulted only for
+///   each target's own `team_id`.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::uint8_t source_team,
                          std::vector<PlayerState>* agents,
