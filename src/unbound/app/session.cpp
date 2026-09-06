@@ -797,6 +797,14 @@ void runPhysicsThread(
         if (tutorial.director != nullptr) {
             tags.push_back(PlayerTag{tutorial::k_tutor_agent_id, "unbound-tutor", 200, 200, 200,
                                      200, 200, 200});
+            // BOSS_2D (finding 5): a real playing agent (unlike the tutor), so it already gets a
+            // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
+            // own top-speed sweep touches every world agent's stats entry) -- only the name/color
+            // roster tag is missing here. Read from the director so this and
+            // physics/tutorial_course.hpp's k_boss_name never drift apart.
+            tags.push_back(PlayerTag{tutorial::k_boss_agent_id,
+                                     std::string(tutorial.director->bossName()), 200, 40, 40, 255,
+                                     90, 60});
         }
         roster_buffer->publish(tags);
     };

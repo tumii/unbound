@@ -125,6 +125,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 /// \brief The earliest phase sharing `phase`'s own `sectionSpawnXmm` -- the "zone" a section-spawn
 ///   group forms (PLAN-tutorial-playtest-findings finding 2): the checklist shows only the tasks
 ///   from `zoneStartPhase(active)` to the active phase. Pure.
+/// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
 [[nodiscard]] constexpr Phase zoneStartPhase(Phase phase) {
     auto idx = static_cast<std::uint8_t>(phase);
     double const x = sectionSpawnXmm(phase);
@@ -134,6 +135,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
 /// \brief The latest phase sharing `phase`'s own `sectionSpawnXmm` -- the last task of the zone
 ///   `phase` belongs to. Pure.
+/// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
 [[nodiscard]] constexpr Phase zoneEndPhase(Phase phase) {
     auto idx = static_cast<std::uint8_t>(phase);
     double const x = sectionSpawnXmm(phase);

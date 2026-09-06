@@ -63,7 +63,8 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
         case Phase::k_gap:
             return {"Cross the valley",
                     "Ski down the ramp, take the kicker and hold {jet} at the top to reach the "
-                    "ledge. The wall is 50 m -- you cannot jet up it from the valley floor."};
+                    "ledge. The wall is more than 50 m -- you cannot jet up it from the valley "
+                    "floor."};
         case Phase::k_fire:
             return {"Fire the ball launcher",
                     "You picked up a ball launcher. Aim with the mouse and fire with {fire}. "
