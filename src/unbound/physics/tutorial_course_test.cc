@@ -22,7 +22,7 @@
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawnXmm: the plan's \detail collapses 18 phases into 6 classes -----------------
+// -- sectionSpawnXmm: the plan's \detail collapses 20 phases into 6 classes -----------------
 
 TEST(SectionSpawnXmmTest, NameMoveJumpStepShareTheStartOfCourse) {
     for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
@@ -45,8 +45,8 @@ TEST(SectionSpawnXmmTest, GapIsItsOwnSection) {
 }
 
 TEST(SectionSpawnXmmTest, FireThroughLessonsShareTheFarShore) {
-    for (Phase const p :
-         {Phase::k_fire, Phase::k_blocks, Phase::k_shielded, Phase::k_switch, Phase::k_lessons}) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
+                          Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
         EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 58000.0) << static_cast<int>(p);
     }
 }
@@ -55,6 +55,38 @@ TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
                           Phase::k_done}) {
         EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 106000.0) << static_cast<int>(p);
+    }
+}
+
+// -- zoneStartPhase/zoneEndPhase: the section-spawn groups finding 2's checklist scopes to -----
+
+TEST(ZonePhaseTest, StartAndEndAgreeOnTheStartOfCourseZone) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
+        EXPECT_EQ(zoneStartPhase(p), Phase::k_name) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), Phase::k_step) << static_cast<int>(p);
+    }
+}
+
+TEST(ZonePhaseTest, SingletonZonesStartAndEndOnThemselves) {
+    EXPECT_EQ(zoneStartPhase(Phase::k_building), Phase::k_building);
+    EXPECT_EQ(zoneEndPhase(Phase::k_building), Phase::k_building);
+    EXPECT_EQ(zoneStartPhase(Phase::k_gap), Phase::k_gap);
+    EXPECT_EQ(zoneEndPhase(Phase::k_gap), Phase::k_gap);
+}
+
+TEST(ZonePhaseTest, FireThroughLessonsFormOneZone) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
+                          Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
+        EXPECT_EQ(zoneStartPhase(p), Phase::k_fire) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), Phase::k_lessons) << static_cast<int>(p);
+    }
+}
+
+TEST(ZonePhaseTest, BossThroughDoneFormTheLastZone) {
+    for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
+                          Phase::k_done}) {
+        EXPECT_EQ(zoneStartPhase(p), Phase::k_boss) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), Phase::k_done) << static_cast<int>(p);
     }
 }
 
@@ -80,9 +112,10 @@ TEST(SectionSpawnZmmTest, GapIsTheBuildingRoof) {
 }
 
 TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded, Phase::k_switch,
-                          Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
-                          Phase::k_view_first, Phase::k_done}) {
+    for (Phase const p :
+         {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
+          Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
+          Phase::k_view_first, Phase::k_done}) {
         EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
     }
 }
@@ -116,8 +149,8 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
     }
 }
 
-TEST(WeaponsForPhaseTest, BallLauncherGrantedFireThroughShieldedSelectsSidearmSlot) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded}) {
+TEST(WeaponsForPhaseTest, BallLauncherGrantedFireThroughRoomSelectsSidearmSlot) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], WeaponType::k_ball_launcher) << static_cast<int>(p);
@@ -129,29 +162,44 @@ TEST(WeaponsForPhaseTest, BallLauncherGrantedFireThroughShieldedSelectsSidearmSl
     }
 }
 
-// Developer correction 2026-09-05: the ball launcher is replaced by the pistol (still the
-// sidearm slot) once the player reaches the weapon-switch phase, not kept alongside the chaingun.
-TEST(WeaponsForPhaseTest, PistolAndChaingunGrantedSwitchThroughDoneSelectsSidearmSlot) {
-    for (Phase const p : {Phase::k_switch, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
-                          Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+TEST(WeaponsForPhaseTest, PistolOnlyGrantedAtShieldedSelectsSidearmSlot) {
+    std::array<WeaponType, k_inventory_slot_count> const weapons =
+        weaponsForPhase(Phase::k_shielded);
+    EXPECT_EQ(weapons[0], WeaponType::k_melee);
+    EXPECT_EQ(weapons[1], WeaponType::k_pistol);
+    EXPECT_EQ(weapons[2], WeaponType::k_none);
+    EXPECT_EQ(weapons[3], WeaponType::k_none);
+    EXPECT_EQ(weapons[4], WeaponType::k_none);
+    EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons}));
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_shielded), 1);
+}
+
+// Finding 4: pistol + disc launcher S from k_disc on, never a chaingun anywhere in the course.
+TEST(WeaponsForPhaseTest, PistolAndDiscLauncherGrantedDiscThroughDoneNeverAChaingun) {
+    for (Phase const p :
+         {Phase::k_disc, Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
+          Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], WeaponType::k_pistol) << static_cast<int>(p);
-        EXPECT_EQ(weapons[2], WeaponType::k_chaingun_s) << static_cast<int>(p);
+        EXPECT_EQ(weapons[2], WeaponType::k_disc_launcher_s) << static_cast<int>(p);
         EXPECT_EQ(weapons[3], WeaponType::k_none) << static_cast<int>(p);
         EXPECT_EQ(weapons[4], WeaponType::k_none) << static_cast<int>(p);
+        for (WeaponType const w : weapons) EXPECT_NE(w, WeaponType::k_chaingun_s);
         EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
-        EXPECT_EQ(spawnSlotForPhase(p), 1) << static_cast<int>(p);
     }
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 1);
 }
 
 // -- meleeVisibleForPhase: hidden for every 2D phase, shown once the course hands off to 3D --
 
 TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
-    for (Phase const p :
-         {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks,
-          Phase::k_shielded, Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+                          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire,
+                          Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
+                          Phase::k_grenades, Phase::k_lessons, Phase::k_boss}) {
         EXPECT_FALSE(meleeVisibleForPhase(p)) << static_cast<int>(p);
     }
 }
@@ -163,12 +211,17 @@ TEST(MeleeVisibleForPhaseTest, TrueFromView3dOnceTheCourseHandsOffTo3D) {
     }
 }
 
-// -- armVisibleForPhase: no phase in this course ever grants a throwable ---------------------
+// -- armVisibleForPhase: hidden until k_grenades teaches the bouncy explosive grenades ---------
 
-TEST(ArmVisibleForPhaseTest, FalseForEveryPhase) {
-    for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(k_phase_count); ++i) {
-        Phase const p = static_cast<Phase>(i);
+TEST(ArmVisibleForPhaseTest, FalseBeforeGrenadesTrueFromGrenadesOn) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+                          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire,
+                          Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc}) {
         EXPECT_FALSE(armVisibleForPhase(p)) << static_cast<int>(p);
+    }
+    for (Phase const p : {Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
+                          Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+        EXPECT_TRUE(armVisibleForPhase(p)) << static_cast<int>(p);
     }
 }
 
@@ -177,6 +230,8 @@ TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
     EXPECT_EQ(boss.suit, SuitType::k_heavy);
     EXPECT_TRUE(validateLoadout(boss));
 }
+
+TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
 
 // -- courseDeployables: count/order/ids-zero/values -------------------------------------------
 
@@ -234,11 +289,13 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
 }
 
-// (a) A ski-only run from the building roof, 2 m before the structure ramp (x -32 m, z 24.1 m)
-// reaches the kicker's lip (x >= 14 m), lands grounded somewhere in [16 m, 50 m] at least once,
-// and is never grounded at or past the ledge (x >= 46 m) with z >= 13 m -- skiing alone cannot
-// reach the ledge or the shore. (The run keeps bouncing rather than coming to rest, so this
-// checks the invariant over the whole run rather than the state at one arbitrary cutoff tick.)
+// (a) A ski-only run from the house roof, 2 m before the terrain ramp (x -32 m, z 24.1 m) reaches
+// the kicker's lip (x >= 14 m), and at least once lands grounded below the shore/ledge height
+// (x >= 16 m, z < 13 m -- the open valley floor, now well past 50 m deep, is what actually
+// catches an unpowered launch), and is never grounded at or past the ledge (x >= 46 m) with
+// z >= 13 m -- skiing alone cannot reach the ledge or the shore. (The run keeps bouncing rather
+// than coming to rest, so this checks the invariant over the whole run rather than the state at
+// one arbitrary cutoff tick.)
 TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
@@ -249,7 +306,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
         input.ski_held = true;
         state = stepEgo(state, input);
         if (xMm(state) >= 14000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 16000.0 && xMm(state) <= 50000.0) {
+        if (state.grounded && xMm(state) >= 16000.0 && zMm(state) < 13000.0) {
             landed_in_valley = true;
         }
         ASSERT_FALSE(state.grounded && xMm(state) >= 46000.0 && zMm(state) >= 13000.0)
@@ -257,7 +314,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
             << " z=" << zMm(state);
     }
     EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
-    EXPECT_TRUE(landed_in_valley) << "never grounded in the valley band [16 m, 50 m]";
+    EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
 }
 
 // (b) Ski down the ramp, take the kicker, hold jet from x >= 6 m on: grounded on the ledge or the
@@ -288,10 +345,9 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
 // surface there) never gets anywhere near the ledge's 10 m underside: the ground-effect-boosted
 // straight-up peak (jetGroundEffectGain, physics/jet_ground_effect.hpp, gives up to 2x thrust
 // within 3 m of a surface) rises about the same ~32 m regardless of the valley floor's own
-// (now much lower, -36 m) absolute height, landing well under this 9 m ceiling with room to
-// spare -- PLAN-improve-first-half-of-tutorial deletes the old valley_roof structure this test
-// used to pin against; the wall alone (50 m from the valley floor to the ledge) is what stops
-// the straight-up jet now.
+// (now much lower, -46 m) absolute height, landing well under this 9 m ceiling with room to
+// spare -- the wall pylons alone (56 m from the valley floor to the ledge) are what stop the
+// straight-up jet now.
 TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {
     double const start_z_mm =
         layerSurfaceAt(tutorialMap(), 0, 30000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm) +
@@ -312,8 +368,8 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
 
 // (d) With the five course deployables in the world, walking right along the shore from x 60 m
 // never passes the first (1-hp) block's near face at x 73 m, and stays well under the corridor
-// roof (bottom z 16.2 m over x 68..100 m); with the three 1-hp blocks removed, the same walk
-// never passes the first shielded block's near face at x 91 m.
+// roof (bottom z 16.2 m over x 68..100 m, the room between the block groups); with the three
+// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 91 m.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
     for (DeployableState& d : chosen) d.id = next_id++;

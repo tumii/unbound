@@ -96,12 +96,11 @@ struct Harness {
     }
 };
 
-// Advances a freshly-constructed Harness through k_name..k_building via the same teleport/real-
+// Advances a freshly-constructed Harness through k_name..k_bowl_exit via the same teleport/real-
 // physics mix the full-course test below uses (real movement for k_move, a real jump edge for
 // k_jump, real ski physics for k_ski, teleports elsewhere), stopping the instant the director
-// reaches k_gap -- so a caller can then probe k_gap's own completion rule from a clean,
-// freshly-entered state without re-deriving this whole sequence.
-void advanceToGapPhase(Harness& h) {
+// reaches k_building -- so a caller can then land on the roof at an x of its own choosing.
+void advanceToBuildingPhase(Harness& h) {
     h.tick();
     h.answerName("Ben");
     h.tick();  // k_move
@@ -149,13 +148,59 @@ void advanceToGapPhase(Harness& h) {
                                                                          h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_building);
+}
 
+// advanceToBuildingPhase, then lands on the roof at its midpoint and confirms k_gap -- so a
+// caller can then probe k_gap's own completion rule from a clean, freshly-entered state without
+// re-deriving this whole sequence.
+void advanceToGapPhase(Harness& h) {
+    advanceToBuildingPhase(h);
     h.server.resetAgent(
         k_ego_agent_id,
         groundedEgoOnTheHighestSurfaceAt(
             (tutorial::k_roof_x_min_mm + tutorial::k_roof_x_max_mm) / 2.0, h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never reached k_gap";
+}
+
+// -- Zone-scoped checklist + proceed hint (PLAN-tutorial-playtest-findings finding 2) -----------
+
+// Landing on the roof away from the gap zone's own sectionSpawnXmm (-40000) completes k_building
+// (a single-phase zone) but must NOT switch the checklist to k_gap's zone yet: the view keeps
+// showing k_building's own zone, done, with the proceed hint, until the ego's x actually reaches
+// -40000.
+TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZonesSpawnX) {
+    Harness h;
+    advanceToBuildingPhase(h);
+    constexpr double k_roof_landing_short_of_gap_zone_mm = -46000.0;
+    ASSERT_LT(k_roof_landing_short_of_gap_zone_mm,
+              tutorial::sectionSpawnXmm(tutorial::Phase::k_gap));
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheHighestSurfaceAt(k_roof_landing_short_of_gap_zone_mm, h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never left k_building";
+
+    ui::TutorialView const& lagging = h.director.view();
+    ASSERT_EQ(lagging.tasks.size(), 1u) << "k_building is a singleton zone";
+    EXPECT_TRUE(lagging.tasks[0].done);
+    EXPECT_FALSE(lagging.tasks[0].active);
+    EXPECT_EQ(lagging.hint, "You may proceed to the next task (move right).");
+
+    // Still short of the zone boundary: another tick must not switch it early.
+    h.tick();
+    EXPECT_EQ(h.director.view().tasks.size(), 1u);
+    EXPECT_EQ(h.director.view().hint, "You may proceed to the next task (move right).");
+
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheHighestSurfaceAt(
+                            tutorial::sectionSpawnXmm(tutorial::Phase::k_gap), h.director.phase()));
+    h.tick();
+    ui::TutorialView const& switched = h.director.view();
+    ASSERT_EQ(switched.tasks.size(), 1u) << "k_gap is also a singleton zone";
+    EXPECT_TRUE(switched.tasks[0].active);
+    EXPECT_FALSE(switched.tasks[0].done);
+    EXPECT_NE(switched.hint, "You may proceed to the next task (move right).");
 }
 
 // -- First beforeTick: tutor spectator, ego + five deployables at the k_name section -----------
@@ -549,51 +594,78 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         }
         ASSERT_TRUE(destroyed) << "block at x=" << block_x << " was never destroyed";
     }
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded)
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_room)
         << "never destroyed all three 1 hp blocks";
 
-    // k_shielded: cumulative damage >= k_shielded_damage_to_advance on the shielded ids -- a
-    // handful of ball-launcher hits on the first one.
+    // k_room: a pure position check -- walk (teleport) into the room.
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheFloorAt(tutorial::k_room_entry_x_mm, h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded) << "never crossed k_room_entry_x_mm";
+
+    // The pistol grant lands on the NEXT beforeTick, same one-tick-grant discipline as k_fire's
+    // own ball-launcher grant above.
+    h.tick();
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+        << "the pistol grant must survive the tick's own stale input";
+
+    // k_shielded: a single landed hit on the first shielded block -- a few pistol shots (150 ms
+    // cooldown, semi-auto) aimed at its own centre.
     h.server.resetAgent(
         k_ego_agent_id,
         groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1500.0, h.director.phase()));
-    for (int shot = 0; shot < 10 && h.director.phase() == tutorial::Phase::k_shielded; ++shot) {
-        for (int t = 0; t < 120 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
-            PlayerState const ego = *h.ego();
-            PlayerInputState in;
-            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
-            in.fire_pressed = (t == 0);
-            in.fire_held = (t == 0);
-            in.aim_target = Vec3Point<ExactLength>{
-                exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
-                ego.position.z};
-            h.tick(in);
-        }
+    for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+        in.fire_pressed = (t % 20 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
+            exactLengthFromMm(15000)};
+        h.tick(in);
     }
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_switch)
-        << "never dealt k_shielded_damage_to_advance cumulative damage";
-    EXPECT_TRUE(h.director.view().gates.weapon_select) << "weapon_select opens at k_switch";
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_disc) << "the pistol shot never landed a hit";
+    EXPECT_TRUE(h.director.view().gates.weapon_select) << "weapon_select opens at k_disc";
 
-    // k_switch: both shielded blocks destroyed -- chaingun_s (slot 2, granted on entry) finishes
-    // the first (already damaged) and the second. Aimed at the block's own centre (its z-span is
-    // 14..16 m) rather than the ego's own floor-level z: chaingun_s's round is fast enough
-    // (833 m/s) that a level shot exactly at floor height can graze the shore_platform's own top
-    // face over the 1.5 m gap and self-collide with the environment before it ever reaches the
-    // block.
-    for (double const block_x : tutorial::k_shielded_block_x_mm) {
-        h.server.resetAgent(k_ego_agent_id,
-                            groundedEgoOnTheFloorAt(block_x - 1500.0, h.director.phase()));
-        for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_switch; ++t) {
-            PlayerInputState in;
-            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // chaingun_s
-            in.fire_held = true;
-            in.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(block_x)), 0 * mm,
-                                                   exactLengthFromMm(15000)};
-            h.tick(in);
-        }
+    // The disc launcher grant lands on the NEXT beforeTick; k_disc's own spawnSlotForPhase (2,
+    // the small slot) is what the one-tick override applies here.
+    h.tick();
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+        << "the disc launcher grant must survive the tick's own stale input";
+
+    // k_disc: destroy the first (already-hit) shielded block with the disc launcher S (small
+    // slot, 667 ms cooldown, semi-auto). Aimed at the block's own centre (its z-span is
+    // 14..16 m) rather than the ego's own floor-level z, same rationale the old chaingun test
+    // used: a level shot exactly at floor height can graze the shore plate's own top face over
+    // the 1.5 m gap and self-collide with the environment before it ever reaches the block.
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.fire_pressed = (t % 70 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
+            exactLengthFromMm(15000)};
+        h.tick(in);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grenades)
+        << "the first shielded block was never destroyed";
+    EXPECT_FALSE(h.director.view().hide_arm) << "arm row shown from k_grenades on";
+
+    // k_grenades: destroy the second shielded block, same disc-launcher pattern, repositioned.
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1500.0, h.director.phase()));
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.fire_pressed = (t % 70 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
+            exactLengthFromMm(15000)};
+        h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_lessons)
         << "never destroyed both shielded blocks";
+    EXPECT_FALSE(h.director.view().hide_arm) << "arm row shown from k_grenades on";
 
     // k_lessons: a pure position check.
     h.server.resetAgent(
@@ -634,7 +706,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
 
     EXPECT_TRUE(h.director.view().completed);
-    ASSERT_EQ(h.director.view().tasks.size(), 17u);
+    ASSERT_EQ(h.director.view().tasks.size(), 19u);
     for (ui::TutorialTask const& task : h.director.view().tasks) EXPECT_TRUE(task.done);
     ui::TutorialGates const& gates = h.director.view().gates;
     EXPECT_TRUE(gates.move);
@@ -646,9 +718,9 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_TRUE(gates.weapon_select);
     EXPECT_TRUE(gates.view_toggle);
 
-    // Smoke: one tutor line per phase entry (k_name..k_done, 18 entries) plus the k_move
-    // greeting -- already drained k_name's own question and k_move's own {greeting, message}
-    // pair above (tutor_line_count), so what remains is every entry from k_jump on.
+    // Smoke: one tutor line per phase entry (k_name..k_done, k_phase_count entries) plus the
+    // k_move greeting -- already drained k_name's own question and k_move's own {greeting,
+    // message} pair above (tutor_line_count), so what remains is every entry from k_jump on.
     tutor_line_count += h.director.takeTutorLines().size();
     EXPECT_EQ(tutor_line_count, static_cast<std::size_t>(tutorial::k_phase_count) + 1);
 }
