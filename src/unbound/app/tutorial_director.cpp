@@ -15,115 +15,86 @@ namespace {
 
 double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
 
-/// The corridor barrier's near face (x 98..100 m, see tutorial_source/gen_tutorial.py) -- the
-/// upper bound of k_gap's "landed on the far shore or the corridor roof" completion band.
-constexpr double k_corridor_barrier_x_min_mm = 98000.0;
-
 struct PhaseInfo {
     std::string_view task_text;
     std::string_view message;
-    std::span<ui::TutorialCap const> caps;
 };
 
-constexpr std::array<ui::TutorialCap, 2> k_caps_move = {ui::TutorialCap::k_left,
-                                                        ui::TutorialCap::k_right};
-constexpr std::array<ui::TutorialCap, 1> k_caps_jump = {ui::TutorialCap::k_up};
-constexpr std::array<ui::TutorialCap, 2> k_caps_step = {ui::TutorialCap::k_right,
-                                                        ui::TutorialCap::k_up};
-constexpr std::array<ui::TutorialCap, 1> k_caps_ski = {ui::TutorialCap::k_down};
-constexpr std::array<ui::TutorialCap, 1> k_caps_right = {ui::TutorialCap::k_right};
-constexpr std::array<ui::TutorialCap, 2> k_caps_building = {ui::TutorialCap::k_up,
-                                                            ui::TutorialCap::k_jet};
-constexpr std::array<ui::TutorialCap, 2> k_caps_gap = {ui::TutorialCap::k_down,
-                                                       ui::TutorialCap::k_jet};
-constexpr std::array<ui::TutorialCap, 1> k_caps_fire = {ui::TutorialCap::k_fire};
-constexpr std::array<ui::TutorialCap, 2> k_caps_switch = {ui::TutorialCap::k_slot_2,
-                                                          ui::TutorialCap::k_fire};
-constexpr std::array<ui::TutorialCap, 2> k_caps_boss = {ui::TutorialCap::k_fire,
-                                                        ui::TutorialCap::k_slot_2};
-constexpr std::array<ui::TutorialCap, 1> k_caps_side_view = {ui::TutorialCap::k_side_view};
-constexpr std::array<ui::TutorialCap, 1> k_caps_toggle_view = {ui::TutorialCap::k_toggle_view};
-constexpr std::array<ui::TutorialCap, 0> k_caps_none{};
-
-/// \brief The task/prompt/caps for `phase` -- the phase table's fixed text.
+/// \brief The task/prompt for `phase` -- the phase table's fixed text.
 /// \detail Deviation from the plan's literal k_switch/k_boss text (developer correction
 ///   2026-09-05): the tutorial's light suit can never hold a medium-category weapon alongside a
 ///   sidearm one (see physics/tutorial_course.hpp's weaponsForPhase), so k_switch replaces the
 ///   ball launcher with the pistol (still the sidearm slot) and grants a chaingun on the small
 ///   slot (key 2) -- the disc-launcher/slot-3 mention is dropped from both this phase's and
-///   k_boss's text and caps.
+///   k_boss's text.
 PhaseInfo phaseInfo(tutorial::Phase phase) {
     using tutorial::Phase;
     switch (phase) {
+        case Phase::k_name:
+            return {"Tell me your name",
+                    "What is your name, friend? Press {chat}, type it and hit Enter."};
         case Phase::k_move:
-            return {"Move left and right", "Move around with {left} and {right}.", k_caps_move};
+            return {"Move left and right", "Move around with {left} and {right}."};
         case Phase::k_jump:
-            return {"Jump", "Jump with {up}.", k_caps_jump};
+            return {"Jump", "Jump with {up}."};
         case Phase::k_step:
             return {"Walk to the slope",
-                    "Head right to the slope. There is a step in the way -- jump over it.",
-                    k_caps_step};
+                    "Head right to the slope. There is a step in the way -- jump over it."};
         case Phase::k_ski:
             return {"Ski down the slope",
-                    "Hold {down} while going downhill to ski. Try it in the bowl below.",
-                    k_caps_ski};
+                    "Hold {down} while going downhill to ski. Try it in the bowl below."};
         case Phase::k_bowl_exit:
             return {"Move on to the right",
-                    "Play around as long as you like, then keep going right.", k_caps_right};
+                    "Play around as long as you like, then keep going right. Curious what pushes "
+                    "you around? F3 shows the force arrows."};
         case Phase::k_building:
-            return {"Jet onto the building",
-                    "That wall is too high to jump. Jump, then hold {jet} to fly up onto the roof.",
-                    k_caps_building};
+            return {
+                "Jet onto the building",
+                "That wall is too high to jump. Jump, then hold {jet} to fly up onto the roof."};
         case Phase::k_gap:
             return {"Cross the valley",
                     "Ski down the ramp, take the kicker and hold {jet} at the top to reach the "
-                    "far side. You cannot jet up from the valley floor.",
-                    k_caps_gap};
+                    "ledge. The wall is 50 m -- you cannot jet up it from the valley floor."};
         case Phase::k_fire:
             return {"Fire the ball launcher",
-                    "You picked up a ball launcher. Aim with the mouse and fire with {fire}.",
-                    k_caps_fire};
+                    "You picked up a ball launcher. Aim with the mouse and fire with {fire}. "
+                    "{slot1} also selects it."};
         case Phase::k_blocks:
-            return {"Shoot the blocks", "Blocks are in your way. Shoot them down.", k_caps_fire};
+            return {"Shoot the blocks", "Blocks are in your way. Shoot them down."};
         case Phase::k_shielded:
-            return {"Hit the shielded blocks", "These blocks have shields. Keep shooting.",
-                    k_caps_fire};
+            return {"Hit the shielded blocks", "These blocks have shields. Keep shooting."};
         case Phase::k_switch:
             return {"Switch weapons, destroy them",
                     "Balls will not cut it. Your sidearm is now a pistol, and you got a chaingun "
-                    "on {slot2}. Switch and destroy the shielded blocks.",
-                    k_caps_switch};
+                    "on {slot2}. Switch and destroy the shielded blocks."};
         case Phase::k_lessons:
-            return {"Learn: shield and reload",
-                    "Shields regenerate after a few seconds without damage (the bar blinks while "
-                    "it does); hitpoints never come back. Weapons you are not holding reload at "
-                    "half speed -- switching is instant, so keep both loaded. Go right when ready.",
-                    k_caps_right};
+            return {
+                "Learn: shield and reload",
+                "Shields regenerate after a few seconds without damage (the bar blinks while "
+                "it does); hitpoints never come back. Weapons you are not holding reload at "
+                "half speed -- switching is instant, so keep both loaded. Go right when ready."};
         case Phase::k_boss:
             return {"Defeat the heavy",
-                    "A heavy armor guards the exit. Take it down to leave the second dimension.",
-                    k_caps_boss};
+                    "A heavy armor guards the exit. Take it down to leave the second dimension."};
         case Phase::k_view_3d:
-            return {"Press {side_view}: 3D side view", "Press {side_view} to see this world in 3D.",
-                    k_caps_side_view};
+            return {"Press {side_view}: 3D side view",
+                    "Press {side_view} to see this world in 3D."};
         case Phase::k_view_third:
             return {"Press {toggle_view}: third person",
-                    "Press {toggle_view} for the third-person view. Look around with the mouse.",
-                    k_caps_toggle_view};
+                    "Press {toggle_view} for the third-person view. Look around with the mouse."};
         case Phase::k_view_first:
             return {"Press {toggle_view}: first person",
-                    "Press {toggle_view} again for first person.", k_caps_toggle_view};
+                    "Press {toggle_view} again for first person."};
         case Phase::k_done:
-            return {
-                "",
-                "Part 1 complete -- free play is unlocked. Explore, or press Escape for the menu.",
-                k_caps_none};
+            return {"",
+                    "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
+                    "the menu."};
     }
-    return {"", "", k_caps_none};
+    return {"", ""};
 }
 
 ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
-    if (completed) return ui::TutorialGates{true, true, true, true, true, true, true};
+    if (completed) return ui::TutorialGates{true, true, true, true, true, true, true, true};
     using tutorial::Phase;
     auto const p = static_cast<std::uint8_t>(phase);
     ui::TutorialGates gates;
@@ -132,6 +103,7 @@ ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
     gates.ski = p >= static_cast<std::uint8_t>(Phase::k_ski);
     gates.jet = p >= static_cast<std::uint8_t>(Phase::k_building);
     gates.fire = p >= static_cast<std::uint8_t>(Phase::k_fire);
+    gates.weapon_slot_1 = p >= static_cast<std::uint8_t>(Phase::k_fire);
     gates.weapon_select = p >= static_cast<std::uint8_t>(Phase::k_switch);
     gates.view_toggle = p >= static_cast<std::uint8_t>(Phase::k_view_3d);
     return gates;
@@ -150,8 +122,8 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
         (void)server.setAgentWeapons(0, tutorial::weaponsForPhase(m_phase),
                                      tutorial::spawnSlotForPhase(m_phase));
     } else if (m_phase == Phase::k_boss) {
-        PlayerState boss =
-            makeSpawnState(*m_map, tutorial::k_boss_x_mm, 0.0, tutorial::bossLoadout(), 0 * ns);
+        PlayerState boss = makeSpawnStateOnSurface(
+            tutorial::k_boss_x_mm, 0.0, tutorial::k_boss_z_mm, tutorial::bossLoadout(), 0 * ns);
         server.resetAgent(tutorial::k_boss_agent_id, boss);
         m_boss_spawned = true;
         m_boss_dead = false;
@@ -159,18 +131,31 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
     }
 }
 
+void TutorialDirector::queueEntryLines(tutorial::Phase phase) {
+    using tutorial::Phase;
+    if (phase == Phase::k_move) {
+        std::string const name =
+            m_last_app_state.player_name.empty() ? "friend" : m_last_app_state.player_name;
+        m_tutor_lines.push_back("Nice to meet you, " + name + "!");
+    }
+    PhaseInfo const info = phaseInfo(phase);
+    m_tutor_lines.push_back(ui::substituteKeyNames(info.message, m_last_app_state.key_names));
+}
+
 void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& app_state) {
+    m_last_app_state = app_state;
     if (!m_started) {
         m_started = true;
+        server.assignSpectator(tutorial::k_tutor_agent_id);
         (void)server.assignTeam(0, 0);
         server.resetAgent(
-            0, makeSpawnState(
-                   *m_map, tutorial::sectionSpawnXmm(tutorial::Phase::k_move), 0.0,
-                   Loadout{SuitType::k_light, tutorial::weaponsForPhase(tutorial::Phase::k_move)},
-                   0 * ns));
+            0, makeSpawnStateOnSurface(
+                   tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+                   Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns));
         for (DeployableState const& d : tutorial::courseDeployables()) {
             m_deployable_ids.push_back(server.addDeployable(d));
         }
+        queueEntryLines(m_phase);
     }
     if (m_pending_phase_entry) {
         applyPhaseEntry(server);
@@ -180,9 +165,9 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
         if (m_respawn_ticks_remaining <= 0) {
             server.resetAgent(
-                0, makeSpawnState(*m_map, tutorial::sectionSpawnXmm(m_phase), 0.0,
-                                  Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)},
-                                  0 * ns));
+                0, makeSpawnStateOnSurface(
+                       tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+                       Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns));
             m_ego_dead = false;
         }
     }
@@ -201,12 +186,13 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
                             bossInput(*boss, target, state.tick, &m_boss_script));
         }
     }
-    m_last_app_state = app_state;
 }
 
 bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) const {
     using tutorial::Phase;
     switch (m_phase) {
+        case Phase::k_name:
+            return m_last_app_state.name_answered;
         case Phase::k_move:
             return m_seen_move_left && m_seen_move_right;
         case Phase::k_jump:
@@ -222,7 +208,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
                    xMm(*ego) <= tutorial::k_roof_x_max_mm;
         case Phase::k_gap:
             return ego.has_value() && ego->grounded && xMm(*ego) >= tutorial::k_far_shore_x_mm &&
-                   xMm(*ego) < k_corridor_barrier_x_min_mm;
+                   xMm(*ego) < tutorial::k_tunnel_wall_x_min_mm;
         case Phase::k_fire:
             return m_fired;
         case Phase::k_blocks:
@@ -252,9 +238,11 @@ void TutorialDirector::advancePhase() {
     if (m_phase == Phase::k_view_first) {
         m_completed = true;
         m_phase = Phase::k_done;
+        queueEntryLines(m_phase);
         return;
     }
     m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
+    queueEntryLines(m_phase);
     if (m_phase == Phase::k_fire || m_phase == Phase::k_switch || m_phase == Phase::k_boss) {
         m_pending_phase_entry = true;
     }
@@ -336,13 +324,22 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     rebuildView();
 }
 
+std::vector<std::string> TutorialDirector::takeTutorLines() {
+    std::vector<std::string> lines = std::move(m_tutor_lines);
+    m_tutor_lines.clear();
+    return lines;
+}
+
 void TutorialDirector::rebuildView() {
     using tutorial::Phase;
     m_view.active = true;
     m_view.completed = m_completed;
     m_view.tasks.clear();
-    m_view.tasks.reserve(tutorial::k_phase_count - 1);
-    for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(tutorial::k_phase_count) - 1; ++i) {
+    std::uint8_t const last_task_index =
+        m_completed ? static_cast<std::uint8_t>(tutorial::k_phase_count) - 2
+                    : static_cast<std::uint8_t>(m_phase);
+    m_view.tasks.reserve(static_cast<std::size_t>(last_task_index) + 1);
+    for (std::uint8_t i = 0; i <= last_task_index; ++i) {
         Phase const p = static_cast<Phase>(i);
         PhaseInfo const info = phaseInfo(p);
         ui::TutorialTask task;
@@ -351,12 +348,9 @@ void TutorialDirector::rebuildView() {
         task.active = !m_completed && static_cast<std::uint8_t>(m_phase) == i;
         m_view.tasks.push_back(std::move(task));
     }
-    PhaseInfo const current = phaseInfo(m_phase);
-    m_view.message = std::string(current.message);
-    m_view.caps.assign(current.caps.begin(), current.caps.end());
+    m_view.message = std::string(phaseInfo(m_phase).message);
     if (m_phase == Phase::k_gap && m_valley_hint_shown) {
         m_view.hint = "You are in the valley. Press {respawn} to respawn on the roof.";
-        m_view.caps.push_back(ui::TutorialCap::k_respawn);
     } else if (static_cast<std::uint8_t>(m_phase) >= static_cast<std::uint8_t>(Phase::k_gap)) {
         m_view.hint = "Stuck? {respawn} restarts the section.";
     } else {
@@ -365,6 +359,9 @@ void TutorialDirector::rebuildView() {
     m_view.gates = gatesForPhase(m_phase, m_completed);
     m_view.hide_melee = !tutorial::meleeVisibleForPhase(m_phase);
     m_view.hide_arm = !tutorial::armVisibleForPhase(m_phase);
+    m_view.awaiting_name = m_phase == Phase::k_name;
+    m_view.show_energy_bar = tutorial::energyBarVisibleForPhase(m_phase);
+    m_view.show_health_bars = tutorial::healthBarsVisibleForPhase(m_phase);
 }
 
 }  // namespace unbound::app

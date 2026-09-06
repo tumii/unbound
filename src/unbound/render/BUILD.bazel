@@ -383,7 +383,6 @@ cc_library(
     deps = [
         ":api",
         ":hud_overlay_tuning",
-        ":keycaps",
         ":view_tuning",
         ":visuals",
         "//src/unbound/ui:join_prompt",

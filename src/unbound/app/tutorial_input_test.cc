@@ -94,6 +94,23 @@ TEST(ApplyTutorialGatesTest, FireGateControlsFire) {
     EXPECT_TRUE(at(applyTutorialGates(allTrue(), gates, false), InputAction::k_fire));
 }
 
+// weapon_slot_1 (new: lets the granted ball launcher be re-selected from k_fire, before
+// weapon_select opens the rest of the cycle at k_switch) passes k_weapon_slot_1 on its own, while
+// every other selection/cycle action stays masked.
+TEST(ApplyTutorialGatesTest, WeaponSlot1GateAloneLetsOnlySlotOneThroughWhileWeaponSelectIsClosed) {
+    ui::TutorialGates gates;
+    gates.weapon_slot_1 = true;
+    gates.weapon_select = false;
+    ActionLevels const masked = applyTutorialGates(allTrue(), gates, /*completed=*/false);
+    EXPECT_TRUE(at(masked, InputAction::k_weapon_slot_1));
+    for (InputAction const a :
+         {InputAction::k_weapon_slot_2, InputAction::k_weapon_slot_3, InputAction::k_weapon_slot_4,
+          InputAction::k_weapon_slot_melee, InputAction::k_weapon_slot_arm,
+          InputAction::k_weapon_next, InputAction::k_weapon_prev, InputAction::k_weapon_last}) {
+        EXPECT_FALSE(at(masked, a)) << static_cast<int>(a);
+    }
+}
+
 TEST(ApplyTutorialGatesTest, WeaponSelectGateControlsEverySlotAndCycleAction) {
     ui::TutorialGates gates;
     gates.weapon_select = false;

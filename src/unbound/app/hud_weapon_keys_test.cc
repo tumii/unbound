@@ -123,11 +123,12 @@ GameConfig allBindingsUnbound() {
     config.bind_up_jump = {"", ""};
     config.bind_ski = {"", ""};
     config.bind_ski_down = {"", ""};
+    config.bind_weapon_slot_1 = {"", ""};
     config.bind_weapon_slot_2 = {"", ""};
-    config.bind_weapon_slot_3 = {"", ""};
     config.bind_respawn = {"", ""};
     config.bind_toggle_slice_view = {"", ""};
     config.bind_toggle_view = {"", ""};
+    config.bind_chat = {"", ""};
     return config;
 }
 
@@ -226,18 +227,20 @@ TEST(TutorialKeyNamesTest, UpAndDownFallBackToTheElementalBindingWhenTheComposit
 
 TEST(TutorialKeyNamesTest, SlotRespawnAndViewBindingsMapToTheirOwnFields) {
     GameConfig config = allBindingsUnbound();
+    config.bind_weapon_slot_1 = {"1", ""};
     config.bind_weapon_slot_2 = {"2", ""};
-    config.bind_weapon_slot_3 = {"3", ""};
     config.bind_respawn = {"K", ""};
     config.bind_toggle_slice_view = {"X", ""};
     config.bind_toggle_view = {"Z", ""};
+    config.bind_chat = {"Y", ""};
 
     ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.slot1, "1");
     EXPECT_EQ(names.slot2, "2");
-    EXPECT_EQ(names.slot3, "3");
     EXPECT_EQ(names.respawn, "K");
     EXPECT_EQ(names.side_view, "X");
     EXPECT_EQ(names.toggle_view, "Z");
+    EXPECT_EQ(names.chat, "Y");
 }
 
 TEST(TutorialKeyNamesTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
@@ -248,11 +251,12 @@ TEST(TutorialKeyNamesTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
     EXPECT_TRUE(names.down.empty());
     EXPECT_TRUE(names.jet.empty());
     EXPECT_TRUE(names.fire.empty());
+    EXPECT_TRUE(names.slot1.empty());
     EXPECT_TRUE(names.slot2.empty());
-    EXPECT_TRUE(names.slot3.empty());
     EXPECT_TRUE(names.respawn.empty());
     EXPECT_TRUE(names.side_view.empty());
     EXPECT_TRUE(names.toggle_view.empty());
+    EXPECT_TRUE(names.chat.empty());
 }
 
 }  // namespace
