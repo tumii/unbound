@@ -174,6 +174,18 @@ class EntityRenderer {
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
                                     double base_radius_mm, SDL_FColor const& color);
 
+    /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
+    ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
+    /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, k_capsule_segments)`) is placed
+    ///   by a basis whose +z column is `axis * half_length_mm` and whose other two columns are an
+    ///   orthonormal pair perpendicular to it (built the same way as `addOrientedCone`'s, from an
+    ///   arbitrary world reference, right-handed by construction) scaled by `radius_mm`; the
+    ///   normal matrix is the separately derived inverse-transpose, as for `addOrientedBox`.
+    ///   `radius_mm <= 0`, `half_length_mm <= 0` or a non-unit/zero `axis` (`|axis|` outside
+    ///   `[0.999, 1.001]`) is ignored.
+    void addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
+                             double half_length_mm, SDL_FColor const& color);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
@@ -224,6 +236,8 @@ class EntityRenderer {
     MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
     MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
     MeshRange m_cone_mesh{};  // unit cone (base radius 1mm, height 1mm), scaled by addOrientedCone
+    MeshRange m_cylinder_mesh{};  // unit cylinder (radius 1mm, half length 1mm), scaled by
+                                  // addOrientedCylinder
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();

@@ -323,4 +323,68 @@ MeshData buildCone(float base_radius_mm, float height_mm, int segments) {
     return mesh;
 }
 
+MeshData buildCylinder(float radius_mm, float half_length_mm, int segments) {
+    MeshData mesh;
+    if (radius_mm <= 0.0f || half_length_mm <= 0.0f || segments < 3) {
+        return mesh;
+    }
+
+    double const r = radius_mm;
+    double const h = half_length_mm;
+
+    mesh.vertices.reserve(static_cast<std::size_t>(segments) * 4 +
+                          2 * (static_cast<std::size_t>(segments) + 1));
+    mesh.indices.reserve(static_cast<std::size_t>(segments) * 12);
+
+    // Side: one hard-edged quad per segment, unshared even with its neighbours (4 vertices, own
+    // radial normal each) -- (top0, bot0, top1, bot1) matches buildCapsule's own cylinder-band
+    // convention (a=top_j, b=bot_j, c=top_j+1, d=bot_j+1; triangles (a,b,c),(c,b,d)), already
+    // verified outward-CCW there.
+    for (int j = 0; j < segments; ++j) {
+        double const phi0 = static_cast<double>(j) * (2.0 * k_pi) / segments;
+        double const phi1 = static_cast<double>((j + 1) % segments) * (2.0 * k_pi) / segments;
+        double const x0 = r * std::cos(phi0);
+        double const y0 = r * std::sin(phi0);
+        double const x1 = r * std::cos(phi1);
+        double const y1 = r * std::sin(phi1);
+        double const nx0 = std::cos(phi0);
+        double const ny0 = std::sin(phi0);
+        double const nx1 = std::cos(phi1);
+        double const ny1 = std::sin(phi1);
+
+        std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back(makeVertex(x0, y0, h, nx0, ny0, 0.0));
+        mesh.vertices.push_back(makeVertex(x0, y0, -h, nx0, ny0, 0.0));
+        mesh.vertices.push_back(makeVertex(x1, y1, h, nx1, ny1, 0.0));
+        mesh.vertices.push_back(makeVertex(x1, y1, -h, nx1, ny1, 0.0));
+        pushTriangle(mesh.indices, base + 0, base + 1, base + 2, false);
+        pushTriangle(mesh.indices, base + 2, base + 1, base + 3, false);
+    }
+
+    // Caps: one fan per end, own unshared center + a perimeter ring shared only within that fan
+    // (same pole/ring scheme as buildCapsule's own cap fans) -- reversed for the bottom (sign ==
+    // -1) so its flat normal points -z instead of +z.
+    for (int cap = 0; cap < 2; ++cap) {
+        double const sign = (cap == 0) ? 1.0 : -1.0;
+        bool const reversed = (cap == 1);
+
+        std::uint32_t const center_index = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back(makeVertex(0.0, 0.0, sign * h, 0.0, 0.0, sign));
+        std::uint32_t const ring_base = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (int j = 0; j < segments; ++j) {
+            double const phi = static_cast<double>(j) * (2.0 * k_pi) / segments;
+            double const x = r * std::cos(phi);
+            double const y = r * std::sin(phi);
+            mesh.vertices.push_back(makeVertex(x, y, sign * h, 0.0, 0.0, sign));
+        }
+        for (int j = 0; j < segments; ++j) {
+            std::uint32_t const jn = static_cast<std::uint32_t>((j + 1) % segments);
+            pushTriangle(mesh.indices, center_index, ring_base + static_cast<std::uint32_t>(j),
+                         ring_base + jn, reversed);
+        }
+    }
+
+    return mesh;
+}
+
 }  // namespace unbound::render3d

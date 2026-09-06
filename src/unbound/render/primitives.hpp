@@ -76,4 +76,14 @@ struct MeshData {
 /// \pre `base_radius_mm > 0`, `height_mm > 0`, `segments >= 3` -- returns an empty mesh otherwise.
 [[nodiscard]] MeshData buildCone(float base_radius_mm, float height_mm, int segments);
 
+/// \brief A closed cylinder mesh on the z axis: radius `radius_mm`, spanning `z` in
+///   `[-half_length_mm, +half_length_mm]`, `segments` sides, hard edges (side quads with radial
+///   normals `normalize(x, y, 0)`, two cap fans with normals `(0, 0, +-1)`, no shared vertices
+///   between side and caps -- weapon barrels, arm segments, discs).
+/// \detail Closed form: `vertices = 4*segments + 2*(segments + 1)`, `triangles = 2*segments +
+///   2*segments` (`indices = 12*segments`). Outward CCW winding, matching primitives.hpp's
+///   convention.
+/// \pre `radius_mm > 0`, `half_length_mm > 0`, `segments >= 3` -- returns an empty mesh otherwise.
+[[nodiscard]] MeshData buildCylinder(float radius_mm, float half_length_mm, int segments);
+
 }  // namespace unbound::render3d
