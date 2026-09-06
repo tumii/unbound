@@ -266,6 +266,22 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --menu '" + std::string(value) + "'";
             }
+        } else if (flag == "--weapons") {
+            std::vector<std::string_view> const tokens = splitOnChar(value, ',');
+            if (tokens.size() > k_inventory_slot_count) {
+                return std::string("--weapons: at most 5 slots");
+            }
+            std::array<WeaponType, k_inventory_slot_count> weapons{};
+            weapons.fill(WeaponType::k_none);
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                std::string const token(tokens[i]);
+                WeaponType const weapon = weaponFromConfigToken(token);
+                if (weapon == WeaponType::k_none && token != "none") {
+                    return "unknown weapon '" + token + "'";
+                }
+                weapons[i] = weapon;
+            }
+            script.weapons = weapons;
         } else if (flag == "--do") {
             auto parsed = parseDoValue(value);
             if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);
@@ -278,6 +294,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
 
     if (!have_out) return std::string("--out is required");
+    if (script.weapons.has_value() && !validateLoadout(Loadout{script.suit, *script.weapons})) {
+        return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
+    }
     std::sort(script.shots_ms.begin(), script.shots_ms.end());
     script.shots_ms.erase(std::unique(script.shots_ms.begin(), script.shots_ms.end()),
                           script.shots_ms.end());
