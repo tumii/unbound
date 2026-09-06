@@ -327,6 +327,7 @@ cc_test(
     deps = [
         ":sim",
         ":tutorial_course",
+        "//src/unbound/world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

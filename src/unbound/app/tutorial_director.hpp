@@ -15,7 +15,6 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
-#include "src/unbound/world/map_data.hpp"
 
 // The tutorial course's phase machine (PLAN-tutorial-map, PLAN-improve-first-half-of-tutorial),
 // run by the local physics thread between ticks -- the only place the course's own scripted
@@ -31,14 +30,19 @@ namespace unbound::app {
 ///   state and the inputs it is shown; reads no clock, no config, no devices.
 class TutorialDirector final : public TutorialDirectorInterface {
    public:
-    /// \pre `map` outlives the director; `respawn_delay_s >= 0`.
-    TutorialDirector(GameMap const* map, double respawn_delay_s);
+    /// \pre `respawn_delay_s >= 0`.
+    explicit TutorialDirector(double respawn_delay_s);
 
-    /// \brief Runs BEFORE `server.tick()`: first call assigns the tutor to the spectator sentinel,
-    ///   spawns the ego (assignTeam 0 + resetAgent at the k_name section) and the five course
-    ///   deployables, and queues the k_name phase's own message; every call applies a pending
-    ///   weapon grant, respawns a dead ego once the delay has elapsed, spawns the boss on the
-    ///   k_boss entry, and feeds the boss its scripted input.
+    /// \brief Runs BEFORE `server.tick()`: first call assigns the tutor to the spectator sentinel
+    ///   and spawns the ego (assignTeam 0 + resetAgent at the k_name section) and the five course
+    ///   deployables; the k_name phase's own message is queued on the first call (this one or a
+    ///   later one) whose `app_state.key_names.chat` is non-empty, exactly once; every call
+    ///   applies a pending weapon grant, respawns a dead ego once the delay has elapsed, spawns
+    ///   the boss on the k_boss entry, and feeds the boss its scripted input.
+    /// \detail The k_name message is deferred rather than always queued on the very first call
+    ///   because main's shell may not yet have published a `TutorialAppState` with real key names
+    ///   at that point (a startup ordering race) -- queuing straight off `app_state.key_names`
+    ///   then would substitute every placeholder as "(unbound)" once.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state) override;
@@ -70,13 +74,13 @@ class TutorialDirector final : public TutorialDirectorInterface {
     void advancePhase();
     void queueEntryLines(tutorial::Phase phase);
 
-    // Retained for API stability (constructor \pre says it outlives the director) even though
-    // every spawn now goes through makeSpawnStateOnSurface (no map lookup) -- the boss/roof
-    // spawnSurfaceHeight bug this plan fixes is exactly why.
-    [[maybe_unused]] GameMap const* m_map;
     double m_respawn_delay_s;
 
     bool m_started = false;
+    /// \brief Set once the k_name phase's own message has been queued (beforeTick's own doc) --
+    ///   guards against queuing it more than once while waiting for a non-empty
+    ///   `app_state.key_names.chat`.
+    bool m_name_message_queued = false;
     tutorial::Phase m_phase = tutorial::Phase::k_name;
     bool m_pending_phase_entry = false;
     bool m_completed = false;
@@ -99,8 +103,11 @@ class TutorialDirector final : public TutorialDirectorInterface {
     bool m_fired = false;
     std::array<bool, 3> m_block_destroyed{};
     /// \brief Set once a DeployableDamageEvent lands on the first shielded block (index 0 of
-    ///   m_shielded_destroyed/tutorial::k_shielded_block_x_mm) -- k_shielded's own completion
-    ///   rule (PLAN-tutorial-playtest-findings finding 4).
+    ///   m_shielded_destroyed/tutorial::k_shielded_block_x_mm) WHILE `m_phase == k_shielded` --
+    ///   k_shielded's own completion rule (PLAN-tutorial-playtest-findings finding 4). The phase
+    ///   check excludes a ball still in flight from the earlier k_blocks phase that happens to
+    ///   land on the first shielded block after k_shielded's own entry (unlikely geometry, but
+    ///   real: k_blocks' ball launcher can reach that far).
     bool m_pistol_hit_landed = false;
     std::array<bool, 2> m_shielded_destroyed{};
     bool m_boss_spawned = false;
