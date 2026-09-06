@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_BODILESS_KIND_HPP
-#define UNBOUND_UI_BODILESS_KIND_HPP
+#pragma once
 
 #include <cstdint>
 
@@ -17,5 +16,3 @@ enum class BodilessKind : std::uint8_t {
 };
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_BODILESS_KIND_HPP
