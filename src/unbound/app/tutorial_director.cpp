@@ -111,7 +111,9 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
 }
 
 ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
-    if (completed) return ui::TutorialGates{true, true, true, true, true, true, true, true};
+    if (completed) {
+        return ui::TutorialGates{true, true, true, true, true, true, true, true, true};
+    }
     using tutorial::Phase;
     auto const p = static_cast<std::uint8_t>(phase);
     ui::TutorialGates gates;
@@ -123,6 +125,7 @@ ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
     gates.weapon_slot_1 = p >= static_cast<std::uint8_t>(Phase::k_fire);
     gates.weapon_select = p >= static_cast<std::uint8_t>(Phase::k_disc);
     gates.view_toggle = p >= static_cast<std::uint8_t>(Phase::k_view_3d);
+    gates.throw_grenade = p >= static_cast<std::uint8_t>(Phase::k_grenades);
     return gates;
 }
 

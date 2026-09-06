@@ -265,6 +265,7 @@ TEST(TutorialDirectorTest, InitialViewHasOneTaskActiveAwaitingNameEveryGateFalse
     EXPECT_FALSE(view.gates.weapon_slot_1);
     EXPECT_FALSE(view.gates.weapon_select);
     EXPECT_FALSE(view.gates.view_toggle);
+    EXPECT_FALSE(view.gates.throw_grenade);
 }
 
 // tutorial_course.hpp's armVisibleForPhase is false for every phase (no phase ever grants a
@@ -649,6 +650,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grenades)
         << "the first shielded block was never destroyed";
     EXPECT_FALSE(h.director.view().hide_arm) << "arm row shown from k_grenades on";
+    EXPECT_TRUE(h.director.view().gates.throw_grenade) << "k_throw unlocked from k_grenades on";
 
     // k_grenades: destroy the second shielded block, same disc-launcher pattern, repositioned.
     h.server.resetAgent(
@@ -717,6 +719,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_TRUE(gates.weapon_slot_1);
     EXPECT_TRUE(gates.weapon_select);
     EXPECT_TRUE(gates.view_toggle);
+    EXPECT_TRUE(gates.throw_grenade);
 
     // Smoke: one tutor line per phase entry (k_name..k_done, k_phase_count entries) plus the
     // k_move greeting -- already drained k_name's own question and k_move's own {greeting,

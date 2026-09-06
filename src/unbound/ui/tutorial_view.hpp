@@ -26,6 +26,10 @@ struct TutorialGates {
     bool weapon_slot_1 = false;
     bool weapon_select = false;
     bool view_toggle = false;
+    /// \brief Lets k_throw through: true from k_grenades on (PLAN-tutorial-playtest-findings
+    ///   finding 4 -- "give him the grenades" means the player can actually throw them once
+    ///   taught, not just see the arm row). False everywhere else.
+    bool throw_grenade = false;
 };
 
 /// \brief One checklist row.
