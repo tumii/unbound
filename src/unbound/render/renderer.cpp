@@ -794,19 +794,9 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
     return Vec3<double>{dir.x, dir.y, dir.z};
 }
 
-Vec3<double> weaponAimDirFromVelocity(PlayerState const& state, Slice const& slice) {
-    Vec3d const horizontal_velocity{
-        static_cast<double>(state.velocity.x.numerical_value_in(mm / s)),
-        static_cast<double>(state.velocity.y.numerical_value_in(mm / s)), 0.0};
-    Vec3d const dir = dot(horizontal_velocity, horizontal_velocity) >= 1.0
-                          ? normalized(horizontal_velocity)
-                          : slice.direction;
-    return Vec3<double>{dir.x, dir.y, dir.z};
-}
-
 // Every box of physics/weapon_pose.hpp's weaponBoxPoses(state, aim_dir) -- the 2D counterpart of
 // entity_effects.cpp's addWeaponBoxes. `aim_dir` is the caller's choice (weaponAimDirFromWorldPoint
-// for the ego, weaponAimDirFromVelocity for everyone else -- see drawPlayer's doc comment).
+// for the ego, aimDirFromViewAngles for everyone else -- see drawPlayer's doc comment).
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =

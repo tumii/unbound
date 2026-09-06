@@ -16,6 +16,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
@@ -60,31 +61,6 @@ using render3d::Vec3;
 }
 [[nodiscard]] Vec3i toTrailVec3i(Vec3Point<ExactLength> const& p) {
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
-}
-
-// The ego's own weapon-box aim direction: the same (yaw, pitch) -> forward formula as
-// camera3d.hpp's cameraBasis, applied to the shared mouselook state (FrameScene::
-// look_heading_yaw/look_view_pitch) that drives every gameplay camera -- side/chase mode seeds it
-// from the active slice direction (main.cpp), so this is meaningful in every view_mode, not just
-// first/third mouselook.
-[[nodiscard]] unbound::Vec3<double> aimDirFromLook(double look_heading_yaw,
-                                                   double look_view_pitch) {
-    return {std::cos(look_view_pitch) * std::cos(look_heading_yaw),
-            std::cos(look_view_pitch) * std::sin(look_heading_yaw), std::sin(look_view_pitch)};
-}
-
-// A remote agent's own aim/view angles never ride the wire (PlayerState carries no view_yaw/
-// pitch -- only the local player's transient PlayerInputState does), so its held box has no
-// authoritative direction to draw from. Falls back to its horizontal velocity direction (where it
-// is actually heading reads as a reasonable aim proxy for a moving agent) and world +x when
-// nearly stationary -- cosmetic only, never fed back into the sim.
-[[nodiscard]] unbound::Vec3<double> aimDirFromVelocity(PlayerState const& state) {
-    double const vx = static_cast<double>(state.velocity.x.numerical_value_in(mm / s));
-    double const vy = static_cast<double>(state.velocity.y.numerical_value_in(mm / s));
-    double const horizontal_speed_sq = vx * vx + vy * vy;
-    if (horizontal_speed_sq < 1.0) return {1.0, 0.0, 0.0};
-    double const horizontal_speed = std::sqrt(horizontal_speed_sq);
-    return {vx / horizontal_speed, vy / horizontal_speed, 0.0};
 }
 
 class Renderer3d final : public Renderer {
@@ -699,12 +675,11 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, agent.state, effect);
-                unbound::Vec3<double> const remote_velocity_dir = aimDirFromVelocity(agent.state);
-                double const remote_yaw = std::atan2(remote_velocity_dir.y, remote_velocity_dir.x);
+                unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
+                double const remote_yaw = yawFromQuantum(agent.state.view_yaw);
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, aimDirFromVelocity(agent.state),
-                                       weaponColor);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
@@ -736,7 +711,7 @@ class Renderer3d final : public Renderer {
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
                 render::addWeaponBoxes(*m_entity, s.ego,
-                                       aimDirFromLook(s.look_heading_yaw, s.look_view_pitch),
+                                       aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch),
                                        weaponColor);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye

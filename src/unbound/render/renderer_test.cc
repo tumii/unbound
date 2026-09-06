@@ -328,7 +328,7 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
 }
 
-// --- weaponAimDirFromWorldPoint / weaponAimDirFromVelocity -----------------
+// --- weaponAimDirFromWorldPoint ---------------------------------------------
 
 TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint) {
     PlayerState state;
@@ -396,63 +396,6 @@ TEST(WeaponAimDirFromWorldPointTest, SuitHeightSetsHowFarTheCapsuleCenterSitsAbo
     Vec3<double> const heavy_dir = weaponAimDirFromWorldPoint(heavy_state, slice, aim);
     EXPECT_LT(heavy_dir.z, 0.0) << "the heavy suit's taller capsule center should aim below level "
                                    "at the light suit's own level aim point";
-}
-
-TEST(WeaponAimDirFromVelocityTest, NormalizesHorizontalVelocityIgnoringVerticalComponent) {
-    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
-    PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{3000 * mm / s, 4000 * mm / s, 7777 * mm / s};
-
-    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
-    EXPECT_NEAR(dir.x, 0.6, 1e-9);
-    EXPECT_NEAR(dir.y, 0.8, 1e-9);
-    EXPECT_NEAR(dir.z, 0.0, 1e-9);
-
-    // A wildly different vertical speed at the same horizontal velocity must read identically.
-    state.velocity.z = -50000 * mm / s;
-    Vec3<double> const dir_different_vertical = weaponAimDirFromVelocity(state, slice);
-    EXPECT_NEAR(dir_different_vertical.x, dir.x, 1e-9);
-    EXPECT_NEAR(dir_different_vertical.y, dir.y, 1e-9);
-    EXPECT_NEAR(dir_different_vertical.z, 0.0, 1e-9);
-}
-
-TEST(WeaponAimDirFromVelocityTest, StationaryVelocityFallsBackToSliceDirection) {
-    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
-    PlayerState state;  // velocity defaults to zero
-
-    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
-
-    EXPECT_NEAR(dir.x, slice.direction.x, 1e-9);
-    EXPECT_NEAR(dir.y, slice.direction.y, 1e-9);
-    EXPECT_NEAR(dir.z, slice.direction.z, 1e-9);
-}
-
-// Horizontal-only: a pure vertical velocity (e.g. rising straight up on the jets) has zero
-// horizontal speed, so it must fall back exactly like a fully stationary agent.
-TEST(WeaponAimDirFromVelocityTest, PureVerticalVelocityIsAlsoTreatedAsStationary) {
-    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
-    PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 50000 * mm / s};
-
-    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
-
-    EXPECT_NEAR(dir.x, slice.direction.x, 1e-9);
-    EXPECT_NEAR(dir.y, slice.direction.y, 1e-9);
-    EXPECT_NEAR(dir.z, slice.direction.z, 1e-9);
-}
-
-// The documented threshold is horizontal speed strictly UNDER 1 mm/s; with the wire's integer
-// mm/s velocity, 1 mm/s exactly is the smallest speed that must NOT fall back.
-TEST(WeaponAimDirFromVelocityTest, OneMillimeterPerSecondHorizontalSpeedIsNotStationary) {
-    Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};  // distinct from the velocity-derived result
-    PlayerState state;
-    state.velocity = Vec3<ExactSpeed>{1 * mm / s, 0 * mm / s, 0 * mm / s};
-
-    Vec3<double> const dir = weaponAimDirFromVelocity(state, slice);
-
-    EXPECT_NEAR(dir.x, 1.0, 1e-9);
-    EXPECT_NEAR(dir.y, 0.0, 1e-9);
-    EXPECT_NEAR(dir.z, 0.0, 1e-9);
 }
 
 }  // namespace unbound
