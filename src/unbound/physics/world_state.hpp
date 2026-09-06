@@ -89,7 +89,9 @@ struct WorldStepTiming {
 
 /// \brief Advances the whole world by one 100Hz tick: steps every agent by its own input (each
 ///   dispatched to its suit, against a solids span built from `map.structures` plus every alive
-///   deployable), spawns any fired projectiles, steps the projectiles against the same solids span
+///   deployable), spawns any fired projectiles (each stamped with its firer's own
+///   `PlayerState::team_id` as `ProjectileState::owner_team`, see spawnFiredProjectile/
+///   spawnThrownProjectile), steps the projectiles against the same solids span
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit), resolves
 ///   projectile/agent and agent/agent collisions, spawns+applies explosions (splash damage reaches
 ///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
