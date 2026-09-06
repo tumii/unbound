@@ -528,6 +528,9 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Overview/minimap min-max normalisation crushes bimodal terrain** (coder 2026-09-06): on `tutorial` ~45 % of the 48×48 samples sit at −44..−39 m and the rest at +9..+23 m, so the first half of the course is near-white and the valley near-black in the minimap and the map-select preview. A percentile clip does not help; a rank/equalised mapping does but breaks `overview_terrain_test`'s min→0/max→255 contract across three consumers — needs its own plan (contour/legend redesign of `world/overview_terrain`). Backlog candidate for the developer.
+- **The valley renders near-black** (art critic 2026-09-06, `/tmp/unbound_sv/tutorial-findings2/valley_side/8000.png`): floor, pylon face and off-map void are within a few levels of each other, separable only by wireframe lines; a player who falls in sees an unlit box. Ambient/fill lighting in `render/renderer3d_impl.cpp`.
+
 - **Tutorial map reads flat head-on** (art critic 2026-09-06, worktree-tutorial-pass2 shots `/tmp/unbound_sv/tutorial-pass2/`): from the ramp top and from the valley floor the cliff lip, the ledge, the 50 m wall and the tunnel mouth are one grey-beige field with no value separation between terrain and structure or structure and structure; the 52 m wall carries no scale cue beyond the faint 2 m grid; under the corridor/arena roof the world is two near-black tones. Geometry is right (verified in the heightmap); this is shading/material work in the 3D backend (`render/renderer3d_impl.cpp`, terrain vs structure tint, wall banding, interior ambient).
 - **Minimap normalises height to the map's min/max and draws no structures** (pre-existing, aggravated by the −36 m valley): on `tutorial` the right 45 % is black. `render/hud.cpp` `drawMinimapElement` / `OverviewTerrain`.
 - **HUD elements are absolute pixels** (audit 2026-09-05 item 19): at 1920×1080 the 9 px keycap key names sit at the legibility floor.

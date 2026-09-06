@@ -440,8 +440,11 @@ history of `docs/plans/PLAN-keymapping.md`)
   2026-09-06 `cd01cae`; playtest-findings pass 2026-09-06 `0ed675e` + `d35a0d1`,
   design in git history of `docs/plans/PLAN-improve-first-half-of-tutorial.md`
   and `PLAN-tutorial-playtest-findings.md`; PLAYTEST §AW/§AX). `maps/tutorial`:
-  flowing hills everywhere (±0.5 m / 24 m undulation, no flat spans), the
-  step and the house standing on the terrain, a steep hill with a natural
+  rolling hills everywhere (3 m amplitude, 80 m × 60 m wavelengths; reduced
+  to the 0.5 m / 24 m ripple only across the ski chain x −18..50 so sim
+  checks (a)–(d) are untouched; hills pass 2026-09-06 merge of
+  `worktree-agent-a471fb2c975aa5b30`), the step, house and shore pylons
+  seated 3.5 m into the terrain, the pylons overlapping the plate by 0.5 m, a steep hill with a natural
   kicker into a sheer cliff, valley floor −41 m (51 m under the lip), the far
   shore a plate (top 14 m) on two pylons rising from the valley floor with the
   plate overhanging both, the tunnel wall (52 m), corridor = the interior
