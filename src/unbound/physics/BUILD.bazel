@@ -222,6 +222,17 @@ cc_test(
 )
 
 cc_test(
+    name = "arm_pose_test",
+    srcs = ["arm_pose_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "weapon_shape_test",
     srcs = ["weapon_shape_test.cc"],
     deps = [

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"  // k_attach_normal_scale
@@ -941,6 +942,46 @@ TEST(SerializationTest, NegativeShieldThrows) {
     d.shield = -1;
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-visual-fidelity-weapons-arm: PlayerState::view_yaw/view_pitch, wire format v17.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, ViewAnglesSurviveASnapshot) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].view_yaw = 40000;
+    world.agents[0].view_pitch = -1000;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].view_yaw, 40000);
+    EXPECT_EQ(restored.agents[0].view_pitch, -1000);
+}
+
+// deserializeWorldState's own doc comment: a decoded view_pitch outside
+// [-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units] throws.
+TEST(SerializationTest, ViewPitchOutOfRangeThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].view_pitch = k_pitch_quarter_turn_units + 1;  // 16385
+
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].view_pitch = k_pitch_quarter_turn_units;
+    WorldState const positive = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(positive.agents.empty());
+    EXPECT_EQ(positive.agents[0].view_pitch, k_pitch_quarter_turn_units);
+
+    world.agents[0].view_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);
+    WorldState const negative = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(negative.agents.empty());
+    EXPECT_EQ(negative.agents[0].view_pitch, -k_pitch_quarter_turn_units);
 }
 
 }  // namespace

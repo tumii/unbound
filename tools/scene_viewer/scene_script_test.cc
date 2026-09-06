@@ -14,6 +14,7 @@ namespace {
 
 using unbound::PlayerInputState;
 using unbound::SuitType;
+using unbound::WeaponType;
 using unbound::tools::inputForTick;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
@@ -285,6 +286,53 @@ TEST(ParseSceneArgsTest, MenuAsTheLastTokenIsAMissingValueError) {
         parseSceneArgs({"--out", "/tmp/s", "--menu"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("--menu"), std::string::npos);
+}
+
+// -- --weapons --------------------------------------------------------------------------------
+
+TEST(ParseSceneArgsTest, NoWeaponsFlagLeavesWeaponsAtNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).weapons.has_value());
+}
+
+// chaingun_s (not chaingun_m -- a medium-category weapon can't sit in the small-category slot at
+// index 2, for any suit; see loadout.hpp's weaponCategoryFitsInventoryCategory) so the set stays
+// a valid loadout for the default (light) suit.
+TEST(ParseSceneArgsTest, WeaponsSetsTheGivenSlotsAndFillsTheRestWithNone) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,pistol,chaingun_s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    auto const& weapons = std::get<SceneScript>(result).weapons;
+    ASSERT_TRUE(weapons.has_value());
+    EXPECT_EQ((*weapons)[0], WeaponType::k_melee);
+    EXPECT_EQ((*weapons)[1], WeaponType::k_pistol);
+    EXPECT_EQ((*weapons)[2], WeaponType::k_chaingun_s);
+    EXPECT_EQ((*weapons)[3], WeaponType::k_none);
+    EXPECT_EQ((*weapons)[4], WeaponType::k_none);
+}
+
+TEST(ParseSceneArgsTest, MoreThanFiveWeaponsIsAnError) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--weapons", "melee,pistol,pistol,pistol,pistol,pistol"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("at most 5"), std::string::npos);
+}
+
+// The plan's own worked example: a large-slot weapon (mortar) in a slot too small for it fails
+// validateLoadout regardless of suit.
+TEST(ParseSceneArgsTest, WeaponsThatDoNotFitTheSuitIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--weapons", "melee,pistol,mortar"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("do not fit"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, UnknownWeaponTokenNamesTheToken) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,ray_gun"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("ray_gun"), std::string::npos);
 }
 
 // -- inputForTick ---------------------------------------------------------
