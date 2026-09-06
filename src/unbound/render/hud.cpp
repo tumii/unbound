@@ -629,12 +629,13 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 }
 
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
-                       HudKeyLevels const& levels, HudKeyLabels const& labels) {
-    auto const [cols, rows] = render::keymapGrid(e.keyset);
+                       HudKeyLevels const& levels, HudKeyLabels const& labels, bool slice_view) {
+    render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
+    auto const [cols, rows] = render::keymapGrid(resolved_set);
     constexpr float k_cell_gap = 2.0f;
     float const cap_px =
         std::min(rect.w / static_cast<float>(cols), rect.h / static_cast<float>(rows)) - k_cell_gap;
-    std::vector<render::Keycap> const caps = render::keymapCaps(e.keyset, levels, labels);
+    std::vector<render::Keycap> const caps = render::keymapCaps(resolved_set, levels, labels);
     render::drawKeycaps(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
                         caps, e.keys, colorU32(e.color));
 }
@@ -834,15 +835,17 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
-/// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud,
-///   filled by each backend's drawFrame from its FrameScene) allow `type` to draw at all this
-///   frame.
-/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; minimap needs world_hud
-///   (wider than gameplay_hud -- a free-flying spectator has no body yet watches the world);
-///   every other type (panel/bar/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips
-///   chat before asking.
-bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType type) {
-    switch (type) {
+/// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
+///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
+///   FrameScene) allow `element` to draw at all this frame.
+/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; minimap needs
+///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
+///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
+///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
+///   `bar_stat_visible[element.stat]`; every other type (panel/weapons/debug_vectors) needs
+///   gameplay_hud; drawHudLayout skips chat before asking.
+bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
+    switch (element.type) {
         case render::HudElementType::k_fps:
         case render::HudElementType::k_ping:
             return true;
@@ -852,10 +855,30 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElementType typ
         case render::HudElementType::k_keymap:
             return hud_state.aim_hud;
         case render::HudElementType::k_minimap:
-            return hud_state.world_hud;
+            return hud_state.world_hud && !hud_state.slice_view;
+        case render::HudElementType::k_bar:
+            return hud_state.gameplay_hud &&
+                   hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
         default:
             return hud_state.gameplay_hud;
     }
+}
+
+/// \brief Whether a `panel` element whose own `group` is non-empty should draw this frame: true
+///   when at least one OTHER (non-`panel`) enabled element sharing `group` passes
+///   `hudElementSceneGateOk` this frame.
+/// \detail Hides a group's backdrop panel (e.g. `status_box`) exactly when every member it backs
+///   is itself hidden (e.g. every status bar hidden by `bar_stat_visible`); a group-less panel is
+///   never checked here (the caller only calls this for a non-empty `group`).
+bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& layout,
+                           std::string const& group) {
+    for (render::HudElement const& other : layout.elements) {
+        if (other.type == render::HudElementType::k_panel) continue;
+        if (other.group != group) continue;
+        if (!other.enabled) continue;
+        if (hudElementSceneGateOk(hud_state, other)) return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -915,7 +938,11 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
         if (element.type == render::HudElementType::k_chat) continue;
-        if (!hudElementSceneGateOk(hud_state, element.type)) continue;
+        if (!hudElementSceneGateOk(hud_state, element)) continue;
+        if (element.type == render::HudElementType::k_panel && !element.group.empty() &&
+            !groupHasVisibleMember(hud_state, *hud_state.layout, element.group)) {
+            continue;
+        }
         ImVec2 const content = contentSizeFor(element);
         render::HudRect const rect =
             resolveHudRect(element, viewport_w, viewport_h, content.x, content.y);
@@ -952,7 +979,8 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 drawCircleElement(rect, element);
                 break;
             case render::HudElementType::k_keymap:
-                drawKeymapElement(rect, element, hud_state.keys, hud_state.key_labels);
+                drawKeymapElement(rect, element, hud_state.keys, hud_state.key_labels,
+                                  hud_state.slice_view);
                 break;
             case render::HudElementType::k_minimap:
                 drawMinimapElement(hud_state, rect, element);

@@ -11,7 +11,8 @@ namespace unbound::app {
 /// \brief `levels` with every action the gates do not allow set to false.
 /// \detail move gates k_move_left/right/forward/back; jump gates k_up, k_jump, k_up_jump,
 ///   k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jump_jet
-///   needs BOTH jump and jet); fire gates k_fire; weapon_select gates k_weapon_slot_1..4,
+///   needs BOTH jump and jet); fire gates k_fire; k_weapon_slot_1 passes when
+///   `gates.weapon_select || gates.weapon_slot_1`; weapon_select alone gates k_weapon_slot_2..4,
 ///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last. k_throw, k_melee_attack
 ///   and k_attach are always false while `!completed`. The k_fov_* levels pass through
 ///   untouched. `completed == true` returns `levels` unchanged. Pure.
@@ -35,7 +36,7 @@ namespace unbound::app {
     mask(InputAction::k_ski_down, gates.ski);
     mask(InputAction::k_jet, gates.jet);
     mask(InputAction::k_fire, gates.fire);
-    mask(InputAction::k_weapon_slot_1, gates.weapon_select);
+    mask(InputAction::k_weapon_slot_1, gates.weapon_select || gates.weapon_slot_1);
     mask(InputAction::k_weapon_slot_2, gates.weapon_select);
     mask(InputAction::k_weapon_slot_3, gates.weapon_select);
     mask(InputAction::k_weapon_slot_4, gates.weapon_select);

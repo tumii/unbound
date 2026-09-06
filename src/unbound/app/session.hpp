@@ -376,6 +376,17 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
 
+/// \brief A fresh spawn body standing on an explicit surface: position (spawn_x, spawn_y,
+///   surface_z + k_spawn_height_above_ground_mm), full energy/armor, `loadout`'s weapons with
+///   defaultSpawnSlot, cooldowns 0, grenades per suit, `spawn_hold`. No map lookup.
+/// \detail `makeSpawnState(map, x, y, loadout, hold)` delegates to this with `surface_z =
+///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface (the
+///   tutorial director, whose sections sometimes sit under a roof `spawnSurfaceHeight` would
+///   otherwise resolve to) pass it directly instead.
+/// \pre `spawn_hold >= 0 ns` (assert).
+[[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
+                                                  Loadout const& loadout, NanosecondI64 spawn_hold);
+
 /// \brief GameConfig::respawn_delay_s as the hold every spawn factory stamps: llround(s * 1e9)
 ///   ns, 0 for a non-positive delay.
 [[nodiscard]] NanosecondI64 spawnHoldFromDelay(double respawn_delay_s);

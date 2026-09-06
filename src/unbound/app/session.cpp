@@ -28,6 +28,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -349,17 +350,13 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     }
 }
 
-PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
-                           Loadout const& loadout, NanosecondI64 spawn_hold) {
+PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
+                                    Loadout const& loadout, NanosecondI64 spawn_hold) {
     assert(spawn_hold >= 0 * ns);
-    // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
-    // the terrain beneath.
-    MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{
         exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
-        exactLengthFromMm(
-            std::llround(surface.numerical_value_in(mm) + k_spawn_height_above_ground_mm))};
+        exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
     state.suit_type = loadout.suit;
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
@@ -371,6 +368,15 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
     state.grenade_reload_remaining_ns = 0 * ns;
     state.spawn_hold_remaining_ns = spawn_hold;
     return state;
+}
+
+PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
+                           Loadout const& loadout, NanosecondI64 spawn_hold) {
+    // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
+    // the terrain beneath.
+    MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
+    return makeSpawnStateOnSurface(spawn_x, spawn_y, surface.numerical_value_in(mm), loadout,
+                                   spawn_hold);
 }
 
 NanosecondI64 spawnHoldFromDelay(double respawn_delay_s) {
@@ -780,11 +786,19 @@ void runPhysicsThread(
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
+    // The tutor is a neutral-grey spectator (PLAN-improve-first-half-of-tutorial): an
+    // engineering choice, team_palette's own "no team" hue -- it never has a body, so its
+    // roster tag exists only to name its chat lines.
     auto const publish_local_tag = [&] {
-        roster_buffer->publish(
-            {PlayerTag{k_ego_agent_id, local_identity.name, local_identity.color_r,
-                       local_identity.color_g, local_identity.color_b, local_identity.effect_r,
-                       local_identity.effect_g, local_identity.effect_b}});
+        std::vector<PlayerTag> tags = {PlayerTag{k_ego_agent_id, local_identity.name,
+                                                 local_identity.color_r, local_identity.color_g,
+                                                 local_identity.color_b, local_identity.effect_r,
+                                                 local_identity.effect_g, local_identity.effect_b}};
+        if (tutorial.director != nullptr) {
+            tags.push_back(PlayerTag{tutorial::k_tutor_agent_id, "unbound-tutor", 200, 200, 200,
+                                     200, 200, 200});
+        }
+        roster_buffer->publish(tags);
     };
     publish_local_tag();
     // Fixed seed so the bot layout is deterministic per session (the whole
@@ -1066,6 +1080,14 @@ void runPhysicsThread(
         if (tutorial.director != nullptr) {
             tutorial.director->afterTick(server, server.events());
             tutorial.view_out->publish(tutorial.director->view());
+            // The tutor's own chat lines, posted through the same postChat path the ego's own
+            // chat request uses, so they land in the recent-chat ring and reach every client
+            // exactly like a real player's line.
+            for (std::string const& tutor_line : tutorial.director->takeTutorLines()) {
+                std::optional<ChatLine> const line =
+                    server.postChat(tutorial::k_tutor_agent_id, ChatScope::k_all, tutor_line);
+                if (line) publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
+            }
         }
 
         publishTiming(step_timing, timing_buffer);
@@ -1100,7 +1122,15 @@ void runPhysicsThread(
                      current_bodiless_kind(), session_team);
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
-        stats_buffer->publish(scoresFromServer(server));
+        std::vector<PlayerScore> scores = scoresFromServer(server);
+        // The tutor never plays (no stats row of its own), but it needs SOME row so the chat
+        // overlay's team_of_sender lookup resolves it to k_spectator_team and prefixes its
+        // lines "(spec)" -- the scoreboard itself drops spectators on draw.
+        if (tutorial.director != nullptr) {
+            scores.push_back(
+                PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
+        }
+        stats_buffer->publish(scores);
         std::int64_t const sound_now_ns = nowNs();
         // Match state + announcements: the in-process server is the authority,
         // so this is the very payload a joiner would receive.

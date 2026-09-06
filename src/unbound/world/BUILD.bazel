@@ -247,6 +247,7 @@ cc_test(
     srcs = ["tutorial_map_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":structure_contains",
         ":world",
         "//src/unbound/physics:tutorial_course",
         "@googletest//:gtest",

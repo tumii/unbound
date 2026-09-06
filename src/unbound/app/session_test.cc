@@ -250,6 +250,40 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     EXPECT_EQ(live.spawn_hold_remaining_ns, 0 * ns);
 }
 
+// makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
+// no map lookup at all.
+TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoMapLookup) {
+    // Mirrors app/session.cpp's own (file-local) k_spawn_height_above_ground_mm -- not otherwise
+    // exported for a test to read (see app/tutorial_director_test.cc's own copy of this comment).
+    constexpr double k_spawn_height_above_ground_mm = 10000.0;
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
+
+    PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 5000.0, loadout, 0 * ns);
+
+    EXPECT_NEAR(static_cast<double>(toMillimeters(spawn.position.z)),
+                5000.0 + k_spawn_height_above_ground_mm, 1.0);
+}
+
+// makeSpawnState(map, x, y, loadout, hold) delegates to makeSpawnStateOnSurface with surface_z =
+// spawnSurfaceHeight(map, x, y) -- the plan's own doc contract, checked as equality of the two
+// calls' own results (position, suit/weapons, current_slot) rather than any one field, since the
+// whole point of "delegates" is that nothing else about the spawn differs either.
+TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHeight) {
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(SuitType::k_heavy);
+    double const surface_mm = spawnSurfaceHeight(map, 0.0 * mm, 0.0 * mm).numerical_value_in(mm);
+
+    PlayerState const via_map = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    PlayerState const via_surface = makeSpawnStateOnSurface(0.0, 0.0, surface_mm, loadout, 0 * ns);
+
+    EXPECT_EQ(via_map.position.x, via_surface.position.x);
+    EXPECT_EQ(via_map.position.y, via_surface.position.y);
+    EXPECT_EQ(via_map.position.z, via_surface.position.z);
+    EXPECT_EQ(via_map.suit_type, via_surface.suit_type);
+    EXPECT_EQ(via_map.weapons, via_surface.weapons);
+    EXPECT_EQ(via_map.current_slot, via_surface.current_slot);
+}
+
 // PLAN-spawn-funnel: spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
 // non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
 // happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this

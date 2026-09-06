@@ -260,6 +260,7 @@ std::string_view barStatToString(HudBarStat s) {
 std::optional<HudKeySet> keySetFromString(std::string const& s) {
     if (s == "free") return HudKeySet::k_free;
     if (s == "slice") return HudKeySet::k_slice;
+    if (s == "auto") return HudKeySet::k_auto;
     return std::nullopt;
 }
 
@@ -269,6 +270,8 @@ std::string_view keySetToString(HudKeySet s) {
             return "free";
         case HudKeySet::k_slice:
             return "slice";
+        case HudKeySet::k_auto:
+            return "auto";
     }
     return "free";
 }
@@ -499,7 +502,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         } else if (key == "set") {
             std::optional<HudKeySet> const keyset = keySetFromString(value);
             if (!keyset.has_value()) {
-                return HudParseError{line_index, "set must be free or slice"};
+                return HudParseError{line_index, "set must be free, slice or auto"};
             }
             e.keyset = *keyset;
             seen_set = true;
@@ -569,7 +572,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.label) out << " label=0";
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
-    if (e.keyset == HudKeySet::k_slice) out << " set=" << keySetToString(e.keyset);
+    if (e.keyset != HudKeySet::k_free) out << " set=" << keySetToString(e.keyset);
     if (e.range_m != 0.0f) out << " range=" << formatFloat(e.range_m);
     if (!e.terrain) out << " terrain=0";
     if (!e.shots) out << " shots=0";
@@ -680,24 +683,19 @@ std::array<std::string, 64> defaultHudLines() {
     energy_bar.offset_y = -24.0f;
     lines[next++] = serializeHudElement(energy_bar);
 
-    // Anchored bottom-right like the weapons element just below, not vertically centred on the
-    // right edge (anchor=right) as before: that placement put the bar's y-span at screen_h/2 +-
-    // 100px, which at 1280x720 (screen_h/2 = 360) overlapped the debug_vectors panel's fixed
-    // 212..372px band below the top edge -- pure luck it cleared at 1920x1080 (540 +- 100). Offset
-    // -240 = weapons' own -24 margin, minus its 200px width, minus a 16px gap, so the two boxes
-    // sit side by side with a visible gap between them regardless of viewport size. Raised 16px
-    // (offset -40, height 144 instead of -24/160) and shortened by that same 16px so its TOP edge
-    // stays put: the freed 16px band below it is exactly where drawBarElement now draws the unit
-    // caption (a 13px caption font plus a 2px gap fit comfortably inside it, with the bar itself
-    // still ending 16px above the screen edge, matching the weapons box's own bottom margin).
+    // Right-centre of the screen, above the weapons box (PLAN-improve-first-half-of-tutorial):
+    // the tutorial checklist panel now sits at the right edge too (render/hud_common.hpp), so the
+    // speed bar moves off that edge to the vertical centre, 16px in, clear of both the panel above
+    // and the weapons box below at any viewport size. drawBarElement still draws the unit caption
+    // directly below the bar.
     HudElement speed_bar;
     speed_bar.type = HudElementType::k_bar;
     speed_bar.stat = HudBarStat::k_speed;
     speed_bar.name = "speed";
-    speed_bar.anchor = HudAnchor::k_bottom_right;
-    speed_bar.pivot = HudAnchor::k_bottom_right;
-    speed_bar.offset_x = -240.0f;
-    speed_bar.offset_y = -40.0f;
+    speed_bar.anchor = HudAnchor::k_right;
+    speed_bar.pivot = HudAnchor::k_right;
+    speed_bar.offset_x = -16.0f;
+    speed_bar.offset_y = 0.0f;
     speed_bar.width = 28.0f;
     speed_bar.height = 144.0f;
     speed_bar.horizontal = false;
@@ -812,6 +810,22 @@ std::array<std::string, 64> defaultHudLines() {
     minimap.bg = HudColor{0, 0, 0, 0x80};
     minimap.border_px = 1.0f;
     lines[next++] = serializeHudElement(minimap);
+
+    // Bottom-right, 16px left of the weapons box's own 216px width plus its own -16 margin
+    // (PLAN-improve-first-half-of-tutorial): the pressed-keys overlay that replaces the tutorial
+    // panel's own key caps. `set=auto` draws the free-heading grid in a mouselook 3D view and the
+    // clamped-slice inverted-T in the 2D backend or a 3D side view.
+    HudElement keys;
+    keys.type = HudElementType::k_keymap;
+    keys.name = "keys";
+    keys.anchor = HudAnchor::k_bottom_right;
+    keys.pivot = HudAnchor::k_bottom_right;
+    keys.offset_x = -248.0f;
+    keys.offset_y = -24.0f;
+    keys.width = 180.0f;
+    keys.height = 90.0f;
+    keys.keyset = HudKeySet::k_auto;
+    lines[next++] = serializeHudElement(keys);
 
     return lines;
 }

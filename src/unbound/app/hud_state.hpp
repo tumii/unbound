@@ -68,6 +68,9 @@ struct HudStateInput {
     /// The unit speed readings display in (see `HudState::speed_unit`); default km/h. Copied
     /// through by `buildHudState` unchanged.
     render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
+    /// Per-stat `bar` visibility (see `HudState::bar_stat_visible`); default all true. Copied
+    /// through by `buildHudState` unchanged.
+    std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -76,8 +79,9 @@ struct HudStateInput {
 ///   input.followed ? *input.followed : input.snapshot` (a bodiless spectator never shows the
 ///   ego's stale bars: the followed agent's own state, or nothing while free-flying). Every other
 ///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
-///   `gameplay_hud`, `aim_hud`, `world_hud` and `viewer_heading_yaw_override` are left at their
-///   defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not the caller.
+///   `gameplay_hud`, `aim_hud`, `world_hud`, `slice_view` and `viewer_heading_yaw_override` are
+///   left at their defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not
+///   the caller.
 ///   `modal_open` is copied straight from `input.modal_open` (it is the caller's own decision, not
 ///   derived from anything else here). Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);

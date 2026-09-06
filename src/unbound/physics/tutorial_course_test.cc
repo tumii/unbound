@@ -13,6 +13,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 // physics/tutorial_course.hpp's own contract: the phase table's data (spawn points, loadouts,
 // slot selection, the boss loadout, the placed deployables) plus the acceptance criteria's
@@ -21,10 +22,10 @@
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawnXmm: the plan's \detail collapses 17 phases into 6 classes -----------------
+// -- sectionSpawnXmm: the plan's \detail collapses 18 phases into 6 classes -----------------
 
-TEST(SectionSpawnXmmTest, MoveJumpStepShareTheStartOfCourse) {
-    for (Phase const p : {Phase::k_move, Phase::k_jump, Phase::k_step}) {
+TEST(SectionSpawnXmmTest, NameMoveJumpStepShareTheStartOfCourse) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
         EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -190000.0) << static_cast<int>(p);
     }
 }
@@ -57,10 +58,53 @@ TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
     }
 }
 
+// -- sectionSpawnZmm: the surface the body stands on at sectionSpawnXmm(phase) -----------------
+
+TEST(SectionSpawnZmmTest, NameThroughBowlExitShareThePlateau) {
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+                          Phase::k_bowl_exit}) {
+        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 20000.0) << static_cast<int>(p);
+    }
+}
+
+TEST(SectionSpawnZmmTest, NameEqualsMove) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_name), sectionSpawnZmm(Phase::k_move));
+}
+
+TEST(SectionSpawnZmmTest, BuildingIsTheLoweredBase) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_building), 18000.0);
+}
+
+TEST(SectionSpawnZmmTest, GapIsTheBuildingRoof) {
+    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_gap), 24000.0);
+}
+
+TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded, Phase::k_switch,
+                          Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
+                          Phase::k_view_first, Phase::k_done}) {
+        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
+    }
+}
+
+// -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
+
+TEST(EnergyBarVisibleForPhaseTest, FalseBeforeBuildingTrueFromBuildingOn) {
+    EXPECT_FALSE(energyBarVisibleForPhase(Phase::k_bowl_exit));
+    EXPECT_TRUE(energyBarVisibleForPhase(Phase::k_building));
+    EXPECT_TRUE(energyBarVisibleForPhase(Phase::k_done));
+}
+
+TEST(HealthBarsVisibleForPhaseTest, FalseBeforeFireTrueFromFireOn) {
+    EXPECT_FALSE(healthBarsVisibleForPhase(Phase::k_gap));
+    EXPECT_TRUE(healthBarsVisibleForPhase(Phase::k_fire));
+    EXPECT_TRUE(healthBarsVisibleForPhase(Phase::k_done));
+}
+
 // -- weaponsForPhase / spawnSlotForPhase: same 6 classes, plus validateLoadout ----------------
 
 TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
-    for (Phase const p : {Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
                           Phase::k_bowl_exit, Phase::k_building, Phase::k_gap}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
@@ -105,9 +149,9 @@ TEST(WeaponsForPhaseTest, PistolAndChaingunGrantedSwitchThroughDoneSelectsSidear
 
 TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
     for (Phase const p :
-         {Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski, Phase::k_bowl_exit,
-          Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks, Phase::k_shielded,
-          Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
+         {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
+          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire, Phase::k_blocks,
+          Phase::k_shielded, Phase::k_switch, Phase::k_lessons, Phase::k_boss}) {
         EXPECT_FALSE(meleeVisibleForPhase(p)) << static_cast<int>(p);
     }
 }
@@ -190,13 +234,13 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
 }
 
-// (a) A ski-only run from the plateau before the ramp (x -28 m) lands grounded in the valley
-// [18 m, 50 m] at least once, reaches the kicker's lip (x >= 10 m) along the way, and is never
-// grounded at or past the far shore (x >= 55 m) -- skiing alone cannot cross the gap. (The run
-// keeps bouncing off the steep far-shore face indefinitely rather than coming to rest, so this
+// (a) A ski-only run from the building roof, 2 m before the structure ramp (x -32 m, z 24.1 m)
+// reaches the kicker's lip (x >= 14 m), lands grounded somewhere in [16 m, 50 m] at least once,
+// and is never grounded at or past the ledge (x >= 46 m) with z >= 13 m -- skiing alone cannot
+// reach the ledge or the shore. (The run keeps bouncing rather than coming to rest, so this
 // checks the invariant over the whole run rather than the state at one arbitrary cutoff tick.)
-TEST(TutorialCourseSimTest, SkiOnlyFromTheRampLandsInTheValleyNeverReachingTheFarShore) {
-    PlayerState state = makeEgo(-28000.0, 24000.0);
+TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
+    PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
     bool landed_in_valley = false;
     for (int t = 0; t < 2000; ++t) {
@@ -204,21 +248,22 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampLandsInTheValleyNeverReachingTheFa
         input.move_right = true;
         input.ski_held = true;
         state = stepEgo(state, input);
-        if (xMm(state) >= 10000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 18000.0 && xMm(state) <= 50000.0) {
+        if (xMm(state) >= 14000.0) reached_lip = true;
+        if (state.grounded && xMm(state) >= 16000.0 && xMm(state) <= 50000.0) {
             landed_in_valley = true;
         }
-        ASSERT_FALSE(state.grounded && xMm(state) >= 55000.0)
-            << "grounded on/past the far shore without jet at tick " << t << ", x=" << xMm(state);
+        ASSERT_FALSE(state.grounded && xMm(state) >= 46000.0 && zMm(state) >= 13000.0)
+            << "grounded on the ledge/shore without jet at tick " << t << ", x=" << xMm(state)
+            << " z=" << zMm(state);
     }
-    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 10 m)";
-    EXPECT_TRUE(landed_in_valley) << "never grounded in the valley band [18 m, 50 m]";
+    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
+    EXPECT_TRUE(landed_in_valley) << "never grounded in the valley band [16 m, 50 m]";
 }
 
-// (b) Ski down the ramp, take the kicker, hold jet from the kicker on: grounded on the far side
-// (x in [55 m, 98 m)) within 15 s (1500 ticks).
+// (b) Ski down the ramp, take the kicker, hold jet from x >= 6 m on: grounded on the ledge or the
+// shore (x in [46 m, 66 m), z >= 13 m) within 15 s (1500 ticks).
 TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeconds) {
-    PlayerState state = makeEgo(-28000.0, 24000.0);
+    PlayerState state = makeEgo(-32000.0, 24100.0);
     bool landed_far_side = false;
     for (int t = 0; t < 1500 && !landed_far_side; ++t) {
         PlayerInputState input;
@@ -229,30 +274,29 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             input.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.grounded && xMm(state) >= 55000.0 && xMm(state) < 98000.0) {
+        if (state.grounded && xMm(state) >= 46000.0 && xMm(state) < 66000.0 &&
+            zMm(state) >= 13000.0) {
             landed_far_side = true;
         }
     }
-    EXPECT_TRUE(landed_far_side) << "never landed grounded in [55 m, 98 m) within 15 s; ended at x="
-                                 << xMm(state) << " grounded=" << state.grounded;
+    EXPECT_TRUE(landed_far_side) << "never landed grounded on the ledge/shore within 15 s; ended "
+                                 << "at x=" << xMm(state) << " z=" << zMm(state)
+                                 << " grounded=" << state.grounded;
 }
 
-// (c) Jetting continuously from the valley floor (x 30 m, z 0 -- ground_relative structures put
-// the actual valley floor at absolute z 0 per the terrain profile) never clears the valley_roof
-// structure's own hard ceiling (bottom 22 m, x 24..36 m -- centred on this test's own x 30 m
-// point) -- PLAN-tutorial-map fix round 2's actual "raise the shore" fix. A single wall tall
-// enough to block the ground-effect-boosted straight-up peak by itself (jetGroundEffectGain,
-// physics/jet_ground_effect.hpp, gives up to 2x thrust within 3 m of a surface; the uncapped
-// peak measured here is ~32.4 m even with fix round 2's initiate/continue drain rule, which
-// bounds the climb to a decaying oscillation but does not lower its peak enough) turned out to
-// also block the legitimate kicker+ski+jet crossing, which is itself only ~22 m up by the time
-// it reaches the wall's x 50..54 m -- there is no single wall height both above the straight-up
-// peak and below the crossing's own clearance there (a scratch measurement, not committed). The
-// ceiling instead sits only over this test's own x, well clear of the crossing's flight path
-// everywhere else in the valley. The capsule centre tops out at ~20.2 m against the ceiling's
-// push-out (never touching its 22 m underside); 22 m leaves it a safe, deterministic margin.
-TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheValleyRoof) {
-    PlayerState state = makeEgo(30000.0, 0.0);
+// (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
+// surface there) never gets anywhere near the ledge's 10 m underside: the ground-effect-boosted
+// straight-up peak (jetGroundEffectGain, physics/jet_ground_effect.hpp, gives up to 2x thrust
+// within 3 m of a surface) rises about the same ~32 m regardless of the valley floor's own
+// (now much lower, -36 m) absolute height, landing well under this 9 m ceiling with room to
+// spare -- PLAN-improve-first-half-of-tutorial deletes the old valley_roof structure this test
+// used to pin against; the wall alone (50 m from the valley floor to the ledge) is what stops
+// the straight-up jet now.
+TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {
+    double const start_z_mm =
+        layerSurfaceAt(tutorialMap(), 0, 30000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm) +
+        100.0;
+    PlayerState state = makeEgo(30000.0, start_z_mm);
     double max_z_mm = zMm(state);
     for (int t = 0; t < 400; ++t) {
         PlayerInputState input;
@@ -261,9 +305,9 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheValleyRoof) {
         state = stepEgo(state, input);
         max_z_mm = std::max(max_z_mm, zMm(state));
     }
-    EXPECT_LT(max_z_mm, 22000.0)
-        << "jetting continuously from the valley floor cleared the valley_roof ceiling "
-        << "(max z=" << max_z_mm << " mm)";
+    EXPECT_LT(max_z_mm, 9000.0)
+        << "jetting continuously from the valley floor came within reach of the ledge's "
+        << "10 m underside (max z=" << max_z_mm << " mm)";
 }
 
 // (d) With the five course deployables in the world, walking right along the shore from x 60 m
