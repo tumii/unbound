@@ -256,9 +256,6 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
 // no map lookup at all.
 TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoMapLookup) {
-    // Mirrors app/session.cpp's own (file-local) k_spawn_height_above_ground_mm -- not otherwise
-    // exported for a test to read (see app/tutorial_director_test.cc's own copy of this comment).
-    constexpr double k_spawn_height_above_ground_mm = 10000.0;
     Loadout const loadout = defaultLoadout(SuitType::k_light);
 
     PlayerState const spawn = makeSpawnStateOnSurface(0.0, 0.0, 5000.0, loadout, 0 * ns);
